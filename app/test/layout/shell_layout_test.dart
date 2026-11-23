@@ -145,12 +145,10 @@ void main() {
       await openTab(tester, AlkionGlyph.progress);
       await settleUntilFound(
         tester,
-        textWithAnyOf(find.byType(ProgressScreen), [
-          longExercise,
-          longExercise2,
-          'Bench Press',
-          'Brand New Movement',
-        ]),
+        // The legacy-only seed has no catalog evidence, so the Exercise
+        // section shows its empty state; catalog Progress has its own
+        // sweep in test/ui/progress_layout_test.dart.
+        textWithAnyOf(find.byType(ProgressScreen), [l.progressExerciseEmpty]),
         where: 'Progress $name',
       );
       await expectLayoutHoldsWhileScrolling(

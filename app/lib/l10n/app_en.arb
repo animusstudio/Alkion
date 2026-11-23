@@ -717,6 +717,47 @@
   "navPlan": "Plan",
   "profileGroupData": "Data",
   "progressChange": "CHANGE",
+  "progressExerciseEmpty": "No exercise logged yet",
+  "progressExerciseEmptyHint": "Log a workout and its exercises show their progress here.",
+  "progressExerciseSearchHint": "Search exercise, variant or setup",
+  "progressExerciseFamilies": "Exercises",
+  "progressExerciseVariants": "Variants",
+  "progressExerciseSetups": "Setups",
+  "progressExerciseLogged": "Logged",
+  "progressExerciseNoMatch": "Nothing matches \"{query}\".",
+  "@progressExerciseNoMatch": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "progressExerciseDefaultSetup": "Standard setup",
+  "progressExerciseSetupNumber": "Setup {number}",
+  "@progressExerciseSetupNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "progressExerciseSetupCount": "{count, plural, =1{1 setup} other{{count} setups}}",
+  "@progressExerciseSetupCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "progressExerciseVariantCount": "{count, plural, =1{1 variant} other{{count} variants}}",
+  "@progressExerciseVariantCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "progressExerciseDetailsUnavailable": "Catalog details unavailable",
   "restUnavailableUntilSaved": "Unavailable until the workout is saved",
   "restChangesWaitForSave": "Rest changes wait until the workout is saved",
   "finishNotSavedBanner": "This workout isn't saved yet and is kept as it is. Tap Finish workout to try again.",
