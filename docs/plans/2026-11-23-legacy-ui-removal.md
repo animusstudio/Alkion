@@ -127,4 +127,14 @@ keep `alkion_history_recovery.dart` until that plan starts.
 
 ## Task state
 
-Approved; nothing started. Next: T0.
+- **T0** done, `0c5a3960` (`test: add synthetic catalog fixture helper`). Helper
+  `test/support/synthetic_catalog.dart` (exported by `screen_harness.dart`); `ScreenHarness.open(catalog:)`,
+  `FixtureDatabase.open(catalog: true)`, `seedExercise(catalog:, variant:)`,
+  `MemoryCatalogState.synthetic()`. Migrated `catalog_picker_test`, `day_view_test`, `slot_summary_test`,
+  `offline_create_integration_test`, `repo_relisten_integration_test`. Checks:
+  - `make -C app analyze` → PASS, 0 issues;
+  - `make -C app test TEST='--concurrency=2 test/support <5 migrated files>'` → PASS, 64 passed;
+  - `make -C app fmt FORMAT_FILES='<9 changed files>'` → 0 changed;
+  - full `make -C app test TEST='--concurrency=2'` → PASS, 3931 passed, 3 skipped (baseline 3925 + 6 new).
+
+  Awaiting review. Next: T1 ‖ T3.
