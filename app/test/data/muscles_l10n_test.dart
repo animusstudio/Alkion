@@ -59,27 +59,15 @@ void main() {
     expect(await resolve(tester, 'abductors'), 'Abductors');
   });
 
-  test('the legacy and further groups are exactly the catalog muscles', () {
-    expect({
-      ...kMuscleLabels.keys,
-      ...kCatalogExtraMuscles,
-    }, CatalogBrowse.muscleKeys);
-    expect(kMuscleLabels.length + kCatalogExtraMuscles.length, 13);
-  });
-
-  test('Targets offers 8 legacy, 5 catalog, then stored custom keys', () {
-    expect(
-      targetMuscleKeys(const ['zeta', 'chest', '', '  ', 'alpha', 'core']),
-      [
-        ...kMuscleLabels.keys,
-        'forearms',
-        'glutes',
-        'core',
-        'adductors',
-        'abductors',
-        'alpha',
-        'zeta',
-      ],
-    );
+  test('target keys are exactly the catalog muscle groups, in browse order', () {
+    expect(kTargetMuscleKeys.toList(), CatalogBrowse.muscleKeys.toList());
+    expect(kTargetMuscleKeys, hasLength(13));
+    // The eight original keys stay target keys, so saved targets keep working.
+    expect(kTargetMuscleKeys, containsAll(kMuscleLabels.keys));
+    expect(isTargetMuscle('chest'), isTrue);
+    expect(isTargetMuscle('abductors'), isTrue);
+    for (final other in ['', '  ', 'legs', 'Chest', 'mobility']) {
+      expect(isTargetMuscle(other), isFalse, reason: other);
+    }
   });
 }

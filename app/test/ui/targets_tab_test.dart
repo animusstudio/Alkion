@@ -12,19 +12,25 @@ import '../support/icon_finders.dart';
 import '../support/screen_harness.dart';
 
 void main() {
-  testWidgets('renders all 8 canonical muscles', (tester) async {
+  testWidgets('renders every catalog target group', (tester) async {
     await tester.pumpWidget(
       wrapL10n(TargetsList(targets: const {}, onChanged: (_, __) {})),
     );
+    // In catalog browse order, so scrolling down meets each in turn.
     for (final label in [
       'Chest',
       'Back',
       'Shoulders',
-      'Quads',
-      'Hamstrings',
-      'Calves',
       'Biceps',
       'Triceps',
+      'Forearms',
+      'Quads',
+      'Hamstrings',
+      'Glutes',
+      'Calves',
+      'Core',
+      'Adductors',
+      'Abductors',
     ]) {
       await tester.scrollUntilVisible(find.text(label), 100);
       expect(find.text(label), findsOneWidget);
@@ -47,7 +53,7 @@ void main() {
         ),
       ),
     );
-    // Chest is the first row (kMuscleLabels order); WStepper's "+" uses AlkionGlyph.add.
+    // Chest is the first row (catalog browse order); WStepper's "+" uses AlkionGlyph.add.
     await tester.tap(findGlyph(AlkionGlyph.add).first);
     await tester.pump();
     expect(muscle, 'chest');
@@ -88,11 +94,11 @@ void main() {
       'Chest',
       'Back',
       'Shoulders',
+      'Biceps',
+      'Triceps',
       'Quads',
       'Hamstrings',
       'Calves',
-      'Biceps',
-      'Triceps',
     ]) {
       await tester.scrollUntilVisible(find.text(label), 100);
       final row = find
@@ -105,7 +111,7 @@ void main() {
     }
   });
 
-  testWidgets('offers all 13 groups in the UI language, then custom keys', (
+  testWidgets('offers the 13 catalog groups in the UI language, nothing else', (
     tester,
   ) async {
     // Tall enough that every row is built at once.
@@ -128,8 +134,8 @@ void main() {
         locale: const Locale('it'),
       ),
     );
-    // The 8 legacy groups, the 5 further catalog groups, then the custom
-    // key; a blank key has no label and gets no row.
+    // The catalog groups in browse order; a stored custom or blank key is
+    // no catalog group and gets no row.
     expect(
       tester
           .widgetList<WStepper>(find.byType(WStepper))
@@ -138,19 +144,47 @@ void main() {
         'Petto',
         'Schiena',
         'Spalle',
-        'Quadricipiti',
-        'Femorali',
-        'Polpacci',
         'Bicipiti',
         'Tricipiti',
         'Avambracci',
+        'Quadricipiti',
+        'Femorali',
         'Glutei',
+        'Polpacci',
         'Addominali',
         'Adduttori',
         'Abduttori',
-        'Zz_custom',
       ],
     );
+  });
+
+  testWidgets('with a catalog, rows read its group names', (tester) async {
+    final h = ScreenHarness();
+    addTearDown(h.close);
+    await h.open(
+      tester,
+      seed: (_) async {},
+      catalog: syntheticCatalogBundle(targetGroups: syntheticTargetGroups),
+    );
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(412, 3000);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      h.wrap(
+        Scaffold(
+          body: TargetsList(targets: const {}, onChanged: (_, __) {}),
+        ),
+      ),
+    );
+    await settleReal(tester);
+    final labels = tester
+        .widgetList<WStepper>(find.byType(WStepper))
+        .map((s) => s.semanticLabel)
+        .toList();
+    expect(labels, hasLength(13));
+    expect(labels.first, 'Chest (en)');
+    expect(labels, contains('Abductors (en)'));
+    await h.unmount(tester);
   });
 
   testWidgets('a target for a catalog group is stored and shown', (

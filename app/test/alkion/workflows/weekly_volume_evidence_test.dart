@@ -128,9 +128,10 @@ Widget today(ConsumerHarness h, LocalDatabase database, String locale) =>
       ),
     );
 
-Future<void> assertVolume(
+/// Imported exercises carry no catalog link, so every set, whatever its
+/// stored `muscle_group`, joins the unknown note and no bar is drawn.
+Future<void> assertUnknownVolume(
   WidgetTester tester,
-  int known,
   int unknown,
   AppLocalizations l,
 ) async {
@@ -140,12 +141,7 @@ Future<void> assertVolume(
     find.text(l.todayWeeklyVolume.toUpperCase()),
   );
   await settleReal(tester, ticks: 4);
-  final bars = tester.widget<VolumeBars>(find.byType(VolumeBars));
-  expect(bars.rows.singleWhere((r) => r.muscle == l.muscleChest).sets, known);
-  // A custom 'forearms' label is the catalog group, named in the UI language.
-  expect(bars.rows.singleWhere((r) => r.muscle == l.bodyForearms).sets, 1);
-  // An empty label is not a group: its set joins the unknown note.
-  expect(bars.rows.where((r) => r.muscle.trim().isEmpty), isEmpty);
+  expect(find.byType(VolumeBars), findsNothing);
   expect(find.text(l.todayVolumeUnknown(unknown)), findsOneWidget);
   expect(find.text(l.todayNoSetsLogged), findsNothing);
   expectLayoutHolds(tester, 'weekly volume');
@@ -162,7 +158,7 @@ Future<void> changeParent(LocalDatabase db, bool restore) async {
 
 void main() {
   test(
-    'real full import emits unknown coverage; preserves custom labels, empty joins unknown, re-listens',
+    'real full import emits unknown coverage for every stored label, re-listens',
     () async {
       final h = await TransferHarness.open('weekly-volume');
       try {
@@ -177,12 +173,10 @@ void main() {
         );
         for (var i = 0; i < 2; i++) {
           final value = await stream.first;
-          expect(value.groups.toSet(), {
-            (muscle: 'chest', sets: 1),
-            (muscle: 'forearms', sets: 1),
-          });
-          // Null, missing and empty labels are all unknown (no blank row).
-          expect(value.unknownSets, 3);
+          // A stored label is not attribution: known, custom, null, missing
+          // and empty labels are all unknown (no row at all).
+          expect(value.groups, isEmpty);
+          expect(value.unknownSets, 5);
         }
         final before = await h.store.inventory();
         expect(await h.reopenTwice(), before);
@@ -193,7 +187,7 @@ void main() {
                   )
                   .first)
               .unknownSets,
-          3,
+          5,
         );
       } finally {
         await h.close();
@@ -296,9 +290,9 @@ void main() {
             await settleReal(tester, ticks: 5);
             expect(find.text(l.todayNoSetsLogged), findsOneWidget);
             await tester.runAsync(() => changeParent(h.localDatabase, true));
-            await assertVolume(tester, 1, 3, l);
+            await assertUnknownVolume(tester, 5, l);
             final state = tester.state(find.byType(TodayScreen));
-            // A real set tombstone changes a known group; later error must hide stale bars.
+            // A real set tombstone changes the counts; later error must hide the stale note.
             await tester.runAsync(() async {
               final id = await localId(
                 h.localDatabase,
@@ -320,11 +314,8 @@ void main() {
                   )
                   .first,
             );
-            expect(
-              value!.groups.map((r) => r.muscle),
-              isNot(contains('chest')),
-            );
-            expect(value.unknownSets, 3);
+            expect(value!.groups, isEmpty);
+            expect(value.unknownSets, 4);
             expect(tester.state(find.byType(TodayScreen)), same(state));
             faults.faults.add(null);
             await settleReal(tester, ticks: 2);
@@ -337,7 +328,7 @@ void main() {
             expect(find.text(l.todayNoSetsLogged), findsOneWidget);
             await tester.runAsync(() => changeParent(h.localDatabase, true));
             await settleReal(tester, ticks: 5);
-            expect(find.text(l.todayVolumeUnknown(3)), findsOneWidget);
+            expect(find.text(l.todayVolumeUnknown(4)), findsOneWidget);
             for (var reopen = 1; reopen <= 2; reopen++) {
               await h.reopen(tester, reopen);
               final reopened = WeeklyFaultDatabase(h.database, h.owner);
@@ -348,11 +339,8 @@ void main() {
                 find.byType(TodayScreen),
                 find.text(l.todayWeeklyVolume.toUpperCase()),
               );
-              expect(find.text(l.todayVolumeUnknown(3)), findsOneWidget);
-              final bars = tester.widget<VolumeBars>(find.byType(VolumeBars));
-              expect(bars.rows.toSet(), {
-                (muscle: l.bodyForearms, sets: 1, target: 1),
-              });
+              expect(find.text(l.todayVolumeUnknown(4)), findsOneWidget);
+              expect(find.byType(VolumeBars), findsNothing);
               reopened.faults.add(null);
               await settleReal(tester, ticks: 2);
               expect(find.text(l.todayVolumeUnavailable), findsOneWidget);

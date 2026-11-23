@@ -53,18 +53,20 @@ void main() {
             h.store,
           ).watchWeeklyVolumeByMuscle(weekStart: DateTime(2026, 5, 1)),
         );
+        // A stored `muscle_group` is not attribution: every imported set
+        // stays unknown until a catalog link gives it target groups.
         try {
           expect(await stream.moveNext(), isTrue);
-          expect(stream.current.groups, [(muscle: 'chest', sets: 4)]);
-          expect(stream.current.unknownSets, 2);
+          expect(stream.current.groups, isEmpty);
+          expect(stream.current.unknownSets, 6);
           await repo.commitPrepared(repo.prepareDelete(id, 1));
           expect(await stream.moveNext(), isTrue);
-          expect(stream.current.groups, [(muscle: 'chest', sets: 3)]);
-          expect(stream.current.unknownSets, 2);
+          expect(stream.current.groups, isEmpty);
+          expect(stream.current.unknownSets, 5);
           await repo.commitPrepared(repo.prepareDelete(id, 2, restore: true));
           expect(await stream.moveNext(), isTrue);
-          expect(stream.current.groups, [(muscle: 'chest', sets: 4)]);
-          expect(stream.current.unknownSets, 2);
+          expect(stream.current.groups, isEmpty);
+          expect(stream.current.unknownSets, 6);
         } finally {
           await stream.cancel();
         }
@@ -79,8 +81,8 @@ void main() {
         final reopened = await StatsRepository.local(
           h.store,
         ).watchWeeklyVolumeByMuscle(weekStart: DateTime(2026, 5, 1)).first;
-        expect(reopened.groups, [(muscle: 'chest', sets: 4)]);
-        expect(reopened.unknownSets, 2);
+        expect(reopened.groups, isEmpty);
+        expect(reopened.unknownSets, 6);
       } finally {
         await h.close();
       }
