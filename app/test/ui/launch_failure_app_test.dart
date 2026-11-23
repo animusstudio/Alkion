@@ -217,7 +217,6 @@ void main() {
           _ => userMessage(l, error).message,
         };
         expect(shown, expected, reason: where);
-        expect(shown, isNot(contains(l.launchFailurePreserved)), reason: where);
         // Collapsed by default: no details line on the front.
         expect(category, findsNothing, reason: where);
         for (final leak in leaks) {

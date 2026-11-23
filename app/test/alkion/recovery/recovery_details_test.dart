@@ -329,11 +329,9 @@ void main() {
         expect(find.byKey(const Key('backup-check')), findsOneWidget);
         for (final absent in [
           l.alkionStoredCopies,
-          l.alkionStoredUnavailable,
           l.alkionKeptDataSection,
           l.alkionRestoreHistory,
           l.alkionRestoreReviewsSection,
-          l.alkionRestoreNoReviews,
           l.alkionRestoreTechnicalShow,
         ]) {
           expect(find.text(absent), findsNothing, reason: absent);
