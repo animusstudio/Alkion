@@ -49,6 +49,14 @@ final class _BlockedHost implements RecoveryHost {
       throw UnsupportedError('${invocation.memberName}');
 }
 
+final _en = lookupAppLocalizations(const Locale('en'));
+
+/// Opens the collapsed Details section.
+Future<void> _openDetails(WidgetTester tester) async {
+  await press(tester, find.byKey(const Key('recovery-details')));
+  await tester.pump();
+}
+
 void main() {
   for (final reduced in [false, true]) {
     testWidgets(
@@ -80,7 +88,10 @@ void main() {
             find.textContaining('Last backup created: Nov 5, 2026'),
             findsOneWidget,
           );
-          expect(find.text('Stored copies'), findsOneWidget);
+          // Stored copies are behind the collapsed Details section.
+          expect(find.text(_en.alkionStoredCopies), findsNothing);
+          await _openDetails(tester);
+          expect(find.text(_en.alkionStoredCopies), findsOneWidget);
           expect(find.text('1.5 MB'), findsOneWidget);
           expect(find.text('0 B'), findsOneWidget);
           expect(find.byKey(const Key('stored-staging')), findsNothing);
@@ -91,12 +102,9 @@ void main() {
           expect(host.creates, 1);
           final progress = find.byKey(const Key('backup-progress-create'));
           expect(progress, findsOneWidget);
-          expect(
-            find.text('Creating and verifying the backup…'),
-            findsOneWidget,
-          );
+          expect(find.text(_en.alkionBackupCreating), findsOneWidget);
           final node = tester.getSemantics(progress);
-          expect(node.label, 'Creating and verifying the backup…');
+          expect(node.label, _en.alkionBackupCreating);
           expect(node.flagsCollection.isLiveRegion, isTrue);
           expect(
             find.byType(LinearProgressIndicator),
@@ -116,9 +124,9 @@ void main() {
           }
 
           host.gate.complete();
-          await settleUntil(tester, find.text('Backup action failed'));
+          await settleUntil(tester, find.text(_en.alkionBackupFailed));
           expect(find.byType(BusyRow), findsNothing);
-          await dismissDialog(tester, find.text('Backup action failed'));
+          await dismissDialog(tester, find.text(_en.alkionBackupFailed));
           expect(find.byType(BusyRow), findsNothing);
           expect(find.byType(LinearProgressIndicator), findsNothing);
           await h.unmount(tester);
@@ -202,6 +210,7 @@ void main() {
             ),
           );
           await settleUntil(tester, find.byKey(const Key('backup-last')));
+          await _openDetails(tester);
           await settleUntil(tester, find.byKey(const Key('stored-staging')));
           final technical = find.byKey(const Key('restore-technical'));
           await tester.ensureVisible(technical);
@@ -281,12 +290,7 @@ void main() {
       await openOfflineChoices(tester);
       expect(find.byType(BusyRow), findsNothing);
       await press(tester, find.byKey(const Key('first-restore')));
-      await settleUntil(
-        tester,
-        find.text(
-          'Restore this verified backup onto this empty installation? Its profile and saved work will be kept; this installation gets a new identity.',
-        ),
-      );
+      await settleUntil(tester, find.text(_en.alkionFirstRestoreConfirm));
       expect(
         find.byType(BusyRow),
         findsNothing,
@@ -302,7 +306,7 @@ void main() {
       expect(
         find.descendant(
           of: progress,
-          matching: find.textContaining('Restoring the verified backup'),
+          matching: find.text(_en.alkionRestoreRunning),
         ),
         findsOneWidget,
       );

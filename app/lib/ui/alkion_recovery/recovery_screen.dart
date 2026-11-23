@@ -11,6 +11,7 @@ import '../../recovery/recovery_host.dart';
 import '../../recovery/restore.dart' show unknownNewerWork;
 import '../../recovery/stored_copies.dart';
 import '../../store/local_store.dart';
+import '../../theme/alkion_icon.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/workout_canvas.dart';
 import '../../theme/typography.dart';
@@ -45,7 +46,14 @@ class _AlkionRecoveryScreenState extends State<AlkionRecoveryScreen> {
   List<PendingReviewGroup> _reviews = const [];
   List<KeptWorkflowState> _kept = const [];
   bool _technical = false;
+  bool _details = false;
   DocumentFile? _selected;
+
+  /// This visit's last backup and check results, for the technical details
+  /// only. Held in State; never persisted and never shown in a dialog.
+  String? _lastDigest;
+  String? _lastPath;
+  int? _lastCheckRows;
 
   /// The running step's label and the section showing it; null when idle.
   String? _progress;
@@ -195,26 +203,26 @@ class _AlkionRecoveryScreenState extends State<AlkionRecoveryScreen> {
     (host, l) async {
       final receipt = await host.createBackup();
       final documents = _documents;
+      if (mounted) {
+        setState(() {
+          _lastDigest = receipt.verified.containerSha256.substring(0, 16);
+          // The private path is a desktop receipt only; never on Android.
+          _lastPath = documents == null ? receipt.path : null;
+        });
+      }
       if (documents != null) {
         final saved = await saveBackupCopy(host, receipt, documents);
         await _message(
           saved == null ? l.alkionDocumentCancelled : l.alkionDocumentSaved,
           saved == null
               ? l.alkionDocumentCancelledMessage
-              : l.alkionBackupCopySaved(
+              : l.plainRecoveryCopySavedBody(
                   documentLabel(saved.readback.name),
-                  receipt.verified.containerSha256.substring(0, 16),
                 ),
         );
         return;
       }
-      await _message(
-        l.alkionBackupCreated,
-        l.alkionBackupCreatedMessage(
-          receipt.path,
-          receipt.verified.containerSha256.substring(0, 16),
-        ),
-      );
+      await _message(l.alkionBackupCreated, l.plainRecoveryBackupSavedBody);
     },
   );
 
@@ -255,11 +263,13 @@ class _AlkionRecoveryScreenState extends State<AlkionRecoveryScreen> {
     _step(l.alkionBackupChecking, _Area.file);
     final verified = await host.verifyBackup(chosen.path);
     if (verified.profileId != host.profileId) return _foreign(l);
+    if (mounted) {
+      setState(() => _lastCheckRows = verified.facts.state.rowCount);
+    }
     await _message(
       l.alkionBackupCheckOk,
-      l.alkionBackupCheckOkMessage(
+      l.plainRecoveryCheckOkBody(
         fmtRecoveryInstant(verified.createdAt, l.localeName),
-        verified.facts.state.rowCount,
       ),
     );
   });
@@ -272,7 +282,7 @@ class _AlkionRecoveryScreenState extends State<AlkionRecoveryScreen> {
     await _run((host, l) async {
       final chosen = await _chosen();
       if (chosen == null) return;
-      _step(l.alkionBackupChecking, _Area.file);
+      _step(l.alkionBackupChecking, _Area.restore);
       final verified = await host.verifyBackup(chosen.path);
       verified.requireWriterVariant();
       if (verified.profileId != host.profileId) return _foreign(l);
@@ -289,7 +299,7 @@ class _AlkionRecoveryScreenState extends State<AlkionRecoveryScreen> {
         destructive: true,
       );
       if (confirmed != true) return;
-      _step(l.alkionRestorePreparing, _Area.file);
+      _step(l.alkionRestorePreparing, _Area.restore);
       // The host verifies again, refuses a workout started meanwhile, closes
       // this runtime and presents the post-restore screen itself.
       await host.restoreBackup(chosen.path);
@@ -410,177 +420,54 @@ class _AlkionRecoveryScreenState extends State<AlkionRecoveryScreen> {
                       line(l.alkionBackupExplain),
                       const SizedBox(height: 16),
                       actions([
+                        // One tap: on a phone this also saves the copy and
+                        // reads it back; on desktop the backup is the file.
                         FilledButton(
                           key: const Key('backup-create'),
                           onPressed: enabled ? _create : null,
-                          child: Text(
-                            _documents == null
-                                ? l.alkionBackupCreate
-                                : l.alkionBackupSaveCopy,
-                          ),
+                          child: Text(l.alkionBackupCreate),
                         ),
                       ]),
                       busy(_Area.create),
-                      header(l.alkionBackupFileSection),
-                      if (_documents == null)
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              l.alkionBackupPathLabel,
-                              style: WorkoutType.body(
-                                size: 14,
-                                color: tokens.dim,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Semantics(
-                              label: l.alkionBackupPathLabel,
-                              child: TextField(
-                                key: const Key('backup-path'),
-                                controller: _path,
-                              ),
-                            ),
-                          ],
-                        ),
-                      if (_documents != null) ...[
-                        line(l.alkionDocumentSelectExplain),
+                      header(l.alkionRestoreAction),
+                      line(l.plainRecoveryRestoreExplain),
+                      if (_documents == null) ...[
                         const SizedBox(height: 16),
-                        actions([
-                          OutlinedButton(
-                            key: const Key('backup-choose'),
-                            onPressed: enabled ? _choose : null,
-                            child: Text(l.alkionBackupChoose),
+                        Text(
+                          l.alkionBackupPathLabel,
+                          style: WorkoutType.body(size: 14, color: tokens.dim),
+                        ),
+                        const SizedBox(height: 8),
+                        Semantics(
+                          label: l.alkionBackupPathLabel,
+                          child: TextField(
+                            key: const Key('backup-path'),
+                            controller: _path,
                           ),
-                        ]),
-                        if (_selected case final selected?) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            l.alkionBackupChosen(
-                              documentLabel(selected.name),
-                              fmtFileSize(selected.length, l.localeName),
-                            ),
-                            key: const Key('backup-chosen'),
-                            style: WorkoutType.body(
-                              size: 14,
-                              color: tokens.text,
-                            ),
-                          ),
-                        ],
+                        ),
                       ],
                       const SizedBox(height: 16),
                       actions([
-                        OutlinedButton(
-                          key: const Key('backup-check'),
-                          onPressed: enabled ? _check : null,
-                          child: Text(l.alkionBackupCheck),
-                        ),
                         OutlinedButton(
                           key: const Key('backup-restore'),
                           onPressed: enabled ? _restore : null,
                           child: Text(l.alkionRestoreAction),
                         ),
                       ]),
-                      busy(_Area.file),
-                      if (_copies case final copies?) ...[
-                        header(l.alkionStoredCopies),
-                        line(l.alkionStoredCopiesExplain),
-                        const SizedBox(height: 8),
-                        ..._copyRows(l, tokens, copies),
-                      ],
-                      // Read-only: no delete, export or revive action. Shown
-                      // only when something was kept.
-                      if (_kept.isNotEmpty) ...[
-                        header(l.alkionKeptDataSection),
-                        Column(
-                          key: const Key('kept-workout-data'),
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final kept in _kept) _keptRow(l, tokens, kept),
-                          ],
+                      busy(_Area.restore),
+                      const SizedBox(height: AppSpacing.lg),
+                      _detailsToggle(l, tokens),
+                      if (_details)
+                        ..._detailsContent(
+                          l,
+                          tokens,
+                          enabled: enabled,
+                          header: header,
+                          line: line,
+                          busy: busy,
+                          metadata: metadata,
+                          actions: actions,
                         ),
-                      ],
-                      if (_history.isNotEmpty) ...[
-                        header(l.alkionRestoreHistory),
-                        for (final h in _history)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: line(
-                              l.alkionRestoreHistoryRow(
-                                fmtRecoveryInstant(
-                                  '${h['created_at']}',
-                                  l.localeName,
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                      header(l.alkionRestoreReviewsSection),
-                      if (_reviews.isEmpty)
-                        line(l.alkionRestoreNoReviews)
-                      else ...[
-                        Column(
-                          key: const Key('restore-review-groups'),
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final group in reviewGroupLabels(l, _reviews))
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: Text(
-                                  group,
-                                  style: WorkoutType.body(
-                                    size: 14,
-                                    color: tokens.text,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        actions([
-                          OutlinedButton(
-                            key: const Key('restore-keep-all'),
-                            onPressed: enabled ? _keepAll : null,
-                            child: Text(l.alkionRestoreKeepAll),
-                          ),
-                        ]),
-                        busy(_Area.reviews),
-                      ],
-                      if (_history.isNotEmpty || _reviews.isNotEmpty) ...[
-                        const SizedBox(height: 16),
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: TextButton(
-                            key: const Key('restore-technical'),
-                            style: TextButton.styleFrom(
-                              minimumSize: const Size(48, 48),
-                            ),
-                            onPressed: () =>
-                                setState(() => _technical = !_technical),
-                            child: Text(
-                              _technical
-                                  ? l.alkionRestoreTechnicalHide
-                                  : l.alkionRestoreTechnicalShow,
-                            ),
-                          ),
-                        ),
-                        if (_technical) ...[
-                          for (final h in _history)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: metadata(
-                                '${h['restore_id']} · ${h['from_generation']} → ${h['to_generation']} · ${h['created_at']}',
-                              ),
-                            ),
-                          for (final group in _reviews)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: metadata(
-                                '${group.table ?? '—'} · ${group.disposition} · ${group.count}',
-                              ),
-                            ),
-                        ],
-                      ],
                     ],
                   ),
                 ),
@@ -591,13 +478,218 @@ class _AlkionRecoveryScreenState extends State<AlkionRecoveryScreen> {
       ),
     );
   }
+
+  /// The one collapsed section; closed on every visit. Merged, so the one
+  /// focusable node is the button with its label and expanded state.
+  Widget _detailsToggle(AppLocalizations l, WorkoutTokens tokens) =>
+      MergeSemantics(
+        child: Semantics(
+          expanded: _details,
+          child: TextButton(
+            key: const Key('recovery-details'),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(AppSpacing.touch, AppSpacing.touch),
+              foregroundColor: tokens.text,
+              alignment: AlignmentDirectional.centerStart,
+              padding: EdgeInsets.zero,
+            ),
+            onPressed: () => setState(() => _details = !_details),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FitLabel(
+                    l.plainRecoveryDetails,
+                    style: WorkoutType.body(
+                      size: 16,
+                      weight: FontWeight.w500,
+                      color: tokens.text,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                AlkionIcon(
+                  _details ? AlkionGlyph.chevronUp : AlkionGlyph.chevronDown,
+                  size: 18,
+                  color: tokens.dim,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  /// Everything technical or read-only. A section with nothing to show is
+  /// absent; only Check a backup always renders, since it has actions.
+  List<Widget> _detailsContent(
+    AppLocalizations l,
+    WorkoutTokens tokens, {
+    required bool enabled,
+    required Widget Function(String) header,
+    required Widget Function(String) line,
+    required Widget Function(_Area) busy,
+    required Widget Function(String) metadata,
+    required Widget Function(List<Widget>) actions,
+  }) {
+    final copies = _copies == null
+        ? const <Widget>[]
+        : _copyRows(l, tokens, _copies!);
+    final technical =
+        _history.isNotEmpty ||
+        _reviews.isNotEmpty ||
+        _lastDigest != null ||
+        _lastPath != null ||
+        _lastCheckRows != null;
+    return [
+      header(l.alkionBackupFileSection),
+      if (_documents != null) ...[
+        line(l.alkionDocumentSelectExplain),
+        const SizedBox(height: 16),
+        actions([
+          OutlinedButton(
+            key: const Key('backup-choose'),
+            onPressed: enabled ? _choose : null,
+            child: Text(l.alkionBackupChoose),
+          ),
+        ]),
+        if (_selected case final selected?) ...[
+          const SizedBox(height: 8),
+          Text(
+            l.alkionBackupChosen(
+              documentLabel(selected.name),
+              fmtFileSize(selected.length, l.localeName),
+            ),
+            key: const Key('backup-chosen'),
+            style: WorkoutType.body(size: 14, color: tokens.text),
+          ),
+        ],
+        const SizedBox(height: 8),
+      ],
+      actions([
+        OutlinedButton(
+          key: const Key('backup-check'),
+          onPressed: enabled ? _check : null,
+          child: Text(l.alkionBackupCheck),
+        ),
+      ]),
+      busy(_Area.file),
+      if (copies.isNotEmpty) ...[
+        header(l.alkionStoredCopies),
+        line(l.alkionStoredCopiesExplain),
+        const SizedBox(height: 8),
+        ...copies,
+      ],
+      // Read-only: no delete, export or revive action. Shown only when
+      // something was kept.
+      if (_kept.isNotEmpty) ...[
+        header(l.alkionKeptDataSection),
+        Column(
+          key: const Key('kept-workout-data'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [for (final kept in _kept) _keptRow(l, tokens, kept)],
+        ),
+      ],
+      if (_history.isNotEmpty) ...[
+        header(l.alkionRestoreHistory),
+        for (final h in _history)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: line(
+              l.alkionRestoreHistoryRow(
+                fmtRecoveryInstant('${h['created_at']}', l.localeName),
+              ),
+            ),
+          ),
+      ],
+      if (_reviews.isNotEmpty) ...[
+        header(l.alkionRestoreReviewsSection),
+        Column(
+          key: const Key('restore-review-groups'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final group in reviewGroupLabels(l, _reviews))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  group,
+                  style: WorkoutType.body(size: 14, color: tokens.text),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        actions([
+          OutlinedButton(
+            key: const Key('restore-keep-all'),
+            onPressed: enabled ? _keepAll : null,
+            child: Text(l.alkionRestoreKeepAll),
+          ),
+        ]),
+        busy(_Area.reviews),
+      ],
+      if (technical) ...[
+        const SizedBox(height: 16),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: MergeSemantics(
+            child: Semantics(
+              expanded: _technical,
+              child: TextButton(
+                key: const Key('restore-technical'),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(AppSpacing.touch, AppSpacing.touch),
+                ),
+                onPressed: () => setState(() => _technical = !_technical),
+                child: Text(
+                  _technical
+                      ? l.alkionRestoreTechnicalHide
+                      : l.alkionRestoreTechnicalShow,
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (_technical) ...[
+          if (_lastDigest case final digest?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: metadata(l.plainRecoveryTechDigest(digest)),
+            ),
+          if (_lastPath case final path?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: metadata(l.plainRecoveryTechPath(path)),
+            ),
+          if (_lastCheckRows case final rows?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: metadata(l.plainRecoveryTechCheck(rows)),
+            ),
+          for (final h in _history)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: metadata(
+                '${h['restore_id']} · ${h['from_generation']} → ${h['to_generation']} · ${h['created_at']}',
+              ),
+            ),
+          for (final group in _reviews)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: metadata(
+                '${group.table ?? '—'} · ${group.disposition} · ${group.count}',
+              ),
+            ),
+        ],
+      ],
+    ];
+  }
 }
 
 /// The screen section a running step belongs to.
-enum _Area { create, file, reviews }
+enum _Area { create, restore, file, reviews }
 
 /// One "label · size" row per kind of stored copy whose size is known; a
-/// size that cannot be read is omitted, never guessed.
+/// size that cannot be read is omitted, never guessed. Empty when no size is
+/// known, so the section is absent.
 List<Widget> _copyRows(
   AppLocalizations l,
   WorkoutTokens tokens,
@@ -608,14 +700,6 @@ List<Widget> _copyRows(
     (l.alkionStoredExports, copies.exports, 'exports'),
     (l.alkionStoredStaging, copies.staging, 'staging'),
   ].where((row) => row.$2 != null);
-  if (rows.isEmpty) {
-    return [
-      Text(
-        l.alkionStoredUnavailable,
-        style: WorkoutType.body(size: 14, color: tokens.dim),
-      ),
-    ];
-  }
   return [
     for (final (label, bytes, id) in rows)
       Padding(

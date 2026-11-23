@@ -272,12 +272,22 @@ void main() {
     final harness = ScreenHarness();
     tearDown(harness.close);
     final section = find.byKey(const Key('kept-workout-data'));
+    // Kept workout data sits in the collapsed Details section.
+    Future<void> openDetails(WidgetTester tester) async {
+      final details = find.byKey(const Key('recovery-details'));
+      await settleUntilFound(tester, details, where: 'Backup details');
+      await tester.ensureVisible(details);
+      await tester.pump();
+      await tester.tap(details);
+      await tester.pump();
+    }
 
     testWidgets('lists every kept review read-only', (tester) async {
       await harness.open(tester, seed: _seedKept);
       setPhone(tester, width: 412);
       await tester.pumpWidget(harness.wrap(const AlkionRecoveryScreen()));
       await settleReal(tester);
+      await openDetails(tester);
       await settleUntilFound(tester, section, where: 'Backup kept data');
       await tester.ensureVisible(section);
       await tester.pump();
@@ -315,6 +325,7 @@ void main() {
       setPhone(tester, width: 412);
       await tester.pumpWidget(harness.wrap(const AlkionRecoveryScreen()));
       await settleReal(tester);
+      await openDetails(tester);
       expect(find.byKey(const Key('backup-create')), findsOneWidget);
       expect(section, findsNothing);
       expect(find.text(_en.alkionKeptDataSection), findsNothing);
@@ -346,6 +357,7 @@ void main() {
       setPhone(tester, width: 412);
       await tester.pumpWidget(harness.wrap(const AlkionRecoveryScreen()));
       await settleReal(tester);
+      await openDetails(tester);
       expect(tester.takeException(), isNull);
       expect(find.byKey(const Key('backup-create')), findsOneWidget);
       expect(section, findsNothing);
@@ -364,6 +376,7 @@ void main() {
           harness.wrap(const AlkionRecoveryScreen(), locale: c.locale),
         );
         await settleReal(tester);
+        await openDetails(tester);
         await settleUntilFound(tester, section, where: 'Backup $name');
         await tester.ensureVisible(section);
         await tester.pump();
