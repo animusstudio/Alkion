@@ -233,7 +233,7 @@ void main() {
     expect(find.text('Sets not saved'), findsOneWidget);
     expect(
       find.text(
-        'Alkion is still finishing another step. Wait a moment, then try again.',
+        'Alkion is still busy. Try again in a moment.',
       ),
       findsOneWidget,
     );
@@ -278,7 +278,7 @@ void main() {
     expect(find.text('Not saved · will retry'), findsNothing);
     expect(
       find.text(
-        'This changed since you opened it. Go back, open it again and retry.',
+        'This changed since you opened it. Open it again and retry.',
       ),
       findsOneWidget,
     );

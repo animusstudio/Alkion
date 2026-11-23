@@ -21,7 +21,6 @@
     }
   },
   "launchFailureStorage": "Your data couldn't be opened, and it is kept unchanged.",
-  "launchFailurePreserved": "Your data is safe.",
   "launchFailureTryAgain": "Try again",
   "launchFailureDetails": "Technical details",
   "todayGreeting": "Ready to train",
@@ -794,17 +793,6 @@
   "alkionBackupCreate": "Back up now",
   "alkionBackupCreating": "Backing up…",
   "alkionBackupCreated": "Backup saved",
-  "alkionBackupCreatedMessage": "{path}\nSHA-256 {digest}…\nCopy it off this device, then check the copy with “Check backup”.",
-  "@alkionBackupCreatedMessage": {
-    "placeholders": {
-      "path": {
-        "type": "String"
-      },
-      "digest": {
-        "type": "String"
-      }
-    }
-  },
   "alkionBackupFileSection": "Check a backup",
   "alkionBackupPathLabel": "Backup file path",
   "alkionBackupChoose": "Choose backup",
@@ -822,17 +810,6 @@
   "alkionBackupCheck": "Check backup",
   "alkionBackupChecking": "Checking the backup…",
   "alkionBackupCheckOk": "Backup is good",
-  "alkionBackupCheckOkMessage": "Created {created}. All {rows} covered rows match the manifest; schema and integrity checks passed.",
-  "@alkionBackupCheckOkMessage": {
-    "placeholders": {
-      "created": {
-        "type": "String"
-      },
-      "rows": {
-        "type": "int"
-      }
-    }
-  },
   "alkionBackupForeignTitle": "Backup from another install",
   "alkionBackupForeignProfile": "This backup is from a different install, so it can't be restored here. Restore it from the start screen of a new install.",
   "alkionBackupFailed": "Couldn't complete",
@@ -930,7 +907,6 @@
     }
   },
   "alkionRestoreReviewsSection": "Newer than the restored backup",
-  "alkionRestoreNoReviews": "Nothing to review",
   "alkionRestoreKeepAll": "Keep all",
   "alkionRestoreKeepAllTitle": "Keep all?",
   "alkionRestoreKeepAllMessage": "Everything listed stays as it is. Nothing is changed or deleted.",
@@ -1060,7 +1036,6 @@
   "alkionStoredBackups": "Backups",
   "alkionStoredExports": "Exports",
   "alkionStoredStaging": "Copies of picked files",
-  "alkionStoredUnavailable": "Sizes are not available on this device.",
   "todayVolumeLoading": "Loading weekly volume…",
   "todayVolumeUnavailable": "Weekly volume unavailable. Current totals could not be loaded.",
   "todayVolumeUnknown": "{count} working sets have no muscle label; labeled totals are partial.",
@@ -1125,18 +1100,6 @@
   "alkionDocumentCancelled": "Save cancelled",
   "alkionDocumentCancelledMessage": "The local original is kept. No verified external copy was completed.",
   "alkionDocumentSelectExplain": "Choose a file through Files. Alkion checks a completed private copy and keeps the original unchanged.",
-  "alkionBackupSaveCopy": "Create backup and save copy",
-  "alkionBackupCopySaved": "{name}\nSHA-256 {digest}…\nBackup copy fully checked here. Copy it off this device and run the receiving verifier there.",
-  "@alkionBackupCopySaved": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      },
-      "digest": {
-        "type": "String"
-      }
-    }
-  },
   "alkionDocumentFailureMessage": "{reason}\nAny external copy may be incomplete. The local original and private staging are kept.",
   "@alkionDocumentFailureMessage": {
     "placeholders": {
