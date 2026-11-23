@@ -5,12 +5,12 @@
   "commonCancel": "Cancel",
   "commonOk": "OK",
   "editorSaveFailed": "Couldn't save",
-  "errorConflict": "This changed since you opened it. Go back, open it again and retry.",
-  "errorBusy": "Alkion is still finishing another step. Wait a moment, then try again.",
-  "errorFile": "The file couldn't be read or written. Check the file and where it is stored, then try again.",
-  "errorForeignBackup": "This backup can't be used here. It belongs to another profile or changed during the restore.",
-  "errorDamaged": "This data is damaged or in a format this version can't read. It was left unchanged.",
-  "errorTooLarge": "The file is too large to process.",
+  "errorConflict": "This changed since you opened it. Open it again and retry.",
+  "errorBusy": "Alkion is still busy. Try again in a moment.",
+  "errorFile": "The file couldn't be read or saved. Try again.",
+  "errorForeignBackup": "This backup can't be restored here. Choose a different backup.",
+  "errorDamaged": "This version can't read this data. Nothing was changed.",
+  "errorTooLarge": "The file is too large.",
   "errorUnexpected": "Something went wrong. Try again.",
   "launchFailureTitle": "{app} couldn't start",
   "@launchFailureTitle": {
@@ -20,8 +20,8 @@
       }
     }
   },
-  "launchFailureStorage": "Local storage couldn't be opened.",
-  "launchFailurePreserved": "Your existing files are preserved.",
+  "launchFailureStorage": "Your data couldn't be opened, and it is kept unchanged.",
+  "launchFailurePreserved": "Your data is safe.",
   "launchFailureTryAgain": "Try again",
   "launchFailureDetails": "Technical details",
   "todayGreeting": "Ready to train",
@@ -712,8 +712,8 @@
       }
     }
   },
-  "alkionStoreRecoveryTitle": "Local storage needs recovery",
-  "alkionStoreRecoveryBody": "This change has not been saved. Recover local storage, then retry the same change. Your draft and prior recovery are preserved.",
+  "alkionStoreRecoveryTitle": "Couldn't save",
+  "alkionStoreRecoveryBody": "Your change wasn't saved. Try again.",
   "alkionKnownSubtotal": "Known subtotal · {known}/{total} working sets",
   "@alkionKnownSubtotal": {
     "placeholders": {
@@ -726,15 +726,15 @@
     }
   },
   "alkionLegacyFallback": "Unavailable evidence · legacy display fallback",
-  "alkionRetry": "Retry local save",
-  "alkionKeptNoticeDraft": "Your unfinished workout couldn't be opened. Its saved data is kept and included in backups.",
-  "alkionKeptNoticeFinished": "Undo for your last finished workout couldn't be loaded. Its saved data is kept and included in backups. Workouts in History are not affected.",
-  "alkionKeptNoticeBoth": "Your unfinished workout and the undo for your last finished workout couldn't be opened. Their saved data is kept and included in backups. Workouts in History are not affected.",
+  "alkionRetry": "Try again",
+  "alkionKeptNoticeDraft": "Your unfinished workout couldn't be opened. Its data is safe.",
+  "alkionKeptNoticeFinished": "Undo for your last workout couldn't be loaded. Its data is safe.",
+  "alkionKeptNoticeBoth": "Your unfinished workout and the undo for your last workout couldn't be opened. Their data is safe.",
   "alkionKeptDataSection": "Kept workout data",
   "alkionKeptDataDraft": "Unfinished workout",
-  "alkionKeptDataFinished": "Finish undo data",
+  "alkionKeptDataFinished": "Undo for a finished workout",
   "alkionKeptDataOther": "Workout data",
-  "alkionKeptDataExplain": "Kept as evidence and included in backups.",
+  "alkionKeptDataExplain": "Kept safe and included in backups.",
   "alkionDateUnavailable": "Date unavailable · {raw}",
   "@alkionDateUnavailable": {
     "placeholders": {
@@ -789,11 +789,11 @@
   },
   "alkionBackupNone": "No backup yet",
   "alkionBackupTitle": "Backup & restore",
-  "alkionBackupSection": "Manual backup",
-  "alkionBackupExplain": "A backup counts only once it is verified. Copy the file off this device and check it there; sharing or copying alone is not proof. Alkion never schedules or reminds, so work after your last verified backup can be lost.",
-  "alkionBackupCreate": "Create backup",
-  "alkionBackupCreating": "Creating and verifying the backup…",
-  "alkionBackupCreated": "Backup saved and verified",
+  "alkionBackupSection": "Backup",
+  "alkionBackupExplain": "Keep a copy off this device so you can restore your data later.",
+  "alkionBackupCreate": "Back up now",
+  "alkionBackupCreating": "Backing up…",
+  "alkionBackupCreated": "Backup saved",
   "alkionBackupCreatedMessage": "{path}\nSHA-256 {digest}…\nCopy it off this device, then check the copy with “Check backup”.",
   "@alkionBackupCreatedMessage": {
     "placeholders": {
@@ -805,9 +805,9 @@
       }
     }
   },
-  "alkionBackupFileSection": "Backup file",
+  "alkionBackupFileSection": "Check a backup",
   "alkionBackupPathLabel": "Backup file path",
-  "alkionBackupChoose": "Choose backup file",
+  "alkionBackupChoose": "Choose backup",
   "alkionBackupChosen": "Chosen: {name} · {size}",
   "@alkionBackupChosen": {
     "placeholders": {
@@ -821,7 +821,7 @@
   },
   "alkionBackupCheck": "Check backup",
   "alkionBackupChecking": "Checking the backup…",
-  "alkionBackupCheckOk": "Backup verified",
+  "alkionBackupCheckOk": "Backup is good",
   "alkionBackupCheckOkMessage": "Created {created}. All {rows} covered rows match the manifest; schema and integrity checks passed.",
   "@alkionBackupCheckOkMessage": {
     "placeholders": {
@@ -833,10 +833,10 @@
       }
     }
   },
-  "alkionBackupForeignTitle": "Backup from another profile",
-  "alkionBackupForeignProfile": "This backup belongs to another Alkion profile, so it can't be restored into this one. To use it:\n1. Back up this profile first.\n2. Clear Alkion's storage in Android settings.\n3. Open Alkion, choose Go fully offline, then Restore backup.",
-  "alkionBackupFailed": "Backup action failed",
-  "alkionBackupFailedMessage": "{reason}\nYour current data, the backup file and any staging copy are kept.",
+  "alkionBackupForeignTitle": "Backup from another install",
+  "alkionBackupForeignProfile": "This backup is from a different install, so it can't be restored here. Restore it from the start screen of a new install.",
+  "alkionBackupFailed": "Couldn't complete",
+  "alkionBackupFailedMessage": "{reason}\nYour data and the backup are kept.",
   "@alkionBackupFailedMessage": {
     "placeholders": {
       "reason": {
@@ -844,10 +844,67 @@
       }
     }
   },
+  "plainRecoveryDetails": "Details",
+  "@plainRecoveryDetails": {
+    "description": "Label for the collapsed technical details."
+  },
+  "plainRecoveryRestoreExplain": "Replace your data with a backup.",
+  "@plainRecoveryRestoreExplain": {
+    "description": "One-line explanation of restoring."
+  },
+  "plainRecoveryBackupSavedBody": "Copy it off this device to keep it safe.",
+  "@plainRecoveryBackupSavedBody": {
+    "description": "Body shown after a backup is saved."
+  },
+  "plainRecoveryCopySavedBody": "Saved as {name}. Keep a copy off this device.",
+  "@plainRecoveryCopySavedBody": {
+    "description": "Body shown after a backup copy is saved.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "plainRecoveryCheckOkBody": "Created {created}. You can restore from it.",
+  "@plainRecoveryCheckOkBody": {
+    "description": "Body shown when a checked backup is good.",
+    "placeholders": {
+      "created": {
+        "type": "String"
+      }
+    }
+  },
+  "plainRecoveryTechDigest": "Last backup SHA-256: {digest}…",
+  "@plainRecoveryTechDigest": {
+    "description": "Technical detail: last backup digest.",
+    "placeholders": {
+      "digest": {
+        "type": "String"
+      }
+    }
+  },
+  "plainRecoveryTechPath": "Last backup file: {path}",
+  "@plainRecoveryTechPath": {
+    "description": "Technical detail: last backup file path.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "plainRecoveryTechCheck": "Last check: {rows} covered rows match the manifest; schema and integrity checks passed.",
+  "@plainRecoveryTechCheck": {
+    "description": "Technical detail: last check summary.",
+    "placeholders": {
+      "rows": {
+        "type": "int"
+      }
+    }
+  },
   "alkionBackupCloseEditor": "An open editor has unsaved changes. Save or discard them and close the editor, then try again.",
-  "alkionRestoreAction": "Restore from this backup",
+  "alkionRestoreAction": "Restore",
   "alkionRestoreConfirmTitle": "Restore this backup?",
-  "alkionRestoreConfirmMessage": "The backup becomes the selected local state. The current state is kept and fenced, never deleted, and work newer than the backup is listed for review. Alkion closes and must be reopened.",
+  "alkionRestoreConfirmMessage": "This replaces your data with the backup, then Alkion closes and must be reopened.",
   "alkionRestoreConfirmFile": "{name}\nCreated {date}",
   "@alkionRestoreConfirmFile": {
     "placeholders": {
@@ -860,10 +917,10 @@
     }
   },
   "alkionRestoreConfirm": "Restore",
-  "alkionRestorePreparing": "Preparing the restore…",
+  "alkionRestorePreparing": "Restoring…",
   "alkionRestoreWorkoutActiveTitle": "Workout in progress",
   "alkionRestoreWorkoutActive": "Finish or discard your workout first, then restore.",
-  "alkionRestoreHistory": "Restores",
+  "alkionRestoreHistory": "Past restores",
   "alkionRestoreHistoryRow": "Restored {date}",
   "@alkionRestoreHistoryRow": {
     "placeholders": {
@@ -872,13 +929,13 @@
       }
     }
   },
-  "alkionRestoreReviewsSection": "Work newer than a restored backup",
+  "alkionRestoreReviewsSection": "Newer than the restored backup",
   "alkionRestoreNoReviews": "Nothing to review",
-  "alkionRestoreKeepAll": "Keep all as evidence",
-  "alkionRestoreKeepAllTitle": "Keep all as evidence?",
-  "alkionRestoreKeepAllMessage": "Every listed item is marked as kept. Nothing is replayed, changed or deleted, and the evidence stays exactly as it is.",
+  "alkionRestoreKeepAll": "Keep all",
+  "alkionRestoreKeepAllTitle": "Keep all?",
+  "alkionRestoreKeepAllMessage": "Everything listed stays as it is. Nothing is changed or deleted.",
   "alkionRestoreKeepAllConfirm": "Keep all",
-  "alkionRestoreKeeping": "Saving your decisions…",
+  "alkionRestoreKeeping": "Saving…",
   "alkionRestoreTechnicalShow": "Show technical details",
   "alkionRestoreTechnicalHide": "Hide technical details",
   "alkionReviewNewer": "Newer than this backup: {things}",
@@ -977,11 +1034,11 @@
       }
     }
   },
-  "alkionRestoreDoneTitle": "Restore selected",
-  "alkionRestoreDoneBody": "The backup is now the selected local state. The previous state is preserved and fenced; newer work is listed for review. Reopen Alkion to continue.",
+  "alkionRestoreDoneTitle": "Restore done",
+  "alkionRestoreDoneBody": "Your data was replaced with the backup; reopen Alkion to continue.",
   "alkionRestoreReopen": "Reopen Alkion",
-  "alkionRestoreFailedTitle": "Restore not completed",
-  "alkionRestoreFailedBody": "{reason}\nThe backup file, the staging copy and the current state are kept.",
+  "alkionRestoreFailedTitle": "Restore didn't finish",
+  "alkionRestoreFailedBody": "{reason}\nYour data and the backup are kept.",
   "@alkionRestoreFailedBody": {
     "placeholders": {
       "reason": {
@@ -993,16 +1050,16 @@
   "alkionRestoreTargetNotEmpty": "This profile already has data, so the backup can't be restored onto it. Nothing was changed.",
   "alkionRestoreStagingChanged": "The staging copy of the backup changed during the restore. Choose the backup file again and retry.",
   "alkionRestoreInterruptedTitle": "A restore was interrupted",
-  "alkionRestoreInterruptedBody": "Local storage stays closed until you choose. Completing selects the verified staged backup; keeping the current state leaves the staged copy in place.",
-  "alkionRestoreComplete": "Complete restore",
-  "alkionRestoreKeepCurrent": "Keep current state",
-  "alkionRestoreRunning": "Restoring the verified backup. Local storage stays closed until the restore is selected.",
-  "alkionRestoreUnknownNewerWork": "Newer work unknown: the previous local state could not be read. Its bytes are kept unchanged.",
+  "alkionRestoreInterruptedBody": "Finish the restore, or keep your current data.",
+  "alkionRestoreComplete": "Finish restore",
+  "alkionRestoreKeepCurrent": "Keep current data",
+  "alkionRestoreRunning": "Restoring your backup…",
+  "alkionRestoreUnknownNewerWork": "Some newer data couldn't be read. It is kept unchanged.",
   "alkionStoredCopies": "Stored copies",
-  "alkionStoredCopiesExplain": "Private copies Alkion keeps on this device. Nothing here deletes them.",
+  "alkionStoredCopiesExplain": "Copies Alkion keeps on this device.",
   "alkionStoredBackups": "Backups",
   "alkionStoredExports": "Exports",
-  "alkionStoredStaging": "Picked and saved file copies",
+  "alkionStoredStaging": "Copies of picked files",
   "alkionStoredUnavailable": "Sizes are not available on this device.",
   "todayVolumeLoading": "Loading weekly volume…",
   "todayVolumeUnavailable": "Weekly volume unavailable. Current totals could not be loaded.",
