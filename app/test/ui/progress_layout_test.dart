@@ -153,6 +153,8 @@ void main() {
       await tester.pumpWidget(
         f.wrap(const ProgressScreen(), locale: const Locale('de')),
       );
+      await settleReal(tester, ticks: 5);
+      await tester.tap(find.byKey(const ValueKey('progress-section-exercise')));
       await settleReal(tester, ticks: 20);
       expect(find.byKey(const Key('progress-exercise-empty')), findsOneWidget);
       expectLayoutHolds(tester, 'Progress empty 320dp de');

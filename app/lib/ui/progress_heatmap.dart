@@ -20,14 +20,11 @@ final class ProgressBodySurface {
     required this.scores,
     required this.size,
     required this.background,
-    this.selected,
   });
 
   /// Period-bin scores per region ([progressPeriodScore]).
   final Map<WorkloadMuscle, double> scores;
 
-  /// The chosen A3 region, accented on the body.
-  final WorkloadMuscle? selected;
   final Size size;
   final Color background;
 }
@@ -54,7 +51,6 @@ class ProgressHeatmap extends StatelessWidget {
     required this.counts,
     required this.weeks,
     required this.visible,
-    this.selected,
     this.background,
     this.surface,
   });
@@ -68,7 +64,6 @@ class ProgressHeatmap extends StatelessWidget {
   final Map<WorkloadMuscle, int> counts;
   final int weeks;
   final bool visible;
-  final WorkloadMuscle? selected;
   final ProgressBodySurfaceBuilder? surface;
 
   /// The artwork's widest size; it keeps the figure's 4:7 aspect.
@@ -90,7 +85,6 @@ class ProgressHeatmap extends StatelessWidget {
                 for (final region in WorkloadMuscle.values)
                   region: progressPeriodScore(counts[region] ?? 0, weeks),
               },
-              selected: selected,
               size: size,
               background: background ?? t.bg,
             );
@@ -350,7 +344,6 @@ class _LiveBodySurfaceState extends State<_LiveBodySurface> {
                       ? CharacterBodyStyle.female
                       : CharacterBodyStyle.male,
                   scores: surface.scores,
-                  selectedRegion: surface.selected,
                   neutral: t.text,
                   accent: t.accentText,
                   background: surface.background,

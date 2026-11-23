@@ -9,19 +9,23 @@ import 're_listenable.dart';
 /// [loggedDays] counts the distinct qualified session days with at least one
 /// working (not warm-up, not deleted) catalog set in this exact context;
 /// [lastDate] and [lastCreatedAt] name the most recent of them. Sessions
-/// without a qualified calendar day are never counted.
+/// without a qualified calendar day are never counted. [createdAt] is when
+/// the tracking context itself was created (its first stored revision), the
+/// stable order [progressSetupNumbers] numbers added setups by.
 final class ProgressSetupHistory {
   const ProgressSetupHistory({
     required this.selection,
     this.loggedDays = 0,
     this.lastDate,
     this.lastCreatedAt,
+    this.createdAt,
   });
 
   final CatalogSelectionEvidence selection;
   final int loggedDays;
   final String? lastDate;
   final String? lastCreatedAt;
+  final String? createdAt;
 
   bool get hasData => loggedDays > 0;
   String get contextId => selection.contextId;
@@ -48,6 +52,39 @@ ProgressSetupHistory? lastTrainedSetup(Iterable<ProgressSetupHistory> setups) {
   return last;
 }
 
+/// The number Progress shows for each added (non-default) setup, keyed by
+/// context id: per variant (or custom exercise), 2, 3, … in the order the
+/// setups were created, so adding a setup never renumbers an older one. The
+/// default setup is not numbered. Equal creation times fall back to the
+/// context id; a missing or unreadable time sorts last.
+Map<String, int> progressSetupNumbers(
+  Iterable<ProgressSetupHistory> setups, {
+  required bool Function(CatalogSelectionEvidence selection) isDefaultContext,
+}) {
+  final byVariant = <String, List<ProgressSetupHistory>>{};
+  for (final setup in setups) {
+    final selection = setup.selection;
+    if (isDefaultContext(selection)) continue;
+    (byVariant[selection.variantId ?? selection.exerciseId] ??= []).add(setup);
+  }
+  final numbers = <String, int>{};
+  for (final added in byVariant.values) {
+    added.sort((a, b) {
+      // Instants, not text: ISO strings may differ in fractional digits.
+      final x = a.createdAt == null ? null : DateTime.tryParse(a.createdAt!);
+      final y = b.createdAt == null ? null : DateTime.tryParse(b.createdAt!);
+      if (x != null && y != null && x != y) return x.compareTo(y);
+      if (x == null && y != null) return 1;
+      if (x != null && y == null) return -1;
+      return a.contextId.compareTo(b.contextId);
+    });
+    for (final (i, setup) in added.indexed) {
+      numbers[setup.contextId] = i + 2;
+    }
+  }
+  return numbers;
+}
+
 /// Read-only catalog history for Progress's Exercise section: every live
 /// tracking context of the profile, with its logged days.
 ///
@@ -60,11 +97,14 @@ class ProgressExerciseHistory {
 
   final LocalDatabase db;
 
-  // One row per context (kind 'c', with its selection bytes) and one per
-  // context and session day (kind 'd'), so selection bytes are read once.
+  // One row per context (kind 'c', with its selection bytes and the time its
+  // first revision was stored) and one per context and session day (kind
+  // 'd'), so selection bytes are read once.
   static const _sql =
       "SELECT 'c' AS kind, c.id AS context_id, c.execution_bytes, "
-      'NULL AS date, NULL AS created_at '
+      'NULL AS date, (SELECT r.created_at FROM record_revisions r WHERE '
+      "r.profile_id=c.profile_id AND r.kind='trackingContext' AND "
+      'r.record_id=c.id AND r.revision=1) AS created_at '
       'FROM exercise_tracking_contexts c WHERE c.profile_id=? AND c.deleted=0 '
       'UNION ALL '
       "SELECT 'd', s.tracking_context_id, NULL, se.date, MAX(se.created_at) "
@@ -100,6 +140,7 @@ List<ProgressSetupHistory> parseProgressSetupRows(
   List<Map<String, dynamic>> rows,
 ) {
   final selections = <String, CatalogSelectionEvidence>{};
+  final created = <String, String>{};
   final days = <String, List<({String date, String createdAt})>>{};
   for (final row in rows) {
     final contextId = row['context_id'];
@@ -113,6 +154,7 @@ List<ProgressSetupHistory> parseProgressSetupRows(
         );
         if (selection.contextId == contextId) {
           selections[contextId] = selection;
+          if (row['created_at'] case final String at) created[contextId] = at;
         }
       } catch (_) {
         // Unqualified or unreadable stored evidence: never shown.
@@ -146,6 +188,7 @@ List<ProgressSetupHistory> parseProgressSetupRows(
           loggedDays: logged.length,
           lastDate: last?.date,
           lastCreatedAt: last?.createdAt,
+          createdAt: created[id],
         );
       }(),
   ];
