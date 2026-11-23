@@ -133,7 +133,9 @@ final class ProgressMusclesView {
 
 /// The view for the newest [weeks] weeks of [snapshot] under [role], from
 /// [summary] when the caller already holds it for the same snapshot and
-/// period (it does not depend on [role]).
+/// period (it does not depend on [role]). A supplied [summary] carries its
+/// own muscle source, which then decides attribution; [source] applies only
+/// when no summary is given.
 ProgressMusclesView progressMusclesView(
   ProgressSetsSnapshot snapshot, {
   required int weeks,
@@ -155,7 +157,7 @@ ProgressMusclesView progressMusclesView(
     );
   }
   final first = snapshot.window.lastWeeks(weeks).first;
-  final resolutions = snapshot.resolutions(source);
+  final resolutions = snapshot.resolutions(s.source);
   final rows = [
     for (final row in snapshot.rows)
       if (row.weekStart.compareTo(first) >= 0) row,

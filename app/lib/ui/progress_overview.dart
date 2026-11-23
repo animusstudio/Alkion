@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../data/body_workload.dart' show WorkloadAvailability;
 import '../data/catalog_execution_repository.dart';
+import '../data/progress_exercise_history.dart';
 import '../data/progress_sets.dart';
 import '../data/progress_weeks.dart';
 import '../data/stats_repository.dart';
@@ -17,6 +18,7 @@ import '../util/dates.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/section_label.dart';
 import '../widgets/week_columns.dart';
+import 'progress_exercise_picker.dart' show progressSetupLabel;
 import 'today_stat_tiles.dart' show TodayRecentPr;
 
 /// How many recent PRs the Overview reads before keeping the catalog-backed
@@ -32,17 +34,20 @@ final class ProgressOverviewSource {
   /// Explicit streams, e.g. a snapshot stream shared with another Progress
   /// section over the same [window], or synthetic streams in tests.
   /// [snapshots] must be re-listenable (as [ProgressSetsRepository.watch] and
-  /// [StatsRepository.watchRecentPrs] are).
+  /// [StatsRepository.watchRecentPrs] are). [setups] numbers added setups
+  /// for the PR rows; without it they read "Added setup".
   ProgressOverviewSource({
     required this.window,
     required this.snapshots,
     required this.recentPrs,
     required this.isDefaultSetup,
+    this.setups = const Stream.empty(),
   });
 
   /// The local store's streams: one [ProgressSetsRepository.watch] over
   /// [window] (default: the 26 weeks ending in [now]'s week) unless
-  /// [snapshots] is given, and the existing recent-PR stream.
+  /// [snapshots] is given, the existing recent-PR stream and the catalog
+  /// setups ([ProgressExerciseHistory.watchSetups]).
   factory ProgressOverviewSource.local(
     LocalDatabase db, {
     required DateTime now,
@@ -56,6 +61,7 @@ final class ProgressOverviewSource {
       snapshots: snapshots ?? ProgressSetsRepository.local(db).watch(w),
       recentPrs: StatsRepository.local(db).watchRecentPrs(limit: _prReadLimit),
       isDefaultSetup: catalog.isDefaultContext,
+      setups: ProgressExerciseHistory.local(db).watchSetups(),
     );
   }
 
@@ -66,6 +72,9 @@ final class ProgressOverviewSource {
 
   /// Whether a selection is its exercise's standard (default) setup.
   final bool Function(CatalogSelectionEvidence selection) isDefaultSetup;
+
+  /// Every live catalog setup, for [progressSetupNumbers]. Re-listenable.
+  final Stream<List<ProgressSetupHistory>> setups;
 }
 
 /// One recent PR the Overview can name: the set's own catalog selection.
@@ -213,7 +222,19 @@ class _ProgressOverviewSectionState extends State<ProgressOverviewSection> {
         StreamBuilder<List<TodayRecentPr>>(
           stream: _source.recentPrs,
           builder: (context, prSnap) =>
-              _prs(context, snapshot, summary, prSnap),
+              StreamBuilder<List<ProgressSetupHistory>>(
+                stream: _source.setups,
+                builder: (context, setups) => _prs(
+                  context,
+                  snapshot,
+                  summary,
+                  prSnap,
+                  progressSetupNumbers(
+                    setups.data ?? const [],
+                    isDefaultContext: _source.isDefaultSetup,
+                  ),
+                ),
+              ),
         ),
       ]);
     }
@@ -320,6 +341,7 @@ class _ProgressOverviewSectionState extends State<ProgressOverviewSection> {
     ProgressSetsSnapshot snapshot,
     ProgressWeeklySummary summary,
     AsyncSnapshot<List<TodayRecentPr>> prSnap,
+    Map<String, int> setupNumbers,
   ) {
     final l = AppLocalizations.of(context);
     if (prSnap.hasError) {
@@ -354,20 +376,24 @@ class _ProgressOverviewSectionState extends State<ProgressOverviewSection> {
           _PrRow(
             key: ValueKey('progress-overview-pr-$i'),
             pr: pr,
-            setup: _setupLabel(l, pr.selection),
+            setup: _setupLabel(l, pr.selection, setupNumbers),
           ),
       ],
     );
   }
 
-  String _setupLabel(AppLocalizations l, CatalogSelectionEvidence? selection) {
-    if (selection == null) return l.progressOverviewSetupUnidentified;
-    final nickname = selection.contextLabel.trim();
-    if (nickname.isNotEmpty) return nickname;
-    return _source.isDefaultSetup(selection)
-        ? l.progressOverviewStandardSetup
-        : l.progressOverviewAddedSetup;
-  }
+  String _setupLabel(
+    AppLocalizations l,
+    CatalogSelectionEvidence? selection,
+    Map<String, int> numbers,
+  ) => selection == null
+      ? l.progressOverviewSetupUnidentified
+      : progressSetupLabel(
+          l,
+          selection,
+          isDefault: _source.isDefaultSetup(selection),
+          number: numbers[selection.contextId],
+        );
 }
 
 class _StateLine extends StatelessWidget {

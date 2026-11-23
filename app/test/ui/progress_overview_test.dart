@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:alkion/data/catalog_execution_repository.dart';
+import 'package:alkion/data/progress_exercise_history.dart';
 import 'package:alkion/data/progress_sets.dart';
 import 'package:alkion/data/progress_weeks.dart';
 import 'package:alkion/data/session_writer.dart';
@@ -97,11 +98,13 @@ ProgressOverviewSource _source(
   Stream<ProgressSetsSnapshot> snapshots, {
   Stream<List<TodayRecentPr>>? prs,
   Set<String> defaults = const {'press-default'},
+  Stream<List<ProgressSetupHistory>>? setups,
 }) => ProgressOverviewSource(
   window: _window,
   snapshots: snapshots,
   recentPrs: prs ?? Stream.value(const []),
   isDefaultSetup: (s) => defaults.contains(s.contextId),
+  setups: setups ?? const Stream.empty(),
 );
 
 Widget _app(
@@ -326,6 +329,38 @@ void main() {
       expect(find.descendant(of: list, matching: _text('Aug')), findsNothing);
     });
 
+    testWidgets('an added setup is numbered by creation order, as in the '
+        'Exercise picker', (tester) async {
+      final older = _selection(
+        exercise: 'synthetic-curl',
+        context: 'curl-z-older',
+        label: 'Synthetic curl',
+      );
+      final newer = _selection(
+        exercise: 'synthetic-curl',
+        context: 'curl-a-newer',
+        label: 'Synthetic curl',
+      );
+      final setups = [
+        ProgressSetupHistory(selection: newer, createdAt: '2026-11-10T00:00Z'),
+        ProgressSetupHistory(selection: older, createdAt: '2026-10-01T00:00Z'),
+      ];
+      await _pump(
+        tester,
+        _source(
+          Stream.value(
+            _ready([_row('n1', '2026-11-24', session: 'b', selection: newer)]),
+          ),
+          prs: Stream.value([_pr('synthetic-curl', '2026-11-24')]),
+          setups: Stream.value(setups),
+        ),
+      );
+      await tester.pump();
+      // The newer context sorts first by id, but was created second.
+      expect(_text('Setup 3 · Tue 24 Nov'), findsOneWidget);
+      expect(_text('Added setup'), findsNothing);
+    });
+
     testWidgets('PR weights use the display unit formatter', (tester) async {
       final units = UnitService();
       // Display only: the unbound service keeps lb without persisting it.
@@ -383,7 +418,7 @@ void main() {
         ),
       );
       expect(find.byKey(const Key('progress-overview-empty')), findsOneWidget);
-      expect(find.text('No workouts in the last 12 weeks'), findsOneWidget);
+      expect(find.text('No sessions in the last 12 weeks'), findsOneWidget);
       expect(find.byType(WeekColumns), findsNothing);
       expect(find.text('RECENT PRS'), findsNothing);
       expect(find.byKey(const Key('progress-overview-prs')), findsNothing);

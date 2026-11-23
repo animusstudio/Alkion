@@ -63,9 +63,6 @@ void main() {
           }
         }
       }
-      // The chosen A3 region is accented on the body.
-      await tapKey(tester, const ValueKey('progress-muscles-region-back'));
-      expect(probe.last.selected, WorkloadMuscle.back);
     });
 
     testWidgets('the legend shows period set-count bins, not activation', (

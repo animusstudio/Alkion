@@ -233,6 +233,31 @@ void main() {
     expect(current.counters!.unattributedSets, 3);
   });
 
+  test('the SQL window keeps its first Monday and its last day, and drops '
+      'the day before and endExclusive', () async {
+    expect(window.firstWeek, '2026-11-02');
+    expect(window.endExclusive, '2026-11-30');
+    await finish('before-first', '2026-11-01', [(id: 'b-1', warmup: false)]);
+    await finish('first-monday', '2026-11-02', [(id: 'f-1', warmup: false)]);
+    await finish('last-day', '2026-11-29', [(id: 'l-1', warmup: false)]);
+    await finish('end-exclusive', '2026-11-30', [(id: 'e-1', warmup: false)]);
+    final snapshot = await ProgressSetsRepository.local(db).load(window);
+    expect(snapshot.rows.map((r) => r.setId), ['f-1', 'l-1']);
+    expect(snapshot.rows.map((r) => r.day), ['2026-11-02', '2026-11-29']);
+    final weekly = progressWeeklySummary(snapshot, weeks: 4);
+    expect(weekly.weeks.map((w) => w.workingSets), [1, 0, 0, 1]);
+  });
+
+  test('a non-token watch error emits unavailable and closes', () async {
+    final failing = _FailingWatchDatabase(db);
+    final emitted = await ProgressSetsRepository.local(
+      failing,
+    ).watch(window).toList().timeout(const Duration(seconds: 5));
+    expect(emitted, hasLength(1));
+    expect(emitted.single.availability, WorkloadAvailability.unavailable);
+    expect(emitted.single.rows, isEmpty);
+  });
+
   test('a fresh profile reads as ready and empty', () async {
     final snapshot = await ProgressSetsRepository.local(db).load(window);
     expect(snapshot.isReady, isTrue);
@@ -319,4 +344,14 @@ class _TokenDatabase implements LocalDatabase {
   ]) => delegate.getAll(sql, parameters);
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A real store whose watches fail with an ordinary (non-token) error.
+class _FailingWatchDatabase extends _TokenDatabase {
+  _FailingWatchDatabase(super.delegate);
+  @override
+  Stream<List<Map<String, dynamic>>> watch(
+    String sql, {
+    List<Object?> parameters = const [],
+  }) => Stream.error(StateError('synthetic watch failure'));
 }

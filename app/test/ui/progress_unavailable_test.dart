@@ -52,6 +52,11 @@ Future<void> _pump(
     f.wrap(ProgressScreen(initialTarget: target), db: db),
   );
   await settleReal(tester, ticks: 20);
+  if (target == null) {
+    // Progress opens on Overview; the Exercise section is one tap away.
+    await tester.tap(find.byKey(const ValueKey('progress-section-exercise')));
+    await settleReal(tester, ticks: 20);
+  }
 }
 
 void main() {

@@ -46,6 +46,8 @@ void main() {
       await tester.pumpWidget(
         harness.wrap(const Scaffold(body: ProgressScreen())),
       );
+      await settleReal(tester, ticks: 5);
+      await tester.tap(find.byKey(const ValueKey('progress-section-exercise')));
       await settleUntilFound(
         tester,
         find.text(_l.progressExerciseEmpty),
@@ -78,7 +80,7 @@ void main() {
       await settleReal(tester, ticks: 5);
       expect(find.byType(ProgressExercisePicker), findsNothing);
 
-      await tester.pumpWidget(f.wrap(const ProgressScreen()));
+      await tester.tap(find.byKey(const ValueKey('progress-section-exercise')));
       await settleReal(tester, ticks: 20);
       await tester.tap(find.byKey(const Key('progress-exercise-selector')));
       await settleReal(tester, ticks: 10);

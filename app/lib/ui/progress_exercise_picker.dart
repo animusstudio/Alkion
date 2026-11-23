@@ -36,7 +36,8 @@ final class ProgressPickerEntry {
   /// The variant's primary regions, or its equipment; never empty.
   final String variantSubtitle;
 
-  /// The setup's nickname, "Standard setup" or "Setup N"; never empty.
+  /// [progressSetupLabel]: the nickname, "Standard setup" or "Setup N";
+  /// never empty.
   final String setupLabel;
 
   /// Whether this is the variant's default setup without a nickname, so its
@@ -51,6 +52,26 @@ final class ProgressPickerEntry {
   /// is not the plain default one.
   String get subtitle =>
       defaultSetup ? variantSubtitle : '$variantSubtitle · $setupLabel';
+}
+
+/// Progress's one setup label rule, shared by the Exercise picker and the
+/// Overview's PR rows: the setup's nickname; else "Standard setup" for the
+/// variant's default setup; else "Setup N", with [number] from
+/// [progressSetupNumbers] (creation order, so it is stable when a setup is
+/// added). An added setup whose number is not known (its context is no
+/// longer listed, or the list has not loaded) reads "Added setup".
+String progressSetupLabel(
+  AppLocalizations l,
+  CatalogSelectionEvidence selection, {
+  required bool isDefault,
+  int? number,
+}) {
+  final nickname = selection.contextLabel.trim();
+  if (nickname.isNotEmpty) return nickname;
+  if (isDefault) return l.progressExerciseDefaultSetup;
+  return number == null
+      ? l.progressOverviewAddedSetup
+      : l.progressExerciseSetupNumber(number);
 }
 
 /// Labels every setup in [setups] for the picker and the selector row.
@@ -101,15 +122,10 @@ List<ProgressPickerEntry> progressPickerEntries(
     return labels.equipment(variant.equipmentKind);
   }
 
-  // Added setups are numbered per variant, in context-id order.
-  final ordinals = <String, int>{};
-  final counters = <String, int>{};
-  for (final setup in setups) {
-    final selection = setup.selection;
-    if (isDefaultContext(selection)) continue;
-    final key = selection.variantId ?? selection.exerciseId;
-    ordinals[selection.contextId] = (counters[key] = (counters[key] ?? 1) + 1);
-  }
+  final numbers = progressSetupNumbers(
+    setups,
+    isDefaultContext: isDefaultContext,
+  );
 
   return [
     for (final setup in setups)
@@ -121,11 +137,12 @@ List<ProgressPickerEntry> progressPickerEntries(
             : bundle?.families[variant.familyId];
         final nickname = selection.contextLabel.trim();
         final isDefault = isDefaultContext(selection);
-        final setupLabel = nickname.isNotEmpty
-            ? nickname
-            : isDefault
-            ? l.progressExerciseDefaultSetup
-            : l.progressExerciseSetupNumber(ordinals[selection.contextId] ?? 2);
+        final setupLabel = progressSetupLabel(
+          l,
+          selection,
+          isDefault: isDefault,
+          number: numbers[selection.contextId],
+        );
         final familyKey = family != null
             ? 'family:${family.id}'
             : 'exercise:${selection.exerciseId}';

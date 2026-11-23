@@ -537,7 +537,7 @@
       }
     }
   },
-  "progressOverviewEmptyTitle": "No workouts in the last {count} weeks",
+  "progressOverviewEmptyTitle": "No sessions in the last {count} weeks",
   "@progressOverviewEmptyTitle": {
     "placeholders": {
       "count": {
@@ -567,7 +567,6 @@
   },
   "progressOverviewPrsLoading": "Loading recent PRs…",
   "progressOverviewPrsUnavailable": "Recent PRs unavailable. They could not be loaded.",
-  "progressOverviewStandardSetup": "Standard setup",
   "progressOverviewAddedSetup": "Added setup",
   "progressOverviewSetupUnidentified": "Setup not identified",
   "progressMetricTopSet": "Top set",
@@ -841,6 +840,11 @@
     }
   },
   "progressExerciseDetailsUnavailable": "Catalog details unavailable",
+  "progressSectionsLabel": "Progress sections",
+  "progressSectionOverview": "Overview",
+  "progressSectionMuscles": "Muscles",
+  "progressSectionExercise": "Exercise",
+  "progressSectionBodyweight": "Bodyweight",
   "restUnavailableUntilSaved": "Unavailable until the workout is saved",
   "restChangesWaitForSave": "Rest changes wait until the workout is saved",
   "finishNotSavedBanner": "This workout isn't saved yet and is kept as it is. Tap Finish workout to try again.",

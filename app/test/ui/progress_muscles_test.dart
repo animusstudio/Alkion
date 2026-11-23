@@ -332,6 +332,7 @@ void main() {
           ProgressMusclesSection(
             window: musclesWindow,
             snapshots: controller.stream,
+            visible: true,
             bodySurface: SurfaceProbe().build,
           ),
         ),

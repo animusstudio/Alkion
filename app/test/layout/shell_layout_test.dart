@@ -142,13 +142,31 @@ void main() {
         findsOneWidget,
       );
 
+      expect(
+        tester
+            .widget<ProgressScreen>(
+              find.byType(ProgressScreen, skipOffstage: false),
+            )
+            .visible,
+        isFalse,
+      );
       await openTab(tester, AlkionGlyph.progress);
+      expect(
+        tester.widget<ProgressScreen>(find.byType(ProgressScreen)).visible,
+        isTrue,
+      );
       await settleUntilFound(
         tester,
-        // The legacy-only seed has no catalog evidence, so the Exercise
-        // section shows its empty state; catalog Progress has its own
-        // sweep in test/ui/progress_layout_test.dart.
-        textWithAnyOf(find.byType(ProgressScreen), [l.progressExerciseEmpty]),
+        // Progress opens on the Overview. This harness store predates the
+        // catalog execution schema (the app always opens the current one),
+        // so the Overview's set read reports its plain unavailable state;
+        // catalog Progress has its own sweeps in
+        // test/ui/progress_screen_test.dart and progress_layout_test.dart.
+        find.byWidgetPredicate(
+          (w) =>
+              w.key == const Key('progress-overview-empty') ||
+              w.key == const Key('progress-overview-unavailable'),
+        ),
         where: 'Progress $name',
       );
       await expectLayoutHoldsWhileScrolling(
@@ -158,6 +176,14 @@ void main() {
       );
 
       await openTab(tester, AlkionGlyph.history);
+      expect(
+        tester
+            .widget<ProgressScreen>(
+              find.byType(ProgressScreen, skipOffstage: false),
+            )
+            .visible,
+        isFalse,
+      );
       await expectLayoutHoldsWhileScrolling(
         tester,
         find.byType(HistoryScreen),

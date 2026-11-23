@@ -360,5 +360,26 @@ void main() {
       expect(identical(view.summary, summary), isTrue);
       expect(view.periodCounts[WorkloadMuscle.shoulders], 1);
     });
+
+    test('a supplied summary decides attribution with its own source', () {
+      // Only recorded profiles exist, so the current source attributes none.
+      final snapshot = musclesSnapshot([musclesRow('a', '2026-11-23')]);
+      final current = progressMuscleSummary(
+        snapshot,
+        weeks: 4,
+        source: ProgressMuscleSource.current,
+      );
+      final view = progressMusclesView(snapshot, weeks: 4, summary: current);
+      expect(view.periodCounts[WorkloadMuscle.chest], 0);
+      expect(view.attributedSets, 0);
+      expect(view.unattributedSets, 1);
+      final recorded = progressMusclesView(
+        snapshot,
+        weeks: 4,
+        source: ProgressMuscleSource.current,
+        summary: progressMuscleSummary(snapshot, weeks: 4),
+      );
+      expect(recorded.attributedSets, 1);
+    });
   });
 }

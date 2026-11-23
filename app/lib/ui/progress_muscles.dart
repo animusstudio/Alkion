@@ -17,6 +17,7 @@ import '../widgets/section_label.dart';
 import '../widgets/text_motion.dart';
 import 'body_figure.dart' show workloadRegionLabel;
 import 'progress_heatmap.dart';
+import 'progress_segments.dart';
 
 /// Progress's Muscles section (A3, A4, A5, A9): weekly working sets for a
 /// chosen body region over 4, 12 or 26 weeks, and a body heatmap of the same
@@ -41,7 +42,7 @@ class ProgressMusclesSection extends StatefulWidget {
     super.key,
     this.window,
     this.snapshots,
-    this.visible = true,
+    required this.visible,
     this.bodySurface,
   }) : assert(
          (window == null) == (snapshots == null),
@@ -132,7 +133,7 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
         style: dim,
       ),
       const SizedBox(height: 16),
-      _Segments(
+      ProgressSegments(
         key: const Key('progress-muscles-periods'),
         label: l.progressMusclesPeriodLabel,
         options: [
@@ -149,7 +150,7 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
         ],
       ),
       const SizedBox(height: 8),
-      _Segments(
+      ProgressSegments(
         key: const Key('progress-muscles-roles'),
         label: l.progressMusclesRoleLabel,
         options: [
@@ -249,7 +250,6 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
         counts: counts,
         weeks: _weeks,
         visible: widget.visible,
-        selected: region,
         surface: widget.bodySurface,
       ),
       const SizedBox(height: 24),
@@ -309,78 +309,6 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
         ),
       ),
     ];
-  }
-}
-
-typedef _Option = ({Key key, String label, bool selected, VoidCallback onTap});
-
-/// Equal-width single-choice segments, styled as Progress's metric tabs.
-class _Segments extends StatelessWidget {
-  const _Segments({super.key, required this.label, required this.options});
-  final String label;
-  final List<_Option> options;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Semantics(
-      container: true,
-      label: label,
-      // Equal heights when one label wraps to two lines.
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (i, option) in options.indexed) ...[
-              if (i > 0) const SizedBox(width: 8),
-              Expanded(
-                child: GlitchTap(
-                  enabled: !option.selected,
-                  child: Semantics(
-                    selected: option.selected,
-                    button: true,
-                    child: Material(
-                      key: option.key,
-                      color: option.selected ? t.surface2 : t.sunken,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.control),
-                        side: BorderSide(
-                          color: option.selected ? t.lineStrong : t.line,
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: option.onTap,
-                        focusColor: t.focus.withValues(alpha: .16),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 48),
-                          child: Padding(
-                            padding: const EdgeInsets.all(8),
-                            child: Center(
-                              child: GlitchLabel(
-                                option.label,
-                                fit: true,
-                                maxLines: 2,
-                                textAlign: TextAlign.center,
-                                style: WorkoutType.body(
-                                  size: 14,
-                                  weight: FontWeight.w500,
-                                  color: option.selected ? t.text : t.dim,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
   }
 }
 
