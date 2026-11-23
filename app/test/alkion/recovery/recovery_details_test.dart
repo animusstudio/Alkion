@@ -284,10 +284,6 @@ void main() {
       },
     );
 
-    // The remaining cases predate de/es coverage; only the front check above
-    // (forbidden words) runs in all four locales.
-    if (code == 'de' || code == 'es') continue;
-
     testWidgets(
       '$code: Details reaches restore history, kept data, newer work and stored copies',
       (tester) async {
