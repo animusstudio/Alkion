@@ -154,14 +154,14 @@ void main() {
           await tester.pumpWidget(presented.last);
           await tester.pump();
           expect(find.byType(CatalogStartupMark), findsNothing);
-          expect(
-            find.textContaining('Your existing files are preserved'),
-            findsOneWidget,
-          );
+          expect(find.text('Something went wrong. Try again.'), findsOneWidget);
           // A non-storage error is not described as a storage failure, and
           // its raw text stays off screen; only its type sits behind the
           // collapsed technical details.
-          expect(find.textContaining('Local storage'), findsNothing);
+          expect(
+            find.textContaining("Your data couldn't be opened"),
+            findsNothing,
+          );
           expect(
             find.textContaining('synthetic catalog failure'),
             findsNothing,

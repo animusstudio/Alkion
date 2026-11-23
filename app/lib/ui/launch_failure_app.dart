@@ -11,10 +11,11 @@ import '../util/error_message.dart';
 import '../widgets/fit_label.dart';
 
 /// Shown when Alkion cannot start: no store is open and no settings exist yet,
-/// so it follows the system theme and the device language. It names what went
-/// wrong in plain words (via [userMessage]), keeps the stable category behind
-/// a collapsed "Technical details" line, and offers "Try again", which re-runs
-/// the whole launch through [relaunch]. Existing files are never touched here.
+/// so it follows the system theme and the device language. Its front is one
+/// plain sentence (via [userMessage]); the stable category, or for any other
+/// error only its type name, sits behind a collapsed "Technical details"
+/// line. "Try again" re-runs the whole launch through [relaunch]. Existing
+/// files are never touched here.
 class AlkionPreflightApp extends StatelessWidget {
   const AlkionPreflightApp({super.key, this.error, this.relaunch});
 
@@ -77,13 +78,15 @@ class _LaunchFailureScreenState extends State<LaunchFailureScreen> {
     final tokens = context.tokens;
     final error = widget.error;
     final mapped = error == null ? null : userMessage(l, error);
-    // A refused store is a storage failure at launch, not "this change".
+    // One sentence on the front. A refused store is a storage failure at
+    // launch, not "this change".
     final message = switch (mapped?.bucket) {
       null => l.launchFailureStorage,
       ErrorBucket.recovery => l.launchFailureStorage,
       _ => mapped!.message,
     };
     // Only the stable category, never the exception text (it can hold paths).
+    // The type-name fallback is shown only inside the collapsed section.
     final details = error == null
         ? null
         : mapped?.details ?? error.runtimeType.toString();
@@ -118,7 +121,7 @@ class _LaunchFailureScreenState extends State<LaunchFailureScreen> {
                   ),
                   const SizedBox(height: AppSpacing.md),
                   Text(
-                    '$message ${l.launchFailurePreserved}',
+                    message,
                     key: const Key('launch-failure-message'),
                     style: WorkoutType.body(size: 16, color: tokens.dim),
                   ),
