@@ -101,7 +101,7 @@ void main() {
         reason:
             'full saved order after last-trained B must pick C, not active-list A',
       );
-      expect(card.workload!.coverage!.mappedSets, 3);
+      expect(card.workload!.coverage!.eligibleSets, 3);
       await scrollIntoView(
         tester,
         find.byType(TodayScreen),

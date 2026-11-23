@@ -86,7 +86,6 @@ WorkoutWorkload _workload() => calculateWorkoutWorkload(
   mode: WorkoutWorkloadMode.saved,
   exercises: [
     WorkloadExerciseInput(
-      muscleGroup: '',
       catalogBacked: true,
       resolution: CatalogMuscleResolution(
         profile: _profile(2),
@@ -101,7 +100,6 @@ WorkoutWorkload _workload() => calculateWorkoutWorkload(
       ],
     ),
     const WorkloadExerciseInput(
-      muscleGroup: '',
       catalogBacked: true,
       resolution: CatalogMuscleResolution(reason: 'synthetic_missing'),
       sets: [
@@ -112,11 +110,11 @@ WorkoutWorkload _workload() => calculateWorkoutWorkload(
         ),
       ],
     ),
+    // A set without a catalog profile is counted but colors no region.
     const WorkloadExerciseInput(
-      muscleGroup: 'chest',
       sets: [
         WorkloadSetInput(
-          physicalId: 'legacy',
+          physicalId: 'uncataloged',
           completed: true,
           isWarmup: false,
         ),
@@ -159,7 +157,6 @@ WorkoutWorkload _singleProfile(CatalogMuscleProfile profile) =>
       mode: WorkoutWorkloadMode.saved,
       exercises: [
         WorkloadExerciseInput(
-          muscleGroup: '',
           catalogBacked: true,
           resolution: CatalogMuscleResolution(profile: profile),
           sets: const [
@@ -173,11 +170,10 @@ WorkoutWorkload _singleProfile(CatalogMuscleProfile profile) =>
       ],
     );
 
-WorkoutWorkload _legacyOnly() => calculateWorkoutWorkload(
+WorkoutWorkload _uncatalogedOnly() => calculateWorkoutWorkload(
   mode: WorkoutWorkloadMode.saved,
   exercises: const [
     WorkloadExerciseInput(
-      muscleGroup: 'chest',
       sets: [WorkloadSetInput(completed: true, isWarmup: false)],
     ),
   ],
@@ -220,7 +216,8 @@ void main() {
     tester,
   ) async {
     await open(tester);
-    // All strength roles of the recorded profile; legacy chest is not mixed in.
+    // All strength roles of the recorded profile; the uncataloged set adds
+    // no region.
     for (final region in [
       WorkloadMuscle.glutes,
       WorkloadMuscle.core,
@@ -278,12 +275,14 @@ void main() {
     });
   }
 
-  testWidgets('legacy-only work selects the coarse legacy view', (
+  testWidgets('work without a catalog profile colors no region', (
     tester,
   ) async {
-    await open(tester, workload: _legacyOnly);
-    expect(art(tester).scores[WorkloadMuscle.chest], .2);
-    expect(count(tester, WorkloadMuscle.chest), '1');
+    await open(tester, workload: _uncatalogedOnly);
+    for (final muscle in WorkloadMuscle.values) {
+      expect(art(tester).scores[muscle] ?? 0, 0);
+      expect(count(tester, muscle), '0');
+    }
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -297,13 +296,13 @@ void main() {
     expect(find.byKey(const Key('body-workload-read-state')), findsOneWidget);
     expect(find.bySemanticsLabel('Loading workout counts…'), findsOneWidget);
     expect(find.byKey(const ValueKey('body-count-chest')), findsNothing);
-    source.value = _legacyOnly();
+    source.value = _singleProfile(_onlyProfile('glutes', 'strength'));
     await tester.pumpAndSettle();
-    expect(count(tester, WorkloadMuscle.chest), '1');
+    expect(count(tester, WorkloadMuscle.glutes), '1');
     source.value = _singleProfile(_onlyProfile('core', 'stretch_target'));
     await tester.pumpAndSettle();
     expect(count(tester, WorkloadMuscle.core), '1');
-    expect(count(tester, WorkloadMuscle.chest), '0');
+    expect(count(tester, WorkloadMuscle.glutes), '0');
     source.value = _singleProfile(
       _onlyProfile('forearms', 'conditioning_participation'),
     );
