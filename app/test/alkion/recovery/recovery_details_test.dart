@@ -138,6 +138,26 @@ const _forbidden = {
     'righe',
     'recintat',
   ],
+  'de': [
+    'sha-256',
+    'hash',
+    'prüfsumme',
+    'manifest',
+    'schema',
+    'staging',
+    'byte',
+    'zeile',
+  ],
+  'es': [
+    'sha-256',
+    'hash',
+    'resumen criptogr',
+    'manifiesto',
+    'esquema',
+    'staging',
+    'byte',
+    'filas',
+  ],
 };
 
 final _details = find.byKey(const Key('recovery-details'));
@@ -205,7 +225,7 @@ void main() {
     await tester.runAsync(() => out.delete(recursive: true));
   }
 
-  for (final code in const ['en', 'it']) {
+  for (final code in const ['en', 'it', 'de', 'es']) {
     final l = lookupAppLocalizations(Locale(code));
 
     testWidgets(
@@ -263,6 +283,10 @@ void main() {
         }
       },
     );
+
+    // The remaining cases predate de/es coverage; only the front check above
+    // (forbidden words) runs in all four locales.
+    if (code == 'de' || code == 'es') continue;
 
     testWidgets(
       '$code: Details reaches restore history, kept data, newer work and stored copies',
