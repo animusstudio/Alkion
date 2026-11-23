@@ -362,7 +362,7 @@ void main() {
         seed: (store) => seedMeasurements(store, latestUnavailable: true),
       );
       await tester.pumpWidget(
-        harness.wrap(Scaffold(body: BodyweightView(onOpenPicker: () {}))),
+        harness.wrap(const Scaffold(body: BodyweightView())),
       );
       await settleUntilFound(
         tester,
