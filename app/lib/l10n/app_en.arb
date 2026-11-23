@@ -603,6 +603,89 @@
   "progressStatCurrent": "Current",
   "progressStatBest": "Best",
   "progressStat12wkDelta": "12wk Δ",
+  "progressMusclesTitle": "Sets per muscle",
+  "progressMusclesSource": "Counted from the catalog muscle profile saved with each set. Today's weekly volume uses exercise groups, so its numbers can differ.",
+  "progressMusclesPeriodLabel": "Period",
+  "progressMusclesPeriod": "{weeks} weeks",
+  "@progressMusclesPeriod": {
+    "placeholders": {
+      "weeks": {
+        "type": "int"
+      }
+    }
+  },
+  "progressMusclesRoleLabel": "Muscle role",
+  "progressMusclesRolePrimary": "Primary",
+  "progressMusclesRoleAny": "All roles",
+  "progressMusclesRoleHint": "All roles adds secondary and stabilizer sets. Warm-ups never count.",
+  "progressMusclesLoading": "Loading muscle counts…",
+  "progressMusclesUnavailable": "Muscle counts could not be read.",
+  "progressMusclesEmpty": "No workouts logged yet. Muscle counts appear after your first workout.",
+  "progressMusclesPeriodEmpty": "No working sets in the last {weeks} weeks.",
+  "@progressMusclesPeriodEmpty": {
+    "placeholders": {
+      "weeks": {
+        "type": "int"
+      }
+    }
+  },
+  "progressMusclesNoAttributed": "No set in this period is attributed to a muscle region in this view.",
+  "progressMusclesCoverage": "{count, plural, =0{Muscle coverage is partial. Every set in this period is attributed to a muscle in this view.} =1{Muscle coverage is partial. 1 set in this period is not attributed to a muscle in this view.} other{Muscle coverage is partial. {count} sets in this period are not attributed to a muscle in this view.}}",
+  "@progressMusclesCoverage": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "progressMusclesRegionLabel": "Region",
+  "progressMusclesSharedNote": "A set that works several regions counts in each one, so region counts are never added up.",
+  "progressMusclesRegionChip": "{count, plural, =1{{region}, 1 set} other{{region}, {count} sets}}",
+  "@progressMusclesRegionChip": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "region": {
+        "type": "String"
+      }
+    }
+  },
+  "progressMusclesRegionPeriod": "{count, plural, =1{{region}: 1 set in {weeks} weeks} other{{region}: {count} sets in {weeks} weeks}}",
+  "@progressMusclesRegionPeriod": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "region": {
+        "type": "String"
+      },
+      "weeks": {
+        "type": "int"
+      }
+    }
+  },
+  "progressMusclesChartCaption": "Working sets per week",
+  "progressMusclesWeekBar": "{count, plural, =1{Week of {date}: 1 set} other{Week of {date}: {count} sets}}",
+  "@progressMusclesWeekBar": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "progressHeatmapTitle": "Body heatmap",
+  "progressHeatmapLegendNote": "Shading shows working-set counts in the last {weeks} weeks, not muscle activation.",
+  "@progressHeatmapLegendNote": {
+    "placeholders": {
+      "weeks": {
+        "type": "int"
+      }
+    }
+  },
   "progressEmpty": "No exercises found",
   "progressChooseExercise": "Choose exercise",
   "progressSame": "same",
