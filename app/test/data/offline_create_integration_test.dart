@@ -3,15 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/models.dart';
-import 'package:alkion/store/local_store.dart';
-import '../alkion/domains/local_screen_harness.dart';
+import '../support/screen_harness.dart';
 
 void main() {
   late Directory root;
-  late LocalStore store;
+  late FixtureDatabase store;
   setUp(() async {
     root = await Directory.systemTemp.createTemp('alkion-offline');
-    store = await openDomainStore(root);
+    store = await FixtureDatabase.open(root, catalog: true);
   });
   tearDown(() async {
     await store.close();
@@ -36,17 +35,28 @@ void main() {
   test(
     'saveDay new day plus stable slot is visible and atomic offline',
     () async {
-      await seedExercise(store, 'ex', 'Bench');
+      final owned = await seedCatalogExercise(
+        store,
+        syntheticCatalogBundle(),
+        SyntheticVariant.standingPress,
+      );
       final repo = DayTemplateRepository.local(store);
       await repo.saveDay(
         draft: DayDraft(
           name: 'Push',
-          slots: [SlotDraft(exerciseId: 'ex')],
+          slots: [
+            SlotDraft(exerciseId: owned.exercise.id, catalog: owned.selection),
+          ],
         ),
       );
       final days = await repo.watchDays().first;
       expect(days, hasLength(1));
       expect(days.single.slots.single.id, isNotNull);
+      expect(days.single.slots.single.exerciseId, owned.exercise.id);
+      expect(
+        days.single.slots.single.catalog?.variantId,
+        owned.selection.variantId,
+      );
       expect(days.single.slots.single.workSets, isNull);
       expect(days.single.isTemplate, isFalse);
     },

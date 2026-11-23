@@ -5,6 +5,8 @@ import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/store/local_store.dart';
 
+import 'synthetic_catalog.dart';
+
 const _profileId = 'memory-catalog-test';
 
 /// Test-only store stand-in. The in-memory state below never reads or writes
@@ -23,8 +25,28 @@ class _InertDatabase implements LocalDatabase {
 /// need no admitted store. Recents, favorites and indexes stay in memory; an
 /// explicit [materialize] creates an ordinary exercise in the repository the
 /// caller passes, without catalog selection evidence.
+///
+/// Tests that need stored catalog-bound or custom exercises use the real
+/// runtime instead: `ScreenHarness.open(tester, catalog: ...)` with the seeds
+/// in `synthetic_catalog.dart`.
 class MemoryCatalogState extends CatalogRuntimeState {
   MemoryCatalogState(CatalogBundle bundle) : super(bundle, _InertDatabase());
+
+  /// Over the shared synthetic bundle; see [syntheticCatalogBundle] for
+  /// [artwork] and the optional browse classification.
+  MemoryCatalogState.synthetic({
+    bool artwork = false,
+    Map<String, Set<String>>? targetGroups,
+    Map<String, Set<String>> secondaryGroups = const {},
+    Map<String, Set<String>> activityGroups = const {},
+  }) : this(
+         syntheticCatalogBundle(
+           artwork: artwork,
+           targetGroups: targetGroups,
+           secondaryGroups: secondaryGroups,
+           activityGroups: activityGroups,
+         ),
+       );
 
   final _indexes = <String, CatalogIndex>{};
   final _materialized = <String, Exercise>{};

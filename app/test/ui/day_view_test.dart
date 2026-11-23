@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:convert';
 
-import 'package:alkion/catalog/catalog.dart';
 import 'package:alkion/catalog_ui/catalog_media_widgets.dart';
 import 'package:alkion/catalog_ui/catalog_scope.dart';
 import 'package:alkion/data/models.dart';
@@ -18,7 +16,6 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-import '../catalog/catalog_fixture.dart';
 import '../support/memory_catalog_state.dart';
 import '../support/screen_harness.dart';
 
@@ -84,40 +81,11 @@ class _GateDatabase extends RealZoneDatabase {
   }
 }
 
-String _variantId(int n) =>
-    '10000000-0000-4000-8000-${n.toString().padLeft(12, '0')}';
-
 /// A memory catalog with one variant that has reviewed owner artwork; `ex1`
 /// (Bench Press) is backed by it, `ex2` (Barbell Row) stays owned.
 MemoryCatalogState _catalog() {
-  final source = syntheticCatalog();
-  (source['facet_vocabulary']['support'] as List).add('flat_bench');
-  (source['families'] as List).add({
-    'id': _variantId(500),
-    'key': 'synthetic_media_family',
-    'names': {'en': 'Synthetic media family'},
-  });
-  (source['variants'] as List).add({
-    'id': _variantId(501),
-    'key': 'barbell_bench_press',
-    'family_id': _variantId(500),
-    'revision': 1,
-    'names': {'en': 'Synthetic bench'},
-    'equipment_kind': 'barbell',
-    'facets': {'angle': 'flat', 'support': 'flat_bench'},
-    'measurement_profile': 'load_reps',
-  });
-  (source['muscle_profiles'] as List).add({
-    'id': 'synthetic-media-profile',
-    'variant_id': _variantId(501),
-    'variant_revision': 1,
-    'coverage': 'unknown',
-    'relationships': <Map<String, String>>[],
-  });
-  final state = MemoryCatalogState(
-    CatalogBundle.fromJsonString(jsonEncode(source)),
-  );
-  state.exercises['ex1'] = CatalogChoice.variant(_variantId(501));
+  final state = MemoryCatalogState.synthetic(artwork: true);
+  state.exercises['ex1'] = CatalogChoice.variant(syntheticArtworkVariantId);
   return state;
 }
 
@@ -663,7 +631,9 @@ void main() {
       },
     );
     // The missing id is even known to the catalog: the row stays inert.
-    catalog.exercises['gone'] = CatalogChoice.variant(_variantId(501));
+    catalog.exercises['gone'] = CatalogChoice.variant(
+      syntheticArtworkVariantId,
+    );
     await mount(tester, id: 'd4', catalog: catalog);
     final unavailable = find.text(en.dayViewExerciseUnavailable);
     await settleUntilFound(tester, unavailable, where: 'unavailable row');
