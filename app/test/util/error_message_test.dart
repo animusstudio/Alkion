@@ -121,7 +121,7 @@ void main() {
       expect(m.message, isNot(contains('Alkion store')));
     });
 
-    test('recovery uses the unchanged recovery wording', () {
+    test('recovery uses the generic store-recovery sentence', () {
       final m = userMessage(en, const StoreException('recovery_required'));
       expect(m.message, en.alkionStoreRecoveryBody);
     });
@@ -173,6 +173,76 @@ void main() {
         for (final message in messages) {
           expect(message.trim(), isNotEmpty);
           expect(message, isNot(contains('_')));
+        }
+      });
+    }
+  });
+
+  group('forcing every bucket', () {
+    const secret = '/data/user/0/synthetic/private/alkion.sqlite';
+    // Each sample carries text that must never reach a message.
+    final samples = <ErrorBucket, Object>{
+      ErrorBucket.conflict: const StoreException('revision_conflict'),
+      ErrorBucket.recovery: const StoreException('recovery_required'),
+      ErrorBucket.busy: const DocumentException(
+        'document_busy',
+        originalPath: secret,
+      ),
+      ErrorBucket.file: const DocumentException(
+        'document_readback_mismatch',
+        originalPath: secret,
+      ),
+      ErrorBucket.foreignBackup: const GenerationSelectionException(
+        'fresh_restore_interrupted',
+      ),
+      ErrorBucket.damaged: const StoreException('backup_corrupt'),
+      ErrorBucket.tooLarge: const DocumentException(
+        'document_resource_limit',
+        originalPath: secret,
+      ),
+      ErrorBucket.unexpected: StateError(secret),
+    };
+    const leaks = [
+      '/data/user',
+      'synthetic',
+      'StoreException',
+      'DocumentException',
+      'GenerationSelectionException',
+      'StateError',
+      'Bad state',
+      'Alkion store',
+      'original retained',
+      '_',
+    ];
+
+    test('covers every bucket', () {
+      expect(samples.keys.toSet(), ErrorBucket.values.toSet());
+      for (final MapEntry(key: bucket, value: error) in samples.entries) {
+        expect(errorBucket(error), bucket, reason: bucket.name);
+      }
+    });
+
+    for (final code in ['en', 'it']) {
+      test('shows no exception text, type name or path in $code', () {
+        final l = lookupAppLocalizations(Locale(code));
+        for (final MapEntry(key: bucket, value: error) in samples.entries) {
+          final m = userMessage(l, error);
+          final where = '$code ${bucket.name}';
+          expect(m.message.trim(), isNotEmpty, reason: where);
+          for (final leak in leaks) {
+            expect(m.message, isNot(contains(leak)), reason: '$where $leak');
+          }
+          // details is the stable category or nothing; never a path or text.
+          expect(m.details, errorCategory(error), reason: where);
+          if (m.details case final details?) {
+            expect(details, isNot(contains('/')), reason: where);
+            expect(details, isNot(contains(' ')), reason: where);
+          }
+          // One calm sentence plus an action: at most two short sentences.
+          final sentences = m.message
+              .split(RegExp(r'[.!?…]\s*'))
+              .where((part) => part.trim().isNotEmpty);
+          expect(sentences.length, lessThanOrEqualTo(2), reason: where);
         }
       });
     }

@@ -670,7 +670,7 @@ void main() {
         await settleUntil(tester, notice);
         expect(
           find.text(
-            "Your unfinished workout and the undo for your last finished workout couldn't be opened. Their saved data is kept and included in backups. Workouts in History are not affected.",
+            "Your unfinished workout and the undo for your last workout couldn't be opened. Their data is safe.",
           ),
           findsOneWidget,
         );

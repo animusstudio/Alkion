@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:alkion/files/document_access.dart';
 import 'package:alkion/l10n/app_localizations.dart';
+import 'package:alkion/store/local_store.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/widgets/w_dialog.dart';
@@ -12,8 +14,12 @@ void main() {
   setUpAll(preloadAppFonts);
   // showWConfirm now resolves its default cancel label from AppLocalizations,
   // so the host must supply the localization delegates.
-  Widget host(void Function(BuildContext) onTap) => MaterialApp(
+  Widget host(
+    void Function(BuildContext) onTap, {
+    Locale locale = const Locale('en'),
+  }) => MaterialApp(
     theme: buildTheme(Brightness.dark, accents[0]),
+    locale: locale,
     localizationsDelegates: const [
       AppLocalizations.delegate,
       GlobalMaterialLocalizations.delegate,
@@ -173,5 +179,89 @@ void main() {
     await tester.tapAt(const Offset(5, 5)); // barrier
     await tester.pumpAndSettle();
     expect(result, isNull);
+  });
+  group('showWriteFailed', () {
+    const secret = '/data/user/0/synthetic/private/alkion.sqlite';
+    final dialogActions = find.descendant(
+      of: find.byType(SingleChildScrollView),
+      matching: find.byType(TextButton),
+    );
+    const leaks = [
+      '/data/user',
+      'synthetic',
+      'StoreException',
+      'DocumentException',
+      'StateError',
+      'Bad state',
+      'Alkion store',
+      'original retained',
+    ];
+
+    Future<void> open(WidgetTester tester, Object error, Locale locale) async {
+      await tester.pumpWidget(
+        host((ctx) => showWriteFailed(ctx, error), locale: locale),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+    }
+
+    void expectNoLeaks(String where) {
+      for (final leak in leaks) {
+        expect(find.textContaining(leak), findsNothing, reason: '$where $leak');
+      }
+    }
+
+    for (final code in ['en', 'it']) {
+      final locale = Locale(code);
+
+      testWidgets('a refused write: one generic message, one action ($code)', (
+        tester,
+      ) async {
+        final l = lookupAppLocalizations(locale);
+        await open(tester, const StoreException('recovery_required'), locale);
+        expect(find.text(l.alkionStoreRecoveryTitle), findsOneWidget);
+        expect(find.text(l.alkionStoreRecoveryBody), findsOneWidget);
+        expect(find.byKey(const Key('w-dialog-details')), findsNothing);
+        expect(find.textContaining('recovery_required'), findsNothing);
+        expect(dialogActions, findsOneWidget);
+        expectNoLeaks(code);
+        await tester.tap(find.widgetWithText(TextButton, l.commonOk));
+        await tester.pumpAndSettle();
+        expect(find.text(l.alkionStoreRecoveryBody), findsNothing);
+      });
+
+      testWidgets('a file failure keeps only its category code ($code)', (
+        tester,
+      ) async {
+        final l = lookupAppLocalizations(locale);
+        await open(
+          tester,
+          const DocumentException(
+            'document_readback_mismatch',
+            originalPath: secret,
+          ),
+          locale,
+        );
+        expect(find.text(l.editorSaveFailed), findsOneWidget);
+        expect(find.text(l.errorFile), findsOneWidget);
+        final details = tester.widget<Text>(
+          find.byKey(const Key('w-dialog-details')),
+        );
+        expect(details.data, 'document_readback_mismatch');
+        expect(dialogActions, findsOneWidget);
+        expectNoLeaks(code);
+      });
+
+      testWidgets('a non-store failure shows no raw text ($code)', (
+        tester,
+      ) async {
+        final l = lookupAppLocalizations(locale);
+        await open(tester, StateError(secret), locale);
+        expect(find.text(l.editorSaveFailed), findsOneWidget);
+        expect(find.text(l.errorUnexpected), findsOneWidget);
+        expect(find.byKey(const Key('w-dialog-details')), findsNothing);
+        expectNoLeaks(code);
+      });
+    }
   });
 }

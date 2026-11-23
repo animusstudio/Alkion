@@ -55,6 +55,31 @@ void main() {
     expect(find.textContaining('kaboom-marker'), findsNothing);
   });
 
+  testWidgets('the Italian card is generic and keeps the error off screen', (
+    tester,
+  ) async {
+    tester.platformDispatcher.localeTestValue = const Locale('it');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+    await tester.pumpWidget(
+      Builder(
+        builder: (_) =>
+            throw StateError('/data/user/0/synthetic/private/kaboom-marker'),
+      ),
+    );
+    expect(tester.takeException(), isStateError);
+    expect(
+      find.text('Qualcosa è andato storto in questa schermata'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Tocca per copiare i dettagli dell’errore'),
+      findsOneWidget,
+    );
+    for (final leak in ['kaboom-marker', '/data/user', 'StateError']) {
+      expect(find.textContaining(leak), findsNothing, reason: leak);
+    }
+  });
+
   testWidgets('the card follows the platform language', (tester) async {
     tester.platformDispatcher.localeTestValue = const Locale('de');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);

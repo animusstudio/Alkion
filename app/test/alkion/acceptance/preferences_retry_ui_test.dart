@@ -77,9 +77,9 @@ void main() {
               );
             });
             await mountReal(tester, AlkionApp(runtime: runtime!));
-            final retry = find.widgetWithText(TextButton, 'Retry local save');
+            final retry = find.widgetWithText(TextButton, 'Try again');
             expect(retry, findsOneWidget);
-            expect(find.text('Local storage needs recovery'), findsOneWidget);
+            expect(find.text("Couldn't save"), findsOneWidget);
             final failedState = runtime!.persistenceFailure.value;
             expect(failedState, isNotNull);
             for (var i = 0; i < 2; i++) {
