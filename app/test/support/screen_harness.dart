@@ -10,6 +10,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
+import 'package:alkion/catalog/catalog.dart';
+import 'package:alkion/catalog_ui/catalog_runtime_state.dart';
+import 'package:alkion/catalog_ui/catalog_scope.dart';
 import 'package:alkion/data/active_session_draft.dart';
 import 'package:alkion/data/finished_session_store.dart';
 import 'package:alkion/data/exercise_repository.dart';
@@ -33,6 +36,9 @@ import 'package:alkion/util/dates.dart';
 import 'package:alkion/theme/alkion_icon.dart';
 import 'app_fonts.dart';
 import 'layout_expect.dart';
+import 'synthetic_catalog.dart';
+
+export 'synthetic_catalog.dart';
 
 // ── Long names: the seeds that broke the layout in the critique ─────────────
 
@@ -69,21 +75,39 @@ class ScreenHarness {
   late IdentityService _identity;
   SessionManager? _manager;
   SessionManager get manager => _manager!;
+  CatalogRuntimeState? _catalog;
+
+  /// The real catalog runtime over this store, when opened with a catalog.
+  CatalogRuntimeState get catalog =>
+      _catalog ?? (throw StateError('Harness opened without a catalog'));
+
+  /// Opens and seeds a disposable store. With [catalog] the store uses the
+  /// app's schema, [seed] may create catalog-bound and custom exercises
+  /// (`seedCatalogExercise`, `seedCustomExercise`, or `seedExercise` with
+  /// `catalog:`), and after seeding a real [CatalogRuntimeState] is
+  /// initialized over the store, as the app does at startup. [wrap] then
+  /// provides it above the MaterialApp, so pushed routes see it too.
   Future<void> open(
     WidgetTester tester, {
     Map<String, Object> prefs = const {},
     Future<void> Function(FixtureDatabase) seed = seedLong,
     DateTime? lastSyncedAt,
+    CatalogBundle? catalog,
   }) async {
     _tester = tester;
     await tester.runAsync(() async {
       _zone = Zone.current;
       final dir = await Directory.systemTemp.createTemp('alkion-screen-');
       _dir = dir;
-      final d = await FixtureDatabase.open(dir);
+      final d = await FixtureDatabase.open(dir, catalog: catalog != null);
       _db = d;
       await seed(d);
       final local = RealZoneDatabase(d, _zone);
+      if (catalog != null) {
+        final state = CatalogRuntimeState(catalog, local);
+        _catalog = state;
+        await state.initialize();
+      }
       units = UnitService.local(local);
       settings = SettingsService.local(local);
       await units.load();
@@ -144,20 +168,26 @@ class ScreenHarness {
       ChangeNotifierProvider<SessionManager>.value(value: _manager!),
       ...extra,
     ],
-    child: MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.dark, accents[0]),
-      locale: locale,
-      localizationsDelegates: const [
-        AppLocalizations.delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: home,
+    child: _catalogScope(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(Brightness.dark, accents[0]),
+        locale: locale,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: home,
+      ),
     ),
   );
+  Widget _catalogScope(Widget app) => switch (_catalog) {
+    final state? => CatalogScope(state: state, child: app),
+    null => app,
+  };
   Future<void> unmount(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
     await settleReal(tester, ticks: 5);
@@ -167,6 +197,13 @@ class ScreenHarness {
     Future<void> closeOwned() async {
       _manager?.dispose();
       _manager = null;
+      if (_catalog case final state?) {
+        _catalog = null;
+        // Recents and favorites persist in the background; let the last
+        // write finish before the store closes.
+        await state.flushPersistence().catchError((Object _) {});
+        state.dispose();
+      }
       final archive = Platform.environment['ALKION_FIXTURE_ARCHIVE'];
       if (archive != null && _db != null && _dir != null) {
         await File(
@@ -247,7 +284,15 @@ Future<Object> signedInAuth(WidgetTester tester) async => Object();
 class FixtureDatabase extends RealZoneDatabase {
   FixtureDatabase(this.store) : super(store, Zone.current);
   final LocalStore store;
-  static Future<FixtureDatabase> open(Directory root) async {
+
+  /// Opens a disposable store under [root]. By default it uses the
+  /// pre-catalog prescription schema; [catalog] opens the app's current
+  /// schema, which has the catalog execution tables that catalog-bound and
+  /// custom seeds (`synthetic_catalog.dart`) need.
+  static Future<FixtureDatabase> open(
+    Directory root, {
+    bool catalog = false,
+  }) async {
     final profile = await AlkionProfile.open(
       supportRoot: Directory('${root.path}/dev.animusstudio.alkion.dev'),
     );
@@ -255,7 +300,9 @@ class FixtureDatabase extends RealZoneDatabase {
       await LocalStore.open(
         profile: profile,
         expectedProfileId: profile.profileId,
-        schema: prescriptionSchemaRegistry(),
+        schema: catalog
+            ? remoteRecoverySchemaRegistry()
+            : prescriptionSchemaRegistry(),
       ),
     );
   }
@@ -525,14 +572,43 @@ Future<void> expectLayoutHoldsWhileScrolling(
 
 // ── Seeds ───────────────────────────────────────────────────────────────────
 
-Future<void> seedExercise(
+/// Seeds one exercise and returns its stored id.
+///
+/// Without [catalog] it writes a pre-catalog row with exactly [id], [name]
+/// and the legacy [muscle] column. `muscle_group` stays on the store until the
+/// legacy store plan removes it; new fixtures must not rely on it.
+///
+/// With [catalog] (the store must be opened with a catalog) the exercise goes
+/// through the production catalog repository instead: with [variant] (a
+/// [SyntheticVariant] key) it is catalog-bound and takes the catalog label,
+/// so [name] is unused; without it, it is a custom exercise named [name],
+/// measured by the catalog's [profile], with [id] as its custom definition
+/// id. The repository derives the stored id either way, so use the result.
+/// [muscle] and [compound] are not used for catalog seeds.
+Future<String> seedExercise(
   FixtureDatabase d,
   String id,
   String name, {
   String muscle = 'chest',
   bool compound = true,
-}) {
-  return d.execute(
+  CatalogBundle? catalog,
+  String? variant,
+  String profile = 'load_reps',
+}) async {
+  if (catalog != null) {
+    final owned = variant == null
+        ? await seedCustomExercise(
+            d,
+            catalog,
+            name,
+            profile: profile,
+            customId: id,
+          )
+        : await seedCatalogExercise(d, catalog, variant);
+    return owned.exercise.id;
+  }
+  if (variant != null) throw ArgumentError('A variant needs a catalog');
+  await d.execute(
     'INSERT INTO exercises (id, slug, name, muscle_group, equip, compound, '
     'base_weight_kg, plate_step_kg, default_rep_low, default_rep_high, '
     'default_warmup_sets, default_working_sets, default_rir_low, '
@@ -547,6 +623,7 @@ Future<void> seedExercise(
       DateTime.now().toUtc().toIso8601String(),
     ],
   );
+  return id;
 }
 
 Future<void> seedDay(
