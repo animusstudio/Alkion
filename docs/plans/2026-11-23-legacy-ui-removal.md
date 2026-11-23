@@ -137,4 +137,22 @@ keep `alkion_history_recovery.dart` until that plan starts.
   - `make -C app fmt FORMAT_FILES='<9 changed files>'` → 0 changed;
   - full `make -C app test TEST='--concurrency=2'` → PASS, 3931 passed, 3 skipped (baseline 3925 + 6 new).
 
-  Awaiting review. Next: T1 ‖ T3.
+  Review (Sonnet `high`): **PASS**, no blocking findings. Minors, no change needed: the old
+  slot-without-catalog case is replaced (legacy goes); a harness opened twice would leak its first
+  catalog state (no test does); custom-exercise ids default to random UUIDs (pass `customId` if a
+  test ever depends on id order).
+- Baseline at `e9345dd3`: `make -C app analyze` → 0 issues; full suite → 3925 passed, 3 skipped,
+  0 failed. No inherited failures.
+- **T1** in progress, uncommitted (paused 2026-11-23). The not-included state, picker, editor,
+  library, day editor, Plan and History edits are drafted and the test migration is under way. Last
+  focused run (`test/ui test/session test/catalog_ui test/support`) was stopped mid-run with 14
+  failing tests, which are expected while fixtures are still being migrated. Not reviewed.
+- **T3** implemented on a side branch, not yet merged or reviewed: `74359126`
+  (`refactor: count weekly volume and targets by catalog target groups only`), `aacdd5fc`
+  (`refactor: drop legacy muscle groups from body workload and figure`). Checks: `make -C app
+  analyze` → 0 issues; changed tests → 5 failures, then fixed and rerun → PASS (18 and 4 passed);
+  the full suite was stopped at the pause after 2805 passing tests, none failed, not finished.
+- **T2** not started.
+
+Next: finish T1 and its checks; rerun T3's full suite and review T3; review T1; merge T3 into
+this branch (by merge) and rerun focused checks; then T2.
