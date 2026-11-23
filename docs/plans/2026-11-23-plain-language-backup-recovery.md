@@ -145,5 +145,20 @@ T1 and T3 run together; T2 follows T1. This plan merges first.
 
 - A safe in-app path for a foreign-profile backup; hiding the Linux-only path field on Android.
 
+- Today, Profile and History plan: `alkionDocumentFailureMessage` and `alkionRestoreStagingChanged`
+  (EN) still say "staging" on failure dialogs; the write-failed dialog shows a raw category code.
+
 ## Status
-Approved 2026-11-23, R1-R4 at their recommended defaults. Next: T1 and T3.
+Approved 2026-11-23, R1-R4 at their recommended defaults. Implemented 2026-11-23 on
+`feat/plain-language-backup-20261123`; awaits owner review of the Italian wording.
+
+- T3 copy `60b62014`, review PASS (DE nit fixed). T1 `c86dbc87`, review PASS: no retry hook
+  exists in the write-failed dialog, so A6 is met by the banner's "Try again" plus the dialog's
+  instruction; the launch front is one sentence. T2 `7eacfce7`, review PASS: one-tap backup
+  needed no behavior change. Unused keys dropped `73d6ca8a`; review minors `e23de11a`,
+  `e2164f2e` (German one-sentence restore), fix re-check PASS.
+- `make -C app get` (l10n regenerated) → OK; `make -C app analyze` → No issues found (`e2164f2e`).
+- `make -C app test TEST="test/layout test/l10n test/alkion/recovery"` → +338, all passed (`e2164f2e`);
+  recovery tests run in en, it, de and es.
+- `make -C app test TEST=--concurrency=2` → +3966 ~3, all passed (`e2164f2e`).
+- Screenshot check, backup screen en and it, front and Details open: matches A1 and A4.
