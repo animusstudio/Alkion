@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/main.dart';
@@ -118,7 +119,12 @@ void main() {
         expect(selectedRestoreId(profileDirectory()), isNull);
         await tester.pumpWidget(failed);
         await tester.pump();
-        expect(find.text('Restore not completed'), findsOneWidget);
+        expect(
+          find.text(
+            lookupAppLocalizations(const Locale('en')).alkionRestoreFailedTitle,
+          ),
+          findsOneWidget,
+        );
         expect(find.textContaining('synthetic_write'), findsNothing);
 
         await reopen(tester);
