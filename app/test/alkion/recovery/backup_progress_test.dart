@@ -49,6 +49,35 @@ final class _BlockedHost implements RecoveryHost {
       throw UnsupportedError('${invocation.memberName}');
 }
 
+/// A host whose restore waits on [gate] after a real verification.
+final class _RestoreHost implements RecoveryHost {
+  _RestoreHost(this.directory);
+  final Directory directory;
+  final gate = Completer<void>();
+  VerifiedBackup? _verified;
+  var restores = 0;
+  @override
+  bool workoutActive = false;
+  @override
+  String get profileId => _verified?.profileId ?? 'synthetic-profile';
+  @override
+  Future<DateTime?> lastBackupCreated() async => null;
+  @override
+  Future<StoredCopySizes> storedCopies() async => const StoredCopySizes();
+  @override
+  Future<VerifiedBackup> verifyBackup(String path) async =>
+      _verified = await verifyBackupFile(File(path), workDirectory: directory);
+  @override
+  Future<void> restoreBackup(String path) async {
+    restores++;
+    await gate.future;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError('${invocation.memberName}');
+}
+
 final _en = lookupAppLocalizations(const Locale('en'));
 
 /// Opens the collapsed Details section.
@@ -137,6 +166,68 @@ void main() {
       },
     );
   }
+
+  testWidgets('restoring shows progress on the front with Details closed', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final h = ScreenHarness();
+    await h.open(tester, seed: (_) async {});
+    late Directory temp;
+    late BackupReceipt fixture;
+    late _RestoreHost host;
+    await tester.runAsync(() async {
+      temp = await Directory.systemTemp.createTemp('alkion-restore-progress-');
+      fixture = await fixtureBackup(temp);
+      host = _RestoreHost(temp);
+    });
+    try {
+      await tester.pumpWidget(
+        h.wrap(
+          const AlkionRecoveryScreen(),
+          extra: [Provider<RecoveryHost?>.value(value: host)],
+        ),
+      );
+      await settleUntil(tester, find.byKey(const Key('backup-restore')));
+      await tester.enterText(
+        find.byKey(const Key('backup-path')),
+        fixture.path,
+      );
+      expect(find.byType(BusyRow), findsNothing);
+      await press(tester, find.byKey(const Key('backup-restore')));
+      await settleUntil(tester, find.text(_en.alkionRestoreConfirmTitle));
+      await tester.tap(find.text(_en.alkionRestoreConfirm).last);
+      for (var i = 0; i < 120 && host.restores == 0; i++) {
+        await settleReal(tester, ticks: 1);
+      }
+      expect(host.restores, 1);
+      await tester.pump(const Duration(milliseconds: 100));
+      // Details was never opened: the front itself carries the progress.
+      expect(find.text(_en.alkionStoredCopies), findsNothing);
+      final progress = find.byKey(const Key('backup-progress-restore'));
+      expect(progress, findsOneWidget);
+      expect(find.text(_en.alkionRestorePreparing), findsOneWidget);
+      final node = tester.getSemantics(progress);
+      expect(node.label, _en.alkionRestorePreparing);
+      expect(node.flagsCollection.isLiveRegion, isTrue);
+      expect(
+        tester
+            .widget<OutlinedButton>(find.byKey(const Key('backup-restore')))
+            .onPressed,
+        isNull,
+      );
+      host.gate.complete();
+      for (var i = 0; i < 60; i++) {
+        await settleReal(tester, ticks: 1);
+      }
+      expect(find.byType(BusyRow), findsNothing);
+      await h.unmount(tester);
+    } finally {
+      semantics.dispose();
+      await h.close();
+      await tester.runAsync(() => temp.delete(recursive: true));
+    }
+  });
 
   testWidgets(
     'the restoring screen shows progress, still under reduced motion',
