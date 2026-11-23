@@ -78,7 +78,6 @@ List<WorkloadExerciseInput> plannedSlotWorkloadInputs(
         resolution: index < selections.length
             ? resolutions[selections[index]?.muscleResolutionKey]
             : null,
-        muscleGroup: slot.exercise.muscleGroup,
         sets: Iterable.generate(
           slot.workSets,
           (set) => WorkloadSetInput(
@@ -101,7 +100,6 @@ WorkoutWorkload activeWorkoutWorkload(
   exercises: draft.blocks.expand(
     (block) => [...block.warmupSets, ...block.workingSets].map(
       (set) => WorkloadExerciseInput(
-        muscleGroup: block.exercise.muscleGroup,
         catalogBacked: set.catalog != null || block.catalogSelection != null,
         resolution:
             resolutions[(set.catalog?.selection ?? block.catalogSelection)
@@ -130,7 +128,6 @@ WorkoutWorkload savedWorkoutWorkload({
   mode: WorkoutWorkloadMode.saved,
   exercises: sets.map(
     (set) => WorkloadExerciseInput(
-      muscleGroup: exercisesById[set.exerciseId]?.muscleGroup,
       catalogBacked:
           set.catalog != null ||
           exercisesById[set.exerciseId]?.executionDefinition != null,

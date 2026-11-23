@@ -185,11 +185,13 @@ void main() {
         () => harness.settings.setMuscleTargetsEnabled(true),
       );
       await openTab(tester, AlkionGlyph.plan);
+      // The seeded exercises are not catalog-backed: the read overview maps
+      // no region.
       await settleUntilFound(
         tester,
         find.descendant(
           of: find.byType(SplitVolumeCard),
-          matching: find.byKey(const Key('workload-top-muscles')),
+          matching: find.text(l.bodyEmpty),
         ),
         where: 'Plan split overview $name',
       );
