@@ -166,35 +166,25 @@ void main() {
                 h.database.inventory,
               );
               final customDraft = jsonEncode(active.snapshot().toJson());
+              // Without the exercise catalog, Add exercise shows the
+              // not-included state and adds nothing.
               await tester.tap(find.text(l.sessionAddExercise));
               await settleUntilFound(
                 tester,
-                find.text('Synthetic lift'),
-                where: 'real Add exercise picker',
+                find.text(l.catalogNotIncludedTitle),
+                where: 'not-included Add exercise',
               );
-              await settleReal(tester, ticks: 10);
-              await tester.ensureVisible(find.text('Synthetic lift'));
-              await tester.tap(find.text('Synthetic lift'));
-              await settleUntilFound(
-                tester,
-                find.text(l.alkionFreshLimitTitle),
-                where: 'invalid default refusal',
-              );
-              expect(
-                find.text(
-                  '${l.alkionFreshWorkingLimit('Synthetic lift', 100)}\n\n${l.alkionFreshLimitCorrection}',
-                ),
-                findsOneWidget,
-              );
+              expect(find.text(l.catalogNotIncluded), findsOneWidget);
+              await tester.tap(find.text(l.commonOk));
+              await settleReal(tester, ticks: 4);
+              expect(find.text(l.catalogNotIncludedTitle), findsNothing);
               expect(jsonEncode(active.snapshot().toJson()), customDraft);
               expect(identical(manager.active, active), isTrue);
               await tester.runAsync(() async {
                 expect(await h.database.inventory(), customInventory);
-                await checkpoint(h.database, h.root, 'add-default-refused');
+                await checkpoint(h.database, h.root, 'add-not-included');
               });
               expect(tester.takeException(), isNull);
-              await tester.tap(find.text(l.commonOk));
-              await settleReal(tester, ticks: 4);
               await tester.runAsync(active.discard);
               active.dispose();
               tester.state<NavigatorState>(find.byType(Navigator).first).pop();

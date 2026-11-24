@@ -228,10 +228,14 @@ void main() {
       );
       await settleReal(tester, ticks: 6);
       for (final (label, where, marker) in [
+        // Without the exercise catalog the tab is the not-included state.
         (
           l.planTabExercises,
           'Plan exercises',
-          textWithAnyOf(find.byType(PlanScreen), [longExercise]),
+          find.descendant(
+            of: find.byType(PlanScreen),
+            matching: find.text(l.catalogNotIncluded),
+          ),
         ),
         // Targets lists every muscle whether or not any is seeded.
         (l.planTabTargets, 'Plan targets', find.byType(TargetsList)),
