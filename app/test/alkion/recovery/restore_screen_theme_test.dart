@@ -11,7 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
-import '../../../tool/alkion_backup_recovery.dart' as proof;
+import '../../support/backup_proof.dart' as proof;
 import '../../session/session_manager_test.dart' show FakeWorkoutNotification;
 import '../../support/app_fonts.dart';
 

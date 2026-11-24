@@ -287,6 +287,8 @@ void main() {
             isTrue,
             reason: 'input remains focused until first Save',
           );
+          // The caret scroll can move a short editor back to the name field.
+          await scrollIntoView(tester, editor, save);
           await tester.tap(save);
           await tester.pump();
           await until(
@@ -337,7 +339,7 @@ void main() {
           );
           await tester.pump();
           expect(tester.widget<TextField>(name).controller!.text, 'Requested');
-          final chip = day ? find.text('Tue') : find.text('Back');
+          final chip = day ? find.text('Tue') : find.byType(Toggle);
           await tapVisible(tester, editor, chip, blocked: true);
           if (day) {
             expect(
@@ -369,18 +371,14 @@ void main() {
             );
             await tapVisible(tester, editor, find.text('Bench'), blocked: true);
           } else {
-            final selector = tester.widget<ChipSelect<String>>(
-              find.byType(ChipSelect<String>),
+            expect(tester.widget<Toggle>(find.byType(Toggle)).value, isTrue);
+            await tapVisible(
+              tester,
+              editor,
+              find.text('Add Warmups'),
+              blocked: true,
             );
-            expect(selector.selected, 'chest');
-            final step = find.descendant(
-              of: find.ancestor(
-                of: find.text('START WEIGHT'),
-                matching: find.byType(Field),
-              ),
-              matching: find.byKey(const Key('stepper-inc')),
-            );
-            await tapVisible(tester, editor, step, blocked: true);
+            expect(find.text('WARMUPS'), findsNothing);
           }
           // Cross-delete cannot replace the pending Save request or open confirmation.
           await tapVisible(

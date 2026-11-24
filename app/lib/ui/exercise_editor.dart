@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 
 import '../data/exercise_repository.dart';
 import '../data/models.dart';
-import '../data/muscles.dart';
 import '../l10n/app_localizations.dart';
 import '../session/session_manager.dart';
 import '../store/local_store.dart';
@@ -12,7 +11,6 @@ import '../theme/app_theme.dart';
 import '../theme/alkion_icon.dart';
 import '../theme/typography.dart';
 import '../theme/tokens.dart';
-import '../units/unit_format.dart';
 import '../units/unit_service.dart';
 import '../widgets/delete_button.dart';
 import '../widgets/plan_form.dart';
@@ -26,13 +24,10 @@ import '../widgets/text_motion.dart';
 import 'editor_guard.dart';
 import 'plan_save_failed.dart';
 
-/// Editor for a single exercise (create or edit).
-///
-/// [id] null → new exercise; non-null → edit existing.
-/// Copy-on-edit: if the loaded exercise has [Exercise.isTemplate] == true,
-/// a NEW draft is created (id=null) with a "Editing creates your own copy"
-/// banner, and Save calls [ExerciseRepository.createExercise].
-/// Owned exercises (isTemplate==false) edit in place via [updateExercise].
+/// Editor for a stored catalog or custom exercise. Exercises are created
+/// only through the catalog picker, so there is no create mode. Muscle groups
+/// come from the catalog; the editor has no muscle choice and no start-weight
+/// model. Save writes only the fields that changed.
 ///
 /// [onBack] is called after save so the parent returns to the list.
 /// [guard], when given, is bound to report whether leaving would lose edits.
@@ -44,7 +39,7 @@ class ExerciseEditor extends StatefulWidget {
     this.guard,
   });
 
-  final String? id;
+  final String id;
   final VoidCallback onBack;
   final EditorGuard? guard;
 
@@ -56,22 +51,14 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
   // ── load state ─────────────────────────────────────────────────────────────
 
   bool _loaded = false;
-  String? _editId; // null = new exercise; non-null = existing exercise
+  String? _editId; // the loaded exercise; null until it loads
 
   // ── draft fields ──────────────────────────────────────────────────────────
 
   late final TextEditingController _nameCtrl;
   late final TextEditingController _equipCtrl;
 
-  String _muscleGroup = 'chest';
   bool _compound = false;
-
-  // Start-weight in DISPLAY units (converted on load and on save).
-  double _baseWeightDisplay = 0;
-  double _stepDisplay = 2.5; // fromKg(plateStepKg, unit)
-
-  // Store the original plateStepKg to recompute step when unit changes.
-  double _plateStepKg = 2.5;
 
   // Prescription steppers
   int? _repLow;
@@ -79,7 +66,6 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
   int? _workSets;
   int? _warmupSets;
   bool _advanced = false;
-  bool _hasBaseWeight = false;
 
   // Optional defaults retain absent/invalid evidence until an explicit edit.
   int? _rirLow;
@@ -91,10 +77,6 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
   // PR (kg, 0 = no PR); refresh independently of the editable draft.
   double _prKg = 0;
   StreamSubscription<Map<String, double>>? _prSubscription;
-
-  // Extra muscle chip: if the loaded exercise's muscleGroup is outside the 8
-  // canonical keys, we include it so editing doesn't silently remap it.
-  String? _extraMuscle;
 
   bool _saving = false;
 
@@ -124,11 +106,9 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
     _equipCtrl = TextEditingController();
     widget.guard?.isDirty = _isDirty;
     _loadData();
-    if (widget.id != null) {
-      _prSubscription = _repo.watchPrTopSets().listen((map) {
-        if (mounted) setState(() => _prKg = map[widget.id] ?? 0);
-      });
-    }
+    _prSubscription = _repo.watchPrTopSets().listen((map) {
+      if (mounted) setState(() => _prKg = map[widget.id] ?? 0);
+    });
   }
 
   @override
@@ -146,27 +126,8 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
   }
 
   Future<void> _loadData() async {
-    final unit = context.read<UnitService>().unit;
-
-    if (widget.id == null) {
-      // New exercise — identity only; training defaults remain absent.
-      final stepDisplay = UnitService.fromKg(_plateStepKg, unit);
-      if (mounted) {
-        setState(() {
-          _editId = null;
-          _muscleGroup = 'chest';
-          _compound = false;
-          _baseWeightDisplay = 0;
-          _stepDisplay = stepDisplay;
-          _baseline = exerciseSnapshot(_currentDraft());
-          _loaded = true;
-        });
-      }
-      return;
-    }
-
     // Load editable fields once; best loads refresh on their own watch.
-    final ex = await _repo.byId(widget.id!);
+    final ex = await _repo.byId(widget.id);
     if (!mounted) return;
 
     if (ex == null) {
@@ -183,33 +144,13 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
     final deleteBases = await _repo.deletionBases(ex.id);
     if (!mounted) return;
 
-    // Store plateStepKg for unit-change recomputation.
-    final plateStep = ex.plateStepKg;
-    final baseKg = ex.baseWeightKg ?? 0;
-    final baseDisplay = UnitService.fromKg(baseKg, unit);
-    final stepDisplay = UnitService.fromKg(plateStep, unit);
-
-    // Extra muscle chip: include if not in the 8 canonical groups. A blank
-    // group has no label, so it gets no chip (and none is selected).
-    final extra =
-        kMuscleLabels.containsKey(ex.muscleGroup) ||
-            ex.muscleGroup.trim().isEmpty
-        ? null
-        : ex.muscleGroup;
-
     setState(() {
       _original = ex;
       _deleteBases = deleteBases;
       _editId = ex.id;
       _nameCtrl.text = ex.name;
       _equipCtrl.text = ex.equip ?? '';
-      _muscleGroup = ex.muscleGroup;
       _compound = ex.compound;
-      _plateStepKg = plateStep;
-      _baseWeightDisplay = baseDisplay;
-      _stepDisplay = stepDisplay;
-      _hasBaseWeight =
-          ex.baseWeightEvidence?.raw != null || ex.baseWeightKg != null;
       _repLow = ex.defaultRepLow;
       _repHigh = ex.defaultRepHigh;
       _workSets = ex.defaultWorkingSets;
@@ -217,50 +158,25 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
       _restSeconds = ex.defaultRestSeconds;
       _rirLow = ex.defaultRirLow;
       _rirHigh = ex.defaultRirHigh;
-      _extraMuscle = extra;
       _loadedDraft = _currentDraft();
       _baseline = exerciseSnapshot(_loadedDraft!);
       _loaded = true;
     });
   }
 
-  // ── unit change ────────────────────────────────────────────────────────────
-
-  /// When unit changes we must recompute the display values.
-  /// Called from build (didChangeDependencies would fire too late).
-  Unit? _lastUnit;
-
-  void _syncUnit(Unit unit) {
-    if (_lastUnit == unit) return;
-    if (_lastUnit != null) {
-      // Convert existing display value to new unit.
-      final kg = UnitService.toKg(_baseWeightDisplay, _lastUnit!);
-      _baseWeightDisplay = UnitService.fromKg(kg, unit);
-      _stepDisplay = UnitService.fromKg(_plateStepKg, unit);
-    }
-    _lastUnit = unit;
-  }
-
   // ── unsaved edits ──────────────────────────────────────────────────────────
 
-  /// What Save would write now, in kg.
+  /// What Save would write now.
   ExerciseDraft _currentDraft() {
-    // The unit _baseWeightDisplay is held in: right after a unit switch it
-    // is still the old one, until the next build converts the value.
-    final unit = _lastUnit ?? context.read<UnitService>().unit;
-
-    // Presence is explicit: a saved zero is distinct from an absent weight.
-    final baseKg = _hasBaseWeight
-        ? UnitService.toKg(_baseWeightDisplay, unit)
-        : null;
-
     final draft = ExerciseDraft(
       name: _nameCtrl.text.trim(),
-      muscleGroup: _muscleGroup,
+      // The editor has no muscle choice or start-weight model. These draft
+      // fields hold the same placeholders on every draft, so they never
+      // appear among the changed fields and Save never writes them.
+      muscleGroup: '',
+      plateStepKg: 0,
       equip: _equipCtrl.text.trim().isEmpty ? null : _equipCtrl.text.trim(),
       compound: _compound,
-      baseWeightKg: baseKg,
-      plateStepKg: _plateStepKg,
       defaultRepLow: _repLow,
       defaultRepHigh: _repHigh,
       defaultWarmupSets: _warmupSets,
@@ -270,8 +186,6 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
       defaultRestSeconds: _restSeconds,
       localRevision: _original?.localRevision,
       rawFields: _original?.rawFields ?? const {},
-      originalBaseWeightEvidence: _original?.baseWeightEvidence,
-      originalPlateStepEvidence: _original?.plateStepEvidence,
       executionDefinition: _original?.executionDefinition,
     );
     final loaded = _loadedDraft;
@@ -283,13 +197,6 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
           if (current[key] != previous[key]) key,
         ..._touched,
       };
-      // Weight comparisons above use evidence; actual edits explicitly remove it.
-      if (_touched.contains('base_weight_kg')) {
-        draft.originalBaseWeightEvidence = null;
-      }
-      if (_touched.contains('plate_step_kg')) {
-        draft.originalPlateStepEvidence = null;
-      }
     }
     return draft;
   }
@@ -318,8 +225,8 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
     // This screen does not own any of its steppers, so nothing else unfocuses
     // an open one on Android (tap-outside only unfocuses for touch on web,
     // and this button's own tap handler never requests focus). Flush focus
-    // BEFORE _baseWeightDisplay (and the other stepper-backed fields below)
-    // are read — the stepper's focus-loss listener commits synchronously.
+    // BEFORE the stepper-backed fields below are read — the stepper's
+    // focus-loss listener commits synchronously.
     FocusManager.instance.primaryFocus?.unfocus();
     FocusManager.instance.applyFocusChangesIfNeeded();
     setState(() => _saving = true);
@@ -329,7 +236,7 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
     final repository = _repo;
     final recovery = context.read<DomainRecovery?>();
     try {
-      _pendingSave ??= repository.prepareExercise(draft, id: _editId);
+      _pendingSave ??= repository.prepareExercise(draft, id: widget.id);
       await recovery?.recover();
       await repository.commitPrepared(_pendingSave!);
       _saved = true;
@@ -584,11 +491,9 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
 
   @override
   Widget build(BuildContext context) {
-    // Track the unit from the first frame, as before loading completes.
-    _syncUnit(context.watch<UnitService>().unit);
     return GlyphReveal.builder(
       loading: !_loaded,
-      // Name field, the muscle choices, then the prescription steppers.
+      // Name field, the catalog note, then the prescription steppers.
       skeleton: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
         child: GlyphSkeleton.blocks(const [
@@ -608,20 +513,10 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
   Widget _buildLoaded(BuildContext context) {
     final l = AppLocalizations.of(context);
     final units = context.watch<UnitService>();
-    _syncUnit(units.unit);
 
     final tokens = context.tokens;
 
     final canSave = _nameCtrl.text.trim().isNotEmpty;
-    final isNew = _editId == null;
-    final btnLabel = isNew ? l.exerciseEditorCreate : l.exerciseEditorSave;
-
-    // Build muscle chip list: 8 canonical groups + optional extra.
-    final muscleItems = [
-      ...kMuscleLabels.keys,
-      if (_extraMuscle != null && !kMuscleLabels.containsKey(_extraMuscle))
-        _extraMuscle!,
-    ];
 
     return ListView(
       padding: EdgeInsets.fromLTRB(16, 8, 16, bottomNavInset(context)),
@@ -646,28 +541,16 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
                   ),
                 ),
 
-                // A catalog exercise takes its groups from the catalog: no
-                // legacy chips, whose choice would override that attribution.
-                // Its stored `muscle_group` is kept as it is.
+                // Muscle groups come from the catalog; the stored
+                // `muscle_group` is kept as it is and never edited here.
                 Field(
                   label: l.exerciseEditorMuscleGroup,
-                  child: _original?.executionDefinition != null
-                      ? FitLabel(
-                          l.exerciseEditorCatalogGroups,
-                          key: const Key('exercise-editor-catalog-groups'),
-                          maxLines: 3,
-                          style: WorkoutType.body(size: 13, color: tokens.dim),
-                        )
-                      : ChipSelect<String>(
-                          enabled: !_controlsLocked,
-                          items: muscleItems,
-                          selected: _muscleGroup,
-                          onSelect: (v) {
-                            if (_controlsLocked) return;
-                            setState(() => _muscleGroup = v);
-                          },
-                          labelOf: (m) => localizedMuscle(context, m),
-                        ),
+                  child: FitLabel(
+                    l.exerciseEditorCatalogGroups,
+                    key: const Key('exercise-editor-catalog-groups'),
+                    maxLines: 3,
+                    style: WorkoutType.body(size: 13, color: tokens.dim),
+                  ),
                 ),
 
                 Field(
@@ -823,44 +706,6 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
                       : () => setState(() => _advanced = !_advanced),
                 ),
                 if (_advanced) ...[
-                  _optional(
-                    l.exerciseEditorStartWeight,
-                    _hasBaseWeight,
-                    () {
-                      _hasBaseWeight = true;
-                      _touched.add('base_weight_kg');
-                    },
-                    () {
-                      _hasBaseWeight = false;
-                      _touched.add('base_weight_kg');
-                    },
-                    Field(
-                      label: l.exerciseEditorStartWeight,
-                      hint: l.exerciseEditorStartWeightHint,
-                      child: WStepper(
-                        value: _baseWeightDisplay,
-                        // In lb a whole 5 lb, not the kg plate step
-                        // converted (5.51 lb); plate_step_kg is unchanged.
-                        step: units.unit == Unit.lb
-                            ? startWeightLbStep
-                            : _stepDisplay,
-                        format: (v) =>
-                            '${fmtLoad(v, units.unit)}${units.uLabel}',
-                        formatForEdit: (v) => fmtLoad(v, units.unit),
-                        min: 0,
-                        editable: !_controlsLocked,
-                        semanticLabel: l.exerciseEditorStartWeight,
-                        onChanged: (v) {
-                          if (_controlsLocked) return;
-                          setState(() {
-                            _hasBaseWeight = true;
-                            _baseWeightDisplay = v;
-                            _touched.add('base_weight_kg');
-                          });
-                        },
-                      ),
-                    ),
-                  ),
                   PlanSection(
                     l.exerciseEditorDefaultPrescription,
                     hint: l.trainingAdvancedHint,
@@ -1002,7 +847,7 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
         // ── Primary action ─────────────────────────────────────────────────
         if (_saveFailed) const PlanSaveFailedNote(),
         PrimaryBtn(
-          _saveFailed ? l.planEditorRetrySave : btnLabel,
+          _saveFailed ? l.planEditorRetrySave : l.exerciseEditorSave,
           enabled: canSave && !_saving && !_deleting && _pendingDelete == null,
           onTap: _save,
           glitch: true,
@@ -1029,8 +874,3 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
     );
   }
 }
-
-/// The exercise editor's start-weight step in lb: a whole 5 lb rather than
-/// the kg plate step converted (5.51 lb). Not snapped to a 5 lb grid, so a
-/// step up and back down returns exactly to the untouched value.
-const double startWeightLbStep = 5;

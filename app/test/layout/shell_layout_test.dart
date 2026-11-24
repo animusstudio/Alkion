@@ -216,11 +216,13 @@ void main() {
         () => harness.settings.setMuscleTargetsEnabled(true),
       );
       await openTab(tester, AlkionGlyph.plan);
+      // The seeded exercises are not catalog-backed: the read overview maps
+      // no region.
       await settleUntilFound(
         tester,
         find.descendant(
           of: find.byType(SplitVolumeCard),
-          matching: find.byKey(const Key('workload-top-muscles')),
+          matching: find.text(l.bodyEmpty),
         ),
         where: 'Plan split overview $name',
       );
@@ -259,10 +261,14 @@ void main() {
       );
       await settleReal(tester, ticks: 6);
       for (final (label, where, marker) in [
+        // Without the exercise catalog the tab is the not-included state.
         (
           l.planTabExercises,
           'Plan exercises',
-          textWithAnyOf(find.byType(PlanScreen), [longExercise]),
+          find.descendant(
+            of: find.byType(PlanScreen),
+            matching: find.text(l.catalogNotIncluded),
+          ),
         ),
         // Targets lists every muscle whether or not any is seeded.
         (l.planTabTargets, 'Plan targets', find.byType(TargetsList)),

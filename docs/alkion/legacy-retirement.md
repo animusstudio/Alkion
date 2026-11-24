@@ -8,6 +8,13 @@ Every removal path and retained file digest is recorded in the
 [exact manifest](../history/reps-backend/disposition.json); the retiring paths
 are unchanged between that reference and this cleanup's starting tree.
 
+Since 2026-11-24 the app's Reps transfer code (`app/lib/transfer/`), the
+history-mapping model, the compatibility and full-domain exports and the
+Reps-era host recovery tools are removed as well
+([legacy UI removal](../plans/2026-11-23-legacy-ui-removal.md),
+[transfer](transfer.md)). The statements below about keeping transfer contracts,
+fixtures and callers describe the 2026-10-20 cleanup as recorded.
+
 ## Runtime and delivery removal
 
 | Paths | Actual callers and disposition |

@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:alkion/transfer/transfer_service.dart';
+import 'package:alkion/catalog_ui/catalog_picker.dart';
+import 'package:alkion/catalog_ui/catalog_scope.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -16,6 +17,7 @@ import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
 import '../../support/app_fonts.dart';
+import '../../support/memory_catalog_state.dart';
 import '../workflows/compatibility_history_test.dart'
     show archiveOwned, checkpoint;
 import 'package:flutter/material.dart';
@@ -42,7 +44,18 @@ class ConsumerHarness {
   late UnitService units;
   late SettingsService settings;
   final manager = SessionManager();
+
+  ConsumerHarness({this.withCatalog = false});
+
+  /// Whether a memory catalog sits above the app: the Plan library is then
+  /// the catalog browser, where a stored custom exercise opens its editor.
+  final bool withCatalog;
+  final catalog = MemoryCatalogState.synthetic();
   LocalDatabase get localDatabase => RealZoneDatabase(database, owner);
+
+  /// Makes the stored exercise [id] a custom exercise named [name].
+  void custom(String id, String name) =>
+      catalog.exercises[id] = CatalogChoice.custom(name, 'load_reps');
   Future<void> open(
     WidgetTester tester, {
     required Future<void> Function(LocalStore) seed,
@@ -70,15 +83,8 @@ class ConsumerHarness {
     });
   }
 
-  Widget wrap(Widget home) => MultiProvider(
-    providers: [
-      Provider<LocalDatabase>.value(value: localDatabase),
-      Provider<DomainRecovery>.value(value: DomainRecovery(database.recover)),
-      ChangeNotifierProvider<UnitService>.value(value: units),
-      ChangeNotifierProvider<SettingsService>.value(value: settings),
-      ChangeNotifierProvider<SessionManager>.value(value: manager),
-    ],
-    child: MaterialApp(
+  Widget wrap(Widget home) {
+    final app = MaterialApp(
       theme: buildTheme(Brightness.dark, accents[0]),
       locale: const Locale('en'),
       localizationsDelegates: const [
@@ -89,8 +95,19 @@ class ConsumerHarness {
       ],
       supportedLocales: AppLocalizations.supportedLocales,
       home: home,
-    ),
-  );
+    );
+    return MultiProvider(
+      providers: [
+        Provider<LocalDatabase>.value(value: localDatabase),
+        Provider<DomainRecovery>.value(value: DomainRecovery(database.recover)),
+        ChangeNotifierProvider<UnitService>.value(value: units),
+        ChangeNotifierProvider<SettingsService>.value(value: settings),
+        ChangeNotifierProvider<SessionManager>.value(value: manager),
+      ],
+      child: withCatalog ? CatalogScope(state: catalog, child: app) : app,
+    );
+  }
+
   Future<void> unmount(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
     await settleReal(tester, ticks: 3);
@@ -117,6 +134,7 @@ class ConsumerHarness {
   }
 
   Future<void> close(WidgetTester tester) => tester.runAsync(() async {
+    catalog.dispose();
     await checkpoint(database, root, 'final');
     await database.close();
     await archiveOwned(root);
@@ -249,15 +267,45 @@ Future<void> expectLoad(
     ),
     load,
   );
+  // The library is the catalog browser, which shows no best load; the
+  // exercise editor is its visible consumer (checkEditor).
   if (label != null) {
-    expect(textWithAnyOf(find.byType(LibraryTab), [label]), findsWidgets);
+    expect(textWithAnyOf(find.byType(LibraryTab), [label]), findsNothing);
   }
   expect(tester.takeException(), isNull);
 }
 
-Future<void> checkEditor(WidgetTester tester, String name, String label) async {
-  await tester.tap(find.text(name));
+/// Opens the editor of the custom exercise [name] from the library: its
+/// row opens the details, whose Edit action opens the editor.
+Future<void> openEditor(WidgetTester tester, String name) async {
+  await tester.enterText(find.byKey(const Key('catalog-search')), name);
+  await tester.pump();
+  await tester.pump();
+  final row = find
+      .descendant(of: find.byType(CatalogPickerRow), matching: find.text(name))
+      .first;
+  await tester.scrollUntilVisible(
+    row,
+    100,
+    scrollable: find
+        .descendant(
+          of: find.byType(CatalogPicker),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await tester.ensureVisible(row);
+  await tester.pump();
+  await tester.tap(row);
+  await tester.pump();
+  await settleReal(tester, ticks: 10);
+  await tester.tap(find.text('Edit exercise'));
   await settleReal(tester);
+  expect(find.byType(ExerciseEditor), findsOneWidget);
+}
+
+Future<void> checkEditor(WidgetTester tester, String name, String label) async {
+  await openEditor(tester, name);
   await scrollIntoView(tester, find.byType(ExerciseEditor), find.text(label));
   expect(find.text(label), findsWidgets);
   expect(tester.takeException(), isNull);
@@ -357,11 +405,12 @@ void main() {
   testWidgets(
     'retained Plan library and editor refresh through native finish edit delete restore and two reopens',
     (tester) async {
-      final h = ConsumerHarness();
+      final h = ConsumerHarness(withCatalog: true);
       await h.open(
         tester,
         seed: (db) => seedExercise(db, 'bench', 'Synthetic Bench'),
       );
+      h.custom('bench', 'Synthetic Bench');
       ActiveSessionController? controller;
       try {
         setPhone(tester, width: 412, height: 1200);
@@ -424,8 +473,7 @@ void main() {
           () => visibility(h.localDatabase, workout, restore: true),
         );
         await expectLoad(tester, h, 'bench', 90.25, '90.25kg');
-        await tester.tap(find.text('Synthetic Bench'));
-        await settleReal(tester);
+        await openEditor(tester, 'Synthetic Bench');
         final editor = tester.state(find.byType(ExerciseEditor));
         final name = find
             .descendant(
@@ -506,144 +554,6 @@ void main() {
         await h.unmount(tester);
         h.manager.clear();
         controller?.dispose();
-        await h.close(tester);
-      }
-    },
-  );
-
-  testWidgets(
-    'actual synthetic import keeps captured flags and bytes while mounted consumers follow derived edits and parent tombstones',
-    (tester) async {
-      final h = ConsumerHarness();
-      final bytes = importedBytes();
-      late Map<String, String> ids;
-      late List<Map<String, dynamic>> originals;
-      late List<Map<String, dynamic>> captured;
-      late String artifact;
-      await h.open(
-        tester,
-        seed: (db) async {
-          final result = await TransferService(
-            db,
-          ).importArtifact(bytes, namespace: 'best-load-synthetic');
-          expect(
-            result.status,
-            ImportStatus.selected,
-            reason: result.toJson().toString(),
-          );
-          ids = {
-            for (final row in await db.getAll(
-              'SELECT external_id,local_id FROM origin_mappings',
-            ))
-              row['external_id'] as String: row['local_id'] as String,
-          };
-          // Same external IDs in different kinds need explicit kind qualification.
-          for (final row in await db.getAll(
-            "SELECT external_id,local_id FROM origin_mappings WHERE source_kind='exercises'",
-          )) {
-            ids['exercise:${row['external_id']}'] = row['local_id'] as String;
-          }
-          originals = await db.getAll(
-            'SELECT * FROM source_revisions ORDER BY source_revision_id',
-          );
-          captured = await db.getAll(
-            'SELECT id,is_top_set,is_pr FROM sets ORDER BY id',
-          );
-          artifact =
-              (await db.getAll(
-                    'SELECT artifact_id FROM source_artifacts',
-                  )).single['artifact_id']
-                  as String;
-          expect((await db.getAll('SELECT * FROM operations')), isEmpty);
-          await checkpoint(db, h.root, 'imported-captured');
-        },
-      );
-      try {
-        setPhone(tester, width: 320, height: 1400);
-        final exercise = ids['exercise:imported']!;
-        final workout = ids['old']!;
-        final higher = ids['higher']!;
-        await showLibrary(tester, h);
-        final library = tester.state(find.byType(LibraryTab));
-        await expectLoad(tester, h, exercise, 60, '60kg');
-        await tester.runAsync(
-          () => editLoad(h.localDatabase, workout, higher, '120.125000'),
-        );
-        await expectLoad(tester, h, exercise, 120.125, '120.13kg');
-        expect(tester.state(find.byType(LibraryTab)), same(library));
-        await checkEditor(tester, 'Imported imported', '120.13kg');
-        await tester.runAsync(() async {
-          final rows = await h.database.getAll(
-            'SELECT * FROM reps_compat1_legacy_local WHERE id=?',
-            [higher],
-          );
-          expect(rows.single['is_top_set'], 0);
-          expect(rows.single['legacy_local_top'], 1);
-          await checkpoint(h.database, h.root, 'imported-derived');
-        });
-        await tester.runAsync(
-          () => visibility(h.localDatabase, workout, restore: false),
-        );
-        await expectLoad(tester, h, exercise, null, null);
-        expect(
-          textWithAnyOf(find.byType(LibraryTab), ['120.13kg', '9999kg']),
-          findsNothing,
-        );
-        await checkEditor(tester, 'Imported imported', '–');
-        await tester.runAsync(
-          () => visibility(h.localDatabase, workout, restore: true),
-        );
-        await expectLoad(tester, h, exercise, 120.125, '120.13kg');
-        for (var i = 0; i < 2; i++) {
-          await h.reopen(tester, i);
-          await showLibrary(tester, h);
-          await expectLoad(tester, h, exercise, 120.125, '120.13kg');
-          await checkEditor(tester, 'Imported imported', '120.13kg');
-          await tester.runAsync(() async {
-            final repo = ExerciseRepository.local(h.localDatabase);
-            final best = await repo.prTopSets();
-            for (final key in [
-              'unknown',
-              'empty',
-              'null',
-              'exponent',
-              'missing',
-            ]) {
-              expect(
-                best.containsKey(ids['exercise:$key']),
-                isFalse,
-                reason: '$key must remain unavailable',
-              );
-              expect(
-                await SessionRepository.local(
-                  h.localDatabase,
-                ).bestTopSet(ids['exercise:$key']!),
-                isNull,
-              );
-            }
-            expect(best[ids['exercise:negative']], -5.25);
-            expect(best[ids['exercise:zero']], 0);
-            expect(
-              await h.database.getAll(
-                'SELECT * FROM source_revisions ORDER BY source_revision_id',
-              ),
-              originals,
-            );
-            expect(
-              await h.database.getAll(
-                'SELECT id,is_top_set,is_pr FROM sets ORDER BY id',
-              ),
-              captured,
-            );
-            expect(
-              await TransferService(h.database).originalBytes(artifact),
-              bytes,
-            );
-          });
-        }
-        expect(tester.takeException(), isNull);
-      } finally {
-        await h.unmount(tester);
         await h.close(tester);
       }
     },

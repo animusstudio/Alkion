@@ -8,7 +8,10 @@ import 'package:alkion/ui/exercise_editor.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/widgets/plan_form.dart';
 
+import 'package:alkion/catalog_ui/catalog_picker.dart';
+
 import '../alkion/domains/local_screen_harness.dart';
+import '../support/screen_harness.dart' as real;
 
 final _l = lookupAppLocalizations(const Locale('en'));
 
@@ -64,7 +67,7 @@ Future<void> _mountExercise(
   WidgetTester tester,
   ScreenHarness harness,
   EditorGuard guard, {
-  String? id,
+  required String id,
   VoidCallback? onBack,
 }) async {
   await tester.pumpWidget(
@@ -167,46 +170,74 @@ void main() {
   testWidgets('an added exercise opens its card and closes the open one', (
     tester,
   ) async {
-    await harness.open(tester);
-    setPhone(tester, width: 412);
+    final h = real.ScreenHarness();
+    addTearDown(h.close);
+    final bundle = real.syntheticCatalogBundle();
+    await h.open(tester, seed: (_) async {}, catalog: bundle);
+    real.setPhone(tester, width: 412);
     final guard = EditorGuard();
-    await _mountDay(tester, harness, guard, id: 'd2');
-    await _tapVisible(tester, find.text('Bench Press'));
-    await settleReal(tester, ticks: 3);
-    await _tapVisible(tester, find.text(_l.dayEditorAddExercise));
-    await settleReal(tester, ticks: 3);
-    await tester.tap(find.text('Brand New Movement').last);
-    await settleReal(tester);
+    await tester.pumpWidget(
+      h.wrap(
+        Scaffold(
+          body: DayEditor(id: null, onBack: () {}, guard: guard),
+        ),
+      ),
+    );
+    await real.settleUntilFound(
+      tester,
+      find.text(_l.dayEditorAddExercise),
+      where: 'new day',
+    );
+    Future<void> add(String key) async {
+      await real.scrollIntoView(
+        tester,
+        find.byType(DayEditor),
+        find.text(_l.dayEditorAddExercise),
+      );
+      await tester.tap(find.text(_l.dayEditorAddExercise));
+      await real.settleReal(tester, ticks: 5);
+      final id = bundle.variantByKey(key).id;
+      await tester.enterText(
+        find.byKey(const Key('catalog-search')),
+        h.catalog.index('en').variantLabel(id),
+      );
+      await tester.pump();
+      await tester.pump();
+      final row = find.byKey(ValueKey('variant:$id@default'));
+      await tester.scrollUntilVisible(
+        row,
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byType(CatalogPicker),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.tap(row);
+      await tester.pump();
+      await tester.tap(find.textContaining('Add selected'));
+      await real.settleReal(tester, ticks: 10);
+    }
+
+    await add(real.SyntheticVariant.curl);
+    await add(real.SyntheticVariant.standingPress);
     final cards = tester
         .widgetList<DaySlotCard>(find.byType(DaySlotCard))
         .toList();
-    expect(cards.map((c) => c.exercise.name), [
-      'Bench Press',
-      'Brand New Movement',
-    ]);
+    expect(cards, hasLength(2));
+    expect(cards.map((c) => c.draft.catalog), everyElement(isNotNull));
     expect(cards.map((c) => c.expanded), [false, true]);
-    // Explicit values from the exercise defaults (3 sets, 1 warm-up, 6).
-    final added = cards.last.draft;
-    expect(
-      (added.workSets, added.warmupSets, added.repLow, added.repHigh),
-      (3, 1, 6, 6),
-    );
     expect(guard.isDirty(), isTrue);
-    await harness.unmount(tester);
+    await h.unmount(tester);
   });
 
-  testWidgets('an untouched new day and an untouched new exercise are clean', (
-    tester,
-  ) async {
+  testWidgets('an untouched new day is clean', (tester) async {
     await harness.open(tester);
     setPhone(tester, width: 412);
     final dayGuard = EditorGuard();
     await _mountDay(tester, harness, dayGuard, id: null);
     expect(dayGuard.isDirty(), isFalse);
-
-    final exerciseGuard = EditorGuard();
-    await _mountExercise(tester, harness, exerciseGuard);
-    expect(exerciseGuard.isDirty(), isFalse);
     await harness.unmount(tester);
   });
 
@@ -279,20 +310,11 @@ void main() {
     );
     expect(guard.isDirty(), isFalse);
 
-    await _tapVisible(
-      tester,
-      _stepperButton(_l.exerciseEditorStartWeight, 'stepper-inc'),
-    );
+    await _tapVisible(tester, find.byType(Toggle));
     expect(guard.isDirty(), isTrue);
-    await _tapVisible(
-      tester,
-      _stepperButton(_l.exerciseEditorStartWeight, 'stepper-dec'),
-    );
+    await _tapVisible(tester, find.byType(Toggle));
     expect(guard.isDirty(), isFalse);
-    await _tapVisible(
-      tester,
-      _stepperButton(_l.exerciseEditorStartWeight, 'stepper-inc'),
-    );
+    await _tapVisible(tester, find.byType(Toggle));
     expect(guard.isDirty(), isTrue);
 
     await _tapVisible(tester, find.text(_l.exerciseEditorDeleteButton));
@@ -319,10 +341,7 @@ void main() {
       id: 'ex3',
       onBack: () => closed++,
     );
-    await _tapVisible(
-      tester,
-      _stepperButton(_l.exerciseEditorStartWeight, 'stepper-inc'),
-    );
+    await _tapVisible(tester, find.byType(Toggle));
     expect(guard.isDirty(), isTrue);
 
     final save = find.text(_l.exerciseEditorSave);

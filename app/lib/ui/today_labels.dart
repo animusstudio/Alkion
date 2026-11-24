@@ -26,12 +26,13 @@ String setsVsLastWeek(AppLocalizations l, int thisWeek, int lastWeek) {
   return l.todayVsLastWeek(d > 0 ? '+$d' : '−${-d}');
 }
 
-/// Weekly volume rows: every muscle trained this week, plus every muscle
-/// with a target and no sets yet (shown as 0 of its target, which is the
-/// row most worth seeing). A muscle trained without a target counts as on
-/// target. Trained muscles come first, most sets first; untrained targets
-/// follow, largest target first. Ties order by muscle name so the rows don't
-/// shuffle between rebuilds.
+/// Weekly volume rows: every muscle trained this week, plus every catalog
+/// target group ([isTargetMuscle]) with a target and no sets yet (shown as 0
+/// of its target, which is the row most worth seeing). A stored target under
+/// any other key is not a group volume counts, so it adds no row. A muscle
+/// trained without a target counts as on target. Trained muscles come first,
+/// most sets first; untrained targets follow, largest target first. Ties
+/// order by muscle name so the rows don't shuffle between rebuilds.
 List<({String muscle, int sets, int target})> weeklyVolumeRows(
   List<({String muscle, int sets})> volume,
   Map<String, int> targets,
@@ -44,7 +45,12 @@ List<({String muscle, int sets, int target})> weeklyVolumeRows(
     });
   final untrained =
       targets.entries
-          .where((t) => t.value > 0 && !trained.contains(t.key))
+          .where(
+            (t) =>
+                t.value > 0 &&
+                isTargetMuscle(t.key) &&
+                !trained.contains(t.key),
+          )
           .toList()
         ..sort((a, b) {
           final c = b.value.compareTo(a.value);
@@ -57,15 +63,14 @@ List<({String muscle, int sets, int target})> weeklyVolumeRows(
   ];
 }
 
-/// The weekly volume label for a group [key]: the app's own name for the
-/// eight legacy groups, the catalog's name for other catalog groups (in the
-/// UI language, else English), and the title-cased custom label otherwise.
+/// The weekly volume and Targets label for a catalog target group [key]: the
+/// catalog's name for it (in the UI language, else English), else the app's
+/// own name ([localizedMuscle]) when no catalog is loaded.
 String volumeGroupLabel(
   BuildContext context,
   String key,
   CatalogBrowse? browse,
 ) {
-  if (kMuscleLabels.containsKey(key)) return localizedMuscle(context, key);
   final names = browse?.groups[key]?.names;
   if (names != null) {
     return names[Localizations.localeOf(context).languageCode] ??

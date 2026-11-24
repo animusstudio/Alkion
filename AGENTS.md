@@ -36,7 +36,7 @@ and the relevant approved plan before changing behavior; app rules are in
 
 ## Layout
 
-- `app/`: local application, store, recovery/transfer and focused local proof tools.
+- `app/`: local application, store, recovery and focused local proof tools.
 - `docs/alkion/`: current contracts, architecture and scoped acceptance.
 - `docs/history/`, `docs/superpowers/`: retired evidence and dated design records.
 - `scripts/`, `tests/`: capture installation/rehearsal evidence checkers.

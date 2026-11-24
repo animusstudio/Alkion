@@ -14,13 +14,13 @@ import 'package:alkion/recovery/backup.dart';
 import 'package:alkion/recovery/restore.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/store/schema.dart';
-import 'package:alkion/transfer/transfer_service.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:uuid/uuid.dart';
 
 import '../catalog/catalog_fixture.dart';
+import '../support/stored_rows.dart';
 
 const g = '10000000-0000-4000-8000-000000000001';
 const otherG = '10000000-0000-4000-8000-000000000002';
@@ -68,10 +68,7 @@ Future<String> localExercise(LocalStore store, String name) async {
 }
 
 Future<void> seedRichState(LocalStore store) async {
-  await TransferService(store).importArtifact(
-    File('test/fixtures/alkion/full-rich-synthetic-v1.json').readAsBytesSync(),
-    namespace: 'synthetic',
-  );
+  await seedStoredRows(store, fixtureData('full-rich-synthetic-v1.json'));
   final bundle = CatalogBundle.fromJsonString(jsonEncode(syntheticCatalog()));
   final repo = CatalogExecutionRepository.local(store);
   await repo.commitPrepared(
