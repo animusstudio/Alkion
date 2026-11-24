@@ -268,11 +268,19 @@ BlockState buildCatalogBlock({
   int? originSlotRevision,
   CatalogLoadReference reference = const CatalogLoadReference(),
 }) {
-  if (resolved.workSets < 1 ||
-      resolved.workSets > 99 ||
-      resolved.warmupSets < 0 ||
-      resolved.warmupSets > 99) {
-    throw const FreshSessionLimitException(FreshSessionLimit.generatedSets);
+  if (resolved.workSets < 1 || resolved.workSets > 99) {
+    throw FreshSessionLimitException(
+      FreshSessionLimit.workingSets,
+      count: resolved.workSets,
+      exerciseName: resolved.exercise.name,
+    );
+  }
+  if (resolved.warmupSets < 0 || resolved.warmupSets > 99) {
+    throw FreshSessionLimitException(
+      FreshSessionLimit.warmupSets,
+      count: resolved.warmupSets,
+      exerciseName: resolved.exercise.name,
+    );
   }
   final fixedReps = repRange != null && repRange.low == repRange.high
       ? repRange.low
