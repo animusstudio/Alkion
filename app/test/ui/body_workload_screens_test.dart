@@ -91,7 +91,10 @@ void main() {
       await settleReal(tester, ticks: 5);
       WorkoutWorkload projection() =>
           tester.widget<BodyFigure>(find.byType(BodyFigure)).workload;
-      expect(projection().legacyMuscles[WorkloadMuscle.chest]!.count, 5);
+      // The seeded exercises are not catalog-backed: their working sets
+      // count but map to no region.
+      expect(projection().coverage!.eligibleSets, 5);
+      expect(projection().coverage!.mappedSets, 0);
       final body = tester.widget<CharacterBody>(find.byType(CharacterBody));
       final scores = Map.of(body.scores);
       await tester.drag(find.byType(CharacterBody), const Offset(-80, 0));
@@ -99,8 +102,7 @@ void main() {
       expect(body.controller.paused, isTrue);
       expect(body.controller.yaw, isNot(0));
       expect(find.byType(BottomSheet), findsNothing);
-      expect(projection().legacyMuscles[WorkloadMuscle.chest]!.count, 5);
-      expect(projection().legacyMuscles[WorkloadMuscle.quads]!.count, 0);
+      expect(projection().coverage!.eligibleSets, 5);
       expect(
         tester.widget<CharacterBody>(find.byType(CharacterBody)).scores,
         scores,
@@ -108,8 +110,7 @@ void main() {
       // The existing split paging gesture begins beside the artwork.
       await tester.drag(find.byType(PageView), const Offset(-500, 0));
       await settleReal(tester, ticks: 10);
-      expect(projection().legacyMuscles[WorkloadMuscle.quads]!.count, 3);
-      expect(projection().legacyMuscles[WorkloadMuscle.chest]!.count, 0);
+      expect(projection().coverage!.eligibleSets, 3);
       await tester.drag(find.byType(PageView), const Offset(-500, 0));
       await settleReal(tester, ticks: 10);
       expect(projection().coverage!.status, WorkloadCoverageStatus.empty);
@@ -129,15 +130,15 @@ void main() {
       await settleReal(tester, ticks: 5);
       await tester.tap(find.byKey(const Key('summary-workload')));
       await settleReal(tester, ticks: 10);
+      final saved = tester
+          .widget<BodyWorkloadCounts>(find.byType(BodyWorkloadCounts))
+          .workload;
+      expect(saved.coverage!.eligibleSets, 2);
+      expect(saved.coverage!.warmupSets, 1);
+      // No catalog profile, so no region is counted.
       expect(
         tester
             .widget<Text>(find.byKey(const ValueKey('body-count-chest')))
-            .data,
-        '2',
-      );
-      expect(
-        tester
-            .widget<Text>(find.byKey(const ValueKey('body-count-quads')))
             .data,
         '0',
       );
