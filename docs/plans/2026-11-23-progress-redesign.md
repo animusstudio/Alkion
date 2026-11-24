@@ -1,6 +1,6 @@
 # Progress redesign
 
-2026-11-23 · Standard lane · **Approved**. Approved by the owner on 2026-11-23 ("I confirm every decision"), with every recommended default.
+2026-11-23 · Standard lane · **Done**. Integrated as wave 1 after the owner device check on 2026-11-24 (A024). Approved by the owner on 2026-11-23 ("I confirm every decision"), with every recommended default.
 
 Part of the [app cleanup roadmap](2026-11-23-app-cleanup-roadmap.md) (wave 1). `lib/`, `test/` and `tool/` paths are relative to `app/`. The profile is fresh and
 catalog-only, so Progress can be rebuilt around catalog families, variants and muscle profiles.
@@ -186,9 +186,10 @@ T5 review minors:
   - Overview and Muscles choices reset when the stream reconnects.
   - T1 M2: watch re-reads are not coalesced.
 
-Owner device check: not run. See the section above, plus the switcher wording and Italian labels.
+Owner device check: 2026-11-24, on a private release-mode Dev APK of the combined branch: **accepted** ("Accepted"). It covered the Muscles body, the heatmap colours and legend, the switcher and the Italian labels.
 
 ## Next
 
-Coordinator integration: merge into main by plan PR after Legacy UI removal ordering is settled,
-then the owner device check of the Muscles body, the heatmap legend and the Italian section labels.
+Integrated 2026-11-24 with Progress redesign and Legacy UI removal on `integ/wave1-20261124`, delivered as one wave 1 PR. Integration fixes `03af4a1d`, `9878e079`, `012812e1` (old exercise sheet and eight unused keys removed), review PASS-WITH-FINDINGS with all four minors fixed. Full suite at `9878e079` → 4060 passed, 3 skipped, 0 failed.
+
+Later work: T6, T7 and the follow-ups above.

@@ -1,6 +1,6 @@
 # Remove the legacy exercise model from the app
 
-2026-11-23 · Standard lane · **Approved**. Approved by the owner on 2026-11-23 ("I confirm every decision"), with every recommended default.
+2026-11-23 · Standard lane · **Done**. Integrated as wave 1 after the owner device check on 2026-11-24 (A024). Approved by the owner on 2026-11-23 ("I confirm every decision"), with every recommended default.
 Parent: [app cleanup roadmap](2026-11-23-app-cleanup-roadmap.md) (wave 1). Baseline: `104232d`.
 Follows [the 2026-11-08 legacy removal](2026-11-08-legacy-removal.md), which deferred the items here.
 `lib/`, `test/` and `tool/` paths are relative to `app/`.
@@ -204,4 +204,6 @@ keep `alkion_history_recovery.dart` until that plan starts.
   - public build check: the built bundle's catalog asset directory holds only its README. No Android
     APK was built.
 
-Next: coordinator integration of wave 1 and public delivery (not done here: no push, no PR).
+- Integrated 2026-11-24 with Progress redesign and Legacy UI removal on `integ/wave1-20261124`, delivered as one wave 1 PR. Integration fixes `03af4a1d`, `9878e079`, `012812e1` (old exercise sheet and eight unused keys removed), review PASS-WITH-FINDINGS with all four minors fixed. Full suite at `9878e079` → 4060 passed, 3 skipped, 0 failed. The integration deleted `lib/ui/exercise_sheet.dart`. Owner phone check 2026-11-24 on a private release-mode Dev APK of the combined branch: **accepted** ("Accepted").
+
+Next: the follow-ups above belong to the workout-flow and store plans.
