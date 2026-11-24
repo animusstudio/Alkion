@@ -87,11 +87,6 @@ class MemoryCatalogState extends CatalogRuntimeState {
     ExerciseRepository repo, {
     required String locale,
   }) async {
-    if (choice.isOwned) {
-      final owned = await repo.byId(choice.ownedExerciseId!);
-      if (owned == null) throw StateError('Owned exercise is unavailable');
-      return owned;
-    }
     if (_materialized[choice.definitionKey] case final exercise?) {
       return exercise;
     }
