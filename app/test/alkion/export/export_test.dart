@@ -157,7 +157,7 @@ void main() {
           'set1',
           's1',
         ]) {
-          expect(text.contains('"$private"'), isFalse, reason: private);
+          expect(text.contains(private), isFalse, reason: private);
         }
         expect(text, contains('"value": "80.125000000000000001"'));
         final coverage = doc['coverage'] as Map;
