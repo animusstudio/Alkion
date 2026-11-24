@@ -11,6 +11,7 @@ import 'package:alkion/ui/day_view.dart';
 import 'package:alkion/ui/history_screen.dart';
 import 'package:alkion/ui/exercise_library_tab.dart';
 import 'package:alkion/ui/plan_screen.dart';
+import 'package:alkion/ui/progress_overview.dart';
 import 'package:alkion/ui/progress_screen.dart';
 import 'package:alkion/ui/profile_screen.dart';
 import 'package:alkion/ui/split_tab.dart';
@@ -149,6 +150,12 @@ void main() {
             )
             .visible,
         isFalse,
+      );
+      // Built at launch by the IndexedStack, Progress builds and reads
+      // nothing until it is first shown.
+      expect(
+        find.byType(ProgressOverviewSection, skipOffstage: false),
+        findsNothing,
       );
       await openTab(tester, AlkionGlyph.progress);
       expect(
