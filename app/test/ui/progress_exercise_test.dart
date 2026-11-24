@@ -257,6 +257,10 @@ void main() {
       await f.log(tester, '2026-01-02', [fixtureSet(curl, '40')]);
       await _pump(tester, f);
       expect(_selector(tester).subtitle, 'Dumbbells');
+      expect(
+        find.textContaining(RegExp('legacy', caseSensitive: false)),
+        findsNothing,
+      );
 
       await tester.pumpWidget(const SizedBox.shrink());
       await settleReal(tester, ticks: 5);

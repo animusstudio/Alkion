@@ -92,7 +92,6 @@ void main() {
             w.semanticsLabel == _l.alkionValuesUnavailable,
       );
       expect(missing, findsNWidgets(2));
-      // The partial-coverage line is the only footnote.
 
       await tester.tap(find.text(_l.progressMetricVolume));
       await settleReal(tester, ticks: 5);

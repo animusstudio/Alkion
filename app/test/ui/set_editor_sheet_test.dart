@@ -1005,45 +1005,42 @@ void main() {
     });
 
     for (final locale in ['en', 'de', 'es', 'it']) {
-      testWidgets(
-        'unavailable weight shows its caption and no legacy text at 320dp, '
-        '2.0x in $locale',
-        (tester) async {
-          setPhone(tester, width: 320, textScale: 2.0);
-          final ll = lookupAppLocalizations(Locale(locale));
-          final repo = FakeSessionRepository();
-          await tester.pumpWidget(
-            host(repo, [
-              _stored('s1', '9999oops', reps: null),
-              _stored('s2', nines),
-              _stored('s3', '5000000000000000'),
-            ], locale: Locale(locale)),
-          );
-          await tester.tap(find.byKey(const Key('open-sheet')));
-          await tester.pumpAndSettle();
-          await tester.tap(find.byKey(const Key('set-line-s1')));
-          await tester.pumpAndSettle();
-          expect(find.text(ll.alkionLoadUnavailable), findsOneWidget);
-          expect(
-            tester
-                .renderObject<RenderFitLabel>(
-                  find.ancestor(
-                    of: find.text(ll.alkionLoadUnavailable),
-                    matching: find.byType(FitLabel),
-                  ),
-                )
-                .ellipsized,
-            isFalse,
-            reason: 'the caption wraps or shrinks whole',
-          );
-          expect(tester.takeException(), isNull);
-          expectNoSplitWords(
-            tester,
-            within: find.byType(SetEditorSheet),
-            where: 'set editor $locale',
-          );
-        },
-      );
+      testWidgets('unavailable weight shows its caption at 320dp, '
+          '2.0x in $locale', (tester) async {
+        setPhone(tester, width: 320, textScale: 2.0);
+        final ll = lookupAppLocalizations(Locale(locale));
+        final repo = FakeSessionRepository();
+        await tester.pumpWidget(
+          host(repo, [
+            _stored('s1', '9999oops', reps: null),
+            _stored('s2', nines),
+            _stored('s3', '5000000000000000'),
+          ], locale: Locale(locale)),
+        );
+        await tester.tap(find.byKey(const Key('open-sheet')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('set-line-s1')));
+        await tester.pumpAndSettle();
+        expect(find.text(ll.alkionLoadUnavailable), findsOneWidget);
+        expect(
+          tester
+              .renderObject<RenderFitLabel>(
+                find.ancestor(
+                  of: find.text(ll.alkionLoadUnavailable),
+                  matching: find.byType(FitLabel),
+                ),
+              )
+              .ellipsized,
+          isFalse,
+          reason: 'the caption wraps or shrinks whole',
+        );
+        expect(tester.takeException(), isNull);
+        expectNoSplitWords(
+          tester,
+          within: find.byType(SetEditorSheet),
+          where: 'set editor $locale',
+        );
+      });
     }
   });
 }
