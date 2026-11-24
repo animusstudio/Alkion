@@ -204,15 +204,6 @@ void main() {
         final other = exportFailureMessage(l, StateError('raw-marker'));
         expect(other.message, l.errorUnexpected);
         expect(other.details, isNull);
-
-        final refusal = exportFailureMessage(
-          l,
-          const StoreException(
-            'compat_export_rir_policy_requires_native_backup',
-          ),
-        );
-        expect(refusal.message, l.trainingCompatExportRefused);
-        expect(refusal.details, isNull);
       });
     }
   });

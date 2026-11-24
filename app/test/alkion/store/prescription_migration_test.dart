@@ -2,20 +2,17 @@ import 'dart:io';
 
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/models.dart';
-import 'package:alkion/export/alkion_exports.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/recovery/backup.dart';
 import 'package:alkion/recovery/restore.dart';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/store/schema.dart';
-import 'package:alkion/transfer/transfer_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../transfer/transfer_harness.dart' show fixture;
+import '../../support/stored_rows.dart';
 import '../domains/local_screen_harness.dart' show seedExercise;
 
-const at = '2026-10-29T10:00:00Z';
 Future<LocalStore> open(AlkionProfile profile, SchemaRegistry registry) =>
     LocalStore.open(
       profile: profile,
@@ -54,9 +51,9 @@ void main() {
             'Synthetic old local',
             base: '80.125000000000000001',
           );
-          await TransferService(store).importArtifact(
-            fixture('full-rich-synthetic-v1.json'),
-            namespace: 'synthetic',
+          await seedStoredRows(
+            store,
+            fixtureData('full-rich-synthetic-v1.json'),
           );
           final before = await store.inventory();
           for (var pass = 0; pass < 2; pass++) {
@@ -119,10 +116,7 @@ void main() {
           'Synthetic old local',
           base: '80.125000000000000001',
         );
-        await TransferService(store).importArtifact(
-          fixture('full-rich-synthetic-v1.json'),
-          namespace: 'synthetic',
-        );
+        await seedStoredRows(store, fixtureData('full-rich-synthetic-v1.json'));
         final before = await store.inventory();
         for (final commitFailure in [false, true]) {
           await store.close();
@@ -171,9 +165,9 @@ void main() {
         late BackupReceipt backup;
         late Map<String, Object?> before;
         try {
-          await TransferService(store).importArtifact(
-            fixture('full-rich-synthetic-v1.json'),
-            namespace: 'synthetic',
+          await seedStoredRows(
+            store,
+            fixtureData('full-rich-synthetic-v1.json'),
           );
           if (priorVersion == 4) {
             final repo = DayTemplateRepository.local(store),
@@ -209,20 +203,19 @@ void main() {
             await settings.setRepEntry(RepEntry.range);
             await settings.setRirControls(RirControls.show);
             await settings.flushPersistence();
-            final native = await store.readTransaction(
-              (tx) => buildDomainExport(tx, exportedAt: at),
-            );
             expect(
-              (((native['domain'] as Map)['day_template_items'] as List).single
-                  as Map)['rir_policy'],
+              (await store.get(
+                'SELECT rir_policy FROM day_template_items',
+              ))['rir_policy'],
               RirPolicy.off,
             );
             expect(
-              (((native['domain'] as Map)['day_templates'] as List).single
-                  as Map)['is_active'],
+              (await store.get(
+                'SELECT is_active FROM day_templates',
+              ))['is_active'],
               0,
             );
-            expect((native['snapshot'] as Map)['schema_user_version'], 4);
+            expect((await store.get('PRAGMA user_version')).values.single, 4);
           }
           before = await store.inventory();
           final dest = await Directory(

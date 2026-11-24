@@ -31,7 +31,6 @@ import 're_listenable.dart';
 }
 
 class BodyweightRepository {
-  const BodyweightRepository(Object legacy) : _database = null;
   const BodyweightRepository.local(LocalDatabase database)
     : _database = database;
   final LocalDatabase? _database;

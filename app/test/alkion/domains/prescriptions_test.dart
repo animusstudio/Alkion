@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/domain/evidence.dart';
-import 'package:alkion/export/alkion_exports.dart';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -300,32 +299,22 @@ void main() {
     },
   );
 
-  test(
-    'unknown flag is retained, excluded from active reads and compatibility export refuses it',
-    () async {
-      await seedDay(store, 'day', 'Push', position: 1);
-      await store.writeTransaction(
-        (tx) => tx.execute(
-          'UPDATE day_templates SET is_active=7 WHERE profile_id=? AND id=?',
-          [tx.profileId, 'day'],
-        ),
-      );
-      final repo = DayTemplateRepository.local(store),
-          day = (await DayTemplateRepository.local(store).byId('day'))!;
-      expect(day.active, isNull);
-      expect(day.isActive, isFalse);
-      await repo.saveDay(id: 'day', draft: editDraft(day, 'Untouched status'));
-      expect((await repo.byId('day'))!.rawFields['is_active'], 7);
-      expect(await repo.activeDays(), isEmpty);
-      await expectLater(
-        store.readTransaction(
-          (tx) =>
-              buildCompatTransferExport(tx, exportedAt: '2026-10-29T10:00:00Z'),
-        ),
-        category('compat_export_day_activation_requires_native_backup'),
-      );
-    },
-  );
+  test('unknown flag is retained and excluded from active reads', () async {
+    await seedDay(store, 'day', 'Push', position: 1);
+    await store.writeTransaction(
+      (tx) => tx.execute(
+        'UPDATE day_templates SET is_active=7 WHERE profile_id=? AND id=?',
+        [tx.profileId, 'day'],
+      ),
+    );
+    final repo = DayTemplateRepository.local(store),
+        day = (await DayTemplateRepository.local(store).byId('day'))!;
+    expect(day.active, isNull);
+    expect(day.isActive, isFalse);
+    await repo.saveDay(id: 'day', draft: editDraft(day, 'Untouched status'));
+    expect((await repo.byId('day'))!.rawFields['is_active'], 7);
+    expect(await repo.activeDays(), isEmpty);
+  });
 
   for (final fault in PreferenceFault.values) {
     test(

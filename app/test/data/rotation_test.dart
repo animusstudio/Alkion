@@ -1,8 +1,8 @@
 // Unit tests for the nextInRotation selection logic.
 //
-// The DB-bound [DayTemplateRepository.nextInRotation] delegates its selection
-// to the pure [selectNextDay] function, which is straightforward to test
-// without a live FixtureDatabase. Each case builds a minimal [DayTemplate]
+// The DB-bound rotation helper in shell/session_launcher.dart delegates its
+// selection to the pure [selectNextDay] function, which is straightforward to
+// test without a live FixtureDatabase. Each case builds a minimal [DayTemplate]
 // list and asserts the expected result.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/data/day_template_repository.dart';

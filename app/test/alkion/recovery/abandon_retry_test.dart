@@ -12,7 +12,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
-import '../../../tool/alkion_backup_recovery.dart' as proof;
+import '../../support/backup_proof.dart' as proof;
 
 Matcher _category(String category) => throwsA(
   isA<StoreException>().having((e) => e.category, 'category', category),

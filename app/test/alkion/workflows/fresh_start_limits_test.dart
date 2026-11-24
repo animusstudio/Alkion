@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:alkion/data/active_session_draft.dart';
@@ -9,75 +8,75 @@ import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/session_manager.dart';
-import 'package:alkion/transfer/transfer_service.dart';
 import 'package:flutter_test/flutter_test.dart';
-import '../transfer/transfer_harness.dart';
-import '../transfer/import_test.dart' show localId;
+import '../../support/stored_rows.dart';
 import 'compatibility_history_test.dart' show seed, checkpoint, archiveOwned;
 import 'package:alkion/domain/local_action.dart';
 
-Uint8List freshPlanBytes() => utf8Bytes(
-  jsonEncode({
-    'format': 'reps-export',
-    'version': 1,
-    'kind': 'full',
-    'settings': {},
-    'data': {
-      'exercises': [
-        {
-          'id': 'lift',
-          'name': 'Synthetic lift',
-          'compound': 0,
-          'muscle_group': 'chest',
-          'plate_step_kg': '2.50',
-          'default_working_sets': 100,
-          'default_warmup_sets': 100,
-          'is_template': 0,
-        },
-      ],
-      'day_templates': [
-        {
-          'id': 'plan',
-          'name': 'Synthetic plan',
-          'position': 1,
-          'is_template': 0,
-        },
-      ],
-      'day_template_items': [
-        {
-          'id': 'slot',
-          'day_template_id': 'plan',
-          'exercise_id': 'lift',
-          'position': 1,
-          'target_working_sets': 100,
-          'target_warmup_sets': 0,
-          'is_template': 0,
-        },
-      ],
-      'sessions': [
-        {
-          'id': 'history',
-          'date': '2026-10-16',
-          'split_label': 'Synthetic history',
-        },
-      ],
-      'sets': [
-        {
-          'id': 'old-set',
-          'session_id': 'history',
-          'exercise_id': 'lift',
-          'set_number': 100,
-          'weight_kg': '20.000000',
-          'reps': 100,
-          'is_warmup': 0,
-          'is_top_set': 0,
-          'is_pr': 0,
-        },
-      ],
-      'bodyweight_logs': [],
-      'muscle_targets': [],
-    },
-  }),
+Uint8List freshPlanBytes() => Uint8List.fromList(
+  utf8.encode(
+    jsonEncode({
+      'format': 'reps-export',
+      'version': 1,
+      'kind': 'full',
+      'settings': {},
+      'data': {
+        'exercises': [
+          {
+            'id': 'lift',
+            'name': 'Synthetic lift',
+            'compound': 0,
+            'muscle_group': 'chest',
+            'plate_step_kg': '2.50',
+            'default_working_sets': 100,
+            'default_warmup_sets': 100,
+            'is_template': 0,
+          },
+        ],
+        'day_templates': [
+          {
+            'id': 'plan',
+            'name': 'Synthetic plan',
+            'position': 1,
+            'is_template': 0,
+          },
+        ],
+        'day_template_items': [
+          {
+            'id': 'slot',
+            'day_template_id': 'plan',
+            'exercise_id': 'lift',
+            'position': 1,
+            'target_working_sets': 100,
+            'target_warmup_sets': 0,
+            'is_template': 0,
+          },
+        ],
+        'sessions': [
+          {
+            'id': 'history',
+            'date': '2026-10-16',
+            'split_label': 'Synthetic history',
+          },
+        ],
+        'sets': [
+          {
+            'id': 'old-set',
+            'session_id': 'history',
+            'exercise_id': 'lift',
+            'set_number': 100,
+            'weight_kg': '20.000000',
+            'reps': 100,
+            'is_warmup': 0,
+            'is_top_set': 0,
+            'is_pr': 0,
+          },
+        ],
+        'bodyweight_logs': [],
+        'muscle_targets': [],
+      },
+    }),
+  ),
 );
 
 DayTemplate plan(List<Slot> slots) =>
@@ -118,8 +117,8 @@ class GenerationTrap extends Exercise {
   }
 }
 
-class Definitions extends ExerciseRepository {
-  Definitions(this.values) : super(0);
+class Definitions implements ExerciseRepository {
+  Definitions(this.values);
   final Map<String, Exercise> values;
   int reads = 0;
   @override
@@ -127,6 +126,9 @@ class Definitions extends ExerciseRepository {
     reads++;
     return values[id];
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
@@ -163,7 +165,7 @@ void main() {
   test(
     'later invalid slot prevents generation of earlier valid slots; slot cap precedes lookups',
     () async {
-      final h = await TransferHarness.open('workflow-fresh-order');
+      final h = await StoreHarness.open('workflow-fresh-order');
       final controller = ActiveSessionController();
       try {
         final trap = GenerationTrap();
@@ -225,7 +227,7 @@ void main() {
     (work: 99, warm: 99, slots: 1, error: null),
   ]) {
     test('real repository fresh counts $c', () async {
-      final h = await TransferHarness.open('workflow-fresh-boundary');
+      final h = await StoreHarness.open('workflow-fresh-boundary');
       final drafts = DraftStore.local(h.store);
       final controller = ActiveSessionController(draftStore: drafts);
       try {
@@ -285,7 +287,7 @@ void main() {
   test(
     'real fallback precedence, missing exercise policy and addBlock defaults',
     () async {
-      final h = await TransferHarness.open('workflow-fresh-fallback');
+      final h = await StoreHarness.open('workflow-fresh-fallback');
       final c = ActiveSessionController();
       try {
         await seed(h.store, RecordKind.exercise, 'defaults', {
@@ -344,19 +346,14 @@ void main() {
     },
   );
   test(
-    'actual full-v1 import refuses fresh Start, retains original/history, and resumes raw old counts without clamping',
+    'stored old counts refuse fresh Start, retain history, and resume raw old counts without clamping',
     () async {
-      final h = await TransferHarness.open('workflow-fresh-import');
+      final h = await StoreHarness.open('workflow-fresh-stored');
       ActiveSessionController? c;
       SessionManager? manager;
       try {
-        final bytes = freshPlanBytes();
-        await File('${h.root.path}/original-v1.json').writeAsBytes(bytes);
-        final imported = await TransferService(
-          h.store,
-        ).importArtifact(bytes, namespace: 'fresh');
-        expect(imported.status, ImportStatus.selected);
-        final dayId = await localId(h.store, 'fresh', 'day_templates', 'plan');
+        await seedStoredRows(h.store, dataOf(freshPlanBytes()));
+        const dayId = 'plan';
         final template = (await DayTemplateRepository.local(
           h.store,
         ).byId(dayId))!;
@@ -377,10 +374,6 @@ void main() {
         expect(await h.store.inventory(), before);
         await checkpoint(h.store, h.root, 'refused');
         expect(await h.reopenTwice(), before);
-        expect(
-          await TransferService(h.store).originalBytes(imported.artifactId!),
-          bytes,
-        );
         final history = await h.store.get('SELECT * FROM sets');
         expect(history['reps'], 100);
         expect(history['set_number'], 100);
@@ -438,10 +431,6 @@ void main() {
             h.store,
           ).load())!.blocks.single.resolved.workSets,
           100,
-        );
-        expect(
-          await TransferService(h.store).originalBytes(imported.artifactId!),
-          bytes,
         );
         await checkpoint(h.store, h.root, 'raw-resume');
       } finally {

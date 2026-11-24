@@ -1164,9 +1164,6 @@
   "alkionEntryTitle": "Make every workout count.",
   "alkionEntryJoin": "Don’t have an account? Join now",
   "trainingPreferences": "Training preferences",
-  "historyMappingExact": "Reviewed exact mapping",
-  "historyMappingApproximate": "Approximate mapping",
-  "historyMappingUnresolved": "Unresolved · legacy history",
   "trainingPreferencesHint": "Rep style and RIR update the active workout. Rest defaults apply to the next timer; saved targets stay unchanged.",
   "trainingRepEntry": "Rep entry",
   "trainingFixedReps": "Fixed reps",
@@ -1220,7 +1217,6 @@
   "trainingSaving": "Saving…",
   "trainingRetryStatus": "Status not saved. Retry the same change.",
   "trainingRetry": "Retry",
-  "trainingCompatExportRefused": "This export cannot preserve RIR policies or inactive training days. Use Backup and restore to create a native backup that keeps them.",
   "trainingDayUnavailable": "Day status unavailable",
   "trainingDayEnabled": "Enabled {name}",
   "@trainingDayEnabled": {

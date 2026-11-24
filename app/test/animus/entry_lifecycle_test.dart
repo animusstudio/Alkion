@@ -22,7 +22,7 @@ import 'package:alkion/store/schema.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
-import '../../tool/alkion_backup_recovery.dart' as proof;
+import '../support/backup_proof.dart' as proof;
 import 'support.dart';
 
 void main() {

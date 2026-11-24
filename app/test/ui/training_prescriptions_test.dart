@@ -10,7 +10,6 @@ import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/day_template_repository.dart';
-import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/theme/app_theme.dart';
@@ -20,7 +19,6 @@ import 'package:alkion/ui/day_slot_card.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/ui/editor_guard.dart';
 import 'package:alkion/ui/exercise_editor.dart';
-import 'package:alkion/ui/export_failure.dart';
 import 'package:alkion/ui/split_tab.dart';
 import 'package:alkion/ui/training_preferences_sheet.dart';
 import 'package:alkion/util/prescription_format.dart';
@@ -256,28 +254,6 @@ void main() {
       (reps: null),
     );
   });
-  test(
-    'compatibility refusal explains native backup in all supported languages',
-    () {
-      for (final code in ['en', 'de', 'es', 'it']) {
-        final l = lookupAppLocalizations(Locale(code));
-        for (final category in [
-          'compat_export_rir_policy_requires_native_backup',
-          'compat_export_day_activation_requires_native_backup',
-        ]) {
-          expect(
-            compatibilityExportRefusalMessage(l, StoreException(category)),
-            l.trainingCompatExportRefused,
-          );
-        }
-        expect(
-          compatibilityExportRefusalMessage(l, const StoreException('other')),
-          isNull,
-        );
-      }
-    },
-  );
-
   testWidgets(
     'optional defaults clear independently and saved zero warmups survive disclosure',
     (tester) async {
