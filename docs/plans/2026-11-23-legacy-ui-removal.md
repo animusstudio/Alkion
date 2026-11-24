@@ -175,6 +175,33 @@ keep `alkion_history_recovery.dart` until that plan starts.
   keeps labels for the editor, library and old sheet until their last caller goes.
 - **T1 + T3 merged** at `82c7c937`: `make -C app analyze` → 0 issues; full `make -C app test
   TEST=--concurrency=2` → PASS, 3929 passed, 3 skipped.
-- **T2** not started.
+- **T2** done: `f10fd427` (`refactor: remove Reps transfer, history mapping and compatibility
+  exports`), `4564d4e7` (`fix: name the exercise when a live catalog add exceeds the set limit`, T1
+  M1), `bbf3b3e9` (`refactor: drop the legacy owned catalog choice`, T1 M3), `cb090315` (`docs: retire
+  transfer, mapping and compatibility export guidance`). Removed `lib/history_mapping/`,
+  `lib/transfer/`, the three Reps-era tools and their Make targets, the compatibility and domain
+  exporters, the mapping label and legacy fallback caption in the set editor, the `Object legacy`
+  constructors and four ARB keys. `lib/ui/exercise_sheet.dart` stays: Progress has not merged, so its
+  final task deletes it. M1 found that a live catalog add over the set limit crashed the limit dialog
+  instead of showing it; fixed and tested. Checks at `cb090315`: analyze → 0 issues; format → 0
+  changed; focused → PASS, 2260 passed, 3 skipped; full → PASS, 3813 passed, 3 skipped (removed-subject
+  tests deleted).
 
-Next: T2, then its review and the integrated checks.
+  Review (Sonnet `high`): **PASS**. Fixed: the history export's private-id probes match substrings
+  again (`a3d271e1`; fix re-check, Sonnet `low`: **PASS**). Follow-ups: starting a catalog plan slot
+  with more than 99 sets still raises an unnamed limit that crashes the same dialog (pre-existing at
+  `e9345dd3`; the session code belongs to the workout-flow plan); a byte-exact restore test for old
+  `source_artifacts` rows went with the import path (store plan).
+- **Integrated** at `a3d271e1`:
+  - `make -C app format` → 0 changed of 587; `make -C app analyze` → 0 issues;
+  - full `make -C app test TEST=--concurrency=2` → PASS, 3813 passed, 3 skipped, 0 failed (no
+    inherited failures);
+  - A8: `git grep -nE "history_mapping/|transfer/" app/lib app/tool app/Makefile` → one unrelated
+    comment; `git grep -n "Object legacy" app/lib` → nothing;
+  - `make -C app build` (Linux, no catalog) → PASS; launched once on disposable storage: reached first
+    start with no errors and created no profile. The window could not be captured, so the
+    not-included screens were not seen on a device; widget tests cover them;
+  - public build check: the built bundle's catalog asset directory holds only its README. No Android
+    APK was built.
+
+Next: coordinator integration of wave 1 and public delivery (not done here: no push, no PR).
