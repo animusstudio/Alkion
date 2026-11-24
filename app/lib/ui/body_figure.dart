@@ -251,14 +251,10 @@ class _BodyFigureState extends State<BodyFigure> {
 const bodySurfaceProjectionRevision = 'alkion-surface-3';
 
 class _WorkloadView {
-  const _WorkloadView({
-    this.kind = CatalogMuscleKind.strength,
-    this.legacy = false,
-  });
+  const _WorkloadView({this.kind = CatalogMuscleKind.strength});
   final CatalogMuscleKind kind;
-  final bool legacy;
   Map<WorkloadMuscle, MuscleWorkload> counts(WorkoutWorkload w) =>
-      w.regionCounts(kind: kind, legacy: legacy);
+      w.regionCounts(kind: kind);
 }
 
 // Tested in order: the first view with loaded evidence is shown, including
@@ -268,12 +264,11 @@ const _views = [
   _WorkloadView(kind: CatalogMuscleKind.stretchTarget),
   _WorkloadView(kind: CatalogMuscleKind.mobilityTarget),
   _WorkloadView(kind: CatalogMuscleKind.conditioningParticipation),
-  _WorkloadView(legacy: true),
 ];
 _WorkloadView _defaultView(WorkoutWorkload w) {
   for (final view in _views) {
     if (view.counts(w).values.any((v) => v.count > 0) ||
-        (!view.legacy && w.anatomy.any((a) => a.kind == view.kind))) {
+        w.anatomy.any((a) => a.kind == view.kind)) {
       return view;
     }
   }
@@ -282,24 +277,14 @@ _WorkloadView _defaultView(WorkoutWorkload w) {
 
 /// The region counts the figure, its sheet and [BodyWorkloadCounts] show:
 /// the first view with loaded evidence (strength, then stretch, mobility,
-/// conditioning, then legacy groups). Counts overlap across regions, so they
-/// are never summed.
+/// conditioning). Counts overlap across regions, so they are never summed.
 Map<WorkloadMuscle, MuscleWorkload> workloadDisplayCounts(
   WorkoutWorkload workload,
 ) => _defaultView(workload).counts(workload);
 
 /// The localized name of one surface region, as the sheet lists it.
-String workloadRegionLabel(BuildContext context, WorkloadMuscle muscle) {
-  final l = AppLocalizations.of(context);
-  return switch (muscle) {
-    WorkloadMuscle.glutes => l.bodyGlutes,
-    WorkloadMuscle.core => l.bodyCore,
-    WorkloadMuscle.forearms => l.bodyForearms,
-    WorkloadMuscle.adductors => l.bodyAdductors,
-    WorkloadMuscle.abductors => l.bodyAbductors,
-    _ => localizedMuscle(context, muscle.name),
-  };
-}
+String workloadRegionLabel(BuildContext context, WorkloadMuscle muscle) =>
+    localizedMuscle(context, muscle.name);
 
 class _WorkloadSheet extends StatelessWidget {
   const _WorkloadSheet({required this.workload});

@@ -22,7 +22,9 @@ import '../data/finished_session_store.dart';
 import '../session/resume.dart';
 import '../session/session_manager.dart';
 import '../shell/session_launcher.dart';
-import 'exercise_sheet.dart';
+import '../catalog_ui/catalog_not_included.dart';
+import '../catalog_ui/catalog_picker.dart';
+import '../catalog_ui/catalog_scope.dart';
 import 'animus_workout_send.dart';
 import '../util/dates.dart';
 import '../util/group_by_week.dart';
@@ -35,9 +37,7 @@ import '../widgets/w_toast.dart';
 import 'set_editor_sheet.dart';
 import 'catalog_history_editor.dart';
 import '../catalog_ui/catalog_set_format.dart';
-import '../data/catalog_execution_repository.dart';
 import '../domain/catalog_execution.dart';
-import '../widgets/w_action_sheet.dart';
 import '../widgets/glyph_loading.dart';
 
 /// The History tab — sessions grouped by ISO week, expandable to per-exercise
@@ -1386,107 +1386,82 @@ class _ExerciseBlocksState extends State<_ExerciseBlocks> {
     final owed = await _landOwedEdits();
     if (!owed.open || !mounted) return;
     if (owed.landed) _reload();
-    final exId = await showExerciseSheet(
-      context,
-      exercises: widget.catalogMap.values.toList(),
-      current: null,
-      showBodyweight: false,
-    );
-    if (exId == null || exId == kBodyweightSentinel) {
+    final scope = CatalogScope.maybeOf(context);
+    if (scope == null) {
+      await showCatalogNotIncluded(context);
       return;
     }
-    final ex = widget.catalogMap[exId];
-    if (!mounted) return;
-    if (ex?.executionDefinition != null) {
-      final selections = await CatalogExecutionRepository.local(
-        context.read<LocalDatabase>(),
-      ).selectionsForExercise(exId);
-      if (!mounted) return;
-      if (selections.isEmpty) {
+    // Stored catalog and custom exercises are the picker's own choices.
+    final picked = await showCatalogPicker(
+      context,
+      state: scope,
+      immediateSelection: true,
+    );
+    if (!mounted || picked == null || picked.isEmpty) return;
+    final choice = picked.single;
+    final CatalogSelectionEvidence selected;
+    final String exId;
+    try {
+      final exercise = await scope.materialize(
+        choice,
+        ExerciseRepository.local(context.read<LocalDatabase>()),
+        locale: Localizations.localeOf(context).languageCode,
+      );
+      final selection = scope.selectionFor(choice);
+      if (!mounted || !scope.active) return;
+      if (selection == null) {
         showWToast(context, AppLocalizations.of(context).historyNoSetupToLog);
         return;
       }
-      final selected = selections.length == 1
-          ? selections.single
-          : await showWActionSheet<CatalogSelectionEvidence>(
-              context,
-              title: AppLocalizations.of(context).catalogSelectSetup,
-              actions: [
-                for (final selection in selections)
-                  WSheetAction(
-                    label: selection.contextLabel.isEmpty
-                        ? selection.displayLabel
-                        : selection.contextLabel,
-                    value: selection,
-                  ),
-              ],
-            );
-      if (!mounted || selected == null) return;
-      await widget.sessionRepo.preloadCatalogDependencies(selected);
-      // Read after the picker: a write since this card was built moved it.
-      final workoutRevision = await _currentRevision();
-      if (!mounted || workoutRevision == null) return;
-      final row = LoggedSet(
-        id: domainUuid.v4(),
-        exerciseId: exId,
-        setNumber: 0,
-        weightKg: 0,
-        reps: 0,
-        isWarmup: false,
-        isTopSet: false,
-        isPr: false,
-        workoutRevision: workoutRevision,
-        blockId: domainUuid.v4(),
-        catalog: CatalogSetEvidence(selection: selected, metrics: const {}),
-      );
-      final block = ExerciseBlockData(
-        exerciseId: exId,
-        sets: [row],
-        topWeight: 0,
-        topReps: 0,
-        isPr: false,
-      );
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        isDismissible: false,
-        enableDrag: false,
-        useSafeArea: true,
-        builder: (_) => CatalogHistoryEditor(
-          sessionId: widget.session.id,
-          block: block,
-          repository: widget.sessionRepo,
-        ),
-      );
-      if (mounted) _reload();
+      exId = exercise.id;
+      selected = selection;
+    } catch (_) {
+      if (mounted) {
+        showWToast(
+          context,
+          AppLocalizations.of(context).catalogSaveFailed,
+          error: true,
+        );
+      }
       return;
     }
-    if (ex == null) return;
+    await widget.sessionRepo.preloadCatalogDependencies(selected);
     // Read after the picker: a write since this card was built moved it.
     final workoutRevision = await _currentRevision();
     if (!mounted || workoutRevision == null) return;
+    final row = LoggedSet(
+      id: domainUuid.v4(),
+      exerciseId: exId,
+      setNumber: 0,
+      weightKg: 0,
+      reps: 0,
+      isWarmup: false,
+      isTopSet: false,
+      isPr: false,
+      workoutRevision: workoutRevision,
+      blockId: domainUuid.v4(),
+      catalog: CatalogSetEvidence(selection: selected, metrics: const {}),
+    );
+    final block = ExerciseBlockData(
+      exerciseId: exId,
+      sets: [row],
+      topWeight: 0,
+      topReps: 0,
+      isPr: false,
+    );
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (_) => SetEditorSheet(
-        block: ExerciseBlockData(
-          exerciseId: ex.id,
-          sets: const [],
-          topWeight: 0,
-          topReps: 0,
-          isPr: false,
-        ),
-        exercise: ex,
+      isDismissible: false,
+      enableDrag: false,
+      useSafeArea: true,
+      builder: (_) => CatalogHistoryEditor(
         sessionId: widget.session.id,
-        sessionRepo: widget.sessionRepo,
-        units: widget.units,
-        workoutRevision: workoutRevision,
+        block: block,
+        repository: widget.sessionRepo,
       ),
     );
-    if (mounted) {
-      _reload();
-    }
+    if (mounted) _reload();
   }
 
   Future<void> _deleteSession() async {

@@ -43,8 +43,8 @@ workflow, licensing/notices and publication boundaries apply.
   a failed pool or blindly retry an uncertain action with a new identity.
 - `lib/domain/`, `lib/data/`: immutable prepared actions,
   revisions, atomic data/outbox changes and local repositories.
-- `lib/recovery/`, `lib/transfer/`: manual backup/restore, quarantine and exact
-  evidence import. Generation replacement drains owners and watches first.
+- `lib/recovery/`: manual backup/restore and quarantine. Generation
+  replacement drains owners and watches first. `lib/export/`: the history export.
 - `lib/session/`: draft/finished-session workflows, rest timers and notifications.
   `SessionManager` is owned above MaterialApp; minimize is distinct from finish.
 - `lib/animus/`: optional auth, scoped OS secrets and bounded foreground reads;
@@ -55,7 +55,7 @@ The retired backend and legacy release instructions are removed. Historical
 schema/peer fixtures and immutable source refs live in
 `docs/history/reps-backend/`; capture qualification records/checkers remain
 non-runtime evidence. Do not recreate the old stack or move it into the app.
-Current contracts: `docs/alkion/{development,storage,recovery,transfer}.md`.
+Current contracts: `docs/alkion/{development,storage,recovery,backup,exports}.md`.
 Dated plans and the visual design handoff remain history; the live workout
 visual contract is `docs/superpowers/specs/2026-09-24-live-set-focus-design.md`.
 
@@ -65,7 +65,7 @@ visual contract is `docs/superpowers/specs/2026-09-24-live-set-focus-design.md`.
 - Imported numeric text may be empty, invalid or unknown: parse display values with `double.tryParse`, preserve exact source evidence, and never replace unknown data with zero. Compatibility booleans are 0/1. Calendar days and timestamps have separate validation/timezone contracts; never normalize an invalid calendar rollover.
 - Domain writes use the local revision/action contracts and commit an immutable outbox entry atomically. Only an explicit selected-native-workout send is enabled; source writer authority stays closed. Preserve exact imported evidence; do not invent a server base or normalize unknown values.
 - `is_template=1` compatibility rows stay out of owned catalog/day views. Keep deterministic template IDs.
-- Import `package:uuid/uuid.dart` directly for UUIDs; `sqlite_async`, `crypto` and `uuid` have active local-store/backup/transfer callers.
+- Import `package:uuid/uuid.dart` directly for UUIDs; `sqlite_async` backs the local store; `crypto` and `uuid` have active store, catalog, backup and Animus callers.
 - Custom-exercise slugs: `uniqueSlug(name, id)` = slugify + `-id8` suffix (local dedup can't see other users' slugs).
 - **Resumed workouts:** preserve their session ID, original date, exact untouched evidence and set order. Prepare the domain action before awaiting, reconcile uncertain outcomes with the same intent, and adopt the finished snapshot only after the durable workflow commits (`shell/session_launcher.dart`).
 - **`sets.set_number` runs across the whole session, not per exercise** — it is the only persisted record of exercise order (there is no position column). `finish()` numbers sets 1…N in on-screen order; `setsForSession` (History, summary, resume) and the export order exercises by their lowest `set_number` via `workoutOrderSelect`; History's `addSet` uses the session-wide `MAX(set_number)+1`. Sessions from builds before v0.14.1 restart at 1 per exercise, so their ties fall back to `exercise_id`. Never reintroduce per-exercise numbering.

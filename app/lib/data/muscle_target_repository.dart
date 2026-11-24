@@ -53,7 +53,6 @@ import 're_listenable.dart';
 enum TargetInitialization { unknown, intentionalEmpty, explicitlyInitialized }
 
 class MuscleTargetRepository {
-  const MuscleTargetRepository(Object legacy) : _database = null;
   const MuscleTargetRepository.local(LocalDatabase database)
     : _database = database;
   final LocalDatabase? _database;

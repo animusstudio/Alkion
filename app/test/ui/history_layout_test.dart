@@ -7,7 +7,6 @@ import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
-import 'package:alkion/transfer/transfer_service.dart';
 import 'package:alkion/ui/history_screen.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/util/dates.dart';
@@ -17,6 +16,7 @@ import '../support/l10n_harness.dart';
 import '../support/layout_expect.dart';
 import '../support/pump_until.dart';
 import '../support/screen_harness.dart';
+import '../support/stored_rows.dart';
 import '../alkion/workflows/history_extreme_shell_test.dart'
     show daysBefore, expectWhole, exportBytes, setRow;
 
@@ -385,11 +385,10 @@ void main() {
         tester,
         seed: (db) async {
           if (sets == null) return;
-          final result = await TransferService(db.store).importArtifact(
-            exportBytes([('s', daysBefore(0))], sets),
-            namespace: 'history-states',
+          await seedStoredRows(
+            db.store,
+            dataOf(exportBytes([('s', daysBefore(0))], sets)),
           );
-          expect(result.status, ImportStatus.selected);
         },
       );
       setPhone(tester, width: 320, textScale: 2.0);

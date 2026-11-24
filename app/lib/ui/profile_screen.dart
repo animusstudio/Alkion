@@ -36,7 +36,6 @@ import '../recovery/recovery_host.dart';
 import 'alkion_recovery/recovery_format.dart';
 import 'alkion_recovery/recovery_screen.dart';
 import 'animus_connection_panel.dart';
-import 'export_failure.dart';
 import 'training_preferences_sheet.dart';
 
 // ── Group + Row helpers ─────────────────────────────────────────────────────
@@ -409,16 +408,13 @@ String? profileTrainingLine(
 
 // ── ProfileScreen ─────────────────────────────────────────────────────────────
 
-/// The export failure dialog's text for [error]: the compatibility refusal
-/// when it applies, otherwise the [userMessage] (a document failure, or a
-/// store-side export verification failure after the external copy was written,
-/// adds that any external copy may be incomplete) with its category as details.
+/// The export failure dialog's text for [error]: the [userMessage] (a
+/// document failure, or a store-side export verification failure after the
+/// external copy was written, adds that any external copy may be incomplete)
+/// with its category as details.
 /// Never the exception text.
 UserMessage exportFailureMessage(AppLocalizations l, Object error) {
   final mapped = userMessage(l, error);
-  if (compatibilityExportRefusalMessage(l, error) case final refusal?) {
-    return UserMessage(mapped.bucket, refusal);
-  }
   final externalCopyMayBeIncomplete =
       error is DocumentException ||
       (error is StoreException &&

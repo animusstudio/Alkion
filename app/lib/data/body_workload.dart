@@ -1,7 +1,7 @@
 import '../catalog/catalog.dart';
 import 'catalog_execution_repository.dart';
 
-/// Surface regions are independent of catalog browsing and legacy DB groups.
+/// Surface regions are independent of catalog browsing and stored exercise groups.
 /// Front/back and both sides consume one aggregate physical-set count.
 enum WorkloadMuscle {
   chest,
@@ -58,12 +58,10 @@ class WorkloadSetInput {
 
 class WorkloadExerciseInput {
   const WorkloadExerciseInput({
-    required this.muscleGroup,
     required this.sets,
     this.catalogBacked = false,
     this.resolution,
   });
-  final String? muscleGroup;
   final Iterable<WorkloadSetInput> sets;
   final bool catalogBacked;
   final CatalogMuscleResolution? resolution;
@@ -109,7 +107,6 @@ class WorkloadCoverage {
     this.catalogSets = 0,
     this.partialProfileSets = 0,
     this.unknownProfileSets = 0,
-    this.legacySets = 0,
     this.unmappedAnatomySets = 0,
     this.sideUnspecifiedSets = 0,
   });
@@ -124,7 +121,6 @@ class WorkloadCoverage {
       catalogSets,
       partialProfileSets,
       unknownProfileSets,
-      legacySets,
       unmappedAnatomySets,
       sideUnspecifiedSets;
 }
@@ -139,7 +135,6 @@ class WorkoutWorkload {
     this.anatomy = const [],
     this.profiles = const [],
     Map<String, Map<WorkloadMuscle, MuscleWorkload>> regions = const {},
-    this.legacyMuscles = const {},
   }) : muscles = Map.unmodifiable(muscles),
        _regions = Map.unmodifiable(regions);
   factory WorkoutWorkload.loading(WorkoutWorkloadMode mode) =>
@@ -158,7 +153,7 @@ class WorkoutWorkload {
       );
   final WorkoutWorkloadMode mode;
   final WorkloadAvailability availability;
-  final Map<WorkloadMuscle, MuscleWorkload> muscles, legacyMuscles;
+  final Map<WorkloadMuscle, MuscleWorkload> muscles;
   final WorkloadCoverage? coverage;
   final List<WorkloadAnatomyCount> anatomy;
   final List<CatalogMuscleResolution> profiles;
@@ -166,9 +161,7 @@ class WorkoutWorkload {
   Map<WorkloadMuscle, MuscleWorkload> regionCounts({
     CatalogMuscleKind kind = CatalogMuscleKind.strength,
     CatalogMuscleRole? role,
-    bool legacy = false,
-  }) =>
-      legacy ? legacyMuscles : _regions[_countKey(kind, role)] ?? _zeroCounts();
+  }) => _regions[_countKey(kind, role)] ?? _zeroCounts();
 }
 
 String _countKey(CatalogMuscleKind kind, CatalogMuscleRole? role) =>
@@ -207,7 +200,6 @@ WorkoutWorkload calculateWorkoutWorkload({
   required Iterable<WorkloadExerciseInput> exercises,
 }) {
   final regionIds = <String, Map<WorkloadMuscle, Set<String>>>{};
-  final legacyIds = <WorkloadMuscle, Set<String>>{};
   final nodeIds = <String, Set<String>>{};
   final nodeRows = <String, WorkloadAnatomyCount>{};
   final profiles = <String, CatalogMuscleResolution>{};
@@ -221,7 +213,6 @@ WorkoutWorkload calculateWorkoutWorkload({
       catalog = <String>{},
       partial = <String>{},
       unknownProfile = <String>{},
-      legacy = <String>{},
       unmappedAnatomy = <String>{},
       unspecified = <String>{};
   var synthetic = 0;
@@ -268,16 +259,10 @@ WorkoutWorkload calculateWorkoutWorkload({
       continue;
     }
     eligible.add(id);
+    // Only a catalog profile maps a set to the body; an exercise's stored
+    // muscle group is not attribution evidence.
     if (!exercise.catalogBacked) {
-      final muscle = WorkloadMuscle.fromKey(exercise.muscleGroup);
-      // Only original legacy DB groups are coarse attribution evidence.
-      if (muscle != null && muscle.index < 8) {
-        legacy.add(id);
-        mapped.add(id);
-        (legacyIds[muscle] ??= {}).add(id);
-      } else {
-        unmapped.add(id);
-      }
+      unmapped.add(id);
       continue;
     }
     catalog.add(id);
@@ -360,7 +345,6 @@ WorkoutWorkload calculateWorkoutWorkload({
     availability: WorkloadAvailability.ready,
     muscles:
         regions[_countKey(CatalogMuscleKind.strength, null)] ?? _zeroCounts(),
-    legacyMuscles: _counts(legacyIds),
     regions: regions,
     profiles: List.unmodifiable(profiles.values),
     anatomy: List.unmodifiable([
@@ -387,7 +371,6 @@ WorkoutWorkload calculateWorkoutWorkload({
       catalogSets: catalog.length,
       partialProfileSets: partial.length,
       unknownProfileSets: unknownProfile.length,
-      legacySets: legacy.length,
       unmappedAnatomySets: unmappedAnatomy.length,
       sideUnspecifiedSets: unspecified.length,
     ),

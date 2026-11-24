@@ -148,10 +148,10 @@ class _TargetsTabState extends State<TargetsTab> {
   }
 }
 
-/// Presentational list of weekly muscle targets: the 8 legacy groups, the 5
-/// further catalog groups, then any other stored key ([targetMuscleKeys]).
-/// Labels are the weekly volume labels ([volumeGroupLabel]) in the UI
-/// language.
+/// Presentational list of weekly muscle targets: one row per catalog target
+/// group ([kTargetMuscleKeys]), in the catalog's browse order. A target
+/// stored under any other key is not offered. Labels are the weekly volume
+/// labels ([volumeGroupLabel]) in the UI language.
 ///
 /// [targets] maps muscle key → its current [MuscleTarget] (absent = no goal).
 /// [onChanged] reports `(muscle, newSets)` on each stepper change.
@@ -182,7 +182,7 @@ class TargetsList extends StatelessWidget {
     return ListView(
       padding: EdgeInsets.fromLTRB(16, 12, 16, bottomNavInset(context)),
       children: [
-        for (final muscle in targetMuscleKeys(targets.keys))
+        for (final muscle in kTargetMuscleKeys)
           _TargetRow(
             muscle: muscle,
             browse: browse,

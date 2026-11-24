@@ -263,8 +263,6 @@ ExerciseDeleteAction decideExerciseDelete({
 }
 
 class ExerciseRepository {
-  /// Static compatibility only. Legacy callers remain unavailable until T4.
-  const ExerciseRepository(Object legacy) : _database = null;
   const ExerciseRepository.local(LocalDatabase database) : _database = database;
   final LocalDatabase? _database;
   LocalDatabase get db =>

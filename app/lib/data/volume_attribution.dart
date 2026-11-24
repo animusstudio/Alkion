@@ -1,7 +1,7 @@
 import '../catalog/catalog_browse.dart';
 
-/// The muscle groups an exercise with no legacy `muscle_group` counts for:
-/// the reviewed target groups of its linked catalog variant, or none.
+/// The muscle groups an exercise counts for in weekly volume: the reviewed
+/// target groups of its linked catalog variant, or none.
 ///
 /// [variantId] is the variant the caller already knows (a live block's
 /// catalog selection, or a finished exercise's catalog binding); otherwise the lookup
@@ -30,8 +30,3 @@ VolumeTargets catalogVolumeTargets(
 }) =>
     (exerciseId, variantId) =>
         reviewedTargetGroups(browse, variantId ?? variantOf?.call(exerciseId));
-
-/// Whether a legacy `muscle_group` names a group. Empty and blank labels
-/// don't: those sets go to catalog targets or the unknown note.
-bool hasLegacyGroup(String? muscle) =>
-    muscle != null && muscle.trim().isNotEmpty;

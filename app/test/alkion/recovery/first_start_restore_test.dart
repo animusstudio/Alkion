@@ -12,9 +12,7 @@ import 'package:alkion/identity/identity_service.dart';
 import 'package:alkion/shell/app_shell.dart';
 import 'package:alkion/store/schema.dart';
 import 'package:alkion/settings/settings_service.dart';
-import 'package:alkion/transfer/transfer_service.dart';
 import 'package:alkion/ui/exercise_editor.dart';
-import 'package:alkion/ui/plan_screen.dart';
 import 'package:alkion/recovery/backup.dart';
 import 'package:alkion/recovery/restore.dart';
 import 'package:alkion/store/generation_selection.dart';
@@ -25,11 +23,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
-import '../../../tool/alkion_backup_recovery.dart' as proof;
+import '../../support/backup_proof.dart' as proof;
 import '../files/fake_documents.dart';
 import '../../support/app_fonts.dart';
-import '../acceptance/acceptance_support.dart'
-    show mountReal, realSettle, settleWhile, act;
+import '../acceptance/acceptance_support.dart' show mountReal, realSettle, act;
 import 'backup_restore_test.dart' show storeCategory, selectionCategory;
 import '../domains/local_screen_harness.dart'
     show settleReal, press, settleUntil;
@@ -191,7 +188,8 @@ void main() {
     );
   }
   testWidgets(
-    'local choice opens the empty shell directly and manual exercise creation persists',
+    'local choice opens the empty shell directly; without the catalog the '
+    'Exercises tab shows the not-included state and creates nothing',
     (tester) async {
       late Directory temp, root;
       final presented = <Widget>[];
@@ -245,72 +243,24 @@ void main() {
         await realSettle(tester);
         await act(tester, () => tester.tap(find.text('Exercises')));
         await realSettle(tester);
-        await act(tester, () => tester.tap(find.text('New exercise')));
-        await realSettle(tester);
-        expect(find.byType(ExerciseEditor), findsOneWidget);
-        await act(
-          tester,
-          () => tester.enterText(
-            find.byType(TextField).first,
-            'Manual synthetic press',
+        // A build without the exercise catalog cannot create exercises.
+        expect(
+          find.text(
+            'This build does not include the exercise catalog, so exercises '
+            'cannot be added or created here.',
           ),
+          findsOneWidget,
         );
-        await act(
-          tester,
-          () => tester.testTextInput.receiveAction(TextInputAction.done),
-        );
-        await realSettle(tester);
-        final save = find.text('Create exercise');
-        await act(
-          tester,
-          () => tester.dragUntilVisible(
-            save,
-            find
-                .descendant(
-                  of: find.byType(ExerciseEditor),
-                  matching: find.byType(Scrollable),
-                )
-                .first,
-            const Offset(0, -400),
-          ),
-        );
-        await realSettle(tester);
-        await act(
-          tester,
-          () => Scrollable.ensureVisible(tester.element(save), alignment: 0.5),
-        );
-        await realSettle(tester);
-        expect(save.hitTestable(), findsOneWidget);
-        final primary = find.ancestor(
-          of: save,
-          matching: find.byType(FilledButton),
-        );
-        expect(tester.widget<FilledButton>(primary).onPressed, isNotNull);
-        await act(tester, () => tester.tap(save.hitTestable()));
-        await settleWhile(
-          tester,
-          () => find.byType(ExerciseEditor).evaluate().isNotEmpty,
-          maxTicks: 120,
-        );
+        expect(find.text('New exercise'), findsNothing);
         expect(find.byType(ExerciseEditor), findsNothing);
-        expect(find.byType(PlanScreen), findsOneWidget);
-        await settleWhile(
-          tester,
-          () => find.text('Manual synthetic press').evaluate().isEmpty,
-          maxTicks: 120,
-        );
-        expect(find.text('Manual synthetic press'), findsOneWidget);
         await tester.runAsync(() async {
-          final exercises = await runtime!.store.getAll(
-            'SELECT * FROM exercises',
-          );
-          expect(exercises, hasLength(1));
-          expect(exercises.single['name'], 'Manual synthetic press');
-          expect(
-            await runtime.store.getAll('SELECT * FROM operations'),
-            hasLength(1),
-          );
-          expect(runtime.identity.onboardingComplete, isFalse);
+          for (final table in ['exercises', 'operations']) {
+            expect(
+              await runtime!.store.getAll('SELECT * FROM $table'),
+              isEmpty,
+            );
+          }
+          expect(runtime!.identity.onboardingComplete, isFalse);
         });
         expect(tester.takeException(), isNull);
       } finally {
@@ -432,13 +382,7 @@ void main() {
         final source = await Directory('${temp.path}/source').create();
         final store = await proof.openStore(source);
         try {
-          expect(
-            (await TransferService(store).importArtifact(
-              proof.fixtureBytes(),
-              namespace: proof.namespace,
-            )).status,
-            ImportStatus.selected,
-          );
+          await proof.seedWorkout(store);
           backup = await createBackup(
             store,
             await Directory('${temp.path}/backups').create(),
@@ -533,13 +477,7 @@ void main() {
           root = proof.supportRootOf(temp);
           final store = await proof.openStore(temp);
           try {
-            expect(
-              (await TransferService(store).importArtifact(
-                proof.fixtureBytes(),
-                namespace: proof.namespace,
-              )).status,
-              ImportStatus.selected,
-            );
+            await proof.seedWorkout(store);
             if (completed) {
               final identity = IdentityService.local(store);
               await identity.load();

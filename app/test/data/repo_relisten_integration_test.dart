@@ -1,9 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:alkion/store/local_store.dart';
-import '../alkion/domains/local_screen_harness.dart'
-    show openDomainStore, seedExercise;
+import '../support/screen_harness.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/exercise_repository.dart';
@@ -12,12 +10,12 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late Directory dir;
-  late LocalStore db;
+  late FixtureDatabase db;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     dir = await Directory.systemTemp.createTemp('reps-relisten');
-    db = await openDomainStore(dir);
+    db = await FixtureDatabase.open(dir, catalog: true);
   });
 
   tearDown(() async {
@@ -26,7 +24,7 @@ void main() {
   });
 
   test('watchCatalog can be listened to twice', () async {
-    await seedExercise(db, 'e1', 'Squat', muscle: 'quads');
+    await seedCustomExercise(db, syntheticCatalogBundle(), 'Synthetic squat');
     final stream = ExerciseRepository.local(db).watchCatalog();
 
     final first = await stream.first; // listens, then cancels

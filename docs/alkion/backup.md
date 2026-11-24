@@ -127,12 +127,10 @@ are separate.
 make -C app format
 make -C app analyze
 make -C app test TEST="--concurrency=2 test/alkion/recovery/"
-make -C app alkion-backup-recovery ALKION_OUTPUT=<fresh backup-proof* directory>
 ```
 
 `test/alkion/recovery/backup_restore_test.dart` covers a WAL-only commit in the
 backup, single publication and receiving verification, an injected disk-full
-(`ENOSPC`) while writing (nothing published, source unchanged) and T5 quarantine
-evidence surviving byte-exact. The proof target's backup cases are listed in
-[recovery](recovery.md#proof-target). Physical `ENOSPC`, power loss, Android
+(`ENOSPC`) while writing (nothing published, source unchanged). The retired
+proof target is described in [recovery](recovery.md#proof-target). Physical `ENOSPC`, power loss, Android
 storage/share destinations and off-device media are UNRUN.

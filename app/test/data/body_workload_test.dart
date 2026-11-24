@@ -15,37 +15,37 @@ void main() {
           )
           as Map<String, dynamic>;
 
-  test('canonical IDs match existing catalog and shared fixture exactly', () {
+  test('canonical IDs match the catalog groups and shared fixture exactly', () {
     expect(fixture['version'], 2);
-    expect(
-      WorkloadMuscle.values.take(8).map((m) => m.name),
-      kMuscleLabels.keys,
-    );
+    expect(WorkloadMuscle.values.map((m) => m.name).toSet(), kTargetMuscleKeys);
     expect(
       fixture['canonicalMuscles'],
       WorkloadMuscle.values.map((m) => m.name).toList(),
     );
   });
 
-  test('legacy groups outside the original eight never color a region', () {
+  test('sets without a catalog profile never color a region', () {
     final result = calculateWorkoutWorkload(
       mode: WorkoutWorkloadMode.saved,
       exercises: [
-        for (final group in ['adductors', 'abductors', 'glutes'])
-          WorkloadExerciseInput(
-            muscleGroup: group,
-            sets: const [WorkloadSetInput(completed: true, isWarmup: false)],
+        for (var i = 0; i < 3; i++)
+          const WorkloadExerciseInput(
+            sets: [WorkloadSetInput(completed: true, isWarmup: false)],
           ),
       ],
     );
-    expect(result.legacyMuscles.values.every((m) => m.count == 0), isTrue);
+    expect(result.muscles.values.every((m) => m.count == 0), isTrue);
     expect(result.coverage!.unmappedSets, 3);
     expect(result.coverage!.mappedSets, 0);
+    expect(result.coverage!.status, WorkloadCoverageStatus.unmapped);
   });
 
+  // The shared fixture records the retired coarse projection, in which an
+  // exercise's stored muscle group colored a region. Its set exclusions still
+  // hold; every eligible set is now unmapped, as none is catalog-backed.
   for (final raw in fixture['cases'] as List) {
     final sample = raw as Map<String, dynamic>;
-    test('shared workout fixture: ${sample['id']}', () {
+    test('shared workout fixture exclusions: ${sample['id']}', () {
       final mode = WorkoutWorkloadMode.values.byName(sample['mode'] as String);
       final availability = WorkloadAvailability.values.byName(
         sample['availability'] as String,
@@ -58,7 +58,6 @@ void main() {
           exercises: (sample['exercises'] as List).map((raw) {
             final exercise = raw as Map<String, dynamic>;
             return WorkloadExerciseInput(
-              muscleGroup: exercise['muscleGroup'] as String?,
               sets: (exercise['sets'] as List).map(
                 (raw) => WorkloadSetInput(
                   completed: raw['completed'] as bool,
@@ -70,12 +69,12 @@ void main() {
           }),
         ),
       };
-      expect(_output(result), sample['expected']);
+      expect(_output(result), _withoutCoarseMapping(sample['expected']));
     });
   }
 
   test(
-    'planned adapter uses resolved working counts and exact exercise key',
+    'planned adapter counts resolved working sets; a stored group maps none',
     () {
       final result = plannedWorkoutWorkload([
         _slot(_exercise('chest'), workSets: 4, warmupSets: 10),
@@ -83,11 +82,11 @@ void main() {
         _slot(_exercise('custom'), workSets: 3),
       ]);
       expect(result.mode, WorkoutWorkloadMode.planned);
-      expect(result.legacyMuscles[WorkloadMuscle.chest]!.count, 4);
-      expect(result.legacyMuscles[WorkloadMuscle.back]!.score, .4);
-      expect(result.coverage!.mappedSets, 6);
-      expect(result.coverage!.unmappedSets, 3);
-      expect(result.coverage!.status, WorkloadCoverageStatus.partial);
+      expect(result.muscles.values.every((m) => m.count == 0), isTrue);
+      expect(result.coverage!.eligibleSets, 9);
+      expect(result.coverage!.mappedSets, 0);
+      expect(result.coverage!.unmappedSets, 9);
+      expect(result.coverage!.status, WorkloadCoverageStatus.unmapped);
     },
   );
 
@@ -111,7 +110,7 @@ void main() {
     expect(
       plannedWorkoutWorkload(
         Iterable.generate(100, (_) => slot),
-      ).legacyMuscles[WorkloadMuscle.chest]!.count,
+      ).coverage!.eligibleSets,
       100,
     );
     expect(
@@ -127,10 +126,7 @@ void main() {
   test('planned adapter bounds total generated sets including warmups', () {
     final slot = _slot(_exercise('chest'), workSets: 99, warmupSets: 1);
     final slots = List.generate(10, (_) => slot);
-    expect(
-      plannedWorkoutWorkload(slots).legacyMuscles[WorkloadMuscle.chest]!.count,
-      990,
-    );
+    expect(plannedWorkoutWorkload(slots).coverage!.eligibleSets, 990);
     expect(
       () => plannedWorkoutWorkload([
         ...slots,
@@ -172,21 +168,15 @@ void main() {
       block.warmupSets.add(_live('warmup', warmup: true));
       final draft = _draft([block]);
       final original = activeWorkoutWorkload(draft);
-      expect(original.legacyMuscles[WorkloadMuscle.chest]!.count, 1);
+      expect(original.coverage!.eligibleSets, 1);
       expect(original.coverage!.pendingSets, 1);
       pending.done = true;
       pending.weightKg = 999;
       pending.reps = 99;
       pending.rir = 5;
-      expect(
-        activeWorkoutWorkload(draft).legacyMuscles[WorkloadMuscle.chest]!.count,
-        2,
-      );
+      expect(activeWorkoutWorkload(draft).coverage!.eligibleSets, 2);
       block.workingSets.add(_live('added'));
-      expect(
-        activeWorkoutWorkload(draft).legacyMuscles[WorkloadMuscle.chest]!.count,
-        3,
-      );
+      expect(activeWorkoutWorkload(draft).coverage!.eligibleSets, 3);
       block.workingSets.removeLast();
       pending.done = false;
       expect(_output(activeWorkoutWorkload(draft)), _output(original));
@@ -200,8 +190,8 @@ void main() {
         WorkloadCoverageStatus.empty,
       );
       // Already-calculated projections never change as the draft is edited.
-      expect(original.legacyMuscles[WorkloadMuscle.chest]!.count, 1);
-      expect(() => original.legacyMuscles.clear(), throwsUnsupportedError);
+      expect(original.coverage!.eligibleSets, 1);
+      expect(() => original.muscles.clear(), throwsUnsupportedError);
     },
   );
 
@@ -215,11 +205,11 @@ void main() {
       _live('deleted', raw: {'is_warmup': 0, 'deleted': 1}),
     ]);
     final result = activeWorkoutWorkload(_draft([block]).deepCopy());
-    expect(result.legacyMuscles[WorkloadMuscle.back]!.count, 1);
+    expect(result.coverage!.eligibleSets, 1);
     expect(result.coverage!.unknownKindSets, 3);
     expect(result.coverage!.warmupSets, 1);
     expect(result.coverage!.deletedSets, 1);
-    expect(result.coverage!.status, WorkloadCoverageStatus.partial);
+    expect(result.coverage!.status, WorkloadCoverageStatus.unmapped);
   });
 
   test(
@@ -244,9 +234,10 @@ void main() {
         },
       );
       expect(result.mode, WorkoutWorkloadMode.saved);
-      expect(result.legacyMuscles[WorkloadMuscle.chest]!.count, 2);
-      expect(result.coverage!.mappedSets, 2);
-      expect(result.coverage!.unmappedSets, 2);
+      expect(result.muscles.values.every((m) => m.count == 0), isTrue);
+      expect(result.coverage!.eligibleSets, 4);
+      expect(result.coverage!.mappedSets, 0);
+      expect(result.coverage!.unmappedSets, 4);
       expect(result.coverage!.unknownKindSets, 3);
       expect(result.coverage!.warmupSets, 1);
       expect(result.coverage!.deletedSets, 1);
@@ -267,11 +258,9 @@ void main() {
         ),
       ];
       for (final result in results) {
-        expect(result.legacyMuscles.length, 13);
+        expect(result.muscles.length, 13);
         expect(
-          result.legacyMuscles.values.every(
-            (m) => m.count == 0 && m.score == 0,
-          ),
+          result.muscles.values.every((m) => m.count == 0 && m.score == 0),
           true,
         );
       }
@@ -286,7 +275,7 @@ Map<String, Object?> _output(WorkoutWorkload result) {
     'mode': result.mode.name,
     'availability': result.availability.name,
     'muscles': {
-      for (final entry in result.legacyMuscles.entries)
+      for (final entry in result.muscles.entries)
         entry.key.name: {
           'count': entry.value.count,
           'score': entry.value.score,
@@ -306,6 +295,33 @@ Map<String, Object?> _output(WorkoutWorkload result) {
   };
 }
 
+/// The retired coarse projection's [expected] output with every eligible set
+/// unmapped and every region at zero: no fixture exercise is catalog-backed.
+Object? _withoutCoarseMapping(Object? expected) {
+  final map = Map<String, Object?>.from(expected! as Map);
+  map['muscles'] = {
+    for (final key in (map['muscles']! as Map).keys)
+      key: {'count': 0, 'score': 0.0},
+  };
+  final coverage = map['coverage'] as Map?;
+  if (coverage != null) {
+    final mapped = coverage['mappedSets'] as int;
+    final unmapped = coverage['unmappedSets'] as int;
+    final eligible = mapped + unmapped;
+    map['coverage'] = {
+      ...coverage,
+      'mappedSets': 0,
+      'unmappedSets': eligible,
+      'status': eligible == 0 && coverage['unknownKindSets'] == 0
+          ? 'empty'
+          : 'unmapped',
+    };
+  }
+  return map;
+}
+
+/// A non-catalog exercise whose stored `muscle_group` is [muscle]: it must
+/// never decide workload.
 Exercise _exercise(String muscle) => Exercise(
   id: muscle,
   name: 'Synthetic chest and triceps exercise',

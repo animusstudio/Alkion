@@ -7,18 +7,16 @@ import 'package:alkion/animus/workout_upload_repository.dart';
 import 'package:alkion/data/workflow_state_quarantine.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
-import 'package:alkion/export/alkion_exports.dart';
 import 'package:alkion/recovery/backup.dart';
 import 'package:alkion/recovery/recovery_host.dart';
 import 'package:alkion/recovery/restore.dart';
 import 'package:alkion/store/generation_selection.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/transfer/incoming_quarantine.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
-import '../../../tool/alkion_backup_recovery.dart' as proof;
+import '../../support/backup_proof.dart' as proof;
 
 /// Backup, restore and isolation of quarantined workflow state (spec A14,
 /// A15). Real SQLite over synthetic disposable profiles only.
@@ -590,24 +588,20 @@ void main() {
     );
 
     test(
-      'a kept review blocks no gate and is never exported',
+      'a kept review blocks no gate',
       () async {
         final root = caseRoot('gates');
         final store = await proof.openStore(root);
         try {
           await _bodyweight(store, 'bw-1', '70.10');
           await _damage(store);
-          final ids = await quarantine(store, acknowledge: false);
+          await quarantine(store, acknowledge: false);
 
           expect(await RestoreReviews(store).transportGate(), {
             'transport': 'no_restore_review_blocking',
             'undecided_newer_work': 0,
             'automatic_replay': 'never',
           });
-          expect(
-            (await IncomingQuarantine(store).replayCompleteness())['replay'],
-            'no_queue_evidence_blocking',
-          );
           final upload = WorkoutUploadRepository(
             store,
             store.profile.installationId,
@@ -618,79 +612,7 @@ void main() {
           };
           await store.readTransaction((tx) => upload.gate(tx, binding));
 
-          final instant = OperationInstant.now().text;
-          final exported = await store.readTransaction(
-            (tx) async => [
-              utf8.decode(
-                exportBytes(await buildDomainExport(tx, exportedAt: instant)),
-              ),
-              utf8.decode(
-                exportBytes(
-                  await buildCompatTransferExport(tx, exportedAt: instant),
-                ),
-              ),
-            ],
-          );
-          // Every kept byte, as an export would write it: a BLOB as its
-          // base64 (exports encode BLOBs as `{blob_base64}`), the TEXT
-          // payload as stored and JSON-escaped.
-          final kept = <String>{};
-          for (final row in await store.getAll(
-            "SELECT payload_bytes FROM local_state WHERE status='quarantined'",
-          )) {
-            final payload = row['payload_bytes'];
-            if (payload is List) {
-              kept.add(base64.encode(payload.cast<int>()));
-            } else {
-              kept
-                ..add(payload as String)
-                ..add(jsonEncode(payload));
-            }
-          }
-          for (final row in await store.getAll(
-            "SELECT r.evidence_bytes AS b FROM reviews r WHERE r.category=? UNION ALL SELECT d.decision_bytes FROM review_decisions d WHERE d.review_id LIKE 'wq-%'",
-            [workflowQuarantineCategory],
-          )) {
-            kept.add(base64.encode((row['b'] as List).cast<int>()));
-          }
-          expect(kept, hasLength(6), reason: '2 BLOBs, TEXT twice, 2 reviews');
-          // Positive control: a BLOB the domain export does carry is found
-          // by the same base64 search.
-          final revision = await store.get(
-            "SELECT payload_bytes FROM record_revisions WHERE record_id='bw-1'",
-          );
-          expect(
-            exported.first,
-            contains(
-              base64.encode((revision['payload_bytes'] as List).cast<int>()),
-            ),
-          );
-          for (final text in exported) {
-            expect(text, contains('bw-1'));
-            for (final id in ids) {
-              expect(text, isNot(contains(id)));
-            }
-            expect(text, isNot(contains(workflowQuarantineCategory)));
-            expect(text, isNot(contains('quarantined')));
-            for (final bytes in kept) {
-              expect(text, isNot(contains(bytes)));
-            }
-          }
-
-          // Controls: a malformed queue review blocks replay, and a restore
-          // review blocks the transport and upload gates.
-          await store.writeTransaction(
-            (tx) => tx.addReview(
-              id: 'rv-synthetic-queue-control',
-              category: 'queue_malformed',
-              evidence: localBytes({'synthetic': true}),
-            ),
-          );
-          expect(await IncomingQuarantine(store).replayCompleteness(), {
-            'replay': 'blocked',
-            'blocking_reviews': 1,
-            'automatic_replay': 'never',
-          });
+          // Control: a restore review blocks the transport and upload gates.
           await store.writeTransaction(
             (tx) => tx.addReview(
               id: 'rv-synthetic-control',

@@ -1,14 +1,14 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:alkion/catalog_ui/catalog_picker.dart';
 import 'package:alkion/data/active_session_draft.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/l10n/app_localizations.dart';
+import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/active_session_screen.dart';
 import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/shell/app_shell.dart';
-import 'package:alkion/transfer/transfer_service.dart';
 import 'package:alkion/ui/day_editor.dart';
 import 'package:alkion/widgets/stepper.dart';
 import 'package:alkion/widgets/split_card.dart';
@@ -18,7 +18,8 @@ import 'package:provider/provider.dart';
 
 import '../domains/best_load_consumers_test.dart' show ConsumerHarness;
 import '../domains/local_screen_harness.dart';
-import '../transfer/import_test.dart' show localId;
+import '../../support/screen_harness.dart' as screen;
+import '../../support/stored_rows.dart';
 import 'compatibility_history_test.dart' show checkpoint;
 import 'fresh_start_limits_test.dart' show freshPlanBytes;
 
@@ -64,23 +65,135 @@ Widget mounted(
 );
 
 void main() {
+  testWidgets(
+    'live Add of a catalog choice with 100 default working sets shows the '
+    'limit dialog and leaves the draft and inventory unchanged',
+    (tester) async {
+      final bundle = screen.syntheticCatalogBundle();
+      final h = screen.ScreenHarness();
+      addTearDown(h.close);
+      late String id;
+      await h.open(
+        tester,
+        catalog: bundle,
+        seed: (d) async {
+          id = await screen.seedExercise(
+            d,
+            'synthetic-hundred',
+            'Synthetic hundred',
+            catalog: bundle,
+          );
+          await d.execute(
+            'UPDATE exercises SET default_working_sets=100 WHERE id=?',
+            [id],
+          );
+        },
+      );
+      final controller = ActiveSessionController()
+        ..seedForTest(
+          SessionDraft(
+            templateId: null,
+            name: 'Synthetic workout',
+            focus: '',
+            startedAt: DateTime.now(),
+            blocks: [],
+          ),
+        );
+      addTearDown(controller.dispose);
+      screen.setPhone(tester, width: 412);
+      await tester.pumpWidget(
+        h.wrap(
+          const ActiveSessionScreen(),
+          extra: [
+            ChangeNotifierProvider<ActiveSessionController>.value(
+              value: controller,
+            ),
+          ],
+        ),
+      );
+      await screen.settleReal(tester, ticks: 5);
+      final l = AppLocalizations.of(
+        tester.element(find.byType(ActiveSessionScreen)),
+      );
+      final draft = jsonEncode(controller.snapshot().toJson());
+      final before = await tester.runAsync(h.database.store.inventory);
+      final add = find.text(l.sessionAddExercise);
+      await tester.scrollUntilVisible(
+        add,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(add);
+      await screen.settleReal(tester, ticks: 8);
+      expect(find.byType(CatalogPicker), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('catalog-search')),
+        'Synthetic hundred',
+      );
+      await tester.pump();
+      await tester.pump();
+      final row = find.byKey(ValueKey(h.catalog.exercises[id]!.key));
+      await tester.scrollUntilVisible(
+        row,
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byType(CatalogPicker),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.tap(row);
+      await screen.settleUntilFound(
+        tester,
+        find.text(l.alkionFreshLimitTitle),
+        where: 'live Add refusal',
+      );
+      expect(
+        find.text(
+          '${l.alkionFreshWorkingLimit('Synthetic hundred', 100)}'
+          '\n\n${l.alkionFreshLimitCorrection}',
+        ),
+        findsOneWidget,
+      );
+      expect(jsonEncode(controller.snapshot().toJson()), draft);
+      // Nothing is stored for the refused exercise: it already existed, so
+      // no definition, slot, workout, set or operation changes. The picker
+      // only records the choice in its recents (catalog discovery state).
+      final after = (await tester.runAsync(h.database.store.inventory))!;
+      for (final table in after.keys.where((t) => t != 'local_state')) {
+        expect(after[table], before![table], reason: table);
+      }
+      final added = [
+        for (final row in after['local_state'] as List)
+          if (!(before!['local_state'] as List).any(
+            (old) => jsonEncode(old) == jsonEncode(row),
+          ))
+            row as Map,
+      ];
+      expect(added.map((r) => r['state_kind']), ['catalogSelection']);
+      expect(
+        added.single['state_key'] as String,
+        startsWith('exercise-discovery:'),
+      );
+      await tester.tap(find.text(l.commonOk));
+      await screen.settleReal(tester, ticks: 4);
+      expect(find.text(l.alkionFreshLimitTitle), findsNothing);
+      expect(controller.draft.blocks, isEmpty);
+      expect(tester.takeException(), isNull);
+      await h.unmount(tester);
+    },
+  );
+
   for (final locale in ['en', 'de', 'es', 'it']) {
     for (final kind in ['working', 'warmup', 'slots', 'total']) {
       testWidgets(
-        'actual imported $kind refusal and two reopens in $locale; no draft/operation/source mutation',
+        'stored $kind refusal and two reopens in $locale; no draft/operation mutation',
         (tester) async {
           final h = ConsumerHarness();
-          final bytes = variant(kind);
-          String? artifact;
           await h.open(
             tester,
-            seed: (db) async {
-              final outcome = await TransferService(
-                db,
-              ).importArtifact(bytes, namespace: 'fresh');
-              expect(outcome.status, ImportStatus.selected);
-              artifact = outcome.artifactId;
-            },
+            seed: (db) => seedStoredRows(db, dataOf(variant(kind))),
           );
           SessionManager? manager;
           try {
@@ -90,7 +203,6 @@ void main() {
             );
             final before = await tester.runAsync(h.database.inventory);
             await tester.runAsync(() async {
-              await File('${h.root.path}/original-v1.json').writeAsBytes(bytes);
               await checkpoint(h.database, h.root, 'before-start');
             });
             await tester.pumpWidget(
@@ -129,10 +241,6 @@ void main() {
             expectLayoutHolds(tester, '$kind refusal $locale');
             await tester.runAsync(() async {
               expect(await h.database.inventory(), before);
-              expect(
-                await TransferService(h.database).originalBytes(artifact!),
-                bytes,
-              );
               expect(await DraftStore.local(h.database).load(), isNull);
               await checkpoint(h.database, h.root, 'refused');
             });
@@ -166,35 +274,25 @@ void main() {
                 h.database.inventory,
               );
               final customDraft = jsonEncode(active.snapshot().toJson());
+              // Without the exercise catalog, Add exercise shows the
+              // not-included state and adds nothing.
               await tester.tap(find.text(l.sessionAddExercise));
               await settleUntilFound(
                 tester,
-                find.text('Synthetic lift'),
-                where: 'real Add exercise picker',
+                find.text(l.catalogNotIncludedTitle),
+                where: 'not-included Add exercise',
               );
-              await settleReal(tester, ticks: 10);
-              await tester.ensureVisible(find.text('Synthetic lift'));
-              await tester.tap(find.text('Synthetic lift'));
-              await settleUntilFound(
-                tester,
-                find.text(l.alkionFreshLimitTitle),
-                where: 'invalid default refusal',
-              );
-              expect(
-                find.text(
-                  '${l.alkionFreshWorkingLimit('Synthetic lift', 100)}\n\n${l.alkionFreshLimitCorrection}',
-                ),
-                findsOneWidget,
-              );
+              expect(find.text(l.catalogNotIncluded), findsOneWidget);
+              await tester.tap(find.text(l.commonOk));
+              await settleReal(tester, ticks: 4);
+              expect(find.text(l.catalogNotIncludedTitle), findsNothing);
               expect(jsonEncode(active.snapshot().toJson()), customDraft);
               expect(identical(manager.active, active), isTrue);
               await tester.runAsync(() async {
                 expect(await h.database.inventory(), customInventory);
-                await checkpoint(h.database, h.root, 'add-default-refused');
+                await checkpoint(h.database, h.root, 'add-not-included');
               });
               expect(tester.takeException(), isNull);
-              await tester.tap(find.text(l.commonOk));
-              await settleReal(tester, ticks: 4);
               await tester.runAsync(active.discard);
               active.dispose();
               tester.state<NavigatorState>(find.byType(Navigator).first).pop();
@@ -208,10 +306,6 @@ void main() {
             await h.reopen(tester, 1);
             await tester.runAsync(() async {
               expect(await DraftStore.local(h.database).load(), isNull);
-              expect(
-                await TransferService(h.database).originalBytes(artifact!),
-                bytes,
-              );
               if (locale != 'en' || kind != 'working') {
                 expect(await h.database.inventory(), before);
               }
@@ -220,9 +314,7 @@ void main() {
             if (locale == 'en' && kind == 'working') {
               // Correct the offending count through the production editor and
               // typed stepper, then reopen before the next production Start.
-              final dayId = (await tester.runAsync(
-                () => localId(h.database, 'fresh', 'day_templates', 'plan'),
-              ))!;
+              const dayId = 'plan';
               manager = SessionManager(
                 draftStore: DraftStore.local(h.localDatabase),
               );
@@ -267,10 +359,6 @@ void main() {
                 ).byId(dayId))!;
                 expect(corrected.slots.single.workSets, 2);
                 expect(corrected.slots.single.warmupSets, 0);
-                expect(
-                  await TransferService(h.database).originalBytes(artifact!),
-                  bytes,
-                );
               });
               manager.dispose();
               manager = null;
@@ -312,10 +400,6 @@ void main() {
                     h.database,
                   ).load())!.blocks.single.workingSets,
                   hasLength(2),
-                );
-                expect(
-                  await TransferService(h.database).originalBytes(artifact!),
-                  bytes,
                 );
               });
             }

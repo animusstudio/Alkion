@@ -14,13 +14,13 @@ import 'catalog_load_history.dart';
 const _qualifiedStatsDay =
     "length(se.date)=10 AND se.date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND se.date>='0001-01-01' AND date(se.date)=se.date";
 
-/// Labeled weekly working sets and the sets whose muscle is unavailable.
-/// Unknown evidence is deliberately separate from canonical/custom labels.
+/// Weekly working sets by catalog target group, and the sets with none.
 ///
-/// [groups] holds sets whose exercise has a legacy `muscle_group`. Sets with
-/// an empty or missing one are [unlabeled], per exercise and with the catalog
-/// variant its catalog binding links to, and count in [unknownSets]
-/// until [attribute] gives them their catalog target groups.
+/// The stream holds every exercise's sets as [unlabeled], per exercise and
+/// with the catalog variant its catalog binding links to; they count in
+/// [unknownSets] until [attribute] gives them their catalog target groups
+/// and moves them into [groups]. An exercise's stored `muscle_group` is not
+/// attribution evidence.
 final class WeeklyMuscleVolume {
   WeeklyMuscleVolume({
     required List<({String muscle, int sets})> groups,
@@ -34,8 +34,8 @@ final class WeeklyMuscleVolume {
   final List<({String exerciseId, String? variantId, int sets})> unlabeled;
 
   /// Counts each [unlabeled] exercise's sets once for each group [targets]
-  /// gives it; groups matching a legacy label merge with it. Sets with no
-  /// target group stay unknown. Derived at read time: nothing is stored.
+  /// gives it, merged with [groups]. Sets with no target group stay
+  /// unknown. Derived at read time: nothing is stored.
   WeeklyMuscleVolume attribute(VolumeTargets targets) {
     final totals = <String, int>{for (final g in groups) g.muscle: g.sets};
     final unknown = <({String exerciseId, String? variantId, int sets})>[];
@@ -254,8 +254,8 @@ class StatsRepository {
 
   /// Live stream of working-set volume by muscle group since [weekStart].
   ///
-  /// Grouped per exercise so that exercises without a legacy group keep
-  /// their identity and catalog link for [WeeklyMuscleVolume.attribute]. The
+  /// Grouped per exercise so that each exercise keeps its identity and
+  /// catalog link for [WeeklyMuscleVolume.attribute]. The
   /// link is the exercise's catalog binding (one per exercise, read-only
   /// here); a store from before catalog execution has none, so it reports no
   /// variants instead of failing.
@@ -278,31 +278,19 @@ class StatsRepository {
               parameters: [if (linked) db.profileId, isoDate(weekStart)],
             )
             .map((rows) {
-              final totals = <String, int>{};
-              final unlabeled =
-                  <({String exerciseId, String? variantId, int sets})>[];
-              var unknownSets = 0;
-              for (final row in rows) {
-                final muscle = row['muscle'] as String?;
-                final sets = row['sets'] as int;
-                if (hasLegacyGroup(muscle)) {
-                  // The accepted text projection includes custom labels.
-                  totals[muscle!] = (totals[muscle] ?? 0) + sets;
-                } else {
-                  unknownSets += sets;
-                  unlabeled.add((
+              // The selected `muscle` column is not attribution evidence:
+              // every exercise waits for its catalog target groups.
+              final unlabeled = [
+                for (final row in rows)
+                  (
                     exerciseId: row['exercise_id'] as String,
                     variantId: row['variant_id'] as String?,
-                    sets: sets,
-                  ));
-                }
-              }
+                    sets: row['sets'] as int,
+                  ),
+              ];
               return WeeklyMuscleVolume(
-                groups: [
-                  for (final e in totals.entries)
-                    (muscle: e.key, sets: e.value),
-                ],
-                unknownSets: unknownSets,
+                groups: const [],
+                unknownSets: unlabeled.fold(0, (sum, row) => sum + row.sets),
                 unlabeled: unlabeled,
               );
             }),
@@ -311,8 +299,7 @@ class StatsRepository {
   }
 
   /// The variant of the exercise's live catalog binding: one indexed lookup,
-  /// fetched for every exercise so that only Dart's [hasLegacyGroup] decides
-  /// whether a label counts (SQL `trim` would only strip spaces).
+  /// fetched for every exercise.
   static const _bindingVariantSql =
       '(SELECT b.variant_id FROM exercise_catalog_bindings b '
       'WHERE b.profile_id=? AND b.exercise_id=ex.id AND b.deleted=0 '
