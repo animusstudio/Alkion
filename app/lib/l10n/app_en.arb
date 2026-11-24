@@ -416,7 +416,6 @@
     }
   },
   "exerciseEditorDeleteButton": "Delete exercise",
-  "exerciseCompound": "compound",
   "exerciseSheetTitle": "Choose exercise",
   "exerciseSheetSearchHint": "Search exercises or muscle…",
   "targetsSetsPerWeek": "sets / wk",
@@ -666,7 +665,6 @@
       }
     }
   },
-  "progressEmpty": "No exercises found",
   "progressChooseExercise": "Choose exercise",
   "progressSame": "same",
   "progressRepDelta": "{count, plural, =1{{signed} rep} other{{signed} reps}}",
@@ -901,7 +899,6 @@
       }
     }
   },
-  "alkionLegacyFallback": "Unavailable evidence · legacy display fallback",
   "alkionRetry": "Try again",
   "alkionKeptNoticeDraft": "Your unfinished workout couldn't be opened. Its data is safe.",
   "alkionKeptNoticeFinished": "Undo for your last workout couldn't be loaded. Its data is safe.",
@@ -1593,7 +1590,6 @@
   "catalogBrowseOnlyNotice": "Browse groups are editorial navigation. Detailed muscle evidence may be incomplete; an omitted muscle is unassessed.",
   "catalogPersonalExercises": "Personal exercises",
   "catalogProgressUnsupported": "Load progression is unavailable for this measurement profile or setup.",
-  "catalogSelectSetup": "Choose setup",
   "catalogCustomExercise": "Custom exercise",
   "catalogNotIncludedTitle": "Exercise catalog not included",
   "catalogNotIncluded": "This build does not include the exercise catalog, so exercises cannot be added or created here.",

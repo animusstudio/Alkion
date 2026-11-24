@@ -202,7 +202,6 @@
   "exerciseEditorRestHint": "Recupero tra le serie. Predefinito eredita l'impostazione globale.",
   "exerciseEditorRestSeconds": "{count}s",
   "exerciseEditorDeleteButton": "Elimina esercizio",
-  "exerciseCompound": "composto",
   "exerciseSheetTitle": "Scegli esercizio",
   "exerciseSheetSearchHint": "Cerca esercizi o muscolo…",
   "targetsSetsPerWeek": "serie / sett",
@@ -279,7 +278,6 @@
   "progressMusclesWeekBar": "{count, plural, =1{Settimana del {date}: 1 serie} other{Settimana del {date}: {count} serie}}",
   "progressHeatmapTitle": "Mappa del corpo",
   "progressHeatmapLegendNote": "L'intensità del colore indica il numero di serie effettive nelle ultime {weeks} settimane, non l'attivazione muscolare.",
-  "progressEmpty": "Nessun esercizio trovato",
   "progressChooseExercise": "Scegli esercizio",
   "progressSame": "uguale",
   "progressRepDelta": "{count, plural, =1{{signed} rip.} other{{signed} rip.}}",
@@ -418,7 +416,6 @@
       }
     }
   },
-  "alkionLegacyFallback": "Dati non disponibili · visualizzazione legacy",
   "alkionRetry": "Riprova",
   "alkionKeptNoticeDraft": "Non è stato possibile aprire l'allenamento non finito. I suoi dati sono al sicuro.",
   "alkionKeptNoticeFinished": "Non è stato possibile caricare l'annullamento dell'ultimo allenamento. I suoi dati sono al sicuro.",
@@ -807,7 +804,6 @@
   "catalogBrowseOnlyNotice": "I gruppi servono a orientare la ricerca. Le evidenze sui muscoli possono essere incomplete; un muscolo omesso non è valutato.",
   "catalogPersonalExercises": "Esercizi personali",
   "catalogProgressUnsupported": "La progressione del carico non è disponibile per queste misure o questo attrezzo.",
-  "catalogSelectSetup": "Scegli attrezzatura",
   "catalogCustomExercise": "Esercizio personale",
   "catalogNotIncludedTitle": "Catalogo esercizi non incluso",
   "catalogNotIncluded": "Questa versione non include il catalogo esercizi, quindi qui non puoi aggiungere o creare esercizi.",

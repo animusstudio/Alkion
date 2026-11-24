@@ -202,7 +202,6 @@
   "exerciseEditorRestHint": "Pause zwischen den Sätzen. Standard übernimmt die globale Einstellung.",
   "exerciseEditorRestSeconds": "{count}s",
   "exerciseEditorDeleteButton": "Übung löschen",
-  "exerciseCompound": "Grundübung",
   "exerciseSheetTitle": "Übung wählen",
   "exerciseSheetSearchHint": "Übungen oder Muskel suchen…",
   "targetsSetsPerWeek": "Sätze / Wo",
@@ -279,7 +278,6 @@
   "progressMusclesWeekBar": "{count, plural, =1{Woche ab {date}: 1 Satz} other{Woche ab {date}: {count} Sätze}}",
   "progressHeatmapTitle": "Körperkarte",
   "progressHeatmapLegendNote": "Die Färbung zeigt die Zahl der Arbeitssätze in den letzten {weeks} Wochen, nicht die Muskelaktivierung.",
-  "progressEmpty": "Keine Übungen gefunden",
   "progressChooseExercise": "Übung wählen",
   "progressSame": "gleich",
   "progressRepDelta": "{count, plural, =1{{signed} Wdh.} other{{signed} Wdh.}}",
@@ -418,7 +416,6 @@
       }
     }
   },
-  "alkionLegacyFallback": "Daten fehlen · Legacy-Anzeige",
   "alkionRetry": "Erneut versuchen",
   "alkionKeptNoticeDraft": "Dein unbeendetes Training konnte nicht geöffnet werden. Die Daten sind sicher.",
   "alkionKeptNoticeFinished": "Das Rückgängig für dein letztes Training konnte nicht geladen werden. Die Daten sind sicher.",
@@ -807,7 +804,6 @@
   "catalogBrowseOnlyNotice": "Gruppen dienen der Orientierung. Detaillierte Muskelangaben können unvollständig sein; ausgelassene Muskeln sind nicht bewertet.",
   "catalogPersonalExercises": "Eigene Übungen",
   "catalogProgressUnsupported": "Für dieses Messprofil oder Gerät ist keine Lastprogression verfügbar.",
-  "catalogSelectSetup": "Gerät auswählen",
   "catalogCustomExercise": "Eigene Übung",
   "catalogNotIncludedTitle": "Übungskatalog nicht enthalten",
   "catalogNotIncluded": "Diese Version enthält den Übungskatalog nicht, daher kannst du hier keine Übungen hinzufügen oder erstellen.",
