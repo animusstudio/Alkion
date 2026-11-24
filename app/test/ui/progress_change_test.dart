@@ -1,19 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
-import 'package:alkion/data/models.dart';
+import 'package:alkion/data/progress_exercise_history.dart';
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/l10n/app_localizations_en.dart';
 import 'package:alkion/ui/progress_change.dart';
+import 'package:alkion/ui/progress_exercise.dart';
 import 'package:alkion/units/unit_format.dart';
 import 'package:alkion/units/unit_service.dart';
-
-Exercise _exercise(String id) => Exercise(
-  id: id,
-  name: id,
-  slug: id,
-  muscleGroup: 'chest',
-  compound: false,
-  plateStepKg: 2.5,
-  isTemplate: false,
-);
 
 /// [values] as points one week apart, the first with [first] reps, the rest
 /// with [last].
@@ -96,24 +90,99 @@ void main() {
     );
   });
 
-  group('defaultProgressExercise', () {
-    final catalog = [_exercise('aa'), _exercise('bb')];
+  group('lastTrainedSetup', () {
+    ProgressSetupHistory setup(String id, {String? date, String? at}) =>
+        ProgressSetupHistory(
+          selection: CatalogSelectionEvidence(
+            exerciseId: 'ex-$id',
+            contextId: id,
+            contextRevision: 1,
+            profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+            displayLabel: 'Synthetic $id',
+          ),
+          loggedDays: date == null ? 0 : 1,
+          lastDate: date,
+          lastCreatedAt: at,
+        );
 
-    test('last trained exercise is in the catalog: returns it', () {
-      expect(defaultProgressExercise('bb', catalog), 'bb');
+    test('nothing logged: null', () {
+      expect(lastTrainedSetup([setup('a'), setup('b')]), isNull);
+      expect(lastTrainedSetup(const []), isNull);
     });
-
-    test('last trained exercise is not in the catalog: returns the first', () {
-      expect(defaultProgressExercise('deleted', catalog), 'aa');
+    test('the later day wins, then the later session on that day', () {
+      final a = setup('a', date: '2026-01-02', at: '2026-01-02T09:00:00Z');
+      final b = setup('b', date: '2026-01-03', at: '2026-01-03T08:00:00Z');
+      final c = setup('c', date: '2026-01-03', at: '2026-01-03T18:00:00Z');
+      expect(lastTrainedSetup([a, b, setup('x')])!.contextId, 'b');
+      expect(lastTrainedSetup([c, a, b])!.contextId, 'c');
     });
+  });
 
-    test('no history (null last trained): returns the first', () {
-      expect(defaultProgressExercise(null, catalog), 'aa');
+  test('setup rows count qualified working days only and skip bad bytes', () {
+    final selection = CatalogSelectionEvidence(
+      exerciseId: 'ex-a',
+      contextId: 'a',
+      contextRevision: 1,
+      profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+      displayLabel: 'Synthetic a',
+    );
+    List<int> bytes(Object json) => utf8.encode(jsonEncode(json));
+    final rows = parseProgressSetupRows([
+      {
+        'kind': 'c',
+        'context_id': 'a',
+        'execution_bytes': bytes(selection.toJson()),
+      },
+      {
+        'kind': 'c',
+        'context_id': 'b',
+        'execution_bytes': bytes({'x': 1}),
+      },
+      {
+        'kind': 'd',
+        'context_id': 'a',
+        'date': '2026-01-02',
+        'created_at': 't1',
+      },
+      {
+        'kind': 'd',
+        'context_id': 'a',
+        'date': '2026-02-30',
+        'created_at': 't9',
+      },
+      {'kind': 'd', 'context_id': 'a', 'date': 'unknown', 'created_at': 't9'},
+      {
+        'kind': 'd',
+        'context_id': 'b',
+        'date': '2026-01-05',
+        'created_at': 't2',
+      },
+    ]);
+    expect(rows, hasLength(1));
+    expect(rows.single.contextId, 'a');
+    expect(rows.single.loggedDays, 1);
+    expect(rows.single.lastDate, '2026-01-02');
+  });
+
+  group('e1RM display', () {
+    test('kg keeps one decimal so a sub-kilogram gain shows', () {
+      // 100 kg x5 -> 116.67; 100.5 kg x5 -> 117.25.
+      final before = progressE1rmKg(100, 5), after = progressE1rmKg(100.5, 5);
+      expect(fmtProgressE1rm(before, Unit.kg), '116.7');
+      expect(fmtProgressE1rm(after, Unit.kg), '117.3');
+      final delta =
+          roundProgressE1rm(after, Unit.kg) -
+          roundProgressE1rm(before, Unit.kg);
+      expect(
+        signedChange(delta, (v) => fmtProgressE1rm(v, Unit.kg), l),
+        '+0.6',
+      );
     });
-
-    test('empty catalog: returns null', () {
-      expect(defaultProgressExercise('bb', const []), isNull);
-      expect(defaultProgressExercise(null, const []), isNull);
+    test('a whole value drops ".0"; lb reads whole pounds', () {
+      expect(fmtProgressE1rm(120, Unit.kg), '120');
+      expect(fmtProgressE1rm(119.96, Unit.kg), '120');
+      expect(fmtProgressE1rm(257.2, Unit.lb), '257');
+      expect(roundProgressE1rm(116.666, Unit.kg), 116.7);
     });
   });
 
@@ -294,38 +363,6 @@ void main() {
         curReps: 8,
       );
       expect(changeLabel(l, c, fmtVal: fmtLb), '+2 reps');
-    });
-  });
-
-  group('shownProgressTarget', () {
-    final catalog = [_exercise('aa'), _exercise('bb')];
-    String? shown({String? pick, String? last, List<Exercise>? cat}) =>
-        shownProgressTarget(
-          pick: pick,
-          lastTrainedId: last,
-          catalog: cat ?? catalog,
-          bodyweightId: 'BW',
-        );
-
-    test('no pick: the last-trained exercise is what is shown', () {
-      expect(shown(last: 'bb'), 'bb');
-    });
-    test('no pick and no history: the first catalog entry is shown', () {
-      expect(shown(), 'aa');
-    });
-    test('a pick wins over the last-trained exercise', () {
-      expect(shown(pick: 'aa', last: 'bb'), 'aa');
-    });
-    test('the bodyweight view is shown as the bodyweight id', () {
-      expect(shown(pick: 'BW', last: 'bb'), 'BW');
-      expect(shown(pick: 'BW', cat: const []), 'BW');
-    });
-    test('a picked exercise since deleted shows the first entry', () {
-      expect(shown(pick: 'gone'), 'aa');
-    });
-    test('an empty catalog shows nothing', () {
-      expect(shown(pick: 'gone', cat: const []), isNull);
-      expect(shown(cat: const []), isNull);
     });
   });
 }

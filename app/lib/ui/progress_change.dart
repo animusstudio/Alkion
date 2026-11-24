@@ -93,41 +93,6 @@ String changeLabel(
   }
 }
 
-/// Picks the exercise Progress should open on.
-///
-/// Returns [lastTrainedId] when it names an exercise still in [catalog];
-/// otherwise (no history, or the last-trained exercise was since deleted)
-/// falls back to the first catalog entry, or `null` if the catalog is empty.
-String? defaultProgressExercise(String? lastTrainedId, List<Exercise> catalog) {
-  if (lastTrainedId != null) {
-    for (final e in catalog) {
-      if (e.id == lastTrainedId) return lastTrainedId;
-    }
-  }
-  return catalog.isEmpty ? null : catalog.first.id;
-}
-
-/// The id Progress actually shows, which is also the row its picker marks as
-/// current.
-///
-/// [pick] (the user's explicit choice) wins; with no pick, the default from
-/// [defaultProgressExercise]. [bodyweightId] passes through untouched. An
-/// exercise id that is no longer in [catalog] shows the first entry instead,
-/// and an empty catalog shows nothing (`null`).
-String? shownProgressTarget({
-  required String? pick,
-  required String? lastTrainedId,
-  required List<Exercise> catalog,
-  required String bodyweightId,
-}) {
-  final t = pick ?? defaultProgressExercise(lastTrainedId, catalog);
-  if (t == null || t == bodyweightId) return t;
-  for (final e in catalog) {
-    if (e.id == t) return t;
-  }
-  return catalog.isEmpty ? null : catalog.first.id;
-}
-
 /// One Progress point as the 12-week change reads it: its session day, its
 /// displayed (rounded) value and its top-set reps.
 typedef ProgressDeltaPoint = ({String date, double value, int reps});

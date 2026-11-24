@@ -41,6 +41,9 @@ class _AppShellState extends State<AppShell> {
   bool _planEditorOpen = false;
   String? _progressTarget;
 
+  /// Bumped per Today target, so a repeated target still opens its section.
+  int _progressRequest = 0;
+
   final _planKey = GlobalKey<PlanScreenState>();
 
   /// Today hero Start button: start the given (or custom) session; return to Today.
@@ -60,6 +63,7 @@ class _AppShellState extends State<AppShell> {
   void _openExercise(String exId) {
     setState(() {
       _progressTarget = exId;
+      _progressRequest++;
       _index = 1;
     });
   }
@@ -147,8 +151,9 @@ class _AppShellState extends State<AppShell> {
                         auth: widget.auth,
                       ),
                       ProgressScreen(
-                        key: ValueKey(_progressTarget),
                         initialTarget: _progressTarget,
+                        targetRequest: _progressRequest,
+                        visible: _index == 1,
                       ),
                       HistoryScreen(onOpenProfile: _openProfile),
                       PlanScreen(

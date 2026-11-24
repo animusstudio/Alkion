@@ -58,11 +58,7 @@ Future<ScreenHarness> _openView(
   addTearDown(harness.close);
   await harness.open(tester, seed: seed);
   await tester.pumpWidget(
-    harness.wrap(
-      Scaffold(
-        body: BodyweightView(onOpenPicker: () {}, now: _now),
-      ),
-    ),
+    harness.wrap(Scaffold(body: BodyweightView(now: _now))),
   );
   await settleUntilFound(tester, find.byType(BigStat), where: 'stats');
   await settleReal(tester, ticks: 5);

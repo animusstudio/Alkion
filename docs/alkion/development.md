@@ -170,6 +170,17 @@ release APK accepts `ALKION_NOTIFICATION_TRACE=1` for `alkion-notif` logcat
 markers. Every ARB key must be used by app
 code in all four locales (`test/l10n/unused_keys_test.dart`).
 
+Since the 2026-11-23 [Progress redesign](../plans/2026-11-23-progress-redesign.md),
+Progress has four sections behind one switcher: Overview (default), Muscles,
+Exercise and Bodyweight; Today's PR and Bodyweight rows open their section.
+It reads catalog set evidence only. Muscles counts sets per region from the
+v2 muscle profile recorded with each set (D1), so it may differ from Today's
+weekly volume, which uses exercise groups. Its heatmap bins are the
+per-workout bins scaled by the period length (4, 12 or 26 Monday weeks), as
+set counts, not activation. The Muscles body mounts only while that section
+is shown on the current tab. The owner device check (WebView body per visit,
+colours and legend wording) is pending.
+
 Capture evidence checkers remain available; old capture-production and release
 routes remain disabled. The bespoke Android campaign framework is retired;
 ordinary tests, local recovery proofs and native-boundary tests remain. Use the

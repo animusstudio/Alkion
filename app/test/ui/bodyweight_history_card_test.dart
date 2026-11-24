@@ -253,7 +253,7 @@ void main() {
       },
     );
     await tester.pumpWidget(
-      harness.wrap(Scaffold(body: BodyweightView(onOpenPicker: () {}))),
+      harness.wrap(const Scaffold(body: BodyweightView())),
     );
     final l = lookupAppLocalizations(const Locale('en'));
     await settleUntilFound(

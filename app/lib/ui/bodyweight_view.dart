@@ -16,14 +16,15 @@ import '../units/unit_format.dart';
 import '../units/unit_service.dart';
 import '../util/dates.dart';
 import '../widgets/card.dart';
+import '../widgets/fit_label.dart';
 import '../widgets/line_chart.dart';
 import '../widgets/progress_widgets.dart';
 import '../widgets/section_label.dart';
 import 'add_weight_sheet.dart';
 import 'progress_change.dart';
 
-/// Bodyweight progress view — rendered inside [ProgressScreen] when the
-/// target is the `__bodyweight__` sentinel.
+/// Progress's Bodyweight section: its own section, never an exercise, so it
+/// has no exercise picker and appears in none.
 ///
 /// Shows a trend chart, Current / 30-day-delta / Lowest stats,
 /// a "Log today's weight" button, and the history: the newest 24 entries, then
@@ -31,10 +32,7 @@ import 'progress_change.dart';
 /// toward the Profile goal (cut: loss, bulk: gain, maintain: never). Every row
 /// with an available date opens the sheet to edit or delete that entry.
 class BodyweightView extends StatefulWidget {
-  const BodyweightView({super.key, required this.onOpenPicker, this.now});
-
-  /// Called when the user taps the selector row (to switch back to a lift).
-  final VoidCallback onOpenPicker;
+  const BodyweightView({super.key, this.now});
 
   /// The day the 30-day window ends on; defaults to [DateTime.now] (tests
   /// fix it).
@@ -111,13 +109,11 @@ class _BodyweightViewState extends State<BodyweightView> {
               ),
             ),
 
-            // Selector row
-            ProgressSelectorRow(
-              icon: AlkionGlyph.scale,
+            // What this section tracks; not a picker.
+            _BodyweightSummary(
               title: l.bodyweightTitle,
               // One count everywhere: every stored entry, readable or not.
               subtitle: l.bodyweightDailyLog(allEntries.length),
-              onTap: widget.onOpenPicker,
             ),
             const SizedBox(height: 16),
 
@@ -217,6 +213,57 @@ class _BodyweightViewState extends State<BodyweightView> {
 }
 
 // ── BwStatRow ─────────────────────────────────────────────────────────────────
+
+/// The section's header plate: the scale glyph, "Bodyweight" and the entry
+/// count. Static, because Bodyweight is a section, not a chosen exercise.
+class _BodyweightSummary extends StatelessWidget {
+  const _BodyweightSummary({required this.title, required this.subtitle});
+
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return Container(
+      key: const Key('bodyweight-summary'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: tokens.surface,
+        borderRadius: BorderRadius.circular(AppRadius.panel),
+        border: Border.all(color: tokens.line),
+      ),
+      child: Row(
+        children: [
+          AlkionIcon(AlkionGlyph.scale, color: tokens.text, size: 24),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FitLabel(
+                  title,
+                  maxLines: 2,
+                  style: WorkoutType.body(
+                    size: 16,
+                    weight: FontWeight.w400,
+                    color: tokens.text,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                FitLabel(
+                  subtitle,
+                  maxLines: 2,
+                  style: WorkoutType.body(size: 12, color: tokens.dim),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _BwStatRow extends StatelessWidget {
   const _BwStatRow({
