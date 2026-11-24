@@ -14,9 +14,9 @@ should be read as one.
 | Eligibility | `localOnly`, `awaitingAttachment` (default for authored actions), `unsupportedMapping` (for example template absorption). Distinct values; none means "sent". | `lib/domain/local_action.dart`. |
 | Dependencies | `operation_dependencies`, same profile and family, deferred FK. A missing parent fails COMMIT and rolls back everything. | `draft_lifecycle_test.dart` (missing dependency); store proof. |
 | Attempts and outcomes | `operation_attempts` (translation version, request bytes/hash, binding bytes, optional **server** base revision) and `attempt_outcomes` (outcome bytes, optional review). These are written only by tests and proofs; no production writer exists. | Backup/restore reconciliation keeps pending, rejected and acknowledged synthetic attempts (backup proof, AC-18). |
-| Reviews | `reviews`/`review_decisions` for transfer absence and overlay conflicts, quarantine evidence and restore newer work. | Transfer, quarantine and restore tests. |
-| Transport gates | `RestoreReviews.transportGate()` is `blocked` while restore reviews are undecided. `IncomingQuarantine.replayCompleteness()` is `blocked` while uncertain queue evidence is undecided or unreadable. | `recovery_ui_test.dart`, `backup_restore_test.dart`, `quarantine_test.dart`, the integrated flow. |
-| Correspondence | `correspondence`: scoped claim of account/space/source/kind/logical ID/revision per mapped origin; only `unresolved` can be recorded ([correspondence](correspondence.md)). | `correspondence_test.dart` (AC-14). |
+| Reviews | `reviews`/`review_decisions` for kept unreadable workflow state and restore newer work. Older builds also wrote transfer absence, overlay-conflict and incoming-quarantine reviews; their writers were removed on 2026-11-24. | Workflow quarantine and restore tests. |
+| Transport gates | `RestoreReviews.transportGate()` is `blocked` while restore reviews are undecided. The incoming-queue replay gate was removed with the Reps transfer code on 2026-11-24. | `recovery_ui_test.dart`, `backup_restore_test.dart`, the integrated flow. |
+| Correspondence | `correspondence` table only. Its synthetic writer was removed with the Reps transfer code on 2026-11-24 ([correspondence](correspondence.md)); a sender needs its own correspondence design. | None current. |
 | Replica | `replica_rows` plus `replica_checkpoints` per dataset (`definitions`, `plans`, `workouts`, `bodyweight`, `targets`), replaced together by `LocalStore.replaceReplica`. Replacement never touches authored work, pins, drafts, reviews or attempts. | Store recovery proof; no production caller. |
 | Fences | Profile owner lock; persisted generation; `stale_generation` refusal of old tokens, autosaves and +30s payloads after a restore. | `timer_callback_test.dart`, `backup_restore_test.dart`, backup proof. |
 
@@ -53,9 +53,9 @@ should be read as one.
    checkpoint or a full replica, each commit locally together. A resnapshot
    replaces only downloaded rows and checkpoints. Coverage is per dataset, and
    the reserved `checkpoint_expired` needs a rebuild path.
-7. **Gates honored.** The sender stays closed while `transportGate` or
-   `replayCompleteness` is `blocked`, and while any correspondence is only
-   `unresolved` for migrated scope.
+7. **Gates honored.** The sender stays closed while `transportGate` is
+   `blocked`, and while any correspondence is only `unresolved` for migrated
+   scope.
 8. **Conformance.** `r3-two-devices` and `r3-wrong-account-revoke-relogin`
    from the semantic-parity guide run against the real Dart transport. The
    reference harness cannot pass them on its behalf.

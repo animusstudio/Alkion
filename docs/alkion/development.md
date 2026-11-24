@@ -147,11 +147,13 @@ isolated debug user directory, existing SDK and Java21; no inherited signing
 configuration is read. Builds do not install or launch a device.
 
 The app has no in-app Reps importer since 2026-11-08 ([retired guide](reps-import.md)).
-Until the planned external migration tool exists, the host-side
-`make -C app alkion-import-history` route builds a fresh profile and verified
-backup from an explicit history file and optional reviewed mapping
-([transfer](transfer.md)). Profiles that already hold mapped history display it
-unchanged.
+Since 2026-11-24 the Reps transfer code, the history-mapping model, the
+compatibility and full-domain exports and the host recovery tools
+(`alkion-history-recovery`, `alkion-import-history`, `alkion-transfer-recovery`,
+`alkion-backup-recovery`) are gone too ([transfer](transfer.md)). Stored rows from
+older builds display as before; History shows no mapping labels. A later
+migration plan writes catalog-native data and starts from git history. The only
+export is the history export ([exports](exports.md)).
 
 The disposable catalog trial (its isolated APK, entry point and in-memory
 workout path) is removed since 2026-11-08. The exercise catalog runs only in the
