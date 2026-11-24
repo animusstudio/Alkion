@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:provider/provider.dart';
 import '../settings/settings_service.dart';
-import '../history_mapping/history_mapping_label.dart';
 
 import '../theme/alkion_icon.dart';
 import '../catalog/catalog.dart';
@@ -60,11 +59,6 @@ Future<List<CatalogChoice>?> showCatalogPicker(
         currentChoice: currentChoice,
         setupIntent: setupIntent,
         inDayChoiceKeys: inDayChoiceKeys,
-        ownedExercises: HistoryMappingScope.selectable(
-          context,
-          state.ownedExercises,
-          catalog: state.bundle,
-        ),
       ),
     ),
   );
@@ -535,16 +529,14 @@ class _CatalogPickerState extends State<CatalogPicker> {
       ],
       // Toggles while the sheet stays open; the list beneath follows the
       // state notification through _personalChanged.
-      favorite: choice.isOwned
-          ? null
-          : CatalogDetailsFavorite(
-              listenable: widget.state,
-              isSaved: () => widget.state.favorites.contains(choice.key),
-              onToggle: () {
-                if (!mounted || !widget.state.active) return;
-                _update(() => widget.state.toggleFavorite(choice));
-              },
-            ),
+      favorite: CatalogDetailsFavorite(
+        listenable: widget.state,
+        isSaved: () => widget.state.favorites.contains(choice.key),
+        onToggle: () {
+          if (!mounted || !widget.state.active) return;
+          _update(() => widget.state.toggleFavorite(choice));
+        },
+      ),
     );
     if (!mounted) return;
     if (result == 'edit') {
@@ -561,12 +553,13 @@ class _CatalogPickerState extends State<CatalogPicker> {
     }
   }
 
+  /// The stored custom exercise behind [choice], for its editor. Null for a
+  /// catalog variant, whose fields come from the catalog.
   String? _ownedId(CatalogChoice choice) {
     if (choice.variantId != null) return null;
-    if (choice.ownedExerciseId != null) return choice.ownedExerciseId;
     for (final exercise
         in widget.ownedExercises ?? widget.state.ownedExercises) {
-      if (widget.state.choiceForOwned(exercise).definitionKey ==
+      if (widget.state.exercises[exercise.id]?.definitionKey ==
           choice.definitionKey) {
         return exercise.id;
       }
@@ -847,9 +840,10 @@ class _CatalogPickerState extends State<CatalogPicker> {
     ),
   );
 
+  /// The custom choice of a stored [exercise], named as the exercise is now.
   CatalogChoice _freshOwnedChoice(Exercise exercise) {
     final choice = widget.state.choiceForOwned(exercise);
-    if (choice.variantId != null || choice.isOwned) return choice;
+    if (choice.variantId != null) return choice;
     return CatalogChoice.custom(
       exercise.name,
       choice.customProfile!,
@@ -908,11 +902,12 @@ class _CatalogPickerState extends State<CatalogPicker> {
     final personal = <String, CatalogChoice>{
       for (final c in state.choices.values)
         if (c.variantId == null) c.definitionKey: c,
+      // Stored custom exercises; an exercise without catalog selection data
+      // has no choice and is never offered.
       for (final exercise in widget.ownedExercises ?? state.ownedExercises)
-        if (state.choiceForOwned(exercise).variantId == null)
-          state.choiceForOwned(exercise).definitionKey: _freshOwnedChoice(
-            exercise,
-          ),
+        if (state.exercises[exercise.id] case final choice?
+            when choice.variantId == null)
+          choice.definitionKey: _freshOwnedChoice(exercise),
     };
     CatalogChoice fresh(CatalogChoice choice) => choice.variantId == null
         ? personal[choice.definitionKey] ?? choice
@@ -1108,8 +1103,7 @@ class _CatalogPickerState extends State<CatalogPicker> {
             )
           : state.distinction(choice, _locale);
       final subtitle = <String>[
-        if (choice.variantId == null)
-          choice.isOwned ? l.catalogLegacyExercise : l.catalogCustomExercise,
+        if (choice.variantId == null) l.catalogCustomExercise,
         if (distinction.isNotEmpty) distinction,
       ].join(' · ');
       return CatalogPickerRow(
@@ -1128,14 +1122,7 @@ class _CatalogPickerState extends State<CatalogPicker> {
         selected: count > 0,
         count: count,
         favorite: state.favorites.contains(choice.key),
-        onTap: () {
-          final id = _ownedId(choice);
-          if (widget.embedded && choice.isOwned && id != null) {
-            widget.onEditOwned?.call(id);
-          } else {
-            _choose(choice);
-          }
-        },
+        onTap: () => _choose(choice),
         menuLabel: l.catalogDetails,
         onRepeat:
             !widget.embedded &&
@@ -1144,14 +1131,7 @@ class _CatalogPickerState extends State<CatalogPicker> {
                 count > 0
             ? () => _choose(choice, again: true)
             : null,
-        onMenu: () {
-          final id = _ownedId(choice);
-          if (widget.embedded && choice.isOwned && id != null) {
-            widget.onEditOwned?.call(id);
-          } else {
-            _details(choice);
-          }
-        },
+        onMenu: () => _details(choice),
       );
     }
 

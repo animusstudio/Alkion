@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../catalog_ui/catalog_not_included.dart';
 import '../catalog_ui/catalog_picker.dart';
 import '../catalog_ui/catalog_scope.dart';
 import '../catalog_ui/catalog_runtime_state.dart';
@@ -24,7 +25,6 @@ import '../util/dates.dart';
 import '../widgets/delete_button.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/plan_form.dart';
-import '../widgets/w_action_sheet.dart';
 import '../settings/settings_service.dart';
 import '../widgets/w_dialog.dart';
 import '../widgets/w_toast.dart';
@@ -34,7 +34,6 @@ import 'slot_modes.dart' show hasLoadRow, newSlotDefaults;
 import '../widgets/glyph_loading.dart';
 import 'editor_guard.dart';
 import 'plan_save_failed.dart';
-import 'exercise_sheet.dart';
 
 // ── DaySlotState ────────────────────────────────────────────────────────────────
 
@@ -309,94 +308,49 @@ class _DayEditorState extends State<DayEditor> {
     });
   }
 
+  /// Adds exercises chosen in the catalog picker. Without the exercise
+  /// catalog it shows the not-included state and adds nothing.
   Future<void> _addExercise() async {
     if (_controlsLocked) return;
     final scope = CatalogScope.maybeOf(context);
-    if (scope != null) {
-      final locale = Localizations.localeOf(context).languageCode;
-      final choices = await showCatalogPicker(
-        context,
-        state: scope,
-        multiple: true,
-        inDayChoiceKeys: {
-          for (final slot in _slots)
-            if (_choiceFor(slot, scope) case final choice?) choice.key,
-        },
-      );
-      if (!mounted || _controlsLocked || choices == null) return;
-      try {
-        for (final choice in choices) {
-          final ex = await scope.materialize(choice, _exRepo, locale: locale);
-          if (!mounted || _controlsLocked) return;
-          setState(() {
-            if (!_catalog.any((e) => e.id == ex.id)) _catalog.add(ex);
-          });
-          _appendExercise(ex, catalogChoice: choice);
-        }
-      } catch (_) {
-        if (mounted) {
-          showWToast(
-            context,
-            AppLocalizations.of(context).catalogSaveFailed,
-            error: true,
-          );
-        }
-      }
+    if (scope == null) {
+      await showCatalogNotIncluded(context);
       return;
     }
-    final r = await showExerciseSheet(
+    final locale = Localizations.localeOf(context).languageCode;
+    final choices = await showCatalogPicker(
       context,
-      exercises: _catalog,
-      current: null,
-      showBodyweight: false,
+      state: scope,
+      multiple: true,
+      inDayChoiceKeys: {
+        for (final slot in _slots)
+          if (_choiceFor(slot, scope) case final choice?) choice.key,
+      },
     );
-    if (!mounted || _controlsLocked || r == null || r == kBodyweightSentinel) {
-      return;
-    }
-
-    final ex = _catalog.firstWhere(
-      (e) => e.id == r,
-      orElse: () => throw StateError('exercise $r not in catalog'),
-    );
-    if (ex.executionDefinition != null) {
-      final selections = await CatalogExecutionRepository.local(
-        context.read<LocalDatabase>(),
-      ).selectionsForExercise(ex.id);
-      if (!mounted || selections.isEmpty) return;
-      final selected = selections.length == 1
-          ? selections.single
-          : await showWActionSheet<CatalogSelectionEvidence>(
-              context,
-              title: ex.name,
-              actions: [
-                for (final selection in selections)
-                  WSheetAction(
-                    label: selection.contextLabel.isEmpty
-                        ? ex.name
-                        : selection.contextLabel,
-                    value: selection,
-                  ),
-              ],
-            );
-      if (!mounted || selected == null) return;
-      _appendExercise(ex, selection: selected);
-    } else {
-      if (_slots.any((s) => s.exerciseId == r)) return;
-      _appendExercise(ex);
+    if (!mounted || _controlsLocked || choices == null) return;
+    try {
+      for (final choice in choices) {
+        final ex = await scope.materialize(choice, _exRepo, locale: locale);
+        if (!mounted || _controlsLocked) return;
+        setState(() {
+          if (!_catalog.any((e) => e.id == ex.id)) _catalog.add(ex);
+        });
+        _appendExercise(ex, scope.selectionFor(choice));
+      }
+    } catch (_) {
+      if (mounted) {
+        showWToast(
+          context,
+          AppLocalizations.of(context).catalogSaveFailed,
+          error: true,
+        );
+      }
     }
   }
 
   /// Adds [ex] as a new slot with explicit values that follow the Training
   /// preferences (catalog slots included) and opens its card.
-  void _appendExercise(
-    Exercise ex, {
-    CatalogChoice? catalogChoice,
-    CatalogSelectionEvidence? selection,
-  }) {
-    final runtime = CatalogScope.maybeOf(context);
-    if (catalogChoice != null && runtime != null && !catalogChoice.isOwned) {
-      selection = runtime.selectionFor(catalogChoice);
-    }
+  void _appendExercise(Exercise ex, CatalogSelectionEvidence? selection) {
     final added = DaySlotState(
       draft: newSlotDefaults(
         exercise: ex,

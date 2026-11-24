@@ -26,6 +26,8 @@ import 'package:alkion/widgets/rir_picker.dart';
 import '../alkion/domains/local_screen_harness.dart';
 import '../support/layout_expect.dart';
 import '../session/training_prescriptions_test.dart' show createDay;
+import 'training_prescriptions_test.dart' show pickCatalogChoice;
+import '../support/screen_harness.dart' as real;
 
 Future<FinishedSession> finished(
   ScreenHarness h,
@@ -184,31 +186,50 @@ void main() {
   testWidgets(
     'open ad-hoc picker keeps preferences presentational and authored defaults unchanged',
     (tester) async {
-      final h = ScreenHarness();
+      final h = real.ScreenHarness();
       addTearDown(h.close);
+      final bundle = real.syntheticCatalogBundle();
+      late String one, two;
       await h.open(
         tester,
-        seed: (db) async {
-          final repo = ExerciseRepository.local(db);
-          await repo.createExercise(
-            ExerciseDraft(
-              name: 'Plain one',
-              muscleGroup: 'chest',
-              compound: false,
-              plateStepKg: 2.5,
-            ),
+        catalog: bundle,
+        seed: (d) async {
+          one = await real.seedExercise(
+            d,
+            'plain-one',
+            'Plain one',
+            catalog: bundle,
           );
-          await repo.createExercise(
+          two = await real.seedExercise(
+            d,
+            'plain-two',
+            'Plain two',
+            catalog: bundle,
+          );
+          // Plain two's authored defaults, as its exercise editor saves them.
+          final repo = ExerciseRepository.local(d);
+          final stored = (await repo.byId(two))!;
+          await repo.updateExercise(
+            two,
             ExerciseDraft(
-              name: 'Plain two',
-              muscleGroup: 'chest',
-              compound: false,
-              plateStepKg: 2.5,
-              defaultRirLow: 0,
-              defaultRirHigh: 0,
-              defaultRepLow: 6,
-              defaultRepHigh: 10,
-            ),
+                name: stored.name,
+                muscleGroup: stored.muscleGroup,
+                compound: stored.compound,
+                plateStepKg: stored.plateStepKg,
+                defaultRirLow: 0,
+                defaultRirHigh: 0,
+                defaultRepLow: 6,
+                defaultRepHigh: 10,
+                localRevision: stored.localRevision,
+                rawFields: stored.rawFields,
+                executionDefinition: stored.executionDefinition,
+              )
+              ..changedFields = {
+                'default_rir_low',
+                'default_rir_high',
+                'default_rep_low',
+                'default_rep_high',
+              },
           );
         },
       );
@@ -235,16 +256,22 @@ void main() {
         await h.settings.setRepEntry(RepEntry.range);
         await h.settings.setRirControls(RirControls.show);
       });
-      await tester.tap(find.text('Plain one'));
-      await settleReal(tester);
+      await pickCatalogChoice(
+        tester,
+        query: 'Plain one',
+        choiceKey: h.catalog.exercises[one]!.key,
+        confirm: false,
+      );
       final first = c.draft.blocks.first;
+      // A catalog block resolves its own slot: the built-in 8–12 with no
+      // policy, whatever the preferences say.
       expect(
         (
           first.resolved.repLow,
           first.resolved.repHigh,
           first.resolved.rirPolicy,
         ),
-        (8, 8, RirPolicy.off),
+        (8, 12, null),
       );
       expect(first.targetRepRange, isNull);
       // No authored range: the card shows no rep-range tag.
@@ -257,8 +284,12 @@ void main() {
       );
       await tester.tap(find.text('Add exercise'));
       await settleReal(tester);
-      await tester.tap(find.text('Plain two'));
-      await settleReal(tester);
+      await pickCatalogChoice(
+        tester,
+        query: 'Plain two',
+        choiceKey: h.catalog.exercises[two]!.key,
+        confirm: false,
+      );
       final second = c.draft.blocks.last;
       expect(
         (
@@ -266,10 +297,17 @@ void main() {
           second.resolved.repHigh,
           second.resolved.rirPolicy,
         ),
-        (6, 10, RirPolicy.inherit),
+        (6, 10, null),
       );
       expect(second.targetRepRange, (low: 6, high: 10));
-      expect(second.workingSets.map((s) => s.reps), everyElement(6));
+      // A range is a target, not a seeded value: no repetitions are filled in.
+      expect(second.workingSets, isNotEmpty);
+      expect(
+        second.workingSets.map(
+          (s) => s.catalog!.metrics.containsKey('repetitions'),
+        ),
+        everyElement(isFalse),
+      );
       expect((second.resolved.rirLow, second.resolved.rirHigh), (0, 0));
       expect(second.workingSets.map((s) => s.rir), everyElement(isNull));
       expect(
@@ -278,7 +316,7 @@ void main() {
           first.resolved.repHigh,
           first.resolved.rirPolicy,
         ),
-        (8, 8, RirPolicy.off),
+        (8, 12, null),
       );
       expect(first.allSets.map((s) => s.toJson()).toList(), firstObservations);
       final secondObservations = second.allSets.map((s) => s.toJson()).toList();
