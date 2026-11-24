@@ -314,7 +314,6 @@ void expectExtremeTile(AppLocalizations l, Unit unit) {
   expect(inHistory(find.text(l.alkionKnownSubtotal(5, 11))), findsNWidgets(2));
   expect(inHistory(find.text(l.alkionKnownSubtotal(4, 11))), findsNothing);
   expect(find.textContaining('reps-compat'), findsNothing);
-  expect(inHistory(find.text(l.alkionLegacyFallback)), findsNothing);
 }
 
 void expectExtremeRows(WidgetTester tester, AppLocalizations l, Unit unit) {

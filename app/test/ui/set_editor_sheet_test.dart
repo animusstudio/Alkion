@@ -863,7 +863,6 @@ void main() {
               find.text(l.alkionLoadUnavailable),
               shown == null ? findsOneWidget : findsNothing,
             );
-            expect(find.text(l.alkionLegacyFallback), findsNothing);
             for (final bad in [
               'Infinity',
               'NaN',
@@ -1025,7 +1024,6 @@ void main() {
           await tester.tap(find.byKey(const Key('set-line-s1')));
           await tester.pumpAndSettle();
           expect(find.text(ll.alkionLoadUnavailable), findsOneWidget);
-          expect(find.text(ll.alkionLegacyFallback), findsNothing);
           expect(
             tester
                 .renderObject<RenderFitLabel>(

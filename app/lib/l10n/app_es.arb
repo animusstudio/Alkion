@@ -202,7 +202,6 @@
   "exerciseEditorRestHint": "Descanso entre series. Predeterminado hereda la configuración global.",
   "exerciseEditorRestSeconds": "{count}s",
   "exerciseEditorDeleteButton": "Eliminar ejercicio",
-  "exerciseCompound": "compuesto",
   "exerciseSheetTitle": "Elegir ejercicio",
   "exerciseSheetSearchHint": "Buscar ejercicios o músculo…",
   "targetsSetsPerWeek": "series / sem",
@@ -279,7 +278,6 @@
   "progressMusclesWeekBar": "{count, plural, =1{Semana del {date}: 1 serie} other{Semana del {date}: {count} series}}",
   "progressHeatmapTitle": "Mapa corporal",
   "progressHeatmapLegendNote": "La intensidad del color indica el número de series efectivas en las últimas {weeks} semanas, no la activación muscular.",
-  "progressEmpty": "No se encontraron ejercicios",
   "progressChooseExercise": "Elegir ejercicio",
   "progressSame": "igual",
   "progressRepDelta": "{count, plural, =1{{signed} rep.} other{{signed} rep.}}",
@@ -418,7 +416,6 @@
       }
     }
   },
-  "alkionLegacyFallback": "Datos no disponibles · vista heredada",
   "alkionRetry": "Intentar de nuevo",
   "alkionKeptNoticeDraft": "No se pudo abrir tu entrenamiento sin terminar. Sus datos están a salvo.",
   "alkionKeptNoticeFinished": "No se pudo cargar el deshacer de tu último entrenamiento. Sus datos están a salvo.",
@@ -807,7 +804,6 @@
   "catalogBrowseOnlyNotice": "Los grupos sirven para explorar. Los datos musculares pueden estar incompletos; un músculo omitido no se ha evaluado.",
   "catalogPersonalExercises": "Ejercicios personales",
   "catalogProgressUnsupported": "La progresión de carga no está disponible para estas medidas o este equipo.",
-  "catalogSelectSetup": "Elegir equipo",
   "catalogCustomExercise": "Ejercicio propio",
   "catalogNotIncludedTitle": "Catálogo de ejercicios no incluido",
   "catalogNotIncluded": "Esta versión no incluye el catálogo de ejercicios, así que aquí no puedes añadir ni crear ejercicios.",

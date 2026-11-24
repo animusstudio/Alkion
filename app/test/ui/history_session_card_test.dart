@@ -507,7 +507,6 @@ void main() {
       for (final text in [
         l.alkionVolumeNoEvidence,
         l.alkionKnownSubtotal(1, 2),
-        l.alkionLegacyFallback,
       ]) {
         expect(find.text(text), text == line ? findsOneWidget : findsNothing);
       }

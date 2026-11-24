@@ -93,7 +93,6 @@ void main() {
       );
       expect(missing, findsNWidgets(2));
       // The partial-coverage line is the only footnote.
-      expect(find.text(_l.alkionLegacyFallback), findsNothing);
 
       await tester.tap(find.text(_l.progressMetricVolume));
       await settleReal(tester, ticks: 5);
