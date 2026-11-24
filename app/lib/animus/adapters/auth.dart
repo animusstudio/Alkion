@@ -41,12 +41,22 @@ final class OidcAnimusAuth implements AnimusAuthPort {
     required AnimusSecretStore secrets,
     AnimusBrowserPort? browser,
     http.Client Function()? httpClientFactory,
-  }) : _secrets = secrets,
+    @visibleForTesting Duration signInTimeout = _signInTimeout,
+    @visibleForTesting Future<void> Function()? afterBrowserTimedOut,
+  }) : assert(signInTimeout > Duration.zero),
+       _afterBrowserTimedOut = afterBrowserTimedOut,
+       _signInBound = signInTimeout,
+       _secrets = secrets,
        _browser =
            browser ?? SystemAnimusBrowser(platform: scope.config.platform),
        _httpClientFactory = httpClientFactory ?? http.Client.new;
 
   final AnimusScope scope;
+  final Duration _signInBound;
+  final Future<void> Function()? _afterBrowserTimedOut;
+  // Latched when the browser's own timeout reached this adapter, because the
+  // browser clears its pending state before the failure finishes propagating.
+  bool _browserTimedOut = false;
   final AnimusSecretStore _secrets;
   final AnimusBrowserPort _browser;
   final http.Client Function() _httpClientFactory;
@@ -74,12 +84,13 @@ final class OidcAnimusAuth implements AnimusAuthPort {
   Future<T> _serialized<T>(
     Future<T> Function(int epoch) action, {
     Duration timeout = _workTimeout,
+    bool signIn = false,
   }) {
     final epoch = _epoch;
     final result = _actions.then((_) async {
       _check(epoch);
       try {
-        return await _interruptible(action(epoch), timeout);
+        return await _interruptible(action(epoch), timeout, signIn: signIn);
       } on AnimusAuthFailure {
         rethrow;
       } on AnimusSecretStoreUnavailable {
@@ -94,7 +105,11 @@ final class OidcAnimusAuth implements AnimusAuthPort {
     return result;
   }
 
-  Future<T> _interruptible<T>(Future<T> future, Duration timeout) =>
+  Future<T> _interruptible<T>(
+    Future<T> future,
+    Duration timeout, {
+    bool signIn = false,
+  }) =>
       Future.any([
         future,
         _interrupted.future.then<T>(
@@ -103,10 +118,22 @@ final class OidcAnimusAuth implements AnimusAuthPort {
       ]).timeout(
         timeout,
         onTimeout: () {
+          // A frozen or suspended process wakes with this bound due before the
+          // browser's own timer ran. Read the browser's state before cleanup:
+          // only a pending call whose own window elapsed is a sign-in that
+          // timed out. A hang elsewhere (discovery, exchange) is unavailable.
+          final timedOut =
+              signIn &&
+              (_browserTimedOut ||
+                  (_browser.authorizePending && _browser.windowElapsed));
           _fence();
           unawaited(_browser.cancel().catchError((Object _) {}));
           unawaited(_dropManager());
-          throw const AnimusAuthFailure(AnimusAuthFailureKind.unavailable);
+          throw AnimusAuthFailure(
+            timedOut
+                ? AnimusAuthFailureKind.timedOut
+                : AnimusAuthFailureKind.unavailable,
+          );
         },
       );
 
@@ -164,6 +191,10 @@ final class OidcAnimusAuth implements AnimusAuthPort {
       browser: _browser,
       checkCurrent: () => _check(epoch),
       intent: intent,
+      onBrowserTimedOut: () async {
+        _browserTimedOut = true;
+        await _afterBrowserTimedOut?.call();
+      },
     );
     _manager = manager;
     _client = client;
@@ -216,7 +247,16 @@ final class OidcAnimusAuth implements AnimusAuthPort {
   @override
   Future<AnimusAuthSession?> authorize({
     AnimusAuthIntent intent = AnimusAuthIntent.signIn,
-  }) => _serialized((epoch) async {
+  }) => _serialized(
+    (epoch) => _authorize(epoch, intent),
+    timeout: _signInBound,
+    signIn: true,
+  );
+
+  Future<AnimusAuthSession?> _authorize(
+    int epoch,
+    AnimusAuthIntent intent,
+  ) async {
     if (intent == AnimusAuthIntent.createAccount &&
         !scope.config.supportsAccountCreation) {
       throw const AnimusAuthFailure(AnimusAuthFailureKind.unavailable);
@@ -230,6 +270,7 @@ final class OidcAnimusAuth implements AnimusAuthPort {
     _check(epoch);
     _retained = false;
     _session = null;
+    _browserTimedOut = false;
     final manager = await _fresh(epoch, intent: intent);
     // Reject plain-only discovery before preparing or launching any flow.
     final methods = manager.discoveryDocument.codeChallengeMethodsSupported;
@@ -259,7 +300,7 @@ final class OidcAnimusAuth implements AnimusAuthPort {
       return null;
     }
     return _session = _validated(user);
-  }, timeout: _signInTimeout);
+  }
 
   @override
   Future<AnimusAuthSession?> restore() => _serialized((epoch) async {
@@ -573,6 +614,7 @@ final class _GuardedManager extends OidcUserManager {
     required this.browser,
     required this.checkCurrent,
     required this.intent,
+    required this.onBrowserTimedOut,
   }) : super.lazy(
          discoveryDocumentUri: OidcUtils.getOpenIdConfigWellKnownUri(
            config.issuer,
@@ -587,6 +629,7 @@ final class _GuardedManager extends OidcUserManager {
   bool receivedCallback = false;
   final AnimusBrowserPort browser;
   final void Function() checkCurrent;
+  final Future<void> Function() onBrowserTimedOut;
   final Logger _silent = Logger.detached('AnimusOidc')..level = Level.OFF;
   @override
   Logger get logger => _silent;
@@ -652,6 +695,7 @@ final class _GuardedManager extends OidcUserManager {
         redirectUri: config.redirectUri,
       );
     } on AnimusBrowserTimedOut {
+      await onBrowserTimedOut();
       checkCurrent();
       throw const AnimusAuthFailure(AnimusAuthFailureKind.timedOut);
     }
