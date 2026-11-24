@@ -12,7 +12,6 @@ import 'package:alkion/identity/identity_service.dart';
 import 'package:alkion/shell/app_shell.dart';
 import 'package:alkion/store/schema.dart';
 import 'package:alkion/settings/settings_service.dart';
-import 'package:alkion/transfer/transfer_service.dart';
 import 'package:alkion/ui/exercise_editor.dart';
 import 'package:alkion/recovery/backup.dart';
 import 'package:alkion/recovery/restore.dart';
@@ -24,7 +23,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
-import '../../../tool/alkion_backup_recovery.dart' as proof;
+import '../../support/backup_proof.dart' as proof;
 import '../files/fake_documents.dart';
 import '../../support/app_fonts.dart';
 import '../acceptance/acceptance_support.dart' show mountReal, realSettle, act;
@@ -383,13 +382,7 @@ void main() {
         final source = await Directory('${temp.path}/source').create();
         final store = await proof.openStore(source);
         try {
-          expect(
-            (await TransferService(store).importArtifact(
-              proof.fixtureBytes(),
-              namespace: proof.namespace,
-            )).status,
-            ImportStatus.selected,
-          );
+          await proof.seedWorkout(store);
           backup = await createBackup(
             store,
             await Directory('${temp.path}/backups').create(),
@@ -484,13 +477,7 @@ void main() {
           root = proof.supportRootOf(temp);
           final store = await proof.openStore(temp);
           try {
-            expect(
-              (await TransferService(store).importArtifact(
-                proof.fixtureBytes(),
-                namespace: proof.namespace,
-              )).status,
-              ImportStatus.selected,
-            );
+            await proof.seedWorkout(store);
             if (completed) {
               final identity = IdentityService.local(store);
               await identity.load();

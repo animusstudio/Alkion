@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
@@ -17,14 +16,13 @@ import 'package:alkion/session/notification_envelope.dart'
     show notificationJournalDirectory;
 import 'package:alkion/store/generation_selection.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/transfer/incoming_quarantine.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 import '../../support/recording_notification.dart';
 
-import '../../../tool/alkion_backup_recovery.dart' as proof;
+import '../../support/backup_proof.dart' as proof;
 
 Matcher storeCategory(String category) => throwsA(
   isA<StoreException>().having((e) => e.category, 'category', category),
@@ -467,67 +465,6 @@ void main() {
       expect(kept.tables['restore_journal']!.single['entry_id'], 'abandoned');
       final directory = await proof.profileDirectoryOf(root);
       expect(File(generationDatabasePath(directory, id)).existsSync(), isTrue);
-    },
-    timeout: const Timeout(Duration(seconds: 120)),
-  );
-
-  test(
-    'AC-15 quarantined incoming bytes and uncertain queue evidence survive backup and separate-storage restore exactly',
-    () async {
-      final root = await seeded();
-      final incoming = await Directory(p.join(temp.path, 'incoming')).create();
-      final malformed = Uint8List.fromList([0x7b, 0x22, 0xff, 0xfe, 0x0a]);
-      await File(
-        p.join(incoming.path, 'workout-draft.json'),
-      ).writeAsBytes(malformed, flush: true);
-      await File(
-        p.join(incoming.path, 'workout-draft.json.tmp'),
-      ).writeAsBytes(utf8.encode('{"partial":'), flush: true);
-      final store = await proof.openStore(root);
-      late BackupReceipt receipt;
-      late CoveredState captured;
-      try {
-        final first = await IncomingQuarantine(store).capture(
-          incoming,
-          queue: const QueueUnreadable('synthetic read failure'),
-        );
-        expect(first.replayBlocked, isTrue);
-        captured = await proof.coveredOf(store);
-        receipt = await createBackup(store, await destination());
-      } finally {
-        await store.close();
-      }
-      final target = await Directory(p.join(temp.path, 'separate')).create();
-      await RestoreService(
-        proof.supportRootOf(target),
-        workDirectory: temp,
-      ).restore(File(receipt.path));
-      final restored = await coveredAt(target);
-      for (final table in ['source_artifacts', 'reviews']) {
-        expect(
-          restored.tables[table]!.where(
-            (r) =>
-                table != 'reviews' || r['category'] != reconciliationCategory,
-          ),
-          captured.tables[table],
-          reason: table,
-        );
-      }
-      expect(
-        restored.tables['source_artifacts']!.map(
-          (r) => (r['raw_bytes'] as Map)['blob_base64'],
-        ),
-        contains(base64.encode(malformed)),
-      );
-      final reopened = await proof.openStore(target);
-      try {
-        expect(
-          (await IncomingQuarantine(reopened).replayCompleteness())['replay'],
-          'blocked',
-        );
-      } finally {
-        await reopened.close();
-      }
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );

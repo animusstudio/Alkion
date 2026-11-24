@@ -20,7 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
-import '../../../tool/alkion_backup_recovery.dart' as proof;
+import '../../support/backup_proof.dart' as proof;
 import '../domains/local_screen_harness.dart';
 import '../files/fake_documents.dart';
 import 'abandon_retry_test.dart' show interrupted, AbandonFixture;

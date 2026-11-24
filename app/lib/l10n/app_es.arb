@@ -590,9 +590,6 @@
   "alkionEntryTitle": "Que cada entrenamiento cuente.",
   "alkionEntryJoin": "¿No tienes cuenta? Regístrate",
   "trainingPreferences": "Preferencias de entrenamiento",
-  "historyMappingExact": "Asignación exacta revisada",
-  "historyMappingApproximate": "Asignación aproximada",
-  "historyMappingUnresolved": "Sin resolver · historial original",
   "trainingPreferencesHint": "El estilo de repeticiones y RIR actualizan el entrenamiento activo. El descanso predeterminado se aplica al siguiente temporizador; los objetivos guardados no cambian.",
   "trainingRepEntry": "Entrada de repeticiones",
   "trainingFixedReps": "Repeticiones fijas",
@@ -646,7 +643,6 @@
   "trainingSaving": "Guardando…",
   "trainingRetryStatus": "Estado sin guardar. Reintenta el mismo cambio.",
   "trainingRetry": "Reintentar",
-  "trainingCompatExportRefused": "Esta exportación no conserva las políticas de RIR ni los días inactivos. Crea una copia nativa en Copia de seguridad y restauración.",
   "trainingDayUnavailable": "Estado del día no disponible",
   "trainingDayEnabled": "{name} activado",
   "@trainingDayEnabled": {

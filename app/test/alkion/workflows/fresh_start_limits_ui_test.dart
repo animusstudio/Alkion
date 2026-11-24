@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:alkion/data/active_session_draft.dart';
@@ -8,7 +7,6 @@ import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/active_session_screen.dart';
 import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/shell/app_shell.dart';
-import 'package:alkion/transfer/transfer_service.dart';
 import 'package:alkion/ui/day_editor.dart';
 import 'package:alkion/widgets/stepper.dart';
 import 'package:alkion/widgets/split_card.dart';
@@ -18,7 +16,7 @@ import 'package:provider/provider.dart';
 
 import '../domains/best_load_consumers_test.dart' show ConsumerHarness;
 import '../domains/local_screen_harness.dart';
-import '../transfer/import_test.dart' show localId;
+import '../../support/stored_rows.dart';
 import 'compatibility_history_test.dart' show checkpoint;
 import 'fresh_start_limits_test.dart' show freshPlanBytes;
 
@@ -67,20 +65,12 @@ void main() {
   for (final locale in ['en', 'de', 'es', 'it']) {
     for (final kind in ['working', 'warmup', 'slots', 'total']) {
       testWidgets(
-        'actual imported $kind refusal and two reopens in $locale; no draft/operation/source mutation',
+        'stored $kind refusal and two reopens in $locale; no draft/operation mutation',
         (tester) async {
           final h = ConsumerHarness();
-          final bytes = variant(kind);
-          String? artifact;
           await h.open(
             tester,
-            seed: (db) async {
-              final outcome = await TransferService(
-                db,
-              ).importArtifact(bytes, namespace: 'fresh');
-              expect(outcome.status, ImportStatus.selected);
-              artifact = outcome.artifactId;
-            },
+            seed: (db) => seedStoredRows(db, dataOf(variant(kind))),
           );
           SessionManager? manager;
           try {
@@ -90,7 +80,6 @@ void main() {
             );
             final before = await tester.runAsync(h.database.inventory);
             await tester.runAsync(() async {
-              await File('${h.root.path}/original-v1.json').writeAsBytes(bytes);
               await checkpoint(h.database, h.root, 'before-start');
             });
             await tester.pumpWidget(
@@ -129,10 +118,6 @@ void main() {
             expectLayoutHolds(tester, '$kind refusal $locale');
             await tester.runAsync(() async {
               expect(await h.database.inventory(), before);
-              expect(
-                await TransferService(h.database).originalBytes(artifact!),
-                bytes,
-              );
               expect(await DraftStore.local(h.database).load(), isNull);
               await checkpoint(h.database, h.root, 'refused');
             });
@@ -198,10 +183,6 @@ void main() {
             await h.reopen(tester, 1);
             await tester.runAsync(() async {
               expect(await DraftStore.local(h.database).load(), isNull);
-              expect(
-                await TransferService(h.database).originalBytes(artifact!),
-                bytes,
-              );
               if (locale != 'en' || kind != 'working') {
                 expect(await h.database.inventory(), before);
               }
@@ -210,9 +191,7 @@ void main() {
             if (locale == 'en' && kind == 'working') {
               // Correct the offending count through the production editor and
               // typed stepper, then reopen before the next production Start.
-              final dayId = (await tester.runAsync(
-                () => localId(h.database, 'fresh', 'day_templates', 'plan'),
-              ))!;
+              const dayId = 'plan';
               manager = SessionManager(
                 draftStore: DraftStore.local(h.localDatabase),
               );
@@ -257,10 +236,6 @@ void main() {
                 ).byId(dayId))!;
                 expect(corrected.slots.single.workSets, 2);
                 expect(corrected.slots.single.warmupSets, 0);
-                expect(
-                  await TransferService(h.database).originalBytes(artifact!),
-                  bytes,
-                );
               });
               manager.dispose();
               manager = null;
@@ -302,10 +277,6 @@ void main() {
                     h.database,
                   ).load())!.blocks.single.workingSets,
                   hasLength(2),
-                );
-                expect(
-                  await TransferService(h.database).originalBytes(artifact!),
-                  bytes,
                 );
               });
             }

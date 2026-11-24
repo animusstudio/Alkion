@@ -23,7 +23,6 @@ import '../widgets/pending_input.dart';
 import '../widgets/rir_picker.dart';
 import '../util/error_message.dart';
 import '../widgets/w_dialog.dart';
-import '../history_mapping/history_mapping_label.dart';
 
 /// The per-exercise set editor sheet opened from History: each logged set is
 /// a read-only 48dp line (the same look as the live workout's `SetLine`, but
@@ -711,7 +710,6 @@ class _SetEditorSheetState extends State<SetEditorSheet> {
                   color: tokens.text,
                 ),
               ),
-              HistoryMappingLabel(exerciseId: widget.exercise.id),
               const SizedBox(height: 2),
               Text(
                 l.historyEditSets,
@@ -1140,8 +1138,6 @@ class _SetEditingCard extends StatelessWidget {
             inset(
               FitLabel(l.alkionLoadUnavailable, maxLines: 6, style: caption()),
             ),
-          if (!set.repsKnown || !set.orderKnown)
-            inset(Text(l.alkionLegacyFallback, style: caption())),
           SetValuesEditor(
             // Only a load the selected unit can show seeds the ruler; an
             // untouched card writes nothing either way.

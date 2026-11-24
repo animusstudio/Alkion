@@ -53,8 +53,6 @@ import 'catalog/catalog_development.dart';
 import 'catalog_ui/catalog_runtime_state.dart';
 import 'catalog_ui/catalog_loading.dart';
 import 'catalog_ui/catalog_scope.dart';
-import 'history_mapping/history_mapping.dart';
-import 'history_mapping/history_mapping_label.dart';
 
 export 'ui/launch_failure_app.dart' show AlkionPreflightApp;
 
@@ -221,7 +219,6 @@ class AlkionRuntime with WidgetsBindingObserver {
         // read never blocks launch. Nothing was acknowledged, so it comes
         // back at the next launch.
       }
-      runtime.historyMappings = await HistoryMappingStore(store).byExerciseId();
       final notifier = notifications ?? WorkoutNotification();
       notifier.locale = settings.locale?.languageCode;
       await sessions.initializeNotifications(notifier);
@@ -276,9 +273,6 @@ class AlkionRuntime with WidgetsBindingObserver {
         if (!shown.contains(notice.reviewId)) notice,
     ];
   }
-
-  /// Mapping rows already stored in the profile; display only.
-  Map<String, HistoryMapping> historyMappings = const {};
 
   Future<void> _flushTail = Future.value();
   Future<void>? _retry;
@@ -875,46 +869,42 @@ class AlkionApp extends StatelessWidget {
             title: AlkionIdentity.displayName,
             builder: (context, child) => _RuntimeNotificationNavigation(
               runtime: runtime,
-              child: HistoryMappingScope(
-                mappings: runtime.historyMappings,
-                child: Stack(
-                  children: [
-                    if (child != null)
-                      CatalogReadyReveal.startup(
-                        enabled: revealCatalog,
-                        child: child,
-                      ),
-                    // One self-contained notice child; later notices are
-                    // siblings here, never folded into this banner.
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      child: StorageRecoveryBanner(
-                        failure: runtime.persistenceFailure,
-                        onRetry: runtime.retryPersistence,
-                      ),
+              child: Stack(
+                children: [
+                  if (child != null)
+                    CatalogReadyReveal.startup(
+                      enabled: revealCatalog,
+                      child: child,
                     ),
-                    // Built only while no storage error holds the top slot:
-                    // the banner takes it, and the notice stays pending
-                    // until Retry clears the error. Never two overlays.
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      child: ValueListenableBuilder<Object?>(
-                        valueListenable: runtime.persistenceFailure,
-                        builder: (context, failure, _) => failure != null
-                            ? const SizedBox.shrink()
-                            : KeptDataNotice(
-                                notices: runtime.workflowNotices,
-                                onAcknowledge:
-                                    runtime.acknowledgeWorkflowNotices,
-                              ),
-                      ),
+                  // One self-contained notice child; later notices are
+                  // siblings here, never folded into this banner.
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: StorageRecoveryBanner(
+                      failure: runtime.persistenceFailure,
+                      onRetry: runtime.retryPersistence,
                     ),
-                  ],
-                ),
+                  ),
+                  // Built only while no storage error holds the top slot:
+                  // the banner takes it, and the notice stays pending
+                  // until Retry clears the error. Never two overlays.
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: ValueListenableBuilder<Object?>(
+                      valueListenable: runtime.persistenceFailure,
+                      builder: (context, failure, _) => failure != null
+                          ? const SizedBox.shrink()
+                          : KeptDataNotice(
+                              notices: runtime.workflowNotices,
+                              onAcknowledge: runtime.acknowledgeWorkflowNotices,
+                            ),
+                    ),
+                  ),
+                ],
               ),
             ),
             theme: buildTheme(settings.brightness, settings.accent),

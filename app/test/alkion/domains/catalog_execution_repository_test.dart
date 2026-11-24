@@ -677,14 +677,6 @@ void main() {
       final before = await store.inventory();
       await backfillTopSets(store);
       expect(await store.inventory(), before);
-      final native = await store.readTransaction(
-        (tx) => buildDomainExport(tx, exportedAt: '2026-10-30T10:00:00Z'),
-      );
-      expect(native['version'], 2);
-      expect(
-        ((native['domain'] as Map)['exercise_tracking_contexts'] as List),
-        hasLength(8),
-      );
       final shared = await store.readTransaction(
         (tx) => buildHistoryExport(
           tx,
@@ -695,13 +687,6 @@ void main() {
       );
       expect(shared!['version'], 2);
       expect(jsonEncode(shared), contains('12.340000000000001'));
-      await expectLater(
-        store.readTransaction(
-          (tx) =>
-              buildCompatTransferExport(tx, exportedAt: '2026-10-30T10:00:00Z'),
-        ),
-        throwsA(isA<StoreException>()),
-      );
       final destination = await Directory('${root.path}/backups').create();
       final backup = await createBackup(store, destination);
       expect(backup.verified.manifest['version'], 2);
