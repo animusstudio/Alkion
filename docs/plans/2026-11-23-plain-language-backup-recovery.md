@@ -1,6 +1,6 @@
 # Plain language: backup and recovery
 
-2026-11-23 · Standard lane · **Approved**. Approved by the owner on 2026-11-23 ("I confirm every decision"), with every recommended default.
+2026-11-23 · Standard lane · **Done**. Integrated as wave 1 after the owner device check on 2026-11-24 (A024). Approved by the owner on 2026-11-23 ("I confirm every decision"), with every recommended default.
 Parent: [app cleanup roadmap](2026-11-23-app-cleanup-roadmap.md) (wave 1).
 Siblings: [workout flow](2026-11-23-plain-language-workout-flow.md), [Today, Profile and History](2026-11-23-plain-language-today-profile-history.md).
 Baseline: public `main` at `104232d`. `lib/`, `test/` and `tool/` paths are relative to `app/`. Branch named at approval.
@@ -150,7 +150,8 @@ T1 and T3 run together; T2 follows T1. This plan merges first.
 
 ## Status
 Approved 2026-11-23, R1-R4 at their recommended defaults. Implemented 2026-11-23 on
-`feat/plain-language-backup-20261123`; awaits owner review of the Italian wording.
+`feat/plain-language-backup-20261123`. The owner approved the Italian wording as drafted on 2026-11-24.
+Integrated 2026-11-24 with Progress redesign and Legacy UI removal on `integ/wave1-20261124`, delivered as one wave 1 PR. Integration fixes `03af4a1d`, `9878e079`, `012812e1` (old exercise sheet and eight unused keys removed), review PASS-WITH-FINDINGS with all four minors fixed. Full suite at `9878e079` → 4060 passed, 3 skipped, 0 failed. Owner phone check 2026-11-24 on a private release-mode Dev APK of the combined branch: **accepted** ("Accepted").
 
 - T3 copy `60b62014`, review PASS (DE nit fixed). T1 `c86dbc87`, review PASS: no retry hook
   exists in the write-failed dialog, so A6 is met by the banner's "Try again" plus the dialog's
