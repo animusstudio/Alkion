@@ -11,6 +11,7 @@ import 'package:alkion/ui/day_view.dart';
 import 'package:alkion/ui/history_screen.dart';
 import 'package:alkion/ui/exercise_library_tab.dart';
 import 'package:alkion/ui/plan_screen.dart';
+import 'package:alkion/ui/progress_overview.dart';
 import 'package:alkion/ui/progress_screen.dart';
 import 'package:alkion/ui/profile_screen.dart';
 import 'package:alkion/ui/split_tab.dart';
@@ -142,15 +143,37 @@ void main() {
         findsOneWidget,
       );
 
+      expect(
+        tester
+            .widget<ProgressScreen>(
+              find.byType(ProgressScreen, skipOffstage: false),
+            )
+            .visible,
+        isFalse,
+      );
+      // Built at launch by the IndexedStack, Progress builds and reads
+      // nothing until it is first shown.
+      expect(
+        find.byType(ProgressOverviewSection, skipOffstage: false),
+        findsNothing,
+      );
       await openTab(tester, AlkionGlyph.progress);
+      expect(
+        tester.widget<ProgressScreen>(find.byType(ProgressScreen)).visible,
+        isTrue,
+      );
       await settleUntilFound(
         tester,
-        textWithAnyOf(find.byType(ProgressScreen), [
-          longExercise,
-          longExercise2,
-          'Bench Press',
-          'Brand New Movement',
-        ]),
+        // Progress opens on the Overview. This harness store predates the
+        // catalog execution schema (the app always opens the current one),
+        // so the Overview's set read reports its plain unavailable state;
+        // catalog Progress has its own sweeps in
+        // test/ui/progress_screen_test.dart and progress_layout_test.dart.
+        find.byWidgetPredicate(
+          (w) =>
+              w.key == const Key('progress-overview-empty') ||
+              w.key == const Key('progress-overview-unavailable'),
+        ),
         where: 'Progress $name',
       );
       await expectLayoutHoldsWhileScrolling(
@@ -160,6 +183,14 @@ void main() {
       );
 
       await openTab(tester, AlkionGlyph.history);
+      expect(
+        tester
+            .widget<ProgressScreen>(
+              find.byType(ProgressScreen, skipOffstage: false),
+            )
+            .visible,
+        isFalse,
+      );
       await expectLayoutHoldsWhileScrolling(
         tester,
         find.byType(HistoryScreen),

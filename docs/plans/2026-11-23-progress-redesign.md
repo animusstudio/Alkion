@@ -126,8 +126,69 @@ colors and legend wording.
 
 ## Task state
 
-Approved; nothing started. Next: T1 to T4.
+MVP (T1 to T5) implemented and reviewed on the plan branch; the full suite passes. T6 and T7
+are later work.
+
+| Task | State | Commit | Review |
+| --- | --- | --- | --- |
+| T1 data | Done | e285469a | PASS (minors M3/M4 closed in T5; M2 watch coalescing open) |
+| T2 Overview | Done | 8ae2e166 | PASS (label and wording minors closed in T5) |
+| T4 Exercise, Bodyweight | Done | f4ff0cc3 | PASS (switcher, label and history-query test minors closed in T5) |
+| T3 Muscles, heatmap | Done | 4f509fde | PASS (accent, `visible` and source minors closed in T5) |
+| T5 integration | Done | 44b0b6fe | PASS with minors |
+| T5 review fixes (F1, F2, F5, F6) | Done | 9fc7d456 | Fix re-check PASS |
+
+Deviations:
+- Each section task added its own `progress<Section>*` ARB keys, and T5 added the switcher keys.
+  The plan had assigned every `progress*` key to T5.
+- T4 changed five tests outside its owned list because of the legacy path and picker removal.
+- T3 draws the heatmap with `CharacterBody`, because `BodyFigure` colors by all-role,
+  per-workout bins and cannot show A3's counts. The heatmap draws no region accent.
+- `ui/exercise_sheet.dart` is kept. Its remaining callers (day editor, History) belong to
+  Legacy UI removal, which deletes it.
+
+Checks (`command → result`):
+- Baseline e9345dd3:
+  - `make -C app analyze` → 0 issues.
+  - Full suite → 3909 passed, 3 skipped, 1 failed. The failure was a load error in a T4 file that was being edited during the run, so it is not an inherited failure.
+- e285469a, `make -C app test TEST='test/data/progress_sets_test.dart test/data/progress_weeks_test.dart'` → 17 passed.
+- 4f509fde (wave A):
+  - `make -C app analyze` → 0 issues.
+  - Progress data, UI, layout and l10n focused tests → 259 passed.
+- 44b0b6fe:
+  - `make -C app analyze` → 0 issues.
+  - `make -C app format` → 0 changed of 627.
+  - `make -C app test TEST='--concurrency=2 test/ui test/data'` → 1078 passed.
+  - Full suite: stopped at the pause, so not run.
+- 08215d09, `make -C app test TEST='--concurrency=2 test/ui test/data'` → 1078 passed.
+- 9fc7d456:
+  - `make -C app analyze` → 0 issues.
+  - `make -C app format` → 0 changed of 628.
+  - Focused switcher, shared stream and shell layout tests → 41 passed.
+  - `make -C app test TEST='--concurrency=2 test/ui test/data'` → 1088 passed.
+  - Full suite `make -C app test TEST=--concurrency=2` → 4139 passed, 3 skipped, 0 failed.
+
+T5 review minors:
+- Fixed in 9fc7d456:
+  - **F1:** showing Overview or Muscles after an unavailable or ended shared stream re-creates it.
+  - **F2:** sections are built only once Progress is shown, and the window is rebuilt when the week has changed.
+  - **F5:** the shared stream has direct tests.
+  - **F6:** a screen test shows the attributed body is unmounted while hidden.
+- Follow-ups:
+  - F3: added-setup label flicker.
+  - F4: deleting a setup renumbers later ones.
+  - F7: de/es/it empty titles keep "workouts".
+  - PR-to-setup matching needs set ids in the recent-PR read.
+  - Picker lists only owned setups.
+  - Week bars are narrow at 26 weeks.
+  - The week check runs only when Progress becomes visible, not on app resume.
+  - A failed section retries only on a segment tap or tab return.
+  - Overview and Muscles choices reset when the stream reconnects.
+  - T1 M2: watch re-reads are not coalesced.
+
+Owner device check: not run. See the section above, plus the switcher wording and Italian labels.
 
 ## Next
 
-Owner confirms D1 to D6, then wave A (T1 to T4) starts in parallel worktrees, T5 follows.
+Coordinator integration: merge into main by plan PR after Legacy UI removal ordering is settled,
+then the owner device check of the Muscles body, the heatmap legend and the Italian section labels.
