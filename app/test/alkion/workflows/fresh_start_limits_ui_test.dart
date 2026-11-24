@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:alkion/catalog_ui/catalog_picker.dart';
 import 'package:alkion/data/active_session_draft.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/l10n/app_localizations.dart';
+import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/active_session_screen.dart';
 import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/shell/app_shell.dart';
@@ -16,6 +18,7 @@ import 'package:provider/provider.dart';
 
 import '../domains/best_load_consumers_test.dart' show ConsumerHarness;
 import '../domains/local_screen_harness.dart';
+import '../../support/screen_harness.dart' as screen;
 import '../../support/stored_rows.dart';
 import 'compatibility_history_test.dart' show checkpoint;
 import 'fresh_start_limits_test.dart' show freshPlanBytes;
@@ -62,6 +65,126 @@ Widget mounted(
 );
 
 void main() {
+  testWidgets(
+    'live Add of a catalog choice with 100 default working sets shows the '
+    'limit dialog and leaves the draft and inventory unchanged',
+    (tester) async {
+      final bundle = screen.syntheticCatalogBundle();
+      final h = screen.ScreenHarness();
+      addTearDown(h.close);
+      late String id;
+      await h.open(
+        tester,
+        catalog: bundle,
+        seed: (d) async {
+          id = await screen.seedExercise(
+            d,
+            'synthetic-hundred',
+            'Synthetic hundred',
+            catalog: bundle,
+          );
+          await d.execute(
+            'UPDATE exercises SET default_working_sets=100 WHERE id=?',
+            [id],
+          );
+        },
+      );
+      final controller = ActiveSessionController()
+        ..seedForTest(
+          SessionDraft(
+            templateId: null,
+            name: 'Synthetic workout',
+            focus: '',
+            startedAt: DateTime.now(),
+            blocks: [],
+          ),
+        );
+      addTearDown(controller.dispose);
+      screen.setPhone(tester, width: 412);
+      await tester.pumpWidget(
+        h.wrap(
+          const ActiveSessionScreen(),
+          extra: [
+            ChangeNotifierProvider<ActiveSessionController>.value(
+              value: controller,
+            ),
+          ],
+        ),
+      );
+      await screen.settleReal(tester, ticks: 5);
+      final l = AppLocalizations.of(
+        tester.element(find.byType(ActiveSessionScreen)),
+      );
+      final draft = jsonEncode(controller.snapshot().toJson());
+      final before = await tester.runAsync(h.database.store.inventory);
+      final add = find.text(l.sessionAddExercise);
+      await tester.scrollUntilVisible(
+        add,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(add);
+      await screen.settleReal(tester, ticks: 8);
+      expect(find.byType(CatalogPicker), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('catalog-search')),
+        'Synthetic hundred',
+      );
+      await tester.pump();
+      await tester.pump();
+      final row = find.byKey(ValueKey(h.catalog.exercises[id]!.key));
+      await tester.scrollUntilVisible(
+        row,
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byType(CatalogPicker),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.tap(row);
+      await screen.settleUntilFound(
+        tester,
+        find.text(l.alkionFreshLimitTitle),
+        where: 'live Add refusal',
+      );
+      expect(
+        find.text(
+          '${l.alkionFreshWorkingLimit('Synthetic hundred', 100)}'
+          '\n\n${l.alkionFreshLimitCorrection}',
+        ),
+        findsOneWidget,
+      );
+      expect(jsonEncode(controller.snapshot().toJson()), draft);
+      // Nothing is stored for the refused exercise: it already existed, so
+      // no definition, slot, workout, set or operation changes. The picker
+      // only records the choice in its recents (catalog discovery state).
+      final after = (await tester.runAsync(h.database.store.inventory))!;
+      for (final table in after.keys.where((t) => t != 'local_state')) {
+        expect(after[table], before![table], reason: table);
+      }
+      final added = [
+        for (final row in after['local_state'] as List)
+          if (!(before!['local_state'] as List).any(
+            (old) => jsonEncode(old) == jsonEncode(row),
+          ))
+            row as Map,
+      ];
+      expect(added.map((r) => r['state_kind']), ['catalogSelection']);
+      expect(
+        added.single['state_key'] as String,
+        startsWith('exercise-discovery:'),
+      );
+      await tester.tap(find.text(l.commonOk));
+      await screen.settleReal(tester, ticks: 4);
+      expect(find.text(l.alkionFreshLimitTitle), findsNothing);
+      expect(controller.draft.blocks, isEmpty);
+      expect(tester.takeException(), isNull);
+      await h.unmount(tester);
+    },
+  );
+
   for (final locale in ['en', 'de', 'es', 'it']) {
     for (final kind in ['working', 'warmup', 'slots', 'total']) {
       testWidgets(
