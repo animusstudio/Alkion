@@ -126,8 +126,8 @@ colors and legend wording.
 
 ## Task state
 
-MVP (T1 to T5) implemented on the plan branch; paused 2026-11-23 before the T5 review fixes
-and the full suite. T6 and T7 are later work.
+MVP (T1 to T5) implemented and reviewed on the plan branch; the full suite passes. T6 and T7
+are later work.
 
 | Task | State | Commit | Review |
 | --- | --- | --- | --- |
@@ -135,7 +135,8 @@ and the full suite. T6 and T7 are later work.
 | T2 Overview | Done | 8ae2e166 | PASS (label and wording minors closed in T5) |
 | T4 Exercise, Bodyweight | Done | f4ff0cc3 | PASS (switcher, label and history-query test minors closed in T5) |
 | T3 Muscles, heatmap | Done | 4f509fde | PASS (accent, `visible` and source minors closed in T5) |
-| T5 integration | Done, fixes pending | 44b0b6fe | PASS with minors; F1, F2, F5, F6 to fix before delivery |
+| T5 integration | Done | 44b0b6fe | PASS with minors |
+| T5 review fixes (F1, F2, F5, F6) | Done | 9fc7d456 | Fix re-check PASS |
 
 Deviations:
 - Each section task added its own `progress<Section>*` ARB keys, and T5 added the switcher keys.
@@ -159,13 +160,20 @@ Checks (`command → result`):
   - `make -C app format` → 0 changed of 627.
   - `make -C app test TEST='--concurrency=2 test/ui test/data'` → 1078 passed.
   - Full suite: stopped at the pause, so not run.
+- 08215d09, `make -C app test TEST='--concurrency=2 test/ui test/data'` → 1078 passed.
+- 9fc7d456:
+  - `make -C app analyze` → 0 issues.
+  - `make -C app format` → 0 changed of 628.
+  - Focused switcher, shared stream and shell layout tests → 41 passed.
+  - `make -C app test TEST='--concurrency=2 test/ui test/data'` → 1088 passed.
+  - Full suite `make -C app test TEST=--concurrency=2` → 4139 passed, 3 skipped, 0 failed.
 
 T5 review minors:
-- To fix:
-  - **F1:** a terminal "unavailable" from the shared snapshot stream is permanent in the kept sections. Re-create the stream when Overview or Muscles is shown after an unavailable snapshot.
-  - **F2:** the window is fixed and sections are built at app launch. Build the first section only when Progress first becomes visible, and rebuild the window when the week has changed.
-  - **F5:** add a direct test of the shared stream.
-  - **F6:** add a screen test that the attributed body is unmounted while hidden.
+- Fixed in 9fc7d456:
+  - **F1:** showing Overview or Muscles after an unavailable or ended shared stream re-creates it.
+  - **F2:** sections are built only once Progress is shown, and the window is rebuilt when the week has changed.
+  - **F5:** the shared stream has direct tests.
+  - **F6:** a screen test shows the attributed body is unmounted while hidden.
 - Follow-ups:
   - F3: added-setup label flicker.
   - F4: deleting a setup renumbers later ones.
@@ -173,10 +181,14 @@ T5 review minors:
   - PR-to-setup matching needs set ids in the recent-PR read.
   - Picker lists only owned setups.
   - Week bars are narrow at 26 weeks.
+  - The week check runs only when Progress becomes visible, not on app resume.
+  - A failed section retries only on a segment tap or tab return.
+  - Overview and Muscles choices reset when the stream reconnects.
+  - T1 M2: watch re-reads are not coalesced.
 
 Owner device check: not run. See the section above, plus the switcher wording and Italian labels.
 
 ## Next
 
-Fix T5 minors F1, F2, F5 and F6 (one implementer), re-check the fix diff, run the full suite once,
-then hand the branch to the coordinator for integration.
+Coordinator integration: merge into main by plan PR after Legacy UI removal ordering is settled,
+then the owner device check of the Muscles body, the heatmap legend and the Italian section labels.
