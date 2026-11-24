@@ -25,7 +25,9 @@ class _Lookups implements SessionRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Exercise _ex(String id, String muscle) => Exercise(
+/// A synthetic exercise; [muscle] is its stored `muscle_group`, which never
+/// decides weekly volume.
+Exercise _ex(String id, {String muscle = ''}) => Exercise(
   id: id,
   name: id,
   slug: id,
@@ -45,12 +47,12 @@ SetState _set(String id, {bool done = false, bool warmup = false}) => SetState(
 );
 
 BlockState _block(
-  String id,
-  String muscle, {
+  String id, {
+  String muscle = '',
   List<SetState> warm = const [],
   List<SetState> work = const [],
 }) {
-  final e = _ex(id, muscle);
+  final e = _ex(id, muscle: muscle);
   return BlockState(
     exercise: e,
     resolved: ResolvedSlot(
@@ -87,7 +89,17 @@ SessionDraft _draft(
 final _week = DateTime(2026, 11, 2); // Monday
 final _now = DateTime(2026, 11, 4, 10);
 
-DraftVolume _of(SessionDraft d, {VolumeTargets? targets}) =>
+/// Catalog target groups by exercise id, standing in for
+/// `catalogVolumeTargets` over a reviewed classification.
+const _targetGroups = {
+  'bench': {'chest'},
+  'fly': {'chest'},
+  'squat': {'quads'},
+};
+Set<String> _catalogTargets(String exerciseId, String? variantId) =>
+    _targetGroups[exerciseId] ?? const {};
+
+DraftVolume _of(SessionDraft d, {VolumeTargets? targets = _catalogTargets}) =>
     DraftVolume.of(d, weekStart: _week, now: _now, targets: targets);
 
 void main() {
@@ -97,17 +109,15 @@ void main() {
         _draft([
           _block(
             'bench',
-            'chest',
             warm: [_set('w1', done: true), _set('w2')],
             work: [_set('a', done: true), _set('b', done: true), _set('c')],
           ),
           _block(
             'fly',
-            'chest',
             // A warm-up flagged set inside the working list is still skipped.
             work: [_set('d'), _set('e', warmup: true, done: true)],
           ),
-          _block('squat', 'quads', work: [_set('f')]),
+          _block('squat', work: [_set('f')]),
         ]),
       );
       expect(v.live, {'chest': 2});
@@ -115,45 +125,53 @@ void main() {
       expect(v.unknownLive, 0);
     });
 
-    test('a block with no muscle group counts as unknown once done', () {
-      for (final blank in ['', '  ']) {
-        final v = _of(
-          _draft([
-            _block('mystery', blank, work: [_set('a', done: true), _set('b')]),
-          ]),
-          targets: (_, _) => const {},
-        );
-        // Never a blank-named group; the not-done set stays out of the note.
-        expect(v.live, isEmpty, reason: '"$blank"');
-        expect(v.pending, isEmpty, reason: '"$blank"');
-        expect(v.unknownLive, 1, reason: '"$blank"');
-      }
-    });
+    test(
+      'a block with no catalog target group counts as unknown once done',
+      () {
+        for (final targets in [_catalogTargets, null]) {
+          final v = _of(
+            _draft([
+              // A stored muscle group is not a target group.
+              _block(
+                'labeled',
+                muscle: 'chest',
+                work: [_set('a', done: true), _set('b')],
+              ),
+            ]),
+            targets: targets,
+          );
+          // Never a blank-named group; the not-done set stays out of the note.
+          expect(v.live, isEmpty);
+          expect(v.pending, isEmpty);
+          expect(v.unknownLive, 1);
+        }
+      },
+    );
 
-    test('a blank group takes its catalog targets; legacy groups win', () {
+    test('each block counts for its catalog target groups', () {
       final asked = <String>[];
       Set<String> targets(String exerciseId, String? variantId) {
         asked.add(exerciseId);
         return switch (exerciseId) {
           'one' => {'biceps'},
           'two' => {'shoulders', 'triceps'},
-          _ => {'glutes'},
+          _ => const {},
         };
       }
 
       final v = _of(
         _draft([
-          _block('one', '', work: [_set('a', done: true), _set('b')]),
-          _block('two', '', work: [_set('c', done: true)]),
-          _block('legacy', 'chest', work: [_set('d', done: true)]),
+          _block('one', work: [_set('a', done: true), _set('b')]),
+          _block('two', work: [_set('c', done: true)]),
+          _block('labeled', muscle: 'chest', work: [_set('d', done: true)]),
         ]),
         targets: targets,
       );
-      expect(v.live, {'biceps': 1, 'shoulders': 1, 'triceps': 1, 'chest': 1});
+      expect(v.live, {'biceps': 1, 'shoulders': 1, 'triceps': 1});
       expect(v.pending, {'biceps': 1});
-      expect(v.unknownLive, 0);
-      // A legacy group is never overridden by the catalog.
-      expect(asked, ['one', 'two']);
+      expect(v.unknownLive, 1);
+      // Every block asks the catalog, a stored-group one included.
+      expect(asked, ['one', 'two', 'labeled']);
     });
 
     test('a resumed workout skips rows the stat already holds', () {
@@ -162,7 +180,6 @@ void main() {
           [
             _block(
               'bench',
-              'chest',
               work: [_set('logged', done: true), _set('new', done: true)],
             ),
           ],
@@ -176,7 +193,7 @@ void main() {
 
     test('a resumed workout from an earlier week adds nothing this week', () {
       final blocks = [
-        _block('bench', 'chest', work: [_set('a', done: true), _set('b')]),
+        _block('bench', work: [_set('a', done: true), _set('b')]),
       ];
       for (final date in [null, '2026-11-01']) {
         final v = _of(_draft(blocks, sessionId: 'saved', sessionDate: date));
@@ -233,6 +250,22 @@ void main() {
       expect(c.unknownSets, 3);
     });
 
+    test('a target under a key that is no catalog group adds no row', () {
+      const stored = {'chest': 12, 'legs': 6, '': 3};
+      for (final draft in [null, DraftVolume.empty]) {
+        final c = LiveWeeklyVolume.combine(
+          volume: volume,
+          unknownSets: 0,
+          targets: stored,
+          draft: draft,
+        );
+        expect(c.rows.map((r) => r.muscle), [
+          'back',
+          'chest',
+        ], reason: '$draft');
+      }
+    });
+
     test('an empty draft keeps the static rows with zero live parts', () {
       final c = LiveWeeklyVolume.combine(
         volume: volume,
@@ -249,7 +282,7 @@ void main() {
     late ActiveSessionController controller;
     late BlockState bench;
     setUp(() {
-      bench = _block('bench', 'chest', work: [_set('a'), _set('b')]);
+      bench = _block('bench', work: [_set('a'), _set('b')]);
       controller = ActiveSessionController()..seedForTest(_draft([bench]));
     });
     tearDown(() => controller.dispose());
@@ -292,7 +325,7 @@ void main() {
         {'chest': 1},
       ]);
 
-      await controller.addBlock(_ex('squat', 'quads'), sessionRepo: _Lookups());
+      await controller.addBlock(_ex('squat'), sessionRepo: _Lookups());
       final squat = controller.draft.blocks.last;
       expect(read()[1]['quads'], squat.workingSets.length);
       expect(squat.workingSets, isNotEmpty);

@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../catalog/catalog_browse.dart';
 import '../catalog_ui/catalog_scope.dart';
+import '../data/muscles.dart';
 import '../data/stats_repository.dart';
 import '../data/volume_attribution.dart';
 import '../ui/today_labels.dart';
@@ -10,7 +11,7 @@ import 'active_session_controller.dart';
 
 /// The catalog side of weekly volume attribution, from the app's catalog
 /// state: its browse classification (for target groups and labels) and its
-/// exercise → choice links. With no catalog state yet, blank-group sets stay
+/// exercise → choice links. With no catalog state yet, every set stays
 /// unknown; [context] depends on the scope, so it rebuilds once it changes.
 ({CatalogBrowse? browse, VolumeTargets targets}) catalogVolumeAttribution(
   BuildContext context,
@@ -33,11 +34,10 @@ typedef LiveVolumeSets = ({int live, int pending});
 /// Working sets of the workout in progress, by muscle group.
 ///
 /// Attribution matches the weekly stat after [WeeklyMuscleVolume.attribute]:
-/// each non-warm-up set counts once for its block's legacy
-/// `exercise.muscleGroup` when that is not blank, else once for each group
-/// the catalog [VolumeTargets] give the block. A set with neither adds to
-/// [unknownLive] once done; not-done sets with no group are left out of the
-/// unknown note entirely, as it counts logged sets only.
+/// each non-warm-up set counts once for each group the catalog
+/// [VolumeTargets] give its block. A set with none adds to [unknownLive] once
+/// done; not-done sets with no group are left out of the unknown note
+/// entirely, as it counts logged sets only.
 final class DraftVolume {
   const DraftVolume({
     this.live = const {},
@@ -65,9 +65,9 @@ final class DraftVolume {
   /// - A resumed workout's already-logged rows ([SessionDraft.setBases]) are
   ///   counted by the stat already, so they are skipped to avoid counting
   ///   them twice.
-  /// - [targets] resolves a block with no legacy group from its catalog
-  ///   selection's variant (or, failing that, the exercise's link); without
-  ///   it such blocks are unknown.
+  /// - [targets] resolves a block's groups from its catalog selection's
+  ///   variant (or, failing that, the exercise's link); without it every
+  ///   block is unknown.
   factory DraftVolume.of(
     SessionDraft draft, {
     required DateTime weekStart,
@@ -98,8 +98,6 @@ final class DraftVolume {
   }
 
   static Set<String> _groupsOf(BlockState block, VolumeTargets? targets) {
-    final legacy = block.exercise.muscleGroup;
-    if (hasLegacyGroup(legacy)) return {legacy};
     if (targets == null) return const {};
     final selection = block.catalogSelection;
     return targets(
@@ -134,8 +132,8 @@ final class LiveWeeklyVolume {
   /// muscles that appear only in the draft. Its planned total is done +
   /// live + pending; a muscle with no target uses it as its target, so the
   /// bar fills when the plan is done. Rows order by planned total, so ticking
-  /// a set off never reorders them. Muscles with a target and nothing done
-  /// or planned follow, as on Today.
+  /// a set off never reorders them. Catalog target groups with a target and
+  /// nothing done or planned follow, as on Today.
   factory LiveWeeklyVolume.combine({
     required List<({String muscle, int sets})> volume,
     required int unknownSets,
@@ -168,7 +166,12 @@ final class LiveWeeklyVolume {
       });
     final untrained =
         targets.entries
-            .where((t) => t.value > 0 && !planned.containsKey(t.key))
+            .where(
+              (t) =>
+                  t.value > 0 &&
+                  isTargetMuscle(t.key) &&
+                  !planned.containsKey(t.key),
+            )
             .toList()
           ..sort((a, b) {
             final c = b.value.compareTo(a.value);

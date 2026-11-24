@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:alkion/catalog/catalog.dart';
@@ -17,78 +16,22 @@ import 'package:alkion/ui/today_labels.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../catalog/catalog_fixture.dart';
 import '../support/l10n_harness.dart';
 import '../support/screen_harness.dart';
 
-const _source =
-    'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+/// The synthetic catalog's reviewed classification ([syntheticTargetGroups]):
+/// the neutral curl targets biceps (forearms only secondary), the standing
+/// press targets shoulders and triceps, the unknown machine curl is
+/// unresolved, and one activity-only variant (mobility) has no target group.
+final _activityOnly = SyntheticVariant.forProfile('duration_reps_optional');
 
-Map<String, Object> _group(String key, String kind, String name) => {
-  'key': key,
-  'kind': kind,
-  'names': {
-    for (final locale in CatalogBrowse.locales) locale: '$name ($locale)',
+CatalogBundle _browseBundle() => syntheticCatalogBundle(
+  targetGroups: syntheticTargetGroups,
+  secondaryGroups: syntheticSecondaryGroups,
+  activityGroups: {
+    _activityOnly: {'mobility'},
   },
-  'synonyms': {for (final locale in CatalogBrowse.locales) locale: <String>[]},
-};
-
-/// The synthetic catalog with a reviewed browse classification:
-/// - variant 0: one target (biceps), forearms only secondary;
-/// - variant 1: two targets (shoulders, triceps);
-/// - variant 2: unresolved;
-/// - the rest: activity only (mobility), so no target group.
-CatalogBundle browseBundle() {
-  final bytes = utf8.encode(jsonEncode(syntheticCatalog()));
-  final plain = CatalogBundle.fromBytes(bytes);
-  final variants = plain.variants.values.toList();
-  Map<String, Object> member(
-    int index,
-    String status, {
-    List<String> target = const [],
-    List<String> secondary = const [],
-    List<String> activity = const [],
-  }) => {
-    'variant_id': variants[index].id,
-    'variant_revision': variants[index].revision,
-    'status': status,
-    'target_groups': target,
-    'secondary_groups': secondary,
-    'activity_groups': activity,
-  };
-  final browse = jsonEncode({
-    'format': 'alkion-catalog-browse',
-    'schema_version': 1,
-    'classification_revision': 'synthetic.volume',
-    'source_sha256': _source,
-    'catalog_revision': plain.catalogRevision,
-    'projection_sha256': plain.digest,
-    'groups': [
-      _group('biceps', 'muscle', 'Biceps'),
-      _group('forearms', 'muscle', 'Forearms'),
-      _group('shoulders', 'muscle', 'Shoulders'),
-      _group('triceps', 'muscle', 'Triceps'),
-      _group('glutes', 'muscle', 'Glutes'),
-      _group('mobility', 'activity', 'Mobility'),
-    ],
-    'variants': [
-      member(0, 'reviewed', target: ['biceps'], secondary: ['forearms']),
-      member(1, 'reviewed', target: ['shoulders', 'triceps']),
-      member(2, 'unresolved'),
-      for (var i = 3; i < variants.length; i++)
-        member(i, 'reviewed', activity: ['mobility']),
-    ],
-  });
-  final bundle = CatalogBundle.fromBytes(
-    bytes,
-    browseBytes: utf8.encode(browse),
-    browseSha256: catalogHash(browse),
-    browseRevision: 'synthetic.volume',
-    sourceSha256: _source,
-  );
-  expect(bundle.browse, isNotNull, reason: '${bundle.browseUnavailableReason}');
-  return bundle;
-}
+);
 
 String _metricValue(String metric) => switch (metric) {
   'reported_load' => '40',
@@ -101,10 +44,19 @@ String _metricValue(String metric) => switch (metric) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late CatalogBundle bundle;
+  // One target, two targets, unresolved, activity only.
   late List<CatalogVariant> variants;
   setUpAll(() {
-    bundle = browseBundle();
-    variants = bundle.variants.values.toList();
+    bundle = _browseBundle();
+    variants = [
+      for (final key in [
+        SyntheticVariant.curl,
+        SyntheticVariant.standingPress,
+        SyntheticVariant.machineCurl,
+        _activityOnly,
+      ])
+        bundle.variantByKey(key),
+    ];
   });
 
   group('reviewedTargetGroups', () {
@@ -135,7 +87,7 @@ void main() {
     });
   });
 
-  testWidgets('labels: legacy names, catalog names, custom fallback', (
+  testWidgets('labels: catalog names, app names without a catalog', (
     tester,
   ) async {
     late BuildContext context;
@@ -150,38 +102,49 @@ void main() {
         locale: const Locale('it'),
       ),
     );
-    // A catalog key matching a legacy key keeps the app's own name.
-    expect(volumeGroupLabel(context, 'biceps', bundle.browse), 'Bicipiti');
+    // Every catalog group, the eight original keys included, reads the
+    // catalog's name in the UI language.
+    expect(volumeGroupLabel(context, 'biceps', bundle.browse), 'Biceps (it)');
     expect(volumeGroupLabel(context, 'glutes', bundle.browse), 'Glutes (it)');
     // Without a catalog, a catalog group still reads in the UI language.
+    expect(volumeGroupLabel(context, 'biceps', null), 'Bicipiti');
     expect(volumeGroupLabel(context, 'glutes', null), 'Glutei');
+    // A key the catalog does not name falls back to the app's label.
     expect(volumeGroupLabel(context, 'custom', bundle.browse), 'Custom');
   });
 
   group('WeeklyMuscleVolume.attribute', () {
-    test('legacy groups stay; catalog targets merge with them', () {
-      final volume = WeeklyMuscleVolume(
-        groups: [(muscle: 'biceps', sets: 3), (muscle: 'chest', sets: 2)],
-        unknownSets: 9,
-        unlabeled: [
-          (exerciseId: 'curl', variantId: variants[0].id, sets: 2),
-          (exerciseId: 'press', variantId: variants[1].id, sets: 4),
-          (exerciseId: 'open', variantId: variants[2].id, sets: 1),
-          (exerciseId: 'plain', variantId: null, sets: 2),
-        ],
-      );
-      final attributed = volume.attribute(catalogVolumeTargets(bundle.browse));
-      expect(attributed.groups.toSet(), {
-        (muscle: 'biceps', sets: 5),
-        (muscle: 'chest', sets: 2),
-        (muscle: 'shoulders', sets: 4),
-        (muscle: 'triceps', sets: 4),
-      });
-      // Unreviewed and unlinked sets: the unknown note, never a blank row.
-      expect(attributed.unknownSets, 3);
-      expect(attributed.groups.map((g) => g.muscle), isNot(contains('')));
-      expect(attributed.unlabeled.map((r) => r.exerciseId), ['open', 'plain']);
-    });
+    test(
+      'catalog targets merge with counted groups; the rest stay unknown',
+      () {
+        final volume = WeeklyMuscleVolume(
+          groups: [(muscle: 'biceps', sets: 3), (muscle: 'chest', sets: 2)],
+          unknownSets: 9,
+          unlabeled: [
+            (exerciseId: 'curl', variantId: variants[0].id, sets: 2),
+            (exerciseId: 'press', variantId: variants[1].id, sets: 4),
+            (exerciseId: 'open', variantId: variants[2].id, sets: 1),
+            (exerciseId: 'plain', variantId: null, sets: 2),
+          ],
+        );
+        final attributed = volume.attribute(
+          catalogVolumeTargets(bundle.browse),
+        );
+        expect(attributed.groups.toSet(), {
+          (muscle: 'biceps', sets: 5),
+          (muscle: 'chest', sets: 2),
+          (muscle: 'shoulders', sets: 4),
+          (muscle: 'triceps', sets: 4),
+        });
+        // Unreviewed and unlinked sets: the unknown note, never a blank row.
+        expect(attributed.unknownSets, 3);
+        expect(attributed.groups.map((g) => g.muscle), isNot(contains('')));
+        expect(attributed.unlabeled.map((r) => r.exerciseId), [
+          'open',
+          'plain',
+        ]);
+      },
+    );
   });
 
   group('real store', () {
@@ -196,7 +159,7 @@ void main() {
       await dir.delete(recursive: true);
     });
 
-    test('blank, missing and legacy labels; no blank row', () async {
+    test('a stored muscle group is never attribution; no blank row', () async {
       // This fixture schema predates catalog execution: there is no binding
       // table, and the stat falls back to no variant instead of failing.
       expect(
@@ -207,7 +170,7 @@ void main() {
         isNull,
       );
       await seedExercise(db, 'tab', 'Tab label', muscle: '\t');
-      await seedExercise(db, 'legacy', 'Legacy press', muscle: 'chest');
+      await seedExercise(db, 'labeled', 'Labeled press', muscle: 'chest');
       await seedExercise(db, 'blank', 'Blank label', muscle: '');
       await seedExercise(db, 'spaces', 'Spaces label', muscle: '  ');
       await seedSession(
@@ -216,8 +179,8 @@ void main() {
         date: DateTime.now(),
         label: 'Synthetic',
         sets: [
-          ('legacy', 20, 8, 1, false),
-          ('legacy', 20, 8, null, true),
+          ('labeled', 20, 8, 1, false),
+          ('labeled', 20, 8, null, true),
           ('blank', 20, 8, 1, false),
           ('blank', 20, 8, 1, false),
           ('spaces', 20, 8, 1, false),
@@ -227,10 +190,12 @@ void main() {
       final raw = await StatsRepository.local(
         db,
       ).watchWeeklyVolumeByMuscle(weekStart: weekStart(DateTime.now())).first;
-      expect(raw.groups, [(muscle: 'chest', sets: 1)]);
-      // Any whitespace-only label (a tab too) is blank, decided in Dart.
-      expect(raw.unknownSets, 4);
+      // Every exercise waits for its catalog target groups: the stored
+      // `chest` label counts for nothing, as blank ones do.
+      expect(raw.groups, isEmpty);
+      expect(raw.unknownSets, 5);
       expect(raw.unlabeled.toSet(), {
+        (exerciseId: 'labeled', variantId: null, sets: 1),
         (exerciseId: 'blank', variantId: null, sets: 2),
         (exerciseId: 'spaces', variantId: null, sets: 1),
         (exerciseId: 'tab', variantId: null, sets: 1),
@@ -243,11 +208,10 @@ void main() {
         ),
       );
       expect(linked.groups.toSet(), {
-        (muscle: 'chest', sets: 1),
         (muscle: 'shoulders', sets: 2),
         (muscle: 'triceps', sets: 2),
       });
-      expect(linked.unknownSets, 2);
+      expect(linked.unknownSets, 3);
     });
   });
 
@@ -280,7 +244,7 @@ void main() {
           ExerciseRepository.local(store),
           locale: 'en',
         );
-        // Catalog definitions carry no legacy group.
+        // Catalog definitions store no exercise-level muscle group.
         expect(exercise.muscleGroup, '');
         await controller.addCatalogBlock(
           exercise,

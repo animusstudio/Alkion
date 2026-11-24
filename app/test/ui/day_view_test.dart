@@ -158,16 +158,10 @@ void main() {
       findsOneWidget,
     );
 
-    // The top muscles carry the per-region counts beside one figure.
+    // One figure. The seeded exercises are not catalog-backed, so their
+    // stored muscle groups list no top muscle.
     expect(find.byType(BodyFigure), findsOneWidget);
-    for (final region in ['chest', 'back']) {
-      final row = find.byKey(ValueKey('workload-top-$region'));
-      expect(row, findsOneWidget);
-      expect(
-        find.descendant(of: row, matching: find.text('3')),
-        findsOneWidget,
-      );
-    }
+    expect(find.byKey(const Key('workload-top-muscles')), findsNothing);
 
     // One row per exercise: neutral tile (legacy), name and chips, read as
     // one node.

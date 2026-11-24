@@ -238,7 +238,6 @@ class _AppBodyControlsState extends State<_AppBodyControls> {
     mode: WorkoutWorkloadMode.planned,
     exercises: const [
       WorkloadExerciseInput(
-        muscleGroup: 'chest',
         sets: [
           WorkloadSetInput(completed: false, isWarmup: false),
           WorkloadSetInput(completed: false, isWarmup: false),

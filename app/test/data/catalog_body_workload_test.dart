@@ -175,7 +175,6 @@ WorkloadExerciseInput input(
   CatalogMuscleProfile? profile,
   List<WorkloadSetInput> sets,
 ) => WorkloadExerciseInput(
-  muscleGroup: 'back',
   catalogBacked: true,
   sets: sets,
   resolution: CatalogMuscleResolution(
@@ -383,7 +382,7 @@ void main() {
       expect(result.coverage!.warmupSets, 1);
       expect(result.coverage!.unknownProfileSets, 1);
       expect(result.coverage!.eligibleSets, 1);
-      expect(result.legacyMuscles[WorkloadMuscle.back]!.count, 0);
+      expect(result.muscles[WorkloadMuscle.back]!.count, 0);
     },
   );
 
@@ -403,15 +402,16 @@ void main() {
         mode: WorkoutWorkloadMode.planned,
         exercises: [
           input(p, [set('one')]),
+          // Twenty sets without a catalog profile: eligible, never mapped.
           WorkloadExerciseInput(
-            muscleGroup: 'back',
-            sets: List.generate(20, (i) => set('legacy:$i')),
+            sets: List.generate(20, (i) => set('custom:$i')),
           ),
         ],
       );
       expect(one.muscles[WorkloadMuscle.chest]!.score, .2);
       expect(two.muscles[WorkloadMuscle.chest]!.score, .2);
-      expect(two.legacyMuscles[WorkloadMuscle.back]!.count, 20);
+      expect(two.coverage!.eligibleSets, 21);
+      expect(two.coverage!.unmappedSets, 20);
       expect(
         two
             .regionCounts(role: CatalogMuscleRole.primary)[WorkloadMuscle.back]!
@@ -469,7 +469,6 @@ void main() {
         exercises: [
           for (final (index, p) in [mapped, unmapped].indexed)
             WorkloadExerciseInput(
-              muscleGroup: '',
               catalogBacked: true,
               sets: [set('$index')],
               resolution: CatalogMuscleResolution(
@@ -571,26 +570,23 @@ void main() {
       return SessionRepository.local(db).setsForSession('synthetic-saved');
     }
 
-    test(
-      'empty legacy catalog exercise maps multiple muscles through saved rows',
-      () async {
-        final f = SyntheticMuscleCatalog();
-        configure(f, compound);
-        final owned = await select(f.load());
-        expect(owned.exercise.muscleGroup, isEmpty);
-        final persisted = await persist(owned.selection);
-        final sets = [...persisted, persisted.first];
-        final views = await resolveSavedWorkloads(
-          database: db,
-          sets: sets,
-          exercisesById: {owned.exercise.id: owned.exercise},
-          currentBundle: f.load(),
-        );
-        expect(views.recorded.muscles[WorkloadMuscle.chest]!.count, 2);
-        expect(views.recorded.muscles[WorkloadMuscle.triceps]!.count, 2);
-        expect(views.recorded.coverage!.legacySets, 0);
-      },
-    );
+    test('catalog exercise maps multiple muscles through saved rows', () async {
+      final f = SyntheticMuscleCatalog();
+      configure(f, compound);
+      final owned = await select(f.load());
+      expect(owned.exercise.muscleGroup, isEmpty);
+      final persisted = await persist(owned.selection);
+      final sets = [...persisted, persisted.first];
+      final views = await resolveSavedWorkloads(
+        database: db,
+        sets: sets,
+        exercisesById: {owned.exercise.id: owned.exercise},
+        currentBundle: f.load(),
+      );
+      expect(views.recorded.muscles[WorkloadMuscle.chest]!.count, 2);
+      expect(views.recorded.muscles[WorkloadMuscle.triceps]!.count, 2);
+      expect(views.recorded.coverage!.unmappedSets, 0);
+    });
     test(
       'saved recorded/current differs without row rewrite; missing map remains named',
       () async {

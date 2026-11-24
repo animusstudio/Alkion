@@ -1,58 +1,22 @@
-// Canonical muscle group labels keyed on the 8 real DB `muscle_group` values.
-// Insertion order defines display order.
+// Muscle group keys: the catalog's muscle browse groups, which also key saved
+// weekly targets, and their localized labels.
 
 import 'package:flutter/widgets.dart';
 
+import '../catalog/catalog_browse.dart';
 import '../l10n/app_localizations.dart';
 
-const Map<String, String> kMuscleLabels = {
-  'chest': 'Chest',
-  'back': 'Back',
-  'shoulders': 'Shoulders',
-  'quads': 'Quads',
-  'hamstrings': 'Hamstrings',
-  'calves': 'Calves',
-  'biceps': 'Biceps',
-  'triceps': 'Triceps',
-};
+/// The groups weekly targets are kept for and weekly volume counts: the
+/// catalog's muscle browse groups, in its browse order. The eight original
+/// keys (chest … triceps) are among them, so targets saved under those keys
+/// keep working.
+const Set<String> kTargetMuscleKeys = CatalogBrowse.muscleKeys;
 
-/// The catalog muscle groups beyond the 8 legacy keys, in the catalog's
-/// browse order (`CatalogBrowse.muscleKeys`). They have no legacy
-/// `muscle_group` value of their own, but sets attributed to them count in
-/// weekly volume, so they can carry a weekly target.
-const List<String> kCatalogExtraMuscles = [
-  'forearms',
-  'glutes',
-  'core',
-  'adductors',
-  'abductors',
-];
+/// Whether [key] is one of [kTargetMuscleKeys].
+bool isTargetMuscle(String key) => kTargetMuscleKeys.contains(key);
 
-/// The groups Targets offers: the 8 legacy keys, then [kCatalogExtraMuscles],
-/// then any other non-blank [stored] key (a custom target), sorted. A blank key
-/// has no label and is never offered.
-List<String> targetMuscleKeys(Iterable<String> stored) {
-  final known = {...kMuscleLabels.keys, ...kCatalogExtraMuscles};
-  final extra =
-      stored
-          .where((key) => key.trim().isNotEmpty && !known.contains(key))
-          .toSet()
-          .toList()
-        ..sort();
-  return [...kMuscleLabels.keys, ...kCatalogExtraMuscles, ...extra];
-}
-
-/// Returns the display label for a muscle [key].
-///
-/// Known keys resolve via [kMuscleLabels]; unknown non-empty keys are
-/// title-cased; empty string is returned as-is. The parentheses around the
-/// `?:` are required because `??` binds tighter than `?:`.
-String muscleLabel(String key) =>
-    kMuscleLabels[key] ??
-    (key.isEmpty ? key : key[0].toUpperCase() + key.substring(1));
-
-/// Localized display label for a muscle [key]. The legacy keys and
-/// [kCatalogExtraMuscles] map to ARB strings; unknown custom keys fall back to
+/// Localized display label for a muscle group [key]. Every catalog muscle
+/// browse group maps to an ARB string; any other non-empty key falls back to
 /// the title-cased [muscleLabel].
 String localizedMuscle(BuildContext context, String key) {
   final l = AppLocalizations.of(context);
@@ -87,6 +51,34 @@ String localizedMuscle(BuildContext context, String key) {
       return muscleLabel(key);
   }
 }
+
+// ── Exercise-level `muscle_group` display ────────────────────────────────────
+// Kept only for the screens that still show an exercise's stored
+// `muscle_group` (the old exercise sheet, the exercise editor's muscle chips
+// and the library's grouping). Delete with their last caller; nothing here is
+// muscle attribution.
+
+/// English labels of the eight original `muscle_group` values, in their
+/// display order.
+const Map<String, String> kMuscleLabels = {
+  'chest': 'Chest',
+  'back': 'Back',
+  'shoulders': 'Shoulders',
+  'quads': 'Quads',
+  'hamstrings': 'Hamstrings',
+  'calves': 'Calves',
+  'biceps': 'Biceps',
+  'triceps': 'Triceps',
+};
+
+/// Returns the display label for a muscle [key].
+///
+/// Known keys resolve via [kMuscleLabels]; unknown non-empty keys are
+/// title-cased; empty string is returned as-is. The parentheses around the
+/// `?:` are required because `??` binds tighter than `?:`.
+String muscleLabel(String key) =>
+    kMuscleLabels[key] ??
+    (key.isEmpty ? key : key[0].toUpperCase() + key.substring(1));
 
 /// Orders [present] muscles in canonical display order (known muscles first,
 /// in [kMuscleLabels] insertion order), then unknown muscles sorted

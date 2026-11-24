@@ -42,10 +42,11 @@ void main() {
         await tester.pumpWidget(
           harness.wrap(const Scaffold(body: PlanScreen()), locale: locale),
         );
-        // The overview above the day cards, with its counts read.
+        // The overview above the day cards, with its counts read. The seeded
+        // exercises are not catalog-backed, so it maps no region.
         await settleUntilFound(
           tester,
-          find.byKey(const Key('workload-top-muscles')),
+          find.text(lookupAppLocalizations(locale).bodyEmpty),
           where: 'Plan split overview $code',
         );
         expect(find.byType(SplitVolumeCard), findsOneWidget);

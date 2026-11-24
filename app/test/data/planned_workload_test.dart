@@ -15,6 +15,8 @@ import 'package:flutter_test/flutter_test.dart';
 import '../catalog/muscle_fixture.dart';
 import 'catalog_body_workload_test.dart' show compound, configure;
 
+/// A non-catalog exercise. Its stored [group] never decides workload: its
+/// sets count as eligible and unmapped.
 Exercise exercise(
   String id,
   String group, {
@@ -64,9 +66,8 @@ Map<WorkloadMuscle, int> summed(
     m: workloads.fold(0, (sum, w) => sum + (counts(w)[m] ?? 0)),
 };
 
-Map<WorkloadMuscle, int> legacyCounts(WorkoutWorkload w) => {
-  for (final e in w.legacyMuscles.entries) e.key: e.value.count,
-};
+/// Working sets counted, mapped to a region or not.
+int eligible(WorkoutWorkload w) => w.coverage!.eligibleSets;
 
 Map<WorkloadMuscle, int> strengthCounts(WorkoutWorkload w) => {
   for (final e in w.regionCounts().entries) e.key: e.value.count,
@@ -106,7 +107,7 @@ void main() {
     for (final e in [bench, row, curl]) e.id: e,
   };
 
-  test('legacy day counts equal plannedWorkoutWorkload over resolveSlot', () {
+  test('day counts equal plannedWorkoutWorkload over resolveSlot', () {
     final slots = [
       const Slot(exerciseId: 'bench', position: 0, workSets: 5),
       // Null counts resolve as the workout builds them: exercise default 4.
@@ -120,11 +121,19 @@ void main() {
     ]);
     expect(result.availability, WorkloadAvailability.ready);
     expect(result.mode, WorkoutWorkloadMode.planned);
-    expect(legacyCounts(result), legacyCounts(reference));
-    expect(result.legacyMuscles[WorkloadMuscle.chest]!.count, 5);
-    expect(result.legacyMuscles[WorkloadMuscle.back]!.count, 4);
-    expect(result.legacyMuscles[WorkloadMuscle.biceps]!.count, 3);
-    expect(result.coverage!.legacySets, reference.coverage!.legacySets);
+    expect(eligible(result), eligible(reference));
+    expect(eligible(result), 5 + 4 + 3);
+    for (final (index, sets) in [5, 4, 3].indexed) {
+      expect(
+        eligible(plannedDayWorkload(day([slots[index]]), byId, const {})),
+        sets,
+      );
+    }
+    // A stored muscle group maps nothing: only catalog profiles color regions.
+    expect(result.muscles.values.every((m) => m.count == 0), isTrue);
+    expect(result.coverage!.mappedSets, 0);
+    expect(result.coverage!.unmappedSets, 12);
+    expect(result.coverage!.status, WorkloadCoverageStatus.unmapped);
   });
 
   test('warm-ups never count and unavailable reps still show volume', () {
@@ -144,7 +153,8 @@ void main() {
       const {},
     );
     expect(result.availability, WorkloadAvailability.ready);
-    expect(result.legacyMuscles[WorkloadMuscle.chest]!.count, 2);
+    expect(eligible(result), 2);
+    expect(result.coverage!.warmupSets, 0);
   });
 
   test('an empty day is ready with zero counts and empty coverage', () {
@@ -213,28 +223,23 @@ void main() {
       ];
       expect(result.availability, WorkloadAvailability.ready);
       expect(result.mode, WorkoutWorkloadMode.planned);
-      expect(legacyCounts(result), summed(perDay, legacyCounts));
+      expect(eligible(result), perDay.fold(0, (sum, w) => sum + eligible(w)));
       expect(strengthCounts(result), summed(perDay, strengthCounts));
-      expect(result.legacyMuscles[WorkloadMuscle.chest]!.count, 4);
-      expect(result.legacyMuscles[WorkloadMuscle.back]!.count, 4);
-      expect(result.legacyMuscles[WorkloadMuscle.biceps]!.count, 5);
       expect(result.coverage!.eligibleSets, 13);
-      expect(result.coverage!.legacySets, 13);
+      expect(result.coverage!.unmappedSets, 13);
       expect(result.coverage!.warmupSets, 0);
     });
 
     test('identical days count as distinct sets; one day counts once', () {
       final twin = splitDay('push-b', push.slots);
-      expect(legacyCounts(plannedSplitWorkload([push, twin], byId, const {})), {
-        for (final e in legacyCounts(
-          plannedDayWorkload(push, byId, const {}),
-        ).entries)
-          e.key: e.value * 2,
-      });
+      expect(
+        eligible(plannedSplitWorkload([push, twin], byId, const {})),
+        eligible(plannedDayWorkload(push, byId, const {})) * 2,
+      );
       // The same saved day passed twice is still one day of the rotation.
       expect(
-        legacyCounts(plannedSplitWorkload([push, push], byId, const {})),
-        legacyCounts(plannedDayWorkload(push, byId, const {})),
+        eligible(plannedSplitWorkload([push, push], byId, const {})),
+        eligible(plannedDayWorkload(push, byId, const {})),
       );
     });
 
@@ -257,10 +262,9 @@ void main() {
       );
       expect(result.availability, WorkloadAvailability.ready);
       expect(
-        legacyCounts(result),
-        legacyCounts(plannedDayWorkload(push, byId, const {})),
+        eligible(result),
+        eligible(plannedDayWorkload(push, byId, const {})),
       );
-      expect(result.legacyMuscles[WorkloadMuscle.back]!.count, 0);
     });
 
     test('no active day is ready with empty coverage', () {
@@ -288,7 +292,6 @@ void main() {
       );
       expect(result.availability, WorkloadAvailability.unavailable);
       expect(result.muscles, isEmpty);
-      expect(result.legacyMuscles, isEmpty);
       expect(result.coverage, isNull);
     });
 
@@ -335,7 +338,7 @@ void main() {
         const {},
       );
       expect(result.availability, WorkloadAvailability.ready);
-      expect(result.legacyMuscles[WorkloadMuscle.chest]!.count, 1600);
+      expect(eligible(result), 1600);
     });
 
     test('PlanWorkloadInputs.splitWorkload uses the same inputs', () {
@@ -344,8 +347,8 @@ void main() {
         resolutions: const {},
       );
       expect(
-        legacyCounts(inputs.splitWorkload([push, pull])),
-        legacyCounts(plannedSplitWorkload([push, pull], byId, const {})),
+        eligible(inputs.splitWorkload([push, pull])),
+        eligible(plannedSplitWorkload([push, pull], byId, const {})),
       );
     });
   });
@@ -476,7 +479,7 @@ void main() {
         expect(result.muscles[WorkloadMuscle.chest]!.count, 3);
         expect(result.muscles[WorkloadMuscle.triceps]!.count, 3);
         expect(strengthCounts(result), strengthCounts(reference));
-        expect(result.coverage!.legacySets, 0);
+        expect(result.coverage!.unmappedSets, 0);
         expect(
           plannedDayWorkload(
             planned,
@@ -536,7 +539,7 @@ void main() {
           expect(byRole(result), summed(perDay, byRole), reason: '$role');
         }
         expect(result.coverage!.catalogSets, 5);
-        expect(result.coverage!.legacySets, 0);
+        expect(result.coverage!.unmappedSets, 0);
       },
     );
 

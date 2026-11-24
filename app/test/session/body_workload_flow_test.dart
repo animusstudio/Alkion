@@ -6,6 +6,7 @@ import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/active_session_screen.dart';
 import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/settings/settings_service.dart';
+import 'package:alkion/ui/body_figure.dart';
 import 'package:alkion/units/unit_service.dart';
 import '../support/l10n_harness.dart';
 
@@ -107,22 +108,31 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
+      // The sheet's counts follow the live draft. The exercise is not
+      // catalog-backed, so its stored `chest` group colors no region.
+      int counted() => tester
+          .widget<BodyWorkloadCounts>(find.byType(BodyWorkloadCounts))
+          .workload
+          .coverage!
+          .eligibleSets;
       String? chest() => tester
           .widget<Text>(find.byKey(const ValueKey('body-count-chest')))
           .data;
-      expect(chest(), '1');
+      expect(counted(), 1);
+      expect(chest(), '0');
       controller.toggleDone(block, pending);
       await tester.pump();
-      expect(chest(), '2');
+      expect(counted(), 2);
       controller.toggleDone(block, done);
       await tester.pump();
-      expect(chest(), '1');
+      expect(counted(), 1);
       final index = controller.removeSet(block, pending);
       await tester.pump();
-      expect(chest(), '0');
+      expect(counted(), 0);
       controller.restoreSet(block, pending, index);
       await tester.pump();
-      expect(chest(), '1');
+      expect(counted(), 1);
+      expect(chest(), '0');
       expect(controller.draft.sessionId, 'original-session');
       expect(controller.draft.sessionDate, '2026-10-24');
       await tester.pumpWidget(const SizedBox());
