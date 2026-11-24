@@ -143,16 +143,38 @@ keep `alkion_history_recovery.dart` until that plan starts.
   test ever depends on id order).
 - Baseline at `e9345dd3`: `make -C app analyze` → 0 issues; full suite → 3925 passed, 3 skipped,
   0 failed. No inherited failures.
-- **T1** in progress, uncommitted (paused 2026-11-23). The not-included state, picker, editor,
-  library, day editor, Plan and History edits are drafted and the test migration is under way. Last
-  focused run (`test/ui test/session test/catalog_ui test/support`) was stopped mid-run with 14
-  failing tests, which are expected while fixtures are still being migrated. Not reviewed.
-- **T3** implemented on a side branch, not yet merged or reviewed: `74359126`
-  (`refactor: count weekly volume and targets by catalog target groups only`), `aacdd5fc`
-  (`refactor: drop legacy muscle groups from body workload and figure`). Checks: `make -C app
-  analyze` → 0 issues; changed tests → 5 failures, then fixed and rerun → PASS (18 and 4 passed);
-  the full suite was stopped at the pause after 2805 passing tests, none failed, not finished.
+- **T1** done: `ecf8dddc` (`refactor: replace no-catalog exercise fallbacks with the not-included
+  state`), `a562c68c` (`test: expect the not-included state in no-catalog shell and workflow tests`).
+  Without the catalog, the day editor, live picker and History add show the not-included dialog and
+  the Exercises tab shows it inline; with it, all open the catalog picker. The editor has no muscle
+  chips or start weight and never writes those columns. Keys added: `catalogNotIncludedTitle`,
+  `catalogNotIncluded`; ten unused keys removed. Checks at `a562c68c`:
+  - `make -C app analyze` → 0 issues;
+  - focused `make -C app test TEST='--concurrency=2 test/ui test/session test/catalog_ui test/support
+    test/history_mapping test/shell test/alkion/domains'` → PASS, 1968 passed;
+  - `make -C app test TEST='test/l10n'` → PASS, 9 passed;
+  - full `make -C app test TEST=--concurrency=2` → PASS, 3927 passed, 3 skipped (removed-path tests
+    deleted).
+
+  Review (Sonnet `high`): **PASS**. Minors: M1 no catalog-path test for the live-add 100-set refusal
+  (the refusal exists) and M3 the unused `CatalogChoice.owned` type are folded into T2. Follow-ups:
+  M2 a Dev build whose catalog fails to load also says "not included" (owner wording); M4 the
+  Exercises list no longer shows best loads, and long-name layout on Plan's Exercises tab is no
+  longer exercised; M5 the History add failure toast is untested; M6 slot files keep their
+  display-only non-catalog branches for stored rows until the store plan.
+- **T3** done: `74359126` (`refactor: count weekly volume and targets by catalog target groups
+  only`), `aacdd5fc` (`refactor: drop legacy muscle groups from body workload and figure`), merged in
+  `82c7c937`. No ARB keys changed. Checks at `aacdd5fc`: `make -C app analyze` → 0 issues; full
+  `make -C app test TEST=--concurrency=2` → PASS, 3933 passed, 3 skipped.
+
+  Review (Sonnet `high`): **PASS**, minors only. Hand-offs: the store plan drops the now-unused
+  `muscle_group` column from the weekly volume query in `stats_repository.dart`; the Today, Profile
+  and History plan words the body figure state where sets exist but none map (it shows zeros).
+  Accepted: with the catalog loaded, Today and Targets read the catalog's group names; Plan, shell
+  and day view layout tests no longer cover populated top-muscle rows (unit tests do); `muscles.dart`
+  keeps labels for the editor, library and old sheet until their last caller goes.
+- **T1 + T3 merged** at `82c7c937`: `make -C app analyze` → 0 issues; full `make -C app test
+  TEST=--concurrency=2` → PASS, 3929 passed, 3 skipped.
 - **T2** not started.
 
-Next: finish T1 and its checks; rerun T3's full suite and review T3; review T1; merge T3 into
-this branch (by merge) and rerun focused checks; then T2.
+Next: T2, then its review and the integrated checks.
