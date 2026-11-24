@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../data/body_workload.dart' show WorkloadAvailability;
 import '../data/progress_sets.dart';
 import '../l10n/app_localizations.dart';
 import '../store/local_store.dart';
@@ -31,11 +32,19 @@ enum ProgressSection { overview, muscles, exercise, bodyweight }
 /// still lands on it. The target never pins the screen: the switcher reaches
 /// every section afterwards.
 ///
-/// A section is built the first time it is shown and then kept, with its own
-/// period, role, region, metric and scroll choices, while another section is
-/// shown. Overview and Muscles share one snapshot stream over one window.
-/// [visible] is whether the Progress tab is the shell's current tab; the
-/// Muscles body is mounted only while it is true AND Muscles is shown.
+/// [visible] is whether the Progress tab is the shell's current tab. Nothing
+/// is built and nothing is read until it is first true (the shell's
+/// IndexedStack builds every tab at launch). A section is then built the
+/// first time it is shown and kept, with its own period, role, region, metric
+/// and scroll choices, while another section is shown. The Muscles body is
+/// mounted only while [visible] is true AND Muscles is shown.
+///
+/// Overview and Muscles share one snapshot stream over one window. It is
+/// created when one of them is first shown and created again (rebuilding both
+/// sections over it) when:
+/// - Overview or Muscles is shown after the last snapshot was unavailable or
+///   the stream ended, so a store that recovers is read again;
+/// - the tab becomes visible in a later week than the window's newest week.
 class ProgressScreen extends StatefulWidget {
   const ProgressScreen({
     super.key,
@@ -43,20 +52,33 @@ class ProgressScreen extends StatefulWidget {
     this.targetRequest = 0,
     this.visible = true,
     this.now,
+    this.clock,
     this.bodySurface,
-  });
+    this.watchSnapshots,
+  }) : assert(now == null || clock == null, 'Pass now or clock, not both');
 
   final String? initialTarget;
   final int targetRequest;
   final bool visible;
 
-  /// The day the Overview, Muscles and Bodyweight windows end on; defaults to
-  /// [DateTime.now] at first use (tests fix it).
+  /// A fixed day the Overview, Muscles and Bodyweight windows end on (tests).
+  /// Null reads [clock], or [DateTime.now], each time a window is made.
   final DateTime? now;
+
+  /// The current time, read each time a window is made; defaults to
+  /// [DateTime.now] (tests move it across a week).
+  final DateTime Function()? clock;
 
   /// Replaces the Muscles native body (tests).
   @visibleForTesting
   final ProgressBodySurfaceBuilder? bodySurface;
+
+  /// Replaces the local [ProgressSetsRepository.watch] behind Overview and
+  /// Muscles (tests). Called once per shared stream; the result must be
+  /// re-listenable.
+  @visibleForTesting
+  final Stream<ProgressSetsSnapshot> Function(ProgressWindow window)?
+  watchSnapshots;
 
   @override
   State<ProgressScreen> createState() => _ProgressScreenState();
@@ -67,6 +89,9 @@ ProgressSection? _sectionFor(String? target) => switch (target) {
   bwId => ProgressSection.bodyweight,
   _ => ProgressSection.exercise,
 };
+
+bool _readsSnapshots(ProgressSection section) =>
+    section == ProgressSection.overview || section == ProgressSection.muscles;
 
 class _ProgressScreenState extends State<ProgressScreen>
     with SingleTickerProviderStateMixin {
@@ -80,45 +105,89 @@ class _ProgressScreenState extends State<ProgressScreen>
 
   late final AnimationController _fade;
 
-  // Created once, on first use by Overview or Muscles, and shared by both.
-  late final DateTime _now = widget.now ?? DateTime.now();
-  late final ProgressWindow _window = ProgressWindow.ending(_now);
-  late final Stream<ProgressSetsSnapshot> _snapshots = _shareLatest(
-    ProgressSetsRepository.local(context.read<LocalDatabase>()).watch(_window),
-  );
-  late final ProgressOverviewSource _overview = ProgressOverviewSource.local(
-    context.read<LocalDatabase>(),
-    now: _now,
-    window: _window,
-    snapshots: _snapshots,
-  );
+  // Shared by Overview and Muscles; null until one of them is first shown.
+  // [_connect] replaces all three together and bumps [_snapshotGeneration],
+  // which keys both sections so they subscribe to the new stream.
+  ProgressWindow? _window;
+  SharedLatest<ProgressSetsSnapshot>? _snapshots;
+  ProgressOverviewSource? _overview;
+  int _snapshotGeneration = 0;
+
+  DateTime _clock() => widget.now ?? widget.clock?.call() ?? DateTime.now();
 
   @override
   void initState() {
     super.initState();
     _fade = AnimationController(vsync: this, value: 1);
+    _section = ProgressSection.overview;
     _applyTarget();
+    if (widget.visible) _show();
   }
 
   void _applyTarget() {
     final target = widget.initialTarget;
-    _section = _sectionFor(target) ?? ProgressSection.overview;
+    _section = _sectionFor(target) ?? _section;
     if (target != null && target != bwId) {
       _exerciseTarget = target;
       _exerciseGeneration++;
     }
+  }
+
+  /// Builds the current section and connects or reconnects the shared
+  /// snapshots it needs. [returning] is a hidden-to-visible change, the only
+  /// time the window may move to a new week.
+  void _show({bool returning = false}) {
     _built.add(_section);
+    final shared = _snapshots;
+    if (shared == null) {
+      if (_readsSnapshots(_section)) _connect();
+      return;
+    }
+    final moved =
+        returning &&
+        ProgressWindow.ending(_clock()).lastWeek != _window!.lastWeek;
+    if (moved || (_readsSnapshots(_section) && _failed(shared))) _connect();
+  }
+
+  static bool _failed(SharedLatest<ProgressSetsSnapshot> shared) =>
+      shared.ended ||
+      shared.errored ||
+      shared.latest?.availability == WorkloadAvailability.unavailable;
+
+  /// A new window, one new upstream watch and a new Overview source over it.
+  void _connect() {
+    final now = _clock();
+    final window = ProgressWindow.ending(now);
+    final db = context.read<LocalDatabase>();
+    final shared = SharedLatest(
+      widget.watchSnapshots?.call(window) ??
+          ProgressSetsRepository.local(db).watch(window),
+    );
+    _window = window;
+    _snapshots = shared;
+    _overview = ProgressOverviewSource.local(
+      db,
+      now: now,
+      window: window,
+      snapshots: shared.stream,
+    );
+    _snapshotGeneration++;
   }
 
   @override
   void didUpdateWidget(ProgressScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.targetRequest != oldWidget.targetRequest ||
-        widget.initialTarget != oldWidget.initialTarget) {
-      final from = _section;
-      if (widget.initialTarget != null) _applyTarget();
-      if (_section != from) _playFade();
+    final targeted =
+        widget.initialTarget != null &&
+        (widget.targetRequest != oldWidget.targetRequest ||
+            widget.initialTarget != oldWidget.initialTarget);
+    final returning = widget.visible && !oldWidget.visible;
+    final from = _section;
+    if (targeted) _applyTarget();
+    if (widget.visible && (targeted || returning)) {
+      _show(returning: returning);
     }
+    if (_section != from) _playFade();
   }
 
   @override
@@ -138,12 +207,12 @@ class _ProgressScreenState extends State<ProgressScreen>
   }
 
   void _select(ProgressSection section) {
-    if (section == _section) return;
+    final from = _section;
     setState(() {
       _section = section;
-      _built.add(section);
+      _show();
     });
-    _playFade();
+    if (section != from) _playFade();
   }
 
   String _label(AppLocalizations l, ProgressSection section) =>
@@ -166,13 +235,17 @@ class _ProgressScreenState extends State<ProgressScreen>
     return switch (section) {
       ProgressSection.overview => _scrolling(
         context,
-        ProgressOverviewSection(source: _overview),
+        ProgressOverviewSection(
+          key: ValueKey('progress-overview-$_snapshotGeneration'),
+          source: _overview,
+        ),
       ),
       ProgressSection.muscles => _scrolling(
         context,
         ProgressMusclesSection(
+          key: ValueKey('progress-muscles-$_snapshotGeneration'),
           window: _window,
-          snapshots: _snapshots,
+          snapshots: _snapshots?.stream,
           visible: widget.visible && _section == ProgressSection.muscles,
           bodySurface: widget.bodySurface,
         ),
@@ -181,7 +254,9 @@ class _ProgressScreenState extends State<ProgressScreen>
         key: ValueKey('progress-exercise-$_exerciseGeneration'),
         initialExerciseId: _exerciseTarget,
       ),
-      ProgressSection.bodyweight => BodyweightView(now: widget.now),
+      ProgressSection.bodyweight => BodyweightView(
+        now: widget.now ?? widget.clock?.call(),
+      ),
     };
   }
 
@@ -234,44 +309,76 @@ class _ProgressScreenState extends State<ProgressScreen>
   }
 }
 
-/// One upstream subscription shared by every listener, with the latest
-/// value replayed to a new one. The upstream starts with the first listener
-/// and is cancelled when the last one leaves; [source] must be re-listenable
-/// (as [ProgressSetsRepository.watch] is) so a later listener can restart it.
-Stream<T> _shareLatest<T extends Object>(Stream<T> source) {
-  final listeners = <MultiStreamController<T>>{};
-  StreamSubscription<T>? upstream;
-  T? last;
-  return Stream.multi((controller) {
-    final cached = last;
+/// One upstream subscription shared by every listener of [stream], with the
+/// latest value replayed to a new one.
+///
+/// The upstream starts with the first listener and is cancelled when the last
+/// one leaves. When the upstream ends, every listener is closed; a later
+/// listener starts it again, so the source must be re-listenable (as
+/// [ProgressSetsRepository.watch] is). [ended] and [errored] tell the owner
+/// that the stream needs replacing rather than another listen: a closed
+/// listener (a StreamBuilder) does not listen again by itself.
+@visibleForTesting
+final class SharedLatest<T extends Object> {
+  SharedLatest(this._source);
+
+  final Stream<T> _source;
+  final _listeners = <MultiStreamController<T>>{};
+  StreamSubscription<T>? _upstream;
+  T? _latest;
+  bool _ended = false, _errored = false;
+
+  /// The shared stream; listen to it as often as needed.
+  late final Stream<T> stream = Stream.multi(_listen);
+
+  /// The newest value the upstream sent, kept across upstream restarts.
+  T? get latest => _latest;
+
+  /// The upstream ended (done) and has not been started again.
+  bool get ended => _ended;
+
+  /// The upstream's last event was an error.
+  bool get errored => _errored;
+
+  void _listen(MultiStreamController<T> controller) {
+    final cached = _latest;
     if (cached != null) controller.add(cached);
-    listeners.add(controller);
-    upstream ??= source.listen(
+    _listeners.add(controller);
+    _upstream ??= _start();
+    controller.onCancel = () {
+      // Already gone when the upstream ended and closed it.
+      if (!_listeners.remove(controller) || _listeners.isNotEmpty) return null;
+      final sub = _upstream;
+      _upstream = null;
+      return sub?.cancel();
+    };
+  }
+
+  StreamSubscription<T> _start() {
+    _ended = false;
+    return _source.listen(
       (value) {
-        last = value;
-        for (final listener in [...listeners]) {
+        _latest = value;
+        _errored = false;
+        for (final listener in [..._listeners]) {
           listener.add(value);
         }
       },
       onError: (Object error, StackTrace stack) {
-        for (final listener in [...listeners]) {
+        _errored = true;
+        for (final listener in [..._listeners]) {
           listener.addError(error, stack);
         }
       },
       onDone: () {
-        upstream = null;
-        for (final listener in [...listeners]) {
+        _upstream = null;
+        _ended = true;
+        final closing = [..._listeners];
+        _listeners.clear();
+        for (final listener in closing) {
           listener.close();
         }
-        listeners.clear();
       },
     );
-    controller.onCancel = () {
-      listeners.remove(controller);
-      if (listeners.isNotEmpty) return null;
-      final sub = upstream;
-      upstream = null;
-      return sub?.cancel();
-    };
-  });
+  }
 }
