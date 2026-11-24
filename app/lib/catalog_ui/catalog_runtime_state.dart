@@ -145,11 +145,15 @@ class CatalogRuntimeState extends ChangeNotifier {
       _requireActive();
       final memory = _PersonalMemory(saved.revision);
       for (final reference in saved.recents) {
+        // An older build's owned-exercise choice is dropped silently.
         final choice = _decodeChoice(reference);
+        if (choice == null) continue;
         choices[choice.key] = choice;
         if (reference['recent'] != false) memory.recents.add(choice);
       }
-      memory.favorites.addAll(saved.favorites);
+      memory.favorites.addAll(
+        saved.favorites.where((key) => !key.startsWith('owned:')),
+      );
       _memories[locale] = memory;
       for (final presentationLocale in ['en', 'it', 'de', 'es']) {
         _memories[presentationLocale] = memory;
@@ -278,12 +282,16 @@ class CatalogRuntimeState extends ChangeNotifier {
     'customId': choice.customId,
     'customName': choice.customName,
     'customProfile': choice.customProfile,
-    'ownedExerciseId': choice.ownedExerciseId,
+    // Older builds wrote an owned-exercise id here; the shape is kept.
+    'ownedExerciseId': null,
     'setupId': choice.setupId,
     'nickname': choice.nickname,
     'personalGroups': choice.personalGroups.toList()..sort(),
   };
-  CatalogChoice _decodeChoice(Map<String, Object?> json) {
+
+  /// The persisted choice, or null for an older build's owned-exercise
+  /// choice, which no longer exists.
+  CatalogChoice? _decodeChoice(Map<String, Object?> json) {
     catalogEvidenceKeys(Map<String, dynamic>.from(json), {
       'version',
       'recent',
@@ -309,10 +317,7 @@ class CatalogRuntimeState extends ChangeNotifier {
         nickname: json['nickname'] as String?,
       );
     }
-    if (json['ownedExerciseId'] != null) {
-      // Owned legacy selections are never persisted as catalog recents.
-      throw const FormatException('Unsupported personal choice');
-    }
+    if (json['ownedExerciseId'] != null) return null;
     return CatalogChoice.custom(
       json['customName'] as String,
       json['customProfile'] as String,
