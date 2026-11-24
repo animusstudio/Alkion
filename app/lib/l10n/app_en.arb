@@ -419,17 +419,6 @@
   "exerciseCompound": "compound",
   "exerciseSheetTitle": "Choose exercise",
   "exerciseSheetSearchHint": "Search exercises or muscle…",
-  "exerciseSheetTracking": "Tracking",
-  "exerciseSheetBodyweight": "Bodyweight",
-  "exerciseSheetBodyweightSub": "Daily log",
-  "exerciseSheetEmpty": "No exercises match \"{query}\".",
-  "@exerciseSheetEmpty": {
-    "placeholders": {
-      "query": {
-        "type": "String"
-      }
-    }
-  },
   "targetsSetsPerWeek": "sets / wk",
   "targetsNoGoal": "no goal",
   "historyTitle": "History",

@@ -232,9 +232,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Sets not saved'), findsOneWidget);
     expect(
-      find.text(
-        'Alkion is still busy. Try again in a moment.',
-      ),
+      find.text('Alkion is still busy. Try again in a moment.'),
       findsOneWidget,
     );
     expect(find.text('Could not add exercise. Try again.'), findsNothing);
@@ -277,9 +275,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Not saved · will retry'), findsNothing);
     expect(
-      find.text(
-        'This changed since you opened it. Open it again and retry.',
-      ),
+      find.text('This changed since you opened it. Open it again and retry.'),
       findsOneWidget,
     );
   });

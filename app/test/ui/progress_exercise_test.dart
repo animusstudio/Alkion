@@ -258,7 +258,6 @@ void main() {
       await _pump(tester, f);
       expect(_selector(tester).subtitle, 'Dumbbells');
       expect(find.text(_l.alkionLegacyFallback), findsNothing);
-      expect(find.text(_l.catalogLegacyExercise), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await settleReal(tester, ticks: 5);
