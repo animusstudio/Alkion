@@ -46,8 +46,11 @@ class ConsumerHarness {
   late SettingsService settings;
   final manager = SessionManager();
 
-  /// A memory catalog above the app: the Plan library is the catalog
-  /// browser, where a stored custom exercise opens its editor.
+  ConsumerHarness({this.withCatalog = false});
+
+  /// Whether a memory catalog sits above the app: the Plan library is then
+  /// the catalog browser, where a stored custom exercise opens its editor.
+  final bool withCatalog;
   final catalog = MemoryCatalogState.synthetic();
   LocalDatabase get localDatabase => RealZoneDatabase(database, owner);
 
@@ -81,30 +84,31 @@ class ConsumerHarness {
     });
   }
 
-  Widget wrap(Widget home) => MultiProvider(
-    providers: [
-      Provider<LocalDatabase>.value(value: localDatabase),
-      Provider<DomainRecovery>.value(value: DomainRecovery(database.recover)),
-      ChangeNotifierProvider<UnitService>.value(value: units),
-      ChangeNotifierProvider<SettingsService>.value(value: settings),
-      ChangeNotifierProvider<SessionManager>.value(value: manager),
-    ],
-    child: CatalogScope(
-      state: catalog,
-      child: MaterialApp(
-        theme: buildTheme(Brightness.dark, accents[0]),
-        locale: const Locale('en'),
-        localizationsDelegates: const [
-          AppLocalizations.delegate,
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: home,
-      ),
-    ),
-  );
+  Widget wrap(Widget home) {
+    final app = MaterialApp(
+      theme: buildTheme(Brightness.dark, accents[0]),
+      locale: const Locale('en'),
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: home,
+    );
+    return MultiProvider(
+      providers: [
+        Provider<LocalDatabase>.value(value: localDatabase),
+        Provider<DomainRecovery>.value(value: DomainRecovery(database.recover)),
+        ChangeNotifierProvider<UnitService>.value(value: units),
+        ChangeNotifierProvider<SettingsService>.value(value: settings),
+        ChangeNotifierProvider<SessionManager>.value(value: manager),
+      ],
+      child: withCatalog ? CatalogScope(state: catalog, child: app) : app,
+    );
+  }
+
   Future<void> unmount(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
     await settleReal(tester, ticks: 3);
@@ -402,7 +406,7 @@ void main() {
   testWidgets(
     'retained Plan library and editor refresh through native finish edit delete restore and two reopens',
     (tester) async {
-      final h = ConsumerHarness();
+      final h = ConsumerHarness(withCatalog: true);
       await h.open(
         tester,
         seed: (db) => seedExercise(db, 'bench', 'Synthetic Bench'),
@@ -559,7 +563,7 @@ void main() {
   testWidgets(
     'actual synthetic import keeps captured flags and bytes while mounted consumers follow derived edits and parent tombstones',
     (tester) async {
-      final h = ConsumerHarness();
+      final h = ConsumerHarness(withCatalog: true);
       final bytes = importedBytes();
       late Map<String, String> ids;
       late List<Map<String, dynamic>> originals;
