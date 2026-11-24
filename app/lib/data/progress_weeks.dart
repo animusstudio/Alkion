@@ -289,7 +289,6 @@ WorkoutWorkload progressWorkload(
   exercises: [
     for (final row in rows)
       WorkloadExerciseInput(
-        muscleGroup: null,
         catalogBacked: true,
         resolution: resolutions[row.muscleKey],
         sets: [
