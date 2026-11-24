@@ -6,6 +6,8 @@ import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/data/session_writer.dart' show UnsavedEditors;
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/store/local_store.dart';
+import 'package:alkion/catalog_ui/catalog_picker.dart';
+import 'package:alkion/ui/catalog_history_editor.dart';
 import 'package:alkion/ui/history_screen.dart';
 import 'package:alkion/ui/set_editor_sheet.dart';
 import 'package:alkion/theme/alkion_icon.dart';
@@ -844,6 +846,7 @@ void main() {
     await settleReal(tester, ticks: 10);
     expect(find.byType(SetEditorSheet), findsOneWidget);
     expect(find.text('Add exercise'), findsOneWidget, reason: 'no picker');
+    expect(find.text('Exercise catalog not included'), findsNothing);
     await closeSheet(tester);
     await harness.unmount(tester);
   });
@@ -854,7 +857,21 @@ void main() {
     (tester) async {
       final harness = ScreenHarness();
       addTearDown(harness.close);
-      await harness.open(tester, seed: _seed);
+      final bundle = syntheticCatalogBundle();
+      late String custom;
+      await harness.open(
+        tester,
+        catalog: bundle,
+        seed: (d) async {
+          await _seed(d);
+          custom = await seedExercise(
+            d,
+            'synthetic-custom',
+            'Synthetic custom row',
+            catalog: bundle,
+          );
+        },
+      );
       late _ApplyFaults fault;
       await tester.runAsync(() async {
         fault = _ApplyFaults(harness.database.store, afterCommit: false);
@@ -867,27 +884,62 @@ void main() {
       // The card still holds the revision it was built with.
       await tester.tap(find.byKey(const ValueKey('history-add-exercise')));
       await settleReal(tester, ticks: 5);
-      await tester.tap(find.text('Bench').last);
-      await settleReal(tester, ticks: 8);
-      expect(find.byType(SetEditorSheet), findsOneWidget);
-      await tester.tap(find.byKey(const Key('add-set')));
-      await settleReal(tester, ticks: 8);
+      await tester.enterText(
+        find.byKey(const Key('catalog-search')),
+        'Synthetic custom row',
+      );
+      await tester.pump();
+      await tester.pump();
+      final row = find.byKey(ValueKey(harness.catalog.exercises[custom]!.key));
+      await tester.scrollUntilVisible(
+        row,
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byType(CatalogPicker),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.tap(row);
+      await settleReal(tester, ticks: 10);
+      expect(find.byType(CatalogHistoryEditor), findsOneWidget);
+      for (final (metric, value) in [
+        ('reported_load', '20'),
+        ('repetitions', '5'),
+      ]) {
+        final typed = find.byKey(ValueKey('catalog-type-$metric'));
+        final control = typed.evaluate().isNotEmpty
+            ? typed
+            : find.byKey(ValueKey('catalog-ruler-$metric'));
+        await tester.ensureVisible(control);
+        await tester.pump();
+        await tester.tap(control);
+        await settleReal(tester, ticks: 5);
+        await tester.enterText(
+          find.byKey(const Key('number-entry-field')),
+          value,
+        );
+        await tester.tap(find.byKey(const Key('number-entry-done')));
+        await settleReal(tester, ticks: 5);
+      }
+      await tester.tap(find.text('Save'));
+      await settleReal(tester, ticks: 10);
       expect(find.text('OK'), findsNothing, reason: 'no conflict');
-      await closeSheet(tester);
+      expect(find.byType(CatalogHistoryEditor), findsNothing);
       final operations = await rows(
         tester,
         harness,
         'SELECT * FROM operations',
       );
       expect(operations, hasLength(card.operations + 2));
-      expect(
-        await rows(
-          tester,
-          harness,
-          "SELECT * FROM sets WHERE session_id='w' AND deleted=0",
-        ),
-        hasLength(3),
+      final stored = await rows(
+        tester,
+        harness,
+        "SELECT * FROM sets WHERE session_id='w' AND deleted=0",
       );
+      expect(stored, hasLength(3));
+      expect(stored.where((r) => r['exercise_id'] == custom), hasLength(1));
       await harness.unmount(tester);
     },
   );

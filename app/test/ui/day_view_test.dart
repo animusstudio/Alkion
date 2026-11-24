@@ -529,12 +529,13 @@ void main() {
     await harness.unmount(tester);
   });
 
-  testWidgets('an owned row opens its owned details, read-only', (
+  testWidgets('a custom row opens its custom details, read-only', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
     final catalog = _catalog();
     addTearDown(catalog.dispose);
+    catalog.exercises['ex2'] = CatalogChoice.custom('Barbell Row', 'load_reps');
     await harness.open(tester, seed: _seed);
     await mount(tester, catalog: catalog);
     await settleUntilFound(tester, workingSets, where: 'catalog day view');
@@ -568,6 +569,23 @@ void main() {
     expect(catalog.recents, isEmpty);
 
     await tester.tap(find.byTooltip(en.commonDone));
+    await settleReal(tester, ticks: 8);
+    expect(find.byType(BottomSheet), findsNothing);
+    semantics.dispose();
+    await harness.unmount(tester);
+  });
+
+  testWidgets('a row without a catalog choice opens nothing', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final catalog = _catalog();
+    addTearDown(catalog.dispose);
+    await harness.open(tester, seed: _seed);
+    await mount(tester, catalog: catalog);
+    await settleUntilFound(tester, workingSets, where: 'catalog day view');
+    // `ex2` has no catalog or custom choice.
+    final row = find.byKey(const ValueKey('day-view-row-d1-i1'));
+    expect(tester.getSemantics(row).flagsCollection.isButton, isFalse);
+    await tester.tap(row);
     await settleReal(tester, ticks: 8);
     expect(find.byType(BottomSheet), findsNothing);
     semantics.dispose();

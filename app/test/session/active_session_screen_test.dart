@@ -646,24 +646,23 @@ void main() {
   }
   for (final code in ['en', 'de', 'es', 'it']) {
     testWidgets(
-      'live exercise picker keeps clear, keyboard targets and exact identity in $code at 320dp 2x',
+      'without the exercise catalog the live picker shows the not-included '
+      'state and adds nothing in $code at 320dp 2x',
       (tester) async {
         tester.view.physicalSize = const Size(320, 800);
         tester.view.devicePixelRatio = 1;
-        tester.view.viewInsets = const FakeViewPadding(bottom: 240);
         tester.platformDispatcher.textScaleFactorTestValue = 2;
         addTearDown(tester.view.reset);
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        var done = false;
         Exercise? picked;
         await tester.pumpWidget(
           wrapL10n(
             Builder(
               builder: (context) => TextButton(
                 onPressed: () async {
-                  picked = await showExercisePicker(
-                    context,
-                    exercises: [_bench, _compound],
-                  );
+                  picked = await showExercisePicker(context);
+                  done = true;
                 },
                 child: const Text('Open'),
               ),
@@ -673,40 +672,15 @@ void main() {
         );
         await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
-        final field = find.byType(TextField);
-        await tester.enterText(field, 'Bench');
-        await tester.pumpAndSettle();
-        expect(find.text('Bench'), findsWidgets);
-        expect(find.text('Squat'), findsNothing);
-        final focus = tester
-            .widget<EditableText>(find.byType(EditableText))
-            .focusNode;
-        final clear = find.byTooltip(
-          MaterialLocalizations.of(tester.element(field)).clearButtonTooltip,
-        );
-        expect(tester.getSize(clear).width, greaterThanOrEqualTo(48));
-        expect(tester.getSize(clear).height, greaterThanOrEqualTo(48));
-        expect(tester.getRect(clear).bottom, lessThanOrEqualTo(560));
-        await tester.tap(clear);
-        await tester.pumpAndSettle();
-        expect(tester.widget<TextField>(field).controller!.text, isEmpty);
-        expect(
-          tester.widget<EditableText>(find.byType(EditableText)).focusNode,
-          same(focus),
-        );
-        expect(focus.hasFocus, isTrue);
-        expect(find.text('Bench'), findsOneWidget);
-        expect(find.text('Squat'), findsOneWidget);
+        final l = lookupAppLocalizations(Locale(code));
+        expect(find.text(l.catalogNotIncludedTitle), findsOneWidget);
+        expect(find.text(l.catalogNotIncluded), findsOneWidget);
+        expect(find.byType(TextField), findsNothing);
         expectNoSplitWords(tester);
-        await tester.ensureVisible(find.text('Squat'));
+        await tester.tap(find.text(l.commonOk));
         await tester.pumpAndSettle();
-        expect(
-          tester.getRect(find.text('Squat')).bottom,
-          lessThanOrEqualTo(560),
-        );
-        await tester.tap(find.text('Squat'));
-        await tester.pumpAndSettle();
-        expect(picked, same(_compound));
+        expect(done, isTrue);
+        expect(picked, isNull);
         expect(tester.takeException(), isNull);
       },
     );

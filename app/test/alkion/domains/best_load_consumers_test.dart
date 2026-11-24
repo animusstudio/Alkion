@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:alkion/transfer/transfer_service.dart';
+import 'package:alkion/catalog_ui/catalog_picker.dart';
+import 'package:alkion/catalog_ui/catalog_scope.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -16,6 +18,7 @@ import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
 import '../../support/app_fonts.dart';
+import '../../support/memory_catalog_state.dart';
 import '../workflows/compatibility_history_test.dart'
     show archiveOwned, checkpoint;
 import 'package:flutter/material.dart';
@@ -42,7 +45,15 @@ class ConsumerHarness {
   late UnitService units;
   late SettingsService settings;
   final manager = SessionManager();
+
+  /// A memory catalog above the app: the Plan library is the catalog
+  /// browser, where a stored custom exercise opens its editor.
+  final catalog = MemoryCatalogState.synthetic();
   LocalDatabase get localDatabase => RealZoneDatabase(database, owner);
+
+  /// Makes the stored exercise [id] a custom exercise named [name].
+  void custom(String id, String name) =>
+      catalog.exercises[id] = CatalogChoice.custom(name, 'load_reps');
   Future<void> open(
     WidgetTester tester, {
     required Future<void> Function(LocalStore) seed,
@@ -78,17 +89,20 @@ class ConsumerHarness {
       ChangeNotifierProvider<SettingsService>.value(value: settings),
       ChangeNotifierProvider<SessionManager>.value(value: manager),
     ],
-    child: MaterialApp(
-      theme: buildTheme(Brightness.dark, accents[0]),
-      locale: const Locale('en'),
-      localizationsDelegates: const [
-        AppLocalizations.delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: home,
+    child: CatalogScope(
+      state: catalog,
+      child: MaterialApp(
+        theme: buildTheme(Brightness.dark, accents[0]),
+        locale: const Locale('en'),
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: home,
+      ),
     ),
   );
   Future<void> unmount(WidgetTester tester) async {
@@ -117,6 +131,7 @@ class ConsumerHarness {
   }
 
   Future<void> close(WidgetTester tester) => tester.runAsync(() async {
+    catalog.dispose();
     await checkpoint(database, root, 'final');
     await database.close();
     await archiveOwned(root);
@@ -249,15 +264,45 @@ Future<void> expectLoad(
     ),
     load,
   );
+  // The library is the catalog browser, which shows no best load; the
+  // exercise editor is its visible consumer (checkEditor).
   if (label != null) {
-    expect(textWithAnyOf(find.byType(LibraryTab), [label]), findsWidgets);
+    expect(textWithAnyOf(find.byType(LibraryTab), [label]), findsNothing);
   }
   expect(tester.takeException(), isNull);
 }
 
-Future<void> checkEditor(WidgetTester tester, String name, String label) async {
-  await tester.tap(find.text(name));
+/// Opens the editor of the custom exercise [name] from the library: its
+/// row opens the details, whose Edit action opens the editor.
+Future<void> openEditor(WidgetTester tester, String name) async {
+  await tester.enterText(find.byKey(const Key('catalog-search')), name);
+  await tester.pump();
+  await tester.pump();
+  final row = find
+      .descendant(of: find.byType(CatalogPickerRow), matching: find.text(name))
+      .first;
+  await tester.scrollUntilVisible(
+    row,
+    100,
+    scrollable: find
+        .descendant(
+          of: find.byType(CatalogPicker),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await tester.ensureVisible(row);
+  await tester.pump();
+  await tester.tap(row);
+  await tester.pump();
+  await settleReal(tester, ticks: 10);
+  await tester.tap(find.text('Edit exercise'));
   await settleReal(tester);
+  expect(find.byType(ExerciseEditor), findsOneWidget);
+}
+
+Future<void> checkEditor(WidgetTester tester, String name, String label) async {
+  await openEditor(tester, name);
   await scrollIntoView(tester, find.byType(ExerciseEditor), find.text(label));
   expect(find.text(label), findsWidgets);
   expect(tester.takeException(), isNull);
@@ -362,6 +407,7 @@ void main() {
         tester,
         seed: (db) => seedExercise(db, 'bench', 'Synthetic Bench'),
       );
+      h.custom('bench', 'Synthetic Bench');
       ActiveSessionController? controller;
       try {
         setPhone(tester, width: 412, height: 1200);
@@ -424,8 +470,7 @@ void main() {
           () => visibility(h.localDatabase, workout, restore: true),
         );
         await expectLoad(tester, h, 'bench', 90.25, '90.25kg');
-        await tester.tap(find.text('Synthetic Bench'));
-        await settleReal(tester);
+        await openEditor(tester, 'Synthetic Bench');
         final editor = tester.state(find.byType(ExerciseEditor));
         final name = find
             .descendant(
@@ -561,6 +606,7 @@ void main() {
       try {
         setPhone(tester, width: 320, height: 1400);
         final exercise = ids['exercise:imported']!;
+        h.custom(exercise, 'Imported imported');
         final workout = ids['old']!;
         final higher = ids['higher']!;
         await showLibrary(tester, h);

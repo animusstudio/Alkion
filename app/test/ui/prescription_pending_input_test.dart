@@ -254,7 +254,7 @@ void main() {
       expect(guard.isDirty(), isFalse);
       await tester.tap(find.text('Advanced'));
       await tester.pump();
-      await _type(tester, 'Start weight', '20kg', '25');
+      await _type(tester, 'Warmups', '1', '2');
       await tester.ensureVisible(find.text('Advanced'));
       await tester.pump();
       expect(tester.testTextInput.hasAnyClients, isTrue);
@@ -263,7 +263,7 @@ void main() {
       await tester.pump();
       expect(tester.takeException(), isNull);
       expect(guard.isDirty(), isTrue);
-      expect(find.text('START WEIGHT'), findsNothing);
+      expect(find.text('WARMUPS'), findsNothing);
       await scrollIntoView(
         tester,
         find.byType(ExerciseEditor),
@@ -274,7 +274,7 @@ void main() {
       final saved = (await tester.runAsync(
         () => ExerciseRepository.local(h.database).byId('ex3'),
       ))!;
-      expect(saved.baseWeightKg, 25);
+      expect(saved.defaultWarmupSets, 2);
       await h.unmount(tester);
     },
   );

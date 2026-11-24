@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:alkion/catalog_ui/catalog_picker.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
@@ -29,11 +30,60 @@ import '../alkion/domains/local_screen_harness.dart';
 import '../support/layout_expect.dart';
 import '../alkion/domains/prepared_intent_retry_test.dart' show FaultDatabase;
 import '../support/icon_finders.dart';
+import '../support/screen_harness.dart' as real;
 
 Future<void> tap(WidgetTester tester, Finder host, String text) async {
   await scrollIntoView(tester, host, find.text(text));
   await tester.tap(find.text(text));
   await settleReal(tester, ticks: 4);
+}
+
+/// Chooses [choiceKey] in the open catalog picker of [h]: searches [query],
+/// taps the row and, in a picker that adds several, confirms the selection.
+Future<void> pickCatalogChoice(
+  WidgetTester tester, {
+  required String query,
+  required String choiceKey,
+  bool confirm = true,
+}) async {
+  await tester.enterText(find.byKey(const Key('catalog-search')), query);
+  // A search first paints its input, then commits and lazily builds rows.
+  await tester.pump();
+  await tester.pump();
+  final row = find.byKey(ValueKey(choiceKey));
+  await tester.scrollUntilVisible(
+    row,
+    100,
+    scrollable: find
+        .descendant(
+          of: find.byType(CatalogPicker),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await tester.tap(row);
+  await tester.pump();
+  if (confirm) await tester.tap(find.textContaining('Add selected'));
+  await real.settleReal(tester, ticks: 10);
+}
+
+/// Opens a support harness over a synthetic catalog with one custom
+/// exercise named [name] and returns its stored id.
+Future<String> openWithCustom(
+  WidgetTester tester,
+  real.ScreenHarness h,
+  String name,
+) async {
+  final bundle = real.syntheticCatalogBundle();
+  late String id;
+  await h.open(
+    tester,
+    catalog: bundle,
+    seed: (d) async {
+      id = await real.seedExercise(d, 'custom-plain', name, catalog: bundle);
+    },
+  );
+  return id;
 }
 
 /// Sets the open card's RIR to off: a chip selects it, a second tap clears.
@@ -229,57 +279,6 @@ void main() {
   );
 
   testWidgets(
-    'new exercise identity saves absent optional values; disclosure is clean',
-    (tester) async {
-      final h = ScreenHarness();
-      addTearDown(h.close);
-      await h.open(tester);
-      setPhone(tester, width: 412);
-      final guard = EditorGuard();
-      var closed = 0;
-      await tester.pumpWidget(
-        h.wrap(
-          Scaffold(
-            body: ExerciseEditor(
-              id: null,
-              onBack: () => closed++,
-              guard: guard,
-            ),
-          ),
-        ),
-      );
-      await settleReal(tester);
-      expect(find.text('START WEIGHT'), findsNothing);
-      await tap(tester, find.byType(ExerciseEditor), 'Advanced');
-      expect(guard.isDirty(), isFalse);
-      await tap(tester, find.byType(ExerciseEditor), 'Advanced');
-      expect(guard.isDirty(), isFalse);
-      await scrollIntoView(
-        tester,
-        find.byType(ExerciseEditor),
-        find.text('EXERCISE NAME'),
-      );
-      await tester.enterText(input('Exercise name'), 'Simple');
-      await tap(tester, find.byType(ExerciseEditor), 'Create exercise');
-      expect(closed, 1);
-      final saved = (await tester.runAsync(
-        () => ExerciseRepository.local(h.database).all(),
-      ))!.singleWhere((e) => e.name == 'Simple');
-      expect([
-        saved.baseWeightKg,
-        saved.defaultRepLow,
-        saved.defaultRepHigh,
-        saved.defaultWorkingSets,
-        saved.defaultWarmupSets,
-        saved.defaultRirLow,
-        saved.defaultRirHigh,
-        saved.defaultRestSeconds,
-      ], everyElement(isNull));
-      await h.unmount(tester);
-    },
-  );
-
-  testWidgets(
     'optional defaults clear independently and saved zero warmups survive disclosure',
     (tester) async {
       final h = ScreenHarness();
@@ -384,20 +383,10 @@ void main() {
   testWidgets(
     'preferences persist and an open day captures creation defaults',
     (tester) async {
-      final h = ScreenHarness();
+      final h = real.ScreenHarness();
       addTearDown(h.close);
-      await h.open(tester);
+      final id = await openWithCustom(tester, h, 'Plain');
       setPhone(tester, width: 412);
-      await tester.runAsync(() async {
-        await ExerciseRepository.local(h.database).createExercise(
-          ExerciseDraft(
-            name: 'Plain',
-            muscleGroup: 'chest',
-            compound: false,
-            plateStepKg: 2.5,
-          ),
-        );
-      });
       await tester.pumpWidget(
         h.wrap(Scaffold(body: DayEditor(id: null, onBack: () {}))),
       );
@@ -407,9 +396,13 @@ void main() {
         await h.settings.setRirControls(RirControls.show);
       });
       await tap(tester, find.byType(DayEditor), 'Add exercise');
-      await tester.tap(find.text('Plain'));
-      await settleReal(tester);
+      await pickCatalogChoice(
+        tester,
+        query: 'Plain',
+        choiceKey: h.catalog.exercises[id]!.key,
+      );
       final slot = tester.widget<DaySlotCard>(find.byType(DaySlotCard)).draft;
+      expect(slot.exerciseId, id);
       expect(
         (slot.repLow, slot.repHigh, slot.rirPolicy),
         (8, 8, RirPolicy.off),
