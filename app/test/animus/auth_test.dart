@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:alkion/animus/adapters/auth.dart';
 import 'package:alkion/animus/adapters/auth_browser.dart';
@@ -9,6 +10,8 @@ import 'package:alkion/animus/contracts.dart';
 import 'package:alkion/animus/probe.dart';
 import 'package:alkion/animus/ports.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:logging/logging.dart';
 import 'package:oidc/oidc.dart' show OidcAuthorizeRequest;
 import 'package:oidc_platform_interface/oidc_platform_interface.dart';
@@ -362,6 +365,284 @@ void main() {
       await controller.close();
       controller.dispose();
     }
+  });
+
+  group('outer sign-in bound', () {
+    // Generous: every test settles its preconditions through gates first, so
+    // a loaded machine cannot fire the bound before the browser opens.
+    const bound = Duration(seconds: 1);
+    OidcAnimusAuth bounded(AnimusBrowserPort browser) => OidcAnimusAuth(
+      scope: fixture.scope,
+      secrets: fixture.secrets,
+      browser: browser,
+      httpClientFactory: fixture.client,
+      signInTimeout: bound,
+    );
+    Matcher failure(AnimusAuthFailureKind kind) =>
+        throwsA(isA<AnimusAuthFailure>().having((f) => f.kind, 'kind', kind));
+
+    test('frozen past the bound with the browser window elapsed is timed '
+        'out, with the usual clean-up', () async {
+      fixture.browser.gate = Completer<Uri?>();
+      final bounded0 = bounded(fixture.browser);
+      final outcome = expectLater(
+        bounded0.authorize(),
+        failure(AnimusAuthFailureKind.timedOut),
+      );
+      await _until(() => fixture.browser.pending);
+      fixture.browser.elapsed = true;
+      await outcome;
+      expect(fixture.browser.cancellations, greaterThan(0));
+      expect(fixture.exchanges, 0);
+      expect(fixture.secrets.values, isEmpty);
+      await bounded0.close();
+    });
+
+    test('a browser still inside its window stays unavailable', () async {
+      fixture.browser.gate = Completer<Uri?>();
+      final bounded0 = bounded(fixture.browser);
+      await expectLater(
+        bounded0.authorize(),
+        failure(AnimusAuthFailureKind.unavailable),
+      );
+      await bounded0.close();
+    });
+
+    test('a callback at 299 s then a hung exchange is unavailable', () async {
+      fixture.tokenGate = Completer<void>();
+      final clock = _Clocks();
+      final bounded0 = bounded(
+        SystemAnimusBrowser(
+          platform: AnimusPlatform.android,
+          android: _SuspendingAndroid(
+            clock,
+            const Duration(seconds: 299),
+            monotonic: true,
+          ),
+          wallClock: clock.wall,
+          monotonicClock: clock.monotonic,
+        ),
+      );
+      await expectLater(
+        bounded0.authorize(),
+        failure(AnimusAuthFailureKind.unavailable),
+      );
+      expect(fixture.exchanges, 1);
+      expect(fixture.secrets.values, isEmpty);
+      fixture.tokenGate!.complete();
+      await bounded0.close();
+    });
+
+    test(
+      'a hang in discovery before the browser opens is unavailable',
+      () async {
+        final hung = Completer<void>();
+        final stalled = OidcAnimusAuth(
+          scope: fixture.scope,
+          secrets: fixture.secrets,
+          browser: fixture.browser,
+          httpClientFactory: () => MockClient((_) async {
+            await hung.future;
+            return http.Response('', 404);
+          }),
+          signInTimeout: bound,
+        );
+        // Even a window that would read as elapsed cannot matter: no call is
+        // outstanding because the browser was never opened.
+        fixture.browser.elapsed = true;
+        await expectLater(
+          stalled.authorize(),
+          failure(AnimusAuthFailureKind.unavailable),
+        );
+        expect(fixture.browser.launches, 0);
+        hung.complete();
+        await stalled.close();
+      },
+    );
+
+    test(
+      'suspended: the wall clock passed the window, the monotonic did not, '
+      'so the outer bound reports timed out and nothing is exchanged',
+      () async {
+        final clock = _Clocks();
+        final android = _HangingAndroid();
+        final browser = SystemAnimusBrowser(
+          platform: AnimusPlatform.android,
+          android: android,
+          wallClock: clock.wall,
+          monotonicClock: clock.monotonic,
+        );
+        final suspended = bounded(browser);
+        final pending = suspended.authorize();
+        final outcome = expectLater(
+          pending,
+          failure(AnimusAuthFailureKind.timedOut),
+        );
+        await android.opened.future.timeout(const Duration(seconds: 10));
+        expect(browser.authorizePending, isTrue);
+        expect(browser.windowElapsed, isFalse);
+        clock.wallElapsed = const Duration(seconds: 301);
+        expect(browser.windowElapsed, isTrue);
+        await outcome;
+        expect(fixture.exchanges, 0);
+        expect(fixture.secrets.values, isEmpty);
+        await suspended.close();
+      },
+    );
+
+    test('suspended: the browser\'s own expiry reports timed out for a late '
+        'callback, which is never exchanged', () async {
+      final clock = _Clocks();
+      final android = _HangingAndroid();
+      final browser = SystemAnimusBrowser(
+        platform: AnimusPlatform.android,
+        android: android,
+        wallClock: clock.wall,
+        monotonicClock: clock.monotonic,
+      );
+      final pending = browser.authorize(
+        authorizationUri: Uri.https('identity.example.test', '/authorize'),
+        redirectUri: fixture.scope.config.redirectUri,
+      );
+      final outcome = expectLater(
+        pending,
+        throwsA(isA<AnimusBrowserTimedOut>()),
+      );
+      await android.opened.future.timeout(const Duration(seconds: 10));
+      clock.wallElapsed = const Duration(seconds: 300);
+      android.deliver(fixture.scope.config.redirectUri.toString());
+      await outcome;
+      expect(browser.authorizePending, isFalse);
+      expect(browser.windowElapsed, isFalse);
+
+      // Through the adapter: the device suspends while the tab is open and
+      // the callback arrives after resume. No session and no exchange.
+      clock.wallElapsed = Duration.zero;
+      final late = OidcAnimusAuth(
+        scope: fixture.scope,
+        secrets: fixture.secrets,
+        browser: SystemAnimusBrowser(
+          platform: AnimusPlatform.android,
+          android: _SuspendingAndroid(clock, const Duration(seconds: 301)),
+          wallClock: clock.wall,
+          monotonicClock: clock.monotonic,
+        ),
+        httpClientFactory: fixture.client,
+      );
+      await expectLater(
+        late.authorize(),
+        failure(AnimusAuthFailureKind.timedOut),
+      );
+      expect(fixture.exchanges, 0);
+      expect(fixture.secrets.values, isEmpty);
+      await late.close();
+    });
+
+    test('freezer: the monotonic clock passed 301 s through the real browser '
+        'is timed out and nothing is exchanged', () async {
+      final clock = _Clocks();
+      final frozen = bounded(
+        SystemAnimusBrowser(
+          platform: AnimusPlatform.android,
+          android: _SuspendingAndroid(
+            clock,
+            const Duration(seconds: 301),
+            monotonic: true,
+          ),
+          wallClock: clock.wall,
+          monotonicClock: clock.monotonic,
+        ),
+      );
+      await expectLater(
+        frozen.authorize(),
+        failure(AnimusAuthFailureKind.timedOut),
+      );
+      expect(fixture.exchanges, 0);
+      expect(fixture.secrets.values, isEmpty);
+      await frozen.close();
+    });
+
+    test('Linux loopback: a callback after a 301 s wall step is timed out '
+        'and never exchanged', () async {
+      final probe = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final port = probe.port;
+      await probe.close(force: true);
+      final configured = AnimusConfig.fromEnvironment(
+        syntheticAnimusValues()
+          ..['ALKION_ANIMUS_REDIRECT_URI'] =
+              'http://127.0.0.1:$port/oauth2redirect',
+        platform: AnimusPlatform.linux,
+      )!;
+      await auth.close();
+      await fixture.close();
+      fixture = AuthFixture(config: configured);
+      await fixture.initialize();
+      final clock = _Clocks();
+      final launched = Completer<Uri>();
+      final linux = OidcAnimusAuth(
+        scope: fixture.scope,
+        secrets: fixture.secrets,
+        browser: SystemAnimusBrowser(
+          platform: AnimusPlatform.linux,
+          launch: (uri) async {
+            launched.complete(uri);
+            return true;
+          },
+          wallClock: clock.wall,
+          monotonicClock: clock.monotonic,
+        ),
+        httpClientFactory: fixture.client,
+        signInTimeout: bound,
+      );
+      final outcome = expectLater(
+        linux.authorize(),
+        failure(AnimusAuthFailureKind.timedOut),
+      );
+      final uri = await launched.future.timeout(const Duration(seconds: 10));
+      clock.wallElapsed = const Duration(seconds: 301);
+      final client = HttpClient()..findProxy = (_) => 'DIRECT';
+      final request = await client.getUrl(
+        configured.redirectUri.replace(
+          queryParameters: {
+            'code': 'late-code',
+            'state': uri.queryParameters['state']!,
+          },
+        ),
+      );
+      await (await request.close()).drain<void>();
+      client.close(force: true);
+      await outcome;
+      expect(fixture.exchanges, 0);
+      expect(fixture.secrets.values, isEmpty);
+      await linux.close();
+    });
+
+    test('the browser timeout is latched across an extra event-loop turn, '
+        'so the outer bound still reports timed out', () async {
+      fixture.browser.failure = const AnimusBrowserTimedOut();
+      final released = Completer<void>();
+      final latched = OidcAnimusAuth(
+        scope: fixture.scope,
+        secrets: fixture.secrets,
+        browser: fixture.browser,
+        httpClientFactory: fixture.client,
+        signInTimeout: bound,
+        afterBrowserTimedOut: () => released.future,
+      );
+      // The browser has settled (not pending, window not elapsed) and the
+      // failure is held back one turn; the outer bound fires in that gap.
+      final outcome = expectLater(
+        latched.authorize(),
+        failure(AnimusAuthFailureKind.timedOut),
+      );
+      await _until(() => fixture.browser.launches == 1);
+      await Future<void>.delayed(bound + const Duration(milliseconds: 200));
+      released.complete();
+      await outcome;
+      expect(fixture.browser.pending, isFalse);
+      expect(fixture.exchanges, 0);
+      await latched.close();
+    });
   });
 
   group('Disconnect sign-out', () {
@@ -779,11 +1060,65 @@ void main() {
 }
 
 Future<void> _until(bool Function() done) async {
-  for (var i = 0; i < 200; i++) {
+  for (var i = 0; i < 1000; i++) {
     if (done()) return;
     await Future<void>.delayed(const Duration(milliseconds: 5));
   }
   throw StateError('Synthetic operation did not reach bounded checkpoint');
+}
+
+class _Clocks {
+  final _wallStart = DateTime.utc(2026, 1, 1);
+  Duration wallElapsed = Duration.zero;
+  Duration monotonicElapsed = Duration.zero;
+  DateTime wall() => _wallStart.add(wallElapsed);
+  Duration monotonic() => monotonicElapsed;
+}
+
+class _SuspendingAndroid extends OidcAndroidHostApi {
+  _SuspendingAndroid(this.clock, this.elapsed, {this.monotonic = false});
+  final _Clocks clock;
+  final Duration elapsed;
+  final bool monotonic;
+  @override
+  Future<String?> authorize(
+    String url,
+    String? redirectUri,
+    String? callbackUrlScheme,
+    Map<String, Object?> options,
+  ) async {
+    if (monotonic) {
+      clock.monotonicElapsed = elapsed;
+    } else {
+      clock.wallElapsed = elapsed;
+    }
+    final state = Uri.parse(url).queryParameters['state']!;
+    return Uri.parse(redirectUri!)
+        .replace(queryParameters: {'code': 'late-code', 'state': state})
+        .toString();
+  }
+
+  @override
+  Future<void> cancel() async {}
+}
+
+class _HangingAndroid extends OidcAndroidHostApi {
+  final opened = Completer<void>();
+  final _result = Completer<String?>();
+  void deliver(String callback) => _result.complete(callback);
+  @override
+  Future<String?> authorize(
+    String url,
+    String? redirectUri,
+    String? callbackUrlScheme,
+    Map<String, Object?> options,
+  ) {
+    opened.complete();
+    return _result.future;
+  }
+
+  @override
+  Future<void> cancel() async {}
 }
 
 /// Delivers a valid callback after the flow bound and ignores the cancel, as a
