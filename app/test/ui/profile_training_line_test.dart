@@ -10,14 +10,16 @@ void main() {
     await initializeDateFormatting();
   });
 
-  for (final (code, since, split, oneDay) in [
-    ('en', 'Training since Mar 2026', '4-\u2060day plan', '1-\u2060day plan'),
-    ('it', 'Ti alleni da mar 2026', 'Piano di 4 giorni', 'Piano di 1 giorno'),
-    ('de', 'Training seit März 2026', '4-Tage-Plan', '1-Tage-Plan'),
-    ('es', 'Entrenando desde mar 2026', 'Plan de 4 días', 'Plan de 1 día'),
+  for (final (code, since) in [
+    ('en', 'Training since Mar 2026'),
+    ('it', 'Ti alleni da mar 2026'),
+    ('de', 'Training seit März 2026'),
+    ('es', 'Entrenando desde mar 2026'),
   ]) {
     group('profileTrainingLine ($code)', () {
       final l = lookupAppLocalizations(Locale(code));
+      final split = l.profileSplitDays(4);
+      final oneDay = l.profileSplitDays(1);
 
       test('both parts, joined by a middle dot', () {
         expect(

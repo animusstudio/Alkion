@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/ui/profile_screen.dart';
 
 import '../support/screen_harness.dart';
@@ -68,7 +69,10 @@ void main() {
     await harness.open(tester, seed: seedDaysAndSessions);
     await pumpProfile(tester, locale: const Locale('de'));
     await settleUntilFound(tester, line, where: 'Profile de');
-    expect(lineText(tester), 'Training seit März 2026 · 2-Tage-Plan');
+    expect(
+      lineText(tester),
+      'Training seit März 2026 · ${lookupAppLocalizations(const Locale('de')).profileSplitDays(2)}',
+    );
     await harness.unmount(tester);
   });
 

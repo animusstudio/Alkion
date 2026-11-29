@@ -64,4 +64,32 @@ void main() {
       await harness.unmount(tester);
     });
   }
+
+  for (final code in ['en', 'it']) {
+    final locale = Locale(code);
+    testWidgets('an unreadable bodyweight date shows no raw string ($code)', (
+      tester,
+    ) async {
+      final l = lookupAppLocalizations(locale);
+      await harness.open(
+        tester,
+        seed: (d) => d.execute(
+          "INSERT INTO bodyweight_logs (id, user_id, date, weight_kg, created_at) VALUES ('bw-x', 'u1', 'not-a-date', '80.00', '2026-05-01T00:00:00.000Z')",
+        ),
+      );
+      await tester.pumpWidget(
+        harness.wrap(
+          ProfileScreen(onClose: () {}, onLogout: () async {}, auth: Object()),
+          locale: locale,
+        ),
+      );
+      await settleUntilFound(
+        tester,
+        find.text(l.plainTodayNoDate),
+        where: 'Profile bodyweight $code',
+      );
+      expect(find.textContaining('not-a-date'), findsNothing);
+      await harness.unmount(tester);
+    });
+  }
 }

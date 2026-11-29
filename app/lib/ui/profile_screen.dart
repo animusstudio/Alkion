@@ -276,9 +276,15 @@ class _QuickStatsState extends State<_QuickStats> {
                       value: bwText,
                       horizontal: stacked,
                       detail: current == null && bwEntries.isNotEmpty
-                          ? uncertainDay != null
+                          ? uncertainDay != null ||
+                                    qualifiedCalendarDate(
+                                          bwEntries.last.date,
+                                        ) ==
+                                        null
                                 ? l.plainTodayNoDate
-                                : l.alkionUnavailableOn(bwEntries.last.date)
+                                : l.alkionUnavailableOn(
+                                    fmtDate(bwEntries.last.date, l.localeName),
+                                  )
                           : null,
                     ),
                   ),
