@@ -713,7 +713,7 @@
   },
   "trainingWeekdayUnavailable": "Día de la semana no disponible",
   "trainingOpenPlan": "Abrir Plan",
-  "trainingEnableDayInPlan": "Activa un día en Plan",
+  "trainingEnableDayInPlan": "Activa un día",
   "trainingNoActiveDays": "Todos tus días están desactivados. Activa uno en Plan o empieza un entrenamiento libre.",
   "trainingStartUnavailable": "Entrenamiento no disponible",
   "trainingDayStartUnavailable": "{name} está desactivado. Actívalo en Plan.",

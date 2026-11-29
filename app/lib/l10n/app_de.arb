@@ -312,7 +312,7 @@
       }
     }
   },
-  "profileSplitDays": "{count, plural, =1{1-Tage-Plan} other{{count}-Tage-Plan}}",
+  "profileSplitDays": "{count, plural, =1{1-Tages-Plan} other{{count}-Tage-Plan}}",
   "profileStatSessions": "Trainings",
   "profileStatPrs": "PRs",
   "profileStatBodyweight": "Körpergewicht",
@@ -713,10 +713,10 @@
   },
   "trainingWeekdayUnavailable": "Wochentag nicht verfügbar",
   "trainingOpenPlan": "Plan öffnen",
-  "trainingEnableDayInPlan": "Schalte einen Tag im Plan ein",
+  "trainingEnableDayInPlan": "Tag einschalten",
   "trainingNoActiveDays": "Alle deine Tage sind ausgeschaltet. Schalte im Plan einen ein oder starte ein freies Training.",
   "trainingStartUnavailable": "Training nicht verfügbar",
-  "trainingDayStartUnavailable": "{name} ist ausgeschaltet. Schalte es im Plan ein.",
+  "trainingDayStartUnavailable": "{name} ist ausgeschaltet. Schalte den Tag im Plan ein.",
   "@trainingDayStartUnavailable": {
     "placeholders": {
       "name": {
@@ -935,11 +935,11 @@
   "splitVolumeDays": "{count, plural, =1{1 Tag} other{{count} Tage}}",
   "plainProfileVersion": "Alkion v{version}",
   "plainProfileBuild": "Build: {name}",
-  "plainProfileTrainingHint": "Gilt für dein aktuelles und alle künftigen Trainings.",
+  "plainProfileTrainingHint": "Gilt für aktuelle und künftige Trainings.",
   "plainTodayNoDate": "Kein Datum",
   "plainTodayNoValue": "-",
   "plainTodayCouldntLoad": "Konnte nicht geladen werden",
-  "plainTodayEmptyWorkout": "Leeres Training – füge Übungen unterwegs hinzu",
+  "plainTodayEmptyWorkout": "Leeres Training – füge Übungen nach und nach hinzu",
   "plainTodayBasedOnSets": "Basiert auf {known} von {total} Sätzen",
   "plainHistoryDiscardTitle": "Nicht gespeicherte Änderungen verwerfen?",
   "plainHistoryDiscardSets": "{count, plural, =1{1 Satz ist noch nicht gespeichert.} other{{count} Sätze sind noch nicht gespeichert.}}",
