@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/data/day_template_repository.dart';
-import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
@@ -16,7 +15,9 @@ import 'package:alkion/widgets/plan_form.dart' show ChipSelect;
 import 'package:alkion/theme/alkion_icon.dart';
 import '../alkion/domains/local_screen_harness.dart';
 import '../alkion/domains/prepared_intent_retry_test.dart' show FaultDatabase;
-import 'training_prescriptions_test.dart' show tap, input;
+import 'training_prescriptions_test.dart'
+    show tap, input, pickCatalogChoice, openWithCustom;
+import '../support/screen_harness.dart' as real;
 import '../support/icon_finders.dart';
 
 void main() {
@@ -123,21 +124,11 @@ void main() {
     testWidgets(
       'captured ${initial.name} decides the RIR row of a new slot without numeric defaults',
       (tester) async {
-        final h = ScreenHarness();
+        final h = real.ScreenHarness();
         addTearDown(h.close);
-        await h.open(tester);
+        final id = await openWithCustom(tester, h, 'Plain');
         setPhone(tester, width: 412);
-        await tester.runAsync(() async {
-          await h.settings.setRirControls(initial);
-          await ExerciseRepository.local(h.database).createExercise(
-            ExerciseDraft(
-              name: 'Plain',
-              muscleGroup: 'chest',
-              compound: false,
-              plateStepKg: 2.5,
-            ),
-          );
-        });
+        await tester.runAsync(() => h.settings.setRirControls(initial));
         await tester.pumpWidget(
           h.wrap(Scaffold(body: DayEditor(id: null, onBack: () {}))),
         );
@@ -148,8 +139,11 @@ void main() {
           ),
         );
         await tap(tester, find.byType(DayEditor), 'Add exercise');
-        await tester.tap(find.text('Plain'));
-        await settleReal(tester);
+        await pickCatalogChoice(
+          tester,
+          query: 'Plain',
+          choiceKey: h.catalog.exercises[id]!.key,
+        );
         // The new card opens; its RIR follows the captured preference.
         final card = tester.widget<DaySlotCard>(find.byType(DaySlotCard));
         expect(card.expanded, isTrue);

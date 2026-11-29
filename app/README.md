@@ -1,8 +1,8 @@
 # Alkion app development
 
 The account-free Alkion runtime stores local profiles, workouts, settings and
-immutable outbox entries in SQLite. Backup/restore and transfer preserve original
-bytes and uncertain recovery state. Local use requires no backend or account.
+immutable outbox entries in SQLite. Backup/restore preserves original bytes and
+uncertain recovery state. Local use requires no backend or account.
 An explicitly configured [optional Animus connection](../docs/alkion/animus-connection.md)
 provides browser sign-in, a confirmed foreground read-access check and a separate
 [manual selected-workout send](../docs/alkion/animus-workout-upload.md). Fresh
@@ -93,15 +93,15 @@ for browse/muscle inputs and the APK guard.
 - `lib/store/`, `lib/domain/`, `lib/data/`: SQLite admission/recovery,
   revisioned domain actions and immutable local outbox.
 - `lib/data/`, `lib/session/`: repositories, drafts, finished workouts and timers.
-- `lib/recovery/`, `lib/transfer/`: backup, restore, quarantine and import contracts.
+- `lib/recovery/`, `lib/export/`: backup, restore, quarantine and the history export.
 - `lib/animus/`: optional scoped auth, secret storage, foreground read verification
   and explicit selected-native-workout transport.
 - `lib/ui/`, `lib/shell/`, `lib/widgets/`, `lib/theme/`: application UI.
 - `test/`, `tool/`: unit/widget/native-boundary tests and focused local proof tools.
 
 Follow [app agent guidance](AGENTS.md), [current development](../docs/alkion/development.md)
-and [integrated acceptance](../docs/alkion/acceptance.md). Driver, store, transfer
-and backup Make routes require explicit disposable fixture paths. The bespoke
+and [integrated acceptance](../docs/alkion/acceptance.md). Driver, store and
+backup-verification Make routes require explicit disposable fixture paths. The bespoke
 Android campaign tools are retired; use the [manual APK checklist](../docs/alkion/android-smoke.md)
 for a small device smoke check. Host tests do not establish device behavior.
 

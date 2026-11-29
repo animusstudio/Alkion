@@ -9,8 +9,8 @@ target. It works locally without an account or backend. Workouts, history,
 training plans and settings live in a profile-scoped SQLite store.
 
 The app includes workout logging and resume, rest notifications, an editable
-exercise catalog, history and progress views, manual backup/restore, and reviewed
-local transfer/import workflows. Originals and uncertain recovery state remain
+exercise catalog, history and progress views, manual backup/restore and a history
+export. Originals and uncertain recovery state remain
 separate from corrections and derived results. Replicas are not backups.
 
 An explicitly configured [optional Animus connection](docs/alkion/animus-connection.md)
@@ -50,9 +50,9 @@ For a fresh checkout and optional private body artwork, see
 
 ## Source layout
 
-- `app/lib/`: local store, domain workflows, backup/recovery/transfer and Flutter UI.
+- `app/lib/`: local store, domain workflows, backup/recovery, export and Flutter UI.
 - `app/test/`: unit, widget, real SQLite and synthetic fixture tests.
-- `app/tool/`: focused local SQLite, backup and transfer qualification tools.
+- `app/tool/`: focused local SQLite and backup qualification tools.
 - `scripts/`, `tests/`: retained capture evidence validation.
 - `docs/alkion/`: current architecture, contracts, acceptance and owner gates.
 - `docs/history/`, `docs/superpowers/`: source provenance and dated design history.

@@ -366,9 +366,7 @@ Future<void> resumeFinishedSession(
 }
 
 /// Returns the next [DayTemplate] in position-based rotation, or null if there
-/// are no day templates.
-///
-/// Delegates to [DayTemplateRepository.nextInRotation].
+/// are no day templates. The selection itself is [selectNextDay].
 Future<DayTemplate?> nextInRotation(
   DayTemplateRepository dayRepo,
   SessionRepository sessionRepo,

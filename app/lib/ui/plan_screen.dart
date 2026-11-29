@@ -28,7 +28,8 @@ import 'targets_tab.dart';
 // ── Editor-route state ────────────────────────────────────────────────────
 
 /// Describes which in-place page is currently open.
-/// [kind] is `'day'` or `'exercise'`; [id] is the row id (null = new).
+/// [kind] is `'day'` or `'exercise'`; [id] is the row id (null = a new day;
+/// an exercise always has one).
 /// Built fresh for every open and every mode change, so a page still fading
 /// out can never answer for, or close, the one that replaced it.
 class _EditorRoute {
@@ -38,6 +39,8 @@ class _EditorRoute {
     this.editing = true,
     this.returnToView = false,
   }) : assert(editing || (kind == 'day' && id != null)),
+       // Exercises are created only through the catalog picker.
+       assert(kind == 'day' || id != null),
        assert(editing || !returnToView);
   final String kind; // 'day' | 'exercise'
   final String? id;
@@ -238,7 +241,7 @@ class PlanScreenState extends State<PlanScreen> {
       if (!_editor!.editing) return l.planTabSplit;
       return _editor!.id != null ? l.planEditDay : l.planNewDay;
     }
-    return _editor!.id != null ? l.planEditExercise : l.planNewExercise;
+    return l.planEditExercise;
   }
 
   // ── Header ────────────────────────────────────────────────────────────────
@@ -338,7 +341,7 @@ class PlanScreenState extends State<PlanScreen> {
         );
       } else {
         body = ExerciseEditor(
-          id: editor.id,
+          id: editor.id!,
           onBack: () => _closeEditor(editor),
           guard: editor.guard,
         );

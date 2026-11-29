@@ -77,9 +77,11 @@ Future<bool?> showWConfirm(
 
 /// The editors' write-failure feedback: a "Couldn't save" dialog with the
 /// [userMessage] for [error] and its category as a small details line. A
-/// write the store refused because it needs recovery says so in words
-/// instead (nothing changed; recover, then retry). Does nothing if [context]
-/// is no longer mounted.
+/// write the store refused until it is recovered shows only the generic
+/// store-recovery sentence (the change wasn't saved; try again), with no
+/// details line. This helper has no retry hook, so its one action dismisses;
+/// the storage banner owns the retry. Never shows the exception text. Does
+/// nothing if [context] is no longer mounted.
 Future<void> showWriteFailed(BuildContext context, Object error) async {
   debugPrint('write failed: $error');
   if (!context.mounted) {

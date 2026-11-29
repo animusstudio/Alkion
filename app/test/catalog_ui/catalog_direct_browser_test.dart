@@ -767,7 +767,7 @@ void main() {
   );
 
   testWidgets(
-    'custom and legacy stay distinct and searchable; mapped catalog owned row is not duplicated',
+    'an exercise without catalog data is never offered; custom stays searchable; mapped catalog owned row is not duplicated',
     (tester) async {
       final fixture = await openDurableBrowser(tester);
       final database = fixture.database;
@@ -815,13 +815,13 @@ void main() {
         'Shared synthetic',
       );
       await tester.pumpAndSettle();
-      final legacyRow = find.byKey(ValueKey(CatalogChoice.owned(legacy).key));
-      await showRow(tester, legacyRow);
-      expect(find.text('Legacy exercise'), findsOneWidget);
-      expect(find.text('Custom exercise'), findsOneWidget);
-      await tester.tap(legacyRow);
-      expect(edited, legacy.id);
       final customRow = find.byKey(ValueKey(state.choiceForOwned(custom).key));
+      await showRow(tester, customRow);
+      expect(find.text('Custom exercise'), findsOneWidget);
+      // The stored exercise without catalog data has no choice and no label.
+      expect(find.text('Legacy exercise'), findsNothing);
+      expect(find.byKey(ValueKey('owned:${legacy.id}@default')), findsNothing);
+      expect(find.text('Shared synthetic name'), findsOneWidget);
       await tester.tap(customRow);
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Edit exercise'));
@@ -842,7 +842,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.byKey(ValueKey(CatalogChoice.owned(catalogOwned).key)),
+        find.byKey(ValueKey('owned:${catalogOwned.id}@default')),
         findsNothing,
       );
       await tester.pumpWidget(const SizedBox());
@@ -851,7 +851,7 @@ void main() {
   );
 
   testWidgets(
-    'modal legacy details never persist unsupported favorite and catalog reopens',
+    'an exercise without catalog data is not offered and favorites persist across reopen',
     (tester) async {
       late Directory temporary;
       AlkionRuntime? runtime;
@@ -900,26 +900,17 @@ void main() {
         legacy.name,
       );
       await tester.pumpAndSettle();
-      final row = find.byKey(ValueKey(CatalogChoice.owned(legacy).key));
-      await tester.scrollUntilVisible(
-        row,
-        100,
-        scrollable: find
-            .descendant(
-              of: find.byType(CatalogPicker),
-              matching: find.byType(Scrollable),
-            )
-            .first,
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(legacy.name), findsOneWidget, reason: 'search field');
+      expect(
+        find.descendant(
+          of: find.byType(CatalogPickerRow),
+          matching: find.text(legacy.name),
+        ),
+        findsNothing,
       );
-      await tester.tap(
-        find.descendant(of: row, matching: find.byTooltip('Details')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Favorite / unfavorite'), findsNothing);
-      Navigator.of(tester.element(find.text('Muscle evidence'))).pop();
-      await tester.pumpAndSettle();
-      state.toggleFavorite(CatalogChoice.owned(legacy));
-      expect(state.favorites, isEmpty);
+      expect(find.text('Legacy exercise'), findsNothing);
       final supported = CatalogChoice.variant(fixtureId(10));
       await tester.runAsync(() async {
         state.toggleFavorite(supported);
@@ -941,47 +932,24 @@ void main() {
     },
   );
 
-  testWidgets('without bundle owned library still searches creates and edits', (
-    tester,
-  ) async {
-    final h = ScreenHarness();
-    await h.open(tester);
-    addTearDown(h.close);
-    String? edited;
-    var created = false;
-    await tester.pumpWidget(
-      h.wrap(
-        Scaffold(
-          body: LibraryTab(
-            onOpenEditor: (id) {
-              edited = id;
-              created = id == null;
-            },
-          ),
-        ),
-      ),
-    );
-    await settleReal(tester, ticks: 8);
-    await tester.tap(find.text('New exercise'));
-    expect(created, isTrue);
-    await tester.enterText(
-      find.byKey(const Key('library-search')),
-      longExercise,
-    );
-    await settleReal(tester, ticks: 4);
-    await tester.scrollUntilVisible(
-      find.text(longExercise).last,
-      100,
-      scrollable: find
-          .descendant(
-            of: find.byType(LibraryTab),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await tester.tap(find.text(longExercise).last);
-    expect(edited, isNotNull);
-    expect(find.text(longExercise2), findsNothing);
-    await h.unmount(tester);
-  });
+  testWidgets(
+    'without bundle the library shows the not-included state and opens nothing',
+    (tester) async {
+      final h = ScreenHarness();
+      await h.open(tester);
+      addTearDown(h.close);
+      final opened = <String>[];
+      await tester.pumpWidget(
+        h.wrap(Scaffold(body: LibraryTab(onOpenEditor: opened.add))),
+      );
+      await settleReal(tester, ticks: 8);
+      final l = lookupAppLocalizations(const Locale('en'));
+      expect(find.text(l.catalogNotIncluded), findsOneWidget);
+      expect(find.text(longExercise), findsNothing);
+      expect(find.byKey(const Key('library-search')), findsNothing);
+      expect(find.text('New exercise'), findsNothing);
+      expect(opened, isEmpty);
+      await h.unmount(tester);
+    },
+  );
 }

@@ -2,8 +2,8 @@ import '../workflows/compatibility_history_test.dart'
     show archiveOwned, checkpoint;
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/schema.dart';
-import 'package:alkion/transfer/transfer_service.dart';
 import 'best_load_consumers_test.dart' show importedBytes;
+import '../../support/stored_rows.dart';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/data/exercise_repository.dart';
@@ -38,24 +38,13 @@ void main() {
         schema: prescriptionSchemaRegistry(),
       );
       try {
-        final bytes = importedBytes(includeOverflow: true);
-        final outcome = await TransferService(
+        await seedStoredRows(
           numeric,
-        ).importArtifact(bytes, namespace: 'numeric-best-load');
-        expect(outcome.status, ImportStatus.selected);
+          dataOf(importedBytes(includeOverflow: true)),
+        );
         final before = await numeric.inventory();
-        final ids = {
-          for (final row in await numeric.getAll(
-            "SELECT external_id,local_id FROM origin_mappings WHERE source_kind='exercises'",
-          ))
-            row['external_id'] as String: row['local_id'] as String,
-        };
         final repo = ExerciseRepository.local(numeric);
-        final expected = {
-          ids['imported']!: 60.0,
-          ids['negative']!: -5.25,
-          ids['zero']!: 0.0,
-        };
+        final expected = {'imported': 60.0, 'negative': -5.25, 'zero': 0.0};
         expect(await repo.prTopSets(), expected);
         final stream = repo.watchPrTopSets();
         expect(await stream.first, expected);

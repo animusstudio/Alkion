@@ -5,12 +5,12 @@
   "commonCancel": "Cancel",
   "commonOk": "OK",
   "editorSaveFailed": "Couldn't save",
-  "errorConflict": "This changed since you opened it. Go back, open it again and retry.",
-  "errorBusy": "Alkion is still finishing another step. Wait a moment, then try again.",
-  "errorFile": "The file couldn't be read or written. Check the file and where it is stored, then try again.",
-  "errorForeignBackup": "This backup can't be used here. It belongs to another profile or changed during the restore.",
-  "errorDamaged": "This data is damaged or in a format this version can't read. It was left unchanged.",
-  "errorTooLarge": "The file is too large to process.",
+  "errorConflict": "This changed since you opened it. Open it again and retry.",
+  "errorBusy": "Alkion is still busy. Try again in a moment.",
+  "errorFile": "The file couldn't be read or saved. Try again.",
+  "errorForeignBackup": "This backup can't be restored here. Choose a different backup.",
+  "errorDamaged": "This version can't read this data. Nothing was changed.",
+  "errorTooLarge": "The file is too large.",
   "errorUnexpected": "Something went wrong. Try again.",
   "launchFailureTitle": "{app} couldn't start",
   "@launchFailureTitle": {
@@ -20,8 +20,7 @@
       }
     }
   },
-  "launchFailureStorage": "Local storage couldn't be opened.",
-  "launchFailurePreserved": "Your existing files are preserved.",
+  "launchFailureStorage": "Your data couldn't be opened, and it is kept unchanged.",
   "launchFailureTryAgain": "Try again",
   "launchFailureDetails": "Technical details",
   "todayGreeting": "Ready to train",
@@ -276,9 +275,6 @@
   "sessionReps": "Reps",
   "sessionRepsUnit": "reps",
   "sessionReorderExercises": "Reorder exercises",
-  "sessionSearchExercises": "Search exercises…",
-  "sessionNoExercisesFound": "No exercises found",
-  "sessionOtherMuscle": "Other",
   "restLabel": "REST",
   "restRestedLabel": "RESTED",
   "restAdd30s": "+30s",
@@ -294,7 +290,6 @@
   "planEditDay": "Edit training day",
   "planNewDay": "New training day",
   "planEditExercise": "Edit exercise",
-  "planNewExercise": "New exercise",
   "planDiscardTitle": "Discard changes?",
   "planDiscardDayMessage": "Your changes to this training day will be lost.",
   "planDiscardExerciseMessage": "Your changes to this exercise will be lost.",
@@ -397,7 +392,6 @@
     }
   },
   "exerciseEditorDeletePlain": "This cannot be undone.",
-  "exerciseEditorCreate": "Create exercise",
   "exerciseEditorSave": "Save exercise",
   "exerciseEditorName": "Exercise name",
   "exerciseEditorNamePlaceholder": "e.g. Incline Bench Press",
@@ -410,8 +404,6 @@
   "exerciseEditorStatsHint": "Tracked per exercise across every split.",
   "exerciseEditorPr": "Personal record",
   "exerciseEditorPrHint": "Best logged top set",
-  "exerciseEditorStartWeight": "Start weight",
-  "exerciseEditorStartWeightHint": "Top-set seed for the first session — history drives suggestions after that.",
   "exerciseEditorDefaultPrescription": "Default prescription",
   "exerciseEditorRest": "Rest",
   "exerciseEditorRestHint": "Rest between sets. Default inherits the global rest setting.",
@@ -424,20 +416,8 @@
     }
   },
   "exerciseEditorDeleteButton": "Delete exercise",
-  "exerciseCompound": "compound",
   "exerciseSheetTitle": "Choose exercise",
   "exerciseSheetSearchHint": "Search exercises or muscle…",
-  "exerciseSheetTracking": "Tracking",
-  "exerciseSheetBodyweight": "Bodyweight",
-  "exerciseSheetBodyweightSub": "Daily log",
-  "exerciseSheetEmpty": "No exercises match \"{query}\".",
-  "@exerciseSheetEmpty": {
-    "placeholders": {
-      "query": {
-        "type": "String"
-      }
-    }
-  },
   "targetsSetsPerWeek": "sets / wk",
   "targetsNoGoal": "no goal",
   "historyTitle": "History",
@@ -503,6 +483,72 @@
       }
     }
   },
+  "progressOverviewWeeksTitle": "Last {count} weeks",
+  "@progressOverviewWeeksTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "progressOverviewChartCaption": "Working sets per week",
+  "progressOverviewSessions": "{count, plural, =1{1 session} other{{count} sessions}}",
+  "@progressOverviewSessions": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "progressOverviewWorkingSets": "{count, plural, =1{1 working set} other{{count} working sets}}",
+  "@progressOverviewWorkingSets": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "progressOverviewNoSessions": "No sessions",
+  "progressOverviewWeekOf": "Week of {date}",
+  "@progressOverviewWeekOf": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "progressOverviewEmptyTitle": "No sessions in the last {count} weeks",
+  "@progressOverviewEmptyTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "progressOverviewEmptyBody": "Finish a workout and its sessions, sets and PRs appear here.",
+  "progressOverviewUnqualified": "{count, plural, =1{1 session without a valid date is not counted.} other{{count} sessions without a valid date are not counted.}}",
+  "@progressOverviewUnqualified": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "progressOverviewLoading": "Loading training weeks…",
+  "progressOverviewUnavailable": "Training weeks unavailable. They could not be loaded.",
+  "progressOverviewRecentPrs": "Recent PRs",
+  "progressOverviewNoPrs": "No PRs in the last {count} weeks",
+  "@progressOverviewNoPrs": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "progressOverviewPrsLoading": "Loading recent PRs…",
+  "progressOverviewPrsUnavailable": "Recent PRs unavailable. They could not be loaded.",
+  "progressOverviewAddedSetup": "Added setup",
+  "progressOverviewSetupUnidentified": "Setup not identified",
   "progressMetricTopSet": "Top set",
   "progressMetricEst1rm": "Est. 1RM",
   "progressMetricVolume": "Volume",
@@ -536,7 +582,89 @@
   "progressStatCurrent": "Current",
   "progressStatBest": "Best",
   "progressStat12wkDelta": "12wk Δ",
-  "progressEmpty": "No exercises found",
+  "progressMusclesTitle": "Sets per muscle",
+  "progressMusclesSource": "Counted from the catalog muscle profile saved with each set. Today's weekly volume uses exercise groups, so its numbers can differ.",
+  "progressMusclesPeriodLabel": "Period",
+  "progressMusclesPeriod": "{weeks} weeks",
+  "@progressMusclesPeriod": {
+    "placeholders": {
+      "weeks": {
+        "type": "int"
+      }
+    }
+  },
+  "progressMusclesRoleLabel": "Muscle role",
+  "progressMusclesRolePrimary": "Primary",
+  "progressMusclesRoleAny": "All roles",
+  "progressMusclesRoleHint": "All roles adds secondary and stabilizer sets. Warm-ups never count.",
+  "progressMusclesLoading": "Loading muscle counts…",
+  "progressMusclesUnavailable": "Muscle counts could not be read.",
+  "progressMusclesEmpty": "No workouts logged yet. Muscle counts appear after your first workout.",
+  "progressMusclesPeriodEmpty": "No working sets in the last {weeks} weeks.",
+  "@progressMusclesPeriodEmpty": {
+    "placeholders": {
+      "weeks": {
+        "type": "int"
+      }
+    }
+  },
+  "progressMusclesNoAttributed": "No set in this period is attributed to a muscle region in this view.",
+  "progressMusclesCoverage": "{count, plural, =0{Muscle coverage is partial. Every set in this period is attributed to a muscle in this view.} =1{Muscle coverage is partial. 1 set in this period is not attributed to a muscle in this view.} other{Muscle coverage is partial. {count} sets in this period are not attributed to a muscle in this view.}}",
+  "@progressMusclesCoverage": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "progressMusclesRegionLabel": "Region",
+  "progressMusclesSharedNote": "A set that works several regions counts in each one, so region counts are never added up.",
+  "progressMusclesRegionChip": "{count, plural, =1{{region}, 1 set} other{{region}, {count} sets}}",
+  "@progressMusclesRegionChip": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "region": {
+        "type": "String"
+      }
+    }
+  },
+  "progressMusclesRegionPeriod": "{count, plural, =1{{region}: 1 set in {weeks} weeks} other{{region}: {count} sets in {weeks} weeks}}",
+  "@progressMusclesRegionPeriod": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "region": {
+        "type": "String"
+      },
+      "weeks": {
+        "type": "int"
+      }
+    }
+  },
+  "progressMusclesChartCaption": "Working sets per week",
+  "progressMusclesWeekBar": "{count, plural, =1{Week of {date}: 1 set} other{Week of {date}: {count} sets}}",
+  "@progressMusclesWeekBar": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "progressHeatmapTitle": "Body heatmap",
+  "progressHeatmapLegendNote": "Shading shows working-set counts in the last {weeks} weeks, not muscle activation.",
+  "@progressHeatmapLegendNote": {
+    "placeholders": {
+      "weeks": {
+        "type": "int"
+      }
+    }
+  },
   "progressChooseExercise": "Choose exercise",
   "progressSame": "same",
   "progressRepDelta": "{count, plural, =1{{signed} rep} other{{signed} reps}}",
@@ -650,6 +778,52 @@
   "navPlan": "Plan",
   "profileGroupData": "Data",
   "progressChange": "CHANGE",
+  "progressExerciseEmpty": "No exercise logged yet",
+  "progressExerciseEmptyHint": "Log a workout and its exercises show their progress here.",
+  "progressExerciseSearchHint": "Search exercise, variant or setup",
+  "progressExerciseFamilies": "Exercises",
+  "progressExerciseVariants": "Variants",
+  "progressExerciseSetups": "Setups",
+  "progressExerciseLogged": "Logged",
+  "progressExerciseNoMatch": "Nothing matches \"{query}\".",
+  "@progressExerciseNoMatch": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "progressExerciseDefaultSetup": "Standard setup",
+  "progressExerciseSetupNumber": "Setup {number}",
+  "@progressExerciseSetupNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "progressExerciseSetupCount": "{count, plural, =1{1 setup} other{{count} setups}}",
+  "@progressExerciseSetupCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "progressExerciseVariantCount": "{count, plural, =1{1 variant} other{{count} variants}}",
+  "@progressExerciseVariantCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "progressExerciseDetailsUnavailable": "Catalog details unavailable",
+  "progressSectionsLabel": "Progress sections",
+  "progressSectionOverview": "Overview",
+  "progressSectionMuscles": "Muscles",
+  "progressSectionExercise": "Exercise",
+  "progressSectionBodyweight": "Bodyweight",
   "restUnavailableUntilSaved": "Unavailable until the workout is saved",
   "restChangesWaitForSave": "Rest changes wait until the workout is saved",
   "finishNotSavedBanner": "This workout isn't saved yet and is kept as it is. Tap Finish workout to try again.",
@@ -712,8 +886,8 @@
       }
     }
   },
-  "alkionStoreRecoveryTitle": "Local storage needs recovery",
-  "alkionStoreRecoveryBody": "This change has not been saved. Recover local storage, then retry the same change. Your draft and prior recovery are preserved.",
+  "alkionStoreRecoveryTitle": "Couldn't save",
+  "alkionStoreRecoveryBody": "Your change wasn't saved. Try again.",
   "alkionKnownSubtotal": "Known subtotal · {known}/{total} working sets",
   "@alkionKnownSubtotal": {
     "placeholders": {
@@ -725,16 +899,15 @@
       }
     }
   },
-  "alkionLegacyFallback": "Unavailable evidence · legacy display fallback",
-  "alkionRetry": "Retry local save",
-  "alkionKeptNoticeDraft": "Your unfinished workout couldn't be opened. Its saved data is kept and included in backups.",
-  "alkionKeptNoticeFinished": "Undo for your last finished workout couldn't be loaded. Its saved data is kept and included in backups. Workouts in History are not affected.",
-  "alkionKeptNoticeBoth": "Your unfinished workout and the undo for your last finished workout couldn't be opened. Their saved data is kept and included in backups. Workouts in History are not affected.",
+  "alkionRetry": "Try again",
+  "alkionKeptNoticeDraft": "Your unfinished workout couldn't be opened. Its data is safe.",
+  "alkionKeptNoticeFinished": "Undo for your last workout couldn't be loaded. Its data is safe.",
+  "alkionKeptNoticeBoth": "Your unfinished workout and the undo for your last workout couldn't be opened. Their data is safe.",
   "alkionKeptDataSection": "Kept workout data",
   "alkionKeptDataDraft": "Unfinished workout",
-  "alkionKeptDataFinished": "Finish undo data",
+  "alkionKeptDataFinished": "Undo for a finished workout",
   "alkionKeptDataOther": "Workout data",
-  "alkionKeptDataExplain": "Kept as evidence and included in backups.",
+  "alkionKeptDataExplain": "Kept safe and included in backups.",
   "alkionDateUnavailable": "Date unavailable · {raw}",
   "@alkionDateUnavailable": {
     "placeholders": {
@@ -789,25 +962,14 @@
   },
   "alkionBackupNone": "No backup yet",
   "alkionBackupTitle": "Backup & restore",
-  "alkionBackupSection": "Manual backup",
-  "alkionBackupExplain": "A backup counts only once it is verified. Copy the file off this device and check it there; sharing or copying alone is not proof. Alkion never schedules or reminds, so work after your last verified backup can be lost.",
-  "alkionBackupCreate": "Create backup",
-  "alkionBackupCreating": "Creating and verifying the backup…",
-  "alkionBackupCreated": "Backup saved and verified",
-  "alkionBackupCreatedMessage": "{path}\nSHA-256 {digest}…\nCopy it off this device, then check the copy with “Check backup”.",
-  "@alkionBackupCreatedMessage": {
-    "placeholders": {
-      "path": {
-        "type": "String"
-      },
-      "digest": {
-        "type": "String"
-      }
-    }
-  },
-  "alkionBackupFileSection": "Backup file",
+  "alkionBackupSection": "Backup",
+  "alkionBackupExplain": "Keep a copy off this device so you can restore your data later.",
+  "alkionBackupCreate": "Back up now",
+  "alkionBackupCreating": "Backing up…",
+  "alkionBackupCreated": "Backup saved",
+  "alkionBackupFileSection": "Check a backup",
   "alkionBackupPathLabel": "Backup file path",
-  "alkionBackupChoose": "Choose backup file",
+  "alkionBackupChoose": "Choose backup",
   "alkionBackupChosen": "Chosen: {name} · {size}",
   "@alkionBackupChosen": {
     "placeholders": {
@@ -821,22 +983,11 @@
   },
   "alkionBackupCheck": "Check backup",
   "alkionBackupChecking": "Checking the backup…",
-  "alkionBackupCheckOk": "Backup verified",
-  "alkionBackupCheckOkMessage": "Created {created}. All {rows} covered rows match the manifest; schema and integrity checks passed.",
-  "@alkionBackupCheckOkMessage": {
-    "placeholders": {
-      "created": {
-        "type": "String"
-      },
-      "rows": {
-        "type": "int"
-      }
-    }
-  },
-  "alkionBackupForeignTitle": "Backup from another profile",
-  "alkionBackupForeignProfile": "This backup belongs to another Alkion profile, so it can't be restored into this one. To use it:\n1. Back up this profile first.\n2. Clear Alkion's storage in Android settings.\n3. Open Alkion, choose Go fully offline, then Restore backup.",
-  "alkionBackupFailed": "Backup action failed",
-  "alkionBackupFailedMessage": "{reason}\nYour current data, the backup file and any staging copy are kept.",
+  "alkionBackupCheckOk": "Backup is good",
+  "alkionBackupForeignTitle": "Backup from another install",
+  "alkionBackupForeignProfile": "This backup is from a different install, so it can't be restored here. Restore it from the start screen of a new install.",
+  "alkionBackupFailed": "Couldn't complete",
+  "alkionBackupFailedMessage": "{reason}\nYour data and the backup are kept.",
   "@alkionBackupFailedMessage": {
     "placeholders": {
       "reason": {
@@ -844,10 +995,67 @@
       }
     }
   },
+  "plainRecoveryDetails": "Details",
+  "@plainRecoveryDetails": {
+    "description": "Label for the collapsed technical details."
+  },
+  "plainRecoveryRestoreExplain": "Replace your data with a backup.",
+  "@plainRecoveryRestoreExplain": {
+    "description": "One-line explanation of restoring."
+  },
+  "plainRecoveryBackupSavedBody": "Copy it off this device to keep it safe.",
+  "@plainRecoveryBackupSavedBody": {
+    "description": "Body shown after a backup is saved."
+  },
+  "plainRecoveryCopySavedBody": "Saved as {name}. Keep a copy off this device.",
+  "@plainRecoveryCopySavedBody": {
+    "description": "Body shown after a backup copy is saved.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "plainRecoveryCheckOkBody": "Created {created}. You can restore from it.",
+  "@plainRecoveryCheckOkBody": {
+    "description": "Body shown when a checked backup is good.",
+    "placeholders": {
+      "created": {
+        "type": "String"
+      }
+    }
+  },
+  "plainRecoveryTechDigest": "Last backup SHA-256: {digest}…",
+  "@plainRecoveryTechDigest": {
+    "description": "Technical detail: last backup digest.",
+    "placeholders": {
+      "digest": {
+        "type": "String"
+      }
+    }
+  },
+  "plainRecoveryTechPath": "Last backup file: {path}",
+  "@plainRecoveryTechPath": {
+    "description": "Technical detail: last backup file path.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "plainRecoveryTechCheck": "Last check: {rows} covered rows match the manifest; schema and integrity checks passed.",
+  "@plainRecoveryTechCheck": {
+    "description": "Technical detail: last check summary.",
+    "placeholders": {
+      "rows": {
+        "type": "int"
+      }
+    }
+  },
   "alkionBackupCloseEditor": "An open editor has unsaved changes. Save or discard them and close the editor, then try again.",
-  "alkionRestoreAction": "Restore from this backup",
+  "alkionRestoreAction": "Restore",
   "alkionRestoreConfirmTitle": "Restore this backup?",
-  "alkionRestoreConfirmMessage": "The backup becomes the selected local state. The current state is kept and fenced, never deleted, and work newer than the backup is listed for review. Alkion closes and must be reopened.",
+  "alkionRestoreConfirmMessage": "This replaces your data with the backup, then Alkion closes and must be reopened.",
   "alkionRestoreConfirmFile": "{name}\nCreated {date}",
   "@alkionRestoreConfirmFile": {
     "placeholders": {
@@ -860,10 +1068,10 @@
     }
   },
   "alkionRestoreConfirm": "Restore",
-  "alkionRestorePreparing": "Preparing the restore…",
+  "alkionRestorePreparing": "Restoring…",
   "alkionRestoreWorkoutActiveTitle": "Workout in progress",
   "alkionRestoreWorkoutActive": "Finish or discard your workout first, then restore.",
-  "alkionRestoreHistory": "Restores",
+  "alkionRestoreHistory": "Past restores",
   "alkionRestoreHistoryRow": "Restored {date}",
   "@alkionRestoreHistoryRow": {
     "placeholders": {
@@ -872,13 +1080,12 @@
       }
     }
   },
-  "alkionRestoreReviewsSection": "Work newer than a restored backup",
-  "alkionRestoreNoReviews": "Nothing to review",
-  "alkionRestoreKeepAll": "Keep all as evidence",
-  "alkionRestoreKeepAllTitle": "Keep all as evidence?",
-  "alkionRestoreKeepAllMessage": "Every listed item is marked as kept. Nothing is replayed, changed or deleted, and the evidence stays exactly as it is.",
+  "alkionRestoreReviewsSection": "Newer than the restored backup",
+  "alkionRestoreKeepAll": "Keep all",
+  "alkionRestoreKeepAllTitle": "Keep all?",
+  "alkionRestoreKeepAllMessage": "Everything listed stays as it is. Nothing is changed or deleted.",
   "alkionRestoreKeepAllConfirm": "Keep all",
-  "alkionRestoreKeeping": "Saving your decisions…",
+  "alkionRestoreKeeping": "Saving…",
   "alkionRestoreTechnicalShow": "Show technical details",
   "alkionRestoreTechnicalHide": "Hide technical details",
   "alkionReviewNewer": "Newer than this backup: {things}",
@@ -977,11 +1184,11 @@
       }
     }
   },
-  "alkionRestoreDoneTitle": "Restore selected",
-  "alkionRestoreDoneBody": "The backup is now the selected local state. The previous state is preserved and fenced; newer work is listed for review. Reopen Alkion to continue.",
+  "alkionRestoreDoneTitle": "Restore done",
+  "alkionRestoreDoneBody": "Your data was replaced with the backup; reopen Alkion to continue.",
   "alkionRestoreReopen": "Reopen Alkion",
-  "alkionRestoreFailedTitle": "Restore not completed",
-  "alkionRestoreFailedBody": "{reason}\nThe backup file, the staging copy and the current state are kept.",
+  "alkionRestoreFailedTitle": "Restore didn't finish",
+  "alkionRestoreFailedBody": "{reason}\nYour data and the backup are kept.",
   "@alkionRestoreFailedBody": {
     "placeholders": {
       "reason": {
@@ -993,17 +1200,16 @@
   "alkionRestoreTargetNotEmpty": "This profile already has data, so the backup can't be restored onto it. Nothing was changed.",
   "alkionRestoreStagingChanged": "The staging copy of the backup changed during the restore. Choose the backup file again and retry.",
   "alkionRestoreInterruptedTitle": "A restore was interrupted",
-  "alkionRestoreInterruptedBody": "Local storage stays closed until you choose. Completing selects the verified staged backup; keeping the current state leaves the staged copy in place.",
-  "alkionRestoreComplete": "Complete restore",
-  "alkionRestoreKeepCurrent": "Keep current state",
-  "alkionRestoreRunning": "Restoring the verified backup. Local storage stays closed until the restore is selected.",
-  "alkionRestoreUnknownNewerWork": "Newer work unknown: the previous local state could not be read. Its bytes are kept unchanged.",
+  "alkionRestoreInterruptedBody": "Finish the restore, or keep your current data.",
+  "alkionRestoreComplete": "Finish restore",
+  "alkionRestoreKeepCurrent": "Keep current data",
+  "alkionRestoreRunning": "Restoring your backup…",
+  "alkionRestoreUnknownNewerWork": "Some newer data couldn't be read. It is kept unchanged.",
   "alkionStoredCopies": "Stored copies",
-  "alkionStoredCopiesExplain": "Private copies Alkion keeps on this device. Nothing here deletes them.",
+  "alkionStoredCopiesExplain": "Copies Alkion keeps on this device.",
   "alkionStoredBackups": "Backups",
   "alkionStoredExports": "Exports",
-  "alkionStoredStaging": "Picked and saved file copies",
-  "alkionStoredUnavailable": "Sizes are not available on this device.",
+  "alkionStoredStaging": "Copies of picked files",
   "todayVolumeLoading": "Loading weekly volume…",
   "todayVolumeUnavailable": "Weekly volume unavailable. Current totals could not be loaded.",
   "todayVolumeUnknown": "{count} working sets have no muscle label; labeled totals are partial.",
@@ -1068,18 +1274,6 @@
   "alkionDocumentCancelled": "Save cancelled",
   "alkionDocumentCancelledMessage": "The local original is kept. No verified external copy was completed.",
   "alkionDocumentSelectExplain": "Choose a file through Files. Alkion checks a completed private copy and keeps the original unchanged.",
-  "alkionBackupSaveCopy": "Create backup and save copy",
-  "alkionBackupCopySaved": "{name}\nSHA-256 {digest}…\nBackup copy fully checked here. Copy it off this device and run the receiving verifier there.",
-  "@alkionBackupCopySaved": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      },
-      "digest": {
-        "type": "String"
-      }
-    }
-  },
   "alkionDocumentFailureMessage": "{reason}\nAny external copy may be incomplete. The local original and private staging are kept.",
   "@alkionDocumentFailureMessage": {
     "placeholders": {
@@ -1171,9 +1365,6 @@
   "alkionEntryTitle": "Make every workout count.",
   "alkionEntryJoin": "Don’t have an account? Join now",
   "trainingPreferences": "Training preferences",
-  "historyMappingExact": "Reviewed exact mapping",
-  "historyMappingApproximate": "Approximate mapping",
-  "historyMappingUnresolved": "Unresolved · legacy history",
   "trainingPreferencesHint": "Rep style and RIR update the active workout. Rest defaults apply to the next timer; saved targets stay unchanged.",
   "trainingRepEntry": "Rep entry",
   "trainingFixedReps": "Fixed reps",
@@ -1227,7 +1418,6 @@
   "trainingSaving": "Saving…",
   "trainingRetryStatus": "Status not saved. Retry the same change.",
   "trainingRetry": "Retry",
-  "trainingCompatExportRefused": "This export cannot preserve RIR policies or inactive training days. Use Backup and restore to create a native backup that keeps them.",
   "trainingDayUnavailable": "Day status unavailable",
   "trainingDayEnabled": "Enabled {name}",
   "@trainingDayEnabled": {
@@ -1274,7 +1464,6 @@
       }
     }
   },
-  "catalogBrowse": "Browse catalog",
   "catalogRecent": "Recent choices",
   "catalogFavorites": "Favorites",
   "catalogDetails": "Details",
@@ -1400,11 +1589,10 @@
   "catalogMuscleEvidence": "Muscle evidence",
   "catalogBrowseOnlyNotice": "Browse groups are editorial navigation. Detailed muscle evidence may be incomplete; an omitted muscle is unassessed.",
   "catalogPersonalExercises": "Personal exercises",
-  "catalogUnavailable": "The catalog is unavailable. Your saved exercises and workouts are available.",
   "catalogProgressUnsupported": "Load progression is unavailable for this measurement profile or setup.",
-  "catalogSelectSetup": "Choose setup",
   "catalogCustomExercise": "Custom exercise",
-  "catalogLegacyExercise": "Legacy exercise",
+  "catalogNotIncludedTitle": "Exercise catalog not included",
+  "catalogNotIncluded": "This build does not include the exercise catalog, so exercises cannot be added or created here.",
   "animusSavedLocally": "Saved locally",
   "animusSend": "Send to Animus",
   "animusSendRetry": "Retry selected workout",

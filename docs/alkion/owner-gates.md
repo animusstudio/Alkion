@@ -17,8 +17,8 @@ purge, release, signing or publication.
 | Build and installation identity | Final application ID, signing and release route | Development ID `dev.animusstudio.alkion.dev` only. Current [licensing scopes](licensing.md) are AGPL-3.0-only for new owner software and CC BY-SA 4.0 for owner exercise WebPs, with legacy MIT/third-party terms preserved. Final identity, signing and release remain **UNRUN/unauthorized**. |
 | Device and writer inventory | Every installation and writer of the owner's legacy Reps data: phones, desktops, old images, admin/background jobs, server writers | None collected. The tooling refuses legacy roots and never discovers devices. **UNRUN.** |
 | Durable pause and input save | Each legacy writer paused with its owed input saved, before export | Alkion's own lifecycle barrier flushes owed input ([storage](storage.md)); nothing pauses legacy Reps. **UNRUN.** |
-| Complete legacy archive | Server-only rows, local/server comparison, pending queue and deletion evidence, non-exported state disposition, receiving-side restore check of the archive | A `reps-export` full v1 file is domain transfer only. Quarantine preserves explicit incoming files and uncertain queue evidence ([transfer](transfer.md#incoming-evidence-quarantine)). No complete legacy backup is claimed. **UNRUN.** |
-| Live transfer | Owner export imported into an owner installation, reviewed corrections/absences | Synthetic fixtures only (`test/fixtures/alkion/`). **UNRUN.** |
+| Complete legacy archive | Server-only rows, local/server comparison, pending queue and deletion evidence, non-exported state disposition, receiving-side restore check of the archive | A `reps-export` full v1 file is domain transfer only. The app's transfer and incoming-quarantine code was removed on 2026-11-24 ([transfer](transfer.md)). No complete legacy backup is claimed. **UNRUN.** |
+| Live transfer | Owner export imported into an owner installation, reviewed corrections/absences | No importer since 2026-11-24 ([transfer](transfer.md)); a later migration plan replaces it. **UNRUN.** |
 | One authoritative writer | Controlled primary handoff; every other installation fenced or retired; server containment | Owned synthetic fences only: a restore fences the previous generation on the same storage, and the profile owner lock refuses a second process. A backup cannot stop another offline device. **UNRUN.** |
 | Forward recovery on owner storage | Manual backup copied off-device and verified there; separate-storage restore on owner media | Separate-storage restore and receiving verification pass on disposable Linux storage only. Android/off-device media **UNRUN.** |
 | Archive retention window | The 30-day final-legacy-archive window starts only after both qualified retirement and a restore check | No window or deletion starts here. **Not started.** |
@@ -27,6 +27,10 @@ purge, release, signing or publication.
 ## Decisions on carried review items
 
 ### Incoming quarantine wiring (T5/T6 carry)
+
+Since 2026-11-24 `IncomingQuarantine` and the transfer code are removed
+([transfer](transfer.md)); the gate below still applies to any future flow that
+ingests legacy files. The decision stays as recorded.
 
 **Decision: not wired into an app loader; no ownership extension.**
 `IncomingQuarantine` stays the standalone seam. Rationale against the spec:
@@ -41,7 +45,7 @@ purge, release, signing or publication.
 * The one incoming path, explicit full-export import, already preserves before
   it parses: raw bytes, digest and a `received` journal entry commit before any
   decode, and rejected or incompatible input keeps its bytes
-  ([transfer](transfer.md#staging-selection-and-crash-behavior)).
+  ([transfer](transfer.md), retired).
 * AC-15 requires the evidence to survive *before loaders*. With no loader, the
   seam's own tests (`quarantine_test.dart`, the AC-15 backup/restore case) and
   the integrated flow (legacy-shaped decoy files beside the root stay

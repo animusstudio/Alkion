@@ -12,6 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/app_fonts.dart';
 import '../support/layout_expect.dart';
 
+final _en = lookupAppLocalizations(const Locale('en'));
+
 void main() {
   setUpAll(preloadAppFonts);
 
@@ -55,8 +57,10 @@ void main() {
     failure.value = const StoreException('synthetic_owed');
     await tester.pump();
     expect(banner, findsOneWidget);
-    expect(find.text('Local storage needs recovery'), findsOneWidget);
-    expect(find.widgetWithText(TextButton, 'Retry local save'), findsOneWidget);
+    expect(find.text(_en.alkionStoreRecoveryTitle), findsOneWidget);
+    expect(find.text(_en.alkionStoreRecoveryBody), findsOneWidget);
+    expect(find.widgetWithText(TextButton, _en.alkionRetry), findsOneWidget);
+    expect(find.byType(TextButton), findsOneWidget, reason: 'one action');
     failure.value = null;
     await tester.pump();
     expect(banner, findsNothing);
@@ -105,16 +109,49 @@ void main() {
         Color.alphaBlend(tokens.danger.withValues(alpha: 0.12), tokens.surface),
       );
       final title = tester.widget<Text>(
-        find.text('Local storage needs recovery'),
+        find.text(_en.alkionStoreRecoveryTitle),
       );
       expect(title.style!.fontFamily, contains('SpaceGrotesk'));
       expect(title.style!.color, tokens.text);
-      final label = tester.widget<Text>(find.text('Retry local save'));
+      final label = tester.widget<Text>(find.text(_en.alkionRetry));
       expect(label.style!.color, tokens.danger);
       await tester.pumpWidget(const SizedBox());
       failure.dispose();
     }
   });
+
+  for (final code in ['en', 'it']) {
+    testWidgets('one generic message and one retry in $code, never the error', (
+      tester,
+    ) async {
+      final l = lookupAppLocalizations(Locale(code));
+      final failure = ValueNotifier<Object?>(
+        StateError('/data/user/0/synthetic/private/store.sqlite'),
+      );
+      addTearDown(failure.dispose);
+      await tester.pumpWidget(host(failure, () async {}, locale: Locale(code)));
+      expect(find.text(l.alkionStoreRecoveryTitle), findsOneWidget);
+      expect(find.text(l.alkionStoreRecoveryBody), findsOneWidget);
+      expect(find.widgetWithText(TextButton, l.alkionRetry), findsOneWidget);
+      expect(
+        find.descendant(of: banner, matching: find.byType(TextButton)),
+        findsOneWidget,
+      );
+      for (final leak in [
+        '/data/user',
+        'synthetic',
+        'StateError',
+        'Bad state',
+      ]) {
+        expect(find.textContaining(leak), findsNothing, reason: '$code $leak');
+      }
+      failure.value = const StoreException('recovery_required');
+      await tester.pump();
+      expect(find.textContaining('recovery_required'), findsNothing);
+      expect(find.textContaining('StoreException'), findsNothing);
+      expect(find.textContaining('Alkion store'), findsNothing);
+    });
+  }
 
   for (final code in ['en', 'it', 'de', 'es']) {
     testWidgets('fits 320 dp at 2x text in $code', (tester) async {

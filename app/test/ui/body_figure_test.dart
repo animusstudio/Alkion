@@ -13,38 +13,19 @@ import '../support/app_fonts.dart';
 import '../support/l10n_harness.dart';
 import '../support/body_sheet_expect.dart';
 import '../support/icon_finders.dart';
+import 'body_region_workload.dart';
 
 WorkoutWorkload _workload() => calculateWorkoutWorkload(
   mode: WorkoutWorkloadMode.planned,
   exercises: [
+    catalogRegionSets('chest', 2),
+    // Sets without a catalog profile: counted, never on the body.
     const WorkloadExerciseInput(
-      muscleGroup: 'chest',
-      sets: [
-        WorkloadSetInput(completed: false, isWarmup: false),
-        WorkloadSetInput(completed: false, isWarmup: false),
-      ],
-    ),
-    const WorkloadExerciseInput(
-      muscleGroup: 'unknown',
       sets: [
         WorkloadSetInput(completed: false, isWarmup: false),
         WorkloadSetInput(completed: false, isWarmup: null),
       ],
     ),
-  ],
-);
-
-WorkoutWorkload _legacy(Map<String, int> sets) => calculateWorkoutWorkload(
-  mode: WorkoutWorkloadMode.planned,
-  exercises: [
-    for (final entry in sets.entries)
-      WorkloadExerciseInput(
-        muscleGroup: entry.key,
-        sets: [
-          for (var i = 0; i < entry.value; i++)
-            const WorkloadSetInput(completed: false, isWarmup: false),
-        ],
-      ),
   ],
 );
 
@@ -533,7 +514,12 @@ void main() {
     expect(workloadRegionLabel(context, WorkloadMuscle.chest), 'Chest');
   });
   test('top muscles are highest first, ties in region order, zeros out', () {
-    final workload = _legacy({'biceps': 2, 'back': 5, 'chest': 5, 'quads': 1});
+    final workload = regionWorkload({
+      'biceps': 2,
+      'back': 5,
+      'chest': 5,
+      'quads': 1,
+    });
     expect(topWorkloadMuscles(workload, 3), [
       (muscle: WorkloadMuscle.chest, count: 5),
       (muscle: WorkloadMuscle.back, count: 5),
@@ -541,7 +527,7 @@ void main() {
     ]);
     expect(topWorkloadMuscles(workload, 10), hasLength(4));
     expect(topWorkloadMuscles(workload, 0), isEmpty);
-    expect(topWorkloadMuscles(_legacy(const {}), 3), isEmpty);
+    expect(topWorkloadMuscles(regionWorkload(const {}), 3), isEmpty);
     for (final pending in [
       WorkoutWorkload.loading(WorkoutWorkloadMode.planned),
       WorkoutWorkload.unavailable(WorkoutWorkloadMode.planned),
@@ -554,7 +540,9 @@ void main() {
   ) async {
     final l = lookupAppLocalizations(const Locale('en'));
     await tester.pumpWidget(
-      wrapL10n(WorkloadTopMuscles(workload: _legacy({'chest': 9, 'back': 4}))),
+      wrapL10n(
+        WorkloadTopMuscles(workload: regionWorkload({'chest': 9, 'back': 4})),
+      ),
     );
     expect(find.byKey(const ValueKey('workload-top-chest')), findsOneWidget);
     expect(find.text('Chest'), findsOneWidget);
@@ -577,7 +565,7 @@ void main() {
         WorkoutWorkload.unavailable(WorkoutWorkloadMode.planned),
         l.bodyReadUnavailable,
       ),
-      (_legacy(const {}), l.bodyEmpty),
+      (regionWorkload(const {}), l.bodyEmpty),
     ]) {
       await tester.pumpWidget(wrapL10n(WorkloadTopMuscles(workload: workload)));
       expect(find.text(text), findsOneWidget);

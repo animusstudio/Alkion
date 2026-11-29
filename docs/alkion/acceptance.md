@@ -6,6 +6,45 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Legacy UI removal T2: transfer, mapping and exports — 2026-11-24
+
+Implements T2 of the approved [legacy UI removal plan](../plans/2026-11-23-legacy-ui-removal.md).
+This supersedes the transfer, mapping, correspondence, quarantine and export
+statements in the dated sections below, which stay as recorded.
+
+- `app/lib/history_mapping/` and `app/lib/transfer/` are gone, with the Reps
+  full-v1 and history-v1 readers, reimport reconciliation, the correspondence
+  and historical-measurement seams and incoming-evidence quarantine. The host
+  tools `alkion_history_recovery.dart`, `alkion_transfer_recovery.dart` and
+  `alkion_backup_recovery.dart` and their Make targets
+  (`alkion-history-recovery`, `alkion-import-history`,
+  `alkion-transfer-recovery`, `alkion-backup-recovery`) are gone.
+  `alkion_store_recovery.dart` and `alkion_verify_backup.dart` stay. A later
+  migration plan starts from git history.
+- Only the history export remains ([exports](exports.md)). The full-domain and
+  compatibility-transfer builders (`buildDomainExport`,
+  `buildCompatTransferExport`, `ExportService.domainBytes`/`transferBytes`) are
+  gone; neither had an app action. Profile shows no compatibility refusal.
+- History's set editor shows no history-mapping label and no "legacy display
+  fallback" caption. Stored numbers display as before, including the
+  unavailable-load caption.
+- The unused `Object legacy` repository constructors and the dead
+  `DayTemplateRepository.nextInRotation` are gone. No schema, SQL or backup
+  format change.
+- The catalog's legacy owned choice (`CatalogChoice.owned`) is gone. A
+  persisted owned recent or favorite from an older build is dropped at startup.
+- A live Add whose catalog choice would generate more than 99 working or
+  warm-up sets shows the fresh-session limit dialog with the exercise name,
+  instead of failing in the dialog. The draft and stored data stay unchanged.
+- Tests that used the Reps importer only to set up stored rows now write them
+  directly (`test/support/stored_rows.dart`); backup and restore tests use
+  `test/support/backup_proof.dart`. Tests whose subject was removed are gone.
+- ARB keys removed in all four locales: `historyMappingExact`,
+  `historyMappingApproximate`, `historyMappingUnresolved`,
+  `trainingCompatExportRefused`.
+
+Host checks are listed in the plan's task state.
+
 ## Catalog integration refresh — 2026-11-12
 
 Integrated published UI updates from `4623c238` at `967aede9`. Focused overlap
@@ -654,7 +693,7 @@ as recorded.
   `transfer/incoming_quarantine.dart` is the gate that any future legacy draft or
   queue loader must call ([owner gates](owner-gates.md#incoming-quarantine-wiring-t5t6-carry), AC-15);
   `transfer/historical_measurements.dart` is the selected-ID seam for
-  measurements without a qualified date ([transfer](transfer.md#historical-measurement-seam), AC-10).
+  measurements without a qualified date ([transfer](transfer.md), AC-10).
   The external migration tool's plan decides whether they stay.
 - The day editor no longer keeps editor-local catalog targets for slots without
   selection evidence. Those targets were never saved; such a slot now shows its

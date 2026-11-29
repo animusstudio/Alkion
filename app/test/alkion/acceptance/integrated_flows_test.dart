@@ -20,18 +20,13 @@ import 'package:alkion/shell/app_shell.dart';
 import 'package:alkion/shell/session_launcher.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/store/schema.dart';
-import 'package:alkion/transfer/transfer_service.dart';
 import 'package:alkion/ui/alkion_recovery/recovery_app.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/app_fonts.dart';
 import '../domains/local_screen_harness.dart' show seedDay, seedExercise;
-import '../transfer/import_test.dart' show withoutRow;
-import '../transfer/transfer_harness.dart' show fixture;
 import 'acceptance_support.dart';
-
-const _fixtureName = 'full-rich-synthetic-v1.json';
 
 Future<List<Map<String, dynamic>>> _rows(
   LocalStore store,
@@ -48,7 +43,7 @@ Future<Map<String, Object?>> _decodeExport(String path) async =>
 
 void main() {
   testWidgets(
-    'AC-19 network-trapped account-free production composition: start, log, minimize, background, reopen, resume, edit, finish, import/reimport, export, backup/restore',
+    'AC-19 network-trapped account-free production composition: start, log, minimize, background, reopen, resume, edit, finish, export, backup/restore',
     (tester) async {
       final trap = NetworkTrap();
       final plugins = PluginTrap();
@@ -400,85 +395,12 @@ void main() {
         await mountReal(tester, const SizedBox());
         await realSettle(tester, ticks: 3);
 
-        // ── Import and reimport an explicit synthetic full export.
-        phase('Import and reimport an explicit synthetic full export');
-        late Map<String, Object?> beforeImportOps;
-        late String artifactId;
-        await tester.runAsync(() async {
-          final store = runtime!.store;
-          final transfer = TransferService(store);
-          beforeImportOps = {
-            'operations': await _rows(store, 'SELECT * FROM operations'),
-          };
-          final path =
-              '${Directory.current.path}/test/fixtures/alkion/$_fixtureName';
-          final first = await transfer.importFile(
-            path,
-            namespace: 'acceptance',
-          );
-          expect(
-            first.status,
-            ImportStatus.selected,
-            reason: '${first.toJson()}',
-          );
-          artifactId = first.artifactId!;
-          final again = await transfer.importFile(
-            path,
-            namespace: 'acceptance',
-          );
-          expect(again.status, ImportStatus.alreadySelected);
-          final changed = '${temp.path}/changed.json';
-          await File(changed).writeAsBytes(
-            withoutRow(fixture(_fixtureName), '{"id": "set5"'),
-            flush: true,
-          );
-          final second = await transfer.importFile(
-            changed,
-            namespace: 'acceptance',
-          );
-          expect(second.status, ImportStatus.selected);
-          final absence = await transfer.reviews();
-          expect(
-            absence.where((r) => r['category'] == 'absence'),
-            hasLength(1),
-          );
-          expect(
-            await _rows(store, 'SELECT * FROM operations'),
-            beforeImportOps['operations'],
-            reason: 'imported history never becomes native actions',
-          );
-          final selected = await _rows(
-            store,
-            "SELECT import_id FROM import_generations WHERE namespace='acceptance' AND selected=1",
-          );
-          expect(selected, hasLength(1));
-          expect(
-            await _rows(
-              store,
-              'SELECT id FROM sessions WHERE id=? AND deleted=0',
-              [sessionId],
-            ),
-            hasLength(1),
-            reason: 'native work is untouched by import',
-          );
-        });
-
-        // ── Export: domain, history share, compatibility transfer, original.
-        phase(
-          'Export: domain, history share, compatibility transfer, original',
-        );
+        // ── Export: history share.
+        phase('Export: history share');
         await tester.runAsync(() async {
           await runtime!.flushPersistence();
           final delivery = DirectoryExportDelivery(exports);
           final service = ExportService(runtime!.store, delivery: delivery);
-          final full = await delivery.deliver(
-            await service.domainBytes(),
-            'alkion-domain.json',
-          );
-          final domain = await _decodeExport(full.path!);
-          expect(domain['format'], 'alkion-domain-export');
-          expect(domain['version'], 2);
-          expect(jsonEncode(domain), contains(sessionId));
           final now = DateTime.now();
           final history = await service.exportHistory(
             from: DateTime(2000),
@@ -496,29 +418,6 @@ void main() {
           ]) {
             expect(sharedText, isNot(contains(privateMarker)));
           }
-          final compat = await delivery.deliver(
-            await service.transferBytes(),
-            'alkion-transfer-reps-compat.json',
-          );
-          final compatDoc = await _decodeExport(compat.path!);
-          expect(compatDoc['format'], 'reps-export');
-          expect(compatDoc['kind'], 'full');
-          final original = await delivery.deliver(
-            await TransferService(runtime!.store).originalBytes(artifactId),
-            'alkion-original.bin',
-          );
-          expect(
-            await File(original.path!).readAsBytes(),
-            fixture(_fixtureName),
-          );
-          expect(
-            (await TransferService(runtime!.store).importArtifact(
-              utf8.encode(sharedText),
-              namespace: 'history-share',
-            )).status,
-            ImportStatus.rejected,
-            reason: 'history sharing is never identity-preserving input',
-          );
           evidence['exports'] = {
             for (final f in exports.listSync().whereType<File>())
               f.uri.pathSegments.last: sha256Of(f.readAsBytesSync()),

@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:convert';
 
-import 'package:alkion/catalog/catalog.dart';
 import 'package:alkion/catalog_ui/catalog_media_widgets.dart';
 import 'package:alkion/catalog_ui/catalog_scope.dart';
 import 'package:alkion/data/models.dart';
@@ -18,7 +16,6 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-import '../catalog/catalog_fixture.dart';
 import '../support/memory_catalog_state.dart';
 import '../support/screen_harness.dart';
 
@@ -84,40 +81,11 @@ class _GateDatabase extends RealZoneDatabase {
   }
 }
 
-String _variantId(int n) =>
-    '10000000-0000-4000-8000-${n.toString().padLeft(12, '0')}';
-
 /// A memory catalog with one variant that has reviewed owner artwork; `ex1`
 /// (Bench Press) is backed by it, `ex2` (Barbell Row) stays owned.
 MemoryCatalogState _catalog() {
-  final source = syntheticCatalog();
-  (source['facet_vocabulary']['support'] as List).add('flat_bench');
-  (source['families'] as List).add({
-    'id': _variantId(500),
-    'key': 'synthetic_media_family',
-    'names': {'en': 'Synthetic media family'},
-  });
-  (source['variants'] as List).add({
-    'id': _variantId(501),
-    'key': 'barbell_bench_press',
-    'family_id': _variantId(500),
-    'revision': 1,
-    'names': {'en': 'Synthetic bench'},
-    'equipment_kind': 'barbell',
-    'facets': {'angle': 'flat', 'support': 'flat_bench'},
-    'measurement_profile': 'load_reps',
-  });
-  (source['muscle_profiles'] as List).add({
-    'id': 'synthetic-media-profile',
-    'variant_id': _variantId(501),
-    'variant_revision': 1,
-    'coverage': 'unknown',
-    'relationships': <Map<String, String>>[],
-  });
-  final state = MemoryCatalogState(
-    CatalogBundle.fromJsonString(jsonEncode(source)),
-  );
-  state.exercises['ex1'] = CatalogChoice.variant(_variantId(501));
+  final state = MemoryCatalogState.synthetic(artwork: true);
+  state.exercises['ex1'] = CatalogChoice.variant(syntheticArtworkVariantId);
   return state;
 }
 
@@ -190,16 +158,10 @@ void main() {
       findsOneWidget,
     );
 
-    // The top muscles carry the per-region counts beside one figure.
+    // One figure. The seeded exercises are not catalog-backed, so their
+    // stored muscle groups list no top muscle.
     expect(find.byType(BodyFigure), findsOneWidget);
-    for (final region in ['chest', 'back']) {
-      final row = find.byKey(ValueKey('workload-top-$region'));
-      expect(row, findsOneWidget);
-      expect(
-        find.descendant(of: row, matching: find.text('3')),
-        findsOneWidget,
-      );
-    }
+    expect(find.byKey(const Key('workload-top-muscles')), findsNothing);
 
     // One row per exercise: neutral tile (legacy), name and chips, read as
     // one node.
@@ -561,12 +523,13 @@ void main() {
     await harness.unmount(tester);
   });
 
-  testWidgets('an owned row opens its owned details, read-only', (
+  testWidgets('a custom row opens its custom details, read-only', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
     final catalog = _catalog();
     addTearDown(catalog.dispose);
+    catalog.exercises['ex2'] = CatalogChoice.custom('Barbell Row', 'load_reps');
     await harness.open(tester, seed: _seed);
     await mount(tester, catalog: catalog);
     await settleUntilFound(tester, workingSets, where: 'catalog day view');
@@ -600,6 +563,23 @@ void main() {
     expect(catalog.recents, isEmpty);
 
     await tester.tap(find.byTooltip(en.commonDone));
+    await settleReal(tester, ticks: 8);
+    expect(find.byType(BottomSheet), findsNothing);
+    semantics.dispose();
+    await harness.unmount(tester);
+  });
+
+  testWidgets('a row without a catalog choice opens nothing', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final catalog = _catalog();
+    addTearDown(catalog.dispose);
+    await harness.open(tester, seed: _seed);
+    await mount(tester, catalog: catalog);
+    await settleUntilFound(tester, workingSets, where: 'catalog day view');
+    // `ex2` has no catalog or custom choice.
+    final row = find.byKey(const ValueKey('day-view-row-d1-i1'));
+    expect(tester.getSemantics(row).flagsCollection.isButton, isFalse);
+    await tester.tap(row);
     await settleReal(tester, ticks: 8);
     expect(find.byType(BottomSheet), findsNothing);
     semantics.dispose();
@@ -663,7 +643,9 @@ void main() {
       },
     );
     // The missing id is even known to the catalog: the row stays inert.
-    catalog.exercises['gone'] = CatalogChoice.variant(_variantId(501));
+    catalog.exercises['gone'] = CatalogChoice.variant(
+      syntheticArtworkVariantId,
+    );
     await mount(tester, id: 'd4', catalog: catalog);
     final unavailable = find.text(en.dayViewExerciseUnavailable);
     await settleUntilFound(tester, unavailable, where: 'unavailable row');

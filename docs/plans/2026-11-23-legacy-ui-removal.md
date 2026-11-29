@@ -1,6 +1,6 @@
 # Remove the legacy exercise model from the app
 
-2026-11-23 · Standard lane · **Approved**. Approved by the owner on 2026-11-23 ("I confirm every decision"), with every recommended default.
+2026-11-23 · Standard lane · **Done**. Integrated as wave 1 after the owner device check on 2026-11-24 (A024). Approved by the owner on 2026-11-23 ("I confirm every decision"), with every recommended default.
 Parent: [app cleanup roadmap](2026-11-23-app-cleanup-roadmap.md) (wave 1). Baseline: `104232d`.
 Follows [the 2026-11-08 legacy removal](2026-11-08-legacy-removal.md), which deferred the items here.
 `lib/`, `test/` and `tool/` paths are relative to `app/`.
@@ -127,4 +127,83 @@ keep `alkion_history_recovery.dart` until that plan starts.
 
 ## Task state
 
-Approved; nothing started. Next: T0.
+- **T0** done, `0c5a3960` (`test: add synthetic catalog fixture helper`). Helper
+  `test/support/synthetic_catalog.dart` (exported by `screen_harness.dart`); `ScreenHarness.open(catalog:)`,
+  `FixtureDatabase.open(catalog: true)`, `seedExercise(catalog:, variant:)`,
+  `MemoryCatalogState.synthetic()`. Migrated `catalog_picker_test`, `day_view_test`, `slot_summary_test`,
+  `offline_create_integration_test`, `repo_relisten_integration_test`. Checks:
+  - `make -C app analyze` → PASS, 0 issues;
+  - `make -C app test TEST='--concurrency=2 test/support <5 migrated files>'` → PASS, 64 passed;
+  - `make -C app fmt FORMAT_FILES='<9 changed files>'` → 0 changed;
+  - full `make -C app test TEST='--concurrency=2'` → PASS, 3931 passed, 3 skipped (baseline 3925 + 6 new).
+
+  Review (Sonnet `high`): **PASS**, no blocking findings. Minors, no change needed: the old
+  slot-without-catalog case is replaced (legacy goes); a harness opened twice would leak its first
+  catalog state (no test does); custom-exercise ids default to random UUIDs (pass `customId` if a
+  test ever depends on id order).
+- Baseline at `e9345dd3`: `make -C app analyze` → 0 issues; full suite → 3925 passed, 3 skipped,
+  0 failed. No inherited failures.
+- **T1** done: `ecf8dddc` (`refactor: replace no-catalog exercise fallbacks with the not-included
+  state`), `a562c68c` (`test: expect the not-included state in no-catalog shell and workflow tests`).
+  Without the catalog, the day editor, live picker and History add show the not-included dialog and
+  the Exercises tab shows it inline; with it, all open the catalog picker. The editor has no muscle
+  chips or start weight and never writes those columns. Keys added: `catalogNotIncludedTitle`,
+  `catalogNotIncluded`; ten unused keys removed. Checks at `a562c68c`:
+  - `make -C app analyze` → 0 issues;
+  - focused `make -C app test TEST='--concurrency=2 test/ui test/session test/catalog_ui test/support
+    test/history_mapping test/shell test/alkion/domains'` → PASS, 1968 passed;
+  - `make -C app test TEST='test/l10n'` → PASS, 9 passed;
+  - full `make -C app test TEST=--concurrency=2` → PASS, 3927 passed, 3 skipped (removed-path tests
+    deleted).
+
+  Review (Sonnet `high`): **PASS**. Minors: M1 no catalog-path test for the live-add 100-set refusal
+  (the refusal exists) and M3 the unused `CatalogChoice.owned` type are folded into T2. Follow-ups:
+  M2 a Dev build whose catalog fails to load also says "not included" (owner wording); M4 the
+  Exercises list no longer shows best loads, and long-name layout on Plan's Exercises tab is no
+  longer exercised; M5 the History add failure toast is untested; M6 slot files keep their
+  display-only non-catalog branches for stored rows until the store plan.
+- **T3** done: `74359126` (`refactor: count weekly volume and targets by catalog target groups
+  only`), `aacdd5fc` (`refactor: drop legacy muscle groups from body workload and figure`), merged in
+  `82c7c937`. No ARB keys changed. Checks at `aacdd5fc`: `make -C app analyze` → 0 issues; full
+  `make -C app test TEST=--concurrency=2` → PASS, 3933 passed, 3 skipped.
+
+  Review (Sonnet `high`): **PASS**, minors only. Hand-offs: the store plan drops the now-unused
+  `muscle_group` column from the weekly volume query in `stats_repository.dart`; the Today, Profile
+  and History plan words the body figure state where sets exist but none map (it shows zeros).
+  Accepted: with the catalog loaded, Today and Targets read the catalog's group names; Plan, shell
+  and day view layout tests no longer cover populated top-muscle rows (unit tests do); `muscles.dart`
+  keeps labels for the editor, library and old sheet until their last caller goes.
+- **T1 + T3 merged** at `82c7c937`: `make -C app analyze` → 0 issues; full `make -C app test
+  TEST=--concurrency=2` → PASS, 3929 passed, 3 skipped.
+- **T2** done: `f10fd427` (`refactor: remove Reps transfer, history mapping and compatibility
+  exports`), `4564d4e7` (`fix: name the exercise when a live catalog add exceeds the set limit`, T1
+  M1), `bbf3b3e9` (`refactor: drop the legacy owned catalog choice`, T1 M3), `cb090315` (`docs: retire
+  transfer, mapping and compatibility export guidance`). Removed `lib/history_mapping/`,
+  `lib/transfer/`, the three Reps-era tools and their Make targets, the compatibility and domain
+  exporters, the mapping label and legacy fallback caption in the set editor, the `Object legacy`
+  constructors and four ARB keys. `lib/ui/exercise_sheet.dart` stays: Progress has not merged, so its
+  final task deletes it. M1 found that a live catalog add over the set limit crashed the limit dialog
+  instead of showing it; fixed and tested. Checks at `cb090315`: analyze → 0 issues; format → 0
+  changed; focused → PASS, 2260 passed, 3 skipped; full → PASS, 3813 passed, 3 skipped (removed-subject
+  tests deleted).
+
+  Review (Sonnet `high`): **PASS**. Fixed: the history export's private-id probes match substrings
+  again (`a3d271e1`; fix re-check, Sonnet `low`: **PASS**). Follow-ups: starting a catalog plan slot
+  with more than 99 sets still raises an unnamed limit that crashes the same dialog (pre-existing at
+  `e9345dd3`; the session code belongs to the workout-flow plan); a byte-exact restore test for old
+  `source_artifacts` rows went with the import path (store plan).
+- **Integrated** at `a3d271e1`:
+  - `make -C app format` → 0 changed of 587; `make -C app analyze` → 0 issues;
+  - full `make -C app test TEST=--concurrency=2` → PASS, 3813 passed, 3 skipped, 0 failed (no
+    inherited failures);
+  - A8: `git grep -nE "history_mapping/|transfer/" app/lib app/tool app/Makefile` → one unrelated
+    comment; `git grep -n "Object legacy" app/lib` → nothing;
+  - `make -C app build` (Linux, no catalog) → PASS; launched once on disposable storage: reached first
+    start with no errors and created no profile. The window could not be captured, so the
+    not-included screens were not seen on a device; widget tests cover them;
+  - public build check: the built bundle's catalog asset directory holds only its README. No Android
+    APK was built.
+
+- Integrated 2026-11-24 with Progress redesign and Legacy UI removal on `integ/wave1-20261124`, delivered as one wave 1 PR. Integration fixes `03af4a1d`, `9878e079`, `012812e1` (old exercise sheet and eight unused keys removed), review PASS-WITH-FINDINGS with all four minors fixed. Full suite at `9878e079` → 4060 passed, 3 skipped, 0 failed. The integration deleted `lib/ui/exercise_sheet.dart`. Owner phone check 2026-11-24 on a private release-mode Dev APK of the combined branch: **accepted** ("Accepted").
+
+Next: the follow-ups above belong to the workout-flow and store plans.

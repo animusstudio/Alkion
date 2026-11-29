@@ -155,7 +155,7 @@ void main() {
           expect(find.textContaining('Date unavailable'), findsWidgets);
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(
-            h.wrap(Scaffold(body: BodyweightView(onOpenPicker: () {}))),
+            h.wrap(const Scaffold(body: BodyweightView())),
           );
           await settleReal(tester);
           expect(

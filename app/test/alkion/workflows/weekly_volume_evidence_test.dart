@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -10,14 +9,12 @@ import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/data/stats_repository.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/transfer/transfer_service.dart';
 import 'package:alkion/ui/today_screen.dart';
 import 'package:alkion/util/dates.dart';
 import 'package:alkion/widgets/volume_bars.dart';
 import '../domains/best_load_consumers_test.dart' show ConsumerHarness;
 import '../domains/local_screen_harness.dart';
-import '../transfer/import_test.dart' show localId;
-import '../transfer/transfer_harness.dart';
+import '../../support/stored_rows.dart';
 
 Uint8List weeklyBytes({bool onlyUnknown = false}) {
   final muscles = <String, Object?>{
@@ -73,7 +70,7 @@ Uint8List weeklyBytes({bool onlyUnknown = false}) {
 }
 
 /// Faults the actual weekly query stream only; all values and invalidations
-/// still come from the real imported SQLite store and production repository.
+/// still come from the real SQLite store and production repository.
 class WeeklyFaultDatabase extends RealZoneDatabase {
   WeeklyFaultDatabase(super.database, super.zone);
   bool hold = false;
@@ -128,9 +125,10 @@ Widget today(ConsumerHarness h, LocalDatabase database, String locale) =>
       ),
     );
 
-Future<void> assertVolume(
+/// Imported exercises carry no catalog link, so every set, whatever its
+/// stored `muscle_group`, joins the unknown note and no bar is drawn.
+Future<void> assertUnknownVolume(
   WidgetTester tester,
-  int known,
   int unknown,
   AppLocalizations l,
 ) async {
@@ -140,19 +138,14 @@ Future<void> assertVolume(
     find.text(l.todayWeeklyVolume.toUpperCase()),
   );
   await settleReal(tester, ticks: 4);
-  final bars = tester.widget<VolumeBars>(find.byType(VolumeBars));
-  expect(bars.rows.singleWhere((r) => r.muscle == l.muscleChest).sets, known);
-  // A custom 'forearms' label is the catalog group, named in the UI language.
-  expect(bars.rows.singleWhere((r) => r.muscle == l.bodyForearms).sets, 1);
-  // An empty label is not a group: its set joins the unknown note.
-  expect(bars.rows.where((r) => r.muscle.trim().isEmpty), isEmpty);
+  expect(find.byType(VolumeBars), findsNothing);
   expect(find.text(l.todayVolumeUnknown(unknown)), findsOneWidget);
   expect(find.text(l.todayNoSetsLogged), findsNothing);
   expectLayoutHolds(tester, 'weekly volume');
 }
 
 Future<void> changeParent(LocalDatabase db, bool restore) async {
-  final id = await localId(db, 'weekly', 'sessions', 'week');
+  const id = 'week';
   final row = await db.get('SELECT revision FROM sessions WHERE id=?', [id]);
   final repo = SessionRepository.local(db);
   await repo.commitPrepared(
@@ -162,27 +155,21 @@ Future<void> changeParent(LocalDatabase db, bool restore) async {
 
 void main() {
   test(
-    'real full import emits unknown coverage; preserves custom labels, empty joins unknown, re-listens',
+    'stored rows emit unknown coverage for every stored label, re-listens',
     () async {
-      final h = await TransferHarness.open('weekly-volume');
+      final h = await StoreHarness.open('weekly-volume');
       try {
-        final bytes = weeklyBytes();
-        final result = await TransferService(
-          h.store,
-        ).importArtifact(bytes, namespace: 'weekly');
-        expect(result.status, ImportStatus.selected);
+        await seedStoredRows(h.store, dataOf(weeklyBytes()));
         final repo = StatsRepository.local(h.store);
         final stream = repo.watchWeeklyVolumeByMuscle(
           weekStart: weekStart(DateTime.now()),
         );
         for (var i = 0; i < 2; i++) {
           final value = await stream.first;
-          expect(value.groups.toSet(), {
-            (muscle: 'chest', sets: 1),
-            (muscle: 'forearms', sets: 1),
-          });
-          // Null, missing and empty labels are all unknown (no blank row).
-          expect(value.unknownSets, 3);
+          // A stored label is not attribution: known, custom, null, missing
+          // and empty labels are all unknown (no row at all).
+          expect(value.groups, isEmpty);
+          expect(value.unknownSets, 5);
         }
         final before = await h.store.inventory();
         expect(await h.reopenTwice(), before);
@@ -193,7 +180,7 @@ void main() {
                   )
                   .first)
               .unknownSets,
-          3,
+          5,
         );
       } finally {
         await h.close();
@@ -204,187 +191,109 @@ void main() {
   for (final locale in ['en', 'de', 'es', 'it']) {
     for (final width in [320.0, 412.0]) {
       for (final scale in [1.0, 2.0]) {
-        testWidgets('Today import/stream errors/reopens $locale ${width}dp ${scale}x', (
-          tester,
-        ) async {
-          final h = ConsumerHarness();
-          final bytes = weeklyBytes();
-          late String artifact;
-          late List<Map<String, dynamic>> originals;
-          late List<Map<String, dynamic>> projections;
-          await h.open(
-            tester,
-            seed: (db) async {
-              final result = await TransferService(
-                db,
-              ).importArtifact(bytes, namespace: 'weekly');
-              expect(result.status, ImportStatus.selected);
-              artifact =
-                  (await db.get(
-                        'SELECT artifact_id FROM source_artifacts',
-                      ))['artifact_id']
-                      as String;
-              originals = await db.getAll(
-                'SELECT * FROM source_revisions ORDER BY source_revision_id',
-              );
-              projections = await db.getAll(
-                'SELECT * FROM source_projections ORDER BY source_revision_id',
-              );
-              final fields = originals
-                  .map(
-                    (r) =>
-                        jsonDecode(
-                              utf8.decode(
-                                (r['original_fields'] as List).cast<int>(),
-                              ),
-                            )
-                            as Map,
-                  )
-                  .toList();
-              expect(
-                fields
-                    .singleWhere(
-                      (r) => r['id'] == 'missing' && r.containsKey('name'),
-                    )
-                    .containsKey('muscle_group'),
-                isFalse,
-              );
-              expect(
-                fields.singleWhere(
-                  (r) => r['id'] == 'null' && r.containsKey('name'),
-                )['muscle_group'],
-                isNull,
-              );
-              await File(
-                '${h.root.path}/original.json',
-              ).writeAsBytes(bytes, flush: true);
-            },
-          );
-          final l = lookupAppLocalizations(Locale(locale));
-          final faults = WeeklyFaultDatabase(h.database, h.owner)..hold = true;
-          try {
-            setPhone(tester, width: width, textScale: scale);
-            await tester.pumpWidget(today(h, faults, locale));
-            await settleReal(tester, ticks: 8);
-            await scrollIntoView(
+        testWidgets(
+          'Today stored rows/stream errors/reopens $locale ${width}dp ${scale}x',
+          (tester) async {
+            final h = ConsumerHarness();
+            await h.open(
               tester,
-              find.byType(TodayScreen),
-              find.text(l.todayWeeklyVolume.toUpperCase()),
+              seed: (db) => seedStoredRows(db, dataOf(weeklyBytes())),
             );
-            expect(
-              find.byKey(const Key('today-volume-loading')),
-              findsOneWidget,
-            );
-            expect(
-              tester
-                  .widget<Semantics>(
-                    find.byKey(const Key('today-volume-loading')),
-                  )
-                  .properties
-                  .label,
-              l.todayVolumeLoading,
-            );
-            expect(find.text(l.todayNoSetsLogged), findsNothing);
-            faults.faults.add(null);
-            await settleReal(tester, ticks: 2);
-            expect(find.text(l.todayVolumeUnavailable), findsOneWidget);
-            expect(find.byType(VolumeBars), findsNothing);
-            expectLayoutHolds(tester, 'first stream error');
-            faults.hold = false;
-            // Actual parent changes drive subsequent production watch emissions.
-            await tester.runAsync(() => changeParent(h.localDatabase, false));
-            await settleReal(tester, ticks: 5);
-            expect(find.text(l.todayNoSetsLogged), findsOneWidget);
-            await tester.runAsync(() => changeParent(h.localDatabase, true));
-            await assertVolume(tester, 1, 3, l);
-            final state = tester.state(find.byType(TodayScreen));
-            // A real set tombstone changes a known group; later error must hide stale bars.
-            await tester.runAsync(() async {
-              final id = await localId(
-                h.localDatabase,
-                'weekly',
-                'sets',
-                'known',
-              );
-              final repo = SessionRepository.local(h.localDatabase);
-              await repo.setsForSession(
-                await localId(h.localDatabase, 'weekly', 'sessions', 'week'),
-              );
-              await repo.deleteSet(id);
-            });
-            await settleReal(tester, ticks: 5);
-            final value = await tester.runAsync(
-              () => StatsRepository.local(h.localDatabase)
-                  .watchWeeklyVolumeByMuscle(
-                    weekStart: weekStart(DateTime.now()),
-                  )
-                  .first,
-            );
-            expect(
-              value!.groups.map((r) => r.muscle),
-              isNot(contains('chest')),
-            );
-            expect(value.unknownSets, 3);
-            expect(tester.state(find.byType(TodayScreen)), same(state));
-            faults.faults.add(null);
-            await settleReal(tester, ticks: 2);
-            expect(find.text(l.todayVolumeUnavailable), findsOneWidget);
-            expect(find.byType(VolumeBars), findsNothing);
-            expect(find.text(l.todayNoSetsLogged), findsNothing);
-            expectLayoutHolds(tester, 'later stream error');
-            await tester.runAsync(() => changeParent(h.localDatabase, false));
-            await settleReal(tester, ticks: 5);
-            expect(find.text(l.todayNoSetsLogged), findsOneWidget);
-            await tester.runAsync(() => changeParent(h.localDatabase, true));
-            await settleReal(tester, ticks: 5);
-            expect(find.text(l.todayVolumeUnknown(3)), findsOneWidget);
-            for (var reopen = 1; reopen <= 2; reopen++) {
-              await h.reopen(tester, reopen);
-              final reopened = WeeklyFaultDatabase(h.database, h.owner);
-              await tester.pumpWidget(today(h, reopened, locale));
+            final l = lookupAppLocalizations(Locale(locale));
+            final faults = WeeklyFaultDatabase(h.database, h.owner)
+              ..hold = true;
+            try {
+              setPhone(tester, width: width, textScale: scale);
+              await tester.pumpWidget(today(h, faults, locale));
               await settleReal(tester, ticks: 8);
               await scrollIntoView(
                 tester,
                 find.byType(TodayScreen),
                 find.text(l.todayWeeklyVolume.toUpperCase()),
               );
-              expect(find.text(l.todayVolumeUnknown(3)), findsOneWidget);
-              final bars = tester.widget<VolumeBars>(find.byType(VolumeBars));
-              expect(bars.rows.toSet(), {
-                (muscle: l.bodyForearms, sets: 1, target: 1),
-              });
-              reopened.faults.add(null);
+              expect(
+                find.byKey(const Key('today-volume-loading')),
+                findsOneWidget,
+              );
+              expect(
+                tester
+                    .widget<Semantics>(
+                      find.byKey(const Key('today-volume-loading')),
+                    )
+                    .properties
+                    .label,
+                l.todayVolumeLoading,
+              );
+              expect(find.text(l.todayNoSetsLogged), findsNothing);
+              faults.faults.add(null);
               await settleReal(tester, ticks: 2);
               expect(find.text(l.todayVolumeUnavailable), findsOneWidget);
               expect(find.byType(VolumeBars), findsNothing);
-              expectLayoutHolds(tester, 'reopened stream error');
+              expectLayoutHolds(tester, 'first stream error');
+              faults.hold = false;
+              // Actual parent changes drive subsequent production watch emissions.
+              await tester.runAsync(() => changeParent(h.localDatabase, false));
+              await settleReal(tester, ticks: 5);
+              expect(find.text(l.todayNoSetsLogged), findsOneWidget);
+              await tester.runAsync(() => changeParent(h.localDatabase, true));
+              await assertUnknownVolume(tester, 5, l);
+              final state = tester.state(find.byType(TodayScreen));
+              // A real set tombstone changes the counts; later error must hide the stale note.
+              await tester.runAsync(() async {
+                final repo = SessionRepository.local(h.localDatabase);
+                await repo.setsForSession('week');
+                await repo.deleteSet('known');
+              });
+              await settleReal(tester, ticks: 5);
+              final value = await tester.runAsync(
+                () => StatsRepository.local(h.localDatabase)
+                    .watchWeeklyVolumeByMuscle(
+                      weekStart: weekStart(DateTime.now()),
+                    )
+                    .first,
+              );
+              expect(value!.groups, isEmpty);
+              expect(value.unknownSets, 4);
+              expect(tester.state(find.byType(TodayScreen)), same(state));
+              faults.faults.add(null);
+              await settleReal(tester, ticks: 2);
+              expect(find.text(l.todayVolumeUnavailable), findsOneWidget);
+              expect(find.byType(VolumeBars), findsNothing);
+              expect(find.text(l.todayNoSetsLogged), findsNothing);
+              expectLayoutHolds(tester, 'later stream error');
+              await tester.runAsync(() => changeParent(h.localDatabase, false));
+              await settleReal(tester, ticks: 5);
+              expect(find.text(l.todayNoSetsLogged), findsOneWidget);
+              await tester.runAsync(() => changeParent(h.localDatabase, true));
+              await settleReal(tester, ticks: 5);
+              expect(find.text(l.todayVolumeUnknown(4)), findsOneWidget);
+              for (var reopen = 1; reopen <= 2; reopen++) {
+                await h.reopen(tester, reopen);
+                final reopened = WeeklyFaultDatabase(h.database, h.owner);
+                await tester.pumpWidget(today(h, reopened, locale));
+                await settleReal(tester, ticks: 8);
+                await scrollIntoView(
+                  tester,
+                  find.byType(TodayScreen),
+                  find.text(l.todayWeeklyVolume.toUpperCase()),
+                );
+                expect(find.text(l.todayVolumeUnknown(4)), findsOneWidget);
+                expect(find.byType(VolumeBars), findsNothing);
+                reopened.faults.add(null);
+                await settleReal(tester, ticks: 2);
+                expect(find.text(l.todayVolumeUnavailable), findsOneWidget);
+                expect(find.byType(VolumeBars), findsNothing);
+                expectLayoutHolds(tester, 'reopened stream error');
+                await h.unmount(tester);
+                await reopened.faults.close();
+              }
+            } finally {
               await h.unmount(tester);
-              await reopened.faults.close();
+              await faults.faults.close();
+              await h.close(tester);
             }
-            await tester.runAsync(() async {
-              expect(
-                await h.database.getAll(
-                  'SELECT * FROM source_revisions ORDER BY source_revision_id',
-                ),
-                originals,
-              );
-              expect(
-                await h.database.getAll(
-                  'SELECT * FROM source_projections ORDER BY source_revision_id',
-                ),
-                projections,
-              );
-              expect(
-                await TransferService(h.database).originalBytes(artifact),
-                bytes,
-              );
-            });
-          } finally {
-            await h.unmount(tester);
-            await faults.faults.close();
-            await h.close(tester);
-          }
-        });
+          },
+        );
       }
     }
   }
@@ -395,15 +304,8 @@ void main() {
       final h = ConsumerHarness();
       await h.open(
         tester,
-        seed: (db) async {
-          expect(
-            (await TransferService(db).importArtifact(
-              weeklyBytes(onlyUnknown: true),
-              namespace: 'weekly',
-            )).status,
-            ImportStatus.selected,
-          );
-        },
+        seed: (db) =>
+            seedStoredRows(db, dataOf(weeklyBytes(onlyUnknown: true))),
       );
       try {
         setPhone(tester, width: 320, textScale: 2);

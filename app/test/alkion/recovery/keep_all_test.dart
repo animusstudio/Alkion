@@ -11,7 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-import '../../../tool/alkion_backup_recovery.dart' as proof;
+import '../../support/backup_proof.dart' as proof;
 import '../domains/local_screen_harness.dart';
 
 const _restoreId = 'rs-0123456789abcdef0123456789abcdef';
@@ -223,6 +223,12 @@ void main() {
             extra: [Provider<RecoveryHost?>.value(value: _Host())],
           ),
         );
+        // Newer work lives in the collapsed Details section.
+        await settleUntil(tester, find.byKey(const Key('recovery-details')));
+        await settleReal(tester, ticks: 3);
+        expect(find.text('Newer than this backup: 12 sets'), findsNothing);
+        await press(tester, find.byKey(const Key('recovery-details')));
+        await tester.pump();
         await settleUntil(tester, find.text('Newer than this backup: 12 sets'));
         expect(
           find.text('Changed since this backup: 1 bodyweight entry'),
@@ -247,7 +253,14 @@ void main() {
           await tester.ensureVisible(keepAll);
           await tester.pump();
           await press(tester, keepAll);
-          await settleUntil(tester, find.text('Keep all as evidence?'));
+          await settleUntil(
+            tester,
+            find.text(
+              lookupAppLocalizations(
+                const Locale('en'),
+              ).alkionRestoreKeepAllTitle,
+            ),
+          );
         }
 
         await openConfirm();
@@ -265,7 +278,19 @@ void main() {
         await tester.ensureVisible(confirm);
         await tester.pump();
         await tester.tap(confirm);
-        await settleUntil(tester, find.text('Nothing to review'));
+        // Decided: the section is absent, with no empty notice.
+        for (
+          var i = 0;
+          i < 120 &&
+              find
+                  .byKey(const Key('restore-review-groups'))
+                  .evaluate()
+                  .isNotEmpty;
+          i++
+        ) {
+          await settleReal(tester, ticks: 1);
+        }
+        expect(find.byKey(const Key('restore-review-groups')), findsNothing);
         expect(find.byKey(const Key('restore-keep-all')), findsNothing);
         expect(tester.takeException(), isNull);
         await h.unmount(tester);

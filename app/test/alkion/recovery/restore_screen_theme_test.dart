@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/main.dart';
 import 'package:alkion/recovery/restore.dart';
 import 'package:alkion/store/local_store.dart';
@@ -10,7 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
-import '../../../tool/alkion_backup_recovery.dart' as proof;
+import '../../support/backup_proof.dart' as proof;
 import '../../session/session_manager_test.dart' show FakeWorkoutNotification;
 import '../../support/app_fonts.dart';
 
@@ -32,7 +33,8 @@ void main() {
           accent: accent,
         ),
       );
-      expect(find.text('Wiederherstellung ausgewählt'), findsOneWidget);
+      final de = lookupAppLocalizations(const Locale('de'));
+      expect(find.text(de.alkionRestoreDoneTitle), findsOneWidget);
       expect(tokensOf(tester).bg, WorkoutTokens.light(accent).bg);
       expect(tokensOf(tester).accent, accent);
 
@@ -45,10 +47,7 @@ void main() {
           accent: accent,
         ),
       );
-      expect(
-        find.text('Wiederherstellung nicht abgeschlossen'),
-        findsOneWidget,
-      );
+      expect(find.text(de.alkionRestoreFailedTitle), findsOneWidget);
       expect(tokensOf(tester).bg, WorkoutTokens.light(accent).bg);
 
       await tester.pumpWidget(
@@ -59,7 +58,9 @@ void main() {
         ),
       );
       expect(
-        find.textContaining('Ripristino del backup verificato'),
+        find.text(
+          lookupAppLocalizations(const Locale('it')).alkionRestoreRunning,
+        ),
         findsOneWidget,
       );
       expect(tokensOf(tester).bg, WorkoutTokens.dark(accent).bg);

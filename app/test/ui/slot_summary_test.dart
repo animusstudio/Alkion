@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:alkion/catalog/catalog.dart';
@@ -18,10 +17,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-import '../catalog/catalog_fixture.dart';
 import '../catalog/muscle_fixture.dart';
 import '../support/l10n_harness.dart';
 import '../support/memory_catalog_state.dart';
+import '../support/synthetic_catalog.dart';
 
 const bench = Exercise(
   id: 'bench',
@@ -47,37 +46,8 @@ CatalogMetricEvidence metric(String text, String name, {String? unit}) =>
       unit: unit ?? CatalogMetricEvidence.defaultUnit(name),
     );
 
-String _variantId(int n) =>
-    '10000000-0000-4000-8000-${n.toString().padLeft(12, '0')}';
-
 /// A memory catalog holding one variant with reviewed owner artwork.
-MemoryCatalogState artState() {
-  final source = syntheticCatalog();
-  (source['facet_vocabulary']['support'] as List).add('flat_bench');
-  (source['families'] as List).add({
-    'id': _variantId(500),
-    'key': 'synthetic_media_family',
-    'names': {'en': 'Synthetic media family'},
-  });
-  (source['variants'] as List).add({
-    'id': _variantId(501),
-    'key': 'barbell_bench_press',
-    'family_id': _variantId(500),
-    'revision': 1,
-    'names': {'en': 'Synthetic bench'},
-    'equipment_kind': 'barbell',
-    'facets': {'angle': 'flat', 'support': 'flat_bench'},
-    'measurement_profile': 'load_reps',
-  });
-  (source['muscle_profiles'] as List).add({
-    'id': 'synthetic-media-profile',
-    'variant_id': _variantId(501),
-    'variant_revision': 1,
-    'coverage': 'unknown',
-    'relationships': <Map<String, String>>[],
-  });
-  return MemoryCatalogState(CatalogBundle.fromJsonString(jsonEncode(source)));
-}
+MemoryCatalogState artState() => MemoryCatalogState.synthetic(artwork: true);
 
 void main() {
   group('slotSummary on legacy slots', () {
@@ -368,7 +338,9 @@ void main() {
     tester,
   ) async {
     final state = artState();
-    state.exercises['owned-bench'] = CatalogChoice.variant(_variantId(501));
+    state.exercises['owned-bench'] = CatalogChoice.variant(
+      syntheticArtworkVariantId,
+    );
     state.exercises['owned-custom'] = CatalogChoice.custom(
       'Custom',
       'load_reps',

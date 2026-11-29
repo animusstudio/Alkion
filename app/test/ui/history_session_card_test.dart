@@ -11,7 +11,6 @@ import 'package:alkion/ui/history_screen.dart';
 import 'package:alkion/ui/set_editor_sheet.dart';
 import 'package:alkion/data/session_writer.dart' show UnsavedEditors;
 import 'package:alkion/domain/catalog_execution.dart';
-import 'package:provider/provider.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/theme/alkion_icon.dart';
 
@@ -508,7 +507,6 @@ void main() {
       for (final text in [
         l.alkionVolumeNoEvidence,
         l.alkionKnownSubtotal(1, 2),
-        l.alkionLegacyFallback,
       ]) {
         expect(find.text(text), text == line ? findsOneWidget : findsNothing);
       }
@@ -618,73 +616,22 @@ void main() {
     expect(find.text('Bench'), findsOneWidget);
   });
 
-  testWidgets('Add exercise on a classic exercise opens an empty set editor '
-      'and writes nothing; dismissing writes nothing', (tester) async {
+  testWidgets('Add exercise without the exercise catalog shows the '
+      'not-included state and writes nothing', (tester) async {
     // The fake has no write methods: any write would throw.
     final repo = FakeSessionRepository([logged(100)]);
     await tester.pumpWidget(card(repo));
     await expand(tester);
     await tester.tap(addAction);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Bench').last);
-    await tester.pumpAndSettle();
-    expect(find.byType(SetEditorSheet), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byType(SetEditorSheet),
-        matching: find.byWidgetPredicate(
-          (w) =>
-              w.key is ValueKey<String> &&
-              (w.key as ValueKey<String>).value.startsWith('set-line-'),
-        ),
-      ),
-      findsNothing,
-    );
-    expect(find.byKey(const Key('add-set')), findsOneWidget);
-    Navigator.of(tester.element(find.byType(SetEditorSheet))).pop();
-    await tester.pumpAndSettle();
+    expect(find.text(l.catalogNotIncludedTitle), findsOneWidget);
+    expect(find.text(l.catalogNotIncluded), findsOneWidget);
+    // No list of stored exercises and no set editor to add one with.
+    expect(find.text('Bench'), findsOneWidget, reason: 'only the card row');
     expect(find.byType(SetEditorSheet), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('Add exercise on a catalog exercise with no setup shows a '
-      'message and writes nothing', (tester) async {
-    final typed = Exercise(
-      id: 'typed',
-      name: 'Typed sit-up',
-      slug: 'typed',
-      muscleGroup: 'core',
-      compound: false,
-      plateStepKg: 2.5,
-      isTemplate: false,
-      executionDefinition: CatalogExecutionDefinition(
-        profile: CatalogMeasurementProfileEvidence.forKey(
-          'reps_duration_optional_load',
-        ),
-        displayLabel: 'Typed sit-up',
-      ),
-    );
-    await tester.pumpWidget(
-      Provider<LocalDatabase>.value(
-        value: _NoSetups(),
-        child: wrapL10n(
-          Scaffold(
-            body: SessionCard(
-              session: sessionRow(),
-              catalogMap: {...catalog, 'typed': typed},
-              sessionRepo: FakeSessionRepository([logged(100)]),
-              units: UnitService(),
-            ),
-          ),
-        ),
-      ),
-    );
-    await expand(tester);
-    await tester.tap(addAction);
+    await tester.tap(find.text(l.commonOk));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Typed sit-up').last);
-    await tester.pumpAndSettle();
-    expect(find.text('This exercise has no setup to log yet.'), findsOneWidget);
+    expect(find.text(l.catalogNotIncludedTitle), findsNothing);
     expect(find.byType(SetEditorSheet), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -775,17 +722,4 @@ void main() {
       });
     }
   });
-}
-
-/// A store with no tracking contexts; nothing else may be called.
-class _NoSetups implements LocalDatabase {
-  @override
-  String get profileId => 'test-profile';
-  @override
-  Future<List<Map<String, dynamic>>> getAll(
-    String sql, [
-    List<Object?> parameters = const [],
-  ]) async => const [];
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

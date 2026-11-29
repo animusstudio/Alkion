@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:alkion/files/document_access.dart';
 import 'package:alkion/identity/alkion_identity.dart';
+import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/main.dart';
+import 'package:alkion/store/generation_selection.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/theme/tokens.dart';
+import 'package:alkion/util/error_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -17,7 +21,10 @@ void main() {
   final retry = find.byKey(const Key('launch-failure-retry'));
   final details = find.byKey(const Key('launch-failure-details'));
   final category = find.byKey(const Key('launch-failure-category'));
+  final message = find.byKey(const Key('launch-failure-message'));
+  final en = lookupAppLocalizations(const Locale('en'));
   String name() => AlkionIdentity.displayName;
+  String front(WidgetTester tester) => tester.widget<Text>(message).data!;
 
   void useDevice(
     WidgetTester tester, {
@@ -47,11 +54,9 @@ void main() {
     );
     expect(presented.single, isA<AlkionPreflightApp>());
     await tester.pumpWidget(presented.single);
-    expect(find.text("${name()} couldn't start"), findsOneWidget);
-    expect(
-      find.textContaining('Your existing files are preserved'),
-      findsOneWidget,
-    );
+    expect(find.text(en.launchFailureTitle(name())), findsOneWidget);
+    // identity_mismatch has no bucket of its own: one generic sentence.
+    expect(front(tester), en.errorUnexpected);
     await tester.tap(retry);
     await tester.pump();
     expect(roots, 2);
@@ -96,14 +101,9 @@ void main() {
         relaunch: () async {},
       ),
     );
-    final message = tester
-        .widget<Text>(find.byKey(const Key('launch-failure-message')))
-        .data!;
-    expect(
-      message,
-      'Something went wrong. Try again. Your existing files are preserved.',
-    );
-    expect(find.textContaining('storage'), findsNothing);
+    expect(front(tester), en.errorUnexpected);
+    expect(find.textContaining(en.launchFailureStorage), findsNothing);
+    expect(find.text('StateError'), findsNothing);
     expect(find.textContaining('/private/synthetic'), findsNothing);
     // Collapsed by default; only the type, never the raw text, when opened.
     expect(category, findsNothing);
@@ -121,12 +121,7 @@ void main() {
     await tester.pumpWidget(
       const AlkionPreflightApp(error: StoreException('recovery_required')),
     );
-    expect(
-      find.text(
-        "Local storage couldn't be opened. Your existing files are preserved.",
-      ),
-      findsOneWidget,
-    );
+    expect(front(tester), en.launchFailureStorage);
     expect(retry, findsNothing, reason: 'no relaunch, no Try again');
     expect(find.text('recovery_required'), findsNothing);
     await tester.tap(details);
@@ -157,21 +152,9 @@ void main() {
     });
   }
 
-  for (final (code, title, preserved, tryAgain) in [
-    (
-      'de',
-      'konnte nicht starten',
-      'Deine vorhandenen Dateien bleiben erhalten.',
-      'Erneut versuchen',
-    ),
-    (
-      'it',
-      'Impossibile avviare',
-      'I tuoi file esistenti sono conservati.',
-      'Riprova',
-    ),
-  ]) {
+  for (final code in ['en', 'it', 'de']) {
     testWidgets('speaks the device language: $code', (tester) async {
+      final l = lookupAppLocalizations(Locale(code));
       useDevice(tester, locale: Locale(code));
       await tester.pumpWidget(
         AlkionPreflightApp(
@@ -179,12 +162,94 @@ void main() {
           relaunch: () async {},
         ),
       );
-      expect(find.textContaining(title), findsOneWidget);
-      expect(find.textContaining(preserved), findsOneWidget);
-      expect(find.text(tryAgain), findsOneWidget);
+      expect(find.text(l.launchFailureTitle(name())), findsOneWidget);
+      expect(
+        front(tester),
+        l.errorBusy,
+        reason: 'one sentence, the mapped one',
+      );
+      expect(find.text(l.launchFailureTryAgain), findsOneWidget);
+      expect(find.text(l.launchFailureDetails), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
   }
+
+  // One sample per bucket. Each carries text that must stay off the front.
+  const secret = '/data/user/0/synthetic/private/alkion.sqlite';
+  final samples = <Object>[
+    const StoreException('revision_conflict'),
+    const StoreException('recovery_required'),
+    const StoreException('profile_in_use'),
+    const DocumentException('document_source_changed', originalPath: secret),
+    const GenerationSelectionException('fresh_restore_interrupted'),
+    const StoreException('backup_corrupt'),
+    const StoreException('backup_resource_limit'),
+    StateError(secret),
+    const FormatException(secret),
+  ];
+  const leaks = [
+    '/data/user',
+    'synthetic',
+    'StoreException',
+    'DocumentException',
+    'GenerationSelectionException',
+    'StateError',
+    'FormatException',
+    'Bad state',
+    'Alkion store',
+    'original retained',
+  ];
+
+  for (final code in ['en', 'it']) {
+    testWidgets('every error kind: one sentence, nothing raw on the front '
+        '($code)', (tester) async {
+      final l = lookupAppLocalizations(Locale(code));
+      useDevice(tester, locale: Locale(code));
+      for (final error in samples) {
+        await tester.pumpWidget(
+          AlkionPreflightApp(error: error, relaunch: () async {}),
+        );
+        final where = '$code ${error.runtimeType}';
+        final shown = front(tester);
+        final expected = switch (error) {
+          StoreException(category: 'recovery_required') =>
+            l.launchFailureStorage,
+          _ => userMessage(l, error).message,
+        };
+        expect(shown, expected, reason: where);
+        // Collapsed by default: no details line on the front.
+        expect(category, findsNothing, reason: where);
+        for (final leak in leaks) {
+          expect(
+            find.textContaining(leak),
+            findsNothing,
+            reason: '$where $leak',
+          );
+        }
+        // A category code is a snake_case word, so it is also off the front.
+        expect(find.textContaining('_'), findsNothing, reason: where);
+        // Opened, the section holds the category or the type name, never
+        // the exception text or the retained path.
+        await tester.tap(details);
+        await tester.pump();
+        final detail = tester.widget<SelectableText>(category).data!;
+        expect(detail, isNot(contains('/')), reason: where);
+        expect(detail, isNot(contains('synthetic')), reason: where);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  }
+
+  testWidgets('no error at all reads as storage, with no details', (
+    tester,
+  ) async {
+    useDevice(tester, locale: const Locale('it'));
+    await tester.pumpWidget(const AlkionPreflightApp());
+    final it = lookupAppLocalizations(const Locale('it'));
+    expect(front(tester), it.launchFailureStorage);
+    expect(details, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   for (final code in ['en', 'it', 'de', 'es']) {
     testWidgets('fits 320 dp at 2x text in $code', (tester) async {

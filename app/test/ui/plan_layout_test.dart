@@ -42,10 +42,11 @@ void main() {
         await tester.pumpWidget(
           harness.wrap(const Scaffold(body: PlanScreen()), locale: locale),
         );
-        // The overview above the day cards, with its counts read.
+        // The overview above the day cards, with its counts read. The seeded
+        // exercises are not catalog-backed, so it maps no region.
         await settleUntilFound(
           tester,
-          find.byKey(const Key('workload-top-muscles')),
+          find.text(lookupAppLocalizations(locale).bodyEmpty),
           where: 'Plan split overview $code',
         );
         expect(find.byType(SplitVolumeCard), findsOneWidget);
@@ -303,54 +304,35 @@ void main() {
     }
   }
 
-  testWidgets(
-    'empty and populated catalog preserve the create and exercise identity paths',
-    (tester) async {
+  for (final code in ['en', 'de', 'it']) {
+    testWidgets('without the exercise catalog the Exercises tab shows only the '
+        'not-included state in $code at 320dp 2x', (tester) async {
       final harness = ScreenHarness();
       addTearDown(harness.close);
       addTearDown(() => harness.unmount(tester));
-      await harness.open(tester, seed: (_) async {}, withWorkoutHistory: true);
-      String? selected;
-      var creates = 0;
+      await harness.open(tester, withWorkoutHistory: true);
+      setPhone(tester, width: 320, textScale: 2);
+      final opened = <String>[];
       await tester.pumpWidget(
         harness.wrap(
-          Scaffold(
-            body: LibraryTab(
-              onOpenEditor: (id) {
-                if (id == null) {
-                  creates++;
-                } else {
-                  selected = id;
-                }
-              },
-            ),
-          ),
+          Scaffold(body: LibraryTab(onOpenEditor: opened.add)),
+          locale: Locale(code),
         ),
       );
-      final l = lookupAppLocalizations(const Locale('en'));
+      final l = lookupAppLocalizations(Locale(code));
       await settleUntilFound(
         tester,
-        find.text(l.progressEmpty),
-        where: 'empty catalog',
+        find.text(l.catalogNotIncluded),
+        where: 'not-included state',
       );
-      await tester.tap(find.text(l.planNewExercise));
-      expect(creates, 1);
-      await tester.runAsync(
-        () => seedExercise(
-          harness.localDatabase,
-          'identity-preserved',
-          'Synthetic bench',
-        ),
-      );
-      await settleUntilFound(
-        tester,
-        find.text('Synthetic bench'),
-        where: 'populated catalog',
-      );
-      expect(find.text(l.progressEmpty), findsNothing);
-      await tester.tap(find.text('Synthetic bench'));
-      expect(selected, 'identity-preserved');
+      expect(find.text(l.catalogNotIncludedTitle), findsOneWidget);
+      // Stored exercises are not listed, and nothing creates one.
+      expect(find.text('Bench Press'), findsNothing);
+      expect(find.byType(PrimaryBtn), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      expectLayoutHolds(tester, 'Exercises not included $code');
+      expect(opened, isEmpty);
       expect(tester.takeException(), isNull);
-    },
-  );
+    });
+  }
 }

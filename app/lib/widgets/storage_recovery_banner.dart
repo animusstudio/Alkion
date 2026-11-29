@@ -9,9 +9,10 @@ import 'fit_label.dart';
 
 /// The shared notice that local storage owes a write: a flush, an autosave,
 /// a notification action or a resume refresh failed. It shows while [failure]
-/// holds an error and offers Retry, which runs [onRetry] (recover, then flush
-/// again) and stays disabled until that run ends, so a double tap recovers
-/// once. A clean flush clears [failure] and the notice goes away.
+/// holds an error, with one generic "Couldn't save" message (never the
+/// error itself) and one "Try again" action, which runs [onRetry] (recover,
+/// then flush again) and stays disabled until that run ends, so a double tap
+/// recovers once. A clean flush clears [failure] and the notice goes away.
 ///
 /// It is one self-contained child for the top of the app's overlay `Stack`;
 /// position it with a `Positioned` at the top edge. It draws nothing while

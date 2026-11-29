@@ -421,15 +421,21 @@ Process-kill proof is not physical power-loss proof. Android storage, share and
 background behavior are UNRUN in this T6 proof. It exercises separate-storage
 restore through the service and proof target; current first-use Restore backup
 is described in [connection](animus-connection.md#first-use-and-offline-behavior). An Alkion
-backup is not a complete legacy (Reps) backup. `IncomingQuarantine` remains a T5
-seam without an app loader, by T7 decision
-([owner gates](owner-gates.md#incoming-quarantine-wiring-t5t6-carry)); its
-artifacts and reviews are covered by backups.
+backup is not a complete legacy (Reps) backup. The T5 `IncomingQuarantine` seam
+was removed with the Reps transfer code on 2026-11-24
+([owner gates](owner-gates.md#incoming-quarantine-wiring-t5t6-carry)); artifacts
+and reviews it stored in older builds are still covered by backups.
 
 ## Proof target
 
-`make -C app alkion-backup-recovery ALKION_OUTPUT=<fresh backup-proof* directory>`
-refuses an existing, symlinked, in-checkout or wrongly named output. It runs the
+Retired 2026-11-24 with the Reps transfer code
+([legacy UI removal](../plans/2026-11-23-legacy-ui-removal.md)): the
+`alkion-backup-recovery` target and `tool/alkion_backup_recovery.dart` are gone,
+and the cases below remain in git history. Their synthetic store, seeding and
+restored-generation check (`restoreViolations`) now live in
+`test/support/backup_proof.dart` for the ordinary recovery tests, which seed
+stored workout rows directly instead of a reimport. As recorded, the target
+refused an existing, symlinked, in-checkout or wrongly named output. It runs the
 production adapter in owned child processes, SIGKILLs at named boundaries,
 reopens twice independently and compares complete covered inventories (values,
 IDs, bytes) against the specification check `restoreViolations` plus named

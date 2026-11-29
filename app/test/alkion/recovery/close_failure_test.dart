@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/main.dart';
@@ -13,7 +14,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
-import '../../../tool/alkion_backup_recovery.dart' as proof;
+import '../../support/backup_proof.dart' as proof;
 import '../domains/local_screen_harness.dart';
 
 /// A runtime that fails to close during an in-app restore never strands the
@@ -118,7 +119,12 @@ void main() {
         expect(selectedRestoreId(profileDirectory()), isNull);
         await tester.pumpWidget(failed);
         await tester.pump();
-        expect(find.text('Restore not completed'), findsOneWidget);
+        expect(
+          find.text(
+            lookupAppLocalizations(const Locale('en')).alkionRestoreFailedTitle,
+          ),
+          findsOneWidget,
+        );
         expect(find.textContaining('synthetic_write'), findsNothing);
 
         await reopen(tester);

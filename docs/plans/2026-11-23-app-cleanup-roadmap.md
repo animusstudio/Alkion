@@ -122,7 +122,9 @@ A plan edits only the files it owns. Anything else is a request to the owning pl
 - **Handoffs between plans.**
   - The old exercise sheet is deleted by whichever plan merges second: Legacy UI
     removal (as its last step, if Progress's call sites are gone) or Progress redesign
-    (its final task). Progress replaces its own call sites.
+    (its final task). Progress replaces its own call sites. Done at the wave 1
+    integration (2026-11-24): both plans merged before the sheet was deleted, so the
+    integration commit removed it with its test and its four sheet-only keys.
   - Progress stops calling the legacy Progress series and the legacy last-trained
     lookup; the store plan deletes them.
   - Progress formats e1RM locally. `data/models.dart` changes belong to the store plan.

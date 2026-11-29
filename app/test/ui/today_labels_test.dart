@@ -63,12 +63,12 @@ void main() {
         [
           (muscle: 'quads', sets: 6),
           (muscle: 'back', sets: 6),
-          (muscle: 'abs', sets: 9),
+          (muscle: 'core', sets: 9),
         ],
         {'triceps': 8, 'calves': 8, 'biceps': 10},
       );
       expect(rows.map((r) => r.muscle).toList(), [
-        'abs',
+        'core',
         'back',
         'quads',
         'biceps',
@@ -87,5 +87,16 @@ void main() {
         expect(rows, [(muscle: 'forearms', sets: 4, target: 4)]);
       },
     );
+
+    test('a target under a key that is no catalog group adds no row', () {
+      final rows = weeklyVolumeRows(
+        [(muscle: 'chest', sets: 3)],
+        {'legs': 12, 'Chest': 4, '': 2, 'glutes': 6},
+      );
+      expect(rows, [
+        (muscle: 'chest', sets: 3, target: 3),
+        (muscle: 'glutes', sets: 0, target: 6),
+      ]);
+    });
   });
 }

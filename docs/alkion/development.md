@@ -1,11 +1,11 @@
 # Alkion development and qualified driver handoff
 
 2026-11-23 · [App cleanup roadmap](../plans/2026-11-23-app-cleanup-roadmap.md) · Approved.
-2026-11-23 · [Legacy UI and code removal](../plans/2026-11-23-legacy-ui-removal.md) · Approved.
+2026-11-23 · [Legacy UI and code removal](../plans/2026-11-23-legacy-ui-removal.md) · Done.
 2026-11-23 · [Legacy store removal](../plans/2026-11-23-legacy-store-removal.md) · Approved.
 2026-11-23 · [Legacy store removal specification](../specs/2026-11-23-legacy-store-removal.md) · Approved.
-2026-11-23 · [Progress redesign](../plans/2026-11-23-progress-redesign.md) · Approved.
-2026-11-23 · [Plain language: backup and recovery](../plans/2026-11-23-plain-language-backup-recovery.md) · Approved.
+2026-11-23 · [Progress redesign](../plans/2026-11-23-progress-redesign.md) · Done.
+2026-11-23 · [Plain language: backup and recovery](../plans/2026-11-23-plain-language-backup-recovery.md) · Done.
 2026-11-23 · [Plain language: workout flow](../plans/2026-11-23-plain-language-workout-flow.md) · Approved.
 2026-11-23 · [Plain language: Today, Profile and History](../plans/2026-11-23-plain-language-today-profile-history.md) · Approved.
 2026-11-23 · [Catalog workout send](../plans/2026-11-23-catalog-workout-send.md) · Approved.
@@ -147,11 +147,13 @@ isolated debug user directory, existing SDK and Java21; no inherited signing
 configuration is read. Builds do not install or launch a device.
 
 The app has no in-app Reps importer since 2026-11-08 ([retired guide](reps-import.md)).
-Until the planned external migration tool exists, the host-side
-`make -C app alkion-import-history` route builds a fresh profile and verified
-backup from an explicit history file and optional reviewed mapping
-([transfer](transfer.md)). Profiles that already hold mapped history display it
-unchanged.
+Since 2026-11-24 the Reps transfer code, the history-mapping model, the
+compatibility and full-domain exports and the host recovery tools
+(`alkion-history-recovery`, `alkion-import-history`, `alkion-transfer-recovery`,
+`alkion-backup-recovery`) are gone too ([transfer](transfer.md)). Stored rows from
+older builds display as before; History shows no mapping labels. A later
+migration plan writes catalog-native data and starts from git history. The only
+export is the history export ([exports](exports.md)).
 
 The disposable catalog trial (its isolated APK, entry point and in-memory
 workout path) is removed since 2026-11-08. The exercise catalog runs only in the
@@ -169,6 +171,17 @@ intent journal that the app applies at its next drain
 release APK accepts `ALKION_NOTIFICATION_TRACE=1` for `alkion-notif` logcat
 markers. Every ARB key must be used by app
 code in all four locales (`test/l10n/unused_keys_test.dart`).
+
+Since the 2026-11-23 [Progress redesign](../plans/2026-11-23-progress-redesign.md),
+Progress has four sections behind one switcher: Overview (default), Muscles,
+Exercise and Bodyweight; Today's PR and Bodyweight rows open their section.
+It reads catalog set evidence only. Muscles counts sets per region from the
+v2 muscle profile recorded with each set (D1), so it may differ from Today's
+weekly volume, which uses exercise groups. Its heatmap bins are the
+per-workout bins scaled by the period length (4, 12 or 26 Monday weeks), as
+set counts, not activation. The Muscles body mounts only while that section
+is shown on the current tab. The owner device check (WebView body per visit,
+colours and legend wording) is pending.
 
 Capture evidence checkers remain available; old capture-production and release
 routes remain disabled. The bespoke Android campaign framework is retired;

@@ -161,13 +161,6 @@ class ExportService {
   final LocalDatabase database;
   final ExportDelivery delivery;
 
-  Future<Uint8List> domainBytes() {
-    final at = OperationInstant.now().text;
-    return database.readTransaction(
-      (tx) async => exportBytes(await buildDomainExport(tx, exportedAt: at)),
-    );
-  }
-
   Future<Uint8List?> historyBytes({required String from, required String to}) {
     final at = OperationInstant.now().text;
     return database.readTransaction((tx) async {
@@ -179,14 +172,6 @@ class ExportService {
       );
       return document == null ? null : exportBytes(document);
     });
-  }
-
-  Future<Uint8List> transferBytes() {
-    final at = OperationInstant.now().text;
-    return database.readTransaction(
-      (tx) async =>
-          exportBytes(await buildCompatTransferExport(tx, exportedAt: at)),
-    );
   }
 
   Future<ExportResult> exportHistory({

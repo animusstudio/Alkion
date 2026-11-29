@@ -1164,25 +1164,13 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
                       label: l.sessionAddExercise,
                       tokens: tokens,
                       onTap: () async {
-                        final repo = ExerciseRepository.local(
-                          context.read<LocalDatabase>(),
-                        );
                         final sessionRepo = SessionRepository.local(
                           context.read<LocalDatabase>(),
                         );
-                        // The ordinary owned-exercise picker keeps its duplicate guard.
-                        final all = [
-                          for (final e in await repo.all())
-                            if (!controller.hasExercise(e.id)) e,
-                        ];
-                        if (!context.mounted) {
-                          return;
-                        }
                         CatalogChoice? catalogChoice;
                         CatalogSelectionEvidence? executionSelection;
                         final picked = await showExercisePicker(
                           context,
-                          exercises: all,
                           onCatalogChoice: (choice) => catalogChoice = choice,
                           onExecutionSelection: (selection) =>
                               executionSelection = selection,
@@ -1196,10 +1184,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
                               picked,
                               sessionRepo: sessionRepo,
                               unit: unit.unit,
-                              allowRepeat:
-                                  catalog != null &&
-                                  catalogChoice != null &&
-                                  !catalogChoice!.isOwned,
+                              allowRepeat: catalogChoice != null,
                               catalogSelection: executionSelection,
                             );
                           } on FreshPrescriptionUnavailableException catch (

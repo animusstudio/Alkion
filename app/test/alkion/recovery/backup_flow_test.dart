@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:alkion/files/document_access.dart';
+import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/recovery/backup.dart';
 import 'package:alkion/recovery/backup.dart' as backup show createBackup;
 import 'package:alkion/recovery/recovery_host.dart';
@@ -47,6 +48,8 @@ final class _Host implements RecoveryHost {
   Future<StoredCopySizes> storedCopies() async => const StoredCopySizes();
 }
 
+final _en = lookupAppLocalizations(const Locale('en'));
+
 void main() {
   late ScreenHarness h;
   late Directory out;
@@ -75,6 +78,10 @@ void main() {
       ),
     );
     await settleUntil(tester, find.byKey(const Key('backup-restore')));
+    // Check lives in the collapsed Details section.
+    expect(find.byKey(const Key('backup-check')), findsNothing);
+    await press(tester, find.byKey(const Key('recovery-details')));
+    await tester.pump();
   }
 
   Future<void> finish(WidgetTester tester) async {
@@ -163,19 +170,19 @@ void main() {
       host.foreignProfileId = 'another-synthetic-profile';
       for (final action in ['backup-check', 'backup-restore']) {
         await press(tester, find.byKey(Key(action)));
-        await settleUntil(tester, find.text('Backup from another profile'));
-        expect(find.text('Backup verified'), findsNothing, reason: action);
+        await settleUntil(tester, find.text(_en.alkionBackupForeignTitle));
         expect(
-          find.textContaining('1. Back up this profile first.'),
-          findsOneWidget,
+          find.text(_en.alkionBackupCheckOk),
+          findsNothing,
+          reason: action,
         );
-        expect(
-          find.textContaining("2. Clear Alkion's storage in Android settings."),
-          findsOneWidget,
-        );
-        expect(find.textContaining('then Restore backup.'), findsOneWidget);
-        expect(find.text('Restore this backup?'), findsNothing);
-        await dismissDialog(tester, find.text('Backup from another profile'));
+        expect(find.text(_en.alkionBackupForeignProfile), findsOneWidget);
+        // Never an instruction to clear the app's storage.
+        expect(find.textContaining('Android settings'), findsNothing);
+        expect(find.textContaining('storage'), findsNothing);
+        expect(find.textContaining('Clear'), findsNothing);
+        expect(find.text(_en.alkionRestoreConfirmTitle), findsNothing);
+        await dismissDialog(tester, find.text(_en.alkionBackupForeignTitle));
       }
       expect(host.restored, isEmpty);
     } finally {
@@ -190,13 +197,13 @@ void main() {
     try {
       flush = () async => throw const StoreException('unsaved_editor_input');
       await press(tester, find.byKey(const Key('backup-create')));
-      await settleUntil(tester, find.text('Backup action failed'));
+      await settleUntil(tester, find.text(_en.alkionBackupFailed));
       expect(
         find.textContaining('Save or discard them and close the editor'),
         findsOneWidget,
       );
       expect(find.textContaining('Reason:'), findsNothing);
-      await dismissDialog(tester, find.text('Backup action failed'));
+      await dismissDialog(tester, find.text(_en.alkionBackupFailed));
     } finally {
       await finish(tester);
     }
@@ -210,14 +217,14 @@ void main() {
       flush = () async =>
           throw StateError('/synthetic/private/path should stay hidden');
       await press(tester, find.byKey(const Key('backup-check')));
-      await settleUntil(tester, find.text('Backup action failed'));
+      await settleUntil(tester, find.text(_en.alkionBackupFailed));
       expect(
         find.textContaining('Something went wrong. Try again.'),
         findsOneWidget,
       );
       expect(find.textContaining('/synthetic/private/path'), findsNothing);
       expect(find.textContaining('Bad state'), findsNothing);
-      await dismissDialog(tester, find.text('Backup action failed'));
+      await dismissDialog(tester, find.text(_en.alkionBackupFailed));
     } finally {
       await finish(tester);
     }
@@ -230,7 +237,7 @@ void main() {
       try {
         final chosen = documents.selection!.path;
         await press(tester, find.byKey(const Key('backup-check')));
-        await dismissDialog(tester, find.text('Backup verified'));
+        await dismissDialog(tester, find.text(_en.alkionBackupCheckOk));
         expect(host.verified, [chosen]);
 
         // Replaced by another valid backup: Restore re-verifies the bytes
@@ -254,15 +261,12 @@ void main() {
           await File(chosen).writeAsBytes(bytes.sublist(0, bytes.length - 7));
         });
         await press(tester, find.byKey(const Key('backup-restore')));
-        await settleUntil(tester, find.text('Backup action failed'));
+        await settleUntil(tester, find.text(_en.alkionBackupFailed));
         expect(host.verified, [chosen, chosen, chosen]);
-        expect(
-          find.textContaining('This data is damaged or in a format'),
-          findsOneWidget,
-        );
+        expect(find.textContaining(_en.errorDamaged), findsOneWidget);
         expect(find.text('Restore this backup?'), findsNothing);
         expect(find.textContaining('Exception'), findsNothing);
-        await dismissDialog(tester, find.text('Backup action failed'));
+        await dismissDialog(tester, find.text(_en.alkionBackupFailed));
         expect(host.restored, isEmpty);
       } finally {
         await finish(tester);

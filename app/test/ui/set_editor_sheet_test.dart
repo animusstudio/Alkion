@@ -863,7 +863,6 @@ void main() {
               find.text(l.alkionLoadUnavailable),
               shown == null ? findsOneWidget : findsNothing,
             );
-            expect(find.text(l.alkionLegacyFallback), findsNothing);
             for (final bad in [
               'Infinity',
               'NaN',
@@ -1006,7 +1005,7 @@ void main() {
     });
 
     for (final locale in ['en', 'de', 'es', 'it']) {
-      testWidgets('unavailable weight and reps show both captions at 320dp, '
+      testWidgets('unavailable weight shows its caption at 320dp, '
           '2.0x in $locale', (tester) async {
         setPhone(tester, width: 320, textScale: 2.0);
         final ll = lookupAppLocalizations(Locale(locale));
@@ -1023,7 +1022,6 @@ void main() {
         await tester.tap(find.byKey(const Key('set-line-s1')));
         await tester.pumpAndSettle();
         expect(find.text(ll.alkionLoadUnavailable), findsOneWidget);
-        expect(find.text(ll.alkionLegacyFallback), findsOneWidget);
         expect(
           tester
               .renderObject<RenderFitLabel>(

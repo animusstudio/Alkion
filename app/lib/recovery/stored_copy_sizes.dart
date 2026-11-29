@@ -16,7 +16,8 @@ final class StoredCopyRoots {
   /// Published backups (`alkion-backup-…`) and the writer's leftovers.
   final Directory? backups;
 
-  /// Published workout-history and compatibility exports.
+  /// Published workout-history exports (older builds also wrote
+  /// compatibility exports here).
   final Directory? exports;
 
   /// Private copies of files chosen in, or saved through, the Files picker.

@@ -20,7 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
-import '../../../tool/alkion_backup_recovery.dart' as proof;
+import '../../support/backup_proof.dart' as proof;
 import '../domains/local_screen_harness.dart';
 import '../files/fake_documents.dart';
 import 'abandon_retry_test.dart' show interrupted, AbandonFixture;
@@ -86,13 +86,29 @@ Future<void> _tapDialogAction(WidgetTester tester, String label) async {
   await tester.tap(action);
 }
 
+final _en = lookupAppLocalizations(const Locale('en'));
+
+/// Opens the collapsed Details section that holds Check, stored copies, kept
+/// data, past restores and newer work.
+Future<void> _openDetails(WidgetTester tester) async {
+  await press(tester, find.byKey(const Key('recovery-details')));
+  await tester.pump();
+}
+
+Future<void> _settleUntilGone(WidgetTester tester, Finder finder) async {
+  for (var i = 0; i < 120 && finder.evaluate().isNotEmpty; i++) {
+    await settleReal(tester, ticks: 1);
+  }
+  expect(finder, findsNothing);
+}
+
 Future<void> _keepAll(WidgetTester tester) async {
   final button = find.byKey(const Key('restore-keep-all'));
   await tester.ensureVisible(button);
   await tester.pump();
   await press(tester, button);
-  await settleUntil(tester, find.text('Keep all as evidence?'));
-  await _tapDialogAction(tester, 'Keep all');
+  await settleUntil(tester, find.text(_en.alkionRestoreKeepAllTitle));
+  await _tapDialogAction(tester, _en.alkionRestoreKeepAllConfirm);
 }
 
 void main() {
@@ -124,9 +140,13 @@ void main() {
         await settleUntil(tester, find.byKey(const Key('backup-create')));
         expect(find.byKey(const Key('backup-path')), findsNothing);
         await press(tester, find.byKey(const Key('backup-create')));
+        await settleUntil(tester, find.text(_en.alkionDocumentSaved));
+        // The saved dialog names the copy only: no digest or path.
+        expect(find.textContaining('SHA-256'), findsNothing);
+        expect(find.textContaining(out.path), findsNothing);
         await dismissDialog(
           tester,
-          find.textContaining('Backup copy fully checked here'),
+          find.textContaining('Keep a copy off this device.'),
         );
         final first = documents.sources.single;
         final expectedProfile = h.database.profileId;
@@ -153,8 +173,9 @@ void main() {
             maxBytes: maxBackupBytes,
           );
         });
+        await _openDetails(tester);
         await press(tester, find.byKey(const Key('backup-check')));
-        await dismissDialog(tester, find.text('Backup verified'));
+        await dismissDialog(tester, find.text(_en.alkionBackupCheckOk));
         expect(documents.openedLimit, maxBackupBytes);
         expect(documents.opens, 1);
         expect(
@@ -216,6 +237,8 @@ void main() {
             extra: [Provider<RecoveryHost?>.value(value: host)],
           ),
         );
+        await settleUntil(tester, find.byKey(const Key('recovery-details')));
+        await _openDetails(tester);
         await settleUntil(
           tester,
           find.text('Newer than this backup: 1 internal record'),
@@ -224,7 +247,7 @@ void main() {
         expect(find.textContaining('op-after-backup'), findsNothing);
         expect(find.textContaining('newer_than_backup'), findsNothing);
         await press(tester, find.byKey(const Key('backup-create')));
-        await dismissDialog(tester, find.text('Backup saved and verified'));
+        await dismissDialog(tester, find.text(_en.alkionBackupCreated));
         final published = out
             .listSync()
             .where((e) => e.path.endsWith(backupExtension))
@@ -232,7 +255,7 @@ void main() {
             .path;
         await tester.enterText(find.byKey(const Key('backup-path')), published);
         await press(tester, find.byKey(const Key('backup-check')));
-        await dismissDialog(tester, find.text('Backup verified'));
+        await dismissDialog(tester, find.text(_en.alkionBackupCheckOk));
         await press(tester, find.byKey(const Key('backup-restore')));
         await settleUntil(tester, find.text('Restore this backup?'));
         await _tapDialogAction(tester, 'Cancel');
@@ -251,18 +274,17 @@ void main() {
         );
         await press(tester, find.byKey(const Key('backup-check')));
         // Mapped words and a small category line; never the exception text.
-        await settleUntil(
-          tester,
-          find.textContaining('This data is damaged or in a format'),
-        );
+        await settleUntil(tester, find.textContaining(_en.errorDamaged));
         expect(find.text('backup_unreadable'), findsOneWidget);
         expect(find.textContaining('Reason:'), findsNothing);
-        await dismissDialog(
-          tester,
-          find.textContaining('This data is damaged or in a format'),
-        );
+        await dismissDialog(tester, find.textContaining(_en.errorDamaged));
         await _keepAll(tester);
-        await settleUntil(tester, find.text('Nothing to review'));
+        // Decided: the newer-work section is absent, not an empty notice.
+        await _settleUntilGone(
+          tester,
+          find.byKey(const Key('restore-review-groups')),
+        );
+        expect(find.text(_en.alkionRestoreReviewsSection), findsNothing);
         expect(tester.takeException(), isNull);
         await h.unmount(tester);
       } finally {
@@ -310,10 +332,15 @@ void main() {
             ],
           ),
         );
-        await settleUntil(tester, find.textContaining('Newer work unknown'));
+        await settleUntil(tester, find.byKey(const Key('recovery-details')));
+        await _openDetails(tester);
+        await settleUntil(tester, find.text(_en.alkionRestoreUnknownNewerWork));
         expect(await gate(), 'blocked');
         await _keepAll(tester);
-        await settleUntil(tester, find.text('Nothing to review'));
+        await _settleUntilGone(
+          tester,
+          find.byKey(const Key('restore-review-groups')),
+        );
         expect(await gate(), 'no_restore_review_blocking');
         await h.unmount(tester);
       } finally {
@@ -339,6 +366,7 @@ void main() {
           );
           await settleUntil(tester, find.byKey(const Key('backup-path')));
           await settleReal(tester, ticks: 3);
+          await _openDetails(tester);
           expectCompleteTextAndActions(
             tester,
             toolbarTitle: AppLocalizations.of(
@@ -358,6 +386,7 @@ void main() {
           await settleUntil(tester, find.byKey(const Key('backup-create')));
           await settleReal(tester, ticks: 3);
           expect(find.byKey(const Key('backup-path')), findsNothing);
+          await _openDetails(tester);
           expectCompleteTextAndActions(
             tester,
             toolbarTitle: AppLocalizations.of(

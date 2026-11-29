@@ -585,8 +585,8 @@ class _Overview extends StatelessWidget {
 
 /// One exercise: art (or the neutral tile), name and summary chips, read as
 /// one accessibility node. A row is a button that opens the read-only catalog
-/// details (an owned or legacy exercise gets its owned choice, as Plan's
-/// library shows it); a missing or unresolvable exercise is not interactive.
+/// details of its catalog or custom choice; a missing exercise, one without a
+/// catalog choice, or one the bundle cannot describe is not interactive.
 class _ExerciseRow extends StatelessWidget {
   const _ExerciseRow({super.key, required this.slot, required this.exercise});
 
@@ -666,15 +666,16 @@ class _ExerciseRow extends StatelessWidget {
         : scope.exercises[slot.exerciseId];
   }
 
-  /// The choice the details sheet shows: the catalog choice, else the
-  /// exercise's owned choice. Null for a missing exercise, without a catalog,
-  /// or when the bundle cannot describe the choice's measurement.
+  /// The choice the details sheet shows. Null for a missing exercise, without
+  /// a catalog or a catalog choice, or when the bundle cannot describe the
+  /// choice's measurement.
   CatalogChoice? _detailsChoice(
     CatalogRuntimeState? scope,
     Exercise? exercise,
   ) {
     if (scope == null || exercise == null) return null;
-    final choice = _choice(scope) ?? scope.choiceForOwned(exercise);
+    final choice = _choice(scope);
+    if (choice == null) return null;
     final bundle = scope.bundle;
     final known = choice.variantId != null
         ? bundle.variants.containsKey(choice.variantId)

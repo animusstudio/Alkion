@@ -12,6 +12,7 @@ import 'package:alkion/store/local_store.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/data/exercise_repository.dart' show DomainRecovery;
 import 'package:alkion/shell/app_shell.dart';
+import 'package:alkion/catalog_ui/catalog_picker.dart';
 import 'package:alkion/ui/day_editor.dart';
 import 'package:alkion/ui/day_slot_card.dart';
 import 'package:alkion/ui/day_view.dart';
@@ -102,6 +103,41 @@ List<String?> _exerciseEditorIds(WidgetTester tester) => [
     e.id,
 ];
 
+/// The synthetic catalog the exercise editor tests open with: exercises are
+/// edited through the catalog browser, which lists stored custom exercises.
+final _bundle = syntheticCatalogBundle();
+
+/// The stored ids of [_seedWithCustom]'s custom exercises.
+late String _benchId, _newId;
+
+/// [seedLong], plus custom exercises named as two of its rows.
+Future<void> _seedWithCustom(FixtureDatabase d) async {
+  await seedLong(d);
+  _benchId = await seedExercise(
+    d,
+    'custom-bench',
+    'Bench Press',
+    catalog: _bundle,
+  );
+  _newId = await seedExercise(
+    d,
+    'custom-new',
+    'Brand New Movement',
+    catalog: _bundle,
+  );
+  // A slot of its own on day d1, so deleting it asks about days and
+  // removes the slot.
+  await d.execute(
+    'INSERT INTO day_template_items (id, day_template_id, exercise_id, position, '
+    'target_warmup_sets, target_working_sets, target_rep_low, target_rep_high, '
+    'target_rir_low, target_rir_high, is_template, created_by, created_at) '
+    "VALUES ('d1-custom', 'd1', ?, 4, 1, 3, 6, 10, 1, 2, 0, 'u1', ?)",
+    [_newId, DateTime.now().toUtc().toIso8601String()],
+  );
+}
+
+/// Opens the custom exercise [name] from the Exercises tab's catalog
+/// browser: its row's details, then Edit exercise.
 Future<void> _openNamedExercise(WidgetTester tester, String name) async {
   await tester.tap(
     find
@@ -111,12 +147,29 @@ Future<void> _openNamedExercise(WidgetTester tester, String name) async {
         )
         .first,
   );
-  final row = find.descendant(
+  final search = find.descendant(
     of: find.byType(PlanScreen),
+    matching: find.byKey(const Key('catalog-search')),
+  );
+  await settleUntilFound(tester, search, where: 'exercise library');
+  await tester.enterText(search, name);
+  await tester.pump();
+  await tester.pump();
+  final row = find.descendant(
+    of: find.byType(CatalogPickerRow),
     matching: find.text(name),
   );
-  await settleUntilFound(tester, row, where: 'exercise library');
+  await settleUntilFound(tester, row, where: 'custom exercise row');
+  // The library's stored-exercise watch names the row's exercise for Edit.
+  await settleReal(tester, ticks: 10);
+  await tester.ensureVisible(row.first);
+  await tester.pump();
   await tester.tap(row.first);
+  await settleReal(tester, ticks: 5);
+  final edit = find.text(_l.planEditExercise);
+  await tester.ensureVisible(edit.last);
+  await tester.pump();
+  await tester.tap(edit.last);
   await settleUntilFound(
     tester,
     find.descendant(
@@ -125,6 +178,8 @@ Future<void> _openNamedExercise(WidgetTester tester, String name) async {
     ),
     where: 'exercise editor',
   );
+  // Let the details sheet finish closing above the editor.
+  await settleReal(tester, ticks: 10);
 }
 
 Future<void> _recordEditorDisposal(
@@ -181,10 +236,11 @@ Future<void> _expectEditorOperation(
   }
   expect(first.token?.profileId, harness.database.profileId);
   expect(first.token?.generation, harness.database.token.generation);
+  // The custom exercise's own creation is an earlier operation on it.
   final operations = await tester.runAsync(
     () => harness.database.getAll(
-      'SELECT * FROM operations WHERE target_id=?',
-      [id],
+      'SELECT * FROM operations WHERE target_id=? AND action=?',
+      [id, action],
     ),
   );
   expect(operations, hasLength(1));
@@ -214,15 +270,6 @@ Finder get _workingSetsDec =>
     _inField(_l.dayEditorWorkingSets, find.byKey(const Key('stepper-dec')));
 Finder _workingSetsShows(String v) =>
     _inField(_l.dayEditorWorkingSets, find.text(v));
-
-Finder get _startWeightInc => _inField(
-  _l.exerciseEditorStartWeight,
-  find.byKey(const Key('stepper-inc')),
-);
-Finder get _startWeightDec => _inField(
-  _l.exerciseEditorStartWeight,
-  find.byKey(const Key('stepper-dec')),
-);
 
 Finder _dayCard(String name) =>
     find.byWidgetPredicate((w) => w is SplitDayCard && w.name == name);
@@ -304,31 +351,9 @@ Future<void> _expandBenchPress(WidgetTester tester) => _tapVisible(
   ),
 );
 
-/// Opens Bench Press from the Exercises sub-tab.
-Future<void> _openExercise(WidgetTester tester) async {
-  await tester.tap(
-    find
-        .descendant(
-          of: find.byType(PlanScreen),
-          matching: find.text(_l.planTabExercises),
-        )
-        .first,
-  );
-  final row = find.descendant(
-    of: find.byType(PlanScreen),
-    matching: find.text('Bench Press'),
-  );
-  await settleUntilFound(tester, row, where: 'exercise library');
-  await tester.tap(row.first);
-  await settleUntilFound(
-    tester,
-    find.descendant(
-      of: find.byType(ExerciseEditor),
-      matching: find.byType(ListView),
-    ),
-    where: 'exercise editor',
-  );
-}
+/// Opens the custom Bench Press from the Exercises sub-tab.
+Future<void> _openExercise(WidgetTester tester) =>
+    _openNamedExercise(tester, 'Bench Press');
 
 /// A system back press, as the platform delivers it.
 Future<void> _back(WidgetTester tester) async {
@@ -932,7 +957,7 @@ void main() {
       tester,
     ) async {
       final semantics = tester.ensureSemantics();
-      await harness.open(tester);
+      await harness.open(tester, catalog: _bundle, seed: _seedWithCustom);
       setPhone(tester, width: 412);
       await _openPlan(tester, harness);
       await _openExercise(tester);
@@ -949,8 +974,7 @@ void main() {
       expect(find.byType(ExerciseEditor), findsNothing);
 
       await _openExercise(tester);
-      await _tapVisible(tester, find.text(_l.trainingAdvanced));
-      await _tapVisible(tester, _startWeightInc);
+      await _tapVisible(tester, find.byType(Toggle));
       await tester.tap(chevron);
       await settleReal(tester, ticks: 10);
       expect(_discardTitle, findsOneWidget);
@@ -973,27 +997,10 @@ void main() {
       await harness.unmount(tester);
     });
 
-    testWidgets('a start weight stepped up and back down in lb does not ask', (
-      tester,
-    ) async {
-      await harness.open(tester, prefs: {'unit': 'lb'});
-      setPhone(tester, width: 412);
-      await _openPlan(tester, harness);
-      await _openExercise(tester);
-      await _tapVisible(tester, find.text(_l.trainingAdvanced));
-      await _tapVisible(tester, _startWeightInc);
-      await _tapVisible(tester, _startWeightDec);
-
-      await _back(tester);
-      expect(_discardTitle, findsNothing);
-      expect(find.byType(ExerciseEditor), findsNothing);
-      await harness.unmount(tester);
-    });
-
     testWidgets('switching to lb behind an untouched editor does not ask', (
       tester,
     ) async {
-      await harness.open(tester);
+      await harness.open(tester, catalog: _bundle, seed: _seedWithCustom);
       setPhone(tester, width: 412);
       await _openPlan(tester, harness);
       await _openExercise(tester);
@@ -1098,7 +1105,7 @@ void main() {
     testWidgets(
       'exercise save survives recovery disposal and keeps the next editor',
       (tester) async {
-        await harness.open(tester);
+        await harness.open(tester, catalog: _bundle, seed: _seedWithCustom);
         setPhone(tester, width: 412);
         final gate = _EditorRecoveryGate(harness.database);
         final audit = _EditorApplyAudit(harness.database);
@@ -1142,12 +1149,12 @@ void main() {
             audit,
             'exercise-save',
             'exercises',
-            'ex4',
+            _newId,
             gate,
           );
           final row = await tester.runAsync(
             () => harness.database.get('SELECT * FROM exercises WHERE id=?', [
-              'ex4',
+              _newId,
             ]),
           );
           expect(
@@ -1158,10 +1165,10 @@ void main() {
             tester,
             harness,
             audit,
-            'ex4',
+            _newId,
             'definitionEdit',
           );
-          expect(_exerciseEditorIds(tester), ['ex3']);
+          expect(_exerciseEditorIds(tester), [_benchId]);
         } finally {
           gate.release();
           await harness.unmount(tester);
@@ -1172,7 +1179,7 @@ void main() {
     testWidgets(
       'exercise confirmed delete survives recovery disposal and keeps the next editor',
       (tester) async {
-        await harness.open(tester);
+        await harness.open(tester, catalog: _bundle, seed: _seedWithCustom);
         setPhone(tester, width: 412);
         final gate = _EditorRecoveryGate(harness.database);
         final audit = _EditorApplyAudit(harness.database);
@@ -1216,19 +1223,19 @@ void main() {
             audit,
             'exercise-confirmed-delete',
             'exercises',
-            'ex4',
+            _newId,
             gate,
           );
           final row = await tester.runAsync(
             () => harness.database.get('SELECT * FROM exercises WHERE id=?', [
-              'ex4',
+              _newId,
             ]),
           );
           expect([row!['revision'], row['deleted']], [2, 1]);
           final slot = await tester.runAsync(
             () => harness.database.get(
               'SELECT * FROM day_template_items WHERE id=?',
-              ['d1-i3'],
+              ['d1-custom'],
             ),
           );
           expect([slot!['revision'], slot['deleted']], [2, 1]);
@@ -1236,10 +1243,10 @@ void main() {
             tester,
             harness,
             audit,
-            'ex4',
+            _newId,
             'definitionDelete',
           );
-          expect(_exerciseEditorIds(tester), ['ex3']);
+          expect(_exerciseEditorIds(tester), [_benchId]);
         } finally {
           gate.release();
           await harness.unmount(tester);
@@ -1250,7 +1257,7 @@ void main() {
     testWidgets(
       'exercise pending delete retry survives recovery disposal with the same request',
       (tester) async {
-        await harness.open(tester);
+        await harness.open(tester, catalog: _bundle, seed: _seedWithCustom);
         setPhone(tester, width: 412);
         final gate = _EditorRecoveryGate(harness.database, enabled: false);
         final audit = _EditorApplyAudit(
@@ -1284,15 +1291,15 @@ void main() {
           expect(original.action.action, LocalActionKind.definitionDelete);
           final before = await tester.runAsync(
             () => harness.database.get('SELECT * FROM exercises WHERE id=?', [
-              'ex4',
+              _newId,
             ]),
           );
           expect([before!['revision'], before['deleted']], [1, 0]);
           expect(
             await tester.runAsync(
               () => harness.database.getAll(
-                'SELECT * FROM operations WHERE target_id=?',
-                ['ex4'],
+                "SELECT * FROM operations WHERE target_id=? AND action='definitionDelete'",
+                [_newId],
               ),
             ),
             isEmpty,
@@ -1329,12 +1336,12 @@ void main() {
             audit,
             'exercise-retry-delete',
             'exercises',
-            'ex4',
+            _newId,
             gate,
           );
           final row = await tester.runAsync(
             () => harness.database.get('SELECT * FROM exercises WHERE id=?', [
-              'ex4',
+              _newId,
             ]),
           );
           expect([row!['revision'], row['deleted']], [2, 1]);
@@ -1342,7 +1349,7 @@ void main() {
             tester,
             harness,
             audit,
-            'ex4',
+            _newId,
             'definitionDelete',
             attempts: 2,
           );
@@ -1352,7 +1359,7 @@ void main() {
           );
           expect(audit.attempts.last.action.bytes, original.action.bytes);
           expect(audit.attempts.last.token, same(original.token));
-          expect(_exerciseEditorIds(tester), ['ex3']);
+          expect(_exerciseEditorIds(tester), [_benchId]);
         } finally {
           gate.release();
           await harness.unmount(tester);

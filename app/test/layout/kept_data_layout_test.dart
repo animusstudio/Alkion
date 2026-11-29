@@ -33,14 +33,25 @@ final _notices = <KeptDataNoticeVariant, List<KeptWorkflowState>>{
   ],
 };
 
-const _english = {
-  KeptDataNoticeVariant.draft:
-      "Your unfinished workout couldn't be opened. Its saved data is kept and included in backups.",
-  KeptDataNoticeVariant.finished:
-      "Undo for your last finished workout couldn't be loaded. Its saved data is kept and included in backups. Workouts in History are not affected.",
-  KeptDataNoticeVariant.both:
-      "Your unfinished workout and the undo for your last finished workout couldn't be opened. Their saved data is kept and included in backups. Workouts in History are not affected.",
-};
+final _en = lookupAppLocalizations(const Locale('en'));
+
+String _copy(AppLocalizations l, KeptDataNoticeVariant variant) =>
+    switch (variant) {
+      KeptDataNoticeVariant.draft => l.alkionKeptNoticeDraft,
+      KeptDataNoticeVariant.finished => l.alkionKeptNoticeFinished,
+      KeptDataNoticeVariant.both => l.alkionKeptNoticeBoth,
+    };
+
+/// Implementation words the notice must never show.
+const _internals = [
+  'quarantine',
+  'review',
+  'evidence',
+  'staging',
+  'store',
+  'SQLite',
+  'wq-',
+];
 
 Widget _host(
   ValueNotifier<List<KeptWorkflowState>> notices,
@@ -109,13 +120,43 @@ void main() {
             notices.value = const [];
           }),
         );
-        expect(find.text(_english[variant]!), findsOneWidget);
+        expect(find.text(_copy(_en, variant)), findsOneWidget);
         await tester.tap(ok);
         await tester.pump();
         expect(acknowledged, [
           [for (final kept in pending) kept.reviewId],
         ]);
         expect(notice, findsNothing);
+      });
+    }
+
+    for (final code in ['en', 'it']) {
+      testWidgets('says the data is safe, with no internals, in $code', (
+        tester,
+      ) async {
+        final l = lookupAppLocalizations(Locale(code));
+        for (final MapEntry(key: variant, value: pending) in _notices.entries) {
+          final notices = ValueNotifier(pending);
+          await tester.pumpWidget(
+            _host(notices, (_) async {}, locale: Locale(code)),
+          );
+          final where = '$code ${variant.name}';
+          expect(find.text(_copy(l, variant)), findsOneWidget, reason: where);
+          expect(
+            find.descendant(of: notice, matching: find.byType(TextButton)),
+            findsOneWidget,
+            reason: '$where: one OK',
+          );
+          for (final word in _internals) {
+            expect(
+              _copy(l, variant).toLowerCase(),
+              isNot(contains(word.toLowerCase())),
+              reason: '$where $word',
+            );
+          }
+          await tester.pumpWidget(const SizedBox());
+          notices.dispose();
+        }
       });
     }
 
@@ -141,7 +182,10 @@ void main() {
       await tester.pumpWidget(
         _host(notices, (ids) async => acknowledged.add(ids)),
       );
-      expect(find.text(_english[KeptDataNoticeVariant.draft]!), findsOneWidget);
+      expect(
+        find.text(_copy(_en, KeptDataNoticeVariant.draft)),
+        findsOneWidget,
+      );
       await tester.tap(ok);
       await tester.pump();
       expect(acknowledged, [
@@ -183,7 +227,7 @@ void main() {
         final tokens = tester.element(notice).tokens;
         expect(tester.widget<Material>(notice).color, tokens.surface);
         final message = tester.widget<Text>(
-          find.text(_english[KeptDataNoticeVariant.draft]!),
+          find.text(_copy(_en, KeptDataNoticeVariant.draft)),
         );
         expect(message.style!.fontFamily, contains('SpaceGrotesk'));
         expect(message.style!.color, tokens.text);
@@ -228,20 +272,30 @@ void main() {
     final harness = ScreenHarness();
     tearDown(harness.close);
     final section = find.byKey(const Key('kept-workout-data'));
+    // Kept workout data sits in the collapsed Details section.
+    Future<void> openDetails(WidgetTester tester) async {
+      final details = find.byKey(const Key('recovery-details'));
+      await settleUntilFound(tester, details, where: 'Backup details');
+      await tester.ensureVisible(details);
+      await tester.pump();
+      await tester.tap(details);
+      await tester.pump();
+    }
 
     testWidgets('lists every kept review read-only', (tester) async {
       await harness.open(tester, seed: _seedKept);
       setPhone(tester, width: 412);
       await tester.pumpWidget(harness.wrap(const AlkionRecoveryScreen()));
       await settleReal(tester);
+      await openDetails(tester);
       await settleUntilFound(tester, section, where: 'Backup kept data');
       await tester.ensureVisible(section);
       await tester.pump();
-      expect(find.text('Kept workout data'), findsOneWidget);
+      expect(find.text(_en.alkionKeptDataSection), findsOneWidget);
       for (final label in [
-        'Unfinished workout',
-        'Finish undo data',
-        'Workout data',
+        _en.alkionKeptDataDraft,
+        _en.alkionKeptDataFinished,
+        _en.alkionKeptDataOther,
       ]) {
         expect(
           find.descendant(of: section, matching: find.text(label)),
@@ -251,7 +305,7 @@ void main() {
       expect(
         find.descendant(
           of: section,
-          matching: find.text('Kept as evidence and included in backups.'),
+          matching: find.text(_en.alkionKeptDataExplain),
         ),
         findsNWidgets(3),
       );
@@ -271,9 +325,10 @@ void main() {
       setPhone(tester, width: 412);
       await tester.pumpWidget(harness.wrap(const AlkionRecoveryScreen()));
       await settleReal(tester);
+      await openDetails(tester);
       expect(find.byKey(const Key('backup-create')), findsOneWidget);
       expect(section, findsNothing);
-      expect(find.text('Kept workout data'), findsNothing);
+      expect(find.text(_en.alkionKeptDataSection), findsNothing);
       await harness.unmount(tester);
     });
 
@@ -302,6 +357,7 @@ void main() {
       setPhone(tester, width: 412);
       await tester.pumpWidget(harness.wrap(const AlkionRecoveryScreen()));
       await settleReal(tester);
+      await openDetails(tester);
       expect(tester.takeException(), isNull);
       expect(find.byKey(const Key('backup-create')), findsOneWidget);
       expect(section, findsNothing);
@@ -320,6 +376,7 @@ void main() {
           harness.wrap(const AlkionRecoveryScreen(), locale: c.locale),
         );
         await settleReal(tester);
+        await openDetails(tester);
         await settleUntilFound(tester, section, where: 'Backup $name');
         await tester.ensureVisible(section);
         await tester.pump();

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:alkion/data/body_workload.dart';
-import 'package:alkion/data/models.dart';
 import 'package:alkion/data/planned_workload.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/store/local_store.dart';
@@ -18,6 +17,7 @@ import '../support/app_fonts.dart';
 import '../support/l10n_harness.dart';
 import '../support/layout_expect.dart';
 import '../support/screen_harness.dart';
+import 'body_region_workload.dart';
 
 final en = lookupAppLocalizations(const Locale('en'));
 
@@ -36,21 +36,20 @@ String _countOf(WidgetTester tester, String region) {
   return texts.last.data!;
 }
 
-Exercise _exercise(String id, String muscle) => Exercise(
-  id: id,
-  name: id,
-  slug: id,
-  muscleGroup: muscle,
-  compound: true,
-  plateStepKg: 2.5,
-  isTemplate: false,
-);
+/// The read overview of the seeded split: its exercises are not
+/// catalog-backed, so it maps no region and lists no top muscle.
+final _ready = find.descendant(of: _card, matching: find.text(en.bodyEmpty));
 
-/// Two legacy exercises, two active scheduled days (Mon, Wed), an inactive
-/// day and an empty active day. Three working sets per slot, one warm-up.
+/// Planned working sets the overview counts, mapped to a region or not.
+int _eligible(WidgetTester tester) =>
+    tester.widget<SplitVolumeCard>(_card).workload.coverage!.eligibleSets;
+
+/// Two exercises without a catalog link, two active scheduled days (Mon,
+/// Wed), an inactive day and an empty active day. Three working sets per
+/// slot, one warm-up.
 Future<void> _seed(FixtureDatabase d) async {
-  await seedExercise(d, 'ex1', 'Bench Press', muscle: 'chest');
-  await seedExercise(d, 'ex2', 'Barbell Row', muscle: 'back');
+  await seedExercise(d, 'ex1', 'Bench Press');
+  await seedExercise(d, 'ex2', 'Barbell Row');
   await seedDay(d, 'd1', 'Push', position: 0, exerciseIds: ['ex1', 'ex2']);
   await seedDay(d, 'd2', 'Press', position: 1, exerciseIds: ['ex1']);
   await seedDay(d, 'd3', 'Rows', position: 2, exerciseIds: ['ex2', 'ex2']);
@@ -202,29 +201,15 @@ void main() {
       tester,
     ) async {
       final semantics = tester.ensureSemantics();
-      final exercises = {
-        for (final (id, muscle) in [
-          ('a', 'chest'),
-          ('b', 'back'),
-          ('c', 'shoulders'),
-          ('d', 'quads'),
-          ('e', 'hamstrings'),
-          ('f', 'biceps'),
-        ])
-          id: _exercise(id, muscle),
-      };
-      final days = [
-        DayTemplate(
-          id: 'x',
-          name: 'X',
-          position: 0,
-          slots: [
-            for (final (i, id) in ['a', 'a', 'b', 'c', 'd', 'e', 'f'].indexed)
-              Slot(id: 's$i', exerciseId: id, position: i, workSets: 2),
-          ],
-        ),
-      ];
-      final workload = plannedSplitWorkload(days, exercises, const {});
+      // Catalog-backed planned sets per region.
+      final workload = regionWorkload({
+        'chest': 4,
+        'back': 2,
+        'shoulders': 2,
+        'quads': 2,
+        'hamstrings': 2,
+        'biceps': 2,
+      });
       await pump(
         tester,
         workload,
@@ -348,7 +333,7 @@ void main() {
       });
       final before = await countOps();
       await mount(tester);
-      await settleUntilFound(tester, _top, where: 'split overview');
+      await settleUntilFound(tester, _ready, where: 'split overview');
 
       // The overview comes first, above the day cards.
       expect(_card, findsOneWidget);
@@ -357,10 +342,9 @@ void main() {
         lessThanOrEqualTo(tester.getRect(find.byType(SplitDayCard).first).top),
       );
       expect(find.byType(BodyFigure), findsOneWidget);
-      // Push (bench, row) and Press (bench): chest 3 + 3, back 3. The
+      // Push (bench, row) and Press (bench): 3 + 3 + 3 planned sets. The
       // inactive Rows day adds nothing. Mon and Wed: one week.
-      expect(_countOf(tester, 'chest'), '6');
-      expect(_countOf(tester, 'back'), '3');
+      expect(_eligible(tester), 9);
       expect(find.text('Planned sets per week · 2 days'), findsOneWidget);
 
       await tester.runAsync(
@@ -374,8 +358,8 @@ void main() {
         where: 'enabled day',
       );
       await settleReal(tester, ticks: 4);
-      expect(_countOf(tester, 'back'), '9');
-      expect(_countOf(tester, 'chest'), '6');
+      // Rows adds its two slots: 6 more.
+      expect(_eligible(tester), 15);
 
       await tester.runAsync(
         () => harness.database.execute(
@@ -383,10 +367,10 @@ void main() {
           "WHERE id='d1-i0'",
         ),
       );
-      for (var i = 0; i < 60 && _countOf(tester, 'chest') != '8'; i++) {
+      for (var i = 0; i < 60 && _eligible(tester) != 17; i++) {
         await settleReal(tester, ticks: 1);
       }
-      expect(_countOf(tester, 'chest'), '8');
+      expect(_eligible(tester), 17);
 
       // Read-only: no domain action was recorded.
       expect(await countOps(), before);
@@ -420,9 +404,9 @@ void main() {
           "UPDATE day_templates SET is_active=1 WHERE id='d2'",
         ),
       );
-      await settleUntilFound(tester, _top, where: 'enabled day');
+      await settleUntilFound(tester, _ready, where: 'enabled day');
       expect(_card, findsOneWidget);
-      expect(_countOf(tester, 'chest'), '3');
+      expect(_eligible(tester), 3);
       await harness.unmount(tester);
     });
 
@@ -438,8 +422,8 @@ void main() {
       expect(find.byType(BodyFigure), findsOneWidget);
 
       gate.hold!.complete();
-      await settleUntilFound(tester, _top, where: 'released overview');
-      expect(_countOf(tester, 'chest'), '6');
+      await settleUntilFound(tester, _ready, where: 'released overview');
+      expect(_eligible(tester), 9);
       await harness.unmount(tester);
     });
 
@@ -468,9 +452,9 @@ void main() {
       await harness.open(tester, seed: _seed);
       final gate = _GateDatabase(harness.database)..moveTokenOnFirstRead = true;
       await mount(tester, database: gate);
-      await settleUntilFound(tester, _top, where: 're-read overview');
+      await settleUntilFound(tester, _ready, where: 're-read overview');
       expect(gate.exerciseReads, 2);
-      expect(_countOf(tester, 'chest'), '6');
+      expect(_eligible(tester), 9);
       expect(find.text(en.bodyReadUnavailable), findsNothing);
       await harness.unmount(tester);
     });

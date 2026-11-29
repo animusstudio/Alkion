@@ -18,7 +18,6 @@ import 'package:alkion/shell/app_shell.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
-import 'package:alkion/transfer/transfer_service.dart';
 import 'package:alkion/ui/history_screen.dart';
 import 'package:alkion/ui/profile_screen.dart';
 import 'package:alkion/ui/set_editor_sheet.dart';
@@ -33,6 +32,7 @@ import '../domains/best_load_consumers_test.dart'
 import '../domains/local_screen_harness.dart';
 import 'compatibility_history_test.dart' show checkpoint;
 import '../../support/icon_finders.dart';
+import '../../support/stored_rows.dart';
 
 /// The accepted overflow fixture's set rows on a clock-derived in-window day,
 /// plus one working set whose reps are unavailable, on its own exercise. Its
@@ -190,38 +190,25 @@ class ErrorLog {
   }
 }
 
-Future<void> importInto(
-  LocalStore db,
-  Uint8List bytes,
-  String namespace,
-) async {
-  final result = await TransferService(
-    db,
-  ).importArtifact(bytes, namespace: namespace);
-  expect(
-    result.status,
-    ImportStatus.selected,
-    reason: result.toJson().toString(),
-  );
+/// Seeds the synthetic document's rows as stored records.
+Future<void> seedInto(LocalStore db, Uint8List bytes) async {
+  await seedStoredRows(db, dataOf(bytes));
 }
 
-Future<Map<String, String>> localIds(LocalDatabase db, String kind) async => {
-  for (final row in await db.getAll(
-    'SELECT external_id,local_id FROM origin_mappings WHERE source_kind=?',
-    [kind],
-  ))
-    row['external_id'] as String: row['local_id'] as String,
+/// Stored ids of [table]; the synthetic row ids are the stored ids.
+Future<Map<String, String>> localIds(LocalDatabase db, String table) async => {
+  for (final row in await db.getAll('SELECT id FROM $table'))
+    row['id'] as String: row['id'] as String,
 };
 
-/// Rows, field presence, raw decimals, IDs, revisions, captured flags, the
-/// source artifact and revisions, corrections, operations, every other
-/// preserved table, the compatible view and the original export bytes.
-Future<Map<String, Object?>> snapshot(LocalStore db, String artifact) async => {
+/// Rows, field presence, raw decimals, IDs, revisions, captured flags,
+/// corrections, operations, every other preserved table and the compatible
+/// view.
+Future<Map<String, Object?>> snapshot(LocalStore db) async => {
   'inventory': await db.inventory(),
   'compat': await db.getAll(
     'SELECT * FROM reps_compat1_legacy_local ORDER BY id',
   ),
-  'original': await TransferService(db).originalBytes(artifact),
 };
 
 final _en = lookupAppLocalizations(const Locale('en'));
@@ -327,7 +314,6 @@ void expectExtremeTile(AppLocalizations l, Unit unit) {
   expect(inHistory(find.text(l.alkionKnownSubtotal(5, 11))), findsNWidgets(2));
   expect(inHistory(find.text(l.alkionKnownSubtotal(4, 11))), findsNothing);
   expect(find.textContaining('reps-compat'), findsNothing);
-  expect(inHistory(find.text(l.alkionLegacyFallback)), findsNothing);
 }
 
 void expectExtremeRows(WidgetTester tester, AppLocalizations l, Unit unit) {
@@ -400,7 +386,7 @@ void main() {
       await h.open(
         tester,
         seed: (db) async {
-          await importInto(db, bytes, 'history-extreme');
+          await seedInto(db, bytes);
           await File('${h.root.path}/manifest.json').writeAsString(
             jsonEncode({
               'artifact_sha256': sha256.convert(bytes).toString(),
@@ -439,22 +425,17 @@ void main() {
       final l = _en;
       final bytes = historyExtremeBytes(DateTime.now());
       late Map<String, String> sets;
-      late String workout, artifact;
+      late String workout;
       late Map<String, Object?> baseline;
       await h.open(
         tester,
         seed: (db) async {
-          await importInto(db, bytes, 'history-extreme');
+          await seedInto(db, bytes);
           sets = await localIds(db, 'sets');
           workout = (await localIds(db, 'sessions'))['old']!;
-          artifact =
-              (await db.get(
-                    'SELECT artifact_id FROM source_artifacts',
-                  ))['artifact_id']
-                  as String;
           expect(await db.getAll('SELECT * FROM operations'), isEmpty);
           // Before any read.
-          baseline = await snapshot(db, artifact);
+          baseline = await snapshot(db);
           await checkpoint(db, h.root, 'imported');
         },
       );
@@ -531,7 +512,7 @@ void main() {
         }
         expect(errors.records, isEmpty, reason: errors.describe());
         await tester.runAsync(() async {
-          expect(await snapshot(h.database, artifact), baseline);
+          expect(await snapshot(h.database), baseline);
           await checkpoint(h.database, h.root, 'after-read-only');
         });
 
@@ -539,7 +520,7 @@ void main() {
         for (var i = 0; i < 2; i++) {
           await h.reopen(tester, i);
           await tester.runAsync(
-            () async => expect(await snapshot(h.database, artifact), baseline),
+            () async => expect(await snapshot(h.database), baseline),
           );
           await showHistory(tester, h);
           expectExtremeTile(l, Unit.kg);
@@ -554,7 +535,7 @@ void main() {
           await closeSheet(tester);
           expect(errors.records, isEmpty, reason: errors.describe());
           await tester.runAsync(
-            () async => expect(await snapshot(h.database, artifact), baseline),
+            () async => expect(await snapshot(h.database), baseline),
           );
         }
 
@@ -602,14 +583,13 @@ void main() {
         expectExtremeRows(tester, l, Unit.kg);
         await tester.runAsync(() async {
           await h.units.flushPersistence();
-          final after = await snapshot(h.database, artifact);
+          final after = await snapshot(h.database);
           final inventory = after['inventory'] as Map;
           final base = baseline['inventory'] as Map;
           for (final table in inventory.keys) {
             if (table == 'local_state') continue;
             expect(inventory[table], base[table], reason: table as String);
           }
-          expect(after['original'], baseline['original']);
           expect(
             (inventory['local_state'] as List)
                 .map((r) => r['state_key'])
@@ -654,8 +634,7 @@ void main() {
         h.units.setUnit(Unit.kg);
         await settleReal(tester, ticks: 8);
         await tester.runAsync(() async {
-          final after =
-              (await snapshot(h.database, artifact))['inventory'] as Map;
+          final after = (await snapshot(h.database))['inventory'] as Map;
           final base = baseline['inventory'] as Map;
           final changed = sets['overflow'];
           final before = {for (final r in base['sets'] as List) r['id']: r};
@@ -667,12 +646,6 @@ void main() {
               expect(row, before[row['id']], reason: row['id'] as String);
             }
           }
-          expect(after['source_revisions'], base['source_revisions']);
-          expect(after['source_artifacts'], base['source_artifacts']);
-          expect(
-            await TransferService(h.database).originalBytes(artifact),
-            bytes,
-          );
           await checkpoint(h.database, h.root, 'after-edit');
         });
 
@@ -706,13 +679,12 @@ void main() {
       final h = ConsumerHarness();
       await h.open(
         tester,
-        seed: (db) => importInto(
+        seed: (db) => seedInto(
           db,
           exportBytes(
             [('big', daysBefore(0))],
             [setRow('big', 'big', '5000000000000000')],
           ),
-          'history-big',
         ),
       );
       try {
@@ -753,7 +725,7 @@ void main() {
       await h.open(
         tester,
         seed: (db) async {
-          await importInto(
+          await seedInto(
             db,
             exportBytes(
               [
@@ -769,7 +741,6 @@ void main() {
                 setRow('later', 'gone', '700'),
               ],
             ),
-            'history-window',
           );
           sets = await localIds(db, 'sets');
           sessions = await localIds(db, 'sessions');
@@ -830,10 +801,9 @@ void main() {
     final nines = List.filled(400, '9').join();
     await h.open(
       tester,
-      seed: (db) => importInto(
+      seed: (db) => seedInto(
         db,
         exportBytes([('s', daysBefore(0))], [setRow('o', 's', nines, reps: 5)]),
-        'history-full-unsafe',
       ),
     );
     try {
@@ -879,10 +849,9 @@ void main() {
     final h = ConsumerHarness();
     await h.open(
       tester,
-      seed: (db) => importInto(
+      seed: (db) => seedInto(
         db,
         exportBytes([('s', daysBefore(0))], [setRow('a', 's', '80', reps: 5)]),
-        'history-tonnage',
       ),
     );
     final database = InfiniteTonnageDatabase(h.database, h.owner);
@@ -929,11 +898,7 @@ void main() {
       await h.open(
         tester,
         seed: (db) async {
-          await importInto(
-            db,
-            historyExtremeBytes(DateTime.now()),
-            'history-extreme',
-          );
+          await seedInto(db, historyExtremeBytes(DateTime.now()));
           sets = await localIds(db, 'sets');
         },
       );
@@ -1009,13 +974,12 @@ void main() {
       await h.open(
         tester,
         seed: (db) async {
-          await importInto(
+          await seedInto(
             db,
             exportBytes(
               [('s', daysBefore(0))],
               [setRow('a', 's', '-9007199254740991')],
             ),
-            'history-longest',
           );
           workout = (await localIds(db, 'sessions'))['s']!;
           set = (await localIds(db, 'sets'))['a']!;

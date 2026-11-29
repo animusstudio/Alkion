@@ -69,8 +69,13 @@ class CatalogRuntimeState extends ChangeNotifier {
   }
 
   List<Exercise> get ownedExercises => List.unmodifiable(_owned.values);
+
+  /// The stored catalog or custom choice of [exercise]. Only an exercise with
+  /// catalog selection data has one (see [exercises]); asking for any other
+  /// is a programming error.
   CatalogChoice choiceForOwned(Exercise exercise) =>
-      exercises[exercise.id] ?? CatalogChoice.owned(exercise);
+      exercises[exercise.id] ??
+      (throw StateError('Exercise without a catalog choice'));
 
   bool useInRoutine(
     String originSlotId,
@@ -140,11 +145,15 @@ class CatalogRuntimeState extends ChangeNotifier {
       _requireActive();
       final memory = _PersonalMemory(saved.revision);
       for (final reference in saved.recents) {
+        // An older build's owned-exercise choice is dropped silently.
         final choice = _decodeChoice(reference);
+        if (choice == null) continue;
         choices[choice.key] = choice;
         if (reference['recent'] != false) memory.recents.add(choice);
       }
-      memory.favorites.addAll(saved.favorites);
+      memory.favorites.addAll(
+        saved.favorites.where((key) => !key.startsWith('owned:')),
+      );
       _memories[locale] = memory;
       for (final presentationLocale in ['en', 'it', 'de', 'es']) {
         _memories[presentationLocale] = memory;
@@ -222,7 +231,6 @@ class CatalogRuntimeState extends ChangeNotifier {
   void remember(CatalogChoice choice, {String? locale, String? query}) {
     _requireActive();
     _activateLocale(locale ?? _locale);
-    if (choice.isOwned) return;
     choices[choice.key] = choice;
     recents.removeWhere((c) => c.key == choice.key);
     recents.insert(0, choice);
@@ -233,8 +241,6 @@ class CatalogRuntimeState extends ChangeNotifier {
 
   void toggleFavorite(CatalogChoice choice) {
     _requireActive();
-    // Legacy owned choices are not supported by the durable personal envelope.
-    if (choice.isOwned) return;
     choices[choice.key] = choice;
     if (!favorites.add(choice.key)) favorites.remove(choice.key);
     _changedPersonal();
@@ -276,12 +282,16 @@ class CatalogRuntimeState extends ChangeNotifier {
     'customId': choice.customId,
     'customName': choice.customName,
     'customProfile': choice.customProfile,
-    'ownedExerciseId': choice.ownedExerciseId,
+    // Older builds wrote an owned-exercise id here; the shape is kept.
+    'ownedExerciseId': null,
     'setupId': choice.setupId,
     'nickname': choice.nickname,
     'personalGroups': choice.personalGroups.toList()..sort(),
   };
-  CatalogChoice _decodeChoice(Map<String, Object?> json) {
+
+  /// The persisted choice, or null for an older build's owned-exercise
+  /// choice, which no longer exists.
+  CatalogChoice? _decodeChoice(Map<String, Object?> json) {
     catalogEvidenceKeys(Map<String, dynamic>.from(json), {
       'version',
       'recent',
@@ -307,10 +317,7 @@ class CatalogRuntimeState extends ChangeNotifier {
         nickname: json['nickname'] as String?,
       );
     }
-    if (json['ownedExerciseId'] != null) {
-      // Owned legacy selections are never persisted as catalog recents.
-      throw const FormatException('Unsupported personal choice');
-    }
+    if (json['ownedExerciseId'] != null) return null;
     return CatalogChoice.custom(
       json['customName'] as String,
       json['customProfile'] as String,
@@ -322,8 +329,7 @@ class CatalogRuntimeState extends ChangeNotifier {
   }
 
   List<Map<String, Object?>> _memoryJson(_PersonalMemory memory) => [
-    for (final choice in memory.recents.where((c) => !c.isOwned))
-      _encodeChoice(choice, recent: true),
+    for (final choice in memory.recents) _encodeChoice(choice, recent: true),
     for (final key in memory.favorites)
       if (!memory.recents.any((c) => c.key == key) && choices[key] != null)
         _encodeChoice(choices[key]!, recent: false),
@@ -335,12 +341,6 @@ class CatalogRuntimeState extends ChangeNotifier {
     required String locale,
   }) async {
     _requireActive();
-    if (choice.isOwned) {
-      final exercise = await repo.byId(choice.ownedExerciseId!);
-      _requireActive();
-      if (exercise == null) throw const StoreException('deleted_target');
-      return exercise;
-    }
     if (_results[choice.key] case final result?) {
       remember(choice, locale: locale);
       return result.exercise;

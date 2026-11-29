@@ -381,7 +381,6 @@ class DayTemplateRepository {
     dependencies: dependencies,
     eligibility: SyncEligibility.unsupportedMapping,
   );
-  const DayTemplateRepository(Object legacy) : _database = null;
   const DayTemplateRepository.local(LocalDatabase database)
     : _database = database;
   final LocalDatabase? _database;
@@ -850,9 +849,6 @@ class DayTemplateRepository {
     await commitPrepared(prepareDelete(id, observedRevision));
   }
 
-  /// Retained caller shape only; T4 supplies history ambiguity/rotation admission.
-  Future<DayTemplate?> nextInRotation(Object legacySessionRepository) async =>
-      throw const StoreException('rotation_requires_workout_adapter');
   Future<Set<String>> templateIdsTrainedThisWeek({
     required DateTime weekStart,
   }) async {

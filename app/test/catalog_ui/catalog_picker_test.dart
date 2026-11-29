@@ -1,7 +1,4 @@
 import 'catalog_discovery_picker_test.dart' show finishFilters;
-import 'dart:convert';
-
-import 'package:alkion/catalog/catalog.dart';
 import 'package:alkion/catalog_ui/catalog_measurement_form.dart';
 import 'package:alkion/catalog_ui/catalog_picker.dart';
 import 'package:alkion/catalog_ui/catalog_scope.dart';
@@ -13,12 +10,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../catalog/catalog_fixture.dart';
 import '../support/app_fonts.dart';
 
-MemoryCatalogState memoryCatalog() => MemoryCatalogState(
-  CatalogBundle.fromJsonString(jsonEncode(syntheticCatalog())),
-);
+MemoryCatalogState memoryCatalog() => MemoryCatalogState.synthetic();
 Widget app(
   Widget child, {
   Locale locale = const Locale('en'),
