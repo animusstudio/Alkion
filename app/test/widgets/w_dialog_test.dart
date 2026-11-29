@@ -222,6 +222,7 @@ void main() {
         expect(find.text(l.alkionStoreRecoveryTitle), findsOneWidget);
         expect(find.text(l.alkionStoreRecoveryBody), findsOneWidget);
         expect(find.byKey(const Key('w-dialog-details')), findsNothing);
+        expect(find.text(l.plainRecoveryDetails), findsNothing);
         expect(find.textContaining('recovery_required'), findsNothing);
         expect(dialogActions, findsOneWidget);
         expectNoLeaks(code);
@@ -244,12 +245,23 @@ void main() {
         );
         expect(find.text(l.editorSaveFailed), findsOneWidget);
         expect(find.text(l.errorFile), findsOneWidget);
+        // The category code is hidden until Details is opened.
+        expect(find.byKey(const Key('w-dialog-details')), findsNothing);
+        expect(find.textContaining('document_readback_mismatch'), findsNothing);
+        expect(find.text(l.plainRecoveryDetails), findsOneWidget);
+        expectNoLeaks(code);
+        await tester.tap(find.text(l.plainRecoveryDetails));
+        await tester.pumpAndSettle();
         final details = tester.widget<Text>(
           find.byKey(const Key('w-dialog-details')),
         );
         expect(details.data, 'document_readback_mismatch');
         expect(dialogActions, findsOneWidget);
         expectNoLeaks(code);
+        // And closes again.
+        await tester.tap(find.text(l.plainRecoveryDetails));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('w-dialog-details')), findsNothing);
       });
 
       testWidgets('a non-store failure shows no raw text ($code)', (
@@ -260,6 +272,7 @@ void main() {
         expect(find.text(l.editorSaveFailed), findsOneWidget);
         expect(find.text(l.errorUnexpected), findsOneWidget);
         expect(find.byKey(const Key('w-dialog-details')), findsNothing);
+        expect(find.text(l.plainRecoveryDetails), findsNothing);
         expectNoLeaks(code);
       });
     }

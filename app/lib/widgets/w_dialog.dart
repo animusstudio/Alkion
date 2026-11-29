@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../theme/alkion_icon.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../theme/typography.dart';
@@ -23,8 +24,9 @@ class WDialogAction<T> {
 
 /// Flat tokens-styled confirm dialog with a reduced-motion-aware fade.
 /// Returns the tapped action's value, or null on barrier dismiss.
-/// [details] is an optional short code shown in small mono under [message],
-/// for example a stable error category from [userMessage].
+/// [details] is an optional short code, for example a stable error category
+/// from [userMessage]. It sits behind a collapsed "Details" toggle under
+/// [message], never in plain view.
 Future<T?> showWDialog<T>(
   BuildContext context, {
   required String title,
@@ -76,10 +78,11 @@ Future<bool?> showWConfirm(
 }
 
 /// The editors' write-failure feedback: a "Couldn't save" dialog with the
-/// [userMessage] for [error] and its category as a small details line. A
+/// [userMessage] for [error] and its category behind a collapsed Details
+/// toggle. A
 /// write the store refused until it is recovered shows only the generic
 /// store-recovery sentence (the change wasn't saved; try again), with no
-/// details line. This helper has no retry hook, so its one action dismisses;
+/// details. This helper has no retry hook, so its one action dismisses;
 /// the storage banner owns the retry. Never shows the exception text. Does
 /// nothing if [context] is no longer mounted.
 Future<void> showWriteFailed(BuildContext context, Object error) async {
@@ -161,11 +164,13 @@ class _WDialogBody<T> extends StatelessWidget {
                     ),
                   ),
                   if (details case final code?) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      code,
-                      key: const Key('w-dialog-details'),
-                      style: WorkoutType.mono(size: 11, color: tokens.faint),
+                    const SizedBox(height: 2),
+                    WDetailsDisclosure(
+                      child: Text(
+                        code,
+                        key: const Key('w-dialog-details'),
+                        style: WorkoutType.mono(size: 11, color: tokens.faint),
+                      ),
                     ),
                   ],
                   const SizedBox(height: 10),
@@ -197,6 +202,64 @@ class _WDialogBody<T> extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A collapsed "Details" toggle that reveals [child] when tapped. Collapsed
+/// by default; no animation, so it needs no reduced-motion handling. The
+/// toggle is one button for assistive technology and reports its state.
+class WDetailsDisclosure extends StatefulWidget {
+  const WDetailsDisclosure({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<WDetailsDisclosure> createState() => _WDetailsDisclosureState();
+}
+
+class _WDetailsDisclosureState extends State<WDetailsDisclosure> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final label = AppLocalizations.of(context).plainRecoveryDetails;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          button: true,
+          expanded: _open,
+          label: label,
+          excludeSemantics: true,
+          onTap: () => setState(() => _open = !_open),
+          child: InkWell(
+            key: const Key('w-details-toggle'),
+            onTap: () => setState(() => _open = !_open),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 40),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    style: WorkoutType.body(size: 12, color: tokens.dim),
+                  ),
+                  const SizedBox(width: 4),
+                  AlkionIcon(
+                    _open ? AlkionGlyph.chevronUp : AlkionGlyph.chevronDown,
+                    size: 14,
+                    color: tokens.dim,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (_open) widget.child,
+      ],
     );
   }
 }
