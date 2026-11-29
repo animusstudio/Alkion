@@ -312,7 +312,7 @@
       }
     }
   },
-  "profileSplitDays": "{count, plural, =1{Plan de 1 día} other{Plan de {count} días}}",
+  "profileSplitDays": "{count, plural, =1{Plan de 1 día} other{Plan de {count} días}}",
   "profileStatSessions": "Entrenamientos",
   "profileStatPrs": "PR",
   "profileStatBodyweight": "Peso corporal",
