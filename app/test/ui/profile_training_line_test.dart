@@ -11,25 +11,10 @@ void main() {
   });
 
   for (final (code, since, split, oneDay) in [
-    ('en', 'Training since Mar 2026', '4-\u2060day split', '1-\u2060day split'),
-    (
-      'it',
-      'Ti alleni da mar 2026',
-      'split di 4\u00A0giorni',
-      'split di 1\u00A0giorno',
-    ),
-    (
-      'de',
-      'Training seit März 2026',
-      '4-\u2060Tage-Split',
-      '1-\u2060Tag-Split',
-    ),
-    (
-      'es',
-      'Entrenando desde mar 2026',
-      'rutina de 4\u00A0días',
-      'rutina de 1\u00A0día',
-    ),
+    ('en', 'Training since Mar 2026', '4-\u2060day plan', '1-\u2060day plan'),
+    ('it', 'Ti alleni da mar 2026', 'Piano di 4 giorni', 'Piano di 1 giorno'),
+    ('de', 'Training seit März 2026', '4-Tage-Plan', '1-Tage-Plan'),
+    ('es', 'Entrenando desde mar 2026', 'Plan de 4 días', 'Plan de 1 día'),
   ]) {
     group('profileTrainingLine ($code)', () {
       final l = lookupAppLocalizations(Locale(code));
@@ -46,7 +31,7 @@ void main() {
         );
       });
 
-      test('a one-day split is singular', () {
+      test('a one-day plan is singular', () {
         expect(
           profileTrainingLine(
             l,
@@ -74,7 +59,7 @@ void main() {
         );
       });
 
-      test('no workouts: the split alone', () {
+      test('no workouts: the plan alone', () {
         expect(profileTrainingLine(l, code, dayCount: 4), split);
       });
 

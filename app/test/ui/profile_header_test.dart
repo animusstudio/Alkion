@@ -60,7 +60,7 @@ void main() {
     await harness.open(tester, seed: seedDaysAndSessions);
     await pumpProfile(tester);
     await settleUntilFound(tester, line, where: 'Profile en');
-    expect(lineText(tester), 'Training since Mar 2026 · 2-\u2060day split');
+    expect(lineText(tester), 'Training since Mar 2026 · 2-\u2060day plan');
     await harness.unmount(tester);
   });
 
@@ -68,7 +68,7 @@ void main() {
     await harness.open(tester, seed: seedDaysAndSessions);
     await pumpProfile(tester, locale: const Locale('de'));
     await settleUntilFound(tester, line, where: 'Profile de');
-    expect(lineText(tester), 'Training seit März 2026 · 2-\u2060Tage-Split');
+    expect(lineText(tester), 'Training seit März 2026 · 2-Tage-Plan');
     await harness.unmount(tester);
   });
 
@@ -85,17 +85,17 @@ void main() {
       () => seedDay(harness.database, 'd1', 'Upper', position: 0),
     );
     await settleUntilFound(tester, line, where: 'after the first day');
-    expect(lineText(tester), '1-\u2060day split');
+    expect(lineText(tester), '1-\u2060day plan');
     await harness.unmount(tester);
   });
 
-  testWidgets('training days without a workout show the split alone', (
+  testWidgets('training days without a workout show the plan alone', (
     tester,
   ) async {
     await harness.open(tester, seed: seedTwoDays);
     await pumpProfile(tester);
     await settleUntilFound(tester, line, where: 'days only');
-    expect(lineText(tester), '2-\u2060day split');
+    expect(lineText(tester), '2-\u2060day plan');
     await harness.unmount(tester);
   });
 
@@ -116,7 +116,7 @@ void main() {
     await pumpProfile(tester);
     await settleUntilFound(
       tester,
-      find.text('Training since Mar 2026 · 2-\u2060day split'),
+      find.text('Training since Mar 2026 · 2-\u2060day plan'),
       where: 'before the delete',
     );
     await tester.runAsync(
@@ -124,7 +124,7 @@ void main() {
     );
     await settleUntilFound(
       tester,
-      find.text('Training since May 2026 · 2-\u2060day split'),
+      find.text('Training since May 2026 · 2-\u2060day plan'),
       where: 'after the delete',
     );
     await harness.unmount(tester);
@@ -192,7 +192,7 @@ void main() {
     await tester.tap(find.text('Save'));
     // No new query: the line comes back from the value already held.
     await settleReal(tester, ticks: 2);
-    expect(lineText(tester), 'Training since Mar 2026 · 2-\u2060day split');
+    expect(lineText(tester), 'Training since Mar 2026 · 2-\u2060day plan');
     await harness.unmount(tester);
   });
 }
