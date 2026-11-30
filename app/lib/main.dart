@@ -605,8 +605,16 @@ Future<void> _presentLaunchFailure(
     // Restores an older build began from a pre-8 backup are abandoned first
     // (spec D7): a plain notice, never the interrupted screen; any that stay
     // pending are never offered for completion.
-    final abandoned = await service.abandonUnrestorable();
-    final pending = await service.pending();
+    // A malformed intent refuses both: shown like any launch failure.
+    final List<String> abandoned;
+    final List<PendingRestore> pending;
+    try {
+      abandoned = await service.abandonUnrestorable();
+      pending = await service.pending();
+    } catch (failure) {
+      present(AlkionPreflightApp(error: failure, relaunch: relaunch));
+      return;
+    }
     final stuck = pending
         .where((r) => !pendingRestorable(service, r))
         .firstOrNull;
