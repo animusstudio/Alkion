@@ -98,7 +98,7 @@ void main() {
   );
 
   testWidgets(
-    'favorites retains its view through muscle filtering and clear preserves query',
+    'favorites retains its view through muscle filtering; clear filters resets all',
     (tester) async {
       final state = discoveryState();
       addTearDown(state.dispose);
@@ -139,13 +139,13 @@ void main() {
             .widget<TextField>(find.byKey(const Key('catalog-search')))
             .controller!
             .text,
-        'curl',
+        isEmpty,
       );
       expect(
         tester
             .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Favorites'))
             .selected,
-        isTrue,
+        isFalse,
       );
       await tester.pumpWidget(const SizedBox());
     },
