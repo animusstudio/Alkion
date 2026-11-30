@@ -121,6 +121,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
   /// The card's Resume action. The state is re-derived at tap time: the card
   /// may have been built before the resume window closed.
   Future<void> _onResume(String sessionId) async {
+    // The failure toast's Try again can outlive this State.
+    if (!mounted) return;
     final manager = context.read<SessionManager>();
     final state = resumeStateFor(
       activeSessionId: manager.active?.draftOrNull?.sessionId,

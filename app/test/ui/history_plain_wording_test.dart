@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:alkion/data/active_session_draft.dart' show DraftStore;
 import 'package:alkion/data/finished_session_store.dart';
 import 'package:alkion/data/history_numeric_evidence.dart';
 import 'package:alkion/data/models.dart';
@@ -71,6 +72,15 @@ class _FailingResumeManager extends SessionManager {
 
   @override
   FinishedSession? get lastFinished => finished;
+
+  /// Each resume attempt reads the draft store once, then fails on null.
+  int resumeAttempts = 0;
+
+  @override
+  DraftStore? get draftStore {
+    resumeAttempts++;
+    return null;
+  }
 }
 
 const _bench = Exercise(
@@ -278,8 +288,10 @@ void main() {
         await pumpUntilFound(tester, find.byType(SessionCard));
         await tester.tap(find.byKey(const ValueKey('history-expand-R')));
         await settleReal(tester, ticks: 10);
+        final before = manager.resumeAttempts;
         await tester.tap(find.byKey(const ValueKey('history-resume')));
         await settleReal(tester, ticks: 10);
+        expect(manager.resumeAttempts, before + 1);
         expect(
           find.text('${l.plainHistoryResumeFailed} ${l.errorUnexpected}'),
           findsOneWidget,
@@ -290,6 +302,16 @@ void main() {
         );
         expect(find.textContaining('Null'), findsNothing);
         expect(find.textContaining('Exception'), findsNothing);
+
+        // Try again runs the resume once more; it fails the same way and
+        // says so again.
+        await tester.tap(find.widgetWithText(SnackBarAction, l.alkionRetry));
+        await settleReal(tester, ticks: 10);
+        expect(manager.resumeAttempts, before + 2);
+        expect(
+          find.text('${l.plainHistoryResumeFailed} ${l.errorUnexpected}'),
+          findsOneWidget,
+        );
         await harness.unmount(tester);
       });
     });
