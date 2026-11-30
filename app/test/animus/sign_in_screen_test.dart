@@ -168,6 +168,17 @@ VoidCallback? _onPressed(WidgetTester tester, Key key) =>
 FocusNode _focusOf(WidgetTester tester, Key key) =>
     tester.widget<TextField>(find.byKey(key)).focusNode!;
 
+/// The code being checked, shown in its field in place of the field's text.
+Finder _checking(String code) => find.descendant(
+  of: find.byKey(_codeField),
+  matching: find.byWidgetPredicate(
+    (w) =>
+        w is Text &&
+        w.key == const Key('animus-sign-in-code-checking') &&
+        w.data == code,
+  ),
+);
+
 /// A password manager's fill, as the platform sends it: tagged by each
 /// field's autofill id, not addressed to the connected field.
 Future<void> _autofill(WidgetTester tester, Map<Key, String> values) async {
@@ -192,6 +203,17 @@ Future<void> _autofill(WidgetTester tester, Map<Key, String> values) async {
     ),
     (_) {},
   );
+}
+
+/// The text the platform was last told the connected field holds.
+String? _lastSentText(WidgetTester tester) {
+  String? text;
+  for (final call in tester.testTextInput.log) {
+    if (call.method == 'TextInput.setEditingState') {
+      text = (call.arguments as Map)['text'] as String?;
+    }
+  }
+  return text;
 }
 
 void main() {
@@ -320,10 +342,12 @@ void main() {
     expect(answered, isFalse);
     await tester.enterText(find.byKey(_codeField), _code);
     await tester.pump();
-    // Submitted on its own at 6 digits, and the field is cleared at once.
+    // Submitted on its own at 6 digits. The digits stay on screen, disabled,
+    // while they are checked; the field itself holds nothing.
     expect(answered, isTrue);
     expect((await code as AnimusSignInCode).take(), _code);
     expect(second.fields(), '$_user|$_password|');
+    expect(_checking(_code), findsOneWidget);
     expect(_enabled(tester, _codeField), isFalse);
     expect(_onPressed(tester, _submit), isNull);
 
@@ -338,6 +362,8 @@ void main() {
       findsOneWidget,
     );
     expect(second.fields().split('|').last, isEmpty);
+    expect(_checking(_code), findsNothing);
+    expect(_enabled(tester, _codeField), isTrue);
     // Sign in also submits.
     tester.testTextInput.updateEditingValue(
       const TextEditingValue(text: _code),
@@ -885,6 +911,42 @@ void main() {
     host.presenter.finish(AnimusSignInEnd.cancelled);
     await host.settle();
     semantics.dispose();
+    await host.unmount();
+  });
+
+  testWidgets('the code shows while it is checked and never reaches a save', (
+    tester,
+  ) async {
+    final host = _Host(tester);
+    await host.mount();
+    host.progress();
+    final credentials = host.presenter.ask(
+      host.step(AnimusSignInScreen.credentials),
+    );
+    await host.settle();
+    (await host.typeCredentials(credentials)).take();
+    host.progress();
+    final code = (await host.ask(AnimusSignInScreen.code)).answer;
+    tester.testTextInput.log.clear();
+    await tester.enterText(find.byKey(_codeField), _code);
+    await tester.pump();
+    (await code as AnimusSignInCode).take();
+    host.progress();
+    await tester.pump();
+    // Shown and disabled while the request is pending.
+    expect(_checking(_code), findsOneWidget);
+    expect(find.byType(BusyRow), findsOneWidget);
+    expect(_enabled(tester, _codeField), isFalse);
+    // The platform's autofill state was told the field is empty before the
+    // field let go of its connection.
+    expect(_lastSentText(tester), isEmpty);
+    expect(tester.testTextInput.hasAnyClients, isFalse);
+
+    host.events.clear();
+    host.presenter.succeeded();
+    expect(host.events, ['secure:false', 'autofill:save:$_user|$_password|']);
+    await host.settle();
+    expect(find.byKey(_route), findsNothing);
     await host.unmount();
   });
 

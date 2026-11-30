@@ -399,6 +399,7 @@ class _CodeStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final busy = session.busy;
+    final checking = session.checkingCode != null;
     return ListenableBuilder(
       listenable: session.code,
       builder: (context, _) => Column(
@@ -428,7 +429,14 @@ class _CodeStep extends StatelessWidget {
                 enableSuggestions: false,
                 enableIMEPersonalizedLearning: false,
                 style: WorkoutType.mono(size: 20, color: context.tokens.text),
-                decoration: InputDecoration(labelText: l.animusSignInCode),
+                decoration: InputDecoration(
+                  labelText: l.animusSignInCode,
+                  // The submitted digits, while they are checked.
+                  hint: checking ? _CheckingCode(session) : null,
+                  floatingLabelBehavior: checking
+                      ? FloatingLabelBehavior.always
+                      : null,
+                ),
                 onChanged: (value) {
                   if (value.length == animusSignInCodeLength) {
                     actions.submitCode();
@@ -451,6 +459,20 @@ class _CodeStep extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The code being checked, in the place of the field's text. Takes the
+/// session, not the digits, so no diagnostics show them.
+class _CheckingCode extends StatelessWidget {
+  const _CheckingCode(this.session);
+  final AnimusSignInSession session;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    session.checkingCode ?? '',
+    key: const Key('animus-sign-in-code-checking'),
+    style: WorkoutType.mono(size: 20, color: context.tokens.dim),
+  );
 }
 
 class _EndStep extends StatelessWidget {
