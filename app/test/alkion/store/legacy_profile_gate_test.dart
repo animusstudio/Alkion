@@ -202,9 +202,10 @@ final _markers = <String, Future<void> Function(LocalTransaction tx)>{
   ),
 };
 
-/// Below 5 (no catalog bytes columns), 5–7, and 8 itself: the gate judges
-/// every open, so a profile written legacy at 8 is refused too.
-const _versions = [1, 4, 5, 6, 7, 8];
+/// Every version 1 to 8: below 5 (no catalog bytes columns), 5–7, and 8
+/// itself. The gate judges every open, so a profile written legacy at 8 is
+/// refused too.
+const _versions = [1, 2, 3, 4, 5, 6, 7, 8];
 
 /// Every table's rows through the producer connection itself, whatever the
 /// stored version (a newer one may lack tables the registry would name).
