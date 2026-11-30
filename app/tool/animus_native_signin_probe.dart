@@ -258,6 +258,8 @@ Future<({int status, Object? body, List<String> headerNames})> _json(
     (name, value) => request.headers.set(name, value, preserveHeaderCase: true),
   );
   final bytes = body == null ? null : Uint8List.fromList(body);
+  // The length first: until it is set the request defaults to chunked.
+  if (bytes != null) request.contentLength = bytes.length;
   final headerNames = <String>[];
   request.headers.forEach((name, _) {
     final lower = name.toLowerCase();
@@ -275,10 +277,7 @@ Future<({int status, Object? body, List<String> headerNames})> _json(
     'header_names': headerNames,
     'body_keys': [...bodyKeys]..sort(),
   });
-  if (bytes != null) {
-    request.contentLength = bytes.length;
-    request.add(bytes);
-  }
+  if (bytes != null) request.add(bytes);
   try {
     final response = await request.close().timeout(
       NativeAnimusSignIn.defaultRequestTimeout,
