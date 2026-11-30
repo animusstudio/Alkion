@@ -8,7 +8,6 @@ import 'package:provider/provider.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/store/schema.dart';
 import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/units/unit_service.dart';
@@ -60,7 +59,6 @@ class ConsumerHarness {
       database = await LocalStore.open(
         profile: profile,
         expectedProfileId: profile.profileId,
-        schema: prescriptionSchemaRegistry(),
       );
       await seed(database);
       units = UnitService.local(localDatabase);
@@ -111,7 +109,6 @@ class ConsumerHarness {
       database = await LocalStore.open(
         profile: profile,
         expectedProfileId: profile.profileId,
-        schema: prescriptionSchemaRegistry(),
       );
       expect(await database.inventory(), before);
       units = UnitService.local(localDatabase);

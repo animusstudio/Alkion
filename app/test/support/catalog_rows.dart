@@ -105,3 +105,49 @@ Map<String, Object?> syntheticSetFields(
     syntheticSetEvidence(exerciseId, load, reps).toJson(),
   ),
 };
+
+/// [data] (table → rows, as `seedStoredRows` takes) with every definition,
+/// slot and set as synthetic catalog rows, keeping each stored field: a
+/// definition carries an execution definition, a slot its definition's
+/// selection, a set its catalog evidence of the stored `weight_kg`/`reps`
+/// text. Seed the pinned contexts with [seedSyntheticContexts].
+Map<String, Object?> catalogStoredRows(Map<String, Object?> data) => {
+  for (final MapEntry(:key, :value) in data.entries)
+    key: switch (key) {
+      'exercises' => [
+        for (final row in (value as List).cast<Map>())
+          {
+            ...row,
+            'execution_definition_bytes': syntheticDefinitionBytes(
+              row['id'] as String,
+            ),
+          },
+      ],
+      'day_template_items' => [
+        for (final row in (value as List).cast<Map>())
+          {...row, ...syntheticSlotFields(row['exercise_id'] as String)},
+      ],
+      'sets' => [
+        for (final row in (value as List).cast<Map>())
+          {
+            ...row,
+            ...syntheticSetFields(
+              row['exercise_id'] as String,
+              '${row['weight_kg'] ?? ''}',
+              '${row['reps'] ?? ''}',
+            ),
+          },
+      ],
+      _ => value,
+    },
+};
+
+/// The tracking contexts [catalogStoredRows] definitions pin.
+Future<void> seedSyntheticContexts(
+  LocalDatabase db,
+  Map<String, Object?> data,
+) async {
+  for (final row in (data['exercises'] as List? ?? const []).cast<Map>()) {
+    await seedSyntheticContext(db, row['id'] as String);
+  }
+}

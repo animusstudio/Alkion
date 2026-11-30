@@ -14,6 +14,7 @@ import 'package:alkion/util/dates.dart';
 import 'package:alkion/widgets/volume_bars.dart';
 import '../domains/best_load_consumers_test.dart' show ConsumerHarness;
 import '../domains/local_screen_harness.dart';
+import '../../support/catalog_rows.dart';
 import '../../support/stored_rows.dart';
 
 Uint8List weeklyBytes({bool onlyUnknown = false}) {
@@ -67,6 +68,15 @@ Uint8List weeklyBytes({bool onlyUnknown = false}) {
       }),
     ),
   );
+}
+
+/// The weekly rows as synthetic catalog data (spec D1: pre-catalog ones make
+/// the profile legacy and it would not reopen). Custom definitions have no
+/// catalog binding, so their volume stays unattributed as before.
+Future<void> seedWeekly(LocalDatabase db, Uint8List bytes) async {
+  final data = catalogStoredRows(dataOf(bytes));
+  await seedStoredRows(db, data);
+  await seedSyntheticContexts(db, data);
 }
 
 /// Faults the actual weekly query stream only; all values and invalidations
@@ -159,7 +169,7 @@ void main() {
     () async {
       final h = await StoreHarness.open('weekly-volume');
       try {
-        await seedStoredRows(h.store, dataOf(weeklyBytes()));
+        await seedWeekly(h.store, weeklyBytes());
         final repo = StatsRepository.local(h.store);
         final stream = repo.watchWeeklyVolumeByMuscle(
           weekStart: weekStart(DateTime.now()),
@@ -195,10 +205,7 @@ void main() {
           'Today stored rows/stream errors/reopens $locale ${width}dp ${scale}x',
           (tester) async {
             final h = ConsumerHarness();
-            await h.open(
-              tester,
-              seed: (db) => seedStoredRows(db, dataOf(weeklyBytes())),
-            );
+            await h.open(tester, seed: (db) => seedWeekly(db, weeklyBytes()));
             final l = lookupAppLocalizations(Locale(locale));
             final faults = WeeklyFaultDatabase(h.database, h.owner)
               ..hold = true;
@@ -304,8 +311,7 @@ void main() {
       final h = ConsumerHarness();
       await h.open(
         tester,
-        seed: (db) =>
-            seedStoredRows(db, dataOf(weeklyBytes(onlyUnknown: true))),
+        seed: (db) => seedWeekly(db, weeklyBytes(onlyUnknown: true)),
       );
       try {
         setPhone(tester, width: 320, textScale: 2);
