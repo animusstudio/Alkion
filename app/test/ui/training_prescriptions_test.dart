@@ -85,7 +85,9 @@ Future<String> openWithCustom(
 }
 
 /// Sets the open card's RIR to off: a chip selects it, a second tap clears.
+/// RIR sits behind the card's More row, which this opens first.
 Future<void> rirOff(WidgetTester tester) async {
+  await tap(tester, find.byType(DayEditor), 'More');
   final chip = find.byKey(const Key('rir-1'));
   await scrollIntoView(tester, find.byType(DayEditor), chip);
   await tester.tap(chip);
@@ -488,6 +490,7 @@ void main() {
       expect(find.textContaining('3×6'), findsOneWidget);
       expect(find.textContaining('RIR 1'), findsNothing);
       await tap(tester, find.byType(DayEditor), 'Bench Press');
+      await tap(tester, find.byType(DayEditor), 'More');
       // RIR off, no evidence and Training preferences hide RIR: no row.
       expect(find.byKey(const Key('rir-1')), findsNothing);
       await h.unmount(tester);
@@ -516,7 +519,7 @@ void main() {
       await settleReal(tester);
       await tester.tap(findGlyph(AlkionGlyph.more).first);
       await settleReal(tester);
-      await tester.tap(find.text('Turn off'));
+      await tester.tap(find.text('Off'));
       await settleReal(tester, ticks: 12);
       expect(find.text("Couldn't save"), findsOneWidget);
       expect(find.text('$longDay is off'), findsNothing);
@@ -524,7 +527,7 @@ void main() {
       await settleReal(tester);
       await tester.tap(findGlyph(AlkionGlyph.more).first);
       await settleReal(tester);
-      await tester.tap(find.text('Retry'));
+      await tester.tap(find.text('Try again'));
       await settleReal(tester, ticks: 12);
       expect(fault.actions.length, 2);
       expect(fault.actions[1].operationId, fault.actions[0].operationId);

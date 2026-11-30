@@ -326,6 +326,16 @@ void main() {
               matching: find.byKey(const Key('stepper-inc')),
             ),
           );
+          // Warm-ups sit behind the card's More row.
+          await tap(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget.key is ValueKey<String> &&
+                  (widget.key! as ValueKey<String>).value.startsWith(
+                    'day-slot-more-',
+                  ),
+            ),
+          );
           await tap(
             find.descendant(
               of: warmups,

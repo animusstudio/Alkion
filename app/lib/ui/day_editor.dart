@@ -428,7 +428,7 @@ class _DayEditorState extends State<DayEditor> {
   }
 
   /// A Save failed and its prepared write is still owed: the fields stay
-  /// locked so Retry save commits exactly that write, once.
+  /// locked so Try again commits exactly that write, once.
   bool get _saveFailed => _pendingSave != null && !_saving && !_saved;
 
   /// The Save landed; the editor is closing (it may still fade out).
@@ -698,7 +698,7 @@ class _DayEditorState extends State<DayEditor> {
         if (_saveFailed) const PlanSaveFailedNote(),
         PrimaryBtn(
           _saveFailed
-              ? l.planEditorRetrySave
+              ? l.plainWorkoutTryAgain
               : isOwned
               ? l.dayEditorSaveChanges
               : l.dayEditorCreateDay,
