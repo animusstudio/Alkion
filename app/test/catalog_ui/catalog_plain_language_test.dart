@@ -203,6 +203,59 @@ void main() {
       expectOne();
       await clearAll();
 
+      // Secondary muscles alone: switched on under a muscle, which is then
+      // removed by its own chip, so only the secondary filter stays on.
+      final secondary = find.widgetWithText(
+        InputChip,
+        l.catalogIncludeSecondary,
+      );
+      Future<bool> secondarySwitch() async {
+        await revealTop(tester);
+        await tester.tap(find.byKey(const Key('catalog-filters')));
+        await tester.pumpAndSettle();
+        final value = tester
+            .widget<SwitchListTile>(find.byKey(const Key('catalog-secondary')))
+            .value;
+        return value;
+      }
+
+      await muscle('biceps');
+      expect(await secondarySwitch(), isFalse);
+      await tester.tap(find.byKey(const Key('catalog-secondary')));
+      await tester.pumpAndSettle();
+      await finishFiltersIn(tester, l);
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('catalog-group-scope')),
+          matching: find.byTooltip(l.commonRemove),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('catalog-group-scope')), findsNothing);
+      expect(secondary, findsOneWidget);
+      expectOne();
+      await clearAll();
+      expect(secondary, findsNothing);
+      await muscle('biceps');
+      expect(await secondarySwitch(), isFalse);
+      await finishFiltersIn(tester, l);
+      await clearAll();
+
+      // A family opens only from the All A-Z list, so its parent list is All
+      // A-Z; switching to Favorites inside it and clearing lands there too.
+      await tapVisible(
+        tester,
+        find.byKey(ValueKey('catalog-navigation-family-${fixtureId(1)}')),
+      );
+      await revealTop(tester);
+      await tester.tap(favorites);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('catalog-family-scope')), findsOneWidget);
+      expect(selected(favorites), isTrue);
+      expectOne();
+      await clearAll();
+      expect(selected(favorites), isFalse);
+
       // Every filter at once, down to an empty list: still one control,
       // and one tap resets them all.
       await tester.tap(favorites);
