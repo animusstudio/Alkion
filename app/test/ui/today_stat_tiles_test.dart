@@ -42,13 +42,13 @@ void main() {
   });
 
   group('sets tile', () {
-    testWidgets('loading shows - with a loading label, never 0', (
+    testWidgets('loading shows — with a loading label, never 0', (
       tester,
     ) async {
       await tester.pumpWidget(
         wrapL10n(TodaySetsTile(thisWeek: _waiting, lastWeek: _waiting)),
       );
-      expect(_tile(tester).value, '-');
+      expect(_tile(tester).value, '—');
       expect(_tile(tester).sub, isNull);
       expect(find.text('0'), findsNothing);
       expect(
@@ -59,11 +59,11 @@ void main() {
       );
     });
 
-    testWidgets('an error shows - and a Couldn\'t load line', (tester) async {
+    testWidgets('an error shows — and a Couldn\'t load line', (tester) async {
       await tester.pumpWidget(
         wrapL10n(TodaySetsTile(thisWeek: _failed, lastWeek: _count(3))),
       );
-      expect(_tile(tester).value, '-');
+      expect(_tile(tester).value, '—');
       expect(_tile(tester).sub, _l.plainTodayCouldntLoad);
       expect(
         find.bySemanticsLabel(
@@ -103,7 +103,7 @@ void main() {
       await tester.pumpWidget(
         wrapL10n(TodayPrsTile(prs: _waiting, recent: _recentWaiting)),
       );
-      expect(_tile(tester).value, '-');
+      expect(_tile(tester).value, '—');
       expect(find.text(_l.todayNoPrsShort), findsNothing);
       expect(
         find.bySemanticsLabel('${_l.todayPrsThisWeek}, ${_l.todayStatLoading}'),
@@ -111,11 +111,11 @@ void main() {
       );
     });
 
-    testWidgets('an error shows - and a Couldn\'t load line', (tester) async {
+    testWidgets('an error shows — and a Couldn\'t load line', (tester) async {
       await tester.pumpWidget(
         wrapL10n(TodayPrsTile(prs: _failed, recent: _recent(const []))),
       );
-      expect(_tile(tester).value, '-');
+      expect(_tile(tester).value, '—');
       expect(_tile(tester).sub, _l.plainTodayCouldntLoad);
     });
 
