@@ -133,10 +133,91 @@ Map<String, Object?> workflowTimer({int total = 120}) => {
   'restStart': fixedInstant.text,
   'restTotal': total,
 };
+
+/// The workflow cases' definition pins this custom catalog selection, so
+/// their profiles stay catalog-only and reopen past the legacy gate.
+final workflowSelection = CatalogSelectionEvidence(
+  exerciseId: 'workflow-ex',
+  contextId: 'workflow-context',
+  contextRevision: 1,
+  profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+  displayLabel: 'Synthetic workflow',
+);
+CatalogSetEvidence workflowSetEvidence(String load, int reps) =>
+    CatalogSetEvidence(
+      selection: workflowSelection,
+      metrics: {
+        'reported_load': CatalogMetricEvidence.fromInput(
+          load,
+          metric: 'reported_load',
+          unit: 'kg',
+        ),
+        'repetitions': CatalogMetricEvidence.fromInput(
+          '$reps',
+          metric: 'repetitions',
+          unit: 'count',
+        ),
+      },
+    );
+
+/// Writes the tracking context [selection] pins, as a stored row.
+Future<void> seedCatalogContext(
+  LocalStore store,
+  CatalogSelectionEvidence selection,
+) => store.writeTransaction((tx) async {
+  final ref = LocalRef(
+    tx.profileId,
+    RecordKind.trackingContext,
+    selection.contextId,
+  );
+  final fields = <String, Object?>{
+    'exercise_id': selection.exerciseId,
+    'label': selection.displayLabel,
+    'resistance_source': 'unknown',
+    'load_convention': 'unknown',
+    'execution_bytes': localBytes(selection.toJson()),
+  };
+  final revision = await tx.writeRevision(
+    ref,
+    localBytes(fields),
+    layer: 'sourceSelection',
+  );
+  await tx.putRecord(ref, revision, fields);
+});
+
+/// The workflow draft. With [catalog] (every recovery case), a versioned
+/// draft whose block pins [workflowSelection] and whose sets carry their
+/// catalog evidence.
 Map<String, Object?> workflowDraft({
   bool resumed = false,
   int reps = 5,
   int restTotal = 120,
+  bool catalog = false,
+}) {
+  final draft = _workflowDraft(
+    resumed: resumed,
+    reps: reps,
+    restTotal: restTotal,
+  );
+  if (!catalog) return draft;
+  final block = (draft['blocks'] as List).single as Map<String, Object?>;
+  block['catalogSelection'] = workflowSelection.toJson();
+  for (final set in [
+    ...block['warmupSets'] as List,
+    ...block['workingSets'] as List,
+  ].cast<Map<String, Object?>>()) {
+    set['catalog'] = workflowSetEvidence(
+      set['originalWeight'] as String,
+      set['reps'] as int,
+    ).toJson();
+  }
+  return {'format': 'alkion-session-draft', 'version': 2, ...draft};
+}
+
+Map<String, Object?> _workflowDraft({
+  required bool resumed,
+  required int reps,
+  required int restTotal,
 }) => {
   'draftId': 'workflow-draft',
   'templateId': null,
@@ -216,7 +297,7 @@ PreparedDomainAction workflowFinishIntent(
     dateIso: replace ? '2026-10-14' : '2026-10-13',
     splitLabel: 'Synthetic workflow',
     durationMin: 5,
-    sets: const [
+    sets: [
       SetWrite(
         id: 'workflow-warmup',
         exerciseId: 'workflow-ex',
@@ -225,6 +306,8 @@ PreparedDomainAction workflowFinishIntent(
         reps: 8,
         rir: null,
         isWarmup: true,
+        catalog: workflowSetEvidence('40.0000', 8),
+        blockId: 'workflow-block',
       ),
       SetWrite(
         id: 'workflow-set',
@@ -236,6 +319,8 @@ PreparedDomainAction workflowFinishIntent(
         isWarmup: false,
         isTopSet: true,
         isPr: true,
+        catalog: workflowSetEvidence('80.12500000000000000100', 5),
+        blockId: 'workflow-block',
       ),
     ],
   ),
@@ -246,7 +331,7 @@ PreparedDomainAction workflowFinishIntent(
     'sessionDate': '2026-10-13',
     'finishedAt': fixedInstant.text,
     'elapsedSeconds': 300,
-    'draft': workflowDraft(resumed: replace),
+    'draft': workflowDraft(resumed: replace, catalog: true),
   },
   draftRevision: replace ? 3 : 1,
   draftId: 'workflow-draft',
@@ -284,6 +369,7 @@ Future<void> executeWorkflowLocalCase(
                 ? 6
                 : 5,
             restTotal: timer ? 150 : 120,
+            catalog: true,
           ),
     discarded
         ? {'draftId': 'workflow-draft', 'restStart': null, 'restTotal': 0}
@@ -320,7 +406,7 @@ Future<void> prepareRecoveryCase(String name, LocalStore store) async {
         0,
         {
           'fields': {
-            'name': 'Synthetic workflow',
+            ...catalogExerciseFields('Synthetic workflow'),
             'plate_step_kg': '2.5000',
             'base_weight_kg': '80.125000000000000001',
             'is_template': 0,
@@ -329,9 +415,15 @@ Future<void> prepareRecoveryCase(String name, LocalStore store) async {
         operationId: 'workflow-ex-create',
       ),
     );
+    await seedCatalogContext(store, workflowSelection);
     await commitWorkflowState(
       store,
-      PreparedWorkflowState(store, workflowDraft(), workflowTimer(), 0),
+      PreparedWorkflowState(
+        store,
+        workflowDraft(catalog: true),
+        workflowTimer(),
+        0,
+      ),
     );
     await store.writeTransaction((tx) async {
       await tx.putLocalState(
@@ -355,7 +447,7 @@ Future<void> prepareRecoveryCase(String name, LocalStore store) async {
           store,
           PreparedWorkflowState(
             store,
-            workflowDraft(resumed: true),
+            workflowDraft(resumed: true, catalog: true),
             workflowTimer(),
             2,
           ),
@@ -469,10 +561,11 @@ Future<LocalAction> recoveryAction(String name, LocalStore store) async {
       1,
       {
         'mode': 'edit',
+        'catalog_contract': 1,
         'set': {
           'id': 'workflow-set',
           'base': 1,
-          'fields': {'reps': 6},
+          'catalog': workflowSetEvidence('80.12500000000000000100', 6).toJson(),
         },
       },
       operationId: 'workflow-action',
@@ -633,12 +726,17 @@ void validateRecoveryCase(
           'Workout revision boundary',
         );
         final set = sets.singleWhere((r) => r['id'] == 'workflow-set');
+        final metrics = CatalogSetEvidence.fromJson(
+          decodeCatalogBytes(set['catalog_set_bytes'] as Object),
+        ).metrics;
         require(
-          set['weight_kg'] == '80.12500000000000000100' && set['rir'] == 9,
+          metrics['reported_load']!.raw == '80.12500000000000000100' &&
+              set['rir'] == 9,
           'Raw kg/RIR normalized',
         );
         require(
-          set['reps'] == (name == 'workflow-history-edit' && after ? 6 : 5),
+          metrics['repetitions']!.raw ==
+              (name == 'workflow-history-edit' && after ? '6' : '5'),
           'History edit boundary',
         );
         final planned = sets.singleWhere((r) => r['id'] == 'workflow-warmup');
