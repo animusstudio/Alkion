@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_identity.dart';
@@ -58,6 +59,17 @@ Future<void> storedRecord(
   await tx.putRecord(ref, revision, fields, deleted: deleted);
 });
 
+final _selection = CatalogSelectionEvidence(
+  exerciseId: 'proof-e1',
+  contextId: 'proof-c1',
+  contextRevision: 1,
+  profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+  displayLabel: 'Synthetic press',
+);
+
+/// A catalog set: its exact load and reps live in its catalog set bytes, so
+/// the profile stays catalog-only (spec D1). The inert legacy columns keep
+/// the same exact evidence.
 Map<String, Object?> _set(int number, String weight) => {
   'session_id': 'proof-s1',
   'exercise_id': 'proof-e1',
@@ -68,13 +80,39 @@ Map<String, Object?> _set(int number, String weight) => {
   'is_warmup': 0,
   'is_top_set': number == 1 ? 1 : 0,
   'is_pr': 0,
+  'tracking_context_id': _selection.contextId,
+  'block_id': 'proof-block',
+  'catalog_set_bytes': localBytes(
+    CatalogSetEvidence(
+      selection: _selection,
+      metrics: {
+        'reported_load': CatalogMetricEvidence.fromInput(
+          weight,
+          metric: 'reported_load',
+          unit: 'kg',
+        ),
+        'repetitions': CatalogMetricEvidence.fromInput(
+          '8',
+          metric: 'repetitions',
+          unit: 'count',
+        ),
+      },
+    ).toJson(),
+  ),
 };
 
-/// Synthetic stored workout: one exercise, one session and three sets.
+/// Synthetic stored workout: one catalog definition, one session and three
+/// catalog sets.
 Future<void> seedWorkout(LocalStore store) async {
   await storedRecord(store, RecordKind.exercise, 'proof-e1', {
     'name': 'Synthetic press',
     'is_template': 0,
+    'execution_definition_bytes': localBytes(
+      CatalogExecutionDefinition(
+        profile: _selection.profile,
+        displayLabel: 'Synthetic press',
+      ).toJson(),
+    ),
   });
   await storedRecord(store, RecordKind.workout, 'proof-s1', {
     'date': '2026-10-14',
