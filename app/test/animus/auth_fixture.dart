@@ -3,7 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:alkion/animus/adapters/auth_browser.dart';
+import 'package:alkion/animus/adapters/browser_port.dart';
 import 'package:alkion/animus/config.dart';
 import 'package:alkion/animus/contracts.dart';
 import 'package:alkion/animus/ports.dart';
@@ -204,6 +204,7 @@ class FixtureBrowser implements AnimusBrowserPort {
   Object? failure;
   int launches = 0;
   int cancellations = 0;
+  final nativeRequests = <bool>[];
 
   /// True while a gated call is outstanding; tests set [elapsed] to model the
   /// browser's own window having passed.
@@ -217,8 +218,10 @@ class FixtureBrowser implements AnimusBrowserPort {
   Future<Uri?> authorize({
     required Uri authorizationUri,
     required Uri redirectUri,
+    bool native = false,
   }) async {
     launches++;
+    nativeRequests.add(native);
     lastAuthorization = authorizationUri;
     if (failure != null) throw failure!;
     if (gate != null) {

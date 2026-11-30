@@ -67,6 +67,8 @@ AnimusConnectionController createAnimusConnection({
           (scope) => OidcAnimusAuth(
             scope: scope,
             secrets: OsAnimusSecretStore(),
+            // In-app sign-in with the system browser as its fallback.
+            browser: animusDefaultBrowser(scope.config),
           ))(scope),
       probe:
           (probeFactory ??

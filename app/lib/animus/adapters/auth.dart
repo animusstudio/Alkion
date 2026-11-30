@@ -10,7 +10,11 @@ import '../config.dart';
 import '../contracts.dart';
 import '../ports.dart';
 import 'auth_browser.dart';
+import 'browser_port.dart';
+import 'composite_browser.dart';
+import 'native_sign_in.dart';
 import 'oidc_manager_factory.dart';
+import 'sign_in_presenter.dart';
 
 enum AnimusAuthFailureKind {
   unavailable,
@@ -22,7 +26,26 @@ enum AnimusAuthFailureKind {
   /// The browser sign-in reached its bound; a late callback is discarded.
   timedOut,
   closed,
+
+  /// The in-app sign-in ended without a code: a denial, a flow error or an
+  /// error callback. Server text is never kept.
+  refused,
+
+  /// The in-app sign-in met a step it does not support; the browser still
+  /// works (Continue in browser).
+  unsupported,
 }
+
+/// The production port pair: the in-app ceremony for `signIn` while the app's
+/// presenter is registered, the system browser otherwise. No I/O until used.
+AnimusBrowserPort animusDefaultBrowser(AnimusConfig config) =>
+    CompositeAnimusBrowser(
+      browser: SystemAnimusBrowser(platform: config.platform),
+      native: NativeAnimusSignIn(
+        issuer: config.issuer,
+        presenter: () => animusSignInPresenters.current,
+      ),
+    );
 
 /// Deliberately omits SDK, provider, native and transport exception details.
 final class AnimusAuthFailure implements Exception {
@@ -47,8 +70,7 @@ final class OidcAnimusAuth implements AnimusAuthPort {
        _afterBrowserTimedOut = afterBrowserTimedOut,
        _signInBound = signInTimeout,
        _secrets = secrets,
-       _browser =
-           browser ?? SystemAnimusBrowser(platform: scope.config.platform),
+       _browser = browser ?? animusDefaultBrowser(scope.config),
        _httpClientFactory = httpClientFactory ?? http.Client.new;
 
   final AnimusScope scope;
@@ -284,7 +306,9 @@ final class OidcAnimusAuth implements AnimusAuthPort {
         // Every sign-in is a fresh ceremony: an older provider session would
         // fail the provider's login-age bound instead of re-authenticating.
         // Enrollment already authenticates the new account in the same flow.
-        promptOverride: intent == AnimusAuthIntent.signIn ? _freshLogin : null,
+        promptOverride: intent == AnimusAuthIntent.createAccount
+            ? null
+            : _freshLogin,
       );
     } on AnimusAuthFailure catch (failure) {
       if (failure.kind == AnimusAuthFailureKind.timedOut) await _dropManager();
@@ -693,11 +717,23 @@ final class _GuardedManager extends OidcUserManager {
       callback = await browser.authorize(
         authorizationUri: browserUri,
         redirectUri: config.redirectUri,
+        // Only a plain sign-in may run in the app; `signInBrowser` and
+        // enrollment always open the browser.
+        native: intent == AnimusAuthIntent.signIn,
       );
     } on AnimusBrowserTimedOut {
       await onBrowserTimedOut();
       checkCurrent();
       throw const AnimusAuthFailure(AnimusAuthFailureKind.timedOut);
+    } on AnimusSignInRefused {
+      checkCurrent();
+      throw const AnimusAuthFailure(AnimusAuthFailureKind.refused);
+    } on AnimusSignInUnsupported {
+      checkCurrent();
+      throw const AnimusAuthFailure(AnimusAuthFailureKind.unsupported);
+    } on AnimusSignInUnavailable {
+      checkCurrent();
+      throw const AnimusAuthFailure(AnimusAuthFailureKind.unavailable);
     }
     checkCurrent();
     if (callback == null) return null;
@@ -725,7 +761,8 @@ final class _GuardedManager extends OidcUserManager {
 
 /// The prepared request the browser may receive: PKCE S256, state, nonce, the
 /// exact callback, code only, no `max_age`, and `prompt=login` alone on every
-/// sign-in so a stale provider session re-authenticates.
+/// sign-in (in the app or in the browser) so a stale provider session
+/// re-authenticates.
 @visibleForTesting
 bool animusAuthorizeRequestAccepted(
   OidcAuthorizeRequest request,
@@ -740,7 +777,7 @@ bool animusAuthorizeRequestAccepted(
     request.responseType.length == 1 &&
     request.responseType.single == 'code' &&
     request.maxAge == null &&
-    (intent != AnimusAuthIntent.signIn ||
+    (intent == AnimusAuthIntent.createAccount ||
         (request.prompt?.length == 1 && request.prompt!.single == 'login'));
 
 /// Auth HTTP has no redirects, cookie jar, retries or diagnostic body output.

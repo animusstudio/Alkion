@@ -7,52 +7,8 @@ import 'package:oidc_platform_interface/oidc_platform_interface.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config.dart';
-
-/// The browser flow reached its bound before a callback. Distinct from a null
-/// result (user cancel); a callback arriving after the bound is discarded.
-final class AnimusBrowserTimedOut implements Exception {
-  const AnimusBrowserTimedOut();
-  @override
-  String toString() => 'Animus sign-in timed out';
-}
-
-/// Raw callback boundary: the SDK's parsed response omits the actual address.
-/// Tests may drive the real SDK exchange by returning a provider-issued code.
-/// [authorize] returns null on cancellation and throws [AnimusBrowserTimedOut]
-/// once [SystemAnimusBrowser.flowTimeout] has elapsed.
-abstract interface class AnimusBrowserPort {
-  Future<Uri?> authorize({
-    required Uri authorizationUri,
-    required Uri redirectUri,
-  });
-  Future<void> cancel();
-  Future<void> close();
-
-  /// Whether an [authorize] call is outstanding (opened and not yet settled).
-  bool get authorizePending;
-
-  /// Whether the outstanding call's own window has elapsed by the monotonic
-  /// clock or the wall clock. The monotonic clock and Dart timers pause while
-  /// a device is suspended, so the wall clock is the second witness. False
-  /// when no call is outstanding.
-  ///
-  /// Trade-off: a forward wall-clock step of the window or more makes an
-  /// in-time callback report timed out. That fails closed and the user
-  /// retries. A backward step combined with a suspend can understate the
-  /// elapsed time, but the provider's own 300 s ceremony bound still rejects
-  /// the late sign-in.
-  bool get windowElapsed;
-}
-
-/// The window of one outstanding [SystemAnimusBrowser.authorize] call.
-final class _Window {
-  _Window(this.wall, this.monotonic);
-  final DateTime wall;
-  final Duration monotonic;
-  bool timerFired = false;
-}
-
-final Stopwatch _processClock = Stopwatch()..start();
+import 'browser_port.dart';
+import 'sign_in_window.dart';
 
 /// System browser only; no password view, embedded browser, cookies or logging.
 final class SystemAnimusBrowser implements AnimusBrowserPort {
@@ -67,11 +23,11 @@ final class SystemAnimusBrowser implements AnimusBrowserPort {
        _android = android ?? OidcAndroidHostApi(),
        _launch = launch,
        _wallClock = wallClock ?? DateTime.now,
-       _monotonicClock = monotonicClock ?? (() => _processClock.elapsed);
+       _monotonicClock = monotonicClock ?? animusMonotonicNow;
 
   /// Matches the provider's 300 s ceremony age bound: a password plus a TOTP
   /// fetched from another app must fit, and a longer wait could never succeed.
-  static const maxFlowTimeout = Duration(seconds: 300);
+  static const maxFlowTimeout = AnimusSignInWindow.maxLength;
 
   final AnimusPlatform platform;
   final OidcAndroidHostApi _android;
@@ -79,7 +35,7 @@ final class SystemAnimusBrowser implements AnimusBrowserPort {
   final Duration flowTimeout;
   final DateTime Function() _wallClock;
   final Duration Function() _monotonicClock;
-  _Window? _window;
+  AnimusSignInWindow? _window;
   HttpServer? _server;
   Completer<Uri?>? _result;
   int _epoch = 0;
@@ -91,21 +47,22 @@ final class SystemAnimusBrowser implements AnimusBrowserPort {
   @override
   bool get windowElapsed => _expired(_window);
 
-  bool _expired(_Window? window) =>
-      window != null &&
-      (window.timerFired ||
-          _monotonicClock() - window.monotonic >= flowTimeout ||
-          _wallClock().difference(window.wall) >= flowTimeout);
+  bool _expired(AnimusSignInWindow? window) => window?.elapsed ?? false;
 
   @override
   Future<Uri?> authorize({
     required Uri authorizationUri,
     required Uri redirectUri,
+    bool native = false,
   }) async {
     if (_closed) return null;
     await cancel();
     final epoch = _epoch;
-    final window = _window = _Window(_wallClock(), _monotonicClock());
+    final window = _window = AnimusSignInWindow.start(
+      length: flowTimeout,
+      wallClock: _wallClock,
+      monotonicClock: _monotonicClock,
+    );
     try {
       return await _authorize(authorizationUri, redirectUri, epoch, window);
     } finally {
@@ -117,7 +74,7 @@ final class SystemAnimusBrowser implements AnimusBrowserPort {
     Uri authorizationUri,
     Uri redirectUri,
     int epoch,
-    _Window window,
+    AnimusSignInWindow window,
   ) async {
     if (platform == AnimusPlatform.android) {
       // The plugin reports its own flow timeout as USER_CANCELLED. Alkion owns
