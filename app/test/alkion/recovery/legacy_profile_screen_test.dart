@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:alkion/domain/evidence.dart' show localBytes;
+import 'package:alkion/domain/local_action.dart' show LocalActionKind;
 import 'package:alkion/identity/alkion_identity.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/identity/entry_journal.dart';
@@ -12,6 +14,7 @@ import 'package:alkion/recovery/profile_move_aside.dart';
 import 'package:alkion/recovery/restore.dart';
 import 'package:alkion/store/generation_selection.dart';
 import 'package:alkion/store/local_store.dart';
+import 'package:alkion/store/schema.dart' show domainTables;
 import 'package:alkion/ui/alkion_recovery/first_start_screen.dart';
 import 'package:alkion/ui/alkion_recovery/legacy_profile_screen.dart';
 import 'package:alkion/ui/alkion_recovery/recovery_app.dart';
@@ -36,10 +39,13 @@ import 'profile_move_aside_test.dart' show archived, readTar;
 final _en = lookupAppLocalizations(const Locale('en'));
 
 /// A version-7 profile with work before and after its version-7 backup.
+/// Without [workflowState] it holds workouts and bodyweight actions but no
+/// draft or timer.
 Future<(Directory, BackupReceipt)> _olderProfile(
   Directory temp,
-  String name,
-) async {
+  String name, {
+  bool workflowState = true,
+}) async {
   final profile = await AlkionProfile.open(
     supportRoot: proof.supportRootOf(Directory(p.join(temp.path, name))),
   );
@@ -49,12 +55,35 @@ Future<(Directory, BackupReceipt)> _olderProfile(
     schema: schemaRegistryAt(7),
   );
   try {
-    await proof.seedBeforeBackup(store);
+    if (workflowState) {
+      await proof.seedBeforeBackup(store);
+    } else {
+      await proof.seedWorkout(store);
+      await proof.bodyweight(
+        store,
+        'op-bw-1',
+        'bw-1',
+        LocalActionKind.bodyweightRecord,
+        0,
+        '70.10',
+      );
+    }
     final receipt = await createBackup(
       store,
       await Directory(p.join(temp.path, '$name-backups')).create(),
     );
-    await proof.postBackupWork(store);
+    if (workflowState) {
+      await proof.postBackupWork(store);
+    } else {
+      await proof.bodyweight(
+        store,
+        'op-bw-1-edit',
+        'bw-1',
+        LocalActionKind.bodyweightEdit,
+        1,
+        '71.25',
+      );
+    }
     return (profile.root, receipt);
   } finally {
     await store.close();
@@ -68,15 +97,21 @@ Future<(Directory, String)> _pendingOlderRestore(
   Directory temp,
   String name, {
   bool refused = false,
+  String cut = 'restore-intent',
+  bool workflowState = true,
 }) async {
-  final (root, receipt) = await _olderProfile(temp, name);
+  final (root, receipt) = await _olderProfile(
+    temp,
+    name,
+    workflowState: workflowState,
+  );
   await expectLater(
     RestoreService(
       root,
       schema: schemaRegistryAt(7),
       workDirectory: temp,
       checkpoint: (phase) async {
-        if (phase == 'restore-intent') throw StateError('interrupted');
+        if (phase == cut) throw StateError('interrupted');
       },
     ).restore(File(receipt.path)),
     throwsStateError,
@@ -255,6 +290,161 @@ void main() {
         (failure.error as StoreException).category,
         'unsupported_journal_preserved',
       );
+    });
+  });
+
+  group('launch chain', () {
+    testWidgets('an older-build restore is set aside with a notice whose '
+        'Continue relaunches over exactly one journal row and a reset write '
+        'state; every other row and file is unchanged', (tester) async {
+      _useDevice(tester, 'en');
+      late final Directory root;
+      late final String id, profileDirectory, storePath;
+      late final CoveredState before;
+      late final Map<String, String> treeBefore;
+      final presented = <Widget>[];
+      await tester.runAsync(() async {
+        // Cut after the fence: the kept generation is fenced, so the
+        // abandonment both journals its decision and makes it writable.
+        // No draft or timer: such rows from the fenced generation make the
+        // next runtime open fail as stale_local_state (reported separately).
+        (root, id) = await _pendingOlderRestore(
+          temp,
+          'chain',
+          cut: 'restore-fenced',
+          workflowState: false,
+        );
+        profileDirectory = await proof.profileDirectoryOf(root.parent);
+        storePath = p.join(profileDirectory, generationDatabaseName);
+        (before, _) = await proof.rawGeneration(storePath, temp);
+        treeBefore = fileTree(root.path);
+        await launchAlkion(root, present: presented.add);
+      });
+      final notice = presented.single as AlkionLegacyProfileApp;
+      expect(notice.isSetAside, isTrue);
+      expect(notice.restoreIds, [id]);
+
+      late final CoveredState after;
+      await tester.runAsync(() async {
+        (after, _) = await proof.rawGeneration(storePath, temp);
+        expect(after.tables.keys, before.tables.keys);
+        for (final table in before.tables.keys) {
+          if (table == 'profile_state' || table == 'restore_journal') continue;
+          expect(
+            after.tableDigest(table),
+            before.tableDigest(table),
+            reason: table,
+          );
+        }
+        // profile_state: only write_state, from fenced back to writable.
+        final was = before.tables['profile_state']!.single;
+        final now = after.tables['profile_state']!.single;
+        expect(was['write_state'], 'fenced');
+        expect(now['write_state'], 'writable');
+        expect(
+          {...now}..remove('write_state'),
+          {...was}..remove('write_state'),
+        );
+        // restore_journal: every earlier row, plus exactly this decision.
+        String key(Map<String, Object?> row) => utf8.decode(localBytes(row));
+        final earlier = before.tables['restore_journal']!.map(key).toSet();
+        final journal = after.tables['restore_journal']!;
+        expect(journal, hasLength(earlier.length + 1));
+        expect(journal.map(key).toSet().containsAll(earlier), isTrue);
+        final added = journal.singleWhere((r) => !earlier.contains(key(r)));
+        expect(added['restore_id'], id);
+        expect(added['entry_id'], 'abandoned');
+        expect(
+          (jsonDecode(
+                utf8.decode(
+                  base64.decode(
+                    (added['entry_bytes'] as Map)['blob_base64'] as String,
+                  ),
+                ),
+              )
+              as Map)['decision'],
+          unrestorableAbandonReason,
+        );
+        // Files: only the kept database and the abandoned marker differ.
+        final database = p.relative(storePath, from: root.path);
+        final marker = p.relative(
+          p.join(
+            generationDirectory(profileDirectory, id),
+            restoreAbandonedName,
+          ),
+          from: root.path,
+        );
+        bool kept(String path) => !path.startsWith(database);
+        final treeAfter = fileTree(root.path);
+        expect(
+          {
+            for (final MapEntry(:key, :value) in treeAfter.entries)
+              if (kept(key) && key != marker) key: value,
+          },
+          {
+            for (final MapEntry(:key, :value) in treeBefore.entries)
+              if (kept(key)) key: value,
+          },
+        );
+        expect(treeAfter.keys, contains(marker));
+        expect(treeBefore.keys, isNot(contains(marker)));
+      });
+
+      // Continue: the same relaunch the button runs, from the notice.
+      await tester.pumpWidget(notice);
+      expect(find.byKey(const Key('legacy-continue')), findsOneWidget);
+      AlkionRuntime? runtime;
+      try {
+        await tester.runAsync(() async {
+          tester
+              .widget<FilledButton>(find.byKey(const Key('legacy-continue')))
+              .onPressed!();
+          for (var i = 0; i < 600 && presented.length < 2; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 25));
+          }
+        });
+        // The kept generation is clean, so the next launch opens it, and
+        // migrating to 8 keeps every domain row as the notice left it.
+        expect(presented, hasLength(2));
+        runtime = (presented.last as AlkionApp).runtime;
+        await tester.runAsync(() async {
+          final opened = await proof.coveredOf(runtime!.store);
+          for (final table in [...domainTables, 'operations']) {
+            expect(
+              opened.tableDigest(table),
+              after.tableDigest(table),
+              reason: table,
+            );
+          }
+          expect(
+            opened.tableDigest('restore_journal'),
+            after.tableDigest('restore_journal'),
+          );
+          expect(pendingRestoreIds(profileDirectory), isEmpty);
+        });
+      } finally {
+        await tester.pumpWidget(const SizedBox());
+        await tester.runAsync(() async => runtime?.close());
+      }
+    }, timeout: const Timeout(Duration(minutes: 3)));
+
+    test('a legacy profile with a pending sign-in keeps the generic launch '
+        'failure, and nothing changes on disk', () async {
+      final root = await legacyProfile(caseRoot('sign-in-launch'));
+      await EntryJournal(root).reserve();
+      final before = fileTree(root.path);
+      final journals = journalTrees(root);
+      final names = siblingNames(root);
+      final presented = <Widget>[];
+      await launchAlkion(root, present: presented.add);
+      final failure = presented.single as AlkionPreflightApp;
+      expect(
+        (failure.error as StoreException).category,
+        'entry_profile_conflict',
+      );
+      expect(fileTree(root.path), before);
+      expect(journalTrees(root), journals);
+      expect(siblingNames(root), names);
     });
   });
 
