@@ -229,7 +229,7 @@ void main() {
         expect(find.text(l.historyExerciseCountShort(3)), findsOneWidget);
         final words = {
           'en': ('1 exercise', '3 exercises', 'Based on 1 of 2 sets'),
-          'it': ('1 esercizio', '3 esercizi', 'Basato su 1 serie su 2'),
+          'it': ('1 esercizio', '3 esercizi', 'Basato su 1 serie di 2'),
         }[code]!;
         expect(l.historyExerciseCountShort(1), words.$1);
         expect(l.historyExerciseCountShort(3), words.$2);

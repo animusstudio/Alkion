@@ -267,6 +267,16 @@ void main() {
     expect(findGlyph(AlkionGlyph.chevronRight), findsNWidgets(2));
   });
 
+  testWidgets('the duration reads as whole minutes, not an abbreviation', (
+    tester,
+  ) async {
+    await tester.pumpWidget(card(FakeSessionRepository([logged(100)])));
+    await tester.pumpAndSettle();
+
+    expect(find.text('40 min'), findsOneWidget);
+    expect(find.text('40m'), findsNothing);
+  });
+
   testWidgets('a confirmed Delete removes the session and reports it', (
     tester,
   ) async {

@@ -1032,9 +1032,12 @@ class _SessionCardState extends State<SessionCard> {
                                           color: tokens.faint,
                                         ),
                                       ),
-                                      if (session.durationMin != null)
+                                      if (session.durationMin
+                                          case final minutes?)
                                         Text(
-                                          '${session.durationMin}m',
+                                          l.plainHistoryDurationMinutes(
+                                            minutes,
+                                          ),
                                           style: WorkoutType.mono(
                                             size: 12,
                                             color: tokens.faint,
