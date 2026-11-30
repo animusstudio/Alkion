@@ -9,6 +9,7 @@ import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/session_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../../support/catalog_rows.dart';
 import '../../support/stored_rows.dart';
 import 'compatibility_history_test.dart' show seed, checkpoint, archiveOwned;
 import 'package:alkion/domain/local_action.dart';
@@ -81,8 +82,18 @@ Uint8List freshPlanBytes() => Uint8List.fromList(
 
 DayTemplate plan(List<Slot> slots) =>
     DayTemplate(id: 'plan', name: 'Synthetic plan', position: 1, slots: slots);
-Slot slot({int? work, int? warm, String id = 'lift'}) =>
-    Slot(exerciseId: id, position: 1, workSets: work, warmupSets: warm);
+
+/// With [catalog], the slot pins its definition's synthetic selection: a
+/// persisted draft built from pre-catalog slots makes the profile legacy
+/// (spec D1) and it would not reopen.
+Slot slot({int? work, int? warm, String id = 'lift', bool catalog = false}) =>
+    Slot(
+      exerciseId: id,
+      position: 1,
+      workSets: work,
+      warmupSets: warm,
+      catalog: catalog ? syntheticSelection(id) : null,
+    );
 ResolvedSlot prescription(Exercise exercise, int work, int warm) =>
     ResolvedSlot(
       exercise: exercise,
@@ -246,6 +257,7 @@ void main() {
                 (c.error == FreshSessionLimit.generatedSets && i == c.slots - 1
                     ? 1
                     : 0),
+            catalog: c.error == null,
           ),
         );
         final build = controller.buildFromTemplate(
