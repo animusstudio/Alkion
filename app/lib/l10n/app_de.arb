@@ -77,7 +77,7 @@
   "sessionMoveUp": "Nach oben",
   "sessionMoveDown": "Nach unten",
   "sessionFinishWorkout": "Training beenden",
-  "sessionEmptyTitle": "Leere Einheit",
+  "sessionEmptyTitle": "Leeres Training",
   "sessionEmptySubtitle": "Füge deine erste Übung hinzu, um zu beginnen.",
   "sessionColWeight": "GEWICHT",
   "sessionColReps": "WDH.",
@@ -88,7 +88,6 @@
   "sessionYesterday": "gestern",
   "sessionDaysAgo": "vor {count}T",
   "sessionWeeksAgo": "vor {count}W",
-  "sessionTagTop": "TOP",
   "sessionWarmupShort": "A",
   "sessionRir": "RIR {value}",
   "sessionLogSet": "Satz {index} speichern",
@@ -136,8 +135,8 @@
   "restLabel": "PAUSE",
   "restRestedLabel": "PAUSIERT",
   "restAdd30s": "+30s",
-  "summarySessionNotFound": "Einheit nicht gefunden.",
-  "summaryLoadFailed": "Diese Einheit konnte nicht geladen werden.",
+  "summarySessionNotFound": "Training nicht gefunden.",
+  "summaryLoadFailed": "Dieses Training konnte nicht geladen werden.",
   "summaryTopSets": "TOP-SÄTZE",
   "summaryDuration": "Dauer",
   "summarySets": "Sätze",
@@ -149,7 +148,7 @@
   "planNewDay": "Neuer Trainingstag",
   "planEditExercise": "Übung bearbeiten",
   "planDiscardTitle": "Änderungen verwerfen?",
-  "planDiscardDayMessage": "Deine Änderungen an diesem Trainingstag gehen verloren.",
+  "planDiscardDayMessage": "Deine Änderungen an diesem Tag gehen verloren.",
   "planDiscardExerciseMessage": "Deine Änderungen an dieser Übung gehen verloren.",
   "planTabSplit": "Split",
   "planTabExercises": "Übungen",
@@ -164,9 +163,8 @@
   "dayEditorFocusPlaceholder": "z. B. Druck",
   "dayEditorScheduledDay": "Geplanter Tag",
   "dayEditorExercisesCount": "Übungen · {count}",
-  "dayEditorWarmupShort": "{count}aw",
-  "dayEditorWorkingSets": "Arbeitssätze",
-  "dayEditorWarmups": "Aufwärmen",
+  "dayEditorWorkingSets": "Sätze",
+  "dayEditorWarmups": "Aufwärmsätze",
   "dayEditorLoadLast": "Zuletzt",
   "dayEditorLoadFixed": "Fest",
   "dayEditorRepLow": "Wdh. min",
@@ -181,7 +179,7 @@
   "dayEditorRemoveExercise": "{name} entfernen",
   "exerciseEditorCantDeleteTitle": "Löschen nicht möglich",
   "exerciseEditorActiveWorkoutMessage": "Beende oder verwirf zuerst dein laufendes Training.",
-  "exerciseEditorBlockedByHistory": "{count, plural, =1{Diese Übung wird in 1 protokollierten Satz verwendet. Lösche zuerst diese Einheit.} other{Diese Übung wird in {count} protokollierten Sätzen verwendet. Lösche zuerst diese Einheiten.}}",
+  "exerciseEditorBlockedByHistory": "{count, plural, =1{Diese Übung wird in 1 erfassten Satz verwendet. Lösche zuerst dieses Training.} other{Diese Übung wird in {count} erfassten Sätzen verwendet. Lösche zuerst diese Trainings.}}",
   "exerciseEditorDeleteTitle": "Übung löschen?",
   "exerciseEditorDeleteWithDays": "{count, plural, =1{Entfernt sie auch aus 1 Trainingstag. Das kann nicht rückgängig gemacht werden.} other{Entfernt sie auch aus {count} Trainingstagen. Das kann nicht rückgängig gemacht werden.}}",
   "exerciseEditorDeletePlain": "Das kann nicht rückgängig gemacht werden.",
@@ -194,12 +192,12 @@
   "exerciseEditorCompound": "Grundübung",
   "exerciseEditorCompoundHint": "Wird für Pausen- und Gewichtsvorschläge verwendet.",
   "exerciseEditorStats": "Statistik",
-  "exerciseEditorStatsHint": "Pro Übung über alle Splits hinweg erfasst.",
+  "exerciseEditorStatsHint": "Pro Übung über alle Pläne hinweg erfasst.",
   "exerciseEditorPr": "Persönlicher Rekord",
-  "exerciseEditorPrHint": "Bester protokollierter Top-Satz",
-  "exerciseEditorDefaultPrescription": "Standardvorgabe",
+  "exerciseEditorPrHint": "Bester protokollierter Satz",
+  "exerciseEditorDefaultPrescription": "Standard-Sätze und -Wiederholungen",
   "exerciseEditorRest": "Pause",
-  "exerciseEditorRestHint": "Pause zwischen den Sätzen. Standard übernimmt die globale Einstellung.",
+  "exerciseEditorRestHint": "Pause zwischen Sätzen. Standard nutzt deine allgemeine Pause.",
   "exerciseEditorRestSeconds": "{count}s",
   "exerciseEditorDeleteButton": "Übung löschen",
   "exerciseSheetTitle": "Übung wählen",
@@ -371,9 +369,9 @@
   "progressSectionMuscles": "Muskeln",
   "progressSectionExercise": "Übung",
   "progressSectionBodyweight": "Körpergewicht",
-  "restUnavailableUntilSaved": "Nicht verfügbar, bis das Training gespeichert ist",
-  "restChangesWaitForSave": "Pausenänderungen warten, bis das Training gespeichert ist",
-  "finishNotSavedBanner": "Dieses Training ist noch nicht gespeichert und bleibt unverändert erhalten. Tippe auf „Training beenden“, um es erneut zu versuchen.",
+  "restUnavailableUntilSaved": "Verfügbar, sobald das Training gespeichert ist",
+  "restChangesWaitForSave": "Pausenänderungen gelten, sobald das Training gespeichert ist",
+  "finishNotSavedBanner": "Dein Training ist noch nicht gespeichert. Tippe auf Training beenden, um es erneut zu versuchen.",
   "bodyweightChooseEntry": "Messung zum Bearbeiten auswählen",
   "bodyweightUnavailable": "Messwert nicht verfügbar",
   "bodyweightEditTitle": "Eintrag bearbeiten",
@@ -576,13 +574,13 @@
   "alkionFirstRestoreConfirm": "Dieses geprüfte Backup auf der leeren Installation wiederherstellen? Profil und gespeicherte Arbeit bleiben erhalten; diese Installation erhält eine neue Identität.",
   "alkionFirstResumeBody": "Die vollständige geprüfte Wiederherstellung liegt bereit. Schließe sie ab, um dasselbe Profil wiederherzustellen. Der bisherige Versuch bleibt erhalten.",
   "alkionFirstReselectBody": "Wähle dasselbe Backup erneut. Frühere Zwischenstände bleiben erhalten. Ein unabhängiges neues Profil kann jetzt nicht gestartet werden.",
-  "alkionNotificationsDenied": "Benachrichtigungen sind aus. Training und gespeicherte Pausenzeit funktionieren weiter. Du kannst Benachrichtigungen in den Android-Einstellungen aktivieren.",
+  "alkionNotificationsDenied": "Benachrichtigungen sind aus. Erfassen und Pausentimer funktionieren weiter. Schalte sie in den Android-Einstellungen ein.",
   "alkionNotificationsUnavailable": "Trainingsbenachrichtigungen sind nicht verfügbar. Training und gespeicherte Pausenzeit funktionieren weiter. Öffne Alkion, um deine Pause zu prüfen.",
   "alkionNotificationsExplainTitle": "Pausen-Benachrichtigungen",
   "alkionNotificationsExplainBody": "Alkion zeigt den Pausentimer in einer Benachrichtigung und vibriert, wenn die Pause endet.",
   "alkionNotificationsExplainLater": "Nicht jetzt",
   "alkionNotificationsExplainContinue": "Weiter",
-  "sessionSaveFailedMessage": "Dein Training konnte nicht gespeichert werden. Bitte versuche es erneut.",
+  "sessionSaveFailedMessage": "Training konnte nicht gespeichert werden. Versuche es erneut.",
   "bodyViewFront": "Vorne",
   "bodyViewBack": "Hinten",
   "bodyWorkload": "Trainingsumfang",
@@ -670,12 +668,11 @@
   "trainingRepairReps": "Wiederholungen festlegen",
   "trainingRepairRir": "RIR-Ziel festlegen",
   "trainingRirTarget": "RIR-Ziel",
-  "trainingRirExplanation": "Wiederholungen in Reserve: wie viele du noch schaffen würdest. Ein Ziel ist optional.",
-  "trainingUnavailable": "Vorgabe nicht verfügbar",
+  "trainingRirExplanation": "RIR: Wiederholungen, die du nach dem Satz noch schaffen würdest. Ein Ziel ist optional.",
+  "trainingUnavailable": "Sätze und Wiederholungen nicht verfügbar",
   "trainingRirUnavailable": "RIR-Ziel nicht verfügbar",
-  "trainingDisable": "Deaktivieren",
   "trainingEnable": "Aktivieren",
-  "trainingInactive": "Inaktiv ({count})",
+  "trainingInactive": "Aus ({count})",
   "@trainingInactive": {
     "placeholders": {
       "count": {
@@ -692,9 +689,8 @@
     }
   },
   "trainingSaving": "Wird gespeichert…",
-  "trainingRetryStatus": "Status nicht gespeichert. Änderung erneut versuchen.",
   "trainingRetry": "Erneut versuchen",
-  "trainingDayUnavailable": "Status nicht verfügbar",
+  "trainingDayUnavailable": "Tag nicht verfügbar",
   "trainingDayEnabled": "{name} aktiviert",
   "@trainingDayEnabled": {
     "placeholders": {
@@ -757,12 +753,12 @@
   "catalogLastRef": "zuletzt {values}",
   "catalogAddAgain": "Erneut hinzufügen",
   "catalogAddSelected": "Auswahl hinzufügen",
-  "catalogChangeSetup": "Ausführung/Gerät ändern",
+  "catalogChangeSetup": "Variante oder Gerät ändern",
   "catalogNewMachine": "Neue Maschine",
   "catalogNickname": "Name (optional)",
   "catalogUpcoming": "Einen neuen Satz hinzufügen",
-  "catalogRoutineUse": "In diesem Plan verwenden",
-  "catalogRoutineNotice": "Plan unverändert. Aufbau im Planeditor speichern.",
+  "catalogRoutineUse": "An diesem Tag verwenden",
+  "catalogRoutineNotice": "Tag unverändert. Speichere deine Änderungen im Tageseditor.",
   "catalogSuggested": "Vorgeschlagene Treffer — Auswahl prüfen",
   "catalogNoResults": "Kein genauer Treffer. Anderen Namen versuchen oder eigene Übung erstellen.",
   "catalogSaveFailed": "Übung konnte nicht hinzugefügt werden. Erneut versuchen.",
@@ -775,38 +771,32 @@
   "catalogTargetMatches": "Zielmuskeln",
   "catalogSecondaryMatches": "Nur sekundäre Muskeln",
   "catalogBrowseGroup": "{group} durchsuchen",
-  "catalogClearGroup": "Muskel/Aktivität zurücksetzen",
-  "catalogClearEquipment": "Gerätefilter zurücksetzen",
-  "catalogClearSearch": "Suche löschen",
-  "catalogClearFamily": "Übungsfamilie verlassen",
-  "catalogClearFavorites": "Alle Treffer anzeigen",
   "catalogEquipment": "Geräte",
   "catalogBasket": "Auswahl · {count}",
-  "catalogSelectedCount": "Ausgewählte Einträge: {count}",
+  "catalogSelectedCount": "Ausgewählt: {count}",
   "catalogRemoveOccurrence": "Eintrag {position} entfernen: {name}",
-  "catalogMatchingExecutions": "{count, plural, one {1 Ausführung} other {{count} Ausführungen}}",
+  "catalogMatchingExecutions": "{count, plural, one {1 Variante} other {{count} Varianten}}",
   "catalogInDay": "In diesem Trainingstag",
   "catalogCurrent": "Aktuelle Variante",
   "catalogCurrentSetup": "Aktuell: {name}",
-  "catalogNewSetNotice": "Die Auswahl fügt einen neuen Satz hinzu. Bestehende Sätze bleiben unverändert.",
-  "catalogChooseExecution": "Ausführung / Gerät",
+  "catalogNewSetNotice": "Mit einer Variante kommt ein neuer Satz dazu. Bestehende Sätze bleiben gleich.",
+  "catalogChooseExecution": "Variante / Gerät",
   "catalogKeepSelection": "Auswahl behalten",
   "catalogDiscardSelection": "Auswahl verwerfen",
   "catalogDiscardTitle": "Ausgewählte Übungen verwerfen?",
-  "catalogDiscardBody": "Die Auswahl wurde noch nicht hinzugefügt. Behalte sie, um weiter auszuwählen, oder verwirf sie zum Schließen.",
-  "catalogBrowseUnavailable": "Die Muskelsuche ist für diesen Katalog nicht verfügbar. Suche nach Übungsnamen, öffne Alle A–Z oder erstelle eine Übung.",
-  "catalogMissingVocabulary": "Die Übungsnamen sind in dieser Sprache unvollständig. Versuche einen englischen Namen, suche nach Muskeln oder erstelle eine Übung.",
-  "catalogNoFavorites": "Keine Favoriten passen zu diesen Filtern. Setze einen Filter zurück oder zeige alle Treffer.",
-  "catalogNoRecents": "Keine letzten Auswahlen passen zu diesen Filtern. Öffne Alle A–Z oder setze einen Filter zurück.",
-  "catalogPersonalGroups": "Eigene Gruppen (optional)",
-  "catalogPersonalGroupsHint": "Wähle Gruppen für deine eigene Ordnung. Dies sind keine anatomischen Angaben. Ohne Auswahl bleibt die Übung nicht zugeordnet.",
-  "catalogMuscleEvidence": "Muskelangaben",
-  "catalogBrowseOnlyNotice": "Gruppen dienen der Orientierung. Detaillierte Muskelangaben können unvollständig sein; ausgelassene Muskeln sind nicht bewertet.",
+  "catalogDiscardBody": "Deine Auswahl wurde noch nicht hinzugefügt. Behalte sie oder verwirf sie zum Schließen.",
+  "catalogBrowseUnavailable": "Die Muskelsuche ist nicht verfügbar. Suche nach dem Namen oder stöbere in Alle A–Z.",
+  "catalogMissingVocabulary": "Einige Übungsnamen sind noch nicht übersetzt. Probiere Englisch oder erstelle eine eigene.",
+  "catalogNoFavorites": "Keine Favoriten passen. Entferne die Filter, um mehr zu sehen.",
+  "catalogNoRecents": "Keine letzten Auswahlen passen. Entferne die Filter oder stöbere in Alle A–Z.",
+  "catalogPersonalGroups": "Muskelgruppe (optional)",
+  "catalogPersonalGroupsHint": "Hilft dir, diese Übung zu finden.",
+  "catalogMuscleEvidence": "Beanspruchte Muskeln",
   "catalogPersonalExercises": "Eigene Übungen",
-  "catalogProgressUnsupported": "Für dieses Messprofil oder Gerät ist keine Lastprogression verfügbar.",
+  "catalogProgressUnsupported": "Für diese Übung ist keine Lastprogression verfügbar.",
   "catalogCustomExercise": "Eigene Übung",
-  "catalogNotIncludedTitle": "Übungskatalog nicht enthalten",
-  "catalogNotIncluded": "Diese Version enthält den Übungskatalog nicht, daher kannst du hier keine Übungen hinzufügen oder erstellen.",
+  "catalogNotIncludedTitle": "Übungskatalog nicht verfügbar",
+  "catalogNotIncluded": "Der Übungskatalog ist nicht verfügbar, daher kannst du hier keine Übungen hinzufügen.",
   "animusSavedLocally": "Lokal gespeichert",
   "animusSend": "An Animus senden",
   "animusSendRetry": "Ausgewähltes Training erneut versuchen",
@@ -887,8 +877,6 @@
   "todayRecentPrsUnavailable": "Neueste PRs nicht verfügbar. Sie konnten nicht geladen werden.",
   "catalogProgressNeverLogged": "Erfasse diese Übung, um deinen Fortschritt zu sehen.",
   "catalogProgressLoadFailed": "Der Fortschritt konnte nicht geladen werden.",
-  "planEditorRetrySave": "Erneut speichern",
-  "planEditorNotSaved": "Nicht gespeichert. Die Felder bleiben gesperrt, damit „Erneut speichern“ genau diese Werte einmal speichert. Verwerfen, um ohne Speichern zu gehen.",
   "planEditorDiscardChanges": "Änderungen verwerfen",
   "historyNotSavedWillRetry": "Nicht gespeichert · wird erneut versucht",
   "commonSave": "Speichern",
@@ -922,15 +910,76 @@
   "numberEntryInvalid": "Gib eine Zahl ein",
   "numberEntryMax": "Gib höchstens {max} ein",
   "numberEntryMin": "Gib mindestens {min} ein",
-  "sessionDiscardChangesOnlyMessage": "Dieses Training und deine Änderungen gehen verloren.",
+  "sessionDiscardChangesOnlyMessage": "Deine Änderungen an diesem Training gehen verloren.",
   "dayViewTitle": "Trainingstag",
   "dayViewEdit": "Bearbeiten",
-  "dayViewWorkingSets": "{count, plural, =1{1 Arbeitssatz} other{{count} Arbeitssätze}}",
-  "dayViewInactive": "Inaktiv. Aktiviere diesen Tag, um ihn zu starten.",
+  "dayViewWorkingSets": "{count, plural, =1{1 Satz} other{{count} Sätze}}",
+  "dayViewInactive": "Tag ist aus. Schalte ihn ein, um ihn zu starten.",
   "slotSetCount": "{count, plural, =1{1 Satz} other{{count} Sätze}}",
   "dayViewExerciseUnavailable": "Übung nicht verfügbar",
-  "splitVolumeTitle": "Split-Volumen",
-  "splitVolumePerRotation": "Geplante Sätze pro Durchlauf",
+  "splitVolumeTitle": "Planvolumen",
+  "splitVolumePerRotation": "Geplante Sätze pro Zyklus",
   "splitVolumePerWeek": "Geplante Sätze pro Woche",
-  "splitVolumeDays": "{count, plural, =1{1 Tag} other{{count} Tage}}"
+  "splitVolumeDays": "{count, plural, =1{1 Tag} other{{count} Tage}}",
+  "plainWorkoutClearFilters": "Filter entfernen",
+  "@plainWorkoutClearFilters": {
+    "description": "Clears every catalog picker filter at once."
+  },
+  "plainWorkoutMore": "Mehr",
+  "@plainWorkoutMore": {
+    "description": "Opens a slot's extra controls (RIR range, load mode, warm-ups, flags)."
+  },
+  "plainWorkoutLess": "Weniger",
+  "@plainWorkoutLess": {
+    "description": "Hides a slot's extra controls."
+  },
+  "plainWorkoutOn": "An",
+  "@plainWorkoutOn": {
+    "description": "Split tab day toggle, on state."
+  },
+  "plainWorkoutOff": "Aus",
+  "@plainWorkoutOff": {
+    "description": "Split tab day toggle, off state."
+  },
+  "plainWorkoutSaveFailed": "Speichern fehlgeschlagen. Versuche es erneut.",
+  "@plainWorkoutSaveFailed": {
+    "description": "One message for plan, day and exercise editor save failures and the Split status."
+  },
+  "plainWorkoutTryAgain": "Erneut versuchen",
+  "@plainWorkoutTryAgain": {
+    "description": "Retry action after a failed save."
+  },
+  "plainWorkoutWarmupCount": "{count, plural, =1{1 Aufwärmsatz} other{{count} Aufwärmsätze}}",
+  "@plainWorkoutWarmupCount": {
+    "description": "Number of warm-up sets in a plan slot summary.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "plainWorkoutRirHint": "RIR: Wiederholungen, die du nach dem Satz noch schaffen würdest",
+  "@plainWorkoutRirHint": {
+    "description": "First-use hint explaining RIR."
+  },
+  "plainWorkoutBasedOn": "{total, plural, =1{Basierend auf {known} von 1 Satz} other{Basierend auf {known} von {total} Sätzen}}",
+  "@plainWorkoutBasedOn": {
+    "description": "Weekly-total caption: how many sets have a known value.",
+    "placeholders": {
+      "known": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "plainWorkoutTopSet": "Top-Satz",
+  "@plainWorkoutTopSet": {
+    "description": "Tag for the heaviest set of an exercise."
+  },
+  "plainWorkoutWarmupTag": "Aufwärmen",
+  "@plainWorkoutWarmupTag": {
+    "description": "Tag for a warm-up set in a set row."
+  }
 }

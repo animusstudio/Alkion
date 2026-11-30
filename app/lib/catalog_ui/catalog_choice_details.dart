@@ -77,7 +77,6 @@ Future<String?> showCatalogChoiceDetails(
               variant?.muscleCoverage == 'partial'
                   ? labels.partialMuscles
                   : labels.unknownMuscles,
-              l.catalogBrowseOnlyNotice,
             ].join('\n\n'),
             actions: [WDialogAction(label: l.commonOk, value: null)],
           );
@@ -236,7 +235,7 @@ Future<String?> showCatalogChoiceDetails(
                           if (variant != null) ...[
                             if (variant.facets.isNotEmpty)
                               fact(
-                                labels.setup,
+                                l.catalogEquipment,
                                 variant.facets.entries
                                     .map(
                                       (entry) =>

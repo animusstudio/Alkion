@@ -334,8 +334,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Target muscles'), findsNothing);
     // Without a target line the evidence button stands under its own heading.
-    expect(find.text('Muscle evidence'), findsOneWidget);
-    await tester.tap(find.byTooltip('Muscle evidence'));
+    expect(find.text('Muscles worked'), findsOneWidget);
+    await tester.tap(find.byTooltip('Muscles worked'));
     await tester.pumpAndSettle();
     expect(
       find.textContaining('Muscle information unavailable'),

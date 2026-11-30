@@ -294,7 +294,12 @@ void main() {
         findsNothing,
       );
       await browserTop(tester);
-      await tester.tap(find.byTooltip('Clear equipment'));
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('catalog-equipment-scope')),
+          matching: find.byTooltip('Remove'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('catalog-equipment-scope')), findsNothing);
       await showRow(
@@ -334,7 +339,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Load (kg)'), findsOneWidget);
       // The coverage note now lives in the evidence dialog over the sheet.
-      await tester.tap(find.byTooltip('Muscle evidence'));
+      await tester.tap(find.byTooltip('Muscles worked'));
       await tester.pumpAndSettle();
       expect(
         find.textContaining(

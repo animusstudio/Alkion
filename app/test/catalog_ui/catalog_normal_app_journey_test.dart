@@ -308,11 +308,11 @@ void main() {
           );
           await tester.pump(const Duration(seconds: 1));
           final working = find.byWidgetPredicate(
-            (widget) =>
-                widget is WStepper && widget.semanticLabel == 'Working sets',
+            (widget) => widget is WStepper && widget.semanticLabel == 'Sets',
           );
           final warmups = find.byWidgetPredicate(
-            (widget) => widget is WStepper && widget.semanticLabel == 'Warmups',
+            (widget) =>
+                widget is WStepper && widget.semanticLabel == 'Warm-ups',
           );
           await tap(
             find.descendant(
@@ -324,6 +324,16 @@ void main() {
             find.descendant(
               of: working,
               matching: find.byKey(const Key('stepper-inc')),
+            ),
+          );
+          // Warm-ups sit behind the card's More row.
+          await tap(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget.key is ValueKey<String> &&
+                  (widget.key! as ValueKey<String>).value.startsWith(
+                    'day-slot-more-',
+                  ),
             ),
           );
           await tap(

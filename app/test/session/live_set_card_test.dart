@@ -303,6 +303,31 @@ void main() {
     expectCaptionOnFirstRirRow(tester, find.text('RIR'));
   });
 
+  for (final code in ['en', 'it']) {
+    testWidgets('a tap on the RIR caption explains RIR ($code)', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      final locale = Locale(code);
+      await tester.pumpWidget(host(card(_s()), locale: locale));
+      final l = lookupAppLocalizations(locale);
+      expect(find.text(l.plainWorkoutRirHint), findsNothing);
+      // A screen reader hears the hint as the caption's tooltip.
+      expect(
+        tester.getSemantics(find.text('RIR')).tooltip,
+        l.plainWorkoutRirHint,
+      );
+      await tester.tap(find.text('RIR'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text(l.plainWorkoutRirHint), findsOneWidget);
+      expect(changes, 0, reason: 'the hint changes no value');
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text(l.plainWorkoutRirHint), findsNothing);
+      handle.dispose();
+    });
+  }
+
   testWidgets('RIR is available for pending work and absent for warm-ups', (
     tester,
   ) async {

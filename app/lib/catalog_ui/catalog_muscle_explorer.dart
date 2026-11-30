@@ -726,7 +726,7 @@ class _CatalogMuscleExplorerState extends State<CatalogMuscleExplorer>
                         strip,
                         if (_showInfo) ...[
                           const SizedBox(height: 16),
-                          _inset(_notes(labels, l)),
+                          _inset(_notes(labels)),
                         ],
                       ],
                     ),
@@ -953,7 +953,7 @@ class _CatalogMuscleExplorerState extends State<CatalogMuscleExplorer>
                         color: context.tokens.surface,
                         child: SingleChildScrollView(
                           padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: _notes(labels, l),
+                          child: _notes(labels),
                         ),
                       ),
                     ),
@@ -1030,7 +1030,7 @@ class _CatalogMuscleExplorerState extends State<CatalogMuscleExplorer>
         ),
       );
 
-  Widget _notes(CatalogLabels labels, AppLocalizations l) {
+  Widget _notes(CatalogLabels labels) {
     final t = context.tokens;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1043,11 +1043,6 @@ class _CatalogMuscleExplorerState extends State<CatalogMuscleExplorer>
         Text(
           labels.targetExplanation,
           style: WorkoutType.body(size: 14, color: t.dim),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          l.catalogBrowseOnlyNotice,
-          style: WorkoutType.body(size: 13, color: t.dim),
         ),
       ],
     );

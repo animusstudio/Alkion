@@ -143,7 +143,7 @@
   "sessionMoveUp": "Move up",
   "sessionMoveDown": "Move down",
   "sessionFinishWorkout": "Finish workout",
-  "sessionEmptyTitle": "Empty session",
+  "sessionEmptyTitle": "Empty workout",
   "sessionEmptySubtitle": "Add your first exercise to begin.",
   "sessionColWeight": "WEIGHT",
   "sessionColReps": "REPS",
@@ -168,7 +168,6 @@
       }
     }
   },
-  "sessionTagTop": "TOP",
   "sessionWarmupShort": "W",
   "sessionRir": "RIR {value}",
   "@sessionRir": {
@@ -278,8 +277,8 @@
   "restLabel": "REST",
   "restRestedLabel": "RESTED",
   "restAdd30s": "+30s",
-  "summarySessionNotFound": "Session not found.",
-  "summaryLoadFailed": "Couldn't load this session.",
+  "summarySessionNotFound": "Workout not found.",
+  "summaryLoadFailed": "Couldn't load this workout.",
   "summaryTopSets": "TOP SETS",
   "summaryDuration": "Duration",
   "summarySets": "Sets",
@@ -291,7 +290,7 @@
   "planNewDay": "New training day",
   "planEditExercise": "Edit exercise",
   "planDiscardTitle": "Discard changes?",
-  "planDiscardDayMessage": "Your changes to this training day will be lost.",
+  "planDiscardDayMessage": "Your changes to this day will be lost.",
   "planDiscardExerciseMessage": "Your changes to this exercise will be lost.",
   "planTabSplit": "Split",
   "planTabExercises": "Exercises",
@@ -330,16 +329,8 @@
       }
     }
   },
-  "dayEditorWarmupShort": "{count}wu",
-  "@dayEditorWarmupShort": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "dayEditorWorkingSets": "Working sets",
-  "dayEditorWarmups": "Warmups",
+  "dayEditorWorkingSets": "Sets",
+  "dayEditorWarmups": "Warm-ups",
   "dayEditorLoadLast": "Last",
   "@dayEditorLoadLast": {
     "description": "Day editor Load mode: the workout prefills the load from the last session."
@@ -348,10 +339,10 @@
   "@dayEditorLoadFixed": {
     "description": "Day editor Load mode: a fixed load the workout starts every working set at."
   },
-  "dayEditorRepLow": "Rep low",
-  "dayEditorRepHigh": "Rep high",
-  "dayEditorRirLow": "RIR low",
-  "dayEditorRirHigh": "RIR high",
+  "dayEditorRepLow": "Min reps",
+  "dayEditorRepHigh": "Max reps",
+  "dayEditorRirLow": "Min RIR",
+  "dayEditorRirHigh": "Max RIR",
   "dayEditorAddExercise": "Add exercise",
   "dayEditorSaveChanges": "Save changes",
   "dayEditorCreateDay": "Create training day",
@@ -374,7 +365,7 @@
   },
   "exerciseEditorCantDeleteTitle": "Can't delete",
   "exerciseEditorActiveWorkoutMessage": "Finish or discard your active workout first.",
-  "exerciseEditorBlockedByHistory": "{count, plural, =1{This exercise is used in 1 logged set. Delete that session first.} other{This exercise is used in {count} logged sets. Delete those sessions first.}}",
+  "exerciseEditorBlockedByHistory": "{count, plural, =1{This exercise is used in 1 logged set. Delete that workout first.} other{This exercise is used in {count} logged sets. Delete those workouts first.}}",
   "@exerciseEditorBlockedByHistory": {
     "placeholders": {
       "count": {
@@ -401,12 +392,12 @@
   "exerciseEditorCompound": "Compound lift",
   "exerciseEditorCompoundHint": "Used for rest and weight suggestions.",
   "exerciseEditorStats": "Stats",
-  "exerciseEditorStatsHint": "Tracked per exercise across every split.",
+  "exerciseEditorStatsHint": "Tracked per exercise across every plan.",
   "exerciseEditorPr": "Personal record",
-  "exerciseEditorPrHint": "Best logged top set",
-  "exerciseEditorDefaultPrescription": "Default prescription",
+  "exerciseEditorPrHint": "Best logged set",
+  "exerciseEditorDefaultPrescription": "Default sets and reps",
   "exerciseEditorRest": "Rest",
-  "exerciseEditorRestHint": "Rest between sets. Default inherits the global rest setting.",
+  "exerciseEditorRestHint": "Rest between sets. Default uses your general rest setting.",
   "exerciseEditorRestSeconds": "{count}s",
   "@exerciseEditorRestSeconds": {
     "placeholders": {
@@ -824,9 +815,9 @@
   "progressSectionMuscles": "Muscles",
   "progressSectionExercise": "Exercise",
   "progressSectionBodyweight": "Bodyweight",
-  "restUnavailableUntilSaved": "Unavailable until the workout is saved",
-  "restChangesWaitForSave": "Rest changes wait until the workout is saved",
-  "finishNotSavedBanner": "This workout isn't saved yet and is kept as it is. Tap Finish workout to try again.",
+  "restUnavailableUntilSaved": "Available once the workout is saved",
+  "restChangesWaitForSave": "Rest changes apply once the workout is saved",
+  "finishNotSavedBanner": "Your workout isn't saved yet. Tap Finish workout to try again.",
   "bodyweightChooseEntry": "Choose the measurement to edit",
   "bodyweightUnavailable": "Measurement unavailable",
   "bodyweightEditTitle": "Edit entry",
@@ -1288,7 +1279,7 @@
   "alkionFirstRestoreConfirm": "Restore this verified backup onto this empty installation? Its profile and saved work will be kept; this installation gets a new identity.",
   "alkionFirstResumeBody": "This restore has complete verified staging. Complete it to recover the same profile. Your previous attempt is kept.",
   "alkionFirstReselectBody": "This restore needs the same backup again. Choose it to retry; earlier staging is kept. Starting an unrelated profile is unavailable.",
-  "alkionNotificationsDenied": "Notifications are off. Workout logging and your saved rest deadline still work. You can enable notifications in Android settings.",
+  "alkionNotificationsDenied": "Notifications are off. Logging and your rest timer still work. Turn them on in Android settings.",
   "alkionNotificationsUnavailable": "Workout notifications are unavailable. Logging and your saved rest deadline still work; reopen Alkion to check your rest.",
   "alkionNotificationsExplainTitle": "Rest timer notifications",
   "@alkionNotificationsExplainTitle": {
@@ -1306,7 +1297,7 @@
   "@alkionNotificationsExplainContinue": {
     "description": "Continues to the Android notification permission prompt."
   },
-  "sessionSaveFailedMessage": "Could not save your workout. Please try again.",
+  "sessionSaveFailedMessage": "Couldn't save your workout. Try again.",
   "bodyViewFront": "Front",
   "bodyViewBack": "Back",
   "bodyWorkload": "Workout workload",
@@ -1391,15 +1382,14 @@
       }
     }
   },
-  "trainingRepairReps": "Set a rep prescription",
+  "trainingRepairReps": "Set the reps",
   "trainingRepairRir": "Set an RIR target",
   "trainingRirTarget": "RIR target",
-  "trainingRirExplanation": "Repetitions in reserve: how many more reps you could do. A target is optional.",
-  "trainingUnavailable": "Prescription unavailable",
+  "trainingRirExplanation": "RIR: reps you could still do after the set. A target is optional.",
+  "trainingUnavailable": "Sets and reps unavailable",
   "trainingRirUnavailable": "RIR target unavailable",
-  "trainingDisable": "Disable",
-  "trainingEnable": "Enable",
-  "trainingInactive": "Inactive ({count})",
+  "trainingEnable": "Turn on",
+  "trainingInactive": "Off ({count})",
   "@trainingInactive": {
     "placeholders": {
       "count": {
@@ -1416,10 +1406,9 @@
     }
   },
   "trainingSaving": "Saving…",
-  "trainingRetryStatus": "Status not saved. Retry the same change.",
   "trainingRetry": "Retry",
-  "trainingDayUnavailable": "Day status unavailable",
-  "trainingDayEnabled": "Enabled {name}",
+  "trainingDayUnavailable": "Day unavailable",
+  "trainingDayEnabled": "{name} is on",
   "@trainingDayEnabled": {
     "placeholders": {
       "name": {
@@ -1427,7 +1416,7 @@
       }
     }
   },
-  "trainingDayDisabled": "Disabled {name}",
+  "trainingDayDisabled": "{name} is off",
   "@trainingDayDisabled": {
     "placeholders": {
       "name": {
@@ -1498,12 +1487,12 @@
   },
   "catalogAddAgain": "Add again",
   "catalogAddSelected": "Add selected",
-  "catalogChangeSetup": "Change execution/equipment",
+  "catalogChangeSetup": "Change variation or equipment",
   "catalogNewMachine": "New machine",
   "catalogNickname": "Nickname (optional)",
   "catalogUpcoming": "Add one new set",
-  "catalogRoutineUse": "Use in this routine",
-  "catalogRoutineNotice": "Routine unchanged. Save setup in the routine editor.",
+  "catalogRoutineUse": "Use in this day",
+  "catalogRoutineNotice": "Day unchanged. Save your changes in the day editor.",
   "catalogSuggested": "Suggested matches — check the choice",
   "catalogNoResults": "No exact match. Try another name or create your exercise.",
   "catalogSaveFailed": "Could not add exercise. Try again.",
@@ -1523,11 +1512,6 @@
       }
     }
   },
-  "catalogClearGroup": "Clear muscle/activity",
-  "catalogClearEquipment": "Clear equipment",
-  "catalogClearSearch": "Clear search",
-  "catalogClearFamily": "Leave exercise family",
-  "catalogClearFavorites": "Show all matches",
   "catalogEquipment": "Equipment",
   "catalogBasket": "Selection · {count}",
   "@catalogBasket": {
@@ -1537,7 +1521,7 @@
       }
     }
   },
-  "catalogSelectedCount": "Selected occurrences: {count}",
+  "catalogSelectedCount": "Selected: {count}",
   "@catalogSelectedCount": {
     "placeholders": {
       "count": {
@@ -1556,7 +1540,7 @@
       }
     }
   },
-  "catalogMatchingExecutions": "{count, plural, one {1 execution} other {{count} executions}}",
+  "catalogMatchingExecutions": "{count, plural, one {1 variation} other {{count} variations}}",
   "@catalogMatchingExecutions": {
     "placeholders": {
       "count": {
@@ -1565,7 +1549,7 @@
     }
   },
   "catalogInDay": "In this day",
-  "catalogCurrent": "Current setup",
+  "catalogCurrent": "Current variation",
   "catalogCurrentSetup": "Current: {name}",
   "@catalogCurrentSetup": {
     "placeholders": {
@@ -1574,25 +1558,24 @@
       }
     }
   },
-  "catalogNewSetNotice": "Choosing a setup adds one new set. Existing sets stay unchanged.",
-  "catalogChooseExecution": "Execution / equipment",
+  "catalogNewSetNotice": "Choosing a variation adds one new set. Existing sets stay the same.",
+  "catalogChooseExecution": "Variation / equipment",
   "catalogKeepSelection": "Keep selection",
   "catalogDiscardSelection": "Discard selection",
   "catalogDiscardTitle": "Discard selected exercises?",
-  "catalogDiscardBody": "Your pending selection has not been added. Keep it to continue choosing, or discard it to close.",
-  "catalogBrowseUnavailable": "Muscle browsing is unavailable for this catalog. Search by exercise name, browse All A–Z, or create your exercise.",
-  "catalogMissingVocabulary": "Exercise vocabulary is incomplete in this language. Try a familiar English name, browse by muscle, or create your exercise.",
-  "catalogNoFavorites": "No favorites match these filters. Clear one filter or show all matches.",
-  "catalogNoRecents": "No recent choices match these filters. Browse All A–Z or clear one filter.",
-  "catalogPersonalGroups": "Personal groups (optional)",
-  "catalogPersonalGroupsHint": "Choose groups only for your own organization. These are not anatomical facts. Leave unset to keep this exercise unclassified.",
-  "catalogMuscleEvidence": "Muscle evidence",
-  "catalogBrowseOnlyNotice": "Browse groups are editorial navigation. Detailed muscle evidence may be incomplete; an omitted muscle is unassessed.",
+  "catalogDiscardBody": "Your selection hasn't been added yet. Keep it, or discard it to close.",
+  "catalogBrowseUnavailable": "Muscle browsing isn't available. Search by name or browse All A–Z.",
+  "catalogMissingVocabulary": "Some exercise names aren't translated yet. Try English or create your own.",
+  "catalogNoFavorites": "No favorites match. Clear filters to see more.",
+  "catalogNoRecents": "No recent choices match. Clear filters or browse All A–Z.",
+  "catalogPersonalGroups": "Muscle group (optional)",
+  "catalogPersonalGroupsHint": "Helps you find this exercise.",
+  "catalogMuscleEvidence": "Muscles worked",
   "catalogPersonalExercises": "Personal exercises",
-  "catalogProgressUnsupported": "Load progression is unavailable for this measurement profile or setup.",
+  "catalogProgressUnsupported": "Load progression isn't available for this exercise.",
   "catalogCustomExercise": "Custom exercise",
-  "catalogNotIncludedTitle": "Exercise catalog not included",
-  "catalogNotIncluded": "This build does not include the exercise catalog, so exercises cannot be added or created here.",
+  "catalogNotIncludedTitle": "Exercise catalog unavailable",
+  "catalogNotIncluded": "The exercise catalog isn't available, so you can't add exercises here.",
   "animusSavedLocally": "Saved locally",
   "animusSend": "Send to Animus",
   "animusSendRetry": "Retry selected workout",
@@ -1752,8 +1735,6 @@
   "todayRecentPrsUnavailable": "Recent PRs unavailable. They could not be loaded.",
   "catalogProgressNeverLogged": "Log this exercise to see progress.",
   "catalogProgressLoadFailed": "Progress couldn’t be loaded.",
-  "planEditorRetrySave": "Retry save",
-  "planEditorNotSaved": "Not saved. The fields stay locked so Retry save saves exactly these values once. Discard to leave without saving.",
   "planEditorDiscardChanges": "Discard changes",
   "historyNotSavedWillRetry": "Not saved · will retry",
   "commonSave": "Save",
@@ -1822,10 +1803,10 @@
       }
     }
   },
-  "sessionDiscardChangesOnlyMessage": "This workout and your changes will be lost.",
+  "sessionDiscardChangesOnlyMessage": "Your changes to this workout will be lost.",
   "dayViewTitle": "Training day",
   "dayViewEdit": "Edit",
-  "dayViewWorkingSets": "{count, plural, =1{1 working set} other{{count} working sets}}",
+  "dayViewWorkingSets": "{count, plural, =1{1 set} other{{count} sets}}",
   "@dayViewWorkingSets": {
     "placeholders": {
       "count": {
@@ -1833,7 +1814,7 @@
       }
     }
   },
-  "dayViewInactive": "Inactive. Enable this day to start it.",
+  "dayViewInactive": "Day is off. Turn it on to start it.",
   "slotSetCount": "{count, plural, =1{1 set} other{{count} sets}}",
   "@slotSetCount": {
     "placeholders": {
@@ -1843,8 +1824,8 @@
     }
   },
   "dayViewExerciseUnavailable": "Exercise unavailable",
-  "splitVolumeTitle": "Split volume",
-  "splitVolumePerRotation": "Planned sets per rotation",
+  "splitVolumeTitle": "Plan volume",
+  "splitVolumePerRotation": "Planned sets per cycle",
   "splitVolumePerWeek": "Planned sets per week",
   "splitVolumeDays": "{count, plural, =1{1 day} other{{count} days}}",
   "@splitVolumeDays": {
@@ -1853,5 +1834,66 @@
         "type": "int"
       }
     }
+  },
+  "plainWorkoutClearFilters": "Clear filters",
+  "@plainWorkoutClearFilters": {
+    "description": "Clears every catalog picker filter at once."
+  },
+  "plainWorkoutMore": "More",
+  "@plainWorkoutMore": {
+    "description": "Opens a slot's extra controls (RIR range, load mode, warm-ups, flags)."
+  },
+  "plainWorkoutLess": "Less",
+  "@plainWorkoutLess": {
+    "description": "Hides a slot's extra controls."
+  },
+  "plainWorkoutOn": "On",
+  "@plainWorkoutOn": {
+    "description": "Split tab day toggle, on state."
+  },
+  "plainWorkoutOff": "Off",
+  "@plainWorkoutOff": {
+    "description": "Split tab day toggle, off state."
+  },
+  "plainWorkoutSaveFailed": "Couldn't save. Try again.",
+  "@plainWorkoutSaveFailed": {
+    "description": "One message for plan, day and exercise editor save failures and the Split status."
+  },
+  "plainWorkoutTryAgain": "Try again",
+  "@plainWorkoutTryAgain": {
+    "description": "Retry action after a failed save."
+  },
+  "plainWorkoutWarmupCount": "{count, plural, =1{1 warm-up} other{{count} warm-ups}}",
+  "@plainWorkoutWarmupCount": {
+    "description": "Number of warm-up sets in a plan slot summary.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "plainWorkoutRirHint": "RIR: reps you could still do after the set",
+  "@plainWorkoutRirHint": {
+    "description": "First-use hint explaining RIR."
+  },
+  "plainWorkoutBasedOn": "{total, plural, =1{Based on {known} of 1 set} other{Based on {known} of {total} sets}}",
+  "@plainWorkoutBasedOn": {
+    "description": "Weekly-total caption: how many sets have a known value.",
+    "placeholders": {
+      "known": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "plainWorkoutTopSet": "Top set",
+  "@plainWorkoutTopSet": {
+    "description": "Tag for the heaviest set of an exercise."
+  },
+  "plainWorkoutWarmupTag": "Warm-up",
+  "@plainWorkoutWarmupTag": {
+    "description": "Tag for a warm-up set in a set row."
   }
 }
