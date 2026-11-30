@@ -665,7 +665,7 @@ void main() {
     await tester.tap(info);
     await tester.pumpAndSettle();
     expect(find.textContaining(labels.unknownMuscles), findsOneWidget);
-    expect(find.textContaining(l.catalogBrowseOnlyNotice), findsOneWidget);
+    expect(find.textContaining(l.catalogBrowseOnlyNotice), findsNothing);
     expect(find.textContaining(labels.targetExplanation), findsNothing);
     expect(find.byType(CatalogArtworkDetails), findsOneWidget);
     await tester.tap(find.text(l.commonOk));
@@ -710,7 +710,7 @@ void main() {
     );
     expect(
       find.textContaining('Detailed muscle evidence may be incomplete'),
-      findsOneWidget,
+      findsNothing,
     );
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
