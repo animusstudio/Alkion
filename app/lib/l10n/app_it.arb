@@ -50,9 +50,6 @@
   "splitEstTime": "Tempo stim.",
   "splitEstTimeValue": "~{minutes}m",
   "splitLast": "Ultimo",
-  "splitNoTemplate": "NESSUN MODELLO",
-  "splitBuildAsYouGo": "Costruiscilo strada facendo",
-  "splitAddExercisesLive": "Aggiungi esercizi durante la sessione",
   "splitStartEmpty": "Inizia vuoto",
   "splitStartWorkout": "Inizia allenamento",
   "weekStripNext": "PROSSIMO",
@@ -226,7 +223,6 @@
   "historyResumeWorkout": "Riprendi allenamento",
   "historyResumeBlockedTitle": "Allenamento in corso",
   "historyResumeBlockedMessage": "Termina o scarta l'allenamento in corso prima di riprenderne un altro.",
-  "historyResumeFailed": "Ripresa allenamento non riuscita: {error}",
   "progressOverviewWeeksTitle": "Ultime {count} settimane",
   "progressOverviewChartCaption": "Serie effettive per settimana",
   "progressOverviewSessions": "{count, plural, =1{1 allenamento} other{{count} allenamenti}}",
@@ -284,12 +280,10 @@
   "progressTrendNeedsMore": "Registra un'altra sessione per vedere l'andamento",
   "bodyweightTrend": "Andamento peso corporeo",
   "bodyweightTitle": "Peso corporeo",
-  "bodyweightDailyLog": "{count, plural, =1{Registro giornaliero · 1 voce} other{Registro giornaliero · {count} voci}}",
   "bodyweightStatCurrent": "Attuale",
   "bodyweightStat30Day": "30 giorni",
   "bodyweightStatLowest": "Minimo",
   "bodyweightLogToday": "Registra il peso di oggi",
-  "bodyweightHistory": "Cronologia",
   "bodyweightEntriesCount": "{count, plural, =1{1 voce} other{{count} voci}}",
   "bodyweightEmpty": "Ancora nessuna voce di peso corporeo",
   "bodyweightLogTitle": "Registra peso corporeo",
@@ -380,7 +374,6 @@
   "bodyweightDeleteEntry": "Elimina voce",
   "bodyweightDeleteTitle": "Eliminare questa voce?",
   "bodyweightDeleteMessage": "Viene rimossa da cronologia, grafico e statistiche.",
-  "bodyweightDiscardMessage": "Il peso inserito non verrà salvato.",
   "bodyweightRangeHint": "Inserisci un peso da {min} a {max} {unit}",
   "bodyweightEntryPosition": "Voce {position} di {count}",
   "bodyweightShowAll": "Mostra tutte ({count})",
@@ -437,17 +430,6 @@
   "@alkionDateWindowUnavailable": {
     "placeholders": {
       "count": {
-        "type": "int"
-      }
-    }
-  },
-  "alkionBodyweightDateCoverage": "{known}/{total} voci datate · valori attuali e per periodo non disponibili; cronologia numerica conservata.",
-  "@alkionBodyweightDateCoverage": {
-    "placeholders": {
-      "known": {
-        "type": "int"
-      },
-      "total": {
         "type": "int"
       }
     }
@@ -882,9 +864,7 @@
   "volumeLiveSemantics": "{muscle}: {done} serie fatte questa settimana, {live} in questa sessione, {planned} pianificate, obiettivo {target}",
   "exerciseEditorCatalogGroups": "I gruppi muscolari di questo esercizio provengono dal catalogo.",
   "todayStatLoading": "Caricamento",
-  "todayStatUnavailable": "Impossibile caricare",
   "todayRecentPrsLoading": "Caricamento dei PR recenti…",
-  "todayRecentPrsUnavailable": "Impossibile caricare i PR recenti.",
   "catalogProgressNeverLogged": "Registra questo esercizio per vedere i progressi.",
   "catalogProgressLoadFailed": "Impossibile caricare i progressi.",
   "planEditorRetrySave": "Riprova a salvare",
@@ -892,20 +872,12 @@
   "planEditorDiscardChanges": "Scarta modifiche",
   "historyNotSavedWillRetry": "Non ancora salvato",
   "commonSave": "Salva",
-  "historySetsNotSaved": "Serie non salvate",
   "historySetsRequired": "Inserisci i valori richiesti per ogni serie prima di salvare.",
-  "historyDiscardSetsTitle": "Scartare le modifiche non salvate?",
-  "historyDiscardSetsMessage": "Le modifiche non salvate a queste serie andranno perse.",
   "historySetRemoved": "Serie rimossa",
   "historyDeletedExercise": "Esercizio eliminato",
   "historyNoSetupToLog": "Non c'è ancora nulla da registrare per questo esercizio.",
-  "historyDiscardSetChanges": "Scarta",
-  "historyDiscardOwedMessage": "Queste modifiche alle serie non sono salvate.",
   "historyEarlierNotSaved": "Alcune modifiche precedenti non sono ancora salvate.",
   "targetsNotSaved": "Non salvato",
-  "historyDiscardUnsaved": "Scarta",
-  "historyDiscardUnsavedTitle": "Scartare le modifiche non salvate?",
-  "historyDiscardUnsavedMessage": "Queste modifiche non sono salvate.",
   "sessionSetLogged": "Serie {index} registrata",
   "sessionWarmupLogged": "Riscaldamento registrato",
   "sessionRestOver": "Recupero finito",

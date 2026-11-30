@@ -329,8 +329,6 @@ void main() {
         await open(tester, [('a', '2026-10-10'), ('b', '2026-10-11')], locale);
         final l = lookupAppLocalizations(locale);
         expect(find.text(l.plainHistoryEntries.toUpperCase()), findsOneWidget);
-        expect(find.textContaining(l.bodyweightDailyLog(2)), findsNothing);
-        expect(find.text(l.bodyweightHistory.toUpperCase()), findsNothing);
         expect(find.text(l.plainHistoryUndatedEntries(1)), findsNothing);
         expect(find.text(l.plainTodayNoDate), findsNothing);
       });

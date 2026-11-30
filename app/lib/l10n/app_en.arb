@@ -99,9 +99,6 @@
     }
   },
   "splitLast": "Last",
-  "splitNoTemplate": "NO TEMPLATE",
-  "splitBuildAsYouGo": "Build it as you go",
-  "splitAddExercisesLive": "Add exercises live during the session",
   "splitStartEmpty": "Start empty",
   "splitStartWorkout": "Start workout",
   "weekStripNext": "NEXT",
@@ -475,14 +472,6 @@
   "historyResumeWorkout": "Resume workout",
   "historyResumeBlockedTitle": "Workout in progress",
   "historyResumeBlockedMessage": "Finish or discard your current workout before resuming another.",
-  "historyResumeFailed": "Failed to resume workout: {error}",
-  "@historyResumeFailed": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
   "progressOverviewWeeksTitle": "Last {count} weeks",
   "@progressOverviewWeeksTitle": {
     "placeholders": {
@@ -681,19 +670,10 @@
   "progressTrendNeedsMore": "Log one more session to see a trend",
   "bodyweightTrend": "Bodyweight trend",
   "bodyweightTitle": "Bodyweight",
-  "bodyweightDailyLog": "{count, plural, =1{Daily log · 1 entry} other{Daily log · {count} entries}}",
-  "@bodyweightDailyLog": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "bodyweightStatCurrent": "Current",
   "bodyweightStat30Day": "30-day",
   "bodyweightStatLowest": "Lowest",
   "bodyweightLogToday": "Log today's weight",
-  "bodyweightHistory": "History",
   "bodyweightEntriesCount": "{count, plural, =1{1 entry} other{{count} entries}}",
   "@bodyweightEntriesCount": {
     "placeholders": {
@@ -833,7 +813,6 @@
   "bodyweightDeleteEntry": "Delete entry",
   "bodyweightDeleteTitle": "Delete this entry?",
   "bodyweightDeleteMessage": "It's removed from your history, chart and stats.",
-  "bodyweightDiscardMessage": "The weight you entered won't be saved.",
   "bodyweightRangeHint": "Enter a weight from {min} to {max} {unit}",
   "@bodyweightRangeHint": {
     "placeholders": {
@@ -920,17 +899,6 @@
   "@alkionDateWindowUnavailable": {
     "placeholders": {
       "count": {
-        "type": "int"
-      }
-    }
-  },
-  "alkionBodyweightDateCoverage": "{known}/{total} dated entries · current and time-window values unavailable; numeric history retained.",
-  "@alkionBodyweightDateCoverage": {
-    "placeholders": {
-      "known": {
-        "type": "int"
-      },
-      "total": {
         "type": "int"
       }
     }
@@ -1747,9 +1715,7 @@
   },
   "exerciseEditorCatalogGroups": "Muscle groups for this exercise come from the catalog.",
   "todayStatLoading": "Loading",
-  "todayStatUnavailable": "Couldn't load",
   "todayRecentPrsLoading": "Loading recent PRs…",
-  "todayRecentPrsUnavailable": "Couldn't load recent PRs.",
   "catalogProgressNeverLogged": "Log this exercise to see progress.",
   "catalogProgressLoadFailed": "Progress couldn’t be loaded.",
   "planEditorRetrySave": "Retry save",
@@ -1757,20 +1723,12 @@
   "planEditorDiscardChanges": "Discard changes",
   "historyNotSavedWillRetry": "Not saved yet",
   "commonSave": "Save",
-  "historySetsNotSaved": "Sets not saved",
   "historySetsRequired": "Enter the required values for each set before saving.",
-  "historyDiscardSetsTitle": "Discard unsaved changes?",
-  "historyDiscardSetsMessage": "Your unsaved changes to these sets will be lost.",
   "historySetRemoved": "Set removed",
   "historyDeletedExercise": "Deleted exercise",
   "historyNoSetupToLog": "Nothing to log for this exercise yet.",
-  "historyDiscardSetChanges": "Discard",
-  "historyDiscardOwedMessage": "These set changes aren't saved.",
   "historyEarlierNotSaved": "Some earlier changes aren't saved yet.",
   "targetsNotSaved": "Not saved",
-  "historyDiscardUnsaved": "Discard",
-  "historyDiscardUnsavedTitle": "Discard unsaved changes?",
-  "historyDiscardUnsavedMessage": "These changes aren't saved.",
   "sessionSetLogged": "Set {index} logged",
   "@sessionSetLogged": {
     "placeholders": {

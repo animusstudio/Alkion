@@ -50,9 +50,6 @@
   "splitEstTime": "Gesch. Zeit",
   "splitEstTimeValue": "~{minutes}m",
   "splitLast": "Zuletzt",
-  "splitNoTemplate": "KEINE VORLAGE",
-  "splitBuildAsYouGo": "Stell es nach und nach zusammen",
-  "splitAddExercisesLive": "Übungen während der Einheit hinzufügen",
   "splitStartEmpty": "Leer starten",
   "splitStartWorkout": "Training starten",
   "weekStripNext": "NÄCHST.",
@@ -226,7 +223,6 @@
   "historyResumeWorkout": "Training fortsetzen",
   "historyResumeBlockedTitle": "Training läuft",
   "historyResumeBlockedMessage": "Beende oder verwirf dein laufendes Training, bevor du ein anderes fortsetzt.",
-  "historyResumeFailed": "Training konnte nicht fortgesetzt werden: {error}",
   "progressOverviewWeeksTitle": "Letzte {count} Wochen",
   "progressOverviewChartCaption": "Arbeitssätze pro Woche",
   "progressOverviewSessions": "{count, plural, =1{1 Training} other{{count} Trainings}}",
@@ -284,12 +280,10 @@
   "progressTrendNeedsMore": "Noch eine Einheit eintragen, um den Verlauf zu sehen",
   "bodyweightTrend": "Körpergewichtsverlauf",
   "bodyweightTitle": "Körpergewicht",
-  "bodyweightDailyLog": "{count, plural, =1{Tägliches Protokoll · 1 Eintrag} other{Tägliches Protokoll · {count} Einträge}}",
   "bodyweightStatCurrent": "Aktuell",
   "bodyweightStat30Day": "30 Tage",
   "bodyweightStatLowest": "Tiefstwert",
   "bodyweightLogToday": "Heutiges Gewicht eintragen",
-  "bodyweightHistory": "Verlauf",
   "bodyweightEntriesCount": "{count, plural, =1{1 Eintrag} other{{count} Einträge}}",
   "bodyweightEmpty": "Noch keine Körpergewichtseinträge",
   "bodyweightLogTitle": "Körpergewicht eintragen",
@@ -380,7 +374,6 @@
   "bodyweightDeleteEntry": "Eintrag löschen",
   "bodyweightDeleteTitle": "Diesen Eintrag löschen?",
   "bodyweightDeleteMessage": "Er wird aus Verlauf, Diagramm und Statistik entfernt.",
-  "bodyweightDiscardMessage": "Das eingegebene Gewicht wird nicht gespeichert.",
   "bodyweightRangeHint": "Gib ein Gewicht von {min} bis {max} {unit} ein",
   "bodyweightEntryPosition": "Eintrag {position} von {count}",
   "bodyweightShowAll": "Alle {count} anzeigen",
@@ -437,17 +430,6 @@
   "@alkionDateWindowUnavailable": {
     "placeholders": {
       "count": {
-        "type": "int"
-      }
-    }
-  },
-  "alkionBodyweightDateCoverage": "{known}/{total} Einträge mit Datum · Aktuell und Zeitraum unklar; Zahlen bleiben erhalten.",
-  "@alkionBodyweightDateCoverage": {
-    "placeholders": {
-      "known": {
-        "type": "int"
-      },
-      "total": {
         "type": "int"
       }
     }
@@ -882,9 +864,7 @@
   "volumeLiveSemantics": "{muscle}: {done} Sätze diese Woche erledigt, {live} in diesem Training, {planned} geplant, Ziel {target}",
   "exerciseEditorCatalogGroups": "Die Muskelgruppen dieser Übung stammen aus dem Katalog.",
   "todayStatLoading": "Wird geladen",
-  "todayStatUnavailable": "Konnte nicht geladen werden",
   "todayRecentPrsLoading": "Neueste PRs werden geladen…",
-  "todayRecentPrsUnavailable": "Letzte PRs konnten nicht geladen werden.",
   "catalogProgressNeverLogged": "Erfasse diese Übung, um deinen Fortschritt zu sehen.",
   "catalogProgressLoadFailed": "Der Fortschritt konnte nicht geladen werden.",
   "planEditorRetrySave": "Erneut speichern",
@@ -892,20 +872,12 @@
   "planEditorDiscardChanges": "Änderungen verwerfen",
   "historyNotSavedWillRetry": "Noch nicht gespeichert",
   "commonSave": "Speichern",
-  "historySetsNotSaved": "Sätze nicht gespeichert",
   "historySetsRequired": "Gib vor dem Speichern die erforderlichen Werte für jeden Satz ein.",
-  "historyDiscardSetsTitle": "Nicht gespeicherte Änderungen verwerfen?",
-  "historyDiscardSetsMessage": "Deine nicht gespeicherten Änderungen an diesen Sätzen gehen verloren.",
   "historySetRemoved": "Satz entfernt",
   "historyDeletedExercise": "Gelöschte Übung",
   "historyNoSetupToLog": "Für diese Übung gibt es noch nichts zu erfassen.",
-  "historyDiscardSetChanges": "Verwerfen",
-  "historyDiscardOwedMessage": "Diese Änderungen an den Sätzen sind nicht gespeichert.",
   "historyEarlierNotSaved": "Einige frühere Änderungen sind noch nicht gespeichert.",
   "targetsNotSaved": "Nicht gespeichert",
-  "historyDiscardUnsaved": "Verwerfen",
-  "historyDiscardUnsavedTitle": "Nicht gespeicherte Änderungen verwerfen?",
-  "historyDiscardUnsavedMessage": "Diese Änderungen sind nicht gespeichert.",
   "sessionSetLogged": "Satz {index} gespeichert",
   "sessionWarmupLogged": "Aufwärmsatz gespeichert",
   "sessionRestOver": "Pause vorbei",
