@@ -11,7 +11,6 @@ import 'package:alkion/store/schema.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/stored_rows.dart';
-import '../domains/local_screen_harness.dart' show seedExercise;
 
 Future<LocalStore> open(AlkionProfile profile, SchemaRegistry registry) =>
     LocalStore.open(
@@ -23,6 +22,15 @@ Future<AlkionProfile> profileAt(Directory root, String name) =>
     AlkionProfile.open(
       supportRoot: Directory('${root.path}/$name/dev.animusstudio.alkion.dev'),
     );
+
+/// The rich synthetic rows a pre-catalog profile can hold and still open:
+/// below version 5 every definition, slot and set is a legacy-profile marker
+/// (spec D1), so only days, workouts, bodyweight and targets remain.
+Map<String, Object?> _withoutLegacyMarkers() => {
+  for (final entry in fixtureData('full-rich-synthetic-v1.json').entries)
+    if (!const {'exercises', 'day_template_items', 'sets'}.contains(entry.key))
+      entry.key: entry.value,
+};
 
 void main() {
   late Directory root;
@@ -45,16 +53,7 @@ void main() {
           version == 1 ? SchemaRegistry() : workflowSchemaRegistry(),
         );
         try {
-          await seedExercise(
-            store,
-            'pre-upgrade-local',
-            'Synthetic old local',
-            base: '80.125000000000000001',
-          );
-          await seedStoredRows(
-            store,
-            fixtureData('full-rich-synthetic-v1.json'),
-          );
+          await seedStoredRows(store, _withoutLegacyMarkers());
           final before = await store.inventory();
           for (var pass = 0; pass < 2; pass++) {
             await store.close();
@@ -88,7 +87,7 @@ void main() {
               store,
             ).allDays()).single;
             expect(day.active, isTrue);
-            expect(day.slots.single.rirPolicy, isNull);
+            expect(day.slots, isEmpty);
             final oldMigrations = (before['schema_migrations'] as List);
             expect(
               (after['schema_migrations'] as List)
@@ -110,13 +109,7 @@ void main() {
       final profile = await profileAt(root, 'rollback');
       var store = await open(profile, workflowSchemaRegistry());
       try {
-        await seedExercise(
-          store,
-          'pre-upgrade-local',
-          'Synthetic old local',
-          base: '80.125000000000000001',
-        );
-        await seedStoredRows(store, fixtureData('full-rich-synthetic-v1.json'));
+        await seedStoredRows(store, _withoutLegacyMarkers());
         final before = await store.inventory();
         for (final commitFailure in [false, true]) {
           await store.close();
