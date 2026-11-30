@@ -130,7 +130,7 @@ void main() {
           setPhone(tester, width: 412, height: 1700);
           await tester.pumpWidget(h.wrap(Scaffold(body: HistoryScreen())));
           await settleReal(tester);
-          expect(find.textContaining('Date unavailable'), findsWidgets);
+          expect(find.text('No date'), findsWidgets);
           expect(find.textContaining('Unknown date history'), findsWidgets);
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(

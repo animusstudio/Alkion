@@ -311,8 +311,11 @@ void expectExtremeTile(AppLocalizations l, Unit unit) {
     findsOneWidget,
   );
   // The four-week line and the card header both read History evidence.
-  expect(inHistory(find.text(l.alkionKnownSubtotal(5, 11))), findsNWidgets(2));
-  expect(inHistory(find.text(l.alkionKnownSubtotal(4, 11))), findsNothing);
+  expect(
+    inHistory(find.text(l.plainHistoryKnownSets(5, 11))),
+    findsNWidgets(2),
+  );
+  expect(inHistory(find.text(l.plainHistoryKnownSets(4, 11))), findsNothing);
   expect(find.textContaining('reps-compat'), findsNothing);
 }
 
@@ -613,7 +616,7 @@ void main() {
           findsNothing,
         );
         expect(
-          inHistory(find.text(l.alkionKnownSubtotal(5, 11))),
+          inHistory(find.text(l.plainHistoryKnownSets(5, 11))),
           findsNWidgets(2),
         );
         expect(
@@ -701,7 +704,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          inHistory(find.text(_en.alkionKnownSubtotal(1, 1))),
+          inHistory(find.text(_en.plainHistoryKnownSets(1, 1))),
           findsNothing,
         );
         expect(rowTexts(tester), ['— ×1']);
@@ -833,8 +836,14 @@ void main() {
       );
       expect(inHistory(find.text(_en.alkionVolumeNoEvidence)), findsNothing);
       // Neither the four-week line nor the card header counts a full set.
-      expect(inHistory(find.text(_en.alkionKnownSubtotal(1, 1))), findsNothing);
-      expect(inHistory(find.text(_en.alkionKnownSubtotal(0, 1))), findsNothing);
+      expect(
+        inHistory(find.text(_en.plainHistoryKnownSets(1, 1))),
+        findsNothing,
+      );
+      expect(
+        inHistory(find.text(_en.plainHistoryKnownSets(0, 1))),
+        findsNothing,
+      );
       expect(inHistory(find.textContaining(RegExp(r'\d/\d'))), findsNothing);
       expect(tester.takeException(), isNull);
     } finally {
@@ -911,7 +920,7 @@ void main() {
         expect(inHistory(volumeDash(l)), findsOneWidget);
         for (final text in [
           l.alkionVolumeOutOfRange('kg'),
-          l.alkionKnownSubtotal(5, 11),
+          l.plainHistoryKnownSets(5, 11),
         ]) {
           await scrollIntoView(
             tester,
@@ -927,7 +936,7 @@ void main() {
           find.byType(HistoryScreen),
           find.byType(SessionCard),
         );
-        expectWhole(tester, l.alkionKnownSubtotal(5, 11), cardHeader: true);
+        expectWhole(tester, l.plainHistoryKnownSets(5, 11), cardHeader: true);
         await expandFirstCard(tester);
         await scrollIntoView(
           tester,
