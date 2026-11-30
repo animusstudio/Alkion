@@ -186,7 +186,7 @@ void main() {
         await settleReal(tester);
         await tester.tap(findGlyph(AlkionGlyph.more).first);
         await settleReal(tester);
-        await tester.tap(find.text('Turn off'));
+        await tester.tap(find.text('Off'));
         await settleReal(tester, ticks: 12);
         expect(find.text("Couldn't save"), findsOneWidget);
         expect(find.text('$longDay is off'), findsNothing);
@@ -214,8 +214,8 @@ void main() {
         }
         await tester.tap(findGlyph(AlkionGlyph.more).first);
         await settleReal(tester);
-        expect(find.text('Retry'), findsOneWidget);
-        await tester.tap(find.text('Retry'));
+        expect(find.text('Try again'), findsOneWidget);
+        await tester.tap(find.text('Try again'));
         await settleReal(tester, ticks: 12);
         expect(fault.actions.length, 2);
         expect(fault.actions[1].operationId, fault.actions[0].operationId);
@@ -257,7 +257,7 @@ void main() {
           .statusActions!;
       await tester.tap(findGlyph(AlkionGlyph.more).first);
       await settleReal(tester);
-      await tester.tap(find.text('Turn off'));
+      await tester.tap(find.text('Off'));
       await settleReal(tester, ticks: 12);
       expect(owner.hasPending('d1'), isTrue);
       final first = fault.actions.single;
@@ -283,7 +283,7 @@ void main() {
       expect(owner.hasPending('d1'), isTrue);
       await tester.tap(findGlyph(AlkionGlyph.more).first);
       await settleReal(tester);
-      await tester.tap(find.text('Retry'));
+      await tester.tap(find.text('Try again'));
       await settleReal(tester, ticks: 8);
       expect(find.textContaining('revision_conflict'), findsOneWidget);
       expect(owner.hasPending('d1'), isFalse);
@@ -312,10 +312,10 @@ void main() {
       );
       await tester.tap(findGlyph(AlkionGlyph.more).first);
       await settleReal(tester);
-      expect(find.text('Retry'), findsNothing);
-      expect(find.text('Turn off'), findsOneWidget);
+      expect(find.text('Try again'), findsNothing);
+      expect(find.text('Off'), findsOneWidget);
       expect(fault.actions.length, attempts);
-      await tester.tap(find.text('Turn off'));
+      await tester.tap(find.text('Off'));
       await settleReal(tester, ticks: 12);
       final latest = fault.actions.last;
       expect(latest.operationId, isNot(first.operationId));
@@ -464,7 +464,7 @@ void main() {
         await settleReal(tester);
         await tester.tap(findGlyph(AlkionGlyph.more).first);
         await settleReal(tester);
-        await tester.tap(find.text('Turn off'));
+        await tester.tap(find.text('Off'));
         await settleReal(tester, ticks: 4);
         expect(fault.actions, hasLength(1));
         expect(find.text('$longDay is off'), findsNothing);

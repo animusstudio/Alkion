@@ -519,7 +519,7 @@ void main() {
       await settleReal(tester);
       await tester.tap(findGlyph(AlkionGlyph.more).first);
       await settleReal(tester);
-      await tester.tap(find.text('Turn off'));
+      await tester.tap(find.text('Off'));
       await settleReal(tester, ticks: 12);
       expect(find.text("Couldn't save"), findsOneWidget);
       expect(find.text('$longDay is off'), findsNothing);
@@ -527,7 +527,7 @@ void main() {
       await settleReal(tester);
       await tester.tap(findGlyph(AlkionGlyph.more).first);
       await settleReal(tester);
-      await tester.tap(find.text('Retry'));
+      await tester.tap(find.text('Try again'));
       await settleReal(tester, ticks: 12);
       expect(fault.actions.length, 2);
       expect(fault.actions[1].operationId, fault.actions[0].operationId);
