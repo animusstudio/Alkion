@@ -14,9 +14,11 @@ import 'package:alkion/animus/remote_recovery_repository.dart';
 import 'package:alkion/animus/workout_send.dart';
 import 'package:alkion/animus/workout_upload_repository.dart';
 import 'package:alkion/animus/workout_translation.dart';
+import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_writer.dart';
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/recovery/backup.dart';
@@ -239,11 +241,27 @@ final class AdoptionFault implements LocalDatabase {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// A locally finished workout of one set. With [catalog] its definition is a
+/// custom catalog selection and its set carries catalog bytes, so a profile
+/// holding it stays catalog-only (spec D1) and reopens.
 Future<(String, String)> nativeWorkout(
   LocalStore store, {
   String? exerciseId,
+  bool catalog = false,
 }) async {
-  if (exerciseId == null) {
+  CatalogSelectionEvidence? selection;
+  if (catalog) {
+    final repository = CatalogExecutionRepository.local(store);
+    final owned = await repository.commitPrepared(
+      await repository.prepareSelection(
+        displayLabel: 'Restored synthetic exercise',
+        customId: uuid.v4(),
+        profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+      ),
+    );
+    selection = owned.selection;
+    exerciseId = owned.exercise.id;
+  } else if (exerciseId == null) {
     final repository = ExerciseRepository.local(store);
     final prepared = repository.prepareExercise(
       ExerciseDraft(
@@ -284,6 +302,24 @@ Future<(String, String)> nativeWorkout(
           reps: 8,
           rir: 2,
           isWarmup: false,
+          catalog: selection == null
+              ? null
+              : CatalogSetEvidence(
+                  selection: selection,
+                  metrics: {
+                    'reported_load': CatalogMetricEvidence.fromInput(
+                      '60.00',
+                      metric: 'reported_load',
+                      unit: 'kg',
+                    ),
+                    'repetitions': CatalogMetricEvidence.fromInput(
+                      '8',
+                      metric: 'repetitions',
+                      unit: 'count',
+                    ),
+                  },
+                ),
+          blockId: selection == null ? null : uuid.v4(),
         ),
       ],
     ),
@@ -806,7 +842,11 @@ void main() {
   test(
     'restored backup with lost remote history keeps old local records blocked after same-G adoption',
     () async {
-      final (oldWorkout, oldExercise) = await nativeWorkout(store);
+      // Catalog-only, so the restored profile opens past the legacy gate.
+      final (oldWorkout, oldExercise) = await nativeWorkout(
+        store,
+        catalog: true,
+      );
       final backup = await createBackup(
         store,
         await Directory('${root.path}/backup').create(),
