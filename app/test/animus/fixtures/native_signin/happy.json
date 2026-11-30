@@ -1,0 +1,323 @@
+{
+  "exchanges": [
+    {
+      "kind": "authorize",
+      "request": {
+        "body_keys": [],
+        "header_names": [
+          "Accept",
+          "Origin",
+          "Referer",
+          "User-Agent"
+        ],
+        "method": "GET",
+        "url": "http://identity.example.test/application/o/authorize/?client_id=test-client&redirect_uri=dev.animusstudio.alkion.dev%3A%2Foauth2redirect&response_type=code&scope=openid+profile+offline_access&state=state-1&nonce=nonce-1&code_challenge=challenge-1&code_challenge_method=S256&prompt=login"
+      },
+      "response": {
+        "body": null,
+        "headers": [
+          [
+            "content-type",
+            "text/html; charset=utf-8"
+          ],
+          [
+            "location",
+            "/if/flow/test-flow/?client_id=test-client&redirect_uri=dev.animusstudio.alkion.dev%3A%2Foauth2redirect&response_type=code&scope=openid+profile+offline_access&state=state-1&nonce=nonce-1&code_challenge=challenge-1&code_challenge_method=S256&prompt=login&next=%2Fapplication%2Fo%2Fauthorize%2F%3Fclient_id%3Dtest-client%26redirect_uri%3Ddev.animusstudio.alkion.dev%253A%252Foauth2redirect%26response_type%3Dcode%26scope%3Dopenid%2Bprofile%2Boffline_access%26state%3Dstate-1%26nonce%3Dnonce-1%26code_challenge%3Dchallenge-1%26code_challenge_method%3DS256%26prompt%3Dlogin"
+          ],
+          [
+            "set-cookie",
+            "cookie-1=redacted; HttpOnly; Path=/; SameSite=Lax"
+          ]
+        ],
+        "status": 302
+      }
+    },
+    {
+      "kind": "executor",
+      "request": {
+        "body_keys": [],
+        "header_names": [
+          "Accept",
+          "Cookie",
+          "Origin",
+          "Referer",
+          "User-Agent"
+        ],
+        "method": "GET",
+        "url": "http://identity.example.test/api/v3/flows/executor/test-flow/?query=client_id%3Dtest-client%26redirect_uri%3Ddev.animusstudio.alkion.dev%253A%252Foauth2redirect%26response_type%3Dcode%26scope%3Dopenid%2Bprofile%2Boffline_access%26state%3Dstate-1%26nonce%3Dnonce-1%26code_challenge%3Dchallenge-1%26code_challenge_method%3DS256%26prompt%3Dlogin%26next%3D%252Fapplication%252Fo%252Fauthorize%252F%253Fclient_id%253Dtest-client%2526redirect_uri%253Ddev.animusstudio.alkion.dev%25253A%25252Foauth2redirect%2526response_type%253Dcode%2526scope%253Dopenid%252Bprofile%252Boffline_access%2526state%253Dstate-1%2526nonce%253Dnonce-1%2526code_challenge%253Dchallenge-1%2526code_challenge_method%253DS256%2526prompt%253Dlogin"
+      },
+      "response": {
+        "body": {
+          "allow_show_password": false,
+          "application_pre": "redacted",
+          "application_pre_launch": "redacted",
+          "captcha_stage": null,
+          "component": "ak-stage-identification",
+          "enable_remember_me": false,
+          "flow_designation": "authentication",
+          "flow_info": {
+            "background": "redacted",
+            "background_themed_urls": null,
+            "cancel_url": "redacted",
+            "layout": "redacted",
+            "title": "redacted"
+          },
+          "passkey_challenge": null,
+          "password_fields": true,
+          "pending_user_identifier": null,
+          "primary_action": "redacted",
+          "show_source_labels": false,
+          "sources": [],
+          "user_fields": [
+            "username"
+          ]
+        },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "set-cookie",
+            "cookie-1=redacted; HttpOnly; Path=/; SameSite=Lax"
+          ]
+        ],
+        "status": 200
+      }
+    },
+    {
+      "kind": "executor",
+      "request": {
+        "body_keys": [
+          "component",
+          "password",
+          "uid_field"
+        ],
+        "header_names": [
+          "Accept",
+          "Content-Type",
+          "Cookie",
+          "Origin",
+          "Referer",
+          "User-Agent"
+        ],
+        "method": "POST",
+        "url": "http://identity.example.test/api/v3/flows/executor/test-flow/?query=client_id%3Dtest-client%26redirect_uri%3Ddev.animusstudio.alkion.dev%253A%252Foauth2redirect%26response_type%3Dcode%26scope%3Dopenid%2Bprofile%2Boffline_access%26state%3Dstate-1%26nonce%3Dnonce-1%26code_challenge%3Dchallenge-1%26code_challenge_method%3DS256%26prompt%3Dlogin%26next%3D%252Fapplication%252Fo%252Fauthorize%252F%253Fclient_id%253Dtest-client%2526redirect_uri%253Ddev.animusstudio.alkion.dev%25253A%25252Foauth2redirect%2526response_type%253Dcode%2526scope%253Dopenid%252Bprofile%252Boffline_access%2526state%253Dstate-1%2526nonce%253Dnonce-1%2526code_challenge%253Dchallenge-1%2526code_challenge_method%253DS256%2526prompt%253Dlogin"
+      },
+      "response": {
+        "body": null,
+        "headers": [
+          [
+            "content-type",
+            "text/html; charset=utf-8"
+          ],
+          [
+            "location",
+            "/api/v3/flows/executor/test-flow/?query=client_id%3Dtest-client%26redirect_uri%3Ddev.animusstudio.alkion.dev%253A%252Foauth2redirect%26response_type%3Dcode%26scope%3Dopenid%2Bprofile%2Boffline_access%26state%3Dstate-1%26nonce%3Dnonce-1%26code_challenge%3Dchallenge-1%26code_challenge_method%3DS256%26prompt%3Dlogin%26next%3D%252Fapplication%252Fo%252Fauthorize%252F%253Fclient_id%253Dtest-client%2526redirect_uri%253Ddev.animusstudio.alkion.dev%25253A%25252Foauth2redirect%2526response_type%253Dcode%2526scope%253Dopenid%252Bprofile%252Boffline_access%2526state%253Dstate-1%2526nonce%253Dnonce-1%2526code_challenge%253Dchallenge-1%2526code_challenge_method%253DS256%2526prompt%253Dlogin"
+          ],
+          [
+            "set-cookie",
+            "cookie-1=redacted; HttpOnly; Path=/; SameSite=Lax"
+          ]
+        ],
+        "status": 302
+      }
+    },
+    {
+      "kind": "executor",
+      "request": {
+        "body_keys": [],
+        "header_names": [
+          "Accept",
+          "Cookie",
+          "Origin",
+          "Referer",
+          "User-Agent"
+        ],
+        "method": "GET",
+        "url": "http://identity.example.test/api/v3/flows/executor/test-flow/?query=client_id%3Dtest-client%26redirect_uri%3Ddev.animusstudio.alkion.dev%253A%252Foauth2redirect%26response_type%3Dcode%26scope%3Dopenid%2Bprofile%2Boffline_access%26state%3Dstate-1%26nonce%3Dnonce-1%26code_challenge%3Dchallenge-1%26code_challenge_method%3DS256%26prompt%3Dlogin%26next%3D%252Fapplication%252Fo%252Fauthorize%252F%253Fclient_id%253Dtest-client%2526redirect_uri%253Ddev.animusstudio.alkion.dev%25253A%25252Foauth2redirect%2526response_type%253Dcode%2526scope%253Dopenid%252Bprofile%252Boffline_access%2526state%253Dstate-1%2526nonce%253Dnonce-1%2526code_challenge%253Dchallenge-1%2526code_challenge_method%253DS256%2526prompt%253Dlogin"
+      },
+      "response": {
+        "body": {
+          "component": "ak-stage-authenticator-validate",
+          "configuration_stages": [],
+          "device_challenges": [
+            {
+              "challenge": {},
+              "device_class": "totp",
+              "device_uid": "redacted",
+              "last_used": null
+            }
+          ],
+          "flow_info": {
+            "background": "redacted",
+            "background_themed_urls": null,
+            "cancel_url": "redacted",
+            "layout": "redacted",
+            "title": "redacted"
+          },
+          "pending_user": "redacted",
+          "pending_user_avatar": "redacted"
+        },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "set-cookie",
+            "cookie-1=redacted; HttpOnly; Path=/; SameSite=Lax"
+          ]
+        ],
+        "status": 200
+      }
+    },
+    {
+      "kind": "executor",
+      "request": {
+        "body_keys": [
+          "code",
+          "component"
+        ],
+        "header_names": [
+          "Accept",
+          "Content-Type",
+          "Cookie",
+          "Origin",
+          "Referer",
+          "User-Agent"
+        ],
+        "method": "POST",
+        "url": "http://identity.example.test/api/v3/flows/executor/test-flow/?query=client_id%3Dtest-client%26redirect_uri%3Ddev.animusstudio.alkion.dev%253A%252Foauth2redirect%26response_type%3Dcode%26scope%3Dopenid%2Bprofile%2Boffline_access%26state%3Dstate-1%26nonce%3Dnonce-1%26code_challenge%3Dchallenge-1%26code_challenge_method%3DS256%26prompt%3Dlogin%26next%3D%252Fapplication%252Fo%252Fauthorize%252F%253Fclient_id%253Dtest-client%2526redirect_uri%253Ddev.animusstudio.alkion.dev%25253A%25252Foauth2redirect%2526response_type%253Dcode%2526scope%253Dopenid%252Bprofile%252Boffline_access%2526state%253Dstate-1%2526nonce%253Dnonce-1%2526code_challenge%253Dchallenge-1%2526code_challenge_method%253DS256%2526prompt%253Dlogin"
+      },
+      "response": {
+        "body": null,
+        "headers": [
+          [
+            "content-type",
+            "text/html; charset=utf-8"
+          ],
+          [
+            "location",
+            "/api/v3/flows/executor/test-flow/?query=client_id%3Dtest-client%26redirect_uri%3Ddev.animusstudio.alkion.dev%253A%252Foauth2redirect%26response_type%3Dcode%26scope%3Dopenid%2Bprofile%2Boffline_access%26state%3Dstate-1%26nonce%3Dnonce-1%26code_challenge%3Dchallenge-1%26code_challenge_method%3DS256%26prompt%3Dlogin%26next%3D%252Fapplication%252Fo%252Fauthorize%252F%253Fclient_id%253Dtest-client%2526redirect_uri%253Ddev.animusstudio.alkion.dev%25253A%25252Foauth2redirect%2526response_type%253Dcode%2526scope%253Dopenid%252Bprofile%252Boffline_access%2526state%253Dstate-1%2526nonce%253Dnonce-1%2526code_challenge%253Dchallenge-1%2526code_challenge_method%253DS256%2526prompt%253Dlogin"
+          ],
+          [
+            "set-cookie",
+            "cookie-1=redacted; HttpOnly; Path=/; SameSite=Lax"
+          ]
+        ],
+        "status": 302
+      }
+    },
+    {
+      "kind": "executor",
+      "request": {
+        "body_keys": [],
+        "header_names": [
+          "Accept",
+          "Cookie",
+          "Origin",
+          "Referer",
+          "User-Agent"
+        ],
+        "method": "GET",
+        "url": "http://identity.example.test/api/v3/flows/executor/test-flow/?query=client_id%3Dtest-client%26redirect_uri%3Ddev.animusstudio.alkion.dev%253A%252Foauth2redirect%26response_type%3Dcode%26scope%3Dopenid%2Bprofile%2Boffline_access%26state%3Dstate-1%26nonce%3Dnonce-1%26code_challenge%3Dchallenge-1%26code_challenge_method%3DS256%26prompt%3Dlogin%26next%3D%252Fapplication%252Fo%252Fauthorize%252F%253Fclient_id%253Dtest-client%2526redirect_uri%253Ddev.animusstudio.alkion.dev%25253A%25252Foauth2redirect%2526response_type%253Dcode%2526scope%253Dopenid%252Bprofile%252Boffline_access%2526state%253Dstate-1%2526nonce%253Dnonce-1%2526code_challenge%253Dchallenge-1%2526code_challenge_method%253DS256%2526prompt%253Dlogin"
+      },
+      "response": {
+        "body": null,
+        "headers": [
+          [
+            "content-type",
+            "text/html; charset=utf-8"
+          ],
+          [
+            "location",
+            "/api/v3/flows/executor/test-flow/?query=client_id%3Dtest-client%26redirect_uri%3Ddev.animusstudio.alkion.dev%253A%252Foauth2redirect%26response_type%3Dcode%26scope%3Dopenid%2Bprofile%2Boffline_access%26state%3Dstate-1%26nonce%3Dnonce-1%26code_challenge%3Dchallenge-1%26code_challenge_method%3DS256%26prompt%3Dlogin%26next%3D%252Fapplication%252Fo%252Fauthorize%252F%253Fclient_id%253Dtest-client%2526redirect_uri%253Ddev.animusstudio.alkion.dev%25253A%25252Foauth2redirect%2526response_type%253Dcode%2526scope%253Dopenid%252Bprofile%252Boffline_access%2526state%253Dstate-1%2526nonce%253Dnonce-1%2526code_challenge%253Dchallenge-1%2526code_challenge_method%253DS256%2526prompt%253Dlogin"
+          ],
+          [
+            "set-cookie",
+            "authentik_csrf=redacted; expires=Fri, 01 Jan 2100 00:00:00 GMT; Max-Age=31449600; Path=/; SameSite=Lax"
+          ],
+          [
+            "set-cookie",
+            "cookie-1=redacted; expires=Fri, 01 Jan 2100 00:00:00 GMT; HttpOnly; Max-Age=1799; Path=/; SameSite=Lax"
+          ],
+          [
+            "set-cookie",
+            "cookie-3=redacted; expires=Fri, 01 Jan 2100 00:00:00 GMT; Max-Age=31536000; Path=/; SameSite=Lax"
+          ]
+        ],
+        "status": 302
+      }
+    },
+    {
+      "kind": "executor",
+      "request": {
+        "body_keys": [],
+        "header_names": [
+          "Accept",
+          "Cookie",
+          "Origin",
+          "Referer",
+          "User-Agent",
+          "X-Authentik-CSRF"
+        ],
+        "method": "GET",
+        "url": "http://identity.example.test/api/v3/flows/executor/test-flow/?query=client_id%3Dtest-client%26redirect_uri%3Ddev.animusstudio.alkion.dev%253A%252Foauth2redirect%26response_type%3Dcode%26scope%3Dopenid%2Bprofile%2Boffline_access%26state%3Dstate-1%26nonce%3Dnonce-1%26code_challenge%3Dchallenge-1%26code_challenge_method%3DS256%26prompt%3Dlogin%26next%3D%252Fapplication%252Fo%252Fauthorize%252F%253Fclient_id%253Dtest-client%2526redirect_uri%253Ddev.animusstudio.alkion.dev%25253A%25252Foauth2redirect%2526response_type%253Dcode%2526scope%253Dopenid%252Bprofile%252Boffline_access%2526state%253Dstate-1%2526nonce%253Dnonce-1%2526code_challenge%253Dchallenge-1%2526code_challenge_method%253DS256%2526prompt%253Dlogin"
+      },
+      "response": {
+        "body": {
+          "component": "xak-flow-redirect",
+          "final_redirect": true,
+          "to": "/application/o/authorize/?client_id=test-client&redirect_uri=dev.animusstudio.alkion.dev%3A%2Foauth2redirect&response_type=code&scope=openid+profile+offline_access&state=state-1&nonce=nonce-1&code_challenge=challenge-1&code_challenge_method=S256&prompt=login"
+        },
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "set-cookie",
+            "cookie-1=redacted; expires=Fri, 01 Jan 2100 00:00:00 GMT; HttpOnly; Max-Age=1799; Path=/; SameSite=Lax"
+          ]
+        ],
+        "status": 200
+      }
+    },
+    {
+      "kind": "authorize",
+      "request": {
+        "body_keys": [],
+        "header_names": [
+          "Accept",
+          "Cookie",
+          "Origin",
+          "Referer",
+          "User-Agent",
+          "X-Authentik-CSRF"
+        ],
+        "method": "GET",
+        "url": "http://identity.example.test/application/o/authorize/?client_id=test-client&redirect_uri=dev.animusstudio.alkion.dev%3A%2Foauth2redirect&response_type=code&scope=openid+profile+offline_access&state=state-1&nonce=nonce-1&code_challenge=challenge-1&code_challenge_method=S256&prompt=login"
+      },
+      "response": {
+        "body": null,
+        "headers": [
+          [
+            "content-type",
+            "text/html; charset=utf-8"
+          ],
+          [
+            "location",
+            "dev.animusstudio.alkion.dev:/oauth2redirect?code=code-1&state=state-1"
+          ],
+          [
+            "set-cookie",
+            "cookie-1=redacted; expires=Fri, 01 Jan 2100 00:00:00 GMT; HttpOnly; Max-Age=1799; Path=/; SameSite=Lax"
+          ]
+        ],
+        "status": 302
+      }
+    }
+  ],
+  "source": "happy.json"
+}
