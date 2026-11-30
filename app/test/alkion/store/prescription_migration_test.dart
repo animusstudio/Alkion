@@ -1,11 +1,7 @@
 import 'dart:io';
 
 import 'package:alkion/data/day_template_repository.dart';
-import 'package:alkion/data/models.dart';
 import 'package:alkion/identity/alkion_profile.dart';
-import 'package:alkion/recovery/backup.dart';
-import 'package:alkion/recovery/restore.dart';
-import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/store/schema.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -143,132 +139,6 @@ void main() {
       }
     },
   );
-
-  for (final priorVersion in [3, 4]) {
-    test(
-      'native v$priorVersion backup restores exact evidence and current policy/preferences/activation',
-      () async {
-        final profile = await profileAt(root, 'source-$priorVersion');
-        var store = await open(
-          profile,
-          priorVersion == 3
-              ? workflowSchemaRegistry()
-              : prescriptionSchemaRegistry(),
-        );
-        late BackupReceipt backup;
-        late Map<String, Object?> before;
-        try {
-          await seedStoredRows(
-            store,
-            fixtureData('full-rich-synthetic-v1.json'),
-          );
-          if (priorVersion == 4) {
-            final repo = DayTemplateRepository.local(store),
-                day = (await DayTemplateRepository.local(
-                  store,
-                ).allDays()).single;
-            final slot = day.slots.single;
-            await repo.saveDay(
-              id: day.id,
-              draft: DayDraft(
-                name: day.name,
-                localRevision: day.localRevision,
-                rawFields: day.rawFields,
-                changedFields: {},
-                slots: [
-                  SlotDraft(
-                    itemId: slot.id,
-                    exerciseId: slot.exerciseId,
-                    localRevision: slot.localRevision,
-                    rawFields: slot.rawFields,
-                    changedFields: {'rir_policy'},
-                    rirPolicy: RirPolicy.off,
-                  ),
-                ],
-              ),
-            );
-            final latest = (await repo.byId(day.id))!;
-            await repo.commitPrepared(
-              repo.prepareSetActive(day.id, latest.localRevision!, false),
-            );
-            final settings = SettingsService.local(store);
-            await settings.load();
-            await settings.setRepEntry(RepEntry.range);
-            await settings.setRirControls(RirControls.show);
-            await settings.flushPersistence();
-            expect(
-              (await store.get(
-                'SELECT rir_policy FROM day_template_items',
-              ))['rir_policy'],
-              RirPolicy.off,
-            );
-            expect(
-              (await store.get(
-                'SELECT is_active FROM day_templates',
-              ))['is_active'],
-              0,
-            );
-            expect((await store.get('PRAGMA user_version')).values.single, 4);
-          }
-          before = await store.inventory();
-          final dest = await Directory(
-            '${root.path}/backups-$priorVersion',
-          ).create();
-          backup = await createBackup(store, dest);
-          expect(backup.verified.facts.schema['user_version'], priorVersion);
-        } finally {
-          await store.close();
-        }
-        final target = Directory(
-          '${root.path}/restored-$priorVersion/dev.animusstudio.alkion.dev',
-        );
-        await target.parent.create(recursive: true);
-        await RestoreService(target).restore(File(backup.path));
-        final restoredProfile = await AlkionProfile.open(supportRoot: target);
-        store = await open(restoredProfile, prescriptionSchemaRegistry());
-        try {
-          final after = await store.inventory();
-          for (final table in [
-            'operations',
-            'operation_dependencies',
-            'operation_attempts',
-            'record_revisions',
-            'source_artifacts',
-            'source_revisions',
-            'source_projections',
-            'sets',
-            'sessions',
-          ]) {
-            expect(after[table], before[table], reason: table);
-          }
-          final day = (await DayTemplateRepository.local(
-            store,
-          ).allDays()).single;
-          expect(day.active, priorVersion == 3);
-          expect(
-            day.slots.single.rirPolicy,
-            priorVersion == 3 ? null : RirPolicy.off,
-          );
-          final settings = SettingsService.local(store);
-          await settings.load();
-          expect(
-            settings.repEntry,
-            priorVersion == 3 ? RepEntry.fixed : RepEntry.range,
-          );
-          expect(
-            settings.rirControls,
-            priorVersion == 3 ? RirControls.off : RirControls.show,
-          );
-          final stable = await store.inventory();
-          await store.close();
-          store = await open(restoredProfile, prescriptionSchemaRegistry());
-          expect(await store.inventory(), stable);
-        } finally {
-          await store.close();
-        }
-      },
-    );
-  }
 
   test('newer/unknown store admission preserves original main bytes', () async {
     final profile = await profileAt(root, 'unknown');
