@@ -12,7 +12,7 @@ import 'package:alkion/recovery/restore.dart';
 import 'package:alkion/store/generation_selection.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/store/schema.dart';
-import 'package:alkion/ui/alkion_recovery/recovery_app.dart';
+import 'package:alkion/ui/alkion_recovery/legacy_profile_screen.dart';
 import 'package:alkion/util/error_message.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/widgets.dart';
@@ -506,11 +506,13 @@ void main() {
           expect(_tree(directory), before);
           expect(pendingRestoreIds(directory), [id]);
 
-          // Launch: the interrupted-restore screen finds nothing to finish.
+          // Launch: a plain notice names the abandoned restore; never the
+          // interrupted screen, which would have nothing to finish.
           final presented = <Widget>[];
           await launchAlkion(root, present: presented.add);
-          final screen = presented.single as AlkionRecoveryApp;
-          expect(screen.pending, isEmpty);
+          final notice = presented.single as AlkionLegacyProfileApp;
+          expect(notice.isSetAside, isTrue);
+          expect(notice.restoreIds, [id]);
           expect(pendingRestoreIds(directory), isEmpty);
           final generation = generationDirectory(directory, id);
           final marker =
@@ -787,8 +789,9 @@ void main() {
           expect(await service.pending(), isEmpty);
           final presented = <Widget>[];
           await launchAlkion(target, present: presented.add);
-          final failure = presented.single as AlkionPreflightApp;
-          expect((failure.error as StoreException).category, backupTooOld);
+          // The refusal screen, whose Start new moves the preparation aside.
+          final screen = presented.single as AlkionLegacyProfileApp;
+          expect(screen.reason, LegacyProfileReason.olderRestore);
           expect(_tree(target.path), rootBefore);
           expect(_tree(preparation), preparationBefore);
           expect(
