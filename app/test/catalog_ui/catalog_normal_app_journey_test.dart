@@ -173,12 +173,12 @@ void main() {
           await typeMetric('duration', '75.000000000000000003');
           await tester.pump();
           await tap(find.text('Save'));
-          // The failure names sets, uses the mapped message, and the editor
-          // says the owed write will retry.
-          expect(find.text('Sets not saved'), findsOneWidget);
+          // The failure says "Couldn't save" with the mapped message, and
+          // the editor says the owed write is not saved yet.
+          expect(find.text("Couldn't save"), findsOneWidget);
           expect(find.text('Something went wrong. Try again.'), findsOneWidget);
           await tap(find.text('OK'));
-          expect(find.text('Not saved · will retry'), findsOneWidget);
+          expect(find.text('Not saved yet'), findsOneWidget);
           // A later edit is queued, not dropped: the editor stays editable.
           expect(
             tester
