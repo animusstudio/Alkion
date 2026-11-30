@@ -27,7 +27,7 @@ TodayStatState todayStatState(AsyncSnapshot<Object?> snap) {
   return TodayStatState.ready;
 }
 
-/// A [StatTile] whose value is not available: "-", with a spoken label that
+/// A [StatTile] whose value is not available: the dash, with a spoken label that
 /// says whether it is loading or could not be read, and one "Couldn't load"
 /// line on error.
 class _MissingStatTile extends StatelessWidget {
@@ -135,7 +135,7 @@ String _lastPrLine(AppLocalizations l, String iso, String localeName) =>
     ? l.plainTodayNoDate
     : l.todayLastPrDate(fmtDate(iso, localeName));
 
-/// The Recent PRs body when there is no PR row to list: "-" while loading,
+/// The Recent PRs body when there is no PR row to list: the dash while loading,
 /// one "Couldn't load" line on error, and "No PRs yet" only for a read that
 /// found none. Null when [snap] has PRs to show.
 Widget? todayRecentPrsPlaceholder(

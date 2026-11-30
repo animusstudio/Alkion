@@ -362,7 +362,7 @@ double splitCardLoadingHeight(BuildContext context, double width) {
 // ── CustomSlide ───────────────────────────────────────────────────────────────
 
 /// The final page of the split-picker pager for a free-form custom session:
-/// its title and one line, "Empty workout - add exercises as you go".
+/// its title and one line, [AppLocalizations.plainTodayEmptyWorkout].
 class CustomSlide extends StatelessWidget {
   const CustomSlide({super.key, this.bodyVisible = true, this.workload});
   final bool bodyVisible;
@@ -409,7 +409,7 @@ class SplitCard extends StatefulWidget {
   final bool visible;
 
   /// Day slides data. Each entry carries the template, exercise count, and
-  /// a human-readable "last trained" label (e.g. '3d ago' or '-').
+  /// a human-readable "last trained" label (e.g. '3d ago' or the dash).
   final List<SplitDayEntry> days;
 
   /// Index (within [days]) of the rotation target.

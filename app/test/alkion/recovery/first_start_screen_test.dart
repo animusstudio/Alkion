@@ -96,6 +96,9 @@ void main() {
         expect(find.byKey(const Key('first-animus-sign-up')), findsNothing);
         expect(find.byKey(const Key('first-animus-unavailable')), findsNothing);
         expect(find.text(l.alkionEntryUnavailable), findsNothing);
+        // The body does not mention a sign-in that is not offered.
+        expect(find.text(l.alkionFirstStartBody), findsOneWidget);
+        expect(find.text(l.alkionEntryBody), findsNothing);
         expect(find.textContaining('not set up'), findsNothing);
         expect(find.textContaining('build'), findsNothing);
         expect(find.byType(FilledButton), findsOneWidget);
@@ -154,6 +157,7 @@ void main() {
           isA<TextButton>(),
         );
         expect(find.text(l.alkionEntryOffline), findsOneWidget);
+        expect(find.text(l.alkionEntryBody), findsOneWidget);
         expect(find.textContaining('not set up'), findsNothing);
         _completeParagraphs(tester);
         await tester.pumpWidget(const SizedBox());

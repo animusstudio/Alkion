@@ -384,7 +384,9 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                                       ? _state.canComplete
                                             ? l.alkionFirstResumeBody
                                             : l.alkionFirstReselectBody
-                                      : offline
+                                      // Without sign-in the entry step
+                                      // does not mention it.
+                                      : offline || !signInAvailable
                                       ? l.alkionFirstStartBody
                                       : l.alkionEntryBody,
                                   style: WorkoutType.body(

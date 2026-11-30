@@ -99,7 +99,9 @@ void main() {
   });
 
   group('PRs tile', () {
-    testWidgets('loading shows -, never 0 or "none yet"', (tester) async {
+    testWidgets('loading shows the dash, never 0 or "none yet"', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         wrapL10n(TodayPrsTile(prs: _waiting, recent: _recentWaiting)),
       );
@@ -163,7 +165,7 @@ void main() {
       return result;
     }
 
-    testWidgets('loading shows -, not "No PRs yet"', (tester) async {
+    testWidgets('loading shows the dash, not "No PRs yet"', (tester) async {
       expect(await placeholder(tester, _recentWaiting), isNotNull);
       expect(find.byKey(const Key('today-recent-prs-loading')), findsOneWidget);
       expect(find.bySemanticsLabel(_l.todayRecentPrsLoading), findsOneWidget);

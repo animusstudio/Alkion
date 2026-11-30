@@ -195,7 +195,9 @@ void main() {
 
       expect(find.text('Custom'), findsOneWidget);
       expect(
-        find.text('Empty workout – add exercises as you go'),
+        find.text(
+          lookupAppLocalizations(const Locale('en')).plainTodayEmptyWorkout,
+        ),
         findsOneWidget,
       );
     });

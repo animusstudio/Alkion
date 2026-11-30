@@ -171,10 +171,7 @@ void main() {
       await settleReal(tester);
       expect(tester.widget<SplitCard>(find.byType(SplitCard)).days, isEmpty);
       expect(find.text(_en.trainingEnableDayInPlan), findsNothing);
-      expect(
-        find.textContaining('Your saved days are not active'),
-        findsNothing,
-      );
+      expect(find.text(_en.trainingNoActiveDays), findsNothing);
       expectNoSplitWords(tester);
       expect(tester.takeException(), isNull);
       await h.unmount(tester);

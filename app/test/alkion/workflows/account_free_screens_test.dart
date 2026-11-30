@@ -36,6 +36,8 @@ import '../../support/screen_harness.dart';
 import '../../support/app_fonts.dart';
 import '../../support/icon_finders.dart';
 
+final _en = lookupAppLocalizations(const Locale('en'));
+
 void main() {
   for (final raw in [null, '', 'invalid', 'unavailable']) {
     testWidgets(
@@ -81,7 +83,7 @@ void main() {
             sparks.any((s) => s.values.length == 2 && s.values.last == 81.5),
             isTrue,
           );
-          expect(find.text('-'), findsWidgets);
+          expect(find.text(_en.plainTodayNoValue), findsWidgets);
           await tester.pumpWidget(
             h.wrap(Scaffold(body: ProfileScreen(onClose: () {}))),
           );
@@ -146,7 +148,7 @@ void main() {
             ),
           );
           await settleReal(tester);
-          expect(find.text('-'), findsWidgets);
+          expect(find.text(_en.plainTodayNoValue), findsWidgets);
           expect(find.text('No date'), findsWidgets);
           expect(find.textContaining('Date unavailable'), findsNothing);
           if (day case final String raw when raw.isNotEmpty) {
