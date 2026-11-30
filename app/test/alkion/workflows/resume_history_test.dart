@@ -1,3 +1,4 @@
+import 'package:alkion/domain/catalog_execution.dart';
 import 'dart:typed_data';
 import 'package:alkion/data/active_session_draft.dart';
 import 'package:alkion/data/finished_session_store.dart';
@@ -19,6 +20,7 @@ import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/store/schema.dart';
+import '../../support/catalog_rows.dart';
 
 Future<void> archiveOwned(Directory root) async {
   final archive = Platform.environment['ALKION_FIXTURE_ARCHIVE'];
@@ -128,12 +130,24 @@ void main() {
       final profile = await AlkionProfile.open(
         supportRoot: Directory('${root.path}/dev.animusstudio.alkion.dev'),
       );
-      var store = await reopen(profile);
+      // Catalog rows (spec D1): a pre-catalog profile refuses to reopen.
+      var store = await LocalStore.open(
+        profile: profile,
+        expectedProfileId: profile.profileId,
+      );
+      Future<LocalStore> reopen(AlkionProfile p) =>
+          LocalStore.open(profile: p, expectedProfileId: p.profileId);
+      Map<String, Object?> evidence(String reps) =>
+          syntheticSetEvidence('e', '80.125000000000000100', reps).toJson();
+      Object? rawReps(LoggedSet set) =>
+          set.catalog?.metrics['repetitions']?.raw;
       try {
         await seed(store, RecordKind.exercise, 'e', {
           'name': 'Synthetic',
           'is_template': 0,
+          'execution_definition_bytes': syntheticDefinitionBytes('e'),
         });
+        await seedSyntheticContext(store, 'e');
         await seed(store, RecordKind.workout, 'w', {
           'date': '2026-10-14',
           'original_day_id': 'deleted-day',
@@ -150,6 +164,7 @@ void main() {
           'is_warmup': 0,
           'is_top_set': 1,
           'is_pr': 1,
+          ...syntheticSetFields('e', '80.125000000000000100', '5'),
         });
         final editor = SessionRepository.local(store);
         final observed = (await editor.setsForSession('w')).single;
@@ -158,7 +173,7 @@ void main() {
           'set': {
             'id': observed.id,
             'base': observed.localRevision,
-            'fields': {'reps': 6},
+            'catalog': evidence('6'),
           },
         };
         final stale = editor.prepareHistoryEdit(
@@ -174,18 +189,16 @@ void main() {
           1,
           {
             'mode': 'edit',
-            'set': {
-              'id': 's',
-              'base': 1,
-              'fields': {'reps': 7},
-            },
+            // A fresh repository has observed no catalog set to infer it.
+            'catalog_contract': 1,
+            'set': {'id': 's', 'base': 1, 'catalog': evidence('7')},
           },
           operationId: 'newer-edit',
         );
         await SessionRepository.local(store).commitPrepared(newer);
         expect(
-          (await editor.setsForSession('w')).single.reps,
-          7,
+          rawReps((await editor.setsForSession('w')).single),
+          '7',
           reason: 'an unrelated re-read updates its convenience cache',
         );
         final before = await store.inventory();
@@ -203,7 +216,12 @@ void main() {
         expect(base64Encode(stale.action.bytes), original);
         expect(await store.inventory(), before);
         expect(
-          (await store.get('SELECT * FROM sets'))['weight_kg'],
+          CatalogSetEvidence.fromJson(
+            decodeCatalogBytes(
+              (await store.get('SELECT * FROM sets'))['catalog_set_bytes']
+                  as Object,
+            ),
+          ).metrics['reported_load']!.raw,
           '80.125000000000000100',
         );
         expect((await store.get('SELECT * FROM sets'))['rir'], 9);
@@ -214,11 +232,7 @@ void main() {
           editor.commitPrepared(
             editor.prepareHistoryEdit('w', 3, {
               'mode': 'edit',
-              'set': {
-                'id': 's',
-                'base': 2,
-                'fields': {'reps': 8},
-              },
+              'set': {'id': 's', 'base': 2, 'catalog': evidence('8')},
             }),
           ),
           throwsA(isA<StoreException>()),
