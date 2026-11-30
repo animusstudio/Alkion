@@ -2,6 +2,7 @@ package dev.animusstudio.alkion
 
 import android.content.Context
 import android.os.Looper
+import android.view.WindowManager
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodChannel
@@ -16,6 +17,9 @@ internal class AlkionRuntime private constructor(context: Context) {
     private val bodies = CharacterBodyFactory(application, engine.dartExecutor.binaryMessenger)
     private var host: MainActivity? = null
     private var documents: AndroidDocuments? = null
+    // FLAG_SECURE while the in-app sign-in route is visible. Held here because
+    // the engine outlives each Activity, so a new host must get it again.
+    private var secureWindow = false
 
     init {
         engine.addEngineLifecycleListener(object : FlutterEngine.EngineLifecycleListener {
@@ -52,6 +56,19 @@ internal class AlkionRuntime private constructor(context: Context) {
                 result.notImplemented()
             }
         }
+        MethodChannel(
+            engine.dartExecutor.binaryMessenger,
+            "dev.animusstudio.alkion/secure-window",
+        ).setMethodCallHandler { call, result ->
+            val secure = call.arguments as? Boolean
+            if (call.method == "setSecure" && secure != null) {
+                secureWindow = secure
+                applySecureWindow()
+                result.success(null)
+            } else {
+                result.notImplemented()
+            }
+        }
         engine.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
     }
 
@@ -64,6 +81,16 @@ internal class AlkionRuntime private constructor(context: Context) {
         host = activity
         bodies.hostPaused(true)
         documents = AndroidDocuments(activity, engine.dartExecutor.binaryMessenger)
+        applySecureWindow()
+    }
+
+    private fun applySecureWindow() {
+        val window = host?.window ?: return
+        if (secureWindow) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 
     fun detach(activity: MainActivity) {
