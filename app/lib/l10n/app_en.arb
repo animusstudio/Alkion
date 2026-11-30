@@ -1853,5 +1853,118 @@
         "type": "int"
       }
     }
+  },
+  "alkionLegacyProfileTitle": "This data is from an older version",
+  "@alkionLegacyProfileTitle": {
+    "description": "Title of the screen shown when stored data is from an older version and cannot be opened."
+  },
+  "alkionLegacyProfileBody": "This version of Alkion can't open it, so nothing was changed. You can save a copy, start new or restore a backup. Your current data stays on this device either way.",
+  "@alkionLegacyProfileBody": {
+    "description": "Body of the older-data screen."
+  },
+  "alkionLegacyProfileRestoreTitle": "A restore can't be finished",
+  "@alkionLegacyProfileRestoreTitle": {
+    "description": "Title when a restore started by an older version cannot be finished."
+  },
+  "alkionLegacyProfileRestoreBody": "A restore started by an older version of Alkion can't be finished here, so nothing was changed. You can save a copy of your data, start new or restore a newer backup.",
+  "@alkionLegacyProfileRestoreBody": {
+    "description": "Body when a restore started by an older version cannot be finished."
+  },
+  "alkionLegacyProfileStartNew": "Start new",
+  "@alkionLegacyProfileStartNew": {
+    "description": "Button: set the current data aside and start with an empty profile."
+  },
+  "alkionLegacyProfileRestore": "Restore backup",
+  "@alkionLegacyProfileRestore": {
+    "description": "Button: set the current data aside and restore a backup instead."
+  },
+  "alkionLegacyProfileSaveCopy": "Save a copy",
+  "@alkionLegacyProfileSaveCopy": {
+    "description": "Button: save a raw copy of the current data to a place the user picks."
+  },
+  "alkionLegacyProfileStartConfirmTitle": "Start new?",
+  "@alkionLegacyProfileStartConfirmTitle": {
+    "description": "Confirmation title before Start new."
+  },
+  "alkionLegacyProfileStartConfirmBody": "Your current data is set aside and kept on this device, but Alkion won't open it again. Save a copy first if you want it somewhere else.",
+  "@alkionLegacyProfileStartConfirmBody": {
+    "description": "Confirmation body before Start new."
+  },
+  "alkionLegacyProfileRestoreConfirmTitle": "Restore this backup?",
+  "@alkionLegacyProfileRestoreConfirmTitle": {
+    "description": "Confirmation title before restoring a backup from the older-data screen."
+  },
+  "alkionLegacyProfileRestoreConfirmBody": "{name}, made {created}.\n\nYour current data is set aside and kept on this device, but Alkion won't open it again. The backup becomes your data.",
+  "@alkionLegacyProfileRestoreConfirmBody": {
+    "description": "Confirmation body before restoring a backup from the older-data screen.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "created": {
+        "type": "String"
+      }
+    }
+  },
+  "alkionLegacyProfileSettingAside": "Setting your data aside…",
+  "@alkionLegacyProfileSettingAside": {
+    "description": "Progress line while the current data is set aside."
+  },
+  "alkionLegacyProfileSaving": "Saving a copy…",
+  "@alkionLegacyProfileSaving": {
+    "description": "Progress line while a copy is saved."
+  },
+  "alkionLegacyProfileCopySavedTitle": "Copy saved",
+  "@alkionLegacyProfileCopySavedTitle": {
+    "description": "Dialog title after the copy was saved."
+  },
+  "alkionLegacyProfileCopySavedBody": "Saved as {name}. Keep it somewhere off this device.",
+  "@alkionLegacyProfileCopySavedBody": {
+    "description": "Dialog body after the copy was saved.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "alkionLegacyProfileCopyCancelledTitle": "Copy not saved",
+  "@alkionLegacyProfileCopyCancelledTitle": {
+    "description": "Dialog title when saving the copy was cancelled."
+  },
+  "alkionLegacyProfileCopyCancelledBody": "Nothing was saved. Your data is unchanged.",
+  "@alkionLegacyProfileCopyCancelledBody": {
+    "description": "Dialog body when saving the copy was cancelled."
+  },
+  "alkionLegacyProfileSignInOpen": "A sign-in is still in progress, so nothing was changed. Finish or cancel it first.",
+  "@alkionLegacyProfileSignInOpen": {
+    "description": "Error when Start new is refused because a sign-in is still pending."
+  },
+  "alkionLegacyProfileBackupTooOld": "This backup is from an older version and can't be restored here. Choose a newer backup.",
+  "@alkionLegacyProfileBackupTooOld": {
+    "description": "Error when the chosen backup was made by an older version."
+  },
+  "alkionLegacyProfileDetailsBody": "The profile holds data from before the exercise catalog (legacy rows). The store was checked read-only and refused; its files are unchanged. Start new renames the whole support folder to a preserved copy on this device; it is never deleted. Save a copy writes a raw tar archive of those files.",
+  "@alkionLegacyProfileDetailsBody": {
+    "description": "Technical details of the older-data screen, behind Details."
+  },
+  "alkionLegacyProfileRestoreDetailsBody": "The restore's backup is below schema version 8, which this build cannot restore, so it is never completed. Start new renames the support folder and any restore preparation to preserved copies on this device, unchanged.",
+  "@alkionLegacyProfileRestoreDetailsBody": {
+    "description": "Technical details when an older build's restore cannot be finished, behind Details."
+  },
+  "alkionLegacyProfileSetAsideTitle": "Unfinished restore set aside",
+  "@alkionLegacyProfileSetAsideTitle": {
+    "description": "Title of the notice that an unfinished restore from an older version was set aside."
+  },
+  "alkionLegacyProfileSetAsideBody": "A restore started by an older version of Alkion couldn't be finished here. It was set aside and not completed. Your data is as it was before that restore.",
+  "@alkionLegacyProfileSetAsideBody": {
+    "description": "Body of the notice that an unfinished restore from an older version was set aside."
+  },
+  "alkionLegacyProfileSetAsideDetailsBody": "The pending restore's backup is below schema version 8, so it was marked abandoned. Its staging copy is kept.",
+  "@alkionLegacyProfileSetAsideDetailsBody": {
+    "description": "Technical details of the set-aside notice, behind Details."
+  },
+  "alkionLegacyProfileContinue": "Continue",
+  "@alkionLegacyProfileContinue": {
+    "description": "Button on the set-aside notice: continue opening the app."
   }
 }
