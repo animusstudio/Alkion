@@ -121,7 +121,7 @@ Migration 1 is the frozen foundation in `lib/store/schema.dart`. Its SHA-256 is
 `schemaSqlDigest`. `schema_migrations` retains each immutable SQL digest.
 
 `SchemaRegistry(forward: [...])` takes `ForwardMigration(version, statements,
-expectedSchemaDigest)`. IDs must be contiguous, at most 7:
+expectedSchemaDigest)`. IDs must be contiguous, at most 8:
 
 | ID | Owner | Concrete scope |
 | --- | --- | --- |
@@ -132,6 +132,7 @@ expectedSchemaDigest)`. IDs must be contiguous, at most 7:
 | 5 | Catalog integration | Catalog bindings, tracking contexts and typed execution evidence |
 | 6 | Animus recovery | Server attachment G, immutable operation O, durable API intents, archives, finite stages and response evidence |
 | 7 | Animus attachment release | Capped, deduplicated released-attachment archive and a transient release lease; the attachment, intent and evidence retain triggers admit deletion only under that lease, of a ready, never-archived attachment and its settled intents, and never of a 2xx response on a non-discovery path |
+| 8 | Legacy store removal | Drops the three `reps_compat1_*` views. The legacy columns (`exercises.muscle_group`, `base_weight_kg`, `plate_step_kg` and the like) stay in the tables, inert: never read, written empty or null. A guard rechecks the legacy predicate and compares per-table digests (excluding `schema_migrations`) inside the migration transaction |
 
 Pass the same registry to `LocalStore.open(..., schema: registry)` on every open.
 Each appended migration supplies a independently verified resulting sqlite_master
@@ -143,9 +144,9 @@ generation. No down migration or new empty replacement is permitted. Later tasks
 append IDs; they do not edit earlier migrations or rewrite their identities.
 
 Current runtime, native backup verification and restore use
-`remoteRecoverySchemaRegistry()` (version 6). Schema 6 appends recovery state to
-the supported schema-5 catalog store and preserves migrations 1–5 and their
-digests. `catalogExecutionSchemaRegistry()` (5), `domainSchemaRegistry()` (2) and
+`remoteRecoverySchemaRegistry()`, now an alias of
+`compatViewRemovalSchemaRegistry()` (version 8). Schema 6 appended recovery
+state to the supported schema-5 catalog store; every migration keeps its digest. `catalogExecutionSchemaRegistry()` (5), `domainSchemaRegistry()` (2) and
 `workflowSchemaRegistry()` (3) retain their exact history for older snapshots.
 Migration 5 appends `catalogBinding` and `trackingContext` to current domain
 projections and adds nullable typed-execution columns; it does not rewrite
@@ -206,7 +207,7 @@ and all prior archive references. See [server recovery](recovery.md#animus-serve
 ## Quarantined workflow state
 
 Added 2026-11-09 by the [unreadable workout state spec](../specs/2026-11-08-unreadable-workout-state.md),
-without a migration: the store stays at schema 6. `local_state.status` and
+without a migration: the store stays at the current schema. `local_state.status` and
 `reviews.category` are free `TEXT` with no CHECK, and `review_decisions`
 already exists, so these are content:
 
@@ -267,3 +268,33 @@ T3/T4 extend only `registeredCases`, `prepareRecoveryCase`, `recoveryAction`,
 cases always run. Generic child start/kill, two-reopen, output ownership and split
 negative-control behavior remain unchanged. Changes there require bounded
 correction and independent re-review of affected T2 evidence.
+
+## Legacy profile gate
+
+`LocalStore.open` runs a read-only, version-aware legacy-profile check on every
+open, last in preflight, after the integrity, foreign-profile, newer-schema,
+history and digest checks, so those existing codes win. A profile is legacy if
+it holds any (tombstoned rows included) of: an exercise without
+`execution_definition_bytes`, a set without `catalog_set_bytes`, a
+`day_template_items` row without `catalog_selection_bytes`, a `reps-compat/1`
+derived result, a correction without `source_revision_id`, or any row in the
+origin-mapping, source-artifact, source-revision, import-journal,
+import-generation or correspondence tables, or a stored draft or
+finished-recovery block without catalog selection ([spec D1](../specs/2026-11-23-legacy-store-removal.md)). Below schema 5 the
+catalog columns do not exist, so any exercise, set or `day_template_items` row
+counts. The check reads only; files, WAL and SHM stay unchanged.
+
+The open then refuses with `legacy_profile_preserved`. Nothing is converted,
+deleted or rewritten, and the refusal screen ([recovery](recovery.md#legacy-profile-refusal))
+offers Start new, Restore backup and Save a copy. Pool recovery does not re-run
+the check. A draft that cannot be decoded is left to the existing quarantine.
+
+Migration 8 repeats the check inside its transaction and compares per-table
+digests before and after. Any difference aborts with `migration_rows_changed`
+and rolls back to version 7. A profile that is legacy at version 7 is refused
+before migration 8 runs.
+
+Deferred (owner decision 2026-11-30): the data layer does not yet refuse
+non-catalog writes; that arrives with the catalog send plan. Until then a v8
+profile that somehow gained a legacy marker is refused on its next open, data
+kept, and so is a v8 backup of it.

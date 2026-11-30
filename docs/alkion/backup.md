@@ -22,17 +22,17 @@ share sheet, a copy or a sync folder is **not** backup proof; only a receiving
 verification of the copy is. Seven-table JSON exports, replicas and hot copies
 of the main SQLite file are not backups (see [exports](exports.md)).
 
-## Frozen format `alkion-backup/1`
+## Format `alkion-backup/2`
 
 One file, `alkion-backup-<profile8>-<UTC stamp>Z-<nonce>.alkionbackup`:
 
-1. the ASCII line `alkion-backup/1`;
+1. the ASCII line `alkion-backup/2`;
 2. one line of canonical local JSON (recursively sorted keys): the manifest;
 3. the exact SQLite snapshot bytes (single file, rollback-journal mode).
 
 | Manifest field | Content |
 | --- | --- |
-| `format`, `version` | `alkion-backup`, `1`. Another version is refused, never guessed. |
+| `format`, `version` | `alkion-backup`, `2` (writer `alkion-backup-writer/2`). The reader also accepts frame `1`, written by earlier builds. Any other version is refused, never guessed. |
 | `created_at` | Offset-bearing creation instant. |
 | `tool` | Writer `alkion-backup-writer/1`, development application ID, pinned `sqlite_async` 0.14.7 / `sqlite3` 3.5.0 and the native SQLite version. |
 | `profile` | Profile ID, installation ID and store generation of the snapshot. |
@@ -90,6 +90,25 @@ check screen reports a verified backup of another profile under its own title,
 clear Alkion's storage in Android settings, choose Restore backup at first
 start); there is no in-app replace. Verification evidence and restore evidence
 are separate.
+
+## Version floor
+
+The snapshot inside a backup carries its schema `user_version`. In-app
+verification and restore accept only `user_version` 8 or newer
+(`restorableUserVersion`; code `restore_backup_too_old` for older ones),
+refused before any staging. A backup made by a build before the legacy store
+removal is therefore not restorable here; keep it as the input for the later
+one-shot migration. Below the floor the file is still a valid backup.
+
+The host tool `make -C app alkion-verify-backup` (with `ALKION_BACKUP` and a
+fresh `ALKION_OUTPUT`) verifies versions 1 to 8 and prints an `in_app_restore`
+field: restorable, or "not restorable here" for versions below 8. Run it on the
+copy you took off the device before installing a build that cannot restore it.
+
+A version 8 backup of a profile that the legacy check would refuse (see
+[storage](storage.md#legacy-profile-gate)) is not made restorable by the
+version floor: the store refuses to open its snapshot. A replace restore over a
+legacy-refused profile is refused with `legacy_profile_preserved`.
 
 ## Backup screen
 

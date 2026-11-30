@@ -34,11 +34,44 @@ with `GenerationSelectionException`:
 
 No restore-specific schema migration is needed: the T2 `restore_journal`,
 `reviews`, `review_decisions` and `profile_state` fence carry restore selection
-and lineage. Current normal-app storage is schema 6, adding Animus recovery to
-the schema-5 catalog store. Migrations 1–5 remain frozen; schema-specific backup
+and lineage. Current normal-app storage is schema 8 (6 added Animus recovery, 8 dropped
+the `reps_compat1_*` views). Migrations 1–7 remain frozen; schema-specific backup
 inventories preserve older snapshots. See [storage](storage.md#schema-and-forward-registration)
 and the [durable catalog integration contract](../specs/2026-10-30-catalog-in-alkion-dev.md)
 (2026-10-30, Approved).
+
+## Pending restores and the version floor
+
+Restore needs a backup at schema `user_version` 8 or newer; older ones fail as
+`restore_backup_too_old` before staging ([backup](backup.md#version-floor)). At
+launch `abandonUnrestorable()` abandons a pending restore left by an older
+build, with reason `backup_not_restorable_here`, and the app shows a notice
+that it was set aside. A pending intent that cannot be read fails as
+`restore_intent_invalid` and reaches the launch failure screen. A fresh
+first-start preparation left over from a build before schema 8 is never
+completed; Start new moves it aside with the root.
+
+## Legacy profile refusal
+
+When the store refuses with `legacy_profile_preserved`
+([storage](storage.md#legacy-profile-gate)) the app shows a plain screen
+(`ui/alkion_recovery/legacy_profile_screen.dart`) with three actions:
+
+- **Start new** moves the whole support root aside to
+  `.<appId>-preserved-<stamp>` beside it, then runs the normal first start in a
+  new empty root. A durable intent file (`.<appId>-preserved-intent`) is
+  written first and resumed at launch if the app is killed mid-way. Nothing is
+  deleted. The sibling journals (`.<appId>-notification-intents`,
+  `.<appId>-first-entry`) stay put. It is refused while a sign-in reservation
+  is pending. Animus must be attached again: the old attachment and pending
+  sends stay with the old profile.
+- **Restore backup** is Start new followed by the first-start fresh restore. A
+  restore never replaces a legacy-refused profile in place.
+- **Save a copy** writes a raw ustar `.tar` of the support root through the
+  document picker.
+
+Removing the preserved copy, or downgrading, means uninstalling or clearing
+Alkion's storage, which wipes it.
 
 ## Animus server recovery
 

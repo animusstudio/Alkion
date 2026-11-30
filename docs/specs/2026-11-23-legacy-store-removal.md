@@ -68,6 +68,9 @@ writes catalog-native data.
   Verified: custom exercises carry `execution_definition_bytes`, catalog sets carry
   `catalog_set_bytes`, and catalog derived rows are `catalog-load/1`, so a clean profile is not
   caught. An empty profile is clean.
+
+  *Amendment 2026-11-30 (implementation):* below version 5 any `day_template_items` row also
+  counts, since no catalog slot can exist there.
 - **D2 Refusal.** The check is read-only on the inspection copy, before any write. The store throws
   a new "legacy profile preserved" code. The app shows a plain screen with **Start new**,
   **Restore backup** and **Save a copy**. The profile files stay as found; WAL and sidecar bytes
@@ -154,6 +157,10 @@ writes catalog-native data.
 - **S7.** No session, edit, finish, backfill or draft path writes a `reps-compat/1` row, a set
   without catalog bytes, an exercise without an execution definition or a slot without catalog
   selection.
+  *Note 2026-11-30:* data-layer refusals of non-catalog writes are deferred to the wave-3
+  catalog send plan (owner decision). Until then S7 rests on route analysis (no normal-use path
+  on a fresh profile writes such rows), the catalog write tests and the D1 gate: a v8 profile
+  that somehow gained a marker is refused on its next open, data kept, and so is a v8 backup of it.
 - **S8.** Version-8 backups verify and restore. A version-7 backup, from a clean or legacy
   profile, is refused in-app before any staging. `alkion-verify-backup` still verifies versions
   1 to 8 and reports older ones as not restorable here. An unknown manifest version stays

@@ -2,7 +2,7 @@
 
 2026-11-23 · [App cleanup roadmap](../plans/2026-11-23-app-cleanup-roadmap.md) · Approved.
 2026-11-23 · [Legacy UI and code removal](../plans/2026-11-23-legacy-ui-removal.md) · Done.
-2026-11-23 · [Legacy store removal](../plans/2026-11-23-legacy-store-removal.md) · Approved.
+2026-11-23 · [Legacy store removal](../plans/2026-11-23-legacy-store-removal.md) · Approved; implemented on its branch, not yet integrated.
 2026-11-23 · [Legacy store removal specification](../specs/2026-11-23-legacy-store-removal.md) · Approved.
 2026-11-23 · [Progress redesign](../plans/2026-11-23-progress-redesign.md) · Done.
 2026-11-23 · [Plain language: backup and recovery](../plans/2026-11-23-plain-language-backup-recovery.md) · Done.
@@ -188,6 +188,8 @@ routes remain disabled. The bespoke Android campaign framework is retired;
 ordinary tests, local recovery proofs and native-boundary tests remain. Use the
 [manual APK checklist](android-smoke.md) for a small device check.
 The dated handoff below records earlier states and limits, not current setup.
+
+Since the legacy store removal (schema 8) no command changed. `make -C app alkion-verify-backup ALKION_BACKUP=<file> ALKION_OUTPUT=<fresh dir>` still verifies backups of versions 1 to 8 and now prints `in_app_restore`; the app restores only version 8 or newer ([backup](backup.md#version-floor)). Real-SQLite tests for the gate, migration 8, Start new and backups sit under `app/test/` with the existing store and recovery suites (`make -C app test TEST="--concurrency=2 test/alkion/recovery/"`).
 
 T1 author evidence on 2026-10-13; T1 was independently accepted as a bounded task on 2026-10-13. Status: [integrated acceptance](acceptance.md). Normal launch now opens the integrated account-free app over the selected store generation; the preflight widget remains only as the startup-failure screen, and it opens no application paths, preferences, credentials, database, notifications, capture plugin, network or updates. The sections below keep the T1 driver handoff as recorded, including its statements about the checkout as it was then. The source is now developed before 1.0 on `main` of this public repository.
 
