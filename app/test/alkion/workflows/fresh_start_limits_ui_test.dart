@@ -19,6 +19,7 @@ import 'package:provider/provider.dart';
 import '../domains/best_load_consumers_test.dart' show ConsumerHarness;
 import '../domains/local_screen_harness.dart';
 import '../../support/screen_harness.dart' as screen;
+import '../../support/catalog_rows.dart';
 import '../../support/stored_rows.dart';
 import 'compatibility_history_test.dart' show checkpoint;
 import 'fresh_start_limits_test.dart' show freshPlanBytes;
@@ -193,7 +194,17 @@ void main() {
           final h = ConsumerHarness();
           await h.open(
             tester,
-            seed: (db) => seedStoredRows(db, dataOf(variant(kind))),
+            // Catalog rows (spec D1): a pre-catalog plan would not reopen.
+            // Out-of-range stored set counts are pre-catalog evidence; the
+            // catalog Start does not refuse them, so they stay pre-catalog.
+            seed: (db) async {
+              final stored = dataOf(variant(kind));
+              final data = kind == 'working' || kind == 'warmup'
+                  ? stored
+                  : catalogStoredRows(stored);
+              await seedStoredRows(db, data);
+              await seedSyntheticContexts(db, data);
+            },
           );
           SessionManager? manager;
           try {
