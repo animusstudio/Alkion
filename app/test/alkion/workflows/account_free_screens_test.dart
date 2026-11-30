@@ -72,14 +72,16 @@ void main() {
             ),
           );
           await settleReal(tester);
-          expect(find.textContaining('2026-10-03'), findsWidgets);
-          expect(find.textContaining('2026-10-02'), findsWidgets);
+          // Today shows the locale's short date, never the stored text.
+          expect(find.textContaining('3 Oct'), findsWidgets);
+          expect(find.textContaining('2 Oct'), findsWidgets);
+          expect(find.textContaining('2026-10-0'), findsNothing);
           final sparks = tester.widgetList<Sparkline>(find.byType(Sparkline));
           expect(
             sparks.any((s) => s.values.length == 2 && s.values.last == 81.5),
             isTrue,
           );
-          expect(find.text('—'), findsWidgets);
+          expect(find.text('-'), findsWidgets);
           await tester.pumpWidget(
             h.wrap(Scaffold(body: ProfileScreen(onClose: () {}))),
           );
@@ -144,8 +146,12 @@ void main() {
             ),
           );
           await settleReal(tester);
-          expect(find.text('—'), findsWidgets);
-          expect(find.textContaining('Date unavailable'), findsWidgets);
+          expect(find.text('-'), findsWidgets);
+          expect(find.text('No date'), findsWidgets);
+          expect(find.textContaining('Date unavailable'), findsNothing);
+          if (day case final String raw when raw.isNotEmpty) {
+            expect(find.textContaining(raw), findsNothing);
+          }
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(
             h.wrap(Scaffold(body: ProfileScreen(onClose: () {}))),
