@@ -106,6 +106,13 @@ void _validateFreshCounts(ResolvedSlot resolved) {
       rirPolicy: true,
     );
   }
+  _validateSetCounts(resolved);
+}
+
+/// Throws the named [FreshSessionLimit.workingSets] or
+/// [FreshSessionLimit.warmupSets] limit, with its count and exercise name,
+/// when [resolved] asks for no working sets or more than 99 of either.
+void _validateSetCounts(ResolvedSlot resolved) {
   if (resolved.workSets < 1 || resolved.workSets > 99) {
     throw FreshSessionLimitException(
       FreshSessionLimit.workingSets,
@@ -268,20 +275,7 @@ BlockState buildCatalogBlock({
   int? originSlotRevision,
   CatalogLoadReference reference = const CatalogLoadReference(),
 }) {
-  if (resolved.workSets < 1 || resolved.workSets > 99) {
-    throw FreshSessionLimitException(
-      FreshSessionLimit.workingSets,
-      count: resolved.workSets,
-      exerciseName: resolved.exercise.name,
-    );
-  }
-  if (resolved.warmupSets < 0 || resolved.warmupSets > 99) {
-    throw FreshSessionLimitException(
-      FreshSessionLimit.warmupSets,
-      count: resolved.warmupSets,
-      exerciseName: resolved.exercise.name,
-    );
-  }
+  _validateSetCounts(resolved);
   final fixedReps = repRange != null && repRange.low == repRange.high
       ? repRange.low
       : null;
@@ -1454,11 +1448,8 @@ class ActiveSessionController extends ChangeNotifier {
           : resolveSlot(slot, exercise);
       if (slot.catalog == null) {
         _validateFreshCounts(resolved);
-      } else if (resolved.workSets < 1 ||
-          resolved.workSets > 99 ||
-          resolved.warmupSets < 0 ||
-          resolved.warmupSets > 99) {
-        throw const FreshSessionLimitException(FreshSessionLimit.generatedSets);
+      } else {
+        _validateSetCounts(resolved);
       }
       // Subtract only validated bounded counts; stop before exceeding the cap.
       if (resolved.workSets > remaining ||

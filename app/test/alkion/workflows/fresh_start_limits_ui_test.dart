@@ -1,14 +1,18 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:alkion/catalog_ui/catalog_picker.dart';
 import 'package:alkion/data/active_session_draft.dart';
+import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/day_template_repository.dart';
+import 'package:alkion/data/models.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/active_session_screen.dart';
 import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/shell/app_shell.dart';
+import 'package:alkion/shell/session_launcher.dart';
 import 'package:alkion/ui/day_editor.dart';
 import 'package:alkion/widgets/stepper.dart';
 import 'package:alkion/widgets/split_card.dart';
@@ -20,6 +24,7 @@ import '../domains/best_load_consumers_test.dart' show ConsumerHarness;
 import '../domains/local_screen_harness.dart';
 import '../../support/screen_harness.dart' as screen;
 import '../../support/stored_rows.dart';
+import '../../support/synthetic_catalog.dart';
 import 'compatibility_history_test.dart' show checkpoint;
 import 'fresh_start_limits_test.dart' show freshPlanBytes;
 
@@ -184,6 +189,92 @@ void main() {
       await h.unmount(tester);
     },
   );
+
+  // A catalog plan slot asking for 100 working sets (or warm-ups) is refused
+  // with the dialog naming its exercise, like the classic slot below; it once
+  // threw an unnamed limit that the dialog could not show.
+  for (final (kind, working, warmups) in [
+    ('working sets', 100, 0),
+    ('warm-ups', 1, 100),
+  ]) {
+    testWidgets('starting a catalog plan slot with 100 $kind shows the limit '
+        'dialog naming the exercise and starts nothing', (tester) async {
+      final bundle = syntheticCatalogBundle();
+      final h = screen.ScreenHarness();
+      addTearDown(h.close);
+      late CatalogOwnedSelection owned;
+      await h.open(
+        tester,
+        catalog: bundle,
+        seed: (d) async {
+          owned = await seedCatalogExercise(
+            d,
+            bundle,
+            SyntheticVariant.standingPress,
+          );
+          await DayTemplateRepository.local(d).saveDay(
+            draft: DayDraft(
+              name: 'Synthetic day',
+              slots: [
+                SlotDraft(
+                  exerciseId: owned.exercise.id,
+                  workSets: working,
+                  warmupSets: warmups,
+                  catalog: owned.selection,
+                ),
+              ],
+            ),
+          );
+        },
+      );
+      final day = (await tester.runAsync(
+        () async => (await DayTemplateRepository.local(
+          h.database,
+        ).watchDays().first).single,
+      ))!;
+      expect(day.slots.single.catalog, isNotNull);
+      expect(day.slots.single.workSets, working);
+      expect(day.slots.single.warmupSets, warmups);
+      final before = await tester.runAsync(h.database.store.inventory);
+      await tester.pumpWidget(
+        h.wrap(
+          Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () =>
+                    unawaited(startSession(context, template: day)),
+                child: const Text('Start'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Start'));
+      final l = AppLocalizations.of(tester.element(find.text('Start')));
+      await screen.settleUntilFound(
+        tester,
+        find.text(l.alkionFreshLimitTitle),
+        where: 'catalog plan slot refusal',
+      );
+      final name = owned.exercise.name;
+      final message = working > 99
+          ? l.alkionFreshWorkingLimit(name, working)
+          : l.alkionFreshWarmupLimit(name, warmups);
+      expect(
+        find.text('$message\n\n${l.alkionFreshLimitCorrection}'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      expect(h.manager.hasActive, isFalse);
+      expect(h.manager.launching, isFalse);
+      expect(find.byType(ActiveSessionScreen), findsNothing);
+      await tester.tap(find.text(l.commonOk));
+      await screen.settleReal(tester, ticks: 4);
+      expect(find.text(l.alkionFreshLimitTitle), findsNothing);
+      expect(await tester.runAsync(h.database.store.inventory), before);
+      await h.unmount(tester);
+    });
+  }
 
   for (final locale in ['en', 'de', 'es', 'it']) {
     for (final kind in ['working', 'warmup', 'slots', 'total']) {
