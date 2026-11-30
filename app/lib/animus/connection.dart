@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'adapters/auth.dart';
+import 'adapters/sign_in_presenter.dart';
 import 'config.dart';
 import 'contracts.dart';
 import 'ports.dart';
@@ -43,6 +44,12 @@ enum AnimusConnectionIssue {
   /// Disconnect cleared this device, but the provider did not confirm the
   /// revocation (unreachable, refused, or no revocation endpoint).
   serverSignOutUnconfirmed,
+
+  /// The in-app sign-in ended without a code (a denial or a flow error).
+  signInRefused,
+
+  /// The in-app sign-in met a step it cannot show; the browser still works.
+  signInUnsupported,
 }
 
 /// Foreground connection state only. It owns no local data, outbox, binding or
@@ -55,8 +62,10 @@ final class AnimusConnectionController extends ChangeNotifier {
     bool misconfigured = false,
     DateTime Function()? now,
     Future<void> Function()? beforeRetain,
+    AnimusSignInPresenters? signInPresenters,
   }) : _auth = auth,
        _probe = probe,
+       _presenters = signInPresenters ?? animusSignInPresenters,
        _beforeRetain = beforeRetain,
        _now = now ?? DateTime.now,
        _state = misconfigured
@@ -70,6 +79,7 @@ final class AnimusConnectionController extends ChangeNotifier {
   final AnimusProbePort? _probe;
   final Future<void> Function()? _beforeRetain;
   final DateTime Function() _now;
+  final AnimusSignInPresenters _presenters;
   AnimusConnectionState _state;
   AnimusConnectionIssue? _issue;
   AnimusAuthSession? _session;
@@ -80,6 +90,8 @@ final class AnimusConnectionController extends ChangeNotifier {
   int _foregroundRefreshes = 0;
   Future<void>? _running;
   Future<void>? _apiDrain;
+  _InAppSignIn? _inApp;
+  bool _browserSignIn = false;
 
   AnimusConnectionState get state => _state;
   AnimusConnectionIssue? get issue => _issue;
@@ -87,6 +99,12 @@ final class AnimusConnectionController extends ChangeNotifier {
   String? get dataSpaceId => config?.dataSpaceId;
   bool get busy => _running != null;
   bool get confirmed => _confirmed;
+
+  /// Whether the running Connect signs in through the system browser (the
+  /// fallback, enrollment, or no in-app sign-in screen registered). Only then
+  /// does the status speak of the browser.
+  bool get browserSignIn =>
+      _browserSignIn && _state == AnimusConnectionState.authenticating;
 
   /// A tap-owned upload leases this epoch. Disconnect/cancel/close fence it
   /// synchronously; bearer material never enters the local attachment.
@@ -170,26 +188,79 @@ final class AnimusConnectionController extends ChangeNotifier {
     return done.future;
   }
 
+  /// `signIn` runs in the app while a sign-in screen is registered; the
+  /// adapter makes the same choice. The in-app screen hears how the attempt
+  /// ended after the code exchange: [AnimusSignInPresenter.succeeded] once a
+  /// session is returned, or `finish` when the exchange or setup failed.
   Future<void> connect({AnimusAuthIntent intent = AnimusAuthIntent.signIn}) =>
       _run(AnimusConnectionState.authenticating, (epoch) async {
+        final presenter = intent == AnimusAuthIntent.signIn
+            ? _presenters.current
+            : null;
+        final inApp = presenter == null ? null : _InAppSignIn(presenter);
+        _inApp = inApp;
+        _browserSignIn = inApp == null;
+        // Back on the sign-in screen before the first request cancels Connect.
+        _progressInApp(inApp, () {
+          if (inApp != null && identical(_inApp, inApp)) unawaited(cancel());
+        });
         _session = null;
         _confirmed = false;
-        // Local-only pre-clear: Connect never revokes over the network.
-        await _auth!.disconnect();
-        if (!_current(epoch)) return;
-        final session = await _auth.authorize(intent: intent);
-        if (!_current(epoch)) return;
-        _session = session;
-        _publish(
-          session == null
-              ? AnimusConnectionState.cancelled
-              : AnimusConnectionState.awaitingConfirmation,
-        );
+        try {
+          // Local-only pre-clear: Connect never revokes over the network.
+          await _auth!.disconnect();
+          if (!_current(epoch)) {
+            _endInApp(inApp, AnimusSignInEnd.cancelled);
+            return;
+          }
+          final session = await _auth.authorize(intent: intent);
+          if (!_current(epoch)) {
+            _endInApp(inApp, AnimusSignInEnd.cancelled);
+            return;
+          }
+          _endInApp(inApp, session == null ? AnimusSignInEnd.cancelled : null);
+          _session = session;
+          _publish(
+            session == null
+                ? AnimusConnectionState.cancelled
+                : AnimusConnectionState.awaitingConfirmation,
+          );
+        } on Object catch (error) {
+          _endInApp(inApp, _signInEnd(error));
+          rethrow;
+        }
       });
+
+  void _progressInApp(_InAppSignIn? inApp, void Function() abort) {
+    if (inApp == null) return;
+    try {
+      inApp.presenter.progress(abort);
+    } on Object {
+      // Display only.
+    }
+  }
+
+  /// Tells the in-app screen of [inApp] how it ended, once: `null` is success.
+  /// A newer Connect, cancel, Disconnect or close replaces or drops [inApp]
+  /// first, so a late ending never reaches a newer screen.
+  void _endInApp(_InAppSignIn? inApp, AnimusSignInEnd? end) {
+    if (inApp == null || !identical(_inApp, inApp)) return;
+    _inApp = null;
+    try {
+      if (end == null) {
+        inApp.presenter.succeeded();
+      } else {
+        inApp.presenter.finish(end);
+      }
+    } on Object {
+      // Display only: the connection state already says how it ended.
+    }
+  }
 
   /// Explicit foreground restore. Never invoked by normal local app startup.
   Future<void> restore() =>
       _run(AnimusConnectionState.authenticating, (epoch) async {
+        _browserSignIn = false;
         _session = null;
         _confirmed = false;
         final session = await _auth!.restore();
@@ -312,6 +383,7 @@ final class AnimusConnectionController extends ChangeNotifier {
 
   Future<void> cancel() async {
     if (!_enabled) return;
+    _endInApp(_inApp, AnimusSignInEnd.cancelled);
     _epoch++;
     _running = null;
     _session = null;
@@ -324,6 +396,7 @@ final class AnimusConnectionController extends ChangeNotifier {
   /// is best-effort and only reported when it could not be confirmed.
   Future<void> disconnect() async {
     if (!_enabled) return;
+    _endInApp(_inApp, AnimusSignInEnd.cancelled);
     _epoch++;
     _running = null;
     _session = null;
@@ -380,6 +453,7 @@ final class AnimusConnectionController extends ChangeNotifier {
   /// generation gets a different scope and must receive fresh confirmation.
   Future<void> close() async {
     if (_closed) return;
+    _endInApp(_inApp, AnimusSignInEnd.cancelled);
     _closed = true;
     _epoch++;
     _running = null;
@@ -416,8 +490,36 @@ AnimusConnectionIssue _authIssue(Object error) {
         AnimusConnectionIssue.sessionExpired,
       AnimusAuthFailureKind.accountChanged =>
         AnimusConnectionIssue.accountChanged,
+      AnimusAuthFailureKind.refused => AnimusConnectionIssue.signInRefused,
+      AnimusAuthFailureKind.unsupported =>
+        AnimusConnectionIssue.signInUnsupported,
       _ => AnimusConnectionIssue.authenticationUnavailable,
     };
   }
   return AnimusConnectionIssue.authenticationUnavailable;
+}
+
+/// The in-app screen of one Connect. Holds no value the user typed.
+final class _InAppSignIn {
+  _InAppSignIn(this.presenter);
+  final AnimusSignInPresenter presenter;
+}
+
+/// The end screen for a Connect that failed: the provider's refusal, a step
+/// only the browser can show, the window, or an unreachable server. Anything
+/// else that stops a sign-in (an invalid reply, storage) could not be completed.
+AnimusSignInEnd _signInEnd(Object error) {
+  if (error is AnimusSecretStoreUnavailable) return AnimusSignInEnd.refused;
+  if (error is! AnimusAuthFailure) return AnimusSignInEnd.unavailable;
+  return switch (error.kind) {
+    AnimusAuthFailureKind.cancelled ||
+    AnimusAuthFailureKind.closed => AnimusSignInEnd.cancelled,
+    AnimusAuthFailureKind.timedOut => AnimusSignInEnd.timedOut,
+    AnimusAuthFailureKind.unsupported => AnimusSignInEnd.unsupported,
+    AnimusAuthFailureKind.unavailable => AnimusSignInEnd.unavailable,
+    AnimusAuthFailureKind.refused ||
+    AnimusAuthFailureKind.invalidResponse ||
+    AnimusAuthFailureKind.sessionExpired ||
+    AnimusAuthFailureKind.accountChanged => AnimusSignInEnd.refused,
+  };
 }
