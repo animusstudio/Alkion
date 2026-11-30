@@ -1023,6 +1023,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                         // The build type is for support, not the front page.
                         WDetailsDisclosure(
+                          alignment: CrossAxisAlignment.center,
                           child: Text(
                             l.plainProfileBuild(AlkionIdentity.displayName),
                             key: const Key('profile-build'),

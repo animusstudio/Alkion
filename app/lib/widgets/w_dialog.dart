@@ -79,10 +79,9 @@ Future<bool?> showWConfirm(
 
 /// The editors' write-failure feedback: a "Couldn't save" dialog with the
 /// [userMessage] for [error] and its category behind a collapsed Details
-/// toggle. A
-/// write the store refused until it is recovered shows only the generic
-/// store-recovery sentence (the change wasn't saved; try again), with no
-/// details. This helper has no retry hook, so its one action dismisses;
+/// toggle. A write the store refused until it is recovered shows only the
+/// generic store-recovery sentence (the change wasn't saved; try again), with
+/// no details. This helper has no retry hook, so its one action dismisses;
 /// the storage banner owns the retry. Never shows the exception text. Does
 /// nothing if [context] is no longer mounted.
 Future<void> showWriteFailed(BuildContext context, Object error) async {
@@ -210,9 +209,17 @@ class _WDialogBody<T> extends StatelessWidget {
 /// by default; no animation, so it needs no reduced-motion handling. The
 /// toggle is one button for assistive technology and reports its state.
 class WDetailsDisclosure extends StatefulWidget {
-  const WDetailsDisclosure({super.key, required this.child});
+  const WDetailsDisclosure({
+    super.key,
+    required this.child,
+    this.alignment = CrossAxisAlignment.start,
+  });
 
   final Widget child;
+
+  /// How the toggle and its content align; centered for a centered footer, so
+  /// the toggle stays put when it opens.
+  final CrossAxisAlignment alignment;
 
   @override
   State<WDetailsDisclosure> createState() => _WDetailsDisclosureState();
@@ -227,7 +234,7 @@ class _WDetailsDisclosureState extends State<WDetailsDisclosure> {
     final label = AppLocalizations.of(context).plainRecoveryDetails;
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: widget.alignment,
       children: [
         Semantics(
           button: true,
@@ -239,7 +246,7 @@ class _WDetailsDisclosureState extends State<WDetailsDisclosure> {
             key: const Key('w-details-toggle'),
             onTap: () => setState(() => _open = !_open),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 40),
+              constraints: const BoxConstraints(minHeight: AppSpacing.touch),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
