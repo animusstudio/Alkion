@@ -1437,7 +1437,7 @@
   },
   "trainingWeekdayUnavailable": "Weekday unavailable",
   "trainingOpenPlan": "Open Plan",
-  "trainingEnableDayInPlan": "Turn on a day",
+  "trainingEnableDayInPlan": "Turn on days",
   "trainingNoActiveDays": "All your days are turned off. Turn one on in Plan, or start a custom workout.",
   "trainingStartUnavailable": "Workout unavailable",
   "trainingDayStartUnavailable": "{name} is turned off. Turn it on in Plan.",
