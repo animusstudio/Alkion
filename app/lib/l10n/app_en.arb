@@ -1918,7 +1918,7 @@
   "@alkionLegacyProfileCopySavedTitle": {
     "description": "Dialog title after the copy was saved."
   },
-  "alkionLegacyProfileCopySavedBody": "Saved as {name}. Keep it off this device.",
+  "alkionLegacyProfileCopySavedBody": "Saved as {name}. Keep a copy off this device.",
   "@alkionLegacyProfileCopySavedBody": {
     "description": "Dialog body after the copy was saved.",
     "placeholders": {
