@@ -22,10 +22,11 @@ import '../../widgets/alkion_brand.dart';
 import '../../widgets/alkion_entry_opening.dart';
 import '../../widgets/busy_row.dart';
 import '../../widgets/w_dialog.dart';
+import '../animus_sign_in.dart';
 import '../export_failure.dart';
 import 'recovery_app.dart' show RecoveryErrorDetails;
 
-/// Optional browser sign-in or account-free setup before a writable runtime exists.
+/// Optional sign-in or account-free setup before a writable runtime exists.
 class AlkionFirstStartApp extends StatelessWidget {
   const AlkionFirstStartApp({
     super.key,
@@ -334,6 +335,12 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
+                                // The in-app sign-in screens; registered
+                                // before the first Connect.
+                                AnimusSignInHost(
+                                  connection: () => _connection,
+                                  child: const SizedBox.shrink(),
+                                ),
                                 if (offline && _state.canStartLocal) ...[
                                   Align(
                                     alignment: Alignment.centerLeft,
@@ -770,35 +777,39 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
   }
 }
 
-String animusEntryStatus(AppLocalizations l, AnimusConnectionController c) =>
-    switch (c.state) {
-      AnimusConnectionState.disabled => l.alkionEntryUnavailable,
-      AnimusConnectionState.misconfigured => l.animusMisconfigured,
-      AnimusConnectionState.disconnected =>
-        c.issue == AnimusConnectionIssue.serverSignOutUnconfirmed
-            ? l.animusSignOutUnconfirmed
-            : l.animusDisconnected,
-      AnimusConnectionState.authenticating => l.animusAuthenticating,
-      AnimusConnectionState.awaitingConfirmation =>
-        l.animusAwaitingConfirmation,
-      AnimusConnectionState.verifying => l.animusVerifying,
-      AnimusConnectionState.verified => l.animusVerified,
-      AnimusConnectionState.accessDenied => l.animusAccessDenied,
-      AnimusConnectionState.cancelled => l.animusCancelled,
-      AnimusConnectionState.timedOut => l.animusSignInTimedOut,
-      AnimusConnectionState.unavailable => switch (c.issue) {
-        AnimusConnectionIssue.secureStorageUnavailable =>
-          l.animusSecureStorageUnavailable,
-        AnimusConnectionIssue.accountChanged => l.animusAccountChanged,
-        AnimusConnectionIssue.differentAccount => l.animusDifferentAccount,
-        AnimusConnectionIssue.sessionExpired => l.animusSessionExpired,
-        AnimusConnectionIssue.offline => l.animusOffline,
-        AnimusConnectionIssue.timeout => l.animusTimeout,
-        AnimusConnectionIssue.serviceUnavailable => l.animusServiceUnavailable,
-        AnimusConnectionIssue.verificationUnavailable =>
-          l.animusVerificationUnavailable,
-        AnimusConnectionIssue.invalidResponse ||
-        AnimusConnectionIssue.invalidAuthentication => l.animusInvalidResponse,
-        _ => l.animusUnavailable,
-      },
-    };
+String animusEntryStatus(
+  AppLocalizations l,
+  AnimusConnectionController c,
+) => switch (c.state) {
+  AnimusConnectionState.disabled => l.alkionEntryUnavailable,
+  AnimusConnectionState.misconfigured => l.animusMisconfigured,
+  AnimusConnectionState.disconnected =>
+    c.issue == AnimusConnectionIssue.serverSignOutUnconfirmed
+        ? l.animusSignOutUnconfirmed
+        : l.animusDisconnected,
+  AnimusConnectionState.authenticating =>
+    c.browserSignIn ? l.animusAuthenticating : l.animusSignInRunning,
+  AnimusConnectionState.awaitingConfirmation => l.animusAwaitingConfirmation,
+  AnimusConnectionState.verifying => l.animusVerifying,
+  AnimusConnectionState.verified => l.animusVerified,
+  AnimusConnectionState.accessDenied => l.animusAccessDenied,
+  AnimusConnectionState.cancelled => l.animusCancelled,
+  AnimusConnectionState.timedOut => l.animusSignInTimedOut,
+  AnimusConnectionState.unavailable => switch (c.issue) {
+    AnimusConnectionIssue.secureStorageUnavailable =>
+      l.animusSecureStorageUnavailable,
+    AnimusConnectionIssue.accountChanged => l.animusAccountChanged,
+    AnimusConnectionIssue.differentAccount => l.animusDifferentAccount,
+    AnimusConnectionIssue.sessionExpired => l.animusSessionExpired,
+    AnimusConnectionIssue.offline => l.animusOffline,
+    AnimusConnectionIssue.timeout => l.animusTimeout,
+    AnimusConnectionIssue.serviceUnavailable => l.animusServiceUnavailable,
+    AnimusConnectionIssue.verificationUnavailable =>
+      l.animusVerificationUnavailable,
+    AnimusConnectionIssue.invalidResponse ||
+    AnimusConnectionIssue.invalidAuthentication => l.animusInvalidResponse,
+    AnimusConnectionIssue.signInRefused => l.animusSignInRefusedStatus,
+    AnimusConnectionIssue.signInUnsupported => l.animusSignInUnsupportedStatus,
+    _ => l.animusUnavailable,
+  },
+};

@@ -10,6 +10,7 @@ import '../theme/tokens.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/w_dialog.dart';
 import 'animus_recovery_review.dart';
+import 'animus_sign_in.dart';
 
 /// Optional, foreground-only connection controls. Absent providers keep legacy
 /// local screen harnesses and the account-free Profile unchanged.
@@ -45,6 +46,11 @@ class AnimusConnectionPanel extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // The in-app sign-in screens, registered next to Connect.
+                AnimusSignInHost(
+                  connection: () => connection,
+                  child: const SizedBox.shrink(),
+                ),
                 FitLabel(
                   'Animus',
                   style: WorkoutType.body(
@@ -162,7 +168,8 @@ String _status(AppLocalizations l, AnimusConnectionController connection) {
       connection.issue == AnimusConnectionIssue.serverSignOutUnconfirmed
           ? l.animusSignOutUnconfirmed
           : l.animusDisconnected,
-    AnimusConnectionState.authenticating => l.animusAuthenticating,
+    AnimusConnectionState.authenticating =>
+      connection.browserSignIn ? l.animusAuthenticating : l.animusSignInRunning,
     AnimusConnectionState.awaitingConfirmation => l.animusAwaitingConfirmation,
     AnimusConnectionState.verifying => l.animusVerifying,
     AnimusConnectionState.verified => l.animusVerified,
@@ -182,6 +189,9 @@ String _status(AppLocalizations l, AnimusConnectionController connection) {
         l.animusVerificationUnavailable,
       AnimusConnectionIssue.invalidResponse ||
       AnimusConnectionIssue.invalidAuthentication => l.animusInvalidResponse,
+      AnimusConnectionIssue.signInRefused => l.animusSignInRefusedStatus,
+      AnimusConnectionIssue.signInUnsupported =>
+        l.animusSignInUnsupportedStatus,
       _ => l.animusUnavailable,
     },
   };

@@ -70,10 +70,11 @@ port >=1024. This callback is native OAuth transport, separate from the
 development API/issuer HTTP allowance. The pinned desktop listener supports
 IPv4 only.
 
-On both platforms a browser flow waits up to 300 seconds, the provider's own
-ceremony age bound. Alkion owns that bound: on expiry it cancels the flow and
-reports "timed out, try again", distinct from a user cancel, and discards any
-callback that arrives later, so no session results. Every sign-in asks for a
+On both platforms a sign-in, in the app or in the browser, waits up to 300
+seconds, the provider's own ceremony age bound. Alkion owns that bound, by the
+monotonic and the wall clock: on expiry it cancels the flow and reports "timed
+out, try again", distinct from a user cancel, and discards any callback that
+arrives later, so no session results. Every sign-in asks for a
 fresh login with OIDC `prompt=login` alone (no `max_age`), so an older provider
 session re-authenticates instead of failing the age bound. The enrollment
 route keeps its request unchanged.
@@ -107,6 +108,86 @@ keyring items and never mutates the process environment.
 Primary package references: [OIDC changelog](https://pub.dev/packages/oidc/changelog),
 [Android browser setup](https://pub.dev/packages/oidc_android), and
 [secure storage 10.3.4](https://pub.dev/packages/flutter_secure_storage/versions/10.3.4).
+
+## In-app sign-in
+
+Connect signs in inside Alkion when the provider's flow allows it: Alkion shows
+its own username and password screen, then a 6-digit code screen, and never
+opens a browser tab. The OIDC request, the callback checks and the PKCE code
+exchange are the same as for the browser. Only the step between them changes:
+instead of the browser, `NativeAnimusSignIn`
+(`lib/animus/adapters/native_sign_in.dart`, Flutter-free) drives the
+provider's Authentik flow executor the way its own web page does.
+
+1. Before any request it checks that the discovered authorization endpoint is
+   on the issuer origin, starts the 300 s window and a fresh in-memory cookie
+   jar.
+2. It GETs the exact SDK-built authorize URI and expects a 302 to
+   `/if/flow/<slug>/?<q>` on the issuer origin. The slug comes from that
+   `Location`, never from configuration: the raw path must match
+   `^/if/flow/[A-Za-z0-9_-]{1,64}/$`, and `<q>` must hold exactly one `next`
+   equal to the authorize path and query, and no `flow_token` or `inspector`.
+   A callback there is refused; any other reply (a login page, an error, a bad
+   `Location`) is unsupported.
+3. Every executor GET and POST uses one URL:
+   `/api/v3/flows/executor/<slug>/?query=` plus `<q>` encoded exactly like
+   Python's `quote_plus`, so it equals the provider's own redirects byte for
+   byte. Requests carry `Accept: application/json`, `Origin`, `Referer`, a JSON
+   body, `User-Agent: Alkion`, and `X-Authentik-CSRF` only when the jar holds
+   `authentik_csrf`. No redirect is followed blindly: only a 302 or a
+   non-final flow redirect back to that same URL, and a final flow redirect to
+   the authorize request.
+4. Only two challenges are answered: identification with a password field and
+   a username field only (no captcha, passkey or sources, flow designation
+   `authentication`), and authenticator validation with exactly one TOTP
+   device and no configuration stage. A rejected answer shows the same screen
+   again; provider text is never shown. A denial or a flow error ends the
+   sign-in as refused. Anything else (a Prompt, consent, another device class,
+   a separate password stage, another slug or host, more than 12 requests
+   between two user actions) ends it as unsupported and sends nothing more.
+   So does any executor reply that is not a 200 JSON challenge, a 4xx or 5xx
+   included, and any reply over 1 MiB, declared or streamed. Every request
+   has a 20 s timeout; a timeout or a lost connection is "can't reach the
+   server". A callback that arrives after the 300 s window is timed out and
+   never exchanged.
+5. The second authorize GET answers with a 302 whose `Location` is the
+   callback. It must have the configured redirect URI's scheme, authority and
+   path, and is never fetched. An `error` callback, an HTML page or an error
+   status there is refused. The callback then goes through the same checks
+   and SDK exchange as a browser callback; the token POST carries no cookie.
+
+The jar is per sign-in, in memory, host-only on the issuer origin and never
+shared with the API transport. It parses each `Set-Cookie` on its own, keeps
+at most 16 cookies of 4 KiB, honours deletion, and accepts and sends `Secure`
+cookies only over HTTPS. It is emptied however the sign-in ends. The provider
+session the flow created is left to expire; every Connect starts anonymous.
+
+A submit or a return to the app with less than 5 s of the window left reports
+timed out and sends nothing. Disconnect, close, the outer sign-in bound and
+Back during a request drop the request and the jar. Passwords, codes,
+cookies, callbacks and tokens are never logged, printed, stored by Alkion or
+put in an error; request bodies are zeroed after their reply. Dart strings
+cannot be wiped, so the aim is a short lifetime and few copies.
+
+The screens belong to an `AnimusSignInPresenter` that the UI registers. A
+sign-in with no presenter, "Continue in browser" (`signInBrowser`, a fresh
+SDK-built request) and account creation use the browser path above. An
+unsupported flow therefore falls back to the browser; a stock Authentik flow
+with identification and password on separate stages does too.
+
+This deliberately differs from RFC 8252's advice that native apps use an
+external browser, whose concern is apps run by a third party: whoever builds
+Alkion sets its issuer and runs that identity provider. The code flow with
+PKCE and every server-side policy still apply; there is no password grant and
+no stored credential.
+
+`tool/animus_native_signin_probe.dart` is the same client compiled with
+`dart compile exe` for an isolated qualification network. A JSON object on
+stdin supplies the issuer, client, callback, connect target and synthetic
+answers; the source holds none. It redeems the code with its own token POST
+(PKCE, no cookie) and prints only the outcome, screens, a structural request
+trace, status, key and claim names and booleans. It does not exercise the
+app's SDK exchange.
 
 ## Explicit setup
 
@@ -206,11 +287,14 @@ tracks final review separately.
 
 Identity-provider administration owns which methods are offered, enrollment and
 MFA policy. Independently rehearse the intended deployment's setup and every
-reachable login route before enabling it for users. Alkion adds no native
-credential fields or alternative auth service.
+reachable login route before enabling it for users. Alkion's only native
+credential fields are the in-app username, password and 6-digit code screens
+above, which answer the provider's own flow; it adds no alternative auth
+service.
 
-All passwords, passkey enrollment/assertions, account recovery and email entry
-stay in the external provider browser. Alkion collects none of them and requests
+Passkey enrollment/assertions, account recovery, email entry and every
+password outside the in-app sign-in stay in the external provider browser.
+Alkion collects none of them and requests
 only `openid profile offline_access`; workout grants remain independent. Match
 accounts by validated issuer and subject, never by email. Passkey setup needs
 an appropriate HTTPS RP hostname (or a compatible local browser fixture), a
@@ -396,6 +480,10 @@ Dev/debug, with callback `dev.animusstudio.alkion.dev:/oauth2redirect`; native a
 Dart opt-ins must match. Its generated ignored XML admits exactly the configured
 API/identity hosts without subdomains; Dart additionally pins ports and endpoints
 (discovery, JWKS, `authorize/`, `token/` and `revoke/` under `/application/o/`).
+The in-app sign-in adds only two URL shapes on the issuer origin: the exact
+SDK-built authorize URI with its query, and the executor URL for the slug
+derived from its first redirect, with only `query`. The setup and its
+fingerprint are unchanged by it.
 Default/supported/profile/release paths stay closed. No install or launch occurs.
 
 HTTP exposes credentials/tokens/data along its network path. It cannot qualify

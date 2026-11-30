@@ -4,8 +4,10 @@ import 'package:crypto/crypto.dart';
 
 import 'config.dart';
 
-/// Both intents complete through the same validated OIDC transaction.
-enum AnimusAuthIntent { signIn, createAccount }
+/// Every intent completes through the same validated OIDC transaction.
+/// `signIn` runs in the app when it can; `signInBrowser` is the same sign-in
+/// in the system browser (Continue in browser); `createAccount` enrolls.
+enum AnimusAuthIntent { signIn, createAccount, signInBrowser }
 
 /// Changes to a local generation or any remote setup create a fresh namespace.
 final class AnimusScope {

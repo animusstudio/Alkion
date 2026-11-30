@@ -49,6 +49,8 @@ dependencies:
   # Direct adapter imports, pinned to the already resolved dependency set.
   dbus: 0.7.12
   logging: 1.3.0
+  # @visibleForTesting in the Flutter-free sign-in core.
+  meta: 1.18.0
   oidc_platform_interface: 1.0.4
   oidc_android: 3.0.1
   url_launcher: 6.3.3

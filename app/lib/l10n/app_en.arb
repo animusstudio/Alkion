@@ -1311,7 +1311,37 @@
   "animusSignInTimedOut": "Sign-in timed out before it was finished. Try again.",
   "animusSignOutUnconfirmed": "Disconnected on this device. The server sign-out could not be confirmed.",
   "animusDifferentAccount": "This profile is linked to a different Animus account. Connect with that account to continue.",
-  "animusDisconnectBody": "Disconnect on this device? Local workouts, drafts, pending changes and backups are kept. This does not sign you out of your browser.",
+  "animusSignInTitle": "Sign in to Animus",
+  "animusSignInUsername": "Username",
+  "animusSignInPassword": "Password",
+  "animusSignInShowPassword": "Show password",
+  "animusSignInHidePassword": "Hide password",
+  "animusSignInContinue": "Continue",
+  "animusSignInCodeTitle": "Enter your code",
+  "animusSignInCodeBody": "Open your authenticator app and enter the 6-digit code.",
+  "animusSignInCode": "Code",
+  "animusSignInSubmit": "Sign in",
+  "animusSignInIncorrect": "Username or password is incorrect.",
+  "animusSignInCodeRejected": "That code didn't work. Enter the current code.",
+  "animusSignInRefused": "Sign-in couldn't be completed.",
+  "animusSignInUnreachable": "Can't reach the sign-in server. Check your connection and try again.",
+  "animusSignInNeedsBrowser": "This sign-in needs your browser.",
+  "animusSignInTryAgain": "Try again",
+  "animusSignInClose": "Close",
+  "animusSignInContinueInBrowser": "Continue in browser",
+  "animusSignInTimeLeft": "{time} left",
+  "@animusSignInTimeLeft": {
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "0:59"
+      }
+    }
+  },
+  "animusSignInRunning": "Signing in…",
+  "animusSignInRefusedStatus": "Sign-in couldn't be completed. Try again.",
+  "animusSignInUnsupportedStatus": "This sign-in needs your browser. Connect again and choose Continue in browser.",
+  "animusDisconnectBody": "Disconnect on this device? Local workouts, drafts, pending changes and backups are kept.",
   "animusReadOnly": "Send one selected workout from History after confirming its account, data space and included exercises. Sending is manual; local workouts and backups remain available.",
   "alkionEntryBody": "Sign in with Animus, or use Alkion without an account.",
   "alkionEntrySignIn": "Get started",
