@@ -202,13 +202,9 @@ Future<Map<String, String>> localIds(LocalDatabase db, String table) async => {
 };
 
 /// Rows, field presence, raw decimals, IDs, revisions, captured flags,
-/// corrections, operations, every other preserved table and the compatible
-/// view.
+/// corrections, operations and every other preserved table.
 Future<Map<String, Object?>> snapshot(LocalStore db) async => {
   'inventory': await db.inventory(),
-  'compat': await db.getAll(
-    'SELECT * FROM reps_compat1_legacy_local ORDER BY id',
-  ),
 };
 
 final _en = lookupAppLocalizations(const Locale('en'));
@@ -280,7 +276,7 @@ Future<void> expandFirstCard(WidgetTester tester) async {
 
 const kgRows = [
   '12.5kg ×—',
-  '60kg ×5',
+  '100kg ×5',
   '— ×5',
   '— ×5',
   '— ×5',
@@ -292,7 +288,7 @@ const kgRows = [
 ];
 const lbRows = [
   '28lb ×—',
-  '132lb ×5',
+  '220lb ×5',
   '— ×5',
   '— ×5',
   '— ×5',
@@ -324,7 +320,8 @@ void expectExtremeRows(WidgetTester tester, AppLocalizations l, Unit unit) {
       of: find.byType(SessionCardBody),
       matching: findGlyph(AlkionGlyph.energy),
     ),
-    findsNWidgets(9),
+    findsNothing,
+    reason: 'a set without a stored catalog PR result is no PR',
   );
   for (final bad in ['Infinity', 'NaN', '9223372036854775807']) {
     expect(
@@ -465,7 +462,7 @@ void main() {
         await showHistory(tester, h);
         expectExtremeTile(l, Unit.kg);
         expect(
-          summaryValue(l, l.historySummaryPrs, '9'),
+          summaryValue(l, l.historySummaryPrs, '0'),
           findsOneWidget,
           reason: 'PR count unchanged',
         );
@@ -494,7 +491,7 @@ void main() {
         await settleReal(tester, ticks: 10);
         for (final (label, value) in [
           (l.profileStatSessions, '1'),
-          (l.profileStatPrs, '9'),
+          (l.profileStatPrs, '0'),
         ]) {
           expect(
             find.descendant(
@@ -559,15 +556,9 @@ void main() {
                   ten.pow(evidence.knownSum.scale),
             );
             expect(row.exerciseCount, 10);
-            expect(row.prCount, 9);
+            expect(row.prCount, 0);
             expect(row.tonnageKg.isFinite, isFalse, reason: 'legacy only');
           }
-          expect(
-            (await h.database.get(
-              'SELECT COUNT(DISTINCT exercise_id) AS n FROM reps_compat1_legacy_local WHERE deleted=0 AND legacy_local_pr=1',
-            ))['n'],
-            9,
-          );
         });
 
         // Unit preference writes, on the History still shown and expanded
@@ -620,13 +611,13 @@ void main() {
           rowTexts(tester),
           [for (final row in kgRows) row]..[6] = '20kg ×5',
         );
-        expect(summaryValue(l, l.historySummaryPrs, '9'), findsOneWidget);
+        expect(summaryValue(l, l.historySummaryPrs, '0'), findsOneWidget);
         expect(
           find.descendant(
             of: find.byType(SessionCardBody),
             matching: findGlyph(AlkionGlyph.energy),
           ),
-          findsNWidgets(9),
+          findsNothing,
         );
         h.units.setUnit(Unit.lb);
         await settleReal(tester, ticks: 8);

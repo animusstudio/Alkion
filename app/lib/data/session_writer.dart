@@ -94,35 +94,13 @@ class SessionWrite {
 
 // ── Top set ───────────────────────────────────────────────────────────────────
 
-/// Index into [sets] of the top set for ONE exercise: heaviest non-warmup set,
-/// tie-break weight DESC, reps DESC, set_number ASC, id ASC (legacy rule).
-/// Returns -1 if there is no non-warmup set. weightKg is TEXT → compare numerically.
-int topSetIndex(List<SetWrite> sets) {
-  var best = -1;
-  for (var i = 0; i < sets.length; i++) {
-    final s = sets[i];
-    if (s.isWarmup || s.catalog != null) {
-      continue;
-    }
-    if (best == -1) {
-      best = i;
-      continue;
-    }
-    final b = sets[best];
-    final sw = double.tryParse(s.weightKg?.toString() ?? '') ?? 0;
-    final bw = double.tryParse(b.weightKg?.toString() ?? '') ?? 0;
-    if (sw > bw ||
-        (sw == bw && s.reps > b.reps) ||
-        (sw == bw && s.reps == b.reps && s.setNumber < b.setNumber) ||
-        (sw == bw &&
-            s.reps == b.reps &&
-            s.setNumber == b.setNumber &&
-            s.id.compareTo(b.id) < 0)) {
-      best = i;
-    }
-  }
-  return best;
-}
+/// Index into [sets] of a set flagged top at finish, or -1 for none.
+///
+/// Catalog sets carry their top and PR in `catalog-load/1` derived results
+/// ([writeCatalogDerivations]) and were never flagged here, so this always
+/// returns -1. The pre-catalog weight rule that answered for other sets is
+/// removed with the legacy store.
+int topSetIndex(List<SetWrite> sets) => -1;
 
 // ── persistSession / replaceSession ───────────────────────────────────────────
 
@@ -252,8 +230,6 @@ class WorkoutRepository {
                 : set.isWarmup
                 ? 1
                 : 0,
-            'legacy_local_top': set.isTopSet ? 1 : 0,
-            'legacy_local_pr': set.isPr ? 1 : 0,
             if (set.catalog != null) ...{
               'catalog_set_bytes': set.catalog!.bytes,
               'tracking_context_id': set.catalog!.selection.contextId,
@@ -426,21 +402,10 @@ class WorkoutRepository {
         'created_at': previous?['created_at'] ?? intent.createdAt,
         'updated_at': intent.createdAt,
       });
-      final top = values.remove('legacy_local_top');
-      final pr = values.remove('legacy_local_pr');
-      final setRevision = await putDomain(tx, ref, {
+      await putDomain(tx, ref, {
         if (previous != null) ...projectionFields(previous),
         ...values,
       }, sourceRevisionId: previous?['source_revision_id'] as String?);
-      if (catalog == null) {
-        await writeCompatibleSet(
-          tx,
-          id,
-          setRevision,
-          top: top as int,
-          pr: pr as int,
-        );
-      }
     }
     if (sets.any((set) => set['catalog_set_bytes'] != null)) {
       await writeCatalogDerivations(tx, a.target.id, revision);
@@ -477,27 +442,6 @@ class WorkoutRepository {
     return {'id': a.target.id, 'revision': revision};
   }
 }
-
-Future<void> writeCompatibleSet(
-  LocalTransaction tx,
-  String id,
-  int revision, {
-  required int top,
-  required int pr,
-}) => tx.execute('INSERT INTO derived_results VALUES(?,?,?,?,?,?,?,?)', [
-  tx.profileId,
-  'workout-set:$id:$revision',
-  'reps-compat/1',
-  'legacy-local',
-  localBytes({'id': id, 'revision': revision}),
-  localBytes({'is_top_set': top, 'is_pr': pr}),
-  localBytes({
-    'rule': 'heaviest/weight-reps-order-id',
-    'captured_flags': 'separate',
-    'successor': 'unsupported',
-  }),
-  OperationInstant.now().text,
-]);
 
 /// An immutable local-state request; drafts/timers never become public actions.
 final class PreparedWorkflowState {

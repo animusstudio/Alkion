@@ -11,7 +11,6 @@ import 'package:alkion/data/models.dart';
 import 'package:alkion/data/progress_repository.dart';
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/data/session_writer.dart';
-import 'package:alkion/data/top_set_backfill.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/export/alkion_exports.dart';
@@ -674,9 +673,6 @@ void main() {
         expect(sets[i].rawFields['reps'], isNull);
         expect(sets[i].originSlotId, 'original-slot-$i');
       }
-      final before = await store.inventory();
-      await backfillTopSets(store);
-      expect(await store.inventory(), before);
       final shared = await store.readTransaction(
         (tx) => buildHistoryExport(
           tx,
@@ -737,12 +733,6 @@ void main() {
       expect(reference.bestKg, closeTo(45.359237, 1e-10));
       expect(reference.lastMetrics!['reported_load']!.raw, '100.0000');
       expect(await history.bestTopSet(first.exercise.id), isNull);
-      expect(
-        await ProgressRepository.local(
-          store,
-        ).watchSeriesFor(first.exercise.id).first,
-        isEmpty,
-      );
       expect(
         (await ProgressRepository.local(
           store,

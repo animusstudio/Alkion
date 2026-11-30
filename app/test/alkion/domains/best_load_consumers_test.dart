@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:alkion/catalog_ui/catalog_picker.dart';
 import 'package:alkion/catalog_ui/catalog_scope.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
@@ -22,18 +21,8 @@ import '../workflows/compatibility_history_test.dart'
     show archiveOwned, checkpoint;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:alkion/data/active_session_draft.dart';
-import 'package:alkion/data/models.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/session_repository.dart';
-import 'package:alkion/data/session_writer.dart';
-import 'package:alkion/session/active_session_controller.dart';
-import 'package:alkion/shell/app_shell.dart';
-import 'package:alkion/shell/session_launcher.dart';
-import 'package:alkion/ui/exercise_editor.dart';
-import 'package:alkion/ui/exercise_library_tab.dart';
-import 'package:alkion/ui/plan_screen.dart';
-import 'package:alkion/theme/alkion_icon.dart';
 import 'local_screen_harness.dart';
 
 class ConsumerHarness {
@@ -141,64 +130,6 @@ class ConsumerHarness {
   });
 }
 
-Future<ActiveSessionController> nativeDraft(ConsumerHarness h) async {
-  final db = h.localDatabase;
-  final exercise = (await ExerciseRepository.local(db).byId('bench'))!;
-  final draftStore = DraftStore.local(db);
-  await draftStore.load();
-  final draft = SessionDraft(
-    templateId: null,
-    name: 'Synthetic workout',
-    focus: '',
-    startedAt: DateTime.utc(2026, 10, 17, 9),
-    blocks: [
-      BlockState(
-        exercise: exercise,
-        resolved: ResolvedSlot(
-          exercise: exercise,
-          workSets: 2,
-          warmupSets: 1,
-          repLow: 5,
-          repHigh: 8,
-          rirLow: 1,
-          rirHigh: 2,
-        ),
-        warmupSets: [
-          SetState(
-            id: 'warmup',
-            weightKg: 999,
-            reps: 5,
-            rir: null,
-            isWarmup: true,
-            done: true,
-          ),
-        ],
-        workingSets: [
-          SetState(
-            id: 'fallback',
-            weightKg: 60,
-            reps: 5,
-            rir: 1,
-            isWarmup: false,
-            done: true,
-          ),
-          SetState(
-            id: 'work',
-            weightKg: 80.125,
-            reps: 5,
-            rir: 1,
-            isWarmup: false,
-            done: true,
-          ),
-        ],
-        expanded: true,
-      ),
-    ],
-  );
-  await draftStore.save(draft);
-  return ActiveSessionController.fromDraft(draft, draftStore: draftStore);
-}
-
 Future<void> editLoad(
   LocalDatabase db,
   String workout,
@@ -239,78 +170,6 @@ Future<void> visibility(
   await repo.commitPrepared(
     repo.prepareDelete(workout, parent['revision'] as int, restore: restore),
   );
-}
-
-Future<void> showLibrary(WidgetTester tester, ConsumerHarness h) async {
-  await tester.pumpWidget(h.wrap(const AppShell()));
-  await settleReal(tester);
-  await openTab(tester, AlkionGlyph.plan);
-  await tester.tap(find.text('Exercises'));
-  await settleReal(tester);
-}
-
-Future<void> expectLoad(
-  WidgetTester tester,
-  ConsumerHarness h,
-  String id,
-  double? load,
-  String? label,
-) async {
-  await settleReal(tester, ticks: 8);
-  final actual = await tester.runAsync(
-    () => ExerciseRepository.local(h.localDatabase).prTopSets(),
-  );
-  expect(actual?[id], load);
-  expect(
-    await tester.runAsync(
-      () => SessionRepository.local(h.localDatabase).bestTopSet(id),
-    ),
-    load,
-  );
-  // The library is the catalog browser, which shows no best load; the
-  // exercise editor is its visible consumer (checkEditor).
-  if (label != null) {
-    expect(textWithAnyOf(find.byType(LibraryTab), [label]), findsNothing);
-  }
-  expect(tester.takeException(), isNull);
-}
-
-/// Opens the editor of the custom exercise [name] from the library: its
-/// row opens the details, whose Edit action opens the editor.
-Future<void> openEditor(WidgetTester tester, String name) async {
-  await tester.enterText(find.byKey(const Key('catalog-search')), name);
-  await tester.pump();
-  await tester.pump();
-  final row = find
-      .descendant(of: find.byType(CatalogPickerRow), matching: find.text(name))
-      .first;
-  await tester.scrollUntilVisible(
-    row,
-    100,
-    scrollable: find
-        .descendant(
-          of: find.byType(CatalogPicker),
-          matching: find.byType(Scrollable),
-        )
-        .first,
-  );
-  await tester.ensureVisible(row);
-  await tester.pump();
-  await tester.tap(row);
-  await tester.pump();
-  await settleReal(tester, ticks: 10);
-  await tester.tap(find.text('Edit exercise'));
-  await settleReal(tester);
-  expect(find.byType(ExerciseEditor), findsOneWidget);
-}
-
-Future<void> checkEditor(WidgetTester tester, String name, String label) async {
-  await openEditor(tester, name);
-  await scrollIntoView(tester, find.byType(ExerciseEditor), find.text(label));
-  expect(find.text(label), findsWidgets);
-  expect(tester.takeException(), isNull);
-  await tester.state<PlanScreenState>(find.byType(PlanScreen)).requestClose();
-  await settleReal(tester);
 }
 
 Uint8List importedBytes({bool includeOverflow = false}) {
@@ -401,161 +260,7 @@ Uint8List importedBytes({bool includeOverflow = false}) {
   );
 }
 
-void main() {
-  testWidgets(
-    'retained Plan library and editor refresh through native finish edit delete restore and two reopens',
-    (tester) async {
-      final h = ConsumerHarness(withCatalog: true);
-      await h.open(
-        tester,
-        seed: (db) => seedExercise(db, 'bench', 'Synthetic Bench'),
-      );
-      h.custom('bench', 'Synthetic Bench');
-      ActiveSessionController? controller;
-      try {
-        setPhone(tester, width: 412, height: 1200);
-        await showLibrary(tester, h);
-        final plan = tester.state<PlanScreenState>(find.byType(PlanScreen));
-        final library = tester.state(find.byType(LibraryTab));
-        expect(
-          textWithAnyOf(find.byType(LibraryTab), ['80.125kg']),
-          findsNothing,
-        );
-        await openTab(tester, AlkionGlyph.home);
-        await tester.runAsync(() async {
-          controller = await nativeDraft(h);
-          h.manager.register(controller!);
-        });
-        final shellContext = tester.element(find.byType(AppShell));
-        final route = openActiveSession(shellContext, h.manager);
-        await settleReal(tester);
-        late String workout;
-        await tester.runAsync(() async {
-          workout = await finishWorkout(
-            controller!,
-            h.manager,
-            repository: WorkoutRepository.local(h.localDatabase),
-          );
-          await checkpoint(h.database, h.root, 'native-finish');
-        });
-        Navigator.of(shellContext).pop();
-        await settleReal(tester);
-        await route;
-        await openTab(tester, AlkionGlyph.plan);
-        expect(
-          tester.state<PlanScreenState>(find.byType(PlanScreen)),
-          same(plan),
-        );
-        expect(tester.state(find.byType(LibraryTab)), same(library));
-        await expectLoad(tester, h, 'bench', 80.125, '80.13kg');
-        final captured = await tester.runAsync(
-          () => h.database.getAll(
-            'SELECT id,is_top_set,is_pr FROM sets ORDER BY id',
-          ),
-        );
-        // Native flags remain separate; the compatible reader above is the oracle.
-        await tester.runAsync(
-          () => editLoad(h.localDatabase, workout, 'work', '90.2500'),
-        );
-        await expectLoad(tester, h, 'bench', 90.25, '90.25kg');
-        expect(tester.state(find.byType(LibraryTab)), same(library));
-        await checkEditor(tester, 'Synthetic Bench', '90.25kg');
-        await tester.runAsync(
-          () => visibility(h.localDatabase, workout, restore: false),
-        );
-        await expectLoad(tester, h, 'bench', null, null);
-        expect(
-          textWithAnyOf(find.byType(LibraryTab), ['90.25kg', '999kg']),
-          findsNothing,
-        );
-        await checkEditor(tester, 'Synthetic Bench', '–');
-        await tester.runAsync(
-          () => visibility(h.localDatabase, workout, restore: true),
-        );
-        await expectLoad(tester, h, 'bench', 90.25, '90.25kg');
-        await openEditor(tester, 'Synthetic Bench');
-        final editor = tester.state(find.byType(ExerciseEditor));
-        final name = find
-            .descendant(
-              of: find.byType(ExerciseEditor),
-              matching: find.byType(TextField),
-            )
-            .first;
-        await tester.enterText(name, 'Uncommitted editor name');
-        final textController = tester.widget<TextField>(name).controller!;
-        final selection = textController.selection;
-        await openTab(tester, AlkionGlyph.home);
-        await tester.runAsync(
-          () => editLoad(h.localDatabase, workout, 'work', '95.5000'),
-        );
-        await openTab(tester, AlkionGlyph.plan);
-        expect(tester.state(find.byType(ExerciseEditor)), same(editor));
-        expect(textController.text, 'Uncommitted editor name');
-        expect(textController.selection, selection);
-        await scrollIntoView(
-          tester,
-          find.byType(ExerciseEditor),
-          find.text('95.5kg'),
-        );
-        // Restore the untouched field before normal editor-close navigation.
-        await tester.enterText(name, 'Synthetic Bench');
-        await plan.requestClose();
-        await settleReal(tester);
-        await expectLoad(tester, h, 'bench', 95.5, '95.5kg');
-        expect(
-          await tester.runAsync(
-            () => h.database.getAll(
-              'SELECT id,is_top_set,is_pr FROM sets ORDER BY id',
-            ),
-          ),
-          captured,
-        );
-        await tester.runAsync(() async {
-          final parent = await h.database.get(
-            'SELECT revision FROM sessions WHERE id=?',
-            [workout],
-          );
-          final set = await h.database.get(
-            "SELECT revision FROM sets WHERE id='work'",
-          );
-          final repo = SessionRepository.local(h.localDatabase);
-          await repo.commitPrepared(
-            repo.prepareHistoryEdit(workout, parent['revision'] as int, {
-              'mode': 'delete',
-              'set': {'id': 'work', 'base': set['revision']},
-            }),
-          );
-          expect(
-            (await h.database.get(
-              "SELECT deleted FROM sets WHERE id='work'",
-            ))['deleted'],
-            1,
-          );
-          expect(
-            await h.database.getAll(
-              'SELECT id,is_top_set,is_pr FROM sets ORDER BY id',
-            ),
-            captured,
-          );
-          await checkpoint(h.database, h.root, 'native-set-tombstone');
-        });
-        await expectLoad(tester, h, 'bench', 60, '60kg');
-        expect(
-          textWithAnyOf(find.byType(LibraryTab), ['95.5kg']),
-          findsNothing,
-        );
-        for (var i = 0; i < 2; i++) {
-          await h.reopen(tester, i);
-          await showLibrary(tester, h);
-          await expectLoad(tester, h, 'bench', 60, '60kg');
-          await checkEditor(tester, 'Synthetic Bench', '60kg');
-        }
-      } finally {
-        await h.unmount(tester);
-        h.manager.clear();
-        controller?.dispose();
-        await h.close(tester);
-      }
-    },
-  );
-}
+// The shared harness and seeds above serve other workflow tests. The
+// best-load consumer test that lived here read the retired pre-catalog
+// best-load rows and was removed with them.
+void main() {}

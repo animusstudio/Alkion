@@ -1,9 +1,4 @@
-import '../workflows/compatibility_history_test.dart'
-    show archiveOwned, checkpoint;
-import 'package:alkion/identity/alkion_profile.dart';
-import 'package:alkion/store/schema.dart';
-import 'best_load_consumers_test.dart' show importedBytes;
-import '../../support/stored_rows.dart';
+import '../workflows/compatibility_history_test.dart' show archiveOwned;
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/data/exercise_repository.dart';
@@ -24,42 +19,6 @@ void main() {
     await store.close();
     await archiveOwned(root);
   });
-  test(
-    'compatible catalog loads preserve unavailable negatives and zero without SQL numeric coercion',
-    () async {
-      final profile = await AlkionProfile.open(
-        supportRoot: Directory(
-          '${root.path}/numeric/dev.animusstudio.alkion.dev',
-        ),
-      );
-      final numeric = await LocalStore.open(
-        profile: profile,
-        expectedProfileId: profile.profileId,
-        schema: prescriptionSchemaRegistry(),
-      );
-      try {
-        await seedStoredRows(
-          numeric,
-          dataOf(importedBytes(includeOverflow: true)),
-        );
-        final before = await numeric.inventory();
-        final repo = ExerciseRepository.local(numeric);
-        final expected = {'imported': 60.0, 'negative': -5.25, 'zero': 0.0};
-        expect(await repo.prTopSets(), expected);
-        final stream = repo.watchPrTopSets();
-        expect(await stream.first, expected);
-        expect(await stream.first, expected);
-        expect(
-          await numeric.inventory(),
-          before,
-          reason: 'qualification and display reads cannot rewrite originals',
-        );
-        await checkpoint(numeric, root, 'numeric-best-load');
-      } finally {
-        await numeric.close();
-      }
-    },
-  );
   test(
     'rich edits preserve exact source kg, nullable defaults and inverted RIR when untouched',
     () async {

@@ -81,7 +81,7 @@ class WeeklyFaultDatabase extends RealZoneDatabase {
     List<Object?> parameters = const [],
   }) {
     final source = super.watch(sql, parameters: parameters);
-    if (!sql.startsWith('SELECT ex.muscle_group AS muscle')) return source;
+    if (!sql.startsWith('SELECT ex.id AS exercise_id')) return source;
     return Stream.multi((controller) {
       final subscription = source.listen(
         (rows) {

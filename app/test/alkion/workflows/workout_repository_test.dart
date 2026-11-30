@@ -97,10 +97,10 @@ void main() {
           isNull,
         );
         expect(
-          (await store.get(
-            'SELECT * FROM reps_compat1_legacy_local',
-          ))['legacy_local_top'],
-          1,
+          await store.getAll(
+            "SELECT * FROM derived_results WHERE profile_version='reps-compat/1'",
+          ),
+          isEmpty,
         );
         expect((await store.get('SELECT * FROM sets'))['is_top_set'], 0);
         await checkpoint(store, root, 'committed');

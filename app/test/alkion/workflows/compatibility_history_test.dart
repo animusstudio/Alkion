@@ -1,4 +1,3 @@
-import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/finished_session_store.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/session/active_session_controller.dart';
@@ -11,7 +10,6 @@ import 'package:alkion/data/stats_repository.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/data/history_numeric_evidence.dart';
 import 'package:alkion/data/models.dart';
-import 'package:alkion/data/progress_repository.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
@@ -94,161 +92,7 @@ Future<LocalStore> reopen(AlkionProfile p) => LocalStore.open(
 void main() {
   setUpAll(initializeDateFormatting);
   test(
-    'reps-compat/1 keeps captured local and unavailable server distinct; known subtotal and revision-bound order resolution',
-    () async {
-      final root = await Directory.systemTemp.createTemp(
-        'alkion-workflow-compat-',
-      );
-      final profile = await AlkionProfile.open(
-        supportRoot: Directory('${root.path}/dev.animusstudio.alkion.dev'),
-      );
-      var store = await reopen(profile);
-      try {
-        await seed(store, RecordKind.exercise, 'e', {
-          'name': 'Synthetic',
-          'is_template': 0,
-        });
-        for (final id in ['a', 'b']) {
-          await seed(store, RecordKind.workout, id, {
-            'date': '2026-10-14',
-            'created_at': null,
-            'split_label': id,
-          });
-          await seed(store, RecordKind.workoutSet, '$id-set', {
-            'session_id': id,
-            'exercise_id': 'e',
-            'set_number': 1,
-            'weight_kg': id == 'a' ? '80.125000000000100' : '82.5000',
-            'reps': 5,
-            'rir': 9,
-            'is_warmup': 0,
-            'is_top_set': 1,
-            'is_pr': id == 'a' ? 1 : 0,
-          });
-        }
-        await seed(store, RecordKind.workoutSet, 'unknown', {
-          'session_id': 'a',
-          'exercise_id': 'e',
-          'set_number': 2,
-          'weight_kg': '',
-          'reps': 5,
-          'rir': null,
-          'is_warmup': 0,
-          'is_top_set': 0,
-          'is_pr': 0,
-        });
-        final repo = SessionRepository.local(store);
-        expect(
-          (await ExerciseRepository.local(store).prTopSets())['e'],
-          await repo.bestTopSet('e'),
-        );
-        expect(
-          (await repo.watchSessionStats().first).length,
-          2,
-          reason: 'uncertain history remains readable',
-        );
-        final a = (await repo.watchSessionStats().first).singleWhere(
-          (s) => s.id == 'a',
-        );
-        expect(a.coverage!.known, 1);
-        expect(a.coverage!.total, 2);
-        expect(a.coverage!.complete, isFalse);
-        expect(a.coverage!.knownSubtotal, 80.1250000000001 * 5);
-        // History evidence keeps the exact text: 80.125000000000100 × 5.
-        final evidence = a.volumeEvidence!;
-        expect((evidence.known, evidence.total), (1, 2));
-        expect(
-          evidence.knownSum.coefficient * BigInt.from(10).pow(15),
-          BigInt.parse('400625000000000500') *
-              BigInt.from(10).pow(evidence.knownSum.scale),
-        );
-        final series = await ProgressRepository.local(
-          store,
-        ).watchSeriesFor('e').first;
-        expect(series.first.coverage!.known, 1);
-        expect(series.first.coverage!.total, 2);
-        expect(est1rm(80, 5), 93);
-        expect(
-          (await store.get(
-            "SELECT * FROM reps_compat1_captured WHERE id='a-set'",
-          ))['captured_pr'],
-          1,
-        );
-        expect(
-          (await store.get(
-            "SELECT * FROM reps_compat1_legacy_server WHERE id='a-set'",
-          ))['server_derivation_available'],
-          0,
-        );
-        HistoryOrderReview? review;
-        try {
-          await repo.lastTopSet('e');
-          fail('affected Last must ask for a choice');
-        } on HistoryOrderReview catch (e) {
-          review = e;
-        }
-        expect(
-          await repo.lastTopSet('unrelated'),
-          isNull,
-          reason: 'unrelated logging remains usable',
-        );
-        await repo.resolveOrder(review, 'a');
-        expect((await repo.lastTopSet('e'))!.weight, 80.1250000000001);
-        final resolution = await store.get(
-          "SELECT * FROM local_state WHERE state_kind='orderResolution'",
-        );
-        final value =
-            jsonDecode(
-                  utf8.decode(
-                    (resolution['payload_bytes'] as List).cast<int>(),
-                  ),
-                )
-                as Map;
-        expect(value['historical_fact'], false);
-        final edit = repo.prepareHistoryEdit('a', 1, {
-          'mode': 'edit',
-          'set': {
-            'id': 'a-set',
-            'base': 1,
-            'fields': {'reps': 6},
-          },
-        });
-        await repo.commitPrepared(edit);
-        await expectLater(
-          repo.lastTopSet('e'),
-          throwsA(isA<HistoryOrderReview>()),
-          reason: 'changed input invalidates explicit preference',
-        );
-        expect(
-          (await store.get("SELECT * FROM sets WHERE id='a-set'"))['is_pr'],
-          1,
-          reason: 'captured source flag retained',
-        );
-        expect(
-          (await ExerciseRepository.local(store).prTopSets())['e'],
-          await repo.bestTopSet('e'),
-        );
-        await checkpoint(store, root, 'compatibility');
-        final expected = await store.inventory();
-        await store.close();
-        for (var i = 0; i < 2; i++) {
-          store = await reopen(profile);
-          expect(await store.inventory(), expected);
-          expect(
-            (await ExerciseRepository.local(store).prTopSets())['e'],
-            await SessionRepository.local(store).bestTopSet('e'),
-          );
-          await checkpoint(store, root, 'reopen-$i');
-          await store.close();
-        }
-      } finally {
-        await store.close();
-        await archiveOwned(root);
-      }
-    },
-  );
-  test(
-    'invalid null empty and leap-day calendars retain every row, explicit unavailable grouping and no invented chart month or factual recent PR zero',
+    'invalid null empty and leap-day calendars retain every row, explicit unavailable grouping and no invented chart month',
     () async {
       final root = await Directory.systemTemp.createTemp(
         'alkion-workflow-invalid-dates-',
@@ -345,19 +189,11 @@ void main() {
               .first,
           1,
         );
-        final prs = await stats.watchRecentPrs(limit: 20).first;
-        expect(prs.length, 7);
         expect(
-          prs.where((p) => p.date == '').map((p) => p.weight),
-          contains(isNull),
-          reason: 'invalid load is never factual zero',
+          await stats.watchRecentPrs(limit: 20).first,
+          isEmpty,
+          reason: 'a set without a catalog result is never a PR',
         );
-        final reader = SessionRepository.local(store);
-        await expectLater(
-          reader.lastTopSet('e', beforeDate: '2026-10-16'),
-          throwsA(isA<HistoryOrderReview>()),
-        );
-        expect(await reader.lastTopSet('unrelated'), isNull);
         await checkpoint(store, root, 'unavailable-dates');
         final expected = await store.inventory();
         await store.close();
@@ -431,10 +267,6 @@ void main() {
       try {
         for (final entry in cases.entries) {
           final name = entry.key;
-          await seed(store, RecordKind.exercise, name, {
-            'name': name,
-            'is_template': 0,
-          });
           for (final which in ['a', 'z']) {
             final id = '$name-$which';
             await seed(store, RecordKind.trainingDay, id, {'name': id});
@@ -444,26 +276,9 @@ void main() {
               'day_template_id': id,
               'split_label': id,
             });
-            await seed(store, RecordKind.workoutSet, '$id-set', {
-              'session_id': id,
-              'exercise_id': name,
-              'set_number': 1,
-              'weight_kg': which == 'a' ? '80.000' : '90.000',
-              'reps': 0,
-              'is_warmup': 0,
-              'is_top_set': 1,
-              'is_pr': 0,
-            });
           }
           final repo = SessionRepository.local(store);
-          String result;
-          HistoryOrderReview? lastReview, rotationReview;
-          try {
-            result = (await repo.lastTopSet(name))!.weight == 80 ? 'a' : 'z';
-          } on HistoryOrderReview catch (review) {
-            lastReview = review;
-            result = 'review';
-          }
+          HistoryOrderReview? rotationReview;
           // Rotation must be checked against this scenario alone, while preserving all rows.
           await store.writeTransaction((tx) async {
             await tx.execute(
@@ -481,37 +296,24 @@ void main() {
             rotation = 'review';
           }
           observations[name] = {
-            'last': result,
             'rotation': rotation,
             'expected': entry.value.$3,
           };
           if (name == 'invalid' || name == 'same-instant') {
-            expect(lastReview, isNotNull);
             expect(rotationReview, isNotNull);
             final capturedRows = await store.getAll(
-              'SELECT * FROM sets ORDER BY id',
+              'SELECT * FROM sessions ORDER BY id',
             );
-            await repo.resolveOrder(lastReview!, '$name-a');
             await repo.resolveOrder(rotationReview!, '$name-a');
-            expect((await repo.lastTopSet(name))!.weight, 80);
             expect(await repo.lastDayForRotation(), '$name-a');
             expect(
-              await store.getAll('SELECT * FROM sets ORDER BY id'),
+              await store.getAll('SELECT * FROM sessions ORDER BY id'),
               capturedRows,
             );
+            // A new workout revision changes the input the choice was for.
+            await repo.commitPrepared(repo.prepareDelete('$name-a', 1));
             await repo.commitPrepared(
-              repo.prepareHistoryEdit('$name-a', 1, {
-                'mode': 'edit',
-                'set': {
-                  'id': '$name-a-set',
-                  'base': 1,
-                  'fields': {'reps': 1},
-                },
-              }),
-            );
-            await expectLater(
-              repo.lastTopSet(name),
-              throwsA(isA<HistoryOrderReview>()),
+              repo.prepareDelete('$name-a', 2, restore: true),
             );
             await expectLater(
               repo.lastDayForRotation(),
@@ -539,7 +341,6 @@ void main() {
         }
         for (final entry in observations.entries) {
           final v = entry.value as Map;
-          expect(v['last'], v['expected'], reason: '${entry.key} Last');
           expect(v['rotation'], v['expected'], reason: '${entry.key} rotation');
         }
       } finally {
@@ -591,28 +392,11 @@ void main() {
         final repo = SessionRepository.local(store);
         for (final id in ['null', 'empty', 'invalid', 'zero']) {
           try {
-            final last = await repo.lastTopSet(id);
-            outcomes['last-$id'] = {'reps': last?.reps};
-          } catch (e) {
-            outcomes['last-$id'] = {
-              'error': e is StoreException
-                  ? e.category
-                  : e.runtimeType.toString(),
-            };
-          }
-          try {
             outcomes['sets-$id'] = (await repo.setsForSession(
               id,
             )).map((s) => s.id).toList();
           } catch (e) {
             outcomes['sets-$id'] = {'error': e.runtimeType.toString()};
-          }
-          try {
-            outcomes['progress-$id'] = (await ProgressRepository.local(
-              store,
-            ).watchSeriesFor(id).first).length;
-          } catch (e) {
-            outcomes['progress-$id'] = {'error': e.runtimeType.toString()};
           }
         }
         try {
@@ -641,17 +425,8 @@ void main() {
           await checkpoint(store, root, 'reopen-$i');
           await store.close();
         }
-        for (final id in ['null', 'empty', 'invalid']) {
-          expect(
-            (outcomes['last-$id'] as Map)['error'],
-            'baseline_value_unavailable',
-            reason: id,
-          );
-        }
-        expect((outcomes['last-zero'] as Map)['reps'], 0);
         for (final id in ['null', 'empty', 'invalid', 'zero']) {
           expect(outcomes['sets-$id'], ['$id-set']);
-          expect(outcomes['progress-$id'], 1);
         }
         expect((outcomes['history'] as List).toSet(), {
           'null',
