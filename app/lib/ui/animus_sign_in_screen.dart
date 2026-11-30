@@ -462,7 +462,9 @@ class _CodeStep extends StatelessWidget {
 }
 
 /// The code being checked, in the place of the field's text. Takes the
-/// session, not the digits, so no diagnostics show them.
+/// session, not the digits, so this widget's own diagnostics never show them;
+/// the [Text] it builds still holds them while the code is checked, so a
+/// debug tree dump taken in those seconds can.
 class _CheckingCode extends StatelessWidget {
   const _CheckingCode(this.session);
   final AnimusSignInSession session;
