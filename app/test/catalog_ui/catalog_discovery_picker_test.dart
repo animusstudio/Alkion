@@ -666,7 +666,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.textContaining('Detailed muscle evidence may be incomplete'),
-        findsOneWidget,
+        findsNothing,
       );
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();

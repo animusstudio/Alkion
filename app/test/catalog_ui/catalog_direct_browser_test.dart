@@ -294,7 +294,12 @@ void main() {
         findsNothing,
       );
       await browserTop(tester);
-      await tester.tap(find.byTooltip('Clear equipment'));
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('catalog-equipment-scope')),
+          matching: find.byTooltip('Remove'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('catalog-equipment-scope')), findsNothing);
       await showRow(
