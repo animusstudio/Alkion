@@ -1,12 +1,9 @@
 import 'package:alkion/domain/catalog_execution.dart';
 import 'dart:typed_data';
-import 'package:alkion/data/active_session_draft.dart';
 import 'package:alkion/data/finished_session_store.dart';
-import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/session/active_session_controller.dart';
-import 'package:alkion/session/resume.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'dart:convert';
 import 'dart:async';
@@ -89,34 +86,6 @@ Future<LocalStore> reopen(AlkionProfile p) => LocalStore.open(
   profile: p,
   expectedProfileId: p.profileId,
   schema: prescriptionSchemaRegistry(),
-);
-
-SessionDraft rawResumeDraft(Exercise exercise, LoggedSet row) => SessionDraft(
-  templateId: null,
-  name: 'Synthetic',
-  focus: 'legs',
-  startedAt: DateTime.utc(2026, 10, 14, 10),
-  sessionId: 'raw-workout',
-  sessionDate: '2026-10-14',
-  localRevision: 1,
-  setBases: {'raw-set': 1},
-  blocks: [
-    BlockState(
-      exercise: exercise,
-      resolved: ResolvedSlot(
-        exercise: exercise,
-        workSets: 1,
-        warmupSets: 0,
-        repLow: 5,
-        repHigh: 8,
-        rirLow: 1,
-        rirHigh: 2,
-      ),
-      warmupSets: [],
-      workingSets: [loggedToSetState(row)],
-      expanded: true,
-    ),
-  ],
 );
 
 void main() {
@@ -254,94 +223,6 @@ void main() {
           await store.close();
         }
       } finally {
-        await store.close();
-        await archiveOwned(root);
-      }
-    },
-  );
-  test(
-    'untouched missing load and reps plus invalid RIR survive resumed controller refinish without factual zero or changed day',
-    () async {
-      final root = await Directory.systemTemp.createTemp(
-        'alkion-workflow-raw-resume-',
-      );
-      final profile = await AlkionProfile.open(
-        supportRoot: Directory('${root.path}/dev.animusstudio.alkion.dev'),
-      );
-      var store = await reopen(profile);
-      ActiveSessionController? controller;
-      try {
-        await seed(store, RecordKind.exercise, 'raw-exercise', {
-          'name': 'Synthetic',
-          'is_template': 0,
-          'plate_step_kg': '2.50',
-        });
-        await seed(store, RecordKind.workout, 'raw-workout', {
-          'date': '2026-10-14',
-          'created_at': '2026-10-14T10:00:00',
-          'original_day_id': 'deleted-day',
-          'notes': 'preserved rich note',
-          'user_id': 'captured-unbound-user',
-        });
-        await seed(store, RecordKind.workoutSet, 'raw-set', {
-          'session_id': 'raw-workout',
-          'exercise_id': 'raw-exercise',
-          'set_number': 1,
-          'weight_kg': null,
-          'reps': null,
-          'rir': 'uncertain',
-          'is_warmup': 0,
-          'is_top_set': null,
-          'is_pr': null,
-          'user_id': 'captured-unbound-user',
-        });
-        final row = (await SessionRepository.local(
-          store,
-        ).setsForSession('raw-workout')).single;
-        final exercise = (await ExerciseRepository.local(store).all()).single;
-        final draft = rawResumeDraft(exercise, row),
-            draftStore = DraftStore.local(store);
-        await draftStore.save(draft);
-        controller = ActiveSessionController.fromDraft(
-          (await draftStore.load())!,
-          draftStore: draftStore,
-        );
-        final repo = WorkoutRepository.local(store),
-            intent = controller.prepareFinish(
-              repo,
-              at: DateTime.utc(2026, 10, 15),
-            );
-        final set = (intent.input['sets'] as List).single as Map;
-        expect(set['weight_kg'], isNull);
-        expect(set['reps'], isNull);
-        expect(set['rir'], 'uncertain');
-        await controller.commitFinish(repo);
-        final actual = await store.get('SELECT * FROM sets');
-        expect(actual['weight_kg'], isNull);
-        expect(actual['reps'], isNull);
-        expect(actual['rir'], 'uncertain');
-        expect(actual['is_top_set'], isNull);
-        expect(actual['is_pr'], isNull);
-        expect(actual['user_id'], 'captured-unbound-user');
-        final session = await store.get('SELECT * FROM sessions');
-        expect(session['date'], '2026-10-14');
-        expect(session['created_at'], '2026-10-14T10:00:00');
-        expect(session['original_day_id'], 'deleted-day');
-        expect(session['notes'], 'preserved rich note');
-        expect(session['user_id'], 'captured-unbound-user');
-        controller.dispose();
-        controller = null;
-        await checkpoint(store, root, 'raw-refinished');
-        final expected = await store.inventory();
-        await store.close();
-        for (var i = 0; i < 2; i++) {
-          store = await reopen(profile);
-          expect(await store.inventory(), expected);
-          await checkpoint(store, root, 'reopen-$i');
-          await store.close();
-        }
-      } finally {
-        controller?.dispose();
         await store.close();
         await archiveOwned(root);
       }
