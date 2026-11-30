@@ -451,13 +451,22 @@ class _LegacyProfileBodyState extends State<_LegacyProfileBody> {
                           primary: app.pending == null,
                         ),
                         if (_documents == null) ...[
+                          // Linux development only: a phone picks the file.
                           const SizedBox(height: 16),
-                          TextField(
-                            key: const Key('legacy-backup-path'),
-                            controller: _path,
-                            enabled: !_busy,
-                            decoration: InputDecoration(
-                              labelText: l.alkionBackupPathLabel,
+                          Text(
+                            l.alkionBackupPathLabel,
+                            style: WorkoutType.body(
+                              size: 14,
+                              color: tokens.dim,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Semantics(
+                            label: l.alkionBackupPathLabel,
+                            child: TextField(
+                              key: const Key('legacy-backup-path'),
+                              controller: _path,
+                              enabled: !_busy,
                             ),
                           ),
                         ],
