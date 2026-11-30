@@ -2,6 +2,7 @@ import 'package:provider/provider.dart';
 import 'package:alkion/data/active_session_draft.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/l10n/app_localizations.dart';
+import 'package:alkion/util/dates.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/session_header.dart';
 import 'package:alkion/session/session_summary_screen.dart';
@@ -88,7 +89,12 @@ void main() {
             h.wrap(Scaffold(body: ProfileScreen(onClose: () {}))),
           );
           await settleReal(tester);
-          expect(find.textContaining('2026-10-03'), findsWidgets);
+          // Profile names the dated latest entry by its short date.
+          expect(
+            find.text(_en.alkionUnavailableOn(fmtDate('2026-10-03', 'en'))),
+            findsOneWidget,
+          );
+          expect(find.textContaining('2026-10-03'), findsNothing);
           expect(find.text('–'), findsWidgets);
           expect(
             find.textContaining('81.5kg'),
@@ -160,15 +166,21 @@ void main() {
           );
           await settleReal(tester);
           expect(find.text('–'), findsWidgets);
-          expect(find.textContaining('Date unavailable'), findsWidgets);
+          expect(find.text(_en.plainTodayNoDate), findsWidgets);
+          expect(find.textContaining('Date unavailable'), findsNothing);
+          if (day case final String raw when raw.isNotEmpty) {
+            expect(find.textContaining(raw), findsNothing);
+          }
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(
             h.wrap(const Scaffold(body: BodyweightView())),
           );
           await settleReal(tester);
+          // One plain note for the one entry with no date.
+          expect(find.text(_en.plainHistoryUndatedEntries(1)), findsOneWidget);
           expect(
             find.textContaining('current and time-window values unavailable'),
-            findsWidgets,
+            findsNothing,
           );
           expect(find.text('—'), findsWidgets);
           expect(tester.takeException(), isNull);
