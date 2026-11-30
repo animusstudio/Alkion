@@ -78,8 +78,8 @@ final class NativeAnimusSignIn implements AnimusBrowserPort {
        _onJar = onJar,
        _onRequestBody = onRequestBody;
 
-  /// At most this many requests between two user actions. T1 measured 8
-  /// between the code answer and the callback.
+  /// At most this many requests between two user actions. The qualification
+  /// run measured 8 between the code answer and the callback.
   static const requestBound = 12;
   static const defaultRequestTimeout = Duration(seconds: 20);
   static const bodyLimit = 1024 * 1024;

@@ -11,8 +11,8 @@ import 'package:logging/logging.dart';
 
 import 'native_sign_in_support.dart';
 
-/// Replays every T1 capture (fixtures/native_signin/README.md) through the
-/// real port and HTTP client, plus mutations of those captures for the
+/// Replays every qualification capture (fixtures/native_signin/README.md)
+/// through the real port and HTTP client, plus mutations of those captures for the
 /// replies the provider was never seen sending.
 void main() {
   final servers = <ReplayServer>[];

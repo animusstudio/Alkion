@@ -13,7 +13,7 @@ and the relevant approved plan before changing behavior; app rules are in
   or Go fully offline → Start new/Restore backup; existing profiles open directly.
   Startup performs no connection I/O before an explicit action. The explicitly
   configured [Animus connection](docs/alkion/animus-connection.md) permits
-  foreground browser authentication, a confirmed read-access check and a separate
+  foreground in-app sign-in (browser fallback for unsupported steps), a confirmed read-access check and a separate
   manual send of one supported native History workout with its required exercise
   definitions. No automatic/background/bulk sending, replica download or OTA
   transport is enabled. Final release identity/signing remain open.

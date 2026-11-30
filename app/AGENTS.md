@@ -6,8 +6,8 @@ startup opens existing selected profiles/store generations directly. Fresh
 startup offers optional sign-in or Go fully offline → Start new/Restore backup;
 entering those offline choices alone creates no profile. Local use stays
 account-free and offline; no connection I/O precedes an explicit action.
-Explicit configuration enables the [optional Animus connection](../docs/alkion/animus-connection.md): external
-browser authentication, scoped session storage and a confirmed foreground
+Explicit configuration enables the [optional Animus connection](../docs/alkion/animus-connection.md):
+in-app sign-in with a browser fallback, scoped session storage and a confirmed foreground
 read-access check. A separate confirmed History action may manually send one
 supported native workout and its required definitions. No automatic/background
 sending, bulk history attachment, replica download or OTA update transport is

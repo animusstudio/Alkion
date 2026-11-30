@@ -7,8 +7,7 @@ These files replay real provider replies to the in-app sign-in
 
 Each fixture comes from one capture of the isolated qualification harness:
 pinned Authentik 2026.8.5 behind no edge, synthetic accounts only, driven by
-the harness's Python mimic of this client (Animus native sign-in plan, task
-T1, 2026-11-30). The harness passed every capture through its allow-list
+the harness's Python mimic of this client (2026-11-30). The harness passed every capture through its allow-list
 redactor and a mandatory gate before it left the harness:
 
 - hosts became `identity.example.test`, the client `test-client`, the flow
