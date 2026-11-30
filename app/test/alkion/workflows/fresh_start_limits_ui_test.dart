@@ -187,7 +187,7 @@ void main() {
   );
 
   // A catalog plan slot asking for 100 working sets (or warm-ups) is refused
-  // with the dialog naming its exercise, like the classic slot below; it once
+  // with the dialog naming its exercise, like the slot tests below; it once
   // threw an unnamed limit that the dialog could not show.
   for (final (kind, working, warmups) in [
     ('working sets', 100, 0),
