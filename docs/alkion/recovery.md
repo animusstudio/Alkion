@@ -46,10 +46,13 @@ Restore needs a backup at schema `user_version` 8 or newer; older ones fail as
 `restore_backup_too_old` before staging ([backup](backup.md#version-floor)). At
 launch `abandonUnrestorable()` abandons a pending restore left by an older
 build, with reason `backup_not_restorable_here`, and the app shows a notice
-that it was set aside. A pending intent that cannot be read fails as
+that it was set aside. Abandonment is the one write before the legacy check:
+it adds one `restore_journal` row and resets `write_state` in the kept
+generation, as every abandon does. A pending intent that cannot be read fails as
 `restore_intent_invalid` and reaches the launch failure screen. A fresh
 first-start preparation left over from a build before schema 8 is never
-completed; Start new moves it aside with the root.
+completed: it is refused as `restore_backup_too_old`, the refusal screen opens,
+and Start new moves it aside with the root.
 
 ## Legacy profile refusal
 

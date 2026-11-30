@@ -60,4 +60,3 @@ after settling Animus sends and verifying a backup of the old build on the host:
 - A backup made by the new build restores; a backup from the old build is
   refused as not restorable here.
 - Attach Animus again.
-

@@ -282,7 +282,9 @@ origin-mapping, source-artifact, source-revision, import-journal,
 import-generation or correspondence tables, or a stored draft or
 finished-recovery block without catalog selection ([spec D1](../specs/2026-11-23-legacy-store-removal.md)). Below schema 5 the
 catalog columns do not exist, so any exercise, set or `day_template_items` row
-counts. The check reads only; files, WAL and SHM stay unchanged.
+counts. The check reads only; files, WAL and SHM stay unchanged. (A pending
+older-build restore is abandoned before this check runs; see
+[recovery](recovery.md#pending-restores-and-the-version-floor).)
 
 The open then refuses with `legacy_profile_preserved`. Nothing is converted,
 deleted or rewritten, and the refusal screen ([recovery](recovery.md#legacy-profile-refusal))

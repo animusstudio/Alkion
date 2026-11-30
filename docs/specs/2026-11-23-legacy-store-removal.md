@@ -121,6 +121,9 @@ writes catalog-native data.
   migration. A pending restore or fresh preparation begun by an older build is resolved at launch,
   before the gate: if its backup predates 8, it is abandoned through the existing abandon path
   with a plain notice, and the old profile is then judged by D1. It is never completed.
+  *Amendment 2026-11-30 (implementation):* a leftover fresh preparation has no abandon path. It is
+  refused as `restore_backup_too_old`, the refusal screen opens, and Start new (D3) moves it aside
+  with the root. Pending replace restores are abandoned as stated.
 - **D8 Profile creation.** A new profile is created at the latest schema through the same chain.
 - **D9 Leaving the old data.** Preserved files cannot leave the device by themselves and a
   downgrade means uninstalling, which wipes them. The refusal screen's **Save a copy** writes a raw
@@ -173,7 +176,8 @@ writes catalog-native data.
 - **S11.** A profile newer than 8, a foreign profile and a corrupt store keep their existing
   "preserved" refusals, even when they also hold legacy rows.
 - **S12.** A pending restore or fresh preparation from an older build whose backup predates 8 is
-  abandoned with a notice, never completed.
+  abandoned with a notice, never completed. *Amendment 2026-11-30:* a fresh preparation is refused
+  and moved aside by Start new instead (see D7).
 - **S13.** After Start new, an old-profile notification tap is refused as foreign, its journal
   entry is removed and the app stays stable. The sibling journals do not move.
 - **S16.** Start new with a pending sign-in reservation is refused with the existing conflict and
