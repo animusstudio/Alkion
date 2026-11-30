@@ -21,6 +21,15 @@ final class StoreException implements Exception {
   String toString() => 'Alkion store: $category';
 }
 
+/// The store refuses, read-only and before any write, a profile that still
+/// holds pre-catalog data (spec D1/D2). Its files stay byte-identical.
+const legacyProfilePreserved = 'legacy_profile_preserved';
+
+/// Test seam: named boundaries inside the open's single migration write
+/// transaction. A throw aborts it and rolls back; [tx] writes inside it.
+typedef MigrationCheckpoint =
+    Future<void> Function(String phase, SqliteWriteContext tx);
+
 final class StoreToken {
   const StoreToken(this.profileId, this.generation);
   final String profileId;
@@ -138,6 +147,7 @@ final class LocalStore implements LocalDatabase {
     required AlkionProfile profile,
     required String expectedProfileId,
     SchemaRegistry? schema,
+    MigrationCheckpoint? migrationCheckpoint,
   }) async {
     final registry = schema ?? remoteRecoverySchemaRegistry();
     final path = await profile.databasePath(
@@ -182,7 +192,7 @@ final class LocalStore implements LocalDatabase {
         throw const StoreException('unsupported_journal_preserved');
       }
       if (exists) {
-        _preflight(path, profile, registry);
+        _preflight(path, profile, registry, legacyGate: true);
       }
       database = SqliteDatabase.withFactory(_StoreOpenFactory(path));
       await database.initialize();
@@ -194,8 +204,21 @@ final class LocalStore implements LocalDatabase {
           for (final migration in registry.migrations.where(
             (m) => m.version > previousVersion,
           )) {
-            for (final statement in migration.statements) {
-              await tx.execute(statement);
+            await migrationCheckpoint?.call(
+              'migration-${migration.version}-begin',
+              tx,
+            );
+            // Spec D6: after the earlier migrations ran in this transaction,
+            // recheck D1 and capture every table's rows before any statement.
+            final rowsBefore = migration.version == compatViewRemovalVersion
+                ? await _rowsBeforeCompatViewRemoval(tx, migration.version - 1)
+                : null;
+            for (var i = 0; i < migration.statements.length; i++) {
+              await migrationCheckpoint?.call(
+                'migration-${migration.version}-statement-$i',
+                tx,
+              );
+              await tx.execute(migration.statements[i]);
             }
             if (migration.version == 1) {
               await tx.execute(
@@ -215,6 +238,17 @@ final class LocalStore implements LocalDatabase {
                 migration.expectedSchemaDigest) {
               throw const StoreException('migration_shape_mismatch');
             }
+            if (rowsBefore != null) {
+              await migrationCheckpoint?.call(
+                'migration-${migration.version}-rows',
+                tx,
+              );
+              final after = await _tableRowDigests(tx, migration.version);
+              if (after.length != rowsBefore.length ||
+                  after.entries.any((e) => rowsBefore[e.key] != e.value)) {
+                throw const StoreException('migration_rows_changed');
+              }
+            }
             await tx.execute('INSERT INTO schema_migrations VALUES(?,?,?)', [
               migration.version,
               migration.digest,
@@ -222,6 +256,7 @@ final class LocalStore implements LocalDatabase {
             ]);
             await tx.execute('PRAGMA user_version = ${migration.version}');
           }
+          await migrationCheckpoint?.call('migrations-before-commit', tx);
         });
         flushDirectory(File(path).parent.path);
         flushDirectory(Directory(File(path).parent.path).parent.path);
@@ -248,11 +283,14 @@ final class LocalStore implements LocalDatabase {
     }
   }
 
+  /// [legacyGate] applies spec D1 on open. Pool recovery revalidates a store
+  /// this process already admitted, so it does not judge its rows again.
   static void _preflight(
     String path,
     AlkionProfile profile,
-    SchemaRegistry registry,
-  ) {
+    SchemaRegistry registry, {
+    required bool legacyGate,
+  }) {
     sqlite.Database? reader;
     Directory? inspection;
     final sources = <String, Map<String, Object?>>{};
@@ -340,6 +378,12 @@ final class LocalStore implements LocalDatabase {
           registry.at(version).expectedSchemaDigest) {
         throw const StoreException('unknown_schema_preserved');
       }
+      // Last, so the checks above keep their codes (spec S11), and on the
+      // verified shape, so no marker query can name a missing column.
+      if (legacyGate &&
+          _legacyMarkerPresent(version, (sql) => reader!.select(sql))) {
+        throw const StoreException(legacyProfilePreserved);
+      }
     } on StoreException {
       rethrow;
     } catch (_) {
@@ -354,6 +398,130 @@ final class LocalStore implements LocalDatabase {
         inspection?.deleteSync(recursive: true);
       }
     }
+  }
+
+  /// Spec D1, read-only. Below version 5 no catalog bytes column exists, so
+  /// every definition, slot and set row is pre-catalog. Tombstoned rows
+  /// count; an empty profile is clean. The last query's rows are judged by
+  /// [_uncatalogedStoredBlock].
+  static List<String> _legacyMarkerQueries(int version) => [
+    if (version < 5)
+      for (final table in const ['exercises', 'sets', 'day_template_items'])
+        'SELECT 1 FROM $table LIMIT 1'
+    else ...const [
+      'SELECT 1 FROM exercises WHERE execution_definition_bytes IS NULL LIMIT 1',
+      'SELECT 1 FROM sets WHERE catalog_set_bytes IS NULL LIMIT 1',
+      'SELECT 1 FROM day_template_items WHERE catalog_selection_bytes IS NULL LIMIT 1',
+    ],
+    "SELECT 1 FROM derived_results WHERE profile_version='reps-compat/1' LIMIT 1",
+    'SELECT 1 FROM corrections WHERE source_revision_id IS NULL LIMIT 1',
+    for (final table in const [
+      'origin_mappings',
+      'source_artifacts',
+      'source_revisions',
+      'import_journal',
+      'import_generations',
+      'correspondence',
+    ])
+      'SELECT 1 FROM $table LIMIT 1',
+    _storedBlocksQuery,
+  ];
+
+  static const _storedBlocksQuery =
+      "SELECT state_kind,payload_bytes FROM local_state WHERE state_kind IN ('draft','finishedRecovery')";
+
+  static bool _legacyMarkerPresent(
+    int version,
+    Iterable<Map<String, Object?>> Function(String sql) select,
+  ) => _legacyMarkerQueries(version).any(
+    (sql) => sql == _storedBlocksQuery
+        ? select(sql).any(_uncatalogedStoredBlock)
+        : select(sql).isNotEmpty,
+  );
+
+  /// A stored draft, or the draft inside a finished-recovery snapshot, with a
+  /// block that has no catalog selection. An unreadable payload is left to
+  /// the launch quarantine, which keeps it as evidence.
+  static bool _uncatalogedStoredBlock(Map<String, Object?> row) {
+    Object? value;
+    try {
+      final payload = row['payload_bytes'];
+      value = jsonDecode(
+        payload is String ? payload : utf8.decode((payload as List).cast()),
+      );
+    } catch (_) {
+      return false;
+    }
+    final draft = row['state_kind'] == 'draft'
+        ? value
+        : value is Map
+        ? value['draft']
+        : null;
+    final blocks = draft is Map ? draft['blocks'] : null;
+    return blocks is List &&
+        blocks.any(
+          (block) => block is Map && block['catalogSelection'] == null,
+        );
+  }
+
+  /// Spec D6, inside the migration transaction before migration 8's first
+  /// statement: recheck D1, then capture every table's canonical rows.
+  static Future<Map<String, String>> _rowsBeforeCompatViewRemoval(
+    SqliteWriteContext tx,
+    int version,
+  ) async {
+    final results = <String, List<Map<String, Object?>>>{
+      for (final sql in _legacyMarkerQueries(version))
+        sql: await tx.getAll(sql),
+    };
+    if (_legacyMarkerPresent(version, (sql) => results[sql]!)) {
+      throw const StoreException(legacyProfilePreserved);
+    }
+    return _tableRowDigests(tx, version);
+  }
+
+  /// Canonical per-table row digests over the covered tables, excluding
+  /// `schema_migrations` as restore does: rows in primary-key order, every
+  /// value tagged by storage class.
+  static Future<Map<String, String>> _tableRowDigests(
+    SqliteReadContext tx,
+    int version,
+  ) async => {
+    for (final table in preservedTablesAt(version))
+      if (table != 'schema_migrations') table: await _tableRowDigest(tx, table),
+  };
+
+  static Future<String> _tableRowDigest(
+    SqliteReadContext tx,
+    String table,
+  ) async {
+    final keys =
+        (await tx.getAll(
+            'PRAGMA table_info($table)',
+          )).where((column) => (column['pk'] as int) > 0).toList()
+          ..sort((a, b) => (a['pk'] as int).compareTo(b['pk'] as int));
+    final order = keys.isEmpty
+        ? 'rowid'
+        : keys.map((column) => column['name']).join(',');
+    final rows = await tx.getAll('SELECT * FROM $table ORDER BY $order');
+    Object? canonical(Object? value) => switch (value) {
+      List<int>() => {'blob': base64Encode(value)},
+      double() => {'real': value.toString()},
+      _ => value,
+    };
+    return sha256
+        .convert(
+          utf8.encode(
+            jsonEncode([
+              for (final row in rows)
+                [
+                  for (final entry in row.entries)
+                    [entry.key, canonical(entry.value)],
+                ],
+            ]),
+          ),
+        )
+        .toString();
   }
 
   static void _verifyCaptured(
@@ -544,7 +712,7 @@ final class LocalStore implements LocalDatabase {
       await _database.close();
       _recoveryEvents.add(RecoveryPhase.poolClosed);
       await profile.databasePath(expectedProfileId: profileId);
-      _preflight(path, profile, schema);
+      _preflight(path, profile, schema, legacyGate: false);
       _database = SqliteDatabase.withFactory(_StoreOpenFactory(path));
       await _database.initialize();
       await _checkMetadata(_database, token);

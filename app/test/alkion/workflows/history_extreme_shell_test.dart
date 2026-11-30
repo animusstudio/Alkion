@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
@@ -19,7 +18,6 @@ import 'package:alkion/store/local_store.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/ui/history_screen.dart';
-import 'package:alkion/ui/profile_screen.dart';
 import 'package:alkion/ui/set_editor_sheet.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/util/dates.dart';
@@ -30,8 +28,6 @@ import '../../support/layout_expect.dart';
 import '../domains/best_load_consumers_test.dart'
     show ConsumerHarness, editLoad, importedBytes, visibility;
 import '../domains/local_screen_harness.dart';
-import 'compatibility_history_test.dart' show checkpoint;
-import '../../support/icon_finders.dart';
 import '../../support/stored_rows.dart';
 
 /// The accepted overflow fixture's set rows on a clock-derived in-window day,
@@ -201,16 +197,6 @@ Future<Map<String, String>> localIds(LocalDatabase db, String table) async => {
     row['id'] as String: row['id'] as String,
 };
 
-/// Rows, field presence, raw decimals, IDs, revisions, captured flags,
-/// corrections, operations, every other preserved table and the compatible
-/// view.
-Future<Map<String, Object?>> snapshot(LocalStore db) async => {
-  'inventory': await db.inventory(),
-  'compat': await db.getAll(
-    'SELECT * FROM reps_compat1_legacy_local ORDER BY id',
-  ),
-};
-
 final _en = lookupAppLocalizations(const Locale('en'));
 
 /// The volume tile's explained `—`.
@@ -280,7 +266,7 @@ Future<void> expandFirstCard(WidgetTester tester) async {
 
 const kgRows = [
   '12.5kg ×—',
-  '60kg ×5',
+  '100kg ×5',
   '— ×5',
   '— ×5',
   '— ×5',
@@ -290,52 +276,6 @@ const kgRows = [
   '-5.25kg ×5',
   '0kg ×5',
 ];
-const lbRows = [
-  '28lb ×—',
-  '132lb ×5',
-  '— ×5',
-  '— ×5',
-  '— ×5',
-  '— ×5',
-  '— ×5',
-  '— ×5',
-  '-12lb ×5',
-  '0lb ×5',
-];
-
-/// The repaired extreme History: unavailable tile, explanations, 5/11 known.
-void expectExtremeTile(AppLocalizations l, Unit unit) {
-  expect(inHistory(volumeDash(l)), findsOneWidget);
-  expect(
-    inHistory(find.text(l.alkionVolumeOutOfRange(unit.name))),
-    findsOneWidget,
-  );
-  // The four-week line and the card header both read History evidence.
-  expect(
-    inHistory(find.text(l.plainHistoryKnownSets(5, 11))),
-    findsNWidgets(2),
-  );
-  expect(inHistory(find.text(l.plainHistoryKnownSets(4, 11))), findsNothing);
-  expect(find.textContaining('reps-compat'), findsNothing);
-}
-
-void expectExtremeRows(WidgetTester tester, AppLocalizations l, Unit unit) {
-  expect(rowTexts(tester), unit == Unit.kg ? kgRows : lbRows);
-  expect(inHistory(find.text(l.alkionLoadUnavailable)), findsOneWidget);
-  expect(
-    find.descendant(
-      of: find.byType(SessionCardBody),
-      matching: findGlyph(AlkionGlyph.energy),
-    ),
-    findsNWidgets(9),
-  );
-  for (final bad in ['Infinity', 'NaN', '9223372036854775807']) {
-    expect(
-      find.textContaining(bad, findRichText: true, skipOffstage: false),
-      findsNothing,
-    );
-  }
-}
 
 /// Opens the set editor on the overflow row and its editing card, checks the
 /// unavailable line, seed and caption, then closes without an edit.
@@ -414,263 +354,6 @@ void main() {
         await tester.runAsync(() => errors.retain(h.root));
         await h.unmount(tester);
         await h.close(tester);
-      }
-      expect(errors.records.length, 0, reason: described);
-    },
-  );
-
-  testWidgets(
-    'repaired extreme History reads, opens the set editor and is preserved '
-    'across two reopens; unit switches and an ordinary edit refresh it',
-    (tester) async {
-      final semantics = tester.ensureSemantics();
-      final h = ConsumerHarness();
-      final l = _en;
-      final bytes = historyExtremeBytes(DateTime.now());
-      late Map<String, String> sets;
-      late String workout;
-      late Map<String, Object?> baseline;
-      await h.open(
-        tester,
-        seed: (db) async {
-          await seedInto(db, bytes);
-          sets = await localIds(db, 'sets');
-          workout = (await localIds(db, 'sessions'))['old']!;
-          expect(await db.getAll('SELECT * FROM operations'), isEmpty);
-          // Before any read.
-          baseline = await snapshot(db);
-          await checkpoint(db, h.root, 'imported');
-        },
-      );
-      final errors = ErrorLog()..start();
-      var described = '';
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      // Profile's platform reads, pointed at the disposable root.
-      messenger.setMockMethodCallHandler(
-        const MethodChannel('plugins.flutter.io/path_provider'),
-        (call) async => h.root.path,
-      );
-      messenger.setMockMethodCallHandler(
-        const MethodChannel('dev.fluttercommunity.plus/package_info'),
-        (call) async => <String, dynamic>{
-          'appName': 'Alkion Dev',
-          'packageName': 'dev.animusstudio.alkion.dev',
-          'version': '0.0.0',
-          'buildNumber': '0',
-          'buildSignature': '',
-        },
-      );
-      try {
-        setPhone(tester, width: 412, height: 2400);
-
-        // ── Read-only interval ──────────────────────────────────────────
-        await showHistory(tester, h);
-        expectExtremeTile(l, Unit.kg);
-        expect(
-          summaryValue(l, l.historySummaryPrs, '9'),
-          findsOneWidget,
-          reason: 'PR count unchanged',
-        );
-        await expandFirstCard(tester);
-        expectExtremeRows(tester, l, Unit.kg);
-        expect(
-          find.bySemanticsLabel(RegExp(l.alkionRepsUnavailableLabel)),
-          findsWidgets,
-        );
-        expect(
-          find.bySemanticsLabel(RegExp(l.alkionLoadUnavailableLabel)),
-          findsWidgets,
-        );
-        await openOverflowEditor(
-          tester,
-          l,
-          sets['overflow']!,
-          'Imported overflow',
-        );
-        await closeSheet(tester);
-        expectExtremeRows(tester, l, Unit.kg);
-        // Read-only consumer: Profile counts with the extreme fixture.
-        await tester.pumpWidget(
-          h.wrap(Scaffold(body: ProfileScreen(onClose: () {}))),
-        );
-        await settleReal(tester, ticks: 10);
-        for (final (label, value) in [
-          (l.profileStatSessions, '1'),
-          (l.profileStatPrs, '9'),
-        ]) {
-          expect(
-            find.descendant(
-              of: find
-                  .ancestor(
-                    of: find.text(label),
-                    matching: find.byType(Container),
-                  )
-                  .first,
-              matching: find.text(value),
-            ),
-            findsOneWidget,
-            reason: label,
-          );
-        }
-        expect(errors.records, isEmpty, reason: errors.describe());
-        await tester.runAsync(() async {
-          expect(await snapshot(h.database), baseline);
-          await checkpoint(h.database, h.root, 'after-read-only');
-        });
-
-        // ── Two independent reopens repeat the History results ──────────
-        for (var i = 0; i < 2; i++) {
-          await h.reopen(tester, i);
-          await tester.runAsync(
-            () async => expect(await snapshot(h.database), baseline),
-          );
-          await showHistory(tester, h);
-          expectExtremeTile(l, Unit.kg);
-          await expandFirstCard(tester);
-          expectExtremeRows(tester, l, Unit.kg);
-          await openOverflowEditor(
-            tester,
-            l,
-            sets['overflow']!,
-            'Imported overflow',
-          );
-          await closeSheet(tester);
-          expect(errors.records, isEmpty, reason: errors.describe());
-          await tester.runAsync(
-            () async => expect(await snapshot(h.database), baseline),
-          );
-        }
-
-        // ── Outside the read-only interval ──────────────────────────────
-        // One stream instance re-listens; History and Summary bases differ.
-        await tester.runAsync(() async {
-          final stream = SessionRepository.local(
-            h.localDatabase,
-          ).watchSessionStats();
-          for (var i = 0; i < 2; i++) {
-            final row = (await stream.first).single;
-            final evidence = row.volumeEvidence!;
-            expect((evidence.known, evidence.total), (5, 11));
-            expect((row.coverage!.known, row.coverage!.total), (4, 11));
-            // 5 × 10^400 + 768.75, from the fixture text.
-            final ten = BigInt.from(10);
-            expect(
-              evidence.knownSum.coefficient * BigInt.from(100),
-              (BigInt.from(5) * ten.pow(400) * BigInt.from(100) +
-                      BigInt.from(76875)) *
-                  ten.pow(evidence.knownSum.scale),
-            );
-            expect(row.exerciseCount, 10);
-            expect(row.prCount, 9);
-            expect(row.tonnageKg.isFinite, isFalse, reason: 'legacy only');
-          }
-          expect(
-            (await h.database.get(
-              'SELECT COUNT(DISTINCT exercise_id) AS n FROM reps_compat1_legacy_local WHERE deleted=0 AND legacy_local_pr=1',
-            ))['n'],
-            9,
-          );
-        });
-
-        // Unit preference writes, on the History still shown and expanded
-        // from the last reopen.
-        expectExtremeRows(tester, l, Unit.kg);
-        h.units.setUnit(Unit.lb);
-        await settleReal(tester, ticks: 8);
-        expectExtremeTile(l, Unit.lb);
-        expectExtremeRows(tester, l, Unit.lb);
-        h.units.setUnit(Unit.kg);
-        await settleReal(tester, ticks: 8);
-        expectExtremeTile(l, Unit.kg);
-        expectExtremeRows(tester, l, Unit.kg);
-        await tester.runAsync(() async {
-          await h.units.flushPersistence();
-          final after = await snapshot(h.database);
-          final inventory = after['inventory'] as Map;
-          final base = baseline['inventory'] as Map;
-          for (final table in inventory.keys) {
-            if (table == 'local_state') continue;
-            expect(inventory[table], base[table], reason: table as String);
-          }
-          expect(
-            (inventory['local_state'] as List)
-                .map((r) => r['state_key'])
-                .toList(),
-            contains('units'),
-          );
-        });
-
-        // The deliberate ordinary edit; the mounted tile refreshes.
-        final history = tester.state(find.byType(HistoryScreen));
-        await tester.runAsync(
-          () =>
-              editLoad(h.localDatabase, workout, sets['overflow']!, '20.0000'),
-        );
-        await settleReal(tester, ticks: 12);
-        expect(tester.state(find.byType(HistoryScreen)), same(history));
-        expect(inHistory(find.text('874kg')), findsOneWidget);
-        expect(inHistory(volumeDash(l)), findsNothing);
-        expect(
-          inHistory(find.text(l.alkionVolumeOutOfRange('kg'))),
-          findsNothing,
-        );
-        expect(
-          inHistory(find.text(l.plainHistoryKnownSets(5, 11))),
-          findsNWidgets(2),
-        );
-        expect(
-          rowTexts(tester),
-          [for (final row in kgRows) row]..[6] = '20kg ×5',
-        );
-        expect(summaryValue(l, l.historySummaryPrs, '9'), findsOneWidget);
-        expect(
-          find.descendant(
-            of: find.byType(SessionCardBody),
-            matching: findGlyph(AlkionGlyph.energy),
-          ),
-          findsNWidgets(9),
-        );
-        h.units.setUnit(Unit.lb);
-        await settleReal(tester, ticks: 8);
-        expect(inHistory(find.text('1.9k lb')), findsOneWidget);
-        h.units.setUnit(Unit.kg);
-        await settleReal(tester, ticks: 8);
-        await tester.runAsync(() async {
-          final after = (await snapshot(h.database))['inventory'] as Map;
-          final base = baseline['inventory'] as Map;
-          final changed = sets['overflow'];
-          final before = {for (final r in base['sets'] as List) r['id']: r};
-          for (final row in after['sets'] as List) {
-            if (row['id'] == changed) {
-              expect(row['weight_kg'], '20.0000');
-              expect(row['revision'], before[changed]['revision'] + 1);
-            } else {
-              expect(row, before[row['id']], reason: row['id'] as String);
-            }
-          }
-          await checkpoint(h.database, h.root, 'after-edit');
-        });
-
-        // A remounted History shows the same evidence.
-        await h.unmount(tester);
-        await showHistory(tester, h);
-        expect(inHistory(find.text('874kg')), findsOneWidget);
-        await expandFirstCard(tester);
-        expect(rowTexts(tester)[6], '20kg ×5');
-      } finally {
-        errors.stop();
-        described = errors.describe();
-        await tester.runAsync(() => errors.retain(h.root));
-        for (final channel in [
-          'plugins.flutter.io/path_provider',
-          'dev.fluttercommunity.plus/package_info',
-        ]) {
-          messenger.setMockMethodCallHandler(MethodChannel(channel), null);
-        }
-        await h.unmount(tester);
-        await h.close(tester);
-        semantics.dispose();
       }
       expect(errors.records.length, 0, reason: described);
     },

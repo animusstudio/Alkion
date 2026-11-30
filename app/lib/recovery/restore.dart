@@ -42,6 +42,13 @@ const reconciliationCategory = 'restore_reconciliation';
 /// could not be read: its newer work is an explicit unknown loss boundary.
 const unknownNewerWork = 'unknown_previous_unreadable';
 
+/// Why a pending restore was abandoned, journaled in the kept generation and
+/// in its staging marker: the owner's explicit keep-current choice, or the
+/// launch resolution of a restore whose backup this build cannot restore.
+const explicitAbandonReason = 'explicit_keep_current_generation';
+const unrestorableAbandonReason = 'backup_not_restorable_here';
+const _abandonReasons = [explicitAbandonReason, unrestorableAbandonReason];
+
 /// Never compared as newer work: metadata replaced by the selection itself.
 const _selectionMetadata = {'profile_state', 'schema_migrations'};
 
@@ -120,7 +127,9 @@ final class RestoreService {
   /// Verifies [backup] on the receiving side, then restores it. The same
   /// profile is replaced with preservation and reconciliation; an empty
   /// support root receives the profile as separate storage; any other
-  /// profile is refused before a byte changes.
+  /// profile, a backup older than [restorableSince] ([backupTooOld]) and a
+  /// legacy profile ([legacyProfilePreserved]) are refused before a byte
+  /// changes.
   Future<RestoreOutcome> restore(File backup) async {
     final verified = await verifyBackupFile(
       backup,
@@ -154,7 +163,11 @@ final class RestoreService {
         schema: schema,
       );
     } on StoreException catch (error) {
-      if (error.category == 'profile_in_use') {
+      // A legacy profile is not an unreadable generation to replace: it stays
+      // as found and leaves only through Start new (spec D2, D4). Nothing is
+      // staged or selected.
+      if (error.category == 'profile_in_use' ||
+          error.category == legacyProfilePreserved) {
         rethrow;
       }
       previous = _Previous.unreadable(
@@ -458,6 +471,15 @@ final class RestoreService {
         throw const StoreException('restore_target_not_empty');
       }
       return const FreshRestoreState(canStartLocal: true);
+    }
+    // A first-start restore an older build prepared from a backup this build
+    // cannot restore is never completed (spec D7, S12). It leaves through
+    // Start new, which moves the root and this preparation aside.
+    if (!_restorable(
+      preparation,
+      invalid: 'fresh_restore_preparation_invalid',
+    )) {
+      throw const StoreException(backupTooOld);
     }
     final profileId = preparation['profile_id'] as String;
     _checkFreshTarget(root, profileId);
@@ -877,8 +899,12 @@ final class RestoreService {
     );
   }
 
-  /// Interrupted restores of the existing profile, oldest ID first.
+  /// Interrupted restores of the existing profile, oldest ID first: what the
+  /// interrupted-restore screen offers at launch. Restores an older build
+  /// staged from a backup this build cannot restore are first resolved by
+  /// [abandonUnrestorable], so they are never offered for completion.
   Future<List<PendingRestore>> pending() async {
+    await abandonUnrestorable();
     final profile = await AlkionProfile.existing(supportRoot: supportRoot);
     if (profile == null) {
       return const [];
@@ -892,12 +918,49 @@ final class RestoreService {
     ];
   }
 
+  /// Spec D7, S12: at launch, before any store opens, a pending restore whose
+  /// backup predates [restorableSince] (only an older build staged one) is
+  /// abandoned through [abandon]'s path, recorded with its own reason
+  /// [unrestorableAbandonReason]. The kept generation is then judged on open
+  /// like any other. Returns the abandoned restore IDs, the notice; empty when
+  /// there is nothing to resolve, so a repeated call changes nothing. A
+  /// restore whose abandonment is refused stays pending, and [complete] still
+  /// refuses it. An intent without valid backup evidence is never abandoned
+  /// here: it refuses the call as `restore_intent_invalid`.
+  Future<List<String>> abandonUnrestorable() async {
+    final profile = await AlkionProfile.existing(supportRoot: supportRoot);
+    if (profile == null) return const [];
+    final directory = await profile.profileDirectory(
+      expectedProfileId: profile.profileId,
+    );
+    // Every pending intent is read first: an invalid one refuses the whole
+    // resolution before anything is abandoned.
+    final unrestorable = [
+      for (final id in pendingRestoreIds(directory))
+        if (!_restorable(_readIntent(directory, id))) id,
+    ];
+    final abandoned = <String>[];
+    for (final id in unrestorable) {
+      try {
+        await _abandon(id, unrestorableAbandonReason);
+        abandoned.add(id);
+      } on Exception {
+        // Left pending with its bytes: the screen still offers keep current.
+      }
+    }
+    return abandoned;
+  }
+
   /// Explicitly completes an interrupted restore from its verified staging.
   Future<RestoreOutcome> complete(String restoreId) async {
     final (directory, intent) = await _pendingIntent(restoreId);
+    final restorable = _restorable(intent);
     if ((intent['backup'] as Map)['application_id'] !=
         AlkionIdentity.applicationId) {
       throw const StoreException('backup_foreign_variant');
+    }
+    if (!restorable) {
+      throw const StoreException(backupTooOld);
     }
     final owner = _acquire(directory);
     try {
@@ -911,9 +974,16 @@ final class RestoreService {
   /// Explicitly keeps the current generation: removes this restore's own fence
   /// (generation stays advanced, so earlier tokens remain stale), journals the
   /// decision there and marks the restore abandoned. Staging is retained.
-  Future<void> abandon(String restoreId) async {
+  Future<void> abandon(String restoreId) =>
+      _abandon(restoreId, explicitAbandonReason);
+
+  /// [abandon]'s path, journaled and marked with [reason]. A decision
+  /// already committed for this restore, with either known reason, is
+  /// completed as journaled: its marker records that reason.
+  Future<void> _abandon(String restoreId, String reason) async {
     final (directory, _) = await _pendingIntent(restoreId);
     final owner = _acquire(directory);
+    var markerReason = reason;
     try {
       // Re-read identity, intent and pending selection while holding ownership.
       final (lockedDirectory, intent) = await _pendingIntent(restoreId);
@@ -1019,37 +1089,47 @@ final class RestoreService {
               throw const StoreException('foreign_profile');
             }
             final generation = previous['generation'] as int;
-            final decision = {
+            Map<String, Object?> decisionFor(String reason) => {
               'blob_base64': base64.encode(
                 localBytes({
                   'format': restoreJournalFormat,
                   'restore_id': restoreId,
-                  'decision': 'explicit_keep_current_generation',
+                  'decision': reason,
                   'staging_retained': stagedPath,
                 }),
               ),
             };
+            final decision = decisionFor(reason);
             final decisions = state.tables['restore_journal']!
                 .where((entry) => entry['restore_id'] == restoreId)
                 .toList();
             if (decisions.isNotEmpty) {
-              // Only our exact committed decision can bridge the marker gap.
-              // Remove just that row to re-check every pre-decision work byte.
+              // Only this restore's exact committed decision, for a known
+              // reason, can bridge the marker gap. Remove just that row to
+              // re-check every pre-decision work byte.
               final entry = decisions.singleOrNull;
+              final journaled = entry == null
+                  ? null
+                  : _abandonReasons
+                        .where(
+                          (known) => _same(
+                            entry['entry_bytes'] as Map<String, Object?>,
+                            decisionFor(known),
+                          ),
+                        )
+                        .singleOrNull;
               if (entry == null ||
+                  journaled == null ||
                   entry['profile_id'] != intent['profile_id'] ||
                   entry['entry_id'] != 'abandoned' ||
                   entry['from_generation'] != row['generation'] ||
                   entry['to_generation'] != row['generation'] ||
-                  !_same(
-                    entry['entry_bytes'] as Map<String, Object?>,
-                    decision,
-                  ) ||
                   row['write_state'] != 'writable' ||
                   (row['generation'] != generation &&
                       row['generation'] != generation + 1)) {
                 throw const StoreException('restore_source_changed');
               }
+              markerReason = journaled;
               final beforeDecision = CoveredState({
                 ...state.tables,
                 'restore_journal': [
@@ -1106,7 +1186,7 @@ final class RestoreService {
         ),
         localBytes({
           'restore_id': restoreId,
-          'reason': 'explicit_keep_current_generation',
+          'reason': markerReason,
           'at': OperationInstant.now().text,
         }),
       );
@@ -1134,6 +1214,20 @@ final class RestoreService {
       throw const StoreException('foreign_profile');
     }
     return (directory, intent);
+  }
+
+  /// Whether the backup evidence recorded in [record] (an intent, or a
+  /// validated preparation) names a snapshot this build restores (spec D7).
+  /// Missing or malformed evidence is never read as "too old": it is refused
+  /// as [invalid].
+  bool _restorable(
+    Map<String, Object?> record, {
+    String invalid = 'restore_intent_invalid',
+  }) {
+    final backup = record['backup'];
+    final version = backup is Map ? backup['schema_user_version'] : null;
+    if (version is! int) throw StoreException(invalid);
+    return restorableUserVersionFor(schema, version);
   }
 
   ProfileOwnership _acquire(String profileDirectory) {

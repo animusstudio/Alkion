@@ -24,6 +24,23 @@ purge, release, signing or publication.
 | Archive retention window | The 30-day final-legacy-archive window starts only after both qualified retirement and a restore check | No window or deletion starts here. **Not started.** |
 | Android | SDK/JDK, an explicitly identified fresh synthetic emulator, co-install/provider/storage/notification isolation, minimize/kill/+30s/permission behavior | Not installed or run in T7 by direction. **UNRUN.** |
 
+## Legacy store removal gates (schema 8)
+
+From the [legacy store removal plan](../plans/2026-11-23-legacy-store-removal.md);
+all UNRUN until the owner does them.
+
+1. **Before installing:** settle Animus sends so none are pending; make a backup
+   with the current build, copy it off the device and verify it with the host
+   tool (`alkion-verify-backup`). It cannot be restored into this version; it
+   is the input for the later one-shot migration.
+2. **Install and device check** through [android-smoke](android-smoke.md#legacy-store-removal-device-check):
+   the old profile shows the refusal screen; Save a copy works; Start new
+   creates a fresh profile and the old files remain; a new backup restores; an
+   old backup is refused. Attach Animus again, since the old attachment and any
+   pending sends stay with the old profile.
+3. Publication stays owner-run. Downgrading means uninstalling, which wipes the
+   preserved copy.
+
 ## Decisions on carried review items
 
 ### Incoming quarantine wiring (T5/T6 carry)

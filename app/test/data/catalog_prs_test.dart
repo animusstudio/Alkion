@@ -57,227 +57,171 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() => initializeDateFormatting());
 
-  testWidgets(
-    'catalog and legacy PRs count once each in History, Today and Recent PRs, '
-    'read without writes; a first-ever lift is no PR anywhere',
-    (tester) async {
-      late Directory temporary;
-      late AlkionRuntime runtime;
-      late String legacyFirst, legacyPr, catalogFirst, catalogPr;
-      late List<LoggedSet> catalogPrSets;
-      late Exercise catalogExercise;
-      final live = <({bool top, int count})>[];
-      await tester.runAsync(() async {
-        temporary = await Directory.systemTemp.createTemp('alkion-catalog-pr-');
-        runtime = await AlkionRuntime.open(
-          Directory('${temporary.path}/dev.animusstudio.alkion.dev'),
-          catalogBundle: _bundle(),
-        );
-        final store = runtime.store;
-        final sessions = SessionRepository.local(store);
-        final exercises = ExerciseRepository.local(store);
-
-        // Legacy: 100 kg with no history, then 105 kg over it.
-        final created = exercises.prepareExercise(
-          ExerciseDraft(
-            name: 'Bench',
-            muscleGroup: 'chest',
-            compound: true,
-            plateStepKg: 2.5,
-            defaultWarmupSets: 0,
-            defaultWorkingSets: 1,
-            defaultRepLow: 5,
-            defaultRepHigh: 5,
-          ),
-        );
-        await exercises.commitPrepared(created);
-        final bench = (await exercises.byId(created.action.target.id))!;
-        Future<String> legacy(double kg) async {
-          final c = ActiveSessionController(
-            draftStore: runtime.sessions.draftStore,
-          )..seedEmpty(name: 'Legacy', focus: '');
-          runtime.sessions.register(c);
-          await c.addBlock(bench, sessionRepo: sessions);
-          final block = c.draft.blocks.single;
-          block.workingSets.single
-            ..weightKg = kg
-            ..reps = 5;
-          c.focusSet(block.workingSets.single);
-          c.logLiveSet(showRir: false);
-          live.add((top: liveTopOf(block).isPr, count: c.prCount));
-          return finishWorkout(
-            c,
-            runtime.sessions,
-            repository: WorkoutRepository.local(store),
-          );
-        }
-
-        legacyFirst = await legacy(100);
-        legacyPr = await legacy(105);
-
-        // Catalog: 40 kg with no history, then 45 kg over it.
-        final state = runtime.catalog!;
-        final choice = CatalogChoice.variant(
-          state.bundle.variants.values.first.id,
-        );
-        catalogExercise = await state.materialize(
-          choice,
-          exercises,
-          locale: 'en',
-        );
-        Future<String> catalog(String kg) async {
-          final c = ActiveSessionController(
-            draftStore: runtime.sessions.draftStore,
-          )..seedEmpty(name: 'Catalog', focus: '');
-          runtime.sessions.register(c);
-          await c.addCatalogBlock(
-            catalogExercise,
-            state.selectionFor(choice)!,
-            sessionRepo: sessions,
-          );
-          final block = c.draft.blocks.single;
-          final set = block.workingSets.single;
-          c.updateCatalogMetric(set, 'reported_load', kg);
-          c.updateCatalogMetric(set, 'repetitions', '8');
-          c.focusSet(set);
-          c.logLiveSet(showRir: false);
-          live.add((top: liveTopOf(block).isPr, count: c.prCount));
-          return finishWorkout(
-            c,
-            runtime.sessions,
-            repository: WorkoutRepository.local(store),
-          );
-        }
-
-        catalogFirst = await catalog('40');
-        catalogPr = await catalog('45');
-      });
-
-      // Live header, badge and count agree with what finish stored: the
-      // first-ever lift is not a PR, a lift over a previous best is.
-      expect(live, [
-        (top: false, count: 0),
-        (top: true, count: 1),
-        (top: false, count: 0),
-        (top: true, count: 1),
-      ]);
-
-      await tester.runAsync(() async {
-        final store = runtime.store;
-        final sessions = SessionRepository.local(store);
-        final stats = StatsRepository.local(store);
-        final before = await _snapshot(store);
-
-        // Finish stored the legacy flag only on the beaten best.
-        final legacyFlags = await store.getAll(
-          'SELECT session_id, legacy_local_pr FROM reps_compat1_legacy_local '
-          'WHERE session_id IN (?,?) ORDER BY session_id',
-          [legacyFirst, legacyPr],
-        );
-        expect(
-          {for (final r in legacyFlags) r['session_id']: r['legacy_local_pr']},
-          {legacyFirst: 0, legacyPr: 1},
-        );
-
-        // History: session rows (tile, week header and card badge read
-        // prCount) and the catalog block's set flags (row glyph).
-        final rows = await sessions.watchSessionStats().first;
-        expect(
-          {for (final r in rows) r.id: r.prCount},
-          {legacyFirst: 0, legacyPr: 1, catalogFirst: 0, catalogPr: 1},
-        );
-        expect(rows.fold<int>(0, (n, r) => n + r.prCount), 2);
-        catalogPrSets = await sessions.setsForSession(catalogPr);
-        expect(catalogPrSets.single.catalog, isNotNull);
-        expect(catalogPrSets.single.isPr, isTrue);
-        expect(
-          (await sessions.setsForSession(catalogFirst)).single.isPr,
-          isFalse,
-        );
-
-        // Today: this week's PR tile and Recent PRs.
-        expect(
-          await stats
-              .watchPrsThisWeek(weekStart: weekStart(DateTime.now()))
-              .first,
-          2,
-        );
-        final recent = await stats.watchRecentPrs().first;
-        // One catalog PR (its load and reps from the stored set bytes) and
-        // one legacy PR; neither first-ever lift.
-        expect(recent, hasLength(2));
-        expect(recent.where((r) => r.exerciseId == catalogExercise.id).single, (
-          exerciseId: catalogExercise.id,
-          weight: 45.0,
-          reps: 8,
-          date: recent.first.date,
-        ));
-        expect(recent.where((r) => r.weight == 105.0).single.reps, 5);
-
-        // Nothing was written by any of the reads.
-        expect(await _snapshot(store), before);
-      });
-
-      // The History row glyph for the stored catalog PR.
-      await tester.pumpWidget(
-        wrapL10n(
-          SessionCard(
-            session: HistorySessionRow(
-              localRevision: 1,
-              id: catalogPr,
-              date: '2026-09-23',
-              splitLabel: 'Catalog',
-              durationMin: 1,
-              exerciseCount: 1,
-              prCount: 1,
-              tonnageKg: 0,
-            ),
-            catalogMap: {catalogExercise.id: catalogExercise},
-            sessionRepo: _Sets(catalogPrSets),
-            units: UnitService(),
-          ),
-        ),
+  testWidgets('catalog PRs count once each in History, Today and Recent PRs, '
+      'read without writes; a first-ever lift is no PR anywhere', (
+    tester,
+  ) async {
+    late Directory temporary;
+    late AlkionRuntime runtime;
+    late String catalogFirst, catalogPr;
+    late List<LoggedSet> catalogPrSets;
+    late Exercise catalogExercise;
+    final live = <({bool top, int count})>[];
+    await tester.runAsync(() async {
+      temporary = await Directory.systemTemp.createTemp('alkion-catalog-pr-');
+      runtime = await AlkionRuntime.open(
+        Directory('${temporary.path}/dev.animusstudio.alkion.dev'),
+        catalogBundle: _bundle(),
       );
-      await tester.tap(findGlyph(AlkionGlyph.chevronRight).first);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('history-catalog-pr')), findsOneWidget);
+      final store = runtime.store;
+      final sessions = SessionRepository.local(store);
+      final exercises = ExerciseRepository.local(store);
 
-      await tester.pumpWidget(
-        wrapL10n(
-          SessionCard(
-            session: HistorySessionRow(
-              localRevision: 1,
-              id: catalogFirst,
-              date: '2026-09-23',
-              splitLabel: 'Catalog',
-              durationMin: 1,
-              exerciseCount: 1,
-              prCount: 0,
-              tonnageKg: 0,
-            ),
-            catalogMap: {catalogExercise.id: catalogExercise},
-            sessionRepo: _Sets([
-              for (final s in catalogPrSets)
-                LoggedSet.fromRow({...s.rawFields, 'catalog_pr': 0}),
-            ]),
-            units: UnitService(),
-          ),
-        ),
+      // Catalog: 40 kg with no history, then 45 kg over it.
+      final state = runtime.catalog!;
+      final choice = CatalogChoice.variant(
+        state.bundle.variants.values.first.id,
       );
-      await tester.tap(findGlyph(AlkionGlyph.chevronRight).first);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('history-catalog-pr')), findsNothing);
+      catalogExercise = await state.materialize(
+        choice,
+        exercises,
+        locale: 'en',
+      );
+      Future<String> catalog(String kg) async {
+        final c = ActiveSessionController(
+          draftStore: runtime.sessions.draftStore,
+        )..seedEmpty(name: 'Catalog', focus: '');
+        runtime.sessions.register(c);
+        await c.addCatalogBlock(
+          catalogExercise,
+          state.selectionFor(choice)!,
+          sessionRepo: sessions,
+        );
+        final block = c.draft.blocks.single;
+        final set = block.workingSets.single;
+        c.updateCatalogMetric(set, 'reported_load', kg);
+        c.updateCatalogMetric(set, 'repetitions', '8');
+        c.focusSet(set);
+        c.logLiveSet(showRir: false);
+        live.add((top: liveTopOf(block).isPr, count: c.prCount));
+        return finishWorkout(
+          c,
+          runtime.sessions,
+          repository: WorkoutRepository.local(store),
+        );
+      }
 
-      await tester.pumpWidget(const SizedBox());
-      await tester.runAsync(() async {
-        await runtime.close();
-        await temporary.delete(recursive: true);
-      });
-    },
-  );
+      catalogFirst = await catalog('40');
+      catalogPr = await catalog('45');
+    });
 
-  test('setPrSql and prUnitSql: catalog result wins, legacy falls back, '
-      'stale revisions do not count', () {
+    // Live header, badge and count agree with what finish stored: the
+    // first-ever lift is not a PR, a lift over a previous best is.
+    expect(live, [(top: false, count: 0), (top: true, count: 1)]);
+
+    await tester.runAsync(() async {
+      final store = runtime.store;
+      final sessions = SessionRepository.local(store);
+      final stats = StatsRepository.local(store);
+      final before = await _snapshot(store);
+
+      // History: session rows (tile, week header and card badge read
+      // prCount) and the catalog block's set flags (row glyph).
+      final rows = await sessions.watchSessionStats().first;
+      expect(
+        {for (final r in rows) r.id: r.prCount},
+        {catalogFirst: 0, catalogPr: 1},
+      );
+      expect(rows.fold<int>(0, (n, r) => n + r.prCount), 1);
+      catalogPrSets = await sessions.setsForSession(catalogPr);
+      expect(catalogPrSets.single.catalog, isNotNull);
+      expect(catalogPrSets.single.isPr, isTrue);
+      expect(
+        (await sessions.setsForSession(catalogFirst)).single.isPr,
+        isFalse,
+      );
+
+      // Today: this week's PR tile and Recent PRs.
+      expect(
+        await stats
+            .watchPrsThisWeek(weekStart: weekStart(DateTime.now()))
+            .first,
+        1,
+      );
+      final recent = await stats.watchRecentPrs().first;
+      // One catalog PR, its load and reps from the stored set bytes; not
+      // the first-ever lift.
+      expect(recent, hasLength(1));
+      expect(recent.where((r) => r.exerciseId == catalogExercise.id).single, (
+        exerciseId: catalogExercise.id,
+        weight: 45.0,
+        reps: 8,
+        date: recent.first.date,
+      ));
+
+      // Nothing was written by any of the reads.
+      expect(await _snapshot(store), before);
+    });
+
+    // The History row glyph for the stored catalog PR.
+    await tester.pumpWidget(
+      wrapL10n(
+        SessionCard(
+          session: HistorySessionRow(
+            localRevision: 1,
+            id: catalogPr,
+            date: '2026-09-23',
+            splitLabel: 'Catalog',
+            durationMin: 1,
+            exerciseCount: 1,
+            prCount: 1,
+            tonnageKg: 0,
+          ),
+          catalogMap: {catalogExercise.id: catalogExercise},
+          sessionRepo: _Sets(catalogPrSets),
+          units: UnitService(),
+        ),
+      ),
+    );
+    await tester.tap(findGlyph(AlkionGlyph.chevronRight).first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('history-catalog-pr')), findsOneWidget);
+
+    await tester.pumpWidget(
+      wrapL10n(
+        SessionCard(
+          session: HistorySessionRow(
+            localRevision: 1,
+            id: catalogFirst,
+            date: '2026-09-23',
+            splitLabel: 'Catalog',
+            durationMin: 1,
+            exerciseCount: 1,
+            prCount: 0,
+            tonnageKg: 0,
+          ),
+          catalogMap: {catalogExercise.id: catalogExercise},
+          sessionRepo: _Sets([
+            for (final s in catalogPrSets)
+              LoggedSet.fromRow({...s.rawFields, 'catalog_pr': 0}),
+          ]),
+          units: UnitService(),
+        ),
+      ),
+    );
+    await tester.tap(findGlyph(AlkionGlyph.chevronRight).first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('history-catalog-pr')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async {
+      await runtime.close();
+      await temporary.delete(recursive: true);
+    });
+  });
+
+  test('catalogPrSql and prUnitSql: the catalog result counts, a set without '
+      'one is no PR, stale revisions do not count', () {
     // The expressions alone over the columns they read, in plain SQLite.
     final db = sqlite.sqlite3.openInMemory();
     addTearDown(db.close);
@@ -286,22 +230,17 @@ void main() {
     );
     db.execute(
       'CREATE TABLE sets (profile_id TEXT, id TEXT, session_id TEXT, '
-      'revision INTEGER, exercise_id TEXT, legacy_local_pr INTEGER)',
+      'revision INTEGER, exercise_id TEXT)',
     );
     db.execute(
       'CREATE TABLE derived_results (profile_id TEXT, result_id TEXT, '
       'result_bytes BLOB, coverage_bytes BLOB)',
     );
     db.execute("INSERT INTO sessions VALUES ('p','w',2)");
-    void set(String id, int revision, String exercise, int legacy) =>
-        db.execute('INSERT INTO sets VALUES (?,?,?,?,?,?)', [
-          'p',
-          id,
-          'w',
-          revision,
-          exercise,
-          legacy,
-        ]);
+    void set(String id, int revision, String exercise) => db.execute(
+      'INSERT INTO sets VALUES (?,?,?,?,?)',
+      ['p', id, 'w', revision, exercise],
+    );
     void derived(String set, int workout, int revision, int pr, String key) =>
         db.execute('INSERT INTO derived_results VALUES (?,?,?,?)', [
           'p',
@@ -309,30 +248,30 @@ void main() {
           utf8.encode(jsonEncode({'is_top_set': pr, 'is_pr': pr})),
           utf8.encode(jsonEncode({'compatibilityKey': key})),
         ]);
-    set('legacy', 1, 'bench', 1); // a legacy PR: no catalog result
-    set('catalog-no-result', 1, 'row', 1); // falls back to its legacy flag
-    set('catalog-pr', 1, 'row', 1); // both flags set: still one PR
+    set('legacy', 1, 'bench'); // a set without catalog bytes: no result
+    set('catalog-no-result', 1, 'row'); // no stored result: no PR
+    set('catalog-pr', 1, 'row'); // its result says PR
     derived('catalog-pr', 2, 1, 1, 'row@a');
-    set('catalog-not-pr', 1, 'row', 1); // the catalog result says no
+    set('catalog-not-pr', 1, 'row'); // the catalog result says no
     derived('catalog-not-pr', 2, 1, 0, 'row@b');
-    set('catalog-stale', 2, 'row', 0); // its PR result is for revision 1
+    set('catalog-stale', 2, 'row'); // its PR result is for revision 1
     derived('catalog-stale', 2, 1, 1, 'row@c');
-    set('catalog-old-workout', 1, 'row', 0); // PR result for workout rev 1
+    set('catalog-old-workout', 1, 'row'); // PR result for workout rev 1
     derived('catalog-old-workout', 1, 1, 1, 'row@d');
     final rows = {
       for (final r in db.select(
-        'SELECT s.id, $setPrSql AS pr, $prUnitSql AS unit '
+        'SELECT s.id, $catalogPrSql AS pr, $prUnitSql AS unit '
         'FROM sets s JOIN sessions se ON se.id=s.session_id',
       ))
-        r['id'] as String: (r['pr'] as int, r['unit'] as String),
+        r['id'] as String: (r['pr'] as int?, r['unit'] as String),
     };
     expect(rows, {
-      'legacy': (1, 'bench:'),
-      'catalog-no-result': (1, 'row:'),
+      'legacy': (null, 'bench:'),
+      'catalog-no-result': (null, 'row:'),
       'catalog-pr': (1, 'row:row@a'),
       'catalog-not-pr': (0, 'row:row@b'),
-      'catalog-stale': (0, 'row:'),
-      'catalog-old-workout': (0, 'row:'),
+      'catalog-stale': (null, 'row:'),
+      'catalog-old-workout': (null, 'row:'),
     });
   });
 
@@ -367,7 +306,7 @@ void main() {
 
   testWidgets(
     'two setups of one exercise that both PR count twice; an edit that '
-    'removes a PR leaves no stale PR; legacy counts are unchanged',
+    'removes a PR leaves no stale PR',
     (tester) async {
       await tester.runAsync(() async {
         final temporary = await Directory.systemTemp.createTemp(
@@ -382,42 +321,6 @@ void main() {
           final sessions = SessionRepository.local(store);
           final stats = StatsRepository.local(store);
           final exercises = ExerciseRepository.local(store);
-
-          // Legacy: one PR session, as in the first test.
-          final created = exercises.prepareExercise(
-            ExerciseDraft(
-              name: 'Bench',
-              muscleGroup: 'chest',
-              compound: true,
-              plateStepKg: 2.5,
-              defaultWarmupSets: 0,
-              defaultWorkingSets: 1,
-              defaultRepLow: 5,
-              defaultRepHigh: 5,
-            ),
-          );
-          await exercises.commitPrepared(created);
-          final bench = (await exercises.byId(created.action.target.id))!;
-          Future<String> legacy(double kg) async {
-            final c = ActiveSessionController(
-              draftStore: runtime.sessions.draftStore,
-            )..seedEmpty(name: 'Legacy', focus: '');
-            runtime.sessions.register(c);
-            await c.addBlock(bench, sessionRepo: sessions);
-            final set = c.draft.blocks.single.workingSets.single
-              ..weightKg = kg
-              ..reps = 5;
-            c.focusSet(set);
-            c.logLiveSet(showRir: false);
-            return finishWorkout(
-              c,
-              runtime.sessions,
-              repository: WorkoutRepository.local(store),
-            );
-          }
-
-          final legacyFirst = await legacy(100);
-          final legacyPr = await legacy(105);
 
           // Catalog: the same exercise in two setups, both beaten.
           final state = runtime.catalog!;
@@ -470,13 +373,8 @@ void main() {
               r.id: r.prCount,
           };
           final week = weekStart(DateTime.now());
-          expect(await history(), {
-            legacyFirst: 0,
-            legacyPr: 1,
-            catalogFirst: 0,
-            catalogPr: 2,
-          });
-          expect(await stats.watchPrsThisWeek(weekStart: week).first, 3);
+          expect(await history(), {catalogFirst: 0, catalogPr: 2});
+          expect(await stats.watchPrsThisWeek(weekStart: week).first, 2);
           expect(
             (await sessions.setsForSession(
               catalogPr,
@@ -529,13 +427,8 @@ void main() {
             [for (final r in before) r['result_id']],
           );
           expect(after, hasLength(2), reason: 'old results are kept');
-          expect(await history(), {
-            legacyFirst: 0,
-            legacyPr: 1,
-            catalogFirst: 0,
-            catalogPr: 1,
-          });
-          expect(await stats.watchPrsThisWeek(weekStart: week).first, 2);
+          expect(await history(), {catalogFirst: 0, catalogPr: 1});
+          expect(await stats.watchPrsThisWeek(weekStart: week).first, 1);
           expect(
             (await sessions.setsForSession(
               catalogPr,
@@ -546,11 +439,11 @@ void main() {
           expect(
             recent.map((r) => (r.weight, r.reps)).toList()
               ..sort((x, y) => x.$1!.compareTo(y.$1!)),
-            [(45.0, 8), (105.0, 5)],
+            [(45.0, 8)],
           );
 
           // A fixture corruption of the remaining catalog PR's stored set
-          // bytes: that row reads as unavailable, the legacy PR still shows.
+          // bytes: that row reads as unavailable, never as zero.
           final pr = (await sessions.setsForSession(
             catalogPr,
           )).singleWhere((s) => s.isPr);
@@ -561,17 +454,12 @@ void main() {
             ),
           );
           final damaged = await stats.watchRecentPrs().first;
-          expect(damaged, hasLength(2));
-          expect(damaged.singleWhere((r) => r.exerciseId == exercise.id), (
+          expect(damaged.single, (
             exerciseId: exercise.id,
             weight: null,
             reps: null,
-            date: damaged.first.date,
+            date: damaged.single.date,
           ));
-          expect(
-            damaged.singleWhere((r) => r.exerciseId == bench.id).weight,
-            105.0,
-          );
         } finally {
           await runtime.close();
           await temporary.delete(recursive: true);

@@ -91,7 +91,7 @@ class StatsRepository {
       () => db
           .watch(
             'SELECT COUNT(*) AS n '
-            'FROM reps_compat1_legacy_local s '
+            'FROM sets s '
             'JOIN sessions se ON se.id = s.session_id '
             'WHERE s.deleted=0 AND se.deleted=0 AND s.is_warmup = 0 AND $_qualifiedStatsDay AND se.date >= ?',
             parameters: [isoDate(weekStart)],
@@ -111,13 +111,13 @@ class StatsRepository {
       DateTime(weekStart.year, weekStart.month, weekStart.day - 7),
     );
     final to = isoDate(weekStart);
-    // SQL: SELECT COUNT(*) AS n FROM reps_compat1_legacy_local s JOIN sessions se ON se.id = s.session_id
+    // SQL: SELECT COUNT(*) AS n FROM sets s JOIN sessions se ON se.id = s.session_id
     //      WHERE s.deleted=0 AND se.deleted=0 AND s.is_warmup = 0 AND $_qualifiedStatsDay AND se.date >= ? AND se.date < ?
     return reListenable(
       () => db
           .watch(
             'SELECT COUNT(*) AS n '
-            'FROM reps_compat1_legacy_local s '
+            'FROM sets s '
             'JOIN sessions se ON se.id = s.session_id '
             'WHERE s.deleted=0 AND se.deleted=0 AND s.is_warmup = 0 AND $_qualifiedStatsDay AND se.date >= ? AND se.date < ?',
             parameters: [from, to],
@@ -126,16 +126,16 @@ class StatsRepository {
     );
   }
 
-  /// Live count of PR sets logged since [weekStart]: legacy PRs by their
-  /// local flag and catalog PRs by their stored derived result ([setPrSql]).
+  /// Live count of PR sets logged since [weekStart]: catalog PRs by their
+  /// stored derived result ([catalogPrSql]).
   Stream<int> watchPrsThisWeek({required DateTime weekStart}) {
     return reListenable(
       () => db
           .watch(
             'SELECT COUNT(*) AS n '
-            'FROM reps_compat1_legacy_local s '
+            'FROM sets s '
             'JOIN sessions se ON se.id = s.session_id AND se.profile_id = s.profile_id '
-            'WHERE s.deleted=0 AND se.deleted=0 AND $setPrSql = 1 AND $_qualifiedStatsDay AND se.date >= ?',
+            'WHERE s.deleted=0 AND se.deleted=0 AND $catalogPrSql = 1 AND $_qualifiedStatsDay AND se.date >= ?',
             parameters: [isoDate(weekStart)],
           )
           .map((rs) => rs.first['n'] as int? ?? 0),
@@ -147,7 +147,7 @@ class StatsRepository {
   Future<String?> lastTrainedExerciseId() async {
     final rs = await db.getAll(
       'SELECT s.exercise_id '
-      'FROM reps_compat1_legacy_local s '
+      'FROM sets s '
       'JOIN sessions se ON se.id = s.session_id '
       'WHERE s.deleted=0 AND se.deleted=0 AND s.is_warmup = 0 '
       'ORDER BY se.date DESC, s.set_number DESC '
@@ -188,7 +188,7 @@ class StatsRepository {
   // ── List streams ──────────────────────────────────────────────────────────
 
   /// Live stream of the most-recent [limit] PR sets, newest session first:
-  /// legacy PRs and catalog PRs ([setPrSql]).
+  /// catalog PRs by their stored derived result ([catalogPrSql]).
   ///
   /// A legacy set's load and reps come from its exact `weight_kg`/`reps`
   /// evidence; a catalog set's from its stored catalog set bytes, decoded as
@@ -202,9 +202,9 @@ class StatsRepository {
             // before catalog execution has no such column, and its sets are
             // all legacy.
             'SELECT s.*, se.date '
-            'FROM reps_compat1_legacy_local s '
+            'FROM sets s '
             'JOIN sessions se ON se.id = s.session_id AND se.profile_id = s.profile_id '
-            'WHERE s.deleted=0 AND se.deleted=0 AND s.is_warmup = 0 AND $setPrSql = 1 '
+            'WHERE s.deleted=0 AND se.deleted=0 AND s.is_warmup = 0 AND $catalogPrSql = 1 '
             'ORDER BY se.date DESC, se.created_at DESC '
             'LIMIT ?',
             parameters: [limit],
@@ -266,10 +266,10 @@ class StatsRepository {
       () => Stream.fromFuture(_hasCatalogBindings()).asyncExpand(
         (linked) => db
             .watch(
-              'SELECT ex.muscle_group AS muscle, ex.id AS exercise_id, '
+              'SELECT ex.id AS exercise_id, '
               'COUNT(*) AS sets, '
               '${linked ? _bindingVariantSql : 'NULL'} AS variant_id '
-              'FROM reps_compat1_legacy_local s '
+              'FROM sets s '
               'JOIN sessions se ON se.id = s.session_id '
               'JOIN exercises ex ON ex.id = s.exercise_id '
               'WHERE s.deleted=0 AND se.deleted=0 AND s.is_warmup = 0 AND $_qualifiedStatsDay AND se.date >= ? '
@@ -278,8 +278,7 @@ class StatsRepository {
               parameters: [if (linked) db.profileId, isoDate(weekStart)],
             )
             .map((rows) {
-              // The selected `muscle` column is not attribution evidence:
-              // every exercise waits for its catalog target groups.
+              // Every exercise waits for its catalog target groups.
               final unlabeled = [
                 for (final row in rows)
                   (

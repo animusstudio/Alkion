@@ -6,7 +6,6 @@ import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/store/schema.dart';
 
 /// The stored-record kind of each table in a synthetic data map.
 const storedKinds = {
@@ -90,11 +89,8 @@ final class StoreHarness {
     return StoreHarness._(root, profile, await _open(profile));
   }
 
-  static Future<LocalStore> _open(AlkionProfile profile) => LocalStore.open(
-    profile: profile,
-    expectedProfileId: profile.profileId,
-    schema: prescriptionSchemaRegistry(),
-  );
+  static Future<LocalStore> _open(AlkionProfile profile) =>
+      LocalStore.open(profile: profile, expectedProfileId: profile.profileId);
 
   /// Closes, reopens twice independently and returns the second inventory
   /// after asserting both reopens observe identical complete inventories.

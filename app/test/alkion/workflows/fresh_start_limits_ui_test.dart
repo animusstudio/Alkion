@@ -13,8 +13,6 @@ import 'package:alkion/session/active_session_screen.dart';
 import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/shell/app_shell.dart';
 import 'package:alkion/shell/session_launcher.dart';
-import 'package:alkion/ui/day_editor.dart';
-import 'package:alkion/widgets/stepper.dart';
 import 'package:alkion/widgets/split_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +21,7 @@ import 'package:provider/provider.dart';
 import '../domains/best_load_consumers_test.dart' show ConsumerHarness;
 import '../domains/local_screen_harness.dart';
 import '../../support/screen_harness.dart' as screen;
+import '../../support/catalog_rows.dart';
 import '../../support/stored_rows.dart';
 import '../../support/synthetic_catalog.dart';
 import 'compatibility_history_test.dart' show checkpoint;
@@ -32,10 +31,7 @@ Uint8List variant(String kind) {
   final document = jsonDecode(utf8.decode(freshPlanBytes())) as Map;
   final data = document['data'] as Map;
   final item = (data['day_template_items'] as List).single as Map;
-  if (kind == 'warmup') {
-    item['target_working_sets'] = 1;
-    item['target_warmup_sets'] = 100;
-  } else if (kind == 'slots' || kind == 'total') {
+  if (kind == 'slots' || kind == 'total') {
     item['target_working_sets'] = kind == 'slots' ? 1 : 5;
     item['target_warmup_sets'] = kind == 'slots' ? 0 : 5;
     data['day_template_items'] = [
@@ -277,14 +273,19 @@ void main() {
   }
 
   for (final locale in ['en', 'de', 'es', 'it']) {
-    for (final kind in ['working', 'warmup', 'slots', 'total']) {
+    for (final kind in ['slots', 'total']) {
       testWidgets(
         'stored $kind refusal and two reopens in $locale; no draft/operation mutation',
         (tester) async {
           final h = ConsumerHarness();
           await h.open(
             tester,
-            seed: (db) => seedStoredRows(db, dataOf(variant(kind))),
+            // Catalog rows (spec D1): a pre-catalog plan would not reopen.
+            seed: (db) async {
+              final data = catalogStoredRows(dataOf(variant(kind)));
+              await seedStoredRows(db, data);
+              await seedSyntheticContexts(db, data);
+            },
           );
           SessionManager? manager;
           try {
@@ -314,8 +315,6 @@ void main() {
               where: 'visible refusal',
             );
             final message = switch (kind) {
-              'working' => l.alkionFreshWorkingLimit('Synthetic lift', 100),
-              'warmup' => l.alkionFreshWarmupLimit('Synthetic lift', 100),
               'slots' => l.alkionFreshSlotLimit(101),
               _ => l.alkionFreshTotalLimit('Synthetic lift'),
             };
@@ -338,162 +337,14 @@ void main() {
             await tester.tap(find.text(l.commonOk));
             await settleReal(tester, ticks: 4);
 
-            if (locale == 'en' && kind == 'working') {
-              // The actual Today carousel's custom workout can start immediately.
-              // The swipe starts beside the body figure, which owns its drags.
-              final pager = tester.getRect(
-                find.descendant(
-                  of: find.byType(SplitCard),
-                  matching: find.byType(PageView),
-                ),
-              );
-              await tester.dragFrom(
-                Offset(pager.left + 40, pager.center.dy),
-                const Offset(-380, 0),
-              );
-              await settleReal(tester, ticks: 10);
-              await tester.tap(find.text(l.splitStartEmpty));
-              await settleUntilFound(
-                tester,
-                find.byType(ActiveSessionScreen),
-                where: 'unrelated custom Start',
-              );
-              expect(manager.active!.draft.templateId, isNull);
-              final active = manager.active!;
-              await tester.runAsync(manager.flushPersistence);
-              final customInventory = await tester.runAsync(
-                h.database.inventory,
-              );
-              final customDraft = jsonEncode(active.snapshot().toJson());
-              // Without the exercise catalog, Add exercise shows the
-              // not-included state and adds nothing.
-              await tester.tap(find.text(l.sessionAddExercise));
-              await settleUntilFound(
-                tester,
-                find.text(l.catalogNotIncludedTitle),
-                where: 'not-included Add exercise',
-              );
-              expect(find.text(l.catalogNotIncluded), findsOneWidget);
-              await tester.tap(find.text(l.commonOk));
-              await settleReal(tester, ticks: 4);
-              expect(find.text(l.catalogNotIncludedTitle), findsNothing);
-              expect(jsonEncode(active.snapshot().toJson()), customDraft);
-              expect(identical(manager.active, active), isTrue);
-              await tester.runAsync(() async {
-                expect(await h.database.inventory(), customInventory);
-                await checkpoint(h.database, h.root, 'add-not-included');
-              });
-              expect(tester.takeException(), isNull);
-              await tester.runAsync(active.discard);
-              active.dispose();
-              tester.state<NavigatorState>(find.byType(Navigator).first).pop();
-              await settleReal(tester, ticks: 5);
-              expect(manager.hasActive, isFalse);
-              expect(manager.launching, isFalse);
-            }
             manager.dispose();
             manager = null;
             await h.reopen(tester, 0);
             await h.reopen(tester, 1);
             await tester.runAsync(() async {
               expect(await DraftStore.local(h.database).load(), isNull);
-              if (locale != 'en' || kind != 'working') {
-                expect(await h.database.inventory(), before);
-              }
+              expect(await h.database.inventory(), before);
             });
-
-            if (locale == 'en' && kind == 'working') {
-              // Correct the offending count through the production editor and
-              // typed stepper, then reopen before the next production Start.
-              const dayId = 'plan';
-              manager = SessionManager(
-                draftStore: DraftStore.local(h.localDatabase),
-              );
-              await tester.pumpWidget(
-                mounted(
-                  h,
-                  manager,
-                  locale,
-                  Scaffold(
-                    body: DayEditor(id: dayId, onBack: () {}),
-                  ),
-                ),
-              );
-              await settleUntilFound(
-                tester,
-                find.text('Synthetic lift'),
-                where: 'real plan editor',
-              );
-              await tester.tap(find.text('Synthetic lift'));
-              await settleReal(tester, ticks: 5);
-              final working = find.byWidgetPredicate(
-                (w) =>
-                    w is WStepper && w.semanticLabel == l.dayEditorWorkingSets,
-              );
-              await tester.ensureVisible(working);
-              await tester.tap(
-                find.descendant(of: working, matching: find.text('100')),
-              );
-              await tester.pump();
-              await tester.enterText(
-                find.descendant(of: working, matching: find.byType(TextField)),
-                '2',
-              );
-              await tester.testTextInput.receiveAction(TextInputAction.done);
-              await tester.pump();
-              await tester.ensureVisible(find.text(l.dayEditorSaveChanges));
-              await tester.tap(find.text(l.dayEditorSaveChanges));
-              await settleReal(tester, ticks: 15);
-              await tester.runAsync(() async {
-                final corrected = (await DayTemplateRepository.local(
-                  h.database,
-                ).byId(dayId))!;
-                expect(corrected.slots.single.workSets, 2);
-                expect(corrected.slots.single.warmupSets, 0);
-              });
-              manager.dispose();
-              manager = null;
-              await h.reopen(tester, 2);
-              await h.reopen(tester, 3);
-              manager = SessionManager(
-                draftStore: DraftStore.local(h.localDatabase),
-              );
-              await tester.pumpWidget(
-                mounted(h, manager, locale, const AppShell()),
-              );
-              await settleUntilFound(
-                tester,
-                find.text(l.splitStartWorkout),
-                where: 'corrected Start',
-              );
-              await tester.tap(find.text(l.splitStartWorkout));
-              await settleUntilFound(
-                tester,
-                find.byType(ActiveSessionScreen),
-                where: 'corrected workout after reopen',
-              );
-              expect(
-                manager.active!.draft.blocks.single.workingSets,
-                hasLength(2),
-              );
-              await tester.runAsync(manager.flushPersistence);
-              expectLayoutHolds(tester, 'corrected active workout');
-              final active = manager.active!;
-              await h.unmount(tester);
-              manager.dispose();
-              manager = null;
-              active.dispose();
-              await h.reopen(tester, 4);
-              await h.reopen(tester, 5);
-              await tester.runAsync(() async {
-                expect(
-                  (await DraftStore.local(
-                    h.database,
-                  ).load())!.blocks.single.workingSets,
-                  hasLength(2),
-                );
-              });
-            }
           } finally {
             await h.unmount(tester);
             manager?.active?.dispose();
