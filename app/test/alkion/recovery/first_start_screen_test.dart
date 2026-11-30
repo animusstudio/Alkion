@@ -541,6 +541,9 @@ void main() {
       await tester.tap(find.byKey(const Key('first-animus-sign-in')));
       await tester.pump();
       expect(c.busy, isTrue);
+      // First start registers the in-app sign-in: no browser wording.
+      expect(find.text('Signing in…'), findsOneWidget);
+      expect(c.browserSignIn, isFalse);
       expect(
         tester
             .widget<TextButton>(find.byKey(const Key('first-go-offline')))

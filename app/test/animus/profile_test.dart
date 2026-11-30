@@ -170,7 +170,7 @@ void main() {
     },
   );
 
-  testWidgets('cancel pending browser login does not show verified access', (
+  testWidgets('cancel pending sign-in does not show verified access', (
     tester,
   ) async {
     final auth = _Auth()..pending = Completer<AnimusAuthSession?>();
@@ -184,7 +184,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Connect to Animus'));
     await tester.pump();
-    expect(find.text('Opening sign-in in your browser…'), findsOneWidget);
+    // The in-app sign-in is registered with the panel: no browser wording.
+    expect(find.text('Signing in…'), findsOneWidget);
+    expect(find.text('Opening sign-in in your browser…'), findsNothing);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     auth.pending!.complete(_session());
@@ -206,6 +208,14 @@ void main() {
     addTearDown(controller.dispose);
     await tester.pumpWidget(panel(controller));
     await tester.tap(find.text('Connect to Animus'));
+    await tester.pumpAndSettle();
+    // The in-app end screen says it first; Close returns to Profile.
+    expect(
+      find.text('Sign-in timed out before it was finished. Try again.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('animus-sign-in-try-again')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('animus-sign-in-close')));
     await tester.pumpAndSettle();
     expect(
       find.text('Sign-in timed out before it was finished. Try again.'),
