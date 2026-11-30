@@ -15,16 +15,6 @@ abstract class SqlExecutor {
   Future<void> execute(String sql, [List<Object?> params = const []]);
 }
 
-/// Callback-scoped executor for retained pure helpers. Workflow mutation uses
-/// WorkoutRepository.executePreparedInTransaction with the admitted action.
-class LocalTxExecutor implements SqlExecutor {
-  const LocalTxExecutor(this.tx);
-  final LocalTransaction tx;
-  @override
-  Future<void> execute(String sql, [List<Object?> params = const []]) async =>
-      tx.execute(sql, params);
-}
-
 // ── Data transfer objects ─────────────────────────────────────────────────────
 
 /// Describes one set to be persisted at session finish.
