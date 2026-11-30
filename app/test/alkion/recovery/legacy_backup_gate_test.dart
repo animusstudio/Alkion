@@ -219,6 +219,10 @@ void main() {
         // Replace restore onto its own profile: no byte of it changes, and
         // no generation is staged.
         final own = support('v7-$kind');
+        if (kind == 'clean') {
+          // The same profile, migrated to 8 by this build.
+          await (await proof.openStore(own.parent)).close();
+        }
         final before = _tree(own.path);
         await expectLater(
           RestoreService(own, workDirectory: temp).restore(backup),
