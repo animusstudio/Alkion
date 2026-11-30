@@ -149,7 +149,7 @@ class RirPicker extends StatelessWidget {
 }
 
 /// The "RIR" caption beside a live [RirPicker]. Dotted-underlined like an
-/// abbreviation: a tap (or a long press) shows the one-line explanation
+/// abbreviation: a tap shows the one-line explanation
 /// `plainWorkoutRirHint`, which a screen reader also hears as the caption's
 /// tooltip. It stays available every time rather than once: remembering a
 /// first view would need a new stored preference.
