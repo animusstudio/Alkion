@@ -22,6 +22,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import '../support/lifecycle_runtime.dart';
 import '../support/screen_harness.dart' show setPhone;
 import 'support.dart';
 
@@ -163,6 +164,35 @@ bool _enabled(WidgetTester tester, Key key) =>
 
 VoidCallback? _onPressed(WidgetTester tester, Key key) =>
     tester.widget<ButtonStyleButton>(find.byKey(key)).onPressed;
+
+FocusNode _focusOf(WidgetTester tester, Key key) =>
+    tester.widget<TextField>(find.byKey(key)).focusNode!;
+
+/// A password manager's fill, as the platform sends it: tagged by each
+/// field's autofill id, not addressed to the connected field.
+Future<void> _autofill(WidgetTester tester, Map<Key, String> values) async {
+  String idOf(Key key) => tester
+      .state<EditableTextState>(
+        find.descendant(
+          of: find.byKey(key),
+          matching: find.byType(EditableText),
+        ),
+      )
+      .autofillId;
+  await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+    SystemChannels.textInput.name,
+    SystemChannels.textInput.codec.encodeMethodCall(
+      MethodCall('TextInputClient.updateEditingStateWithTag', [
+        -1,
+        {
+          for (final entry in values.entries)
+            idOf(entry.key): TextEditingValue(text: entry.value).toJSON(),
+        },
+      ]),
+    ),
+    (_) {},
+  );
+}
 
 void main() {
   testWidgets('screen 1 asks for username and password and answers once', (
@@ -856,6 +886,70 @@ void main() {
     await host.settle();
     semantics.dispose();
     await host.unmount();
+  });
+
+  group('app lifecycle changes', () {
+    /// Away to a password manager's picker or the authenticator app and back:
+    /// the focused field keeps its focus and its text input connection.
+    Future<void> roundTrip(WidgetTester tester, FocusNode focus) async {
+      for (final state in lifecycleRoundTrip) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+        await tester.pump();
+        expect(focus.hasPrimaryFocus, isTrue, reason: state.name);
+        expect(tester.testTextInput.hasAnyClients, isTrue, reason: state.name);
+      }
+    }
+
+    testWidgets('a password manager fill lands after its picker', (
+      tester,
+    ) async {
+      await withLifecycleRuntime(tester, () async {
+        final host = _Host(tester);
+        await host.mount();
+        host.progress();
+        final answer = (await host.ask(AnimusSignInScreen.credentials)).answer;
+        final username = _focusOf(tester, _username);
+        expect(username.hasPrimaryFocus, isTrue);
+        await roundTrip(tester, username);
+        await _autofill(tester, {_username: _user, _passwordField: _password});
+        await tester.pump();
+        expect(host.fields(), '$_user|$_password|');
+        expect(username.hasPrimaryFocus, isTrue);
+        await tester.tap(find.byKey(_continue));
+        await tester.pump();
+        final values = (await answer as AnimusSignInCredentials).take();
+        expect(values.username, _user);
+        expect(values.password, _password);
+        await host.unmount();
+      });
+    });
+
+    testWidgets('the code field stays ready while the authenticator is open', (
+      tester,
+    ) async {
+      await withLifecycleRuntime(tester, () async {
+        final host = _Host(tester);
+        await host.mount();
+        host.progress();
+        final credentials = host.presenter.ask(
+          host.step(AnimusSignInScreen.credentials),
+        );
+        await host.settle();
+        (await host.typeCredentials(credentials)).take();
+        host.progress();
+        final code = (await host.ask(AnimusSignInScreen.code)).answer;
+        final field = _focusOf(tester, _codeField);
+        expect(field.hasPrimaryFocus, isTrue);
+        await roundTrip(tester, field);
+        // Typed into the still connected field, without focusing it again.
+        tester.testTextInput.enterText(_code);
+        await tester.pump();
+        expect((await code as AnimusSignInCode).take(), _code);
+        host.presenter.finish(AnimusSignInEnd.cancelled);
+        await host.settle();
+        await host.unmount();
+      });
+    });
   });
 
   group('the real autofill channel', () {
