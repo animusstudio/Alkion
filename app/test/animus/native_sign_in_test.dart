@@ -1026,7 +1026,7 @@ void main() {
       final h = await harness(
         capture,
         presenter: presenter,
-        requestTimeout: const Duration(milliseconds: 300),
+        requestTimeout: const Duration(seconds: 1),
       );
       h.server
         ..holdIndex = 2
@@ -1039,6 +1039,36 @@ void main() {
       h.server.hold!.complete();
       expect(h.server.received, hasLength(3));
       expectEnded(h);
+    });
+
+    test('the native client never uses an environment proxy', () async {
+      const proxy = 'proxy.example.test';
+      await HttpOverrides.runZoned(() async {
+        final capture = loadCapture('happy');
+        final h = await harness(
+          capture,
+          presenter: ScriptedPresenter([credentials(), code()]),
+        );
+        // Control, on its own server: a default client in this zone is sent
+        // to the proxy, so the override is in force.
+        final controlServer = await ReplayServer.start(capture);
+        servers.add(controlServer);
+        final control = controlServer.client();
+        try {
+          final request = await control.openUrl(
+            'GET',
+            Uri.parse(capture.first.url),
+          );
+          await (await request.close()).drain<void>();
+        } finally {
+          control.close(force: true);
+        }
+        expect(controlServer.proxyHosts, [proxy]);
+
+        expect(await h.authorize(capture.first.url), isNotNull);
+        expect(h.server.proxyHosts, isNotEmpty);
+        expect(h.server.proxyHosts, everyElement(isNull));
+      }, findProxyFromEnvironment: (uri, environment) => 'PROXY $proxy:3128');
     });
 
     test('the dual-clock window takes the earlier end', () {

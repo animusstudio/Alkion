@@ -171,10 +171,15 @@ final class ReplayServer {
   Future<void> arrived(int index) =>
       _arrived.putIfAbsent(index, Completer<void>.new).future;
 
+  /// The proxy host each connection was asked to use (null: direct).
+  final proxyHosts = <String?>[];
+
   HttpClient client() =>
       HttpClient()
-        ..connectionFactory = (uri, proxyHost, proxyPort) =>
-            Socket.startConnect(InternetAddress.loopbackIPv4, port);
+        ..connectionFactory = (uri, proxyHost, proxyPort) {
+          proxyHosts.add(proxyHost);
+          return Socket.startConnect(InternetAddress.loopbackIPv4, port);
+        };
 
   Future<void> _handle(HttpRequest request) async {
     final body = await request.fold<List<int>>(
