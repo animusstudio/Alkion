@@ -168,7 +168,6 @@
       }
     }
   },
-  "sessionTagTop": "TOP",
   "sessionWarmupShort": "W",
   "sessionRir": "RIR {value}",
   "@sessionRir": {
@@ -324,14 +323,6 @@
   "dayEditorScheduledDay": "Scheduled day",
   "dayEditorExercisesCount": "Exercises · {count}",
   "@dayEditorExercisesCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "dayEditorWarmupShort": "{count}wu",
-  "@dayEditorWarmupShort": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -1397,7 +1388,6 @@
   "trainingRirExplanation": "RIR: reps you could still do after the set. A target is optional.",
   "trainingUnavailable": "Sets and reps unavailable",
   "trainingRirUnavailable": "RIR target unavailable",
-  "trainingDisable": "Turn off",
   "trainingEnable": "Turn on",
   "trainingInactive": "Off ({count})",
   "@trainingInactive": {
@@ -1416,7 +1406,6 @@
     }
   },
   "trainingSaving": "Saving…",
-  "trainingRetryStatus": "Couldn't save. Try again.",
   "trainingRetry": "Retry",
   "trainingDayUnavailable": "Day unavailable",
   "trainingDayEnabled": "{name} is on",
@@ -1523,11 +1512,6 @@
       }
     }
   },
-  "catalogClearGroup": "Clear muscle/activity",
-  "catalogClearEquipment": "Clear equipment",
-  "catalogClearSearch": "Clear search",
-  "catalogClearFamily": "Leave exercise family",
-  "catalogClearFavorites": "Show all matches",
   "catalogEquipment": "Equipment",
   "catalogBasket": "Selection · {count}",
   "@catalogBasket": {
@@ -1587,7 +1571,6 @@
   "catalogPersonalGroups": "Muscle group (optional)",
   "catalogPersonalGroupsHint": "Helps you find this exercise.",
   "catalogMuscleEvidence": "Muscles worked",
-  "catalogBrowseOnlyNotice": "Browse groups are editorial navigation. Detailed muscle evidence may be incomplete; an omitted muscle is unassessed.",
   "catalogPersonalExercises": "Personal exercises",
   "catalogProgressUnsupported": "Load progression isn't available for this exercise.",
   "catalogCustomExercise": "Custom exercise",
@@ -1752,8 +1735,6 @@
   "todayRecentPrsUnavailable": "Recent PRs unavailable. They could not be loaded.",
   "catalogProgressNeverLogged": "Log this exercise to see progress.",
   "catalogProgressLoadFailed": "Progress couldn’t be loaded.",
-  "planEditorRetrySave": "Try again",
-  "planEditorNotSaved": "Couldn't save. Try again, or discard your changes.",
   "planEditorDiscardChanges": "Discard changes",
   "historyNotSavedWillRetry": "Not saved · will retry",
   "commonSave": "Save",

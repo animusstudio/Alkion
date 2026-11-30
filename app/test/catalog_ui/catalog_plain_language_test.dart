@@ -112,17 +112,6 @@ void main() {
 
       void expectOne() {
         expect(clear, findsOneWidget);
-        // The five separate clear actions are gone.
-        for (final old in [
-          l.catalogClearSearch,
-          l.catalogClearGroup,
-          l.catalogClearEquipment,
-          l.catalogClearFamily,
-          l.catalogClearFavorites,
-        ]) {
-          expect(find.text(old), findsNothing);
-          expect(find.byTooltip(old), findsNothing);
-        }
       }
 
       Future<void> clearAll() async {
@@ -322,7 +311,6 @@ void main() {
       await tester.tap(find.byKey(const Key('catalog-details-muscle-info')));
       await tester.pumpAndSettle();
       _expectPlain(tester, locale, 'muscle info');
-      expect(find.textContaining(l.catalogBrowseOnlyNotice), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
   }

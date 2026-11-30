@@ -510,7 +510,6 @@ void main() {
     for (final label in [l.catalogFavorite, l.catalogMuscleEvidence]) {
       expect(find.widgetWithText(TextButton, label), findsNothing);
     }
-    expect(find.text(l.catalogBrowseOnlyNotice), findsNothing);
     await tester.ensureVisible(find.text(l.catalogAddAgain));
     await tester.tap(find.text(l.catalogAddAgain));
     await tester.pumpAndSettle();
@@ -665,12 +664,10 @@ void main() {
     await tester.tap(info);
     await tester.pumpAndSettle();
     expect(find.textContaining(labels.unknownMuscles), findsOneWidget);
-    expect(find.textContaining(l.catalogBrowseOnlyNotice), findsNothing);
     expect(find.textContaining(labels.targetExplanation), findsNothing);
     expect(find.byType(CatalogArtworkDetails), findsOneWidget);
     await tester.tap(find.text(l.commonOk));
     await tester.pumpAndSettle();
-    expect(find.textContaining(l.catalogBrowseOnlyNotice), findsNothing);
     expect(find.byType(CatalogArtworkDetails), findsOneWidget);
     expect(state.favorites, isEmpty);
     expect(find.text('${l.catalogAddSelected} · 1'), findsNothing);
@@ -967,7 +964,6 @@ void main() {
               find.byKey(const Key('catalog-movement-frames-toggle')),
               findsNothing,
             );
-            expect(find.text(l.catalogBrowseOnlyNotice), findsNothing);
             final star = find.byKey(const Key('catalog-details-favorite'));
             final info = find.byKey(const Key('catalog-details-muscle-info'));
             expect(tester.widget<IconButton>(star).isSelected, isTrue);
