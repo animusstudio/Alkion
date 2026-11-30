@@ -18,7 +18,8 @@ import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/store/schema.dart';
+
+import '../../support/catalog_rows.dart';
 
 Future<void> archiveOwned(Directory root) async {
   final archive = Platform.environment['ALKION_FIXTURE_ARCHIVE'];
@@ -69,7 +70,31 @@ Future<void> checkpoint(LocalStore store, Directory root, String name) async {
   await store.backupTo('${root.path}/$name.sqlite');
 }
 
+/// Writes one stored row. Definitions and sets are written as synthetic
+/// catalog data (spec D1: a profile with pre-catalog ones refuses to open),
+/// keeping the exact stored evidence in the inert legacy columns too.
 Future<void> seed(
+  LocalStore store,
+  RecordKind kind,
+  String id,
+  Map<String, Object?> values,
+) async {
+  final fields = {
+    ...values,
+    if (kind == RecordKind.exercise)
+      'execution_definition_bytes': syntheticDefinitionBytes(id),
+    if (kind == RecordKind.workoutSet && values['exercise_id'] is String)
+      ...syntheticSetFields(
+        values['exercise_id'] as String,
+        '${values['weight_kg'] ?? ''}',
+        '${values['reps'] ?? ''}',
+      ),
+  };
+  await _stored(store, kind, id, fields);
+  if (kind == RecordKind.exercise) await seedSyntheticContext(store, id);
+}
+
+Future<void> _stored(
   LocalStore store,
   RecordKind kind,
   String id,
@@ -83,11 +108,8 @@ Future<void> seed(
   );
   await tx.putRecord(ref, revision, fields);
 });
-Future<LocalStore> reopen(AlkionProfile p) => LocalStore.open(
-  profile: p,
-  expectedProfileId: p.profileId,
-  schema: prescriptionSchemaRegistry(),
-);
+Future<LocalStore> reopen(AlkionProfile p) =>
+    LocalStore.open(profile: p, expectedProfileId: p.profileId);
 
 void main() {
   setUpAll(initializeDateFormatting);
@@ -467,8 +489,10 @@ void main() {
           'date': '2026-10-14',
           'created_at': '2026-10-14T10:00:00Z',
         });
+        // Imported sets with an unknown ordinal are pre-catalog by nature
+        // (catalog sets are always numbered), so they stay pre-catalog rows.
         for (final id in ['bad', 'good']) {
-          await seed(store, RecordKind.workoutSet, '$id-set', {
+          await _stored(store, RecordKind.workoutSet, '$id-set', {
             'session_id': 'old',
             'exercise_id': id,
             'set_number': id == 'bad' ? '' : 2,
