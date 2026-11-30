@@ -144,8 +144,12 @@ provider's Authentik flow executor the way its own web page does.
    again; provider text is never shown. A denial or a flow error ends the
    sign-in as refused. Anything else (a Prompt, consent, another device class,
    a separate password stage, another slug or host, more than 12 requests
-   between two user actions, a reply over 1 MiB or not JSON) ends it as
-   unsupported and sends nothing more. Every request has a 20 s timeout.
+   between two user actions) ends it as unsupported and sends nothing more.
+   So does any executor reply that is not a 200 JSON challenge, a 4xx or 5xx
+   included, and any reply over 1 MiB, declared or streamed. Every request
+   has a 20 s timeout; a timeout or a lost connection is "can't reach the
+   server". A callback that arrives after the 300 s window is timed out and
+   never exchanged.
 5. The second authorize GET answers with a 302 whose `Location` is the
    callback. It must have the configured redirect URI's scheme, authority and
    path, and is never fetched. An `error` callback, an HTML page or an error
