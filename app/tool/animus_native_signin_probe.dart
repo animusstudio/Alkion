@@ -73,6 +73,7 @@ Future<void> _probe(
   HttpClient client() => HttpClient()
     ..autoUncompress = false
     ..userAgent = null
+    ..findProxy = ((_) => 'DIRECT')
     ..connectionFactory = (uri, proxyHost, proxyPort) =>
         Socket.startConnect(connectHost, connectPort);
 
@@ -81,8 +82,14 @@ Future<void> _probe(
   try {
     // The SDK's discovery GET, as the app's SDK sends it.
     final discoveryUri = issuer.resolve('.well-known/openid-configuration');
-    trace.add(_traceOf('discovery', 'GET', discoveryUri, const [], const []));
-    final discovery = await _json(http, 'GET', discoveryUri, const {});
+    final discovery = await _json(
+      http,
+      'GET',
+      discoveryUri,
+      const {},
+      kind: 'discovery',
+      trace: trace,
+    );
     final metadata = discovery.body;
     if (discovery.status != 200 || metadata is! Map<String, dynamic>) {
       out['outcome'] = 'discovery_failed';
@@ -172,22 +179,23 @@ Future<void> _probe(
       ('client_id', clientId),
       ('code_verifier', verifier),
     ];
-    trace.add(
-      _traceOf(
-        'token',
-        'POST',
-        tokenUri,
-        [for (final (k, _) in form) k],
-        const ['Content-Type'],
-      ),
+    final redeemed = await _json(
+      http,
+      'POST',
+      tokenUri,
+      {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: utf8.encode(_form(form)),
+      bodyKeys: [for (final (k, _) in form) k],
+      kind: 'token',
+      trace: trace,
     );
-    final redeemed = await _json(http, 'POST', tokenUri, {
-      'Content-Type': 'application/x-www-form-urlencoded',
-    }, body: utf8.encode(_form(form)));
     final body = redeemed.body;
     final tokenReport = <String, Object?>{
       'status': redeemed.status,
-      'cookie_header_sent': false,
+      // Observed on the request as sent, not assumed.
+      'cookie_header_sent': redeemed.headerNames.any(
+        (name) => name.toLowerCase() == 'cookie',
+      ),
       'response_keys': body is Map ? (body.keys.toList()..sort()) : const [],
     };
     out['token'] = tokenReport;
@@ -220,39 +228,28 @@ Future<void> _probe(
   }
 }
 
-Map<String, Object> _traceOf(
-  String kind,
-  String method,
-  Uri uri,
-  List<String> bodyKeys,
-  List<String> extraHeaders,
-) => {
-  'kind': kind,
-  'method': method,
-  'path': uri.path,
-  'query_keys': [
-    for (final part in uri.query.split('&'))
-      if (part.isNotEmpty) Uri.decodeQueryComponent(part.split('=').first),
-  ],
-  'header_names': ['Accept', 'User-Agent', ...extraHeaders]..sort(),
-  'body_keys': [...bodyKeys]..sort(),
-};
-
 String _form(List<(String, String)> pairs) => [
   for (final (key, value) in pairs)
     '${animusQuotePlus(key)}=${animusQuotePlus(value)}',
 ].join('&');
 
-Future<({int status, Object? body})> _json(
+/// One request of the probe's own (discovery, token). Its trace entry lists
+/// the header names actually set on the request, read back from it just
+/// before sending; `Host` and `Content-Length` are left out as transport
+/// framing, as in the harness trace.
+Future<({int status, Object? body, List<String> headerNames})> _json(
   HttpClient client,
   String method,
   Uri uri,
   Map<String, String> headers, {
+  required String kind,
+  required List<Map<String, Object>> trace,
   List<int>? body,
+  List<String> bodyKeys = const [],
 }) async {
   final request = await client
       .openUrl(method, uri)
-      .timeout(NativeAnimusSignIn.requestTimeout);
+      .timeout(NativeAnimusSignIn.defaultRequestTimeout);
   request.followRedirects = false;
   request.headers.removeAll(HttpHeaders.acceptEncodingHeader);
   request.headers.set('Accept', 'application/json', preserveHeaderCase: true);
@@ -261,24 +258,41 @@ Future<({int status, Object? body})> _json(
     (name, value) => request.headers.set(name, value, preserveHeaderCase: true),
   );
   final bytes = body == null ? null : Uint8List.fromList(body);
+  final headerNames = <String>[];
+  request.headers.forEach((name, _) {
+    final lower = name.toLowerCase();
+    if (lower != 'host' && lower != 'content-length') headerNames.add(name);
+  });
+  headerNames.sort();
+  trace.add({
+    'kind': kind,
+    'method': method,
+    'path': uri.path,
+    'query_keys': [
+      for (final part in uri.query.split('&'))
+        if (part.isNotEmpty) Uri.decodeQueryComponent(part.split('=').first),
+    ],
+    'header_names': headerNames,
+    'body_keys': [...bodyKeys]..sort(),
+  });
   if (bytes != null) {
     request.contentLength = bytes.length;
     request.add(bytes);
   }
   try {
     final response = await request.close().timeout(
-      NativeAnimusSignIn.requestTimeout,
+      NativeAnimusSignIn.defaultRequestTimeout,
     );
     final received = await response
         .fold<List<int>>([], (all, chunk) => all..addAll(chunk))
-        .timeout(NativeAnimusSignIn.requestTimeout);
+        .timeout(NativeAnimusSignIn.defaultRequestTimeout);
     Object? json;
     try {
       json = jsonDecode(utf8.decode(received));
     } on FormatException {
       json = null;
     }
-    return (status: response.statusCode, body: json);
+    return (status: response.statusCode, body: json, headerNames: headerNames);
   } finally {
     bytes?.fillRange(0, bytes.length, 0);
   }
