@@ -154,14 +154,17 @@ class _WDialogBody<T> extends StatelessWidget {
                     title,
                     style: WorkoutType.display(size: 22, color: tokens.text),
                   ),
-                  const SizedBox(height: 8),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: Text(
-                      message,
-                      style: WorkoutType.body(size: 14, color: tokens.dim),
+                  // An empty message leaves no blank body line.
+                  if (message.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: Text(
+                        message,
+                        style: WorkoutType.body(size: 14, color: tokens.dim),
+                      ),
                     ),
-                  ),
+                  ],
                   if (details case final code?) ...[
                     const SizedBox(height: 2),
                     WDetailsDisclosure(

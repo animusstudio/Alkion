@@ -33,6 +33,33 @@ void main() {
     ),
   );
 
+  testWidgets('an empty message renders no blank body line', (tester) async {
+    await tester.pumpWidget(
+      host(
+        (ctx) => showWConfirm(
+          ctx,
+          title: 'Discard unsaved changes?',
+          message: '',
+          confirmLabel: 'Discard',
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard unsaved changes?'), findsOneWidget);
+    expect(find.text('Discard'), findsOneWidget);
+    expect(find.text('Cancel'), findsOneWidget);
+    final dialogTexts = find.descendant(
+      of: find.byType(SingleChildScrollView),
+      matching: find.byType(Text),
+    );
+    for (final t in tester.widgetList<Text>(dialogTexts)) {
+      expect(t.data, isNotEmpty);
+    }
+    // Title plus two action labels only.
+    expect(dialogTexts, findsNWidgets(3));
+  });
+
   testWidgets('showWConfirm returns true on confirm, false on cancel', (
     tester,
   ) async {
