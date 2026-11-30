@@ -76,6 +76,44 @@ Future<void> _bodyweight(LocalStore store) async {
   );
 }
 
+String _slug(String name) => name.replaceAll(RegExp('[^a-z]+'), '-');
+
+/// The pending restore [id] is abandoned once: [reason] is journaled in the
+/// kept generation, which is writable again, and recorded in its marker.
+Future<void> _expectAbandoned(
+  String directory,
+  String id,
+  String reason,
+  Directory scratch,
+) async {
+  expect(pendingRestoreIds(directory), isEmpty);
+  final marker =
+      jsonDecode(
+            File(
+              p.join(generationDirectory(directory, id), restoreAbandonedName),
+            ).readAsStringSync(),
+          )
+          as Map;
+  expect(marker['reason'], reason);
+  final (kept, metadata) = await proof.rawGeneration(
+    p.join(directory, generationDatabaseName),
+    scratch,
+  );
+  expect(metadata['write_state'], 'writable');
+  final journal = kept.tables['restore_journal']!
+      .where((row) => row['restore_id'] == id)
+      .single;
+  expect(journal['entry_id'], 'abandoned');
+  expect(
+    jsonDecode(
+      utf8.decode(
+        base64.decode((journal['entry_bytes'] as Map)['blob_base64'] as String),
+      ),
+    )['decision'],
+    reason,
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory temp;
@@ -584,6 +622,136 @@ void main() {
         isFalse,
       );
     }, timeout: const Timeout(Duration(minutes: 2)));
+
+    test('the launch resolution returns the abandoned ids once; a repeat '
+        'and pending() return nothing and change nothing', () async {
+      final (root, receipt) = await olderProfile('repeat');
+      await expectLater(
+        olderBuild(root, 'restore-fenced').restore(File(receipt.path)),
+        throwsStateError,
+      );
+      final directory = await proof.profileDirectoryOf(root.parent);
+      final id = pendingRestoreIds(directory).single;
+      final service = RestoreService(root, workDirectory: temp);
+      expect(await service.abandonUnrestorable(), [id]);
+      final resolved = _tree(root.path);
+      expect(await service.abandonUnrestorable(), isEmpty);
+      expect(_tree(root.path), resolved);
+      expect(await service.pending(), isEmpty);
+      expect(_tree(root.path), resolved);
+    }, timeout: const Timeout(Duration(minutes: 2)));
+
+    /// A pending older-build restore whose abandon decision is committed in
+    /// the kept generation while its marker is still missing; returns the
+    /// reason that decision was journaled with.
+    final committedWithoutMarker =
+        <String, Future<String> Function(Directory root, String id)>{
+          'a crash after the launch resolution committed': (root, id) async {
+            await expectLater(
+              RestoreService(
+                root,
+                checkpoint: (phase) async {
+                  if (phase == 'restore-abandon-committed') {
+                    throw StateError('killed after commit');
+                  }
+                },
+              ).abandonUnrestorable(),
+              throwsStateError,
+            );
+            return unrestorableAbandonReason;
+          },
+          'an older build\'s keep current data killed after commit':
+              (root, id) async {
+                await expectLater(
+                  olderBuild(root, 'restore-abandon-committed').abandon(id),
+                  throwsStateError,
+                );
+                return explicitAbandonReason;
+              },
+        };
+    for (final MapEntry(key: name, value: interrupt)
+        in committedWithoutMarker.entries) {
+      test('after $name, the next launch completes the abandonment as '
+          'journaled', () async {
+        final (root, receipt) = await olderProfile('bridge-${_slug(name)}');
+        await expectLater(
+          olderBuild(root, 'restore-fenced').restore(File(receipt.path)),
+          throwsStateError,
+        );
+        final directory = await proof.profileDirectoryOf(root.parent);
+        final id = pendingRestoreIds(directory).single;
+        final reason = await interrupt(root, id);
+        expect(pendingRestoreIds(directory), [id], reason: 'no marker yet');
+        expect(await RestoreService(root).pending(), isEmpty);
+        await _expectAbandoned(directory, id, reason, temp);
+      }, timeout: const Timeout(Duration(minutes: 2)));
+    }
+
+    test('when the launch resolution\'s marker write fails, keep current '
+        'data in the same session completes it as journaled', () async {
+      final (root, receipt) = await olderProfile('marker-failure');
+      await expectLater(
+        olderBuild(root, 'restore-fenced').restore(File(receipt.path)),
+        throwsStateError,
+      );
+      final directory = await proof.profileDirectoryOf(root.parent);
+      final id = pendingRestoreIds(directory).single;
+      var failed = false;
+      final service = RestoreService(
+        root,
+        workDirectory: temp,
+        checkpoint: (phase) async {
+          if (phase == 'restore-abandon-committed' && !failed) {
+            failed = true;
+            throw const FileSystemException('synthetic marker failure');
+          }
+        },
+      );
+      // The failure is swallowed: the restore is still offered.
+      expect((await service.pending()).map((r) => r.restoreId), [id]);
+      expect(failed, isTrue);
+      await service.abandon(id);
+      await _expectAbandoned(directory, id, unrestorableAbandonReason, temp);
+    }, timeout: const Timeout(Duration(minutes: 2)));
+
+    for (final MapEntry(key: name, value: corrupt)
+        in <String, void Function(Map<String, Object?> intent)>{
+          'missing backup evidence': (intent) => intent.remove('backup'),
+          'a missing schema version': (intent) =>
+              (intent['backup'] as Map).remove('schema_user_version'),
+          'a malformed schema version': (intent) =>
+              (intent['backup'] as Map)['schema_user_version'] = '7',
+        }.entries) {
+      test('a pending intent with $name is refused as invalid, never '
+          'abandoned or completed', () async {
+        final (root, receipt) = await olderProfile('invalid-${_slug(name)}');
+        await expectLater(
+          olderBuild(root, 'restore-intent').restore(File(receipt.path)),
+          throwsStateError,
+        );
+        final directory = await proof.profileDirectoryOf(root.parent);
+        final id = pendingRestoreIds(directory).single;
+        final file = File(
+          p.join(generationDirectory(directory, id), restoreIntentName),
+        );
+        final intent = Map<String, Object?>.from(
+          jsonDecode(file.readAsStringSync()) as Map,
+        );
+        corrupt(intent);
+        file.writeAsStringSync(jsonEncode(intent), flush: true);
+        final before = _tree(root.path);
+        final service = RestoreService(root, workDirectory: temp);
+        const invalid = 'restore_intent_invalid';
+        await expectLater(
+          service.abandonUnrestorable(),
+          _storeCategory(invalid),
+        );
+        await expectLater(service.pending(), _storeCategory(invalid));
+        await expectLater(service.complete(id), _storeCategory(invalid));
+        expect(_tree(root.path), before);
+        expect(pendingRestoreIds(directory), [id]);
+      }, timeout: const Timeout(Duration(minutes: 2)));
+    }
 
     for (final cut in [
       'fresh-preparation',
