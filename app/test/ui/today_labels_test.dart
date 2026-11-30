@@ -31,16 +31,16 @@ void main() {
 
   group('setsVsLastWeek', () {
     test('more sets than last week', () {
-      expect(setsVsLastWeek(l, 28, 23), '+5 vs last wk');
+      expect(setsVsLastWeek(l, 28, 23), '+5 vs last week');
     });
     test('fewer sets, with a true minus', () {
-      expect(setsVsLastWeek(l, 23, 31), '−8 vs last wk');
+      expect(setsVsLastWeek(l, 23, 31), '−8 vs last week');
     });
     test('the same', () {
-      expect(setsVsLastWeek(l, 12, 12), 'same as last wk');
+      expect(setsVsLastWeek(l, 12, 12), 'same as last week');
     });
     test('nothing last week', () {
-      expect(setsVsLastWeek(l, 23, 0), '+23 vs last wk');
+      expect(setsVsLastWeek(l, 23, 0), '+23 vs last week');
     });
   });
 

@@ -74,21 +74,24 @@ class DaySlide extends StatelessWidget {
       details: [
         (label: l.splitExercises, value: '$exerciseCount'),
         (label: l.splitEstTime, value: l.splitEstTimeValue(est)),
-        (label: l.splitLast, value: lastAgo.isEmpty ? '—' : lastAgo),
+        (
+          label: l.splitLast,
+          value: lastAgo.isEmpty ? l.plainTodayNoValue : lastAgo,
+        ),
       ],
     );
   }
 }
 
 /// Workout metadata remains separate from the selected workload artwork.
-/// Large text stacks the figure below the real workout metadata.
+/// Large text stacks the figure below the real workout metadata. A slide
+/// with no [contextLabel] (the empty workout) has no eyebrow line.
 class _SlideLayout extends StatelessWidget {
   const _SlideLayout({
     required this.title,
-    required this.contextLabel,
+    this.contextLabel,
     this.focus,
     this.details = const [],
-    this.hint,
     this.workload,
     this.bodyVisible = true,
   });
@@ -96,9 +99,8 @@ class _SlideLayout extends StatelessWidget {
   final WorkoutWorkload? workload;
   final bool bodyVisible;
   final String title;
-  final String contextLabel;
+  final String? contextLabel;
   final String? focus;
-  final String? hint;
   final List<({String label, String value})> details;
 
   @override
@@ -144,12 +146,6 @@ class _SlideLayout extends StatelessWidget {
               ),
               const SizedBox(height: 12),
             ],
-            if (hint != null)
-              FitLabel(
-                hint!,
-                maxLines: 3,
-                style: WorkoutType.body(size: 12, color: t.dim),
-              ),
           ],
         );
         return Column(
@@ -161,12 +157,14 @@ class _SlideLayout extends StatelessWidget {
               maxLines: 2,
               style: WorkoutType.display(size: 28, color: t.text),
             ),
-            const SizedBox(height: 8),
-            FitLabel(
-              contextLabel,
-              maxLines: 1,
-              style: WorkoutType.body(size: 12, color: t.accentText),
-            ),
+            if (contextLabel case final label?) ...[
+              const SizedBox(height: 8),
+              FitLabel(
+                label,
+                maxLines: 1,
+                style: WorkoutType.body(size: 12, color: t.accentText),
+              ),
+            ],
             const SizedBox(height: 12),
             if (stacked) ...[
               information,
@@ -264,9 +262,9 @@ double splitPagerHeight(
   double totalHeight(
     String name,
     String? focus,
-    List<({String label, String value})> details,
-    String? hint,
-  ) {
+    List<({String label, String value})> details, {
+    bool eyebrow = true,
+  }) {
     final infoHeight =
         focusHeight(focus) +
         details.fold<double>(
@@ -277,11 +275,9 @@ double splitPagerHeight(
               2 +
               labelHeight(detail.value, mono, 2, infoWidth) +
               12,
-        ) +
-        (hint == null ? 0 : labelHeight(hint, caption, 3, infoWidth));
+        );
     return labelHeight(name, title, 2, width) +
-        8 +
-        scaler.scale(12) * 1.4 +
+        (eyebrow ? 8 + scaler.scale(12) * 1.4 : 0) +
         12 +
         (stacked
             ? infoHeight + 12 + figureHeight
@@ -290,9 +286,9 @@ double splitPagerHeight(
 
   var tallest = totalHeight(
     l.todayCustomSession,
-    l.splitBuildAsYouGo,
+    l.plainTodayEmptyWorkout,
     [],
-    l.splitAddExercisesLive,
+    eyebrow: false,
   );
   for (final entry in days) {
     final est = max(20, entry.exerciseCount * 9 + 10);
@@ -303,9 +299,9 @@ double splitPagerHeight(
         (label: l.splitEstTime, value: l.splitEstTimeValue(est)),
         (
           label: l.splitLast,
-          value: entry.lastAgo.isEmpty ? '—' : entry.lastAgo,
+          value: entry.lastAgo.isEmpty ? l.plainTodayNoValue : entry.lastAgo,
         ),
-      ], null),
+      ]),
     );
   }
   return tallest.ceilToDouble() + 4;
@@ -358,14 +354,15 @@ double splitCardLoadingHeight(BuildContext context, double width) {
         slots: const [],
       ),
       exerciseCount: 5,
-      lastAgo: '—',
+      lastAgo: AppLocalizations.of(context).plainTodayNoValue,
     ),
   ]);
 }
 
 // ── CustomSlide ───────────────────────────────────────────────────────────────
 
-/// The final page of the split-picker pager for a free-form custom session.
+/// The final page of the split-picker pager for a free-form custom session:
+/// its title and one line, "Empty workout - add exercises as you go".
 class CustomSlide extends StatelessWidget {
   const CustomSlide({super.key, this.bodyVisible = true, this.workload});
   final bool bodyVisible;
@@ -383,9 +380,7 @@ class CustomSlide extends StatelessWidget {
             exercises: const [],
           ),
       title: l.todayCustomSession,
-      contextLabel: l.splitNoTemplate,
-      focus: l.splitBuildAsYouGo,
-      hint: l.splitAddExercisesLive,
+      focus: l.plainTodayEmptyWorkout,
     );
   }
 }
@@ -414,13 +409,13 @@ class SplitCard extends StatefulWidget {
   final bool visible;
 
   /// Day slides data. Each entry carries the template, exercise count, and
-  /// a human-readable "last trained" label (e.g. '3d ago' or '—').
+  /// a human-readable "last trained" label (e.g. '3d ago' or '-').
   final List<SplitDayEntry> days;
 
   /// Index (within [days]) of the rotation target.
   ///
   /// The pager opens on this slide. The eyebrow on the matching slide reads
-  /// 'NEXT IN ROTATION'; all others read 'SWITCH TO · {WEEKDAY}'.
+  /// 'UP NEXT'; all others read 'SWITCH TO · {WEEKDAY}'.
   final int nextIndex;
 
   /// Called when the user taps Start.

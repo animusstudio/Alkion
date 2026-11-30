@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/data/models.dart';
+import 'package:alkion/l10n/app_localizations.dart';
+import 'package:alkion/ui/body_figure.dart';
 import 'package:alkion/ui/character_body.dart';
 import 'package:alkion/widgets/split_card.dart';
 import 'package:alkion/theme/alkion_icon.dart';
@@ -159,9 +161,9 @@ void main() {
     });
 
     testWidgets(
-      'Eyebrow shows NEXT IN ROTATION for nextIndex slide, not always index 0',
+      'Eyebrow shows UP NEXT for nextIndex slide, not always index 0',
       (tester) async {
-        // nextIndex=1 → slide at index 1 should show 'NEXT IN ROTATION',
+        // nextIndex=1 → slide at index 1 should show 'UP NEXT',
         // slide at index 0 should show 'SWITCH TO ·'.
         await pumpWithTheme(
           tester,
@@ -169,8 +171,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Page starts at nextIndex=1, so 'NEXT IN ROTATION' should be visible.
-        expect(find.text('NEXT IN ROTATION'), findsOneWidget);
+        // Page starts at nextIndex=1, so 'UP NEXT' should be visible.
+        expect(find.text('UP NEXT'), findsOneWidget);
       },
     );
 
@@ -191,21 +193,21 @@ void main() {
       await tester.drag(pageView, const Offset(-500, 0));
       await tester.pumpAndSettle();
 
-      expect(find.text('NO TEMPLATE'), findsOneWidget);
       expect(find.text('Custom'), findsOneWidget);
-      expect(find.text('Build it as you go'), findsOneWidget);
+      expect(
+        find.text('Empty workout – add exercises as you go'),
+        findsOneWidget,
+      );
     });
 
-    testWidgets('Initial slide shows NEXT IN ROTATION when nextIndex=0', (
-      tester,
-    ) async {
+    testWidgets('Initial slide shows UP NEXT when nextIndex=0', (tester) async {
       await pumpWithTheme(
         tester,
         SplitCard(days: _twodays, nextIndex: 0, onStart: (_) {}),
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('NEXT IN ROTATION'), findsOneWidget);
+      expect(find.text('UP NEXT'), findsOneWidget);
     });
 
     testWidgets('an outside selection moves the pager', (tester) async {
@@ -384,5 +386,44 @@ void main() {
         );
       },
     );
+  });
+
+  group('empty workout', () {
+    for (final locale in const [Locale('en'), Locale('it')]) {
+      testWidgets('is one card with one line (${locale.languageCode})', (
+        tester,
+      ) async {
+        final l = lookupAppLocalizations(locale);
+        await tester.pumpWidget(
+          wrapL10n(
+            SingleChildScrollView(
+              child: SplitCard(days: const [], nextIndex: 0, onStart: (_) {}),
+            ),
+            locale: locale,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(SplitCard), findsOneWidget);
+        expect(find.byType(CustomSlide), findsOneWidget);
+        expect(find.byType(DaySlide), findsNothing);
+        expect(find.text(l.todayCustomSession), findsOneWidget);
+        expect(find.text(l.plainTodayEmptyWorkout), findsOneWidget);
+        // Beside the body figure, just the title and the one line: no
+        // eyebrow, focus and hint.
+        Set<String?> texts(Finder of) => tester
+            .widgetList<Text>(
+              find.descendant(of: of, matching: find.byType(Text)),
+            )
+            .map((t) => t.data)
+            .toSet();
+        expect(
+          texts(
+            find.byType(CustomSlide),
+          ).difference(texts(find.byType(BodyFigure))),
+          {l.todayCustomSession, l.plainTodayEmptyWorkout},
+        );
+        expect(find.text(l.splitStartEmpty), findsOneWidget);
+      });
+    }
   });
 }

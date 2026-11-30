@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../catalog/catalog_browse.dart';
 import '../data/muscles.dart';
 import '../l10n/app_localizations.dart';
+import '../util/dates.dart';
 
 /// Today's header line: the date, then either the workout in progress or the
 /// next day in rotation. Today follows the rotation only — the weekday
@@ -17,6 +18,24 @@ String todayHeaderLine(
   if (nextName != null) return '$date · ${l.todayNext(nextName)}';
   return date;
 }
+
+/// A Today date in the locale's short form, or "No date" when [iso] is not a
+/// calendar day. Never the stored text itself.
+String todayDateLabel(
+  AppLocalizations l,
+  String iso,
+  String localeName, {
+  bool weekday = false,
+}) => qualifiedCalendarDate(iso) == null
+    ? l.plainTodayNoDate
+    : fmtDate(iso, localeName, weekday: weekday);
+
+/// How long ago [iso] was ("today", "3d ago"), or "No date" when [iso] is not
+/// a calendar day.
+String todayDaysAgoLabel(AppLocalizations l, String iso) =>
+    qualifiedCalendarDate(iso) == null
+    ? l.plainTodayNoDate
+    : localizedDaysAgo(l, iso);
 
 /// The sets tile's comparison with last week: "+5 vs last wk", "−8 vs last
 /// wk" (U+2212), or "same as last wk".

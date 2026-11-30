@@ -27,9 +27,9 @@ TodayStatState todayStatState(AsyncSnapshot<Object?> snap) {
   return TodayStatState.ready;
 }
 
-/// A [StatTile] whose value is not available: "—", with a spoken label that
-/// says whether it is loading or could not be read, and an "unavailable" line
-/// on error.
+/// A [StatTile] whose value is not available: "-", with a spoken label that
+/// says whether it is loading or could not be read, and one "Couldn't load"
+/// line on error.
 class _MissingStatTile extends StatelessWidget {
   const _MissingStatTile({super.key, required this.label, required this.state});
 
@@ -43,12 +43,12 @@ class _MissingStatTile extends StatelessWidget {
     return Semantics(
       container: true,
       label:
-          '$label, ${unavailable ? l.todayStatUnavailable : l.todayStatLoading}',
+          '$label, ${unavailable ? l.plainTodayCouldntLoad : l.todayStatLoading}',
       excludeSemantics: true,
       child: StatTile(
         label: label,
-        value: '—',
-        sub: unavailable ? l.todayStatUnavailable : null,
+        value: l.plainTodayNoValue,
+        sub: unavailable ? l.plainTodayCouldntLoad : null,
       ),
     );
   }
@@ -82,7 +82,7 @@ class TodaySetsTile extends StatelessWidget {
     // rather than compare with zero.
     final sub = switch (todayStatState(lastWeek)) {
       TodayStatState.ready => setsVsLastWeek(l, sets, lastWeek.requireData),
-      TodayStatState.unavailable => l.todayStatUnavailable,
+      TodayStatState.unavailable => l.plainTodayCouldntLoad,
       TodayStatState.loading => null,
     };
     return StatTile(label: l.todaySetsThisWeek, value: '$sets', sub: sub);
@@ -112,13 +112,12 @@ class TodayPrsTile extends StatelessWidget {
       TodayStatState.ready =>
         recent.requireData.isEmpty
             ? l.todayNoPrsShort
-            : l.todayLastPrDate(
-                fmtDate(
-                  recent.requireData.first.date,
-                  Localizations.localeOf(context).toLanguageTag(),
-                ),
+            : _lastPrLine(
+                l,
+                recent.requireData.first.date,
+                Localizations.localeOf(context).toLanguageTag(),
               ),
-      TodayStatState.unavailable => l.todayStatUnavailable,
+      TodayStatState.unavailable => l.plainTodayCouldntLoad,
       TodayStatState.loading => null,
     };
     return StatTile(
@@ -130,8 +129,14 @@ class TodayPrsTile extends StatelessWidget {
   }
 }
 
-/// The Recent PRs body when there is no PR row to list: "—" while loading,
-/// an "unavailable" line on error, and "No PRs yet" only for a read that
+/// "last 3 Nov", or just "No date" when the latest PR has no calendar day.
+String _lastPrLine(AppLocalizations l, String iso, String localeName) =>
+    qualifiedCalendarDate(iso) == null
+    ? l.plainTodayNoDate
+    : l.todayLastPrDate(fmtDate(iso, localeName));
+
+/// The Recent PRs body when there is no PR row to list: "-" while loading,
+/// one "Couldn't load" line on error, and "No PRs yet" only for a read that
 /// found none. Null when [snap] has PRs to show.
 Widget? todayRecentPrsPlaceholder(
   BuildContext context,
@@ -152,12 +157,12 @@ Widget? todayRecentPrsPlaceholder(
   );
   return switch (todayStatState(snap)) {
     TodayStatState.loading => line(
-      '—',
+      l.plainTodayNoValue,
       key: const Key('today-recent-prs-loading'),
       semanticsLabel: l.todayRecentPrsLoading,
     ),
     TodayStatState.unavailable => line(
-      l.todayRecentPrsUnavailable,
+      l.plainTodayCouldntLoad,
       key: const Key('today-recent-prs-unavailable'),
     ),
     TodayStatState.ready when snap.requireData.isEmpty => line(l.todayNoPrsYet),
