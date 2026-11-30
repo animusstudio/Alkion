@@ -236,7 +236,8 @@ Future<void> seedExercise(
   if (catalog) await seedSyntheticContext(db, id);
 }
 
-/// With [catalog], every slot pins its definition's [syntheticSelection].
+/// With [catalog], every slot pins its definition's [syntheticSelection],
+/// with [catalogTargets] (metric → exact text).
 Future<void> seedDay(
   LocalDatabase db,
   String id,
@@ -246,6 +247,7 @@ Future<void> seedDay(
   List<String> exerciseIds = const [],
   int? weekday,
   bool catalog = false,
+  Map<String, String> catalogTargets = const {},
 }) async {
   final intent = prepareDomain(
     db,
@@ -270,7 +272,8 @@ Future<void> seedDay(
               'target_rep_high': 10,
               'target_rir_low': 1,
               'target_rir_high': 2,
-              if (catalog) ...syntheticSlotFields(exerciseIds[i]),
+              if (catalog)
+                ...syntheticSlotFields(exerciseIds[i], targets: catalogTargets),
             },
           },
       ],

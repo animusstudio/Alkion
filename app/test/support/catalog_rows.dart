@@ -62,12 +62,27 @@ Future<void> seedSyntheticContext(
   await tx.putRecord(ref, revision, fields);
 });
 
-/// Catalog slot fields pinning [exerciseId]'s synthetic selection.
-Map<String, Object?> syntheticSlotFields(String exerciseId) {
+/// Catalog slot fields pinning [exerciseId]'s synthetic selection, with
+/// optional [targets] (metric → exact text).
+Map<String, Object?> syntheticSlotFields(
+  String exerciseId, {
+  Map<String, String> targets = const {},
+}) {
   final selection = syntheticSelection(exerciseId);
   return {
     'tracking_context_id': selection.contextId,
     'catalog_selection_bytes': localBytes(selection.toJson()),
+    if (targets.isNotEmpty)
+      'catalog_targets_bytes': localBytes(
+        catalogTargetsJson({
+          for (final MapEntry(key: metric, value: text) in targets.entries)
+            metric: CatalogMetricEvidence.fromInput(
+              text,
+              metric: metric,
+              unit: CatalogMetricEvidence.defaultUnit(metric),
+            ),
+        }),
+      ),
   };
 }
 
