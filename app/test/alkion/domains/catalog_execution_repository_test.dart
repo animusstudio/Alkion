@@ -236,7 +236,10 @@ void main() {
         '${root.path}/muscle-restored/dev.animusstudio.alkion.dev',
       );
       await target.parent.create(recursive: true);
-      await RestoreService(target).restore(File(backup.path));
+      await RestoreService(
+        target,
+        schema: catalogExecutionSchemaRegistry(),
+      ).restore(File(backup.path));
       final restoredProfile = await AlkionProfile.open(supportRoot: target);
       final restored = await LocalStore.open(
         profile: restoredProfile,
@@ -695,7 +698,10 @@ void main() {
         '${root.path}/restored/dev.animusstudio.alkion.dev',
       );
       await target.parent.create(recursive: true);
-      await RestoreService(target).restore(File(backup.path));
+      await RestoreService(
+        target,
+        schema: catalogExecutionSchemaRegistry(),
+      ).restore(File(backup.path));
       final targetProfile = await AlkionProfile.open(supportRoot: target);
       final restored = await LocalStore.open(
         profile: targetProfile,
@@ -826,7 +832,8 @@ void main() {
   );
   for (final prior in [1, 2, 3, 4]) {
     test(
-      'backup1 v$prior inventory remains readable and restores before forward migration',
+      'backup1 v$prior inventory remains readable on the host and is refused '
+      'in-app before any staging',
       () async {
         await store.close();
         final oldProfile = await AlkionProfile.open(
@@ -872,9 +879,24 @@ void main() {
           10,
           ...backup.verified.databaseBytes,
         ]);
-        final verified = await verifyBackupBytes(legacy);
+        // Host receiving verification reads frame 1 with exact evidence.
+        final verified = await verifyBackupBytes(legacy, restorableOnly: false);
         expect(verified.facts.schema['user_version'], prior);
         expect(verified.facts.state.tables.keys, foundationPreservedTables);
+        expect(verified.restorableHere, isFalse);
+        expect(
+          verified.facts.state.tables['bodyweight_logs']!.single['weight_kg'],
+          '80.125000000000000001',
+        );
+        // In-app (spec D7): refused before any staging.
+        final refused = throwsA(
+          isA<StoreException>().having(
+            (e) => e.category,
+            'category',
+            backupTooOld,
+          ),
+        );
+        await expectLater(verifyBackupBytes(legacy), refused);
         final file = await File(
           '${root.path}/legacy.alkionbackup',
         ).writeAsBytes(legacy);
@@ -882,21 +904,9 @@ void main() {
           '${root.path}/old-restored/dev.animusstudio.alkion.dev',
         );
         await target.parent.create(recursive: true);
-        await RestoreService(target).restore(file);
-        final targetProfile = await AlkionProfile.open(supportRoot: target),
-            restored = await LocalStore.open(
-              profile: targetProfile,
-              expectedProfileId: targetProfile.profileId,
-              schema: catalogExecutionSchemaRegistry(),
-            );
-        expect((await restored.get('PRAGMA user_version')).values.single, 5);
-        expect(
-          (await restored.get(
-            'SELECT weight_kg FROM bodyweight_logs',
-          )).values.single,
-          '80.125000000000000001',
-        );
-        await restored.close();
+        await expectLater(RestoreService(target).restore(file), refused);
+        expect(target.parent.listSync(), isEmpty);
+        expect(await File(file.path).readAsBytes(), legacy);
         store = await open();
       },
     );
@@ -978,7 +988,26 @@ void main() {
         recents: [],
       );
       await union.close();
-      await RestoreService(support).restore(File(backup.path));
+      // This build refuses a version-4 backup before any staging (spec D7);
+      // the version-5 build this file models restored it.
+      final profileDirectory = await unionProfile.profileDirectory(
+        expectedProfileId: unionProfile.profileId,
+      );
+      await expectLater(
+        RestoreService(support).restore(File(backup.path)),
+        throwsA(
+          isA<StoreException>().having(
+            (e) => e.category,
+            'category',
+            backupTooOld,
+          ),
+        ),
+      );
+      expect(Directory('$profileDirectory/generations').existsSync(), isFalse);
+      await RestoreService(
+        support,
+        schema: catalogExecutionSchemaRegistry(),
+      ).restore(File(backup.path));
       union = await LocalStore.open(
         profile: unionProfile,
         expectedProfileId: unionProfile.profileId,
