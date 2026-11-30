@@ -3,10 +3,10 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/catalog/catalog.dart';
+import 'package:alkion/data/bodyweight_repository.dart';
 import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/catalog_personal_state.dart';
 import 'package:alkion/data/day_template_repository.dart';
-import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/progress_repository.dart';
 import 'package:alkion/data/session_repository.dart';
@@ -846,13 +846,13 @@ void main() {
         );
         late BackupReceipt backup;
         try {
-          await ExerciseRepository.local(old).createExercise(
-            ExerciseDraft(
-              name: 'Synthetic old evidence',
-              muscleGroup: '',
-              compound: false,
-              plateStepKg: 2.5,
-              originalBaseWeightEvidence: const DecimalEvidence(
+          // Exact old evidence that is not a legacy-profile marker (spec D1):
+          // below version 5 every definition is one.
+          final bodyweight = BodyweightRepository.local(old);
+          await bodyweight.commitPrepared(
+            bodyweight.prepareMeasurement(
+              dateIso: '2026-10-13',
+              kg: const DecimalEvidence(
                 ValueState.valid,
                 '80.125000000000000001',
               ),
@@ -892,7 +892,7 @@ void main() {
         expect((await restored.get('PRAGMA user_version')).values.single, 5);
         expect(
           (await restored.get(
-            'SELECT base_weight_kg FROM exercises',
+            'SELECT weight_kg FROM bodyweight_logs',
           )).values.single,
           '80.125000000000000001',
         );
