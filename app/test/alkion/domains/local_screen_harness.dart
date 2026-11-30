@@ -26,6 +26,7 @@ import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/shell/w_tab_bar.dart';
 import 'package:alkion/theme/alkion_icon.dart';
 import '../../support/app_fonts.dart';
+import '../../support/catalog_rows.dart';
 import '../../support/layout_expect.dart';
 
 const longExercise =
@@ -192,10 +193,12 @@ Future<LocalStore> openDomainStore(Directory root) async {
   return LocalStore.open(
     profile: profile,
     expectedProfileId: profile.profileId,
-    schema: prescriptionSchemaRegistry(),
   );
 }
 
+/// With [catalog], the definition carries a synthetic custom execution
+/// definition and its pinned tracking context ([syntheticSelection]), so the
+/// profile stays catalog-only (spec D1) and reopens. Needs version 5 or later.
 Future<void> seedExercise(
   LocalDatabase db,
   String id,
@@ -203,6 +206,7 @@ Future<void> seedExercise(
   String muscle = 'chest',
   bool compound = true,
   String base = '20.00',
+  bool catalog = false,
 }) async {
   final intent = prepareDomain(
     db,
@@ -224,12 +228,15 @@ Future<void> seedExercise(
         'default_working_sets': 3,
         'default_rir_low': 1,
         'default_rir_high': 2,
+        if (catalog) 'execution_definition_bytes': syntheticDefinitionBytes(id),
       },
     },
   );
   await ExerciseRepository.local(db).commitPrepared(intent);
+  if (catalog) await seedSyntheticContext(db, id);
 }
 
+/// With [catalog], every slot pins its definition's [syntheticSelection].
 Future<void> seedDay(
   LocalDatabase db,
   String id,
@@ -238,6 +245,7 @@ Future<void> seedDay(
   String focus = '',
   List<String> exerciseIds = const [],
   int? weekday,
+  bool catalog = false,
 }) async {
   final intent = prepareDomain(
     db,
@@ -247,6 +255,7 @@ Future<void> seedDay(
     0,
     {
       'fields': {'name': name, 'focus': focus, 'scheduled_weekday': weekday},
+      if (catalog) 'catalog_contract': 1,
       'slots': [
         for (var i = 0; i < exerciseIds.length; i++)
           {
@@ -261,6 +270,7 @@ Future<void> seedDay(
               'target_rep_high': 10,
               'target_rir_low': 1,
               'target_rir_high': 2,
+              if (catalog) ...syntheticSlotFields(exerciseIds[i]),
             },
           },
       ],
