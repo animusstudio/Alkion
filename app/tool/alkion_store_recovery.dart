@@ -15,6 +15,7 @@ import 'package:alkion/identity/alkion_identity.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/store/schema.dart';
+import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/bodyweight_repository.dart';
@@ -364,24 +365,15 @@ Future<void> prepareRecoveryCase(String name, LocalStore store) async {
     return;
   }
   if (name == 'domain-plan-clone' || name == 'domain-definition-delete-slots') {
-    final ex = prepareDomain(
-      store,
-      RecordKind.exercise,
-      LocalActionKind.definitionCreate,
-      'domain-ex',
-      0,
-      {
-        'fields': {
-          'name': 'Synthetic',
-          'muscle_group': 'chest',
-          'compound': 1,
-          'base_weight_kg': '80.125000000000000001',
-          'plate_step_kg': '2.5000',
-        },
-      },
-      operationId: 'domain-ex-create',
+    // A custom catalog definition and a catalog slot with raw overrides.
+    final catalog = CatalogExecutionRepository.local(store);
+    final owned = await catalog.commitPrepared(
+      await catalog.prepareSelection(
+        displayLabel: 'Synthetic',
+        customId: 'domain-ex',
+        profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+      ),
     );
-    await ExerciseRepository.local(store).commitPrepared(ex);
     final day = prepareDomain(
       store,
       RecordKind.trainingDay,
@@ -390,13 +382,19 @@ Future<void> prepareRecoveryCase(String name, LocalStore store) async {
       0,
       {
         'fields': {'name': 'Synthetic day'},
+        'catalog_contract': 1,
         'slots': [
           {
             'id': 'domain-slot',
             'base': 0,
             'position': 1,
             'fields': {
-              'exercise_id': 'domain-ex',
+              ...slotDraftFields(
+                SlotDraft(
+                  exerciseId: owned.exercise.id,
+                  catalog: owned.selection,
+                ),
+              ),
               'target_working_sets': null,
               'target_rir_low': 9,
               'target_rir_high': -1,
@@ -440,7 +438,22 @@ Future<void> prepareRecoveryCase(String name, LocalStore store) async {
   }
 }
 
-LocalAction recoveryAction(String name, LocalStore store) {
+/// The domain cases' catalog slot: its definition and selection.
+Future<(String, CatalogSelectionEvidence)> domainSlotSelection(
+  LocalStore store,
+) async {
+  final slot = await store.get(
+    "SELECT exercise_id,catalog_selection_bytes FROM day_template_items WHERE id='domain-slot'",
+  );
+  return (
+    slot['exercise_id'] as String,
+    CatalogSelectionEvidence.fromJson(
+      decodeCatalogBytes(slot['catalog_selection_bytes'] as Object),
+    ),
+  );
+}
+
+Future<LocalAction> recoveryAction(String name, LocalStore store) async {
   if (name == 'workflow-finish' ||
       name == 'workflow-refinish' ||
       name == 'workflow-commit-failure') {
@@ -467,6 +480,7 @@ LocalAction recoveryAction(String name, LocalStore store) {
   }
   switch (name) {
     case 'domain-plan-clone':
+      final (exerciseId, selection) = await domainSlotSelection(store);
       return DayTemplateRepository.local(store)
           .prepareDay(
             DayDraft(
@@ -474,9 +488,10 @@ LocalAction recoveryAction(String name, LocalStore store) {
               slots: [
                 SlotDraft(
                   itemId: 'domain-slot',
-                  exerciseId: 'domain-ex',
+                  exerciseId: exerciseId,
                   rirLow: 9,
                   rirHigh: -1,
+                  catalog: selection,
                 ),
               ],
             ),
@@ -486,9 +501,10 @@ LocalAction recoveryAction(String name, LocalStore store) {
           )
           .action;
     case 'domain-definition-delete-slots':
+      final (exerciseId, _) = await domainSlotSelection(store);
       return ExerciseRepository.local(store)
           .prepareDelete(
-            'domain-ex',
+            exerciseId,
             1,
             removeFromDays: true,
             relatedBases: {'domain-slot': 1, 'domain-day': 1},
@@ -1138,7 +1154,7 @@ Future<void> child(List<String> args) async {
     return;
   }
   if (name == 'workflow-commit-failure') {
-    final action = recoveryAction(name, store);
+    final action = await recoveryAction(name, store);
     final before = await store.inventory();
     var callbackCompleted = false, failedCommit = false;
     try {
@@ -1178,7 +1194,7 @@ Future<void> child(List<String> args) async {
     await Completer<void>().future;
     return;
   }
-  final action = recoveryAction(name, store);
+  final action = await recoveryAction(name, store);
   if (args[2] == 'split') {
     await store.writeTransaction((tx) async {
       // Deliberately invalid reference implementation: shared data commits in a
