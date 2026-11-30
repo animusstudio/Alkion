@@ -88,7 +88,7 @@
   "sessionYesterday": "ayer",
   "sessionDaysAgo": "hace {count}d",
   "sessionWeeksAgo": "hace {count} sem",
-  "sessionTagTop": "SERIE TOP",
+  "sessionTagTop": "TOP",
   "sessionWarmupShort": "C",
   "sessionRir": "RIR {value}",
   "sessionLogSet": "Registrar serie {index}",

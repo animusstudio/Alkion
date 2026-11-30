@@ -334,7 +334,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Load (kg)'), findsOneWidget);
       // The coverage note now lives in the evidence dialog over the sheet.
-      await tester.tap(find.byTooltip('Muscle evidence'));
+      await tester.tap(find.byTooltip('Muscles worked'));
       await tester.pumpAndSettle();
       expect(
         find.textContaining(

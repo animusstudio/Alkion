@@ -279,7 +279,7 @@ void main() {
           await tester.enterText(name, 'Requested');
           expect(tester.testTextInput.hasAnyClients, isTrue);
           final save = find.text(day ? 'Save changes' : 'Save exercise');
-          final retry = find.text('Retry save');
+          final retry = find.text('Try again');
           await scrollIntoView(tester, editor, save);
           await settleCaretScroll(tester);
           expect(
@@ -327,7 +327,7 @@ void main() {
             // says nothing was saved and Discard is offered.
             expect(save, findsNothing);
             expect(retry, findsOneWidget);
-            expect(find.textContaining('Not saved.'), findsOneWidget);
+            expect(find.textContaining("Couldn't save."), findsOneWidget);
             expect(find.text('Discard changes'), findsOneWidget);
           }
           // No keyboard client survives Save. A real pointer cannot reopen it.
@@ -375,7 +375,7 @@ void main() {
             await tapVisible(
               tester,
               editor,
-              find.text('Add Warmups'),
+              find.text('Add Warm-ups'),
               blocked: true,
             );
             expect(find.text('WARMUPS'), findsNothing);
@@ -531,7 +531,7 @@ void main() {
           () => find.text('OK').evaluate().isEmpty,
           'error dialog fully dismissed',
         );
-        expect(find.text('Retry save'), findsOneWidget);
+        expect(find.text('Try again'), findsOneWidget);
         final discard = find.text('Discard changes');
         await tapVisible(tester, editor, discard);
         await settleUntilFound(
@@ -542,7 +542,7 @@ void main() {
         await tester.tap(find.text('Keep editing'));
         await settleReal(tester, ticks: 5);
         expect(closed, 0);
-        expect(find.text('Retry save'), findsOneWidget);
+        expect(find.text('Try again'), findsOneWidget);
         await tapVisible(tester, editor, discard);
         await settleUntilFound(
           tester,
@@ -740,7 +740,7 @@ void main() {
           await tapVisible(tester, editor, find.text('Add Rest'));
         }
         final field = find.ancestor(
-          of: find.text((day ? 'Working sets' : 'Rest').toUpperCase()),
+          of: find.text((day ? 'Sets' : 'Rest').toUpperCase()),
           matching: find.byType(Field),
         );
         final value = find.descendant(
@@ -784,7 +784,7 @@ void main() {
         );
         await tester.pump();
         expect(frozen, findsOneWidget);
-        await tapVisible(tester, editor, find.text('Retry save'));
+        await tapVisible(tester, editor, find.text('Try again'));
         await until(tester, () => closed == 1, 'stepper save reconciled');
         expect(fault.actions.map((a) => a.hash).toSet(), {original.hash});
         final after = await inventory(tester, harness);

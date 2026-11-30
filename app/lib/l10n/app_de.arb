@@ -88,7 +88,7 @@
   "sessionYesterday": "gestern",
   "sessionDaysAgo": "vor {count}T",
   "sessionWeeksAgo": "vor {count}W",
-  "sessionTagTop": "TOP-SATZ",
+  "sessionTagTop": "TOP",
   "sessionWarmupShort": "A",
   "sessionRir": "RIR {value}",
   "sessionLogSet": "Satz {index} speichern",

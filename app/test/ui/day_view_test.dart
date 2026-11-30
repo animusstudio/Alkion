@@ -154,7 +154,7 @@ void main() {
     expect(find.text(en.todayExerciseCount(2)), findsOneWidget);
     // Three working sets per slot: what Start builds, not the warm-ups.
     expect(
-      find.descendant(of: workingSets, matching: find.text('6 working sets')),
+      find.descendant(of: workingSets, matching: find.text('6 sets')),
       findsOneWidget,
     );
 
@@ -327,7 +327,7 @@ void main() {
 
     gate.hold!.complete();
     await settleUntilFound(tester, workingSets, where: 'released day view');
-    expect(find.text('6 working sets'), findsOneWidget);
+    expect(find.text('6 sets'), findsOneWidget);
     expect(find.byKey(const Key('day-view-rows-skeleton')), findsNothing);
     await harness.unmount(tester);
   });
@@ -365,7 +365,7 @@ void main() {
     await mount(tester, database: gate);
     await settleUntilFound(tester, workingSets, where: 're-read day view');
     expect(gate.exerciseReads, 2);
-    expect(find.text('6 working sets'), findsOneWidget);
+    expect(find.text('6 sets'), findsOneWidget);
     expect(find.text(en.bodyReadUnavailable), findsNothing);
     await harness.unmount(tester);
   });

@@ -415,7 +415,7 @@ void main() {
       }
       expect(
         discardDialogCopy(en, d(logged: false)).message,
-        'This workout and your changes will be lost.',
+        'Your changes to this workout will be lost.',
       );
     });
 

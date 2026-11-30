@@ -308,11 +308,11 @@ void main() {
           );
           await tester.pump(const Duration(seconds: 1));
           final working = find.byWidgetPredicate(
-            (widget) =>
-                widget is WStepper && widget.semanticLabel == 'Working sets',
+            (widget) => widget is WStepper && widget.semanticLabel == 'Sets',
           );
           final warmups = find.byWidgetPredicate(
-            (widget) => widget is WStepper && widget.semanticLabel == 'Warmups',
+            (widget) =>
+                widget is WStepper && widget.semanticLabel == 'Warm-ups',
           );
           await tap(
             find.descendant(

@@ -846,7 +846,7 @@ void main() {
     await settleReal(tester, ticks: 10);
     expect(find.byType(SetEditorSheet), findsOneWidget);
     expect(find.text('Add exercise'), findsOneWidget, reason: 'no picker');
-    expect(find.text('Exercise catalog not included'), findsNothing);
+    expect(find.text('Exercise catalog unavailable'), findsNothing);
     await closeSheet(tester);
     await harness.unmount(tester);
   });

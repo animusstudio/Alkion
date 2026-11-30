@@ -168,7 +168,7 @@
       }
     }
   },
-  "sessionTagTop": "TOP SET",
+  "sessionTagTop": "TOP",
   "sessionWarmupShort": "W",
   "sessionRir": "RIR {value}",
   "@sessionRir": {

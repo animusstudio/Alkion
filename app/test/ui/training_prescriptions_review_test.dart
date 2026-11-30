@@ -185,10 +185,10 @@ void main() {
         await settleReal(tester);
         await tester.tap(findGlyph(AlkionGlyph.more).first);
         await settleReal(tester);
-        await tester.tap(find.text('Disable'));
+        await tester.tap(find.text('Turn off'));
         await settleReal(tester, ticks: 12);
         expect(find.text("Couldn't save"), findsOneWidget);
-        expect(find.text('Disabled $longDay'), findsNothing);
+        expect(find.text('$longDay is off'), findsNothing);
         await tester.tap(find.text('OK'));
         await settleReal(tester);
         if (editor) {
@@ -256,7 +256,7 @@ void main() {
           .statusActions!;
       await tester.tap(findGlyph(AlkionGlyph.more).first);
       await settleReal(tester);
-      await tester.tap(find.text('Disable'));
+      await tester.tap(find.text('Turn off'));
       await settleReal(tester, ticks: 12);
       expect(owner.hasPending('d1'), isTrue);
       final first = fault.actions.single;
@@ -312,9 +312,9 @@ void main() {
       await tester.tap(findGlyph(AlkionGlyph.more).first);
       await settleReal(tester);
       expect(find.text('Retry'), findsNothing);
-      expect(find.text('Disable'), findsOneWidget);
+      expect(find.text('Turn off'), findsOneWidget);
       expect(fault.actions.length, attempts);
-      await tester.tap(find.text('Disable'));
+      await tester.tap(find.text('Turn off'));
       await settleReal(tester, ticks: 12);
       final latest = fault.actions.last;
       expect(latest.operationId, isNot(first.operationId));
@@ -463,10 +463,10 @@ void main() {
         await settleReal(tester);
         await tester.tap(findGlyph(AlkionGlyph.more).first);
         await settleReal(tester);
-        await tester.tap(find.text('Disable'));
+        await tester.tap(find.text('Turn off'));
         await settleReal(tester, ticks: 4);
         expect(fault.actions, hasLength(1));
-        expect(find.text('Disabled $longDay'), findsNothing);
+        expect(find.text('$longDay is off'), findsNothing);
         if (closePlan) {
           await h.unmount(tester);
         } else {
@@ -476,7 +476,7 @@ void main() {
         gate.complete();
         await settleReal(tester, ticks: 12);
         expect(
-          find.text('Disabled $longDay'),
+          find.text('$longDay is off'),
           findsNothing,
           reason: 'a disposed list never reports success',
         );
@@ -488,7 +488,7 @@ void main() {
         if (!closePlan) {
           await tester.tap(find.text('Split'));
           await settleReal(tester);
-          expect(find.text('Inactive (1)'), findsOneWidget);
+          expect(find.text('Off (1)'), findsOneWidget);
         }
         expect(tester.takeException(), isNull);
         await h.unmount(tester);

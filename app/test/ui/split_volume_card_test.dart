@@ -174,7 +174,7 @@ void main() {
         const SplitBasis(perWeek: false, activeDays: 1),
       );
       expect(find.byKey(const Key('split-volume-basis')), findsOneWidget);
-      expect(find.text('Planned sets per rotation · 1 day'), findsOneWidget);
+      expect(find.text('Planned sets per cycle · 1 day'), findsOneWidget);
 
       await pump(
         tester,
@@ -233,7 +233,7 @@ void main() {
       expect(find.byType(BodyFigure), findsOneWidget);
       expect(
         find.bySemanticsLabel(
-          'Split volume. Planned sets per rotation · 1 day. '
+          'Plan volume. Planned sets per cycle · 1 day. '
           'Chest 4, Back 2, Shoulders 2, Quads 2, Hamstrings 2',
         ),
         findsOneWidget,
@@ -354,7 +354,7 @@ void main() {
       );
       await settleUntilFound(
         tester,
-        find.text('Planned sets per rotation · 3 days'),
+        find.text('Planned sets per cycle · 3 days'),
         where: 'enabled day',
       );
       await settleReal(tester, ticks: 4);

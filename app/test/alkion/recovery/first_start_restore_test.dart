@@ -246,8 +246,8 @@ void main() {
         // A build without the exercise catalog cannot create exercises.
         expect(
           find.text(
-            'This build does not include the exercise catalog, so exercises '
-            'cannot be added or created here.',
+            "The exercise catalog isn't available, so you can't add exercises "
+            'here.',
           ),
           findsOneWidget,
         );

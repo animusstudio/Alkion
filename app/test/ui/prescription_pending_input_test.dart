@@ -113,7 +113,7 @@ void main() {
         ),
       );
       await _row(tester, slot);
-      await _type(tester, 'Rep high', '12', '15');
+      await _type(tester, 'Max reps', '12', '15');
       await tester.tap(find.text('Fixed reps'));
       await tester.pump();
       await tester.pump();
@@ -161,7 +161,7 @@ void main() {
         ),
       );
       await _row(tester, slot);
-      await _type(tester, 'Rep high', '12', '15');
+      await _type(tester, 'Max reps', '12', '15');
       await tester.ensureVisible(find.byKey(const Key('rir-1')));
       await tester.tap(find.byKey(const Key('rir-1')));
       await tester.pump();
@@ -204,7 +204,7 @@ void main() {
         find.byType(ExerciseEditor),
         find.text('REP HIGH'),
       );
-      await _type(tester, 'Rep high', '10', '15');
+      await _type(tester, 'Max reps', '10', '15');
       expect(find.text('Remove Reps').hitTestable(), findsOneWidget);
       await tester.tap(find.text('Remove Reps'));
       await tester.pump();
@@ -254,7 +254,7 @@ void main() {
       expect(guard.isDirty(), isFalse);
       await tester.tap(find.text('Advanced'));
       await tester.pump();
-      await _type(tester, 'Warmups', '1', '2');
+      await _type(tester, 'Warm-ups', '1', '2');
       await tester.ensureVisible(find.text('Advanced'));
       await tester.pump();
       expect(tester.testTextInput.hasAnyClients, isTrue);
@@ -294,7 +294,7 @@ void main() {
       );
       await _row(tester, slot);
       expect(slot.draft.warmupSets, 0);
-      await _type(tester, 'Warmups', '0', '2');
+      await _type(tester, 'Warm-ups', '0', '2');
       await tester.tap(_header(slot));
       await tester.pump();
       expect(slot.draft.warmupSets, 2);
