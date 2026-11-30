@@ -86,7 +86,7 @@ void main() {
       final node = tester.getSemantics(find.byType(SetLine));
       expect(node.flagsCollection.isButton, isTrue);
       expect(find.text('140kg  ×  6'), findsOneWidget);
-      expect(find.text('TOP'), findsOneWidget);
+      expect(find.text('TOP SET'), findsOneWidget);
       handle.dispose();
     },
   );
@@ -204,7 +204,7 @@ void main() {
   testWidgets('a logged line shows its RIR and the TOP tag', (tester) async {
     await tester.pumpWidget(wrapL10n(line(_s(done: true), top: true)));
     expect(find.text('RIR 1'), findsOneWidget);
-    expect(find.text('TOP'), findsOneWidget);
+    expect(find.text('TOP SET'), findsOneWidget);
   });
 
   testWidgets('tapping the selected chip in the strip clears the RIR', (
@@ -332,7 +332,7 @@ void main() {
     },
   );
 
-  testWidgets('a warm-up never shows the RIR strip and shows a W index', (
+  testWidgets('a warm-up never shows the RIR strip and shows its tag', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -340,7 +340,29 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('rir-0')), findsNothing);
-    expect(find.text('W'), findsOneWidget);
+    expect(find.text('WARM-UP'), findsOneWidget);
+  });
+
+  testWidgets('a pending warm-up shows only its tag, no index', (tester) async {
+    await tester.pumpWidget(wrapL10n(line(_s(warmup: true))));
+    expect(find.text('WARM-UP'), findsOneWidget);
+    expect(find.textContaining('×'), findsNothing);
+    expect(find.text('W'), findsNothing);
+  });
+
+  testWidgets('a tap on the strip RIR caption explains RIR, not focus', (
+    tester,
+  ) async {
+    await tester.pumpWidget(wrapL10n(line(_s(done: true), prompt: true)));
+    await tester.pumpAndSettle();
+    final l = lookupAppLocalizations(const Locale('en'));
+    await tester.tap(find.text('RIR'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text(l.plainWorkoutRirHint), findsOneWidget);
+    expect(taps, 0);
+    expect(rirs, isEmpty);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
   });
 
   testWidgets(

@@ -20,8 +20,9 @@ import 'active_session_controller.dart';
 /// additionally shows the RIR correction strip under it while
 /// [showRirPrompt] is true.
 ///
-/// Logged: `1  140kg × 6  [RIR 1]   [TOP|PR]  ●✓` (a typed set: `18 kg × 12`)
+/// Logged: `1  140kg × 6  [RIR 1] [TOP SET|PR]  ●✓` (a typed set: `18 kg × 12`)
 /// Pending: `3   ○` (blank until logged; the live card holds the values)
+/// Warm-up: `   [WARM-UP] 60kg × 12  ●✓`, pending `   [WARM-UP]  ○`
 ///
 /// The exercise is named by the block header; a set done in another variant
 /// or setup shows that once, dim, as [variantLabel].
@@ -72,6 +73,13 @@ class SetLine extends StatelessWidget {
     // A pending set is blank until logged (owner decision): the variant
     // shows on the live card when focused, and on the line once logged.
     final variant = done ? variantLabel ?? '' : '';
+    // The top-set tag or PR badge joins the values and RIR tag, so on a
+    // narrow row it wraps under them instead of squeezing them.
+    final Widget? badge = isLivePr
+        ? const PRBadge(small: true)
+        : isLiveTop
+        ? Tag(label: l.plainWorkoutTopSet, tone: TagTone.solid)
+        : null;
 
     return Semantics(
       container: true,
@@ -94,34 +102,33 @@ class SetLine extends StatelessWidget {
               constraints: const BoxConstraints(minHeight: 48),
               child: Row(
                 children: [
-                  // The row's own label says all this to a screen reader.
+                  // The row's own label says all this to a screen reader. A
+                  // warm-up has no index: its tag says what it is.
                   SizedBox(
                     width: 26,
                     child: ExcludeSemantics(
                       child: Text(
-                        set.isWarmup ? l.sessionWarmupShort : '$workIndex',
+                        set.isWarmup ? '' : '$workIndex',
                         textAlign: TextAlign.center,
                         style: WorkoutType.mono(
                           size: 13,
                           weight: FontWeight.w500,
-                          color: done && !set.isWarmup
-                              ? tokens.accentText
-                              : tokens.faint,
+                          color: done ? tokens.accentText : tokens.faint,
                         ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: ExcludeSemantics(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (variant.isNotEmpty)
-                              FitLabel(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (variant.isNotEmpty)
+                            ExcludeSemantics(
+                              child: FitLabel(
                                 variant,
                                 maxLines: 2,
                                 style: WorkoutType.body(
@@ -129,40 +136,54 @@ class SetLine extends StatelessWidget {
                                   color: tokens.dim,
                                 ),
                               ),
-                            // A pending set stays blank until logged.
-                            if (done)
-                              // The weight and reps are numbers: they never
-                              // ellipsize. The group scales down as a whole
-                              // only when the row is too narrow for it; the
-                              // RIR tag wraps under it rather than squeeze it.
-                              Wrap(
-                                spacing: 10,
-                                runSpacing: 4,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  set.catalog != null
-                                      ? CatalogSetText(set.catalog!)
-                                      : _ClassicValues(
-                                          set: set,
-                                          unit: unit,
-                                          tokens: tokens,
-                                        ),
-                                  if (rir != null)
-                                    Tag(
-                                      key: const Key('set-line-rir'),
-                                      label: l.sessionRir(rir),
+                            ),
+                          // A pending working set stays blank until logged;
+                          // a pending warm-up shows only its tag.
+                          if (done || set.isWarmup || badge != null)
+                            // The weight and reps are numbers: they never
+                            // ellipsize. The group scales down as a whole
+                            // only when the row is too narrow for it; the
+                            // tags wrap under it rather than squeeze it.
+                            Wrap(
+                              spacing: 10,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                if (set.isWarmup)
+                                  ExcludeSemantics(
+                                    child: _FitTag(
+                                      Tag(
+                                        key: const Key('set-line-warmup'),
+                                        label: l.plainWorkoutWarmupTag,
+                                      ),
                                     ),
-                                ],
-                              ),
-                          ],
-                        ),
+                                  ),
+                                if (done)
+                                  ExcludeSemantics(
+                                    child: set.catalog != null
+                                        ? CatalogSetText(set.catalog!)
+                                        : _ClassicValues(
+                                            set: set,
+                                            unit: unit,
+                                            tokens: tokens,
+                                          ),
+                                  ),
+                                if (rir != null)
+                                  ExcludeSemantics(
+                                    child: _FitTag(
+                                      Tag(
+                                        key: const Key('set-line-rir'),
+                                        label: l.sessionRir(rir),
+                                      ),
+                                    ),
+                                  ),
+                                if (badge != null) _FitTag(badge),
+                              ],
+                            ),
+                        ],
                       ),
                     ),
                   ),
-                  if (isLivePr)
-                    const PRBadge(small: true)
-                  else if (isLiveTop)
-                    Tag(label: l.sessionTagTop, tone: TagTone.solid),
                   const SizedBox(width: 10),
                   _StatusGlyph(done: done, tokens: tokens),
                   if (onMenu != null)
@@ -206,16 +227,10 @@ class SetLine extends StatelessWidget {
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            SizedBox(
-                              height: 48,
-                              child: Center(
-                                child: Text(
-                                  l.sessionColRir,
-                                  style: WorkoutType.body(
-                                    size: 12,
-                                    color: tokens.dim,
-                                  ),
-                                ),
+                            RirCaption(
+                              style: WorkoutType.body(
+                                size: 12,
+                                color: tokens.dim,
                               ),
                             ),
                             const SizedBox(width: 10),
@@ -238,6 +253,22 @@ class SetLine extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A tag at its natural size, scaled down as a whole only when it alone is
+/// wider than the row (a long word at large text on a narrow phone), so its
+/// label never breaks inside a word. Beside other tags it wraps first.
+class _FitTag extends StatelessWidget {
+  const _FitTag(this.child);
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: AlignmentDirectional.centerStart,
+    child: child,
+  );
 }
 
 /// A logged classic set's `140kg × 6`, laid out at its natural width and

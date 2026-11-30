@@ -147,3 +147,50 @@ class RirPicker extends StatelessWidget {
     );
   }
 }
+
+/// The "RIR" caption beside a live [RirPicker]. Dotted-underlined like an
+/// abbreviation: a tap (or a long press) shows the one-line explanation
+/// `plainWorkoutRirHint`, which a screen reader also hears as the caption's
+/// tooltip. It stays available every time rather than once: remembering a
+/// first view would need a new stored preference.
+///
+/// Its box is exactly the bare caption's (48dp tall, as wide as "RIR"), so
+/// it stays level with the picker's first row of chips and the picker keeps
+/// its one row of six wherever it had one.
+class RirCaption extends StatelessWidget {
+  const RirCaption({super.key, required this.style});
+
+  /// The caption's text style; the underline takes its colour.
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final l = AppLocalizations.of(context);
+    return Tooltip(
+      key: const Key('rir-hint'),
+      message: l.plainWorkoutRirHint,
+      triggerMode: TooltipTriggerMode.tap,
+      showDuration: const Duration(seconds: 4),
+      decoration: BoxDecoration(
+        color: tokens.surface3,
+        border: Border.all(color: tokens.lineStrong),
+        borderRadius: BorderRadius.circular(AppRadius.control),
+      ),
+      textStyle: WorkoutType.body(size: 13, color: tokens.text),
+      child: SizedBox(
+        height: 48,
+        child: Center(
+          child: Text(
+            l.sessionColRir,
+            style: style.copyWith(
+              decoration: TextDecoration.underline,
+              decorationStyle: TextDecorationStyle.dotted,
+              decorationColor: style.color ?? tokens.dim,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
