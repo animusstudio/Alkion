@@ -378,7 +378,7 @@ void main() {
               find.text('Add Warm-ups'),
               blocked: true,
             );
-            expect(find.text('WARMUPS'), findsNothing);
+            expect(find.text('WARM-UPS'), findsNothing);
           }
           // Cross-delete cannot replace the pending Save request or open confirmation.
           await tapVisible(

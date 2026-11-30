@@ -119,7 +119,7 @@ void main() {
       await tester.pump();
       expect(tester.takeException(), isNull);
       expect((slot.draft.repLow, slot.draft.repHigh), (8, 8));
-      expect(find.text('REP HIGH'), findsNothing);
+      expect(find.text('MAX REPS'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -142,7 +142,7 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
     expect((slot.draft.repLow, slot.draft.repHigh), (10, 14));
-    expect(find.text('REP HIGH'), findsOneWidget);
+    expect(find.text('MAX REPS'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets(
@@ -173,7 +173,7 @@ void main() {
         (RirPolicy.off, null, null),
       );
       expect((slot.draft.repLow, slot.draft.repHigh), (8, 15));
-      expect(find.text('REP HIGH'), findsNothing);
+      expect(find.text('MAX REPS'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -202,7 +202,7 @@ void main() {
       await scrollIntoView(
         tester,
         find.byType(ExerciseEditor),
-        find.text('REP HIGH'),
+        find.text('MAX REPS'),
       );
       await _type(tester, 'Max reps', '10', '15');
       expect(find.text('Remove Reps').hitTestable(), findsOneWidget);
@@ -210,7 +210,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(tester.takeException(), isNull);
-      expect(find.text('REP HIGH'), findsNothing);
+      expect(find.text('MAX REPS'), findsNothing);
       await scrollIntoView(
         tester,
         find.byType(ExerciseEditor),
@@ -263,7 +263,7 @@ void main() {
       await tester.pump();
       expect(tester.takeException(), isNull);
       expect(guard.isDirty(), isTrue);
-      expect(find.text('WARMUPS'), findsNothing);
+      expect(find.text('WARM-UPS'), findsNothing);
       await scrollIntoView(
         tester,
         find.byType(ExerciseEditor),
@@ -301,7 +301,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(slot.draft.changedFields, {'target_warmup_sets'});
-      expect(find.text('WARMUPS'), findsNothing);
+      expect(find.text('WARM-UPS'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );
