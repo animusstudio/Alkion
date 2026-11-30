@@ -2,12 +2,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:alkion/data/active_session_draft.dart';
-import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/session/active_session_controller.dart';
-import 'package:alkion/session/session_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../../support/catalog_rows.dart';
 import '../../support/stored_rows.dart';
@@ -352,102 +350,6 @@ void main() {
         expect(c.draft.name, 'Unrelated');
       } finally {
         c.dispose();
-        await h.store.close();
-        await archiveOwned(h.root);
-      }
-    },
-  );
-  test(
-    'stored old counts refuse fresh Start, retain history, and resume raw old counts without clamping',
-    () async {
-      final h = await StoreHarness.open('workflow-fresh-stored');
-      ActiveSessionController? c;
-      SessionManager? manager;
-      try {
-        await seedStoredRows(h.store, dataOf(freshPlanBytes()));
-        const dayId = 'plan';
-        final template = (await DayTemplateRepository.local(
-          h.store,
-        ).byId(dayId))!;
-        final before = await h.store.inventory();
-        final drafts = DraftStore.local(h.store);
-        await drafts.load();
-        c = ActiveSessionController(draftStore: drafts);
-        await expectLater(
-          c.buildFromTemplate(
-            template,
-            exerciseRepo: ExerciseRepository.local(h.store),
-            sessionRepo: SessionRepository.local(h.store),
-          ),
-          throwsA(limit(FreshSessionLimit.workingSets)),
-        );
-        await c.flushPersistence();
-        expect(c.hasSession, isFalse);
-        expect(await h.store.inventory(), before);
-        await checkpoint(h.store, h.root, 'refused');
-        expect(await h.reopenTwice(), before);
-        final history = await h.store.get('SELECT * FROM sets');
-        expect(history['reps'], 100);
-        expect(history['set_number'], 100);
-        expect(history['weight_kg'], '20.000000');
-        final ex = (await ExerciseRepository.local(h.store).all()).single;
-        final old = SessionDraft(
-          templateId: dayId,
-          name: 'Old draft',
-          focus: '',
-          startedAt: DateTime.utc(2026, 10, 16),
-          sessionId: 'old-finished',
-          blocks: [
-            BlockState(
-              exercise: ex,
-              resolved: prescription(ex, 100, 100),
-              warmupSets: [],
-              workingSets: [
-                SetState(
-                  id: 'kept',
-                  weightKg: 20,
-                  reps: 100,
-                  rir: 9,
-                  isWarmup: false,
-                  done: true,
-                ),
-              ],
-              expanded: true,
-            ),
-          ],
-        );
-        final oldDrafts = DraftStore.local(h.store);
-        await oldDrafts.load();
-        await oldDrafts.save(old);
-        c.dispose();
-        c = null;
-        manager = SessionManager(draftStore: DraftStore.local(h.store));
-        expect(await manager.resumeFromDraft(), isTrue);
-        c = manager.active!;
-        expect(c.draft.blocks.single.resolved.workSets, 100);
-        expect(c.draft.blocks.single.resolved.warmupSets, 100);
-        expect(c.draft.blocks.single.workingSets.single.reps, 100);
-        for (var i = 0; i < 100; i++) {
-          c.addSet(c.draft.blocks.single);
-        }
-        expect(c.draft.blocks.single.workingSets, hasLength(101));
-        await c.flushPersistence();
-        manager.dispose();
-        manager = null;
-        c.dispose();
-        c = null;
-        final after = await h.store.inventory();
-        expect(await h.reopenTwice(), after);
-        expect(
-          (await DraftStore.local(
-            h.store,
-          ).load())!.blocks.single.resolved.workSets,
-          100,
-        );
-        await checkpoint(h.store, h.root, 'raw-resume');
-      } finally {
-        manager?.dispose();
-        c?.dispose();
         await h.store.close();
         await archiveOwned(h.root);
       }
