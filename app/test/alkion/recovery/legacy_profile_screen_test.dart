@@ -203,6 +203,39 @@ void main() {
       expect(pendingRestorable(screen.service!, screen.pending!), isFalse);
     });
 
+    testWidgets('a malformed pending intent shows the launch failure screen '
+        'with Try again, and changes nothing', (tester) async {
+      _useDevice(tester, 'en');
+      final (root, before, presented) = (await tester.runAsync(() async {
+        final (root, id) = await _pendingOlderRestore(temp, 'malformed');
+        final directory = await proof.profileDirectoryOf(root.parent);
+        final file = File(
+          p.join(generationDirectory(directory, id), restoreIntentName),
+        );
+        final intent = Map<String, Object?>.from(
+          jsonDecode(file.readAsStringSync()) as Map,
+        )..remove('backup');
+        file.writeAsStringSync(jsonEncode(intent), flush: true);
+        final before = fileTree(root.path);
+        final presented = <Widget>[];
+        await launchAlkion(root, present: presented.add);
+        return (root, before, presented);
+      }))!;
+      final failure = presented.single as AlkionPreflightApp;
+      expect(
+        (failure.error as StoreException).category,
+        'restore_intent_invalid',
+      );
+      expect(failure.relaunch, isNotNull);
+      await tester.pumpWidget(failure);
+      expect(find.byKey(const Key('launch-failure-retry')), findsOneWidget);
+      expect(find.byKey(const Key('launch-failure-message')), findsOneWidget);
+      await tester.runAsync(() async {
+        expect(fileTree(root.path), before);
+      });
+      await tester.pumpWidget(const SizedBox());
+    });
+
     test('other preserved codes keep the generic launch failure', () async {
       final caseDirectory = caseRoot('journal');
       final store = await proof.openStore(caseDirectory);
