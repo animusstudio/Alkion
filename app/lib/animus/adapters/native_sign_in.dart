@@ -1,4 +1,4 @@
-// Flutter-free: dart:io, dart:convert, package:http and package:meta only.
+// Flutter-free: dart: libraries and package:meta only.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -59,6 +59,7 @@ final class NativeAnimusSignIn implements AnimusBrowserPort {
     @visibleForTesting DateTime Function()? wallClock,
     @visibleForTesting Duration Function()? monotonicClock,
     @visibleForTesting Duration tick = const Duration(seconds: 1),
+    @visibleForTesting Duration requestTimeout = defaultRequestTimeout,
     void Function(Map<String, Object>)? trace,
     @visibleForTesting void Function(NativeAnimusCookieJar)? onJar,
     @visibleForTesting void Function(Uint8List)? onRequestBody,
@@ -72,6 +73,7 @@ final class NativeAnimusSignIn implements AnimusBrowserPort {
        _wallClock = wallClock ?? DateTime.now,
        _monotonicClock = monotonicClock ?? animusMonotonicNow,
        _tick = tick,
+       _requestTimeout = requestTimeout,
        _trace = trace,
        _onJar = onJar,
        _onRequestBody = onRequestBody;
@@ -79,7 +81,7 @@ final class NativeAnimusSignIn implements AnimusBrowserPort {
   /// At most this many requests between two user actions. T1 measured 8
   /// between the code answer and the callback.
   static const requestBound = 12;
-  static const requestTimeout = Duration(seconds: 20);
+  static const defaultRequestTimeout = Duration(seconds: 20);
   static const bodyLimit = 1024 * 1024;
 
   /// A submit or resume with less than this left reports timed out at once.
@@ -95,6 +97,7 @@ final class NativeAnimusSignIn implements AnimusBrowserPort {
   final DateTime Function() _wallClock;
   final Duration Function() _monotonicClock;
   final Duration _tick;
+  final Duration _requestTimeout;
   final void Function(Map<String, Object>)? _trace;
   final void Function(NativeAnimusCookieJar)? _onJar;
   final void Function(Uint8List)? _onRequestBody;
@@ -134,14 +137,22 @@ final class NativeAnimusSignIn implements AnimusBrowserPort {
     final client = _httpClientFactory()
       ..autoUncompress = false
       ..userAgent = null
-      ..connectionTimeout = requestTimeout
-      ..maxConnectionsPerHost = 1;
+      ..connectionTimeout = _requestTimeout
+      ..maxConnectionsPerHost = 1
+      // Credentials never go through an environment proxy.
+      ..findProxy = ((_) => 'DIRECT');
     final ceremony = _Ceremony(window, presenter, jar, client);
     _active = ceremony;
     _onJar?.call(jar);
     ceremony.ticker = Timer.periodic(_tick, (_) => _checkWindow(ceremony));
     try {
-      return await _run(ceremony, authorizationUri, redirectUri);
+      final callback = await _run(ceremony, authorizationUri, redirectUri);
+      _check(ceremony);
+      // A callback that arrives after the window is never exchanged.
+      if (ceremony.window.elapsed) {
+        throw const _Ending(AnimusSignInEnd.timedOut);
+      }
+      return callback;
     } on _Ending catch (ending) {
       return _conclude(ceremony, ending.end);
     } on Object {
@@ -326,6 +337,9 @@ final class NativeAnimusSignIn implements AnimusBrowserPort {
         reply = await _send(ceremony, 'executor', 'GET', executor);
         continue;
       }
+      // Only a 200 JSON object is a challenge. Any other executor reply (a
+      // 4xx or 5xx, HTML, a body over 1 MiB) is unsupported: nothing more
+      // is sent and the browser stays available.
       final data = reply.json;
       if (data == null) throw const _Ending(AnimusSignInEnd.unsupported);
       final component = data['component'];
@@ -564,7 +578,7 @@ final class NativeAnimusSignIn implements AnimusBrowserPort {
       final reply = await _guard(
         ceremony,
         _exchange(ceremony.client, method, uri, headers, bytes).timeout(
-          requestTimeout,
+          _requestTimeout,
           onTimeout: () => throw const _Ending(AnimusSignInEnd.unavailable),
         ),
       );
@@ -600,6 +614,8 @@ final class NativeAnimusSignIn implements AnimusBrowserPort {
       request.add(body);
     }
     final response = await request.close();
+    // A reply over 1 MiB, declared or streamed, ends the ceremony as
+    // unsupported, whatever request it answers.
     if (response.contentLength > bodyLimit) {
       throw const _Ending(AnimusSignInEnd.unsupported);
     }

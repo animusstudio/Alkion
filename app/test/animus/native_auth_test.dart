@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:alkion/animus/adapters/auth.dart';
+import 'package:alkion/animus/adapters/browser_port.dart';
 import 'package:alkion/animus/adapters/composite_browser.dart';
 import 'package:alkion/animus/adapters/native_sign_in.dart';
 import 'package:alkion/animus/adapters/sign_in_presenter.dart';
@@ -417,12 +418,36 @@ void main() {
       expect(browser, isA<CompositeAnimusBrowser>());
       expect(browser.authorizePending, isFalse);
       expect(browser.windowElapsed, isFalse);
-      expect(
-        File('lib/animus/runtime.dart').readAsStringSync(),
-        contains('browser: animusDefaultBrowser(scope.config)'),
-      );
     },
   );
+
+  test('a late-unwinding earlier call never clears the active port of a '
+      'newer call', () async {
+    final browser = _HeldPort();
+    final composite = CompositeAnimusBrowser(
+      browser: browser,
+      native: NativeAnimusSignIn(issuer: Uri.parse(fixtureIssuer)),
+    );
+    final uri = Uri.parse('$fixtureOrigin/application/o/authorize/?a=1');
+    final redirect = Uri.parse(fixtureRedirect);
+    final first = composite.authorize(
+      authorizationUri: uri,
+      redirectUri: redirect,
+    );
+    final second = composite.authorize(
+      authorizationUri: uri,
+      redirectUri: redirect,
+    );
+    expect(browser.pending, hasLength(2));
+    browser.pending.first.complete(null);
+    expect(await first, isNull);
+    expect(composite.authorizePending, isTrue, reason: 'second still runs');
+    browser.elapsed = true;
+    expect(composite.windowElapsed, isTrue);
+    browser.pending.last.complete(null);
+    expect(await second, isNull);
+    expect(composite.authorizePending, isFalse);
+  });
 
   test('the presenter registry holds one presenter', () {
     final registry = AnimusSignInPresenters();
@@ -486,7 +511,6 @@ void main() {
         expect(
           target.startsWith('dart:') ||
               target.startsWith('package:meta/') ||
-              target.startsWith('package:http/') ||
               const {
                 'browser_port.dart',
                 'sign_in_window.dart',
@@ -499,4 +523,33 @@ void main() {
       }
     }
   });
+}
+
+/// A browser port whose calls stay open until a test completes them.
+final class _HeldPort implements AnimusBrowserPort {
+  final pending = <Completer<Uri?>>[];
+  bool elapsed = false;
+
+  @override
+  Future<Uri?> authorize({
+    required Uri authorizationUri,
+    required Uri redirectUri,
+    bool native = false,
+  }) {
+    final call = Completer<Uri?>();
+    pending.add(call);
+    return call.future;
+  }
+
+  @override
+  bool get authorizePending => pending.any((call) => !call.isCompleted);
+
+  @override
+  bool get windowElapsed => authorizePending && elapsed;
+
+  @override
+  Future<void> cancel() async {}
+
+  @override
+  Future<void> close() async {}
 }

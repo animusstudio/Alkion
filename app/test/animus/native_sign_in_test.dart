@@ -22,6 +22,7 @@ void main() {
     bool noPresenter = false,
     TestClocks? clocks,
     Duration tick = const Duration(milliseconds: 20),
+    Duration requestTimeout = NativeAnimusSignIn.defaultRequestTimeout,
   }) async {
     final server = await ReplayServer.start(script);
     servers.add(server);
@@ -32,6 +33,7 @@ void main() {
       wallClock: clocks?.wall,
       monotonicClock: clocks?.monotonic,
       tick: tick,
+      requestTimeout: requestTimeout,
     );
   }
 
@@ -261,6 +263,7 @@ void main() {
     final refused = throwsEnd<AnimusSignInRefused>();
 
     test('a 200 HTML login page, a 4xx and a 5xx are unsupported', () async {
+      // Mutation: the captured first 302 turned into a page or an error status.
       for (final status in [200, 400, 404, 500, 503]) {
         await expectFirst(
           happy.first.copyWith(
@@ -273,8 +276,10 @@ void main() {
     });
 
     test('a 303 or a 302 without Location is unsupported', () async {
+      // Mutation: the captured first 302 with another status.
       await expectFirst(happy.first.copyWith(status: 303), unsupported);
       await expectFirst(
+        // Mutation: the captured first 302 without its Location.
         happy.first.copyWith(
           headers: [('content-type', 'text/html; charset=utf-8')],
         ),
@@ -284,6 +289,7 @@ void main() {
 
     test('origin, raw path and next are checked in order', () async {
       final query = location.substring(location.indexOf('?'));
+      // Mutation: the captured first Location with one part changed per case.
       for (final bad in [
         'http://other.example.test/if/flow/test-flow/$query',
         'https://identity.example.test/if/flow/test-flow/$query',
@@ -311,6 +317,7 @@ void main() {
     test('the absolute form of the checked Location is accepted', () async {
       final presenter = ScriptedPresenter([credentials(), code()]);
       final h = await harness([
+        // Mutation: the captured first Location in its absolute form.
         happy.first.withLocation('$fixtureOrigin$location'),
         ...happy.skip(1),
       ], presenter: presenter);
@@ -318,6 +325,7 @@ void main() {
     });
 
     test('a callback here (silent issuance or error) is refused', () async {
+      // Mutation: the captured first 302 pointing at the callback.
       for (final callback in [
         '$fixtureRedirect?code=code-1&state=state-1',
         '$fixtureRedirect?error=access_denied&state=state-1',
@@ -334,6 +342,7 @@ void main() {
         'before any request', () async {
       final presenter = ScriptedPresenter([]);
       final h = await harness(happy, presenter: presenter);
+      // Mutation: the captured authorize URL moved off the issuer origin.
       for (final url in [
         happy.first.url.replaceFirst(
           fixtureOrigin,
@@ -382,6 +391,7 @@ void main() {
     // Exchange 2 is the provider's 302 after the password answer.
     test('a 302 elsewhere (another slug or host) is unsupported', () async {
       final executor = happy[2].header('location')!;
+      // Mutation: the captured executor 302 pointing elsewhere.
       for (final bad in [
         executor.replaceFirst('/test-flow/', '/other-flow/'),
         'http://other.example.test$executor',
@@ -403,6 +413,7 @@ void main() {
       () async {
         final (h, _) = await run([
           ...happy.take(2),
+          // Mutation: the captured executor 302 pointing at the callback.
           happy[2].withLocation('$fixtureRedirect?code=code-1&state=state-1'),
         ], throwsEnd<AnimusSignInRefused>());
         expect(h.server.received, hasLength(3));
@@ -412,6 +423,7 @@ void main() {
     test('xak-flow-redirect: final false to the same URL is followed; any '
         'other target is unsupported', () async {
       final executor = happy[2].header('location')!;
+      // Mutation: a captured reply turned into an xak-flow-redirect.
       CapturedExchange redirect(Object? to, Object? last) => happy[2].copyWith(
         status: 200,
         headers: [('content-type', 'application/json')],
@@ -461,6 +473,7 @@ void main() {
         String key,
         Object? value,
       ) => {...exchange.body!, key: value};
+      // Mutation: the captured identification reply with one field changed.
       for (final reply in [
         identification.copyWith(
           headers: [('content-type', 'text/html; charset=utf-8')],
@@ -498,6 +511,7 @@ void main() {
         expect(presenter.steps, isEmpty);
       }
       final device = (validate.body!['device_challenges'] as List).single;
+      // Mutation: the captured validation challenge with one field changed.
       for (final body in [
         withField(validate, 'device_challenges', []),
         withField(validate, 'device_challenges', [device, device]),
@@ -523,6 +537,7 @@ void main() {
     });
 
     test('a flow error or a denial anywhere is refused', () async {
+      // Mutation: the captured identification reply as a denial or flow error.
       for (final component in [
         'ak-stage-flow-error',
         'ak-stage-access-denied',
@@ -534,7 +549,36 @@ void main() {
       }
     });
 
+    test('chunked replies of unknown length are read in full', () async {
+      final presenter = ScriptedPresenter([credentials(), code()]);
+      final h = await harness(happy, presenter: presenter);
+      h.server.chunked.addAll(List.generate(happy.length, (i) => i));
+      expect(await h.authorize(happy.first.url), isNotNull);
+    });
+
+    test('a chunked reply over 1 MiB is unsupported', () async {
+      final presenter = ScriptedPresenter([credentials(), code()]);
+      // Mutation: the captured identification challenge padded past 1 MiB,
+      // sent chunked so no Content-Length declares it.
+      final h = await harness([
+        happy.first,
+        happy[1].copyWith(
+          body: {...happy[1].body!, 'pad': 'x' * (1024 * 1024)},
+        ),
+      ], presenter: presenter);
+      h.server.chunked.add(1);
+      await expectLater(
+        h.authorize(happy.first.url),
+        throwsEnd<AnimusSignInUnsupported>(),
+      );
+      expect(presenter.steps, isEmpty);
+      expect(presenter.ends, [AnimusSignInEnd.unsupported]);
+      expectEnded(h);
+    });
+
     test('a reply over 1 MiB is unsupported', () async {
+      // Mutation: the captured identification challenge padded past 1 MiB,
+      // with its Content-Length.
       await run([
         happy.first,
         happy[1].copyWith(
@@ -559,6 +603,7 @@ void main() {
     }
 
     test('HTML, a 4xx or a 5xx is refused', () async {
+      // Mutation: the captured second authorize as a page or an error status.
       for (final status in [200, 400, 500]) {
         await second(
           happy[7].copyWith(
@@ -572,6 +617,7 @@ void main() {
     test(
       'an error, wrong-path, code-less or other Location is refused',
       () async {
+        // Mutation: the captured callback Location with one part changed.
         for (final location in [
           '$fixtureRedirect?error=access_denied&state=state-1',
           '$fixtureRedirect?code=code-1&error=x&state=state-1',
@@ -632,11 +678,13 @@ void main() {
       jar.receive([captured.first], requestUri: http);
       expect(jar.length, 1);
       jar.receive([
+        // Mutation: a captured Set-Cookie with Max-Age=0.
         later.replaceFirst('Max-Age=1799', 'Max-Age=0'),
       ], requestUri: http);
       expect(jar.isEmpty, isTrue);
       jar.receive([captured.first], requestUri: http);
       jar.receive([
+        // Mutation: a captured Set-Cookie with a past Expires.
         captured.first.replaceFirst(
           '; HttpOnly',
           '; expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly',
@@ -680,11 +728,13 @@ void main() {
       final jar = NativeAnimusCookieJar(origin: Uri.parse(fixtureOrigin));
       jar.receive([
         for (var i = 0; i < 20; i++)
+          // Mutation: a captured Set-Cookie renamed 20 times.
           captured.first.replaceFirst('cookie-1', 'c$i'),
       ], requestUri: http);
       expect(jar.length, NativeAnimusCookieJar.maxCookies);
       jar.clear();
       jar.receive([
+        // Mutation: a captured Set-Cookie made too large, then malformed ones.
         captured.first.replaceFirst('redacted', 'x' * 4096),
         '=nameless; Path=/',
         'novalue',
@@ -700,6 +750,7 @@ void main() {
       jar.receive([
         captured.first,
         captured.first
+            // Mutation: a captured Set-Cookie renamed and scoped to /api.
             .replaceFirst('cookie-1', 'scoped')
             .replaceFirst('Path=/', 'Path=/api'),
       ], requestUri: http);
@@ -939,6 +990,55 @@ void main() {
       expect(await h.authorize(capture.first.url), isNull);
       expect(h.server.received, hasLength(2));
       presenter.gate!.complete();
+    });
+
+    test('a callback that arrives after the window is timed out, never '
+        'returned', () async {
+      final capture = loadCapture('happy');
+      final clocks = TestClocks();
+      final presenter = ScriptedPresenter([credentials(), code()]);
+      final h = await harness(
+        capture,
+        presenter: presenter,
+        clocks: clocks,
+        // Only the late reply may notice: the port's own tick never runs.
+        tick: const Duration(hours: 1),
+      );
+      h.server
+        ..holdIndex = 7
+        ..hold = Completer<void>();
+      final outcome = expectLater(
+        h.authorize(capture.first.url),
+        throwsEnd<AnimusBrowserTimedOut>(),
+      );
+      await h.server.arrived(7);
+      clocks.advance(const Duration(seconds: 400));
+      h.server.hold!.complete();
+      await outcome;
+      expect(presenter.ends, [AnimusSignInEnd.timedOut]);
+      expect(h.server.received, hasLength(8));
+      expectEnded(h);
+    });
+
+    test('a reply held past the request timeout is unavailable', () async {
+      final capture = loadCapture('happy');
+      final presenter = ScriptedPresenter([credentials(), code()]);
+      final h = await harness(
+        capture,
+        presenter: presenter,
+        requestTimeout: const Duration(milliseconds: 300),
+      );
+      h.server
+        ..holdIndex = 2
+        ..hold = Completer<void>();
+      await expectLater(
+        h.authorize(capture.first.url),
+        throwsEnd<AnimusSignInUnavailable>(),
+      );
+      expect(presenter.ends, [AnimusSignInEnd.unavailable]);
+      h.server.hold!.complete();
+      expect(h.server.received, hasLength(3));
+      expectEnded(h);
     });
 
     test('the dual-clock window takes the earlier end', () {

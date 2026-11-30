@@ -160,6 +160,9 @@ final class ReplayServer {
   /// Closes the socket instead of replying to request [dropIndex].
   int? dropIndex;
 
+  /// Requests whose reply is sent chunked, with no Content-Length.
+  final chunked = <int>{};
+
   /// Called with the full URL of the first request.
   void Function(String url)? onFirst;
 
@@ -206,8 +209,19 @@ final class ReplayServer {
     }
     final json = exchange.body;
     final bytes = json == null ? const <int>[] : utf8.encode(jsonEncode(json));
-    response.contentLength = bytes.length;
-    response.add(bytes);
+    if (chunked.contains(index)) {
+      response.headers.chunkedTransferEncoding = true;
+      // Several chunks, so the client reads a stream of unknown length.
+      for (var at = 0; at < bytes.length; at += 64 * 1024) {
+        response.add(
+          bytes.sublist(at, (at + 64 * 1024).clamp(0, bytes.length)),
+        );
+        await response.flush();
+      }
+    } else {
+      response.contentLength = bytes.length;
+      response.add(bytes);
+    }
     await response.close();
   }
 
@@ -283,6 +297,7 @@ final class NativeHarness {
     DateTime Function()? wallClock,
     Duration Function()? monotonicClock,
     Duration tick = const Duration(milliseconds: 20),
+    Duration requestTimeout = NativeAnimusSignIn.defaultRequestTimeout,
   }) {
     port = NativeAnimusSignIn(
       issuer: Uri.parse(fixtureIssuer),
@@ -291,6 +306,7 @@ final class NativeHarness {
       wallClock: wallClock,
       monotonicClock: monotonicClock,
       tick: tick,
+      requestTimeout: requestTimeout,
       trace: traces.add,
       onJar: jars.add,
       onRequestBody: bodies.add,

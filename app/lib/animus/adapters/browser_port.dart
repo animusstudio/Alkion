@@ -1,4 +1,4 @@
-// Flutter-free: dart:io, dart:convert, package:http and package:meta only.
+// Flutter-free: dart: libraries and package:meta only.
 
 /// The sign-in reached its bound before a callback. Distinct from a null
 /// result (user cancel); a callback arriving after the bound is discarded.

@@ -1,4 +1,4 @@
-// Flutter-free: dart:io, dart:convert, package:http and package:meta only.
+// Flutter-free: dart: libraries and package:meta only.
 
 /// The two in-app screens of a native sign-in.
 enum AnimusSignInScreen { credentials, code }

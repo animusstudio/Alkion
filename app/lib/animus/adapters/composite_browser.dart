@@ -1,4 +1,4 @@
-// Flutter-free: dart:io, dart:convert, package:http and package:meta only.
+// Flutter-free: dart: libraries and package:meta only.
 import 'browser_port.dart';
 import 'native_sign_in.dart';
 
@@ -18,6 +18,7 @@ final class CompositeAnimusBrowser implements AnimusBrowserPort {
   final AnimusBrowserPort _browser;
   final NativeAnimusSignIn _native;
   AnimusBrowserPort? _active;
+  Object? _call;
 
   @override
   Future<Uri?> authorize({
@@ -26,6 +27,10 @@ final class CompositeAnimusBrowser implements AnimusBrowserPort {
     bool native = false,
   }) async {
     final port = native && _native.available ? _native : _browser;
+    // A per-call token: an earlier call that unwinds late never clears the
+    // active port of a newer call, even when both use the same port.
+    final call = Object();
+    _call = call;
     _active = port;
     try {
       return await port.authorize(
@@ -33,7 +38,10 @@ final class CompositeAnimusBrowser implements AnimusBrowserPort {
         redirectUri: redirectUri,
       );
     } finally {
-      if (identical(_active, port)) _active = null;
+      if (identical(_call, call)) {
+        _call = null;
+        _active = null;
+      }
     }
   }
 
