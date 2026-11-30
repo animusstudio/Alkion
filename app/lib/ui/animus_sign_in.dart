@@ -33,12 +33,20 @@ final class AnimusPlatformSecureWindow implements AnimusSecureWindow {
   }
 }
 
+/// A field controller whose diagnostics never show what was typed:
+/// `TextEditingController.toString` prints its value, and a field's
+/// `toStringDeep` includes its controller.
+final class _SecretController extends TextEditingController {
+  @override
+  String toString() => 'AnimusSignInField(redacted)';
+}
+
 /// What the sign-in route shows. Created per route; the route disposes it.
 /// Its controllers are the only place typed values live in the UI.
 final class AnimusSignInSession extends ChangeNotifier {
-  final username = TextEditingController();
-  final password = TextEditingController();
-  final code = TextEditingController();
+  final TextEditingController username = _SecretController();
+  final TextEditingController password = _SecretController();
+  final TextEditingController code = _SecretController();
 
   AnimusSignInScreen screen = AnimusSignInScreen.credentials;
   AnimusSignInRetry? retry;
@@ -74,6 +82,9 @@ final class AnimusSignInSession extends ChangeNotifier {
 
   void _showBusy() {
     busy = true;
+    // The retry message leaves while a request runs, so the same message is
+    // a new live region, and announced again, when the next answer fails too.
+    retry = null;
     _changed();
   }
 
@@ -330,7 +341,14 @@ class _AnimusSignInHostState extends State<AnimusSignInHost>
   @override
   Future<void> tryAgain() async {
     final session = _session, connection = widget.connection();
-    if (session == null || session.end == null || connection == null) return;
+    // In the gap between the port's ending and the end of its Connect, a tap
+    // would only rejoin the old run.
+    if (session == null ||
+        session.end == null ||
+        connection == null ||
+        connection.busy) {
+      return;
+    }
     _open = true;
     _starting = true;
     session._showStarting();
@@ -345,10 +363,15 @@ class _AnimusSignInHostState extends State<AnimusSignInHost>
   @override
   void continueInBrowser() {
     final session = _session, connection = widget.connection();
-    if (session == null || session.end != AnimusSignInEnd.unsupported) return;
+    if (session == null ||
+        session.end != AnimusSignInEnd.unsupported ||
+        connection == null ||
+        connection.busy) {
+      return;
+    }
     _closeRoute();
     // A new SDK-built request in the system browser, never a server URL.
-    unawaited(connection?.connect(intent: AnimusAuthIntent.signInBrowser));
+    unawaited(connection.connect(intent: AnimusAuthIntent.signInBrowser));
   }
 
   // ── Internals ────────────────────────────────────────────────────────────

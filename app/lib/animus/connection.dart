@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show HttpException, SocketException;
 
 import 'package:flutter/foundation.dart';
 
@@ -507,10 +508,15 @@ final class _InAppSignIn {
 
 /// The end screen for a Connect that failed: the provider's refusal, a step
 /// only the browser can show, the window, or an unreachable server. Anything
-/// else that stops a sign-in (an invalid reply, storage) could not be completed.
+/// else that stops a sign-in (an invalid reply, storage, an unexpected error)
+/// could not be completed.
 AnimusSignInEnd _signInEnd(Object error) {
-  if (error is AnimusSecretStoreUnavailable) return AnimusSignInEnd.refused;
-  if (error is! AnimusAuthFailure) return AnimusSignInEnd.unavailable;
+  if (error is SocketException ||
+      error is HttpException ||
+      error is TimeoutException) {
+    return AnimusSignInEnd.unavailable;
+  }
+  if (error is! AnimusAuthFailure) return AnimusSignInEnd.refused;
   return switch (error.kind) {
     AnimusAuthFailureKind.cancelled ||
     AnimusAuthFailureKind.closed => AnimusSignInEnd.cancelled,

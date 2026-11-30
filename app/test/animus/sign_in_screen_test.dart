@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show SocketException;
 
 import 'package:alkion/animus/adapters/auth.dart';
 import 'package:alkion/animus/adapters/sign_in_presenter.dart';
@@ -54,6 +55,9 @@ final class _Host {
   DateTime clock = _start;
   int aborts = 0;
 
+  /// False sends autofill endings over the real text-input channel.
+  bool recordAutofill = true;
+
   AnimusSignInPresenter get presenter => registry.current!;
 
   Future<void> mount({String locale = 'en'}) async {
@@ -74,9 +78,11 @@ final class _Host {
             connection: () => connection,
             presenters: registry,
             secureWindow: _SecureRecorder(events),
-            finishAutofillContext: ({required shouldSave}) => events.add(
-              'autofill:${shouldSave ? 'save' : 'no-save'}:${fields()}',
-            ),
+            finishAutofillContext: recordAutofill
+                ? ({required shouldSave}) => events.add(
+                    'autofill:${shouldSave ? 'save' : 'no-save'}:${fields()}',
+                  )
+                : null,
             now: () => clock,
             child: const Text('home'),
           ),
@@ -760,6 +766,202 @@ void main() {
     }
   });
 
+  testWidgets('field diagnostics never show what was typed', (tester) async {
+    final host = _Host(tester);
+    await host.mount();
+    host.progress();
+    final credentials = host.presenter.ask(
+      host.step(AnimusSignInScreen.credentials),
+    );
+    await host.settle();
+    await tester.enterText(find.byKey(_username), _user);
+    await tester.enterText(find.byKey(_passwordField), _password);
+    await tester.pump();
+    for (final key in [_username, _passwordField]) {
+      final field = tester.widget<TextField>(find.byKey(key));
+      for (final text in [
+        field.toStringDeep(),
+        '${field.controller}',
+        tester.element(find.byKey(key)).toStringDeep(),
+      ]) {
+        expect(text, isNot(contains(_user)));
+        expect(text, isNot(contains(_password)));
+      }
+    }
+    await tester.tap(find.byKey(_continue));
+    await tester.pump();
+    (await credentials as AnimusSignInCredentials).take();
+    host.progress();
+    final code = (await host.ask(AnimusSignInScreen.code)).answer;
+    await tester.enterText(find.byKey(_codeField), '2468');
+    await tester.pump();
+    final field = tester.widget<TextField>(find.byKey(_codeField));
+    expect(field.toStringDeep(), isNot(contains('2468')));
+    expect('${field.controller}', isNot(contains('2468')));
+    host.presenter.finish(AnimusSignInEnd.cancelled);
+    expect(await code, isA<AnimusSignInCancel>());
+    await host.unmount();
+  });
+
+  testWidgets('a repeated wrong answer is announced again', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final host = _Host(tester);
+    await host.mount();
+    const incorrect = 'Username or password is incorrect.';
+    const rejected = "That code didn't work. Enter the current code.";
+    host.progress();
+    var answer = (await host.ask(AnimusSignInScreen.credentials)).answer;
+    Element? shown;
+    for (var round = 0; round < 3; round++) {
+      await host.typeCredentials(answer);
+      // While the answer is checked the message leaves.
+      expect(find.text(incorrect), findsNothing);
+      host.progress();
+      answer = (await host.ask(
+        AnimusSignInScreen.credentials,
+        retry: AnimusSignInRetry.incorrect,
+      )).answer;
+      final element = tester.element(find.text(incorrect));
+      // A new live region each time, so TalkBack speaks it again.
+      expect(identical(element, shown), isFalse);
+      shown = element;
+      expect(
+        tester.getSemantics(find.text(incorrect)).flagsCollection.isLiveRegion,
+        isTrue,
+      );
+    }
+    await tester.enterText(find.byKey(_passwordField), _password);
+    await tester.pump();
+    await tester.tap(find.byKey(_continue));
+    await tester.pump();
+    (await answer as AnimusSignInCredentials).take();
+    host.progress();
+    var code = (await host.ask(AnimusSignInScreen.code)).answer;
+    shown = null;
+    for (var round = 0; round < 2; round++) {
+      await tester.enterText(find.byKey(_codeField), _code);
+      await tester.pump();
+      (await code as AnimusSignInCode).take();
+      expect(find.text(rejected), findsNothing);
+      host.progress();
+      code = (await host.ask(
+        AnimusSignInScreen.code,
+        retry: AnimusSignInRetry.codeRejected,
+      )).answer;
+      final element = tester.element(find.text(rejected));
+      expect(identical(element, shown), isFalse);
+      shown = element;
+    }
+    host.presenter.finish(AnimusSignInEnd.cancelled);
+    await host.settle();
+    semantics.dispose();
+    await host.unmount();
+  });
+
+  group('the real autofill channel', () {
+    List<Object?> autofillEndings(WidgetTester tester) => [
+      for (final call in tester.testTextInput.log)
+        if (call.method == 'TextInput.finishAutofillContext') call.arguments,
+    ];
+
+    Future<_Host> toCode(WidgetTester tester) async {
+      final host = _Host(tester)..recordAutofill = false;
+      await host.mount();
+      host.progress();
+      final credentials = host.presenter.ask(
+        host.step(AnimusSignInScreen.credentials),
+      );
+      await host.settle();
+      (await host.typeCredentials(credentials)).take();
+      host.progress();
+      final code = (await host.ask(AnimusSignInScreen.code)).answer;
+      await tester.enterText(find.byKey(_codeField), _code);
+      await tester.pump();
+      (await code as AnimusSignInCode).take();
+      tester.testTextInput.log.clear();
+      return host;
+    }
+
+    testWidgets('success saves before the dispose cancel', (tester) async {
+      final host = await toCode(tester);
+      host.presenter.succeeded();
+      await host.settle();
+      expect(find.byKey(_route), findsNothing);
+      expect(autofillEndings(tester), [true, false]);
+      await host.unmount();
+    });
+
+    testWidgets('a failure and Close never save', (tester) async {
+      final host = await toCode(tester);
+      host.presenter.finish(AnimusSignInEnd.refused);
+      await host.settle();
+      await tester.tap(find.byKey(_close));
+      await host.settle();
+      expect(find.byKey(_route), findsNothing);
+      expect(autofillEndings(tester), isNotEmpty);
+      expect(autofillEndings(tester), everyElement(isFalse));
+      await host.unmount();
+    });
+  });
+
+  testWidgets('follow-ups wait until the ended Connect has finished', (
+    tester,
+  ) async {
+    final auth = _Auth()..pending = Completer<AnimusAuthSession?>();
+    final host = _Host(tester);
+    final connection = host.connection = AnimusConnectionController(
+      config: syntheticAnimusConfig(),
+      auth: auth,
+      probe: _Probe(),
+      signInPresenters: host.registry,
+    );
+    addTearDown(connection.dispose);
+    await host.mount();
+    final run = connection.connect();
+    await tester.pump();
+    // The port has ended; the controller's run has not yet.
+    host.presenter.finish(AnimusSignInEnd.refused);
+    await host.settle();
+    expect(connection.busy, isTrue);
+    await tester.tap(find.byKey(_tryAgain));
+    await tester.pump();
+    expect(auth.intents, [AnimusAuthIntent.signIn]);
+    expect(find.text("Sign-in couldn't be completed."), findsOneWidget);
+    auth.pending!.completeError(
+      const AnimusAuthFailure(AnimusAuthFailureKind.refused),
+    );
+    await run;
+    await tester.pump();
+    expect(connection.busy, isFalse);
+
+    // The same gap before Continue in browser.
+    auth.pending = Completer<AnimusAuthSession?>();
+    await tester.tap(find.byKey(_tryAgain));
+    await tester.pump();
+    expect(auth.intents, [AnimusAuthIntent.signIn, AnimusAuthIntent.signIn]);
+    host.progress();
+    host.presenter.finish(AnimusSignInEnd.unsupported);
+    await host.settle();
+    expect(connection.busy, isTrue);
+    await tester.tap(find.byKey(_browser));
+    await tester.pump();
+    expect(find.byKey(_route), findsOneWidget);
+    expect(auth.intents, hasLength(2));
+    auth.pending!.completeError(
+      const AnimusAuthFailure(AnimusAuthFailureKind.unsupported),
+    );
+    await tester.pump();
+    await tester.pump();
+    auth.pending = Completer<AnimusAuthSession?>();
+    await tester.tap(find.byKey(_browser));
+    await host.settle();
+    expect(auth.intents.last, AnimusAuthIntent.signInBrowser);
+    expect(find.byKey(_route), findsNothing);
+    auth.pending!.complete(null);
+    await tester.pump();
+    await host.unmount();
+  });
+
   group('Profile wording', () {
     Widget panel(AnimusConnectionController connection) =>
         ChangeNotifierProvider<AnimusConnectionController?>.value(
@@ -926,6 +1128,20 @@ void main() {
           expect(presenter.calls, ['progress', 'finish:${end.name}']);
         },
       );
+    }
+
+    for (final (error, end) in [
+      (StateError('synthetic'), AnimusSignInEnd.refused),
+      (const FormatException('synthetic'), AnimusSignInEnd.refused),
+      (const SocketException('synthetic'), AnimusSignInEnd.unavailable),
+      (TimeoutException('synthetic'), AnimusSignInEnd.unavailable),
+    ]) {
+      test('an unexpected ${error.runtimeType} ends ${end.name}', () async {
+        final connection = controller(_Auth()..failure = error);
+        addTearDown(connection.dispose);
+        await connection.connect();
+        expect(presenter.calls, ['progress', 'finish:${end.name}']);
+      });
     }
 
     test(

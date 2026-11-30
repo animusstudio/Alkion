@@ -10,6 +10,7 @@ import '../theme/alkion_icon.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
+import '../theme/workout_canvas.dart';
 import '../widgets/busy_row.dart';
 import 'animus_sign_in.dart';
 
@@ -98,83 +99,86 @@ class _AnimusSignInScreenRouteState extends State<AnimusSignInScreenRoute> {
       child: Scaffold(
         key: const Key('animus-sign-in'),
         backgroundColor: tokens.bg,
-        body: SafeArea(
-          child: AutofillGroup(
-            onDisposeAction: AutofillContextAction.cancel,
-            child: ListenableBuilder(
-              listenable: _session,
-              builder: (context, _) {
-                final session = _session;
-                final end = session.end;
-                final credentials =
-                    end == null &&
-                    session.screen == AnimusSignInScreen.credentials;
-                final code =
-                    end == null && session.screen == AnimusSignInScreen.code;
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
-                    AppSpacing.sm,
-                    AppSpacing.lg,
-                    AppSpacing.lg,
-                  ),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 560),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: TextButton.icon(
-                              key: const Key('animus-sign-in-back'),
-                              onPressed: widget.actions.back,
-                              icon: const AlkionIcon(AlkionGlyph.back),
-                              label: Text(l.commonBack),
+        // The same quiet margin material as the other full-screen routes.
+        body: WorkoutCanvas(
+          child: SafeArea(
+            child: AutofillGroup(
+              onDisposeAction: AutofillContextAction.cancel,
+              child: ListenableBuilder(
+                listenable: _session,
+                builder: (context, _) {
+                  final session = _session;
+                  final end = session.end;
+                  final credentials =
+                      end == null &&
+                      session.screen == AnimusSignInScreen.credentials;
+                  final code =
+                      end == null && session.screen == AnimusSignInScreen.code;
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.sm,
+                      AppSpacing.lg,
+                      AppSpacing.lg,
+                    ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 560),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: TextButton.icon(
+                                key: const Key('animus-sign-in-back'),
+                                onPressed: widget.actions.back,
+                                icon: const AlkionIcon(AlkionGlyph.back),
+                                label: Text(l.commonBack),
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: AppSpacing.lg),
-                          // Mounted on every screen so the autofill group
-                          // keeps both fields; focus never reaches it hidden.
-                          Offstage(
-                            offstage: !credentials,
-                            child: ExcludeFocus(
-                              excluding: !credentials,
-                              child: _CredentialsStep(
+                            const SizedBox(height: AppSpacing.lg),
+                            // Mounted on every screen so the autofill group
+                            // keeps both fields; focus never reaches it hidden.
+                            Offstage(
+                              offstage: !credentials,
+                              child: ExcludeFocus(
+                                excluding: !credentials,
+                                child: _CredentialsStep(
+                                  session: session,
+                                  actions: widget.actions,
+                                  usernameFocus: _usernameFocus,
+                                  passwordFocus: _passwordFocus,
+                                ),
+                              ),
+                            ),
+                            if (code)
+                              _CodeStep(
                                 session: session,
                                 actions: widget.actions,
-                                usernameFocus: _usernameFocus,
-                                passwordFocus: _passwordFocus,
+                                focus: _codeFocus,
                               ),
-                            ),
-                          ),
-                          if (code)
-                            _CodeStep(
-                              session: session,
-                              actions: widget.actions,
-                              focus: _codeFocus,
-                            ),
-                          if (end != null)
-                            _EndStep(end: end, actions: widget.actions),
-                          if (end == null) ...[
-                            if (session.busy)
-                              BusyRow(
-                                l.animusSignInRunning,
-                                key: const Key('animus-sign-in-progress'),
-                              ),
-                            if (session.windowEndsAt case final endsAt?)
-                              AnimusSignInCountdown(
-                                key: const Key('animus-sign-in-countdown'),
-                                endsAt: endsAt,
-                                now: widget.now,
-                              ),
+                            if (end != null)
+                              _EndStep(end: end, actions: widget.actions),
+                            if (end == null) ...[
+                              if (session.busy)
+                                BusyRow(
+                                  l.animusSignInRunning,
+                                  key: const Key('animus-sign-in-progress'),
+                                ),
+                              if (session.windowEndsAt case final endsAt?)
+                                AnimusSignInCountdown(
+                                  key: const Key('animus-sign-in-countdown'),
+                                  endsAt: endsAt,
+                                  now: widget.now,
+                                ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
         ),
