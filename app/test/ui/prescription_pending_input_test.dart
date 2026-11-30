@@ -98,6 +98,14 @@ Future<void> _row(WidgetTester tester, DaySlotState slot) async {
 Finder _header(DaySlotState slot) =>
     find.byKey(ValueKey('day-slot-expand-${slot.instanceKey}'));
 
+/// Opens the card's More row (warm-ups, load, RIR) before any typing.
+Future<void> _openMore(WidgetTester tester, DaySlotState slot) async {
+  final more = find.byKey(ValueKey('day-slot-more-${slot.instanceKey}'));
+  await tester.ensureVisible(more);
+  await tester.tap(more);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUpAll(preloadAppFonts);
   testWidgets(
@@ -161,6 +169,7 @@ void main() {
         ),
       );
       await _row(tester, slot);
+      await _openMore(tester, slot);
       await _type(tester, 'Max reps', '12', '15');
       await tester.ensureVisible(find.byKey(const Key('rir-1')));
       await tester.tap(find.byKey(const Key('rir-1')));
@@ -293,6 +302,7 @@ void main() {
         ),
       );
       await _row(tester, slot);
+      await _openMore(tester, slot);
       expect(slot.draft.warmupSets, 0);
       await _type(tester, 'Warm-ups', '0', '2');
       await tester.tap(_header(slot));

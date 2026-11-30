@@ -169,7 +169,7 @@ void main() {
     for (final name in ['Bench Press', 'Barbell Row']) {
       expect(find.text(name), findsOneWidget);
       expect(
-        find.bySemanticsLabel('$name, 3×6–10, RIR 1–2, 1wu'),
+        find.bySemanticsLabel('$name, 3×6–10, RIR 1–2, 1 warm-up'),
         findsOneWidget,
       );
     }
@@ -536,7 +536,7 @@ void main() {
     final row = find.byKey(const ValueKey('day-view-row-d1-i1'));
     expect(tester.getSize(row).height, greaterThanOrEqualTo(48));
     final node = tester.getSemantics(row);
-    expect(node.label, 'Barbell Row, 3×6–10, RIR 1–2, 1wu');
+    expect(node.label, 'Barbell Row, 3×6–10, RIR 1–2, 1 warm-up');
     expect(node.flagsCollection.isButton, isTrue);
     expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
 

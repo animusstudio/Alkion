@@ -85,7 +85,9 @@ Future<String> openWithCustom(
 }
 
 /// Sets the open card's RIR to off: a chip selects it, a second tap clears.
+/// RIR sits behind the card's More row, which this opens first.
 Future<void> rirOff(WidgetTester tester) async {
+  await tap(tester, find.byType(DayEditor), 'More');
   final chip = find.byKey(const Key('rir-1'));
   await scrollIntoView(tester, find.byType(DayEditor), chip);
   await tester.tap(chip);
@@ -488,6 +490,7 @@ void main() {
       expect(find.textContaining('3×6'), findsOneWidget);
       expect(find.textContaining('RIR 1'), findsNothing);
       await tap(tester, find.byType(DayEditor), 'Bench Press');
+      await tap(tester, find.byType(DayEditor), 'More');
       // RIR off, no evidence and Training preferences hide RIR: no row.
       expect(find.byKey(const Key('rir-1')), findsNothing);
       await h.unmount(tester);

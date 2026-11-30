@@ -151,6 +151,7 @@ void main() {
         expect(draft.rirPolicy, RirPolicy.off);
         expect(draft.rirLow, isNull);
         expect(draft.rirHigh, isNull);
+        await tap(tester, find.byType(DayEditor), 'More');
         expect(
           find.byKey(const Key('rir-1')),
           initial == RirControls.show ? findsOneWidget : findsNothing,
