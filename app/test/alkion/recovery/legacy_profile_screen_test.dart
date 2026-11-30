@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -13,6 +14,7 @@ import 'package:alkion/store/generation_selection.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/ui/alkion_recovery/first_start_screen.dart';
 import 'package:alkion/ui/alkion_recovery/legacy_profile_screen.dart';
+import 'package:alkion/ui/alkion_recovery/recovery_app.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -425,6 +427,57 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('a restore that fails after the move shows the restore '
+        'failure screen; the old profile stays intact and a relaunch reaches '
+        'the first start', (tester) async {
+      _useDevice(tester, 'en');
+      final (root, before, receipt) = (await tester.runAsync(() async {
+        final root = await legacyProfile(caseRoot('restore-fails'));
+        return (
+          root,
+          fileTree(root.path),
+          await currentBackup(temp, 'v8-unreadable'),
+        );
+      }))!;
+      final presented = <Widget>[];
+      await tester.pumpWidget(
+        AlkionLegacyProfileApp(
+          supportRoot: root,
+          relaunch: () => launchAlkion(root, present: presented.add),
+          present: presented.add,
+        ),
+      );
+      await tester.enterText(
+        find.byKey(const Key('legacy-backup-path')),
+        receipt.path,
+      );
+      await press(tester, find.byKey(const Key('legacy-restore')));
+      await settleUntil(
+        tester,
+        find.text(_en.alkionLegacyProfileRestoreConfirmTitle),
+      );
+      // Checked and confirmed, then unreadable before the restore reads it.
+      await tester.runAsync(
+        () async => File(
+          receipt.path,
+        ).writeAsStringSync('no longer a backup', flush: true),
+      );
+      await _tapDialogAction(tester, _en.alkionLegacyProfileRestore);
+      await _settleWhile(tester, () => presented.isEmpty);
+      final failed = presented.single as AlkionRecoveryApp;
+      expect(failed.error, isA<StoreException>());
+      await tester.runAsync(() async {
+        final preserved = siblingNames(root).singleWhere(
+          (n) => n.startsWith('.${AlkionIdentity.applicationId}-preserved-2'),
+        );
+        expect(fileTree(p.join(root.parent.path, preserved)), before);
+        expect(await AlkionProfile.existing(supportRoot: root), isNull);
+        await failed.relaunch();
+      });
+      expect(presented.last, isA<AlkionFirstStartApp>());
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('Restore backup refuses an older backup before anything '
         'moves', (tester) async {
       _useDevice(tester, 'en');
@@ -659,6 +712,115 @@ void main() {
         expectCompleteTextAndActions(tester);
         expect(tester.takeException(), isNull, reason: '$locale $name details');
       }
+    }
+    tester.platformDispatcher.clearLocalesTestValue();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('failure lines, the progress row and every dialog fit in every '
+      'locale at 320dp and 2x text', (tester) async {
+    _narrowLargeText(tester);
+    final (root, current, older, staging, provider) = (await tester.runAsync(
+      () async {
+        // A pending sign-in makes Start new refuse, so nothing ever moves.
+        final root = await legacyProfile(caseRoot('sweep'));
+        await EntryJournal(root).reserve();
+        return (
+          root,
+          await currentBackup(temp, 'sweep-v8'),
+          await olderBackup(temp, 'sweep-v7'),
+          caseRoot('sweep-staging'),
+          caseRoot('sweep-provider'),
+        );
+      },
+    ))!;
+    void fits(String where) {
+      expectCompleteTextAndActions(tester);
+      expect(tester.takeException(), isNull, reason: where);
+    }
+
+    for (final locale in const ['en', 'de', 'es', 'it']) {
+      tester.platformDispatcher.localesTestValue = [Locale(locale)];
+      final l = lookupAppLocalizations(Locale(locale));
+      final gate = Completer<void>();
+      await tester.pumpWidget(
+        KeyedSubtree(
+          key: UniqueKey(),
+          child: AlkionLegacyProfileApp(
+            supportRoot: root,
+            relaunch: () async => fail('$locale: nothing relaunches'),
+            present: (_) => fail('$locale: nothing replaces the screen'),
+            copyDirectory: () async {
+              await gate.future;
+              return staging.createTemp('copy-');
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await press(tester, find.byKey(const Key('legacy-start-new')));
+      await settleUntil(
+        tester,
+        find.text(l.alkionLegacyProfileStartConfirmTitle),
+      );
+      fits('$locale start confirmation');
+      await _tapDialogAction(tester, l.alkionLegacyProfileStartNew);
+      await settleUntil(tester, find.text(l.alkionLegacyProfileSignInOpen));
+      await settleReal(tester, ticks: 5);
+      fits('$locale sign-in line');
+
+      await tester.enterText(
+        find.byKey(const Key('legacy-backup-path')),
+        older.path,
+      );
+      await press(tester, find.byKey(const Key('legacy-restore')));
+      await settleUntil(tester, find.text(l.alkionLegacyProfileBackupTooOld));
+      fits('$locale older-backup line');
+
+      await tester.enterText(
+        find.byKey(const Key('legacy-backup-path')),
+        current.path,
+      );
+      await press(tester, find.byKey(const Key('legacy-restore')));
+      await settleUntil(
+        tester,
+        find.text(l.alkionLegacyProfileRestoreConfirmTitle),
+      );
+      fits('$locale restore confirmation');
+      await _tapDialogAction(tester, l.commonCancel);
+      await settleReal(tester, ticks: 5);
+
+      await press(tester, find.byKey(const Key('legacy-save-copy')));
+      await tester.pump();
+      expect(find.byKey(const Key('legacy-progress')), findsOneWidget);
+      fits('$locale progress row');
+      gate.complete();
+      await settleUntil(tester, find.text(l.alkionLegacyProfileCopySavedTitle));
+      fits('$locale copy saved');
+      await _tapDialogAction(tester, l.commonOk);
+      await settleReal(tester, ticks: 5);
+
+      await tester.pumpWidget(
+        KeyedSubtree(
+          key: UniqueKey(),
+          child: AlkionLegacyProfileApp(
+            supportRoot: root,
+            relaunch: () async => fail('$locale: nothing relaunches'),
+            present: (_) => fail('$locale: nothing replaces the screen'),
+            documents: FakeDocuments(provider)..cancelSave = true,
+            copyDirectory: () => staging.createTemp('copy-'),
+          ),
+        ),
+      );
+      await press(tester, find.byKey(const Key('legacy-save-copy')));
+      await settleUntil(
+        tester,
+        find.text(l.alkionLegacyProfileCopyCancelledTitle),
+      );
+      fits('$locale copy not saved');
+      await _tapDialogAction(tester, l.commonOk);
+      await settleReal(tester, ticks: 5);
     }
     tester.platformDispatcher.clearLocalesTestValue();
     await tester.pumpWidget(const SizedBox());
