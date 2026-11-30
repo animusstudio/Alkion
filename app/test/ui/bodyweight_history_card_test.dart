@@ -269,7 +269,7 @@ void main() {
     await scrollIntoView(
       tester,
       find.byType(BodyweightView),
-      find.text(l.bodyweightHistory.toUpperCase()),
+      find.text(l.plainHistoryEntries.toUpperCase()),
     );
     expect(find.text(l.bodyweightEmpty), findsNothing);
     // Each is an ordinary row with a formatted date, not loose ISO text.
@@ -287,6 +287,87 @@ void main() {
     );
     expect(find.textContaining('2026-10-12'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  group('plain entries heading and undated note', () {
+    Future<void> open(
+      WidgetTester tester,
+      List<(String, String)> rows,
+      Locale locale,
+    ) async {
+      setPhone(tester, width: 412);
+      final harness = ScreenHarness();
+      addTearDown(harness.close);
+      addTearDown(() => harness.unmount(tester));
+      await harness.open(
+        tester,
+        seed: (database) async {
+          for (final (id, date) in rows) {
+            await database.execute(
+              'INSERT INTO bodyweight_logs (id, date, weight_kg) VALUES (?, ?, ?)',
+              [id, date, '70.0'],
+            );
+          }
+        },
+      );
+      await tester.pumpWidget(
+        harness.wrap(const Scaffold(body: BodyweightView()), locale: locale),
+      );
+      final l = lookupAppLocalizations(locale);
+      await settleUntilFound(
+        tester,
+        find.text(l.bodyweightEntriesCount(rows.length)),
+        where: 'the stored entries',
+      );
+    }
+
+    for (final code in ['en', 'it']) {
+      final locale = Locale(code);
+      testWidgets('one heading and no note when all are dated ($code)', (
+        tester,
+      ) async {
+        await open(tester, [('a', '2026-10-10'), ('b', '2026-10-11')], locale);
+        final l = lookupAppLocalizations(locale);
+        expect(find.text(l.plainHistoryEntries.toUpperCase()), findsOneWidget);
+        expect(find.text(l.plainHistoryUndatedEntries(1)), findsNothing);
+        expect(find.text(l.plainTodayNoDate), findsNothing);
+      });
+
+      testWidgets('one undated entry shows the singular note ($code)', (
+        tester,
+      ) async {
+        await open(tester, [('a', '2026-10-10'), ('b', 'not-a-date')], locale);
+        final l = lookupAppLocalizations(locale);
+        await scrollIntoView(
+          tester,
+          find.byType(BodyweightView),
+          find.text(l.plainHistoryUndatedEntries(1)),
+        );
+        expect(find.text(l.plainHistoryUndatedEntries(1)), findsOneWidget);
+        expect(find.text(l.plainTodayNoDate), findsWidgets);
+        expect(find.textContaining('not-a-date'), findsNothing);
+      });
+
+      testWidgets('several undated entries show the plural note ($code)', (
+        tester,
+      ) async {
+        await open(tester, [
+          ('a', '2026-10-10'),
+          ('b', 'bad-1'),
+          ('c', 'bad-2'),
+        ], locale);
+        final l = lookupAppLocalizations(locale);
+        await scrollIntoView(
+          tester,
+          find.byType(BodyweightView),
+          find.text(l.plainHistoryUndatedEntries(2)),
+        );
+        expect(find.text(l.plainHistoryUndatedEntries(2)), findsOneWidget);
+        expect(find.text(l.plainHistoryUndatedEntries(1)), findsNothing);
+        expect(find.textContaining('bad-1'), findsNothing);
+        expect(find.textContaining('bad-2'), findsNothing);
+      });
+    }
   });
 
   group('bodyweightMonthBaseline', () {
@@ -398,7 +479,9 @@ void main() {
         label: 'Thu 24 Sep\n66.3kg\n−13.7',
       ),
     );
-    final undated = find.text(fmtDate('not-a-date', 'en', weekday: true));
+    final undated = find.text(
+      lookupAppLocalizations(const Locale('en')).plainTodayNoDate,
+    );
     expect(
       find.ancestor(of: undated, matching: find.byType(InkWell)),
       findsNothing,

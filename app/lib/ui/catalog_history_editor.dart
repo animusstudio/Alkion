@@ -19,6 +19,7 @@ import '../widgets/fit_label.dart';
 import '../widgets/pending_input.dart';
 import '../util/error_message.dart';
 import '../widgets/w_dialog.dart';
+import 'history_discard_dialog.dart';
 import 'set_editor_sheet.dart' show historyWriteIsPermanent;
 
 /// Typed History corrections use the same metric form and prepared workout
@@ -105,17 +106,12 @@ class _CatalogHistoryEditorState extends State<CatalogHistoryEditor> {
     commitPendingInput();
     if (_rows.any(_unsaved)) {
       _confirming = true;
-      final l = AppLocalizations.of(context);
-      final discard = await showWConfirm(
+      final discard = await showHistoryDiscardDialog(
         context,
-        title: l.historyDiscardSetsTitle,
-        message: l.historyDiscardSetsMessage,
-        cancelLabel: l.commonKeepEditing,
-        confirmLabel: l.commonDiscard,
-        destructive: true,
+        unsavedSets: _rows.where(_unsaved).length,
       );
       _confirming = false;
-      if (!mounted || discard != true) return;
+      if (!mounted || !discard) return;
     }
     setState(() => _allowPop = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -236,16 +232,9 @@ class _CatalogHistoryEditorState extends State<CatalogHistoryEditor> {
           _failed = true;
           _permanent = historyWriteIsPermanent(e) ? e : null;
         });
-        final l = AppLocalizations.of(context);
-        final mapped = userMessage(l, e);
-        final recovery = mapped.bucket == ErrorBucket.recovery;
-        await showWDialog<void>(
-          context,
-          title: recovery ? l.alkionStoreRecoveryTitle : l.historySetsNotSaved,
-          message: mapped.message,
-          details: recovery ? null : mapped.details,
-          actions: [WDialogAction(label: l.commonOk, value: null)],
-        );
+        // The shared "Couldn't save" dialog: the mapped message, never the
+        // exception text.
+        await showWriteFailed(context, e);
       }
     } finally {
       if (mounted) setState(() => _saving = false);

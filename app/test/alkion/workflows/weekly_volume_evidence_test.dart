@@ -139,7 +139,7 @@ Future<void> assertUnknownVolume(
   );
   await settleReal(tester, ticks: 4);
   expect(find.byType(VolumeBars), findsNothing);
-  expect(find.text(l.todayVolumeUnknown(unknown)), findsOneWidget);
+  expect(find.text(l.plainTodayBasedOnSets(0, unknown)), findsOneWidget);
   expect(find.text(l.todayNoSetsLogged), findsNothing);
   expectLayoutHolds(tester, 'weekly volume');
 }
@@ -227,7 +227,7 @@ void main() {
               expect(find.text(l.todayNoSetsLogged), findsNothing);
               faults.faults.add(null);
               await settleReal(tester, ticks: 2);
-              expect(find.text(l.todayVolumeUnavailable), findsOneWidget);
+              expect(find.text(l.plainTodayCouldntLoad), findsOneWidget);
               expect(find.byType(VolumeBars), findsNothing);
               expectLayoutHolds(tester, 'first stream error');
               faults.hold = false;
@@ -257,7 +257,7 @@ void main() {
               expect(tester.state(find.byType(TodayScreen)), same(state));
               faults.faults.add(null);
               await settleReal(tester, ticks: 2);
-              expect(find.text(l.todayVolumeUnavailable), findsOneWidget);
+              expect(find.text(l.plainTodayCouldntLoad), findsOneWidget);
               expect(find.byType(VolumeBars), findsNothing);
               expect(find.text(l.todayNoSetsLogged), findsNothing);
               expectLayoutHolds(tester, 'later stream error');
@@ -266,7 +266,7 @@ void main() {
               expect(find.text(l.todayNoSetsLogged), findsOneWidget);
               await tester.runAsync(() => changeParent(h.localDatabase, true));
               await settleReal(tester, ticks: 5);
-              expect(find.text(l.todayVolumeUnknown(4)), findsOneWidget);
+              expect(find.text(l.plainTodayBasedOnSets(0, 4)), findsOneWidget);
               for (var reopen = 1; reopen <= 2; reopen++) {
                 await h.reopen(tester, reopen);
                 final reopened = WeeklyFaultDatabase(h.database, h.owner);
@@ -277,11 +277,14 @@ void main() {
                   find.byType(TodayScreen),
                   find.text(l.todayWeeklyVolume.toUpperCase()),
                 );
-                expect(find.text(l.todayVolumeUnknown(4)), findsOneWidget);
+                expect(
+                  find.text(l.plainTodayBasedOnSets(0, 4)),
+                  findsOneWidget,
+                );
                 expect(find.byType(VolumeBars), findsNothing);
                 reopened.faults.add(null);
                 await settleReal(tester, ticks: 2);
-                expect(find.text(l.todayVolumeUnavailable), findsOneWidget);
+                expect(find.text(l.plainTodayCouldntLoad), findsOneWidget);
                 expect(find.byType(VolumeBars), findsNothing);
                 expectLayoutHolds(tester, 'reopened stream error');
                 await h.unmount(tester);
@@ -318,7 +321,9 @@ void main() {
         );
         expect(
           find.text(
-            lookupAppLocalizations(const Locale('en')).todayVolumeUnknown(2),
+            lookupAppLocalizations(
+              const Locale('en'),
+            ).plainTodayBasedOnSets(0, 2),
           ),
           findsOneWidget,
         );

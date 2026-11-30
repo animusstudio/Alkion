@@ -11,6 +11,7 @@ import '../data/session_writer.dart';
 import '../data/stats_repository.dart';
 import '../export/export_service.dart';
 import '../files/document_access.dart';
+import '../identity/alkion_identity.dart';
 import '../l10n/app_localizations.dart';
 import '../settings/app_languages.dart';
 import '../settings/bodyweight_goal.dart';
@@ -275,13 +276,15 @@ class _QuickStatsState extends State<_QuickStats> {
                       value: bwText,
                       horizontal: stacked,
                       detail: current == null && bwEntries.isNotEmpty
-                          ? uncertainDay != null
-                                ? l.alkionDateUnavailable(
-                                    uncertainDay.date.isEmpty
-                                        ? '—'
-                                        : uncertainDay.date,
+                          ? uncertainDay != null ||
+                                    qualifiedCalendarDate(
+                                          bwEntries.last.date,
+                                        ) ==
+                                        null
+                                ? l.plainTodayNoDate
+                                : l.alkionUnavailableOn(
+                                    fmtDate(bwEntries.last.date, l.localeName),
                                   )
-                                : l.alkionUnavailableOn(bwEntries.last.date)
                           : null,
                     ),
                   ),
@@ -952,7 +955,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       _Row(
                         icon: AlkionGlyph.settings,
                         title: l.trainingPreferences,
-                        sub: l.trainingPreferencesHint,
+                        sub: l.plainProfileTrainingHint,
                         right: AlkionIcon(
                           AlkionGlyph.chevronRight,
                           size: 16,
@@ -1007,12 +1010,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       children: [
                         const AlkionBrandLockup(compact: true),
                         const SizedBox(height: 8),
-                        Text(
-                          _version.isEmpty
-                              ? 'Alkion Dev'
-                              : 'Alkion Dev · v$_version',
-                          textAlign: TextAlign.center,
-                          style: WorkoutType.body(size: 12, color: tokens.dim),
+                        // No version text while it loads: never a bare "Alkion v".
+                        if (_version.isNotEmpty)
+                          Text(
+                            l.plainProfileVersion(_version),
+                            key: const Key('profile-version'),
+                            textAlign: TextAlign.center,
+                            style: WorkoutType.body(
+                              size: 12,
+                              color: tokens.dim,
+                            ),
+                          ),
+                        // The build type is for support, not the front page.
+                        WDetailsDisclosure(
+                          alignment: CrossAxisAlignment.center,
+                          child: Text(
+                            l.plainProfileBuild(AlkionIdentity.displayName),
+                            key: const Key('profile-build'),
+                            style: WorkoutType.body(
+                              size: 12,
+                              color: tokens.dim,
+                            ),
+                          ),
                         ),
                       ],
                     ),

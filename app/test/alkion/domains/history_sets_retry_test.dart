@@ -189,7 +189,7 @@ void main() {
         );
         await tester.tap(find.text('OK'));
         await settleReal(tester, ticks: 3);
-        expect(find.text('Not saved · will retry'), findsOneWidget);
+        expect(find.text('Not saved yet'), findsOneWidget);
         final original = fault.actions.first;
         // A later edit of another set is queued behind the owed write, not
         // dropped, and is prepared only once that write has landed.
@@ -370,11 +370,11 @@ void main() {
       expect(find.byType(SetEditorSheet), findsNothing);
       expect(find.text("Couldn't save"), findsOneWidget);
       expect(
-        find.textContaining('Earlier changes in History are not saved yet.'),
+        find.textContaining("Some earlier changes aren't saved yet."),
         findsOneWidget,
       );
       expect(
-        find.text('Discard unsaved changes'),
+        find.text('Discard'),
         findsNothing,
         reason: 'a transient failure offers no discard',
       );
@@ -455,7 +455,7 @@ void main() {
       expect(find.text('OK'), findsOneWidget);
       await tester.tap(find.text('OK'));
       await settleReal(tester, ticks: 3);
-      expect(find.text('Not saved · will retry'), findsNothing);
+      expect(find.text('Not saved yet'), findsNothing);
       expect(
         find.byKey(const Key('history-not-saved-permanent')),
         findsOneWidget,
@@ -481,16 +481,16 @@ void main() {
         find.textContaining('This changed since you opened it.'),
         findsOneWidget,
       );
-      await tester.tap(find.text('Discard unsaved changes'));
+      await tester.tap(find.text('Discard'));
       await settleReal(tester, ticks: 3);
       await tester.tap(find.text('Keep editing'));
       await settleReal(tester, ticks: 3);
       expect(UnsavedEditors.instance.unsaved(), ['history_sets']);
       await tester.tap(find.text('Bench'));
       await settleReal(tester, ticks: 5);
-      await tester.tap(find.text('Discard unsaved changes'));
-      await settleReal(tester, ticks: 3);
       await tester.tap(find.text('Discard'));
+      await settleReal(tester, ticks: 3);
+      await tester.tap(find.text('Discard').last);
       await settleReal(tester, ticks: 3);
       expect(UnsavedEditors.instance.unsaved(), isEmpty);
       final operations = await rows(
@@ -529,62 +529,55 @@ void main() {
     },
   );
 
-  testWidgets(
-    'in the sheet a permanent failure offers Discard set changes, which '
-    'drops only its own owed changes and closes',
-    (tester) async {
-      final harness = ScreenHarness();
-      addTearDown(harness.close);
-      await harness.open(tester, seed: _seed);
-      late _ApplyFaults fault;
-      await tester.runAsync(() async {
-        fault = _ApplyFaults(harness.database.store, afterCommit: false);
-      });
-      final card = await openCard(tester, harness, fault);
-      await tester.tap(find.text('Bench'));
-      await settleReal(tester, ticks: 5);
-      await tester.runAsync(() async {
-        final other = SessionRepository.local(harness.database.store);
-        final s0 = (await other.setsForSession('w')).first;
-        await other.commitPrepared(
-          other.prepareHistoryEdit('w', s0.workoutRevision!, {
-            'mode': 'delete',
-            'set': {'id': 's1', 'base': s0.localRevision},
-          }),
-        );
-      });
-      // Another History owed write elsewhere is not touched by this discard.
-      UnsavedEditors.instance.owe('elsewhere', 'history_delete', () async {
-        throw const StoreException('recovery_required');
-      });
-      await rir(tester, 's0', 2);
-      await tester.tap(find.text('OK'));
-      await settleReal(tester, ticks: 3);
-      await tester.tap(find.byKey(const Key('history-discard-owed')));
-      await settleReal(tester, ticks: 3);
-      expect(find.text('Discard set changes?'), findsOneWidget);
-      await tester.tap(find.text('Discard'));
-      await settleReal(tester, ticks: 10);
-      expect(find.byType(SetEditorSheet), findsNothing);
-      expect(UnsavedEditors.instance.unsaved(), ['history_delete']);
-      final operations = await rows(
+  testWidgets('in the sheet a permanent failure offers Discard, which '
+      'drops only its own owed changes and closes', (tester) async {
+    final harness = ScreenHarness();
+    addTearDown(harness.close);
+    await harness.open(tester, seed: _seed);
+    late _ApplyFaults fault;
+    await tester.runAsync(() async {
+      fault = _ApplyFaults(harness.database.store, afterCommit: false);
+    });
+    final card = await openCard(tester, harness, fault);
+    await tester.tap(find.text('Bench'));
+    await settleReal(tester, ticks: 5);
+    await tester.runAsync(() async {
+      final other = SessionRepository.local(harness.database.store);
+      final s0 = (await other.setsForSession('w')).first;
+      await other.commitPrepared(
+        other.prepareHistoryEdit('w', s0.workoutRevision!, {
+          'mode': 'delete',
+          'set': {'id': 's1', 'base': s0.localRevision},
+        }),
+      );
+    });
+    // Another History owed write elsewhere is not touched by this discard.
+    UnsavedEditors.instance.owe('elsewhere', 'history_delete', () async {
+      throw const StoreException('recovery_required');
+    });
+    await rir(tester, 's0', 2);
+    await tester.tap(find.text('OK'));
+    await settleReal(tester, ticks: 3);
+    await tester.tap(find.byKey(const Key('history-discard-owed')));
+    await settleReal(tester, ticks: 3);
+    expect(find.text('Discard unsaved changes?'), findsOneWidget);
+    await tester.tap(find.text('Discard').last);
+    await settleReal(tester, ticks: 10);
+    expect(find.byType(SetEditorSheet), findsNothing);
+    expect(UnsavedEditors.instance.unsaved(), ['history_delete']);
+    final operations = await rows(tester, harness, 'SELECT * FROM operations');
+    expect(operations, hasLength(card.operations + 1));
+    expect(
+      (await rows(
         tester,
         harness,
-        'SELECT * FROM operations',
-      );
-      expect(operations, hasLength(card.operations + 1));
-      expect(
-        (await rows(
-          tester,
-          harness,
-          "SELECT rir FROM sets WHERE id='s0'",
-        )).single['rir'],
-        2,
-      );
-      UnsavedEditors.instance.discard('elsewhere');
-      await harness.unmount(tester);
-    },
-  );
+        "SELECT rir FROM sets WHERE id='s0'",
+      )).single['rir'],
+      2,
+    );
+    UnsavedEditors.instance.discard('elsewhere');
+    await harness.unmount(tester);
+  });
 
   testWidgets(
     'a set without an observed base fails alone; the other sets are written',
@@ -669,7 +662,7 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('history-discard-owed')));
       await settleReal(tester, ticks: 3);
-      await tester.tap(find.text('Discard'));
+      await tester.tap(find.text('Discard').last);
       await settleReal(tester, ticks: 10);
       expect(UnsavedEditors.instance.unsaved(), isEmpty);
       await harness.unmount(tester);
@@ -704,7 +697,7 @@ void main() {
       await tester.tap(find.text('Delete'));
       await settleReal(tester, ticks: 3);
       expect(find.text('OK'), findsNothing, reason: 'shown once per state');
-      expect(find.text('Not saved · will retry'), findsOneWidget);
+      expect(find.text('Not saved yet'), findsOneWidget);
       expect(
         fault.actions.map((a) => a.operationId).toSet(),
         {owed},
@@ -780,14 +773,14 @@ void main() {
       );
       await tester.tap(find.text('Bench'));
       await settleReal(tester, ticks: 5);
-      expect(find.text('Discard unsaved changes'), findsOneWidget);
+      expect(find.text('Discard'), findsOneWidget);
       await tester.tap(find.text('OK'));
       await settleReal(tester, ticks: 8);
       expect(find.byType(SetEditorSheet), findsOneWidget);
       await closeSheet(tester);
       await tester.tap(find.text('Bench'));
       await settleReal(tester, ticks: 8);
-      expect(find.text('Discard unsaved changes'), findsNothing);
+      expect(find.text('Discard'), findsNothing);
       expect(find.byType(SetEditorSheet), findsOneWidget);
       await closeSheet(tester);
 
@@ -800,10 +793,10 @@ void main() {
       await tester.tap(find.text('Bench'));
       await settleReal(tester, ticks: 5);
       expect(find.byType(SetEditorSheet), findsNothing);
-      await tester.tap(find.text('Discard unsaved changes'));
+      await tester.tap(find.text('Discard'));
       await settleReal(tester, ticks: 3);
       expect(find.text('Discard unsaved changes?'), findsOneWidget);
-      await tester.tap(find.text('Discard'));
+      await tester.tap(find.text('Discard').last);
       await settleReal(tester, ticks: 3);
       expect(
         UnsavedEditors.instance.owed().map((o) => o.key),
@@ -962,7 +955,7 @@ void main() {
       await rir(tester, 's0', 2);
       await tester.tap(find.text('OK'));
       await settleReal(tester, ticks: 3);
-      expect(find.text('Not saved · will retry'), findsOneWidget);
+      expect(find.text('Not saved yet'), findsOneWidget);
       final head = fault.actions.single.operationId;
       // Another writer moves the workout on behind the uncertain head.
       await tester.runAsync(() async {
@@ -994,7 +987,7 @@ void main() {
       expect(fault.actions.where((a) => a.operationId == head), hasLength(2));
       await tester.tap(find.byKey(const Key('history-discard-owed')));
       await settleReal(tester, ticks: 3);
-      await tester.tap(find.text('Discard'));
+      await tester.tap(find.text('Discard').last);
       await settleReal(tester, ticks: 10);
       expect(find.byType(SetEditorSheet), findsNothing);
       expect(UnsavedEditors.instance.unsaved(), isEmpty);

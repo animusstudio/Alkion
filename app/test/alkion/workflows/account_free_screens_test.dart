@@ -2,6 +2,7 @@ import 'package:provider/provider.dart';
 import 'package:alkion/data/active_session_draft.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/l10n/app_localizations.dart';
+import 'package:alkion/util/dates.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/session_header.dart';
 import 'package:alkion/session/session_summary_screen.dart';
@@ -35,6 +36,8 @@ import 'package:alkion/theme/alkion_icon.dart';
 import '../../support/screen_harness.dart';
 import '../../support/app_fonts.dart';
 import '../../support/icon_finders.dart';
+
+final _en = lookupAppLocalizations(const Locale('en'));
 
 void main() {
   for (final raw in [null, '', 'invalid', 'unavailable']) {
@@ -72,19 +75,26 @@ void main() {
             ),
           );
           await settleReal(tester);
-          expect(find.textContaining('2026-10-03'), findsWidgets);
-          expect(find.textContaining('2026-10-02'), findsWidgets);
+          // Today shows the locale's short date, never the stored text.
+          expect(find.textContaining('3 Oct'), findsWidgets);
+          expect(find.textContaining('2 Oct'), findsWidgets);
+          expect(find.textContaining('2026-10-0'), findsNothing);
           final sparks = tester.widgetList<Sparkline>(find.byType(Sparkline));
           expect(
             sparks.any((s) => s.values.length == 2 && s.values.last == 81.5),
             isTrue,
           );
-          expect(find.text('—'), findsWidgets);
+          expect(find.text(_en.plainTodayNoValue), findsWidgets);
           await tester.pumpWidget(
             h.wrap(Scaffold(body: ProfileScreen(onClose: () {}))),
           );
           await settleReal(tester);
-          expect(find.textContaining('2026-10-03'), findsWidgets);
+          // Profile names the dated latest entry by its short date.
+          expect(
+            find.text(_en.alkionUnavailableOn(fmtDate('2026-10-03', 'en'))),
+            findsOneWidget,
+          );
+          expect(find.textContaining('2026-10-03'), findsNothing);
           expect(find.text('–'), findsWidgets);
           expect(
             find.textContaining('81.5kg'),
@@ -128,7 +138,7 @@ void main() {
           setPhone(tester, width: 412, height: 1700);
           await tester.pumpWidget(h.wrap(Scaffold(body: HistoryScreen())));
           await settleReal(tester);
-          expect(find.textContaining('Date unavailable'), findsWidgets);
+          expect(find.text('No date'), findsWidgets);
           expect(find.textContaining('Unknown date history'), findsWidgets);
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(
@@ -144,23 +154,33 @@ void main() {
             ),
           );
           await settleReal(tester);
-          expect(find.text('—'), findsWidgets);
-          expect(find.textContaining('Date unavailable'), findsWidgets);
+          expect(find.text(_en.plainTodayNoValue), findsWidgets);
+          expect(find.text('No date'), findsWidgets);
+          expect(find.textContaining('Date unavailable'), findsNothing);
+          if (day case final String raw when raw.isNotEmpty) {
+            expect(find.textContaining(raw), findsNothing);
+          }
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(
             h.wrap(Scaffold(body: ProfileScreen(onClose: () {}))),
           );
           await settleReal(tester);
           expect(find.text('–'), findsWidgets);
-          expect(find.textContaining('Date unavailable'), findsWidgets);
+          expect(find.text(_en.plainTodayNoDate), findsWidgets);
+          expect(find.textContaining('Date unavailable'), findsNothing);
+          if (day case final String raw when raw.isNotEmpty) {
+            expect(find.textContaining(raw), findsNothing);
+          }
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(
             h.wrap(const Scaffold(body: BodyweightView())),
           );
           await settleReal(tester);
+          // One plain note for the one entry with no date.
+          expect(find.text(_en.plainHistoryUndatedEntries(1)), findsOneWidget);
           expect(
             find.textContaining('current and time-window values unavailable'),
-            findsWidgets,
+            findsNothing,
           );
           expect(find.text('—'), findsWidgets);
           expect(tester.takeException(), isNull);

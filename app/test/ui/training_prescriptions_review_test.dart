@@ -285,6 +285,8 @@ void main() {
       await settleReal(tester);
       await tester.tap(find.text('Try again'));
       await settleReal(tester, ticks: 8);
+      await tester.tap(find.text('Details'));
+      await tester.pump();
       expect(find.textContaining('revision_conflict'), findsOneWidget);
       expect(owner.hasPending('d1'), isFalse);
       final rejected = fault.actions

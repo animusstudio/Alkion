@@ -36,6 +36,7 @@ import '../widgets/w_dialog.dart';
 import '../widgets/w_toast.dart';
 import 'set_editor_sheet.dart';
 import 'catalog_history_editor.dart';
+import 'history_discard_dialog.dart';
 import '../catalog_ui/catalog_set_format.dart';
 import '../domain/catalog_execution.dart';
 import '../widgets/glyph_loading.dart';
@@ -120,6 +121,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
   /// The card's Resume action. The state is re-derived at tap time: the card
   /// may have been built before the resume window closed.
   Future<void> _onResume(String sessionId) async {
+    // The failure toast's Try again can outlive this State.
+    if (!mounted) return;
     final manager = context.read<SessionManager>();
     final state = resumeStateFor(
       activeSessionId: manager.active?.draftOrNull?.sessionId,
@@ -151,11 +154,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
           if (!mounted) {
             return;
           }
-          // The mapped message: never the exception text.
+          // A plain sentence plus the mapped message, never the exception
+          // text, and one action: try the resume again.
           showWToast(
             context,
-            l.historyResumeFailed(userMessage(l, e).message),
+            '${l.plainHistoryResumeFailed} ${userMessage(l, e).message}',
             error: true,
+            action: WToastAction(
+              label: l.alkionRetry,
+              onPressed: () => _onResume(sessionId),
+            ),
           );
         }
     }
@@ -227,7 +235,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         const SizedBox(height: 8),
         if (volume != null && volume.known != volume.total)
           Text(
-            l.alkionKnownSubtotal(volume.known, volume.total),
+            l.plainHistoryKnownSets(volume.known, volume.total),
             style: WorkoutType.body(size: 12, color: tokens.faint),
           ),
         if (volumeNote != null)
@@ -418,9 +426,10 @@ class _SummaryRow extends StatelessWidget {
     // otherwise the sections stack (rules between) at natural height.
     return LayoutBuilder(
       builder: (context, box) {
-        final stacked = !_summaryRowFits(context, box.maxWidth, [
+        final labelLines = _summaryRowLabelLines(context, box.maxWidth, [
           for (final c in cards) (l.historySummarySuffix(c.$1), c.$2),
         ]);
+        final stacked = labelLines == null;
         final sections = [
           for (var i = 0; i < cards.length; i++)
             _SummarySection(
@@ -431,6 +440,7 @@ class _SummaryRow extends StatelessWidget {
               semanticsLabel: cards[i].$4,
               tokens: tokens,
               stacked: stacked,
+              labelLines: labelLines ?? 1,
             ),
         ];
         Widget rule({required bool vertical}) => ColoredBox(
@@ -479,6 +489,10 @@ const double _summarySectionPad = 6;
 /// Smallest effective value size (sp) a three-column band may shrink to.
 const double _summaryMinValueSp = 18;
 
+/// Most lines a label may wrap into in the three-column band: "Workouts ·
+/// last 4 weeks" needs three in narrower columns.
+const int _summaryMaxLabelLines = 3;
+
 TextStyle _summaryValueStyle(WorkoutTokens tokens) =>
     WorkoutType.mono(size: 22, weight: FontWeight.w400, color: tokens.text);
 
@@ -497,10 +511,12 @@ TextPainter _summaryPainter(
   );
 }
 
-/// Whether three equal columns hold [items] (label, value) legibly: each label
-/// wraps into two lines at full size without breaking a word, and each value
-/// needs no more shrinking than [_summaryMinValueSp] allows.
-bool _summaryRowFits(
+/// The label lines three equal columns reserve for [items] (label, value),
+/// or null when they do not hold them legibly: each label must wrap into at
+/// most [_summaryMaxLabelLines] lines at full size without breaking a word,
+/// and each value needs no more shrinking than [_summaryMinValueSp] allows.
+/// Every column reserves the lines of the longest label, at least two.
+int? _summaryRowLabelLines(
   BuildContext context,
   double maxWidth,
   List<(String, String)> items,
@@ -510,6 +526,7 @@ bool _summaryRowFits(
   final scaler = MediaQuery.textScalerOf(context);
   final neededFit = math.min(1.0, _summaryMinValueSp / scaler.scale(22));
   var fits = true;
+  var lines = 2;
   for (final (label, value) in items) {
     for (final word in label.split(' ')) {
       final p = _summaryPainter(context, word, _summaryLabelStyle(tokens))
@@ -517,24 +534,25 @@ bool _summaryRowFits(
       if (p.width > inner + 0.01) fits = false;
       p.dispose();
     }
-    final lines = _summaryPainter(context, label, _summaryLabelStyle(tokens))
-      ..maxLines = 2
+    final wrapped = _summaryPainter(context, label, _summaryLabelStyle(tokens))
+      ..maxLines = _summaryMaxLabelLines
       ..layout(maxWidth: inner);
-    if (lines.didExceedMaxLines) fits = false;
-    lines.dispose();
+    if (wrapped.didExceedMaxLines) fits = false;
+    lines = math.max(lines, wrapped.computeLineMetrics().length);
+    wrapped.dispose();
     final v = _summaryPainter(context, value, _summaryValueStyle(tokens))
       ..maxLines = 1
       ..layout();
     if (inner < v.width * neededFit - 0.01) fits = false;
     v.dispose();
   }
-  return fits;
+  return fits ? lines : null;
 }
 
 /// One section of the 4-week band. In the three-column row the value box and
-/// the label box have fixed heights (one value line, two label lines, at the
-/// current text scale), so every section is the same height whatever the
-/// locale or value length. Stacked, a section is compact and natural-height:
+/// the label box have fixed heights (one value line, [labelLines] label
+/// lines, at the current text scale), so every section is the same height
+/// whatever the locale or value length. Stacked, a section is compact and natural-height:
 /// value and label on one line when they fit, else the label under the value.
 class _SummarySection extends StatelessWidget {
   const _SummarySection({
@@ -545,7 +563,11 @@ class _SummarySection extends StatelessWidget {
     required this.stacked,
     this.intValue,
     this.semanticsLabel,
+    this.labelLines = 2,
   });
+
+  /// Label lines the three-column row reserves (the same in every section).
+  final int labelLines;
 
   /// The whole label, suffix included.
   final String label;
@@ -639,11 +661,11 @@ class _SummarySection extends StatelessWidget {
           fittedValue(),
           const SizedBox(height: 6),
           SizedBox(
-            height: _lineHeight(context, labelStyle) * 2,
+            height: _lineHeight(context, labelStyle) * labelLines,
             width: double.infinity,
             child: Align(
               alignment: Alignment.topLeft,
-              child: FitLabel(label, maxLines: 2, style: labelStyle),
+              child: FitLabel(label, maxLines: labelLines, style: labelStyle),
             ),
           ),
         ],
@@ -682,7 +704,7 @@ class _WeekHeader extends StatelessWidget {
         l.historyWeekSessions(sessions.length) +
         (prs > 0 ? l.sessionPrCount(prs) : '');
     final weekLabel = weekKey == unavailableCalendarBucket
-        ? l.alkionDateUnavailable('—')
+        ? l.plainTodayNoDate
         : l.historyWeekOf(
             fmtDate(
               weekKey,
@@ -843,8 +865,9 @@ class _SessionCardState extends State<SessionCard> {
     final localeName = Localizations.localeOf(context).toLanguageTag();
     final session = widget.session;
     final date = qualifiedCalendarDate(session.date);
+    // Undated: the day reads "—" and the "No date" line says why; no month.
     final monthLabel = date == null
-        ? '?'
+        ? ''
         : DateFormat.MMM(localeName).format(date);
 
     // Parse split_label into name + focus parts.
@@ -978,11 +1001,7 @@ class _SessionCardState extends State<SessionCard> {
                                   const SizedBox(height: 4),
                                   if (!session.dateAvailable)
                                     Text(
-                                      l.alkionDateUnavailable(
-                                        session.date.isEmpty
-                                            ? '—'
-                                            : session.date,
-                                      ),
+                                      l.plainTodayNoDate,
                                       style: WorkoutType.body(
                                         size: 12,
                                         color: tokens.faint,
@@ -1013,21 +1032,27 @@ class _SessionCardState extends State<SessionCard> {
                                           color: tokens.faint,
                                         ),
                                       ),
-                                      if (session.durationMin != null)
+                                      if (session.durationMin
+                                          case final minutes?)
                                         Text(
-                                          '${session.durationMin}m',
+                                          l.plainHistoryDurationMinutes(
+                                            minutes,
+                                          ),
                                           style: WorkoutType.mono(
                                             size: 12,
                                             color: tokens.faint,
                                           ),
                                         ),
-                                      Text(
-                                        localizedDaysAgo(l, session.date),
-                                        style: WorkoutType.mono(
-                                          size: 12,
-                                          color: tokens.faint,
+                                      // Undated: the "No date" line above
+                                      // says it, never the raw string.
+                                      if (session.dateAvailable)
+                                        Text(
+                                          localizedDaysAgo(l, session.date),
+                                          style: WorkoutType.mono(
+                                            size: 12,
+                                            color: tokens.faint,
+                                          ),
                                         ),
-                                      ),
                                     ],
                                   ),
                                 ],
@@ -1122,7 +1147,7 @@ class _SessionCardState extends State<SessionCard> {
 String? _coverageLine(AppLocalizations l, HistoryVolumeEvidence? evidence) =>
     switch (evidence?.state) {
       null || HistoryVolumeState.none => l.alkionVolumeNoEvidence,
-      HistoryVolumeState.partial => l.alkionKnownSubtotal(
+      HistoryVolumeState.partial => l.plainHistoryKnownSets(
         evidence!.known,
         evidence.total,
       ),
@@ -1273,24 +1298,14 @@ class _ExerciseBlocksState extends State<_ExerciseBlocks> {
       details: mapped.details,
       actions: [
         if (permanent.isNotEmpty)
-          WDialogAction(
-            label: l.historyDiscardUnsaved,
-            value: true,
-            destructive: true,
-          ),
+          WDialogAction(label: l.commonDiscard, value: true, destructive: true),
         WDialogAction(label: l.commonOk, value: false),
       ],
     );
     if (discard != true || !mounted) return;
-    final confirmed = await showWConfirm(
-      context,
-      title: l.historyDiscardUnsavedTitle,
-      message: l.historyDiscardUnsavedMessage,
-      cancelLabel: l.commonKeepEditing,
-      confirmLabel: l.commonDiscard,
-      destructive: true,
-    );
-    if (confirmed != true) return;
+    // An owed write can hold any number of sets (or a whole workout
+    // delete), so the prompt names no count.
+    if (!await showHistoryDiscardDialog(context)) return;
     for (final key in permanent) {
       UnsavedEditors.instance.discard(key);
     }

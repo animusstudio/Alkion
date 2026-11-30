@@ -196,4 +196,68 @@ void main() {
     expect(find.byType(WeeklyVolumeSheet), findsNothing);
     await harness.unmount(tester);
   });
+
+  testWidgets('the Based on caption counts finished and done workout sets '
+      'once each', (tester) async {
+    await harness.open(
+      tester,
+      catalog: _bundle,
+      seed: (db) async {
+        curl = await seedCatalogExercise(db, _bundle, SyntheticVariant.curl);
+        // No catalog link: its finished set has no muscle group.
+        final plain = await seedExercise(db, 'plain', 'Synthetic plain');
+        await seedSession(
+          db,
+          'saved',
+          date: DateTime.now(),
+          label: 'Synthetic saved',
+          sets: [
+            (curl.exercise.id, 20, 8, 1, false),
+            (curl.exercise.id, 20, 8, 1, false),
+            (plain, 20, 8, 1, false),
+          ],
+        );
+      },
+    );
+    await tester.pumpWidget(
+      harness.wrap(
+        Scaffold(
+          body: TodayScreen(
+            onStart: (_) {},
+            onOpenExercise: (_) {},
+            onOpenProfile: () {},
+            onResume: () {},
+          ),
+        ),
+      ),
+    );
+    await settleReal(tester, ticks: 8);
+    final l = AppLocalizations.of(tester.element(find.byType(TodayScreen)));
+    await scrollIntoView(
+      tester,
+      find.byType(TodayScreen),
+      find.byType(VolumeBars),
+    );
+    await settleReal(tester, ticks: 4);
+    // Two curl sets have a group, the plain set does not.
+    expect(find.text(l.plainTodayBasedOnSets(2, 3)), findsOneWidget);
+
+    // A workout with one curl set done adds one known set to both counts.
+    final (controller, _) = await _workout(tester, harness, curl);
+    addTearDown(controller.dispose);
+    harness.manager.register(controller);
+    await settleReal(tester, ticks: 4);
+    expect(find.text(l.plainTodayBasedOnSets(3, 4)), findsOneWidget);
+    expect(find.text(l.plainTodayBasedOnSets(2, 3)), findsNothing);
+
+    harness.manager.clear();
+    await settleReal(tester, ticks: 4);
+    await scrollIntoView(
+      tester,
+      find.byType(TodayScreen),
+      find.byType(VolumeBars),
+    );
+    expect(find.text(l.plainTodayBasedOnSets(2, 3)), findsOneWidget);
+    await harness.unmount(tester);
+  });
 }

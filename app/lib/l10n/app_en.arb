@@ -27,7 +27,7 @@
   "todayThisWeek": "This week",
   "todayBodyweight": "Bodyweight",
   "todayRecentPrs": "Recent PRs",
-  "todayNoPrsYet": "No PRs yet this cycle",
+  "todayNoPrsYet": "No PRs yet",
   "todayWeeklyVolume": "Weekly volume",
   "todayNoSetsLogged": "No sets logged this week",
   "todayActiveNow": "ACTIVE NOW",
@@ -60,7 +60,7 @@
   "todayWorkoutInProgress": "Workout in progress",
   "todaySetsThisWeek": "Sets this week",
   "todayPrsThisWeek": "PRs this week",
-  "todayVsLastWeek": "{delta} vs last wk",
+  "todayVsLastWeek": "{delta} vs last week",
   "@todayVsLastWeek": {
     "placeholders": {
       "delta": {
@@ -68,7 +68,7 @@
       }
     }
   },
-  "todaySameAsLastWeek": "same as last wk",
+  "todaySameAsLastWeek": "same as last week",
   "todayLastPrDate": "last {date}",
   "@todayLastPrDate": {
     "placeholders": {
@@ -79,7 +79,7 @@
   },
   "todayNoPrsShort": "none yet",
   "weekStripCustom": "Custom",
-  "splitNextInRotation": "NEXT IN ROTATION",
+  "splitNextInRotation": "UP NEXT",
   "splitSwitchTo": "SWITCH TO · {target}",
   "@splitSwitchTo": {
     "placeholders": {
@@ -99,9 +99,6 @@
     }
   },
   "splitLast": "Last",
-  "splitNoTemplate": "NO TEMPLATE",
-  "splitBuildAsYouGo": "Build it as you go",
-  "splitAddExercisesLive": "Add exercises live during the session",
   "splitStartEmpty": "Start empty",
   "splitStartWorkout": "Start workout",
   "weekStripNext": "NEXT",
@@ -412,7 +409,7 @@
   "targetsSetsPerWeek": "sets / wk",
   "targetsNoGoal": "no goal",
   "historyTitle": "History",
-  "historySessionsLogged": "{count, plural, =1{1 session logged} other{{count} sessions logged}}",
+  "historySessionsLogged": "{count, plural, =1{1 workout logged} other{{count} workouts logged}}",
   "@historySessionsLogged": {
     "placeholders": {
       "count": {
@@ -420,11 +417,11 @@
       }
     }
   },
-  "historyEmpty": "No sessions yet",
-  "historySummarySessions": "Sessions",
+  "historyEmpty": "No workouts yet",
+  "historySummarySessions": "Workouts",
   "historySummaryPrs": "PRs",
   "historySummaryVolume": "Volume",
-  "historySummarySuffix": "{label} · 4wk",
+  "historySummarySuffix": "{label} · last 4 weeks",
   "@historySummarySuffix": {
     "placeholders": {
       "label": {
@@ -440,7 +437,7 @@
       }
     }
   },
-  "historyWeekSessions": "{count, plural, =1{1 session} other{{count} sessions}}",
+  "historyWeekSessions": "{count, plural, =1{1 workout} other{{count} workouts}}",
   "@historyWeekSessions": {
     "placeholders": {
       "count": {
@@ -448,7 +445,7 @@
       }
     }
   },
-  "historyExerciseCountShort": "{count} ex",
+  "historyExerciseCountShort": "{count, plural, =1{1 exercise} other{{count} exercises}}",
   "@historyExerciseCountShort": {
     "placeholders": {
       "count": {
@@ -457,23 +454,15 @@
     }
   },
   "historyEditSets": "Edit sets",
-  "historyDeleteSessionTitle": "Delete session?",
-  "historyDeleteSessionMessage": "This permanently removes the session and all its sets. This cannot be undone.",
-  "historyDeleteSession": "Delete session",
+  "historyDeleteSessionTitle": "Delete workout?",
+  "historyDeleteSessionMessage": "This permanently removes the workout and all its sets. This can't be undone.",
+  "historyDeleteSession": "Delete workout",
   "historyDeleteSetTitle": "Delete set?",
   "historyDeleteSetMessage": "This permanently removes this set.",
   "historyDeleteSet": "Delete set",
   "historyResumeWorkout": "Resume workout",
   "historyResumeBlockedTitle": "Workout in progress",
   "historyResumeBlockedMessage": "Finish or discard your current workout before resuming another.",
-  "historyResumeFailed": "Failed to resume workout: {error}",
-  "@historyResumeFailed": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
   "progressOverviewWeeksTitle": "Last {count} weeks",
   "@progressOverviewWeeksTitle": {
     "placeholders": {
@@ -672,19 +661,10 @@
   "progressTrendNeedsMore": "Log one more session to see a trend",
   "bodyweightTrend": "Bodyweight trend",
   "bodyweightTitle": "Bodyweight",
-  "bodyweightDailyLog": "{count, plural, =1{Daily log · 1 entry} other{Daily log · {count} entries}}",
-  "@bodyweightDailyLog": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "bodyweightStatCurrent": "Current",
   "bodyweightStat30Day": "30-day",
   "bodyweightStatLowest": "Lowest",
   "bodyweightLogToday": "Log today's weight",
-  "bodyweightHistory": "History",
   "bodyweightEntriesCount": "{count, plural, =1{1 entry} other{{count} entries}}",
   "@bodyweightEntriesCount": {
     "placeholders": {
@@ -697,9 +677,9 @@
   "bodyweightLogTitle": "Log bodyweight",
   "bodyweightSaveEntry": "Save entry",
   "exportHistory": "Share workout history",
-  "exportHistorySub": "Choose dates and save a JSON file to share.",
+  "exportHistorySub": "Pick dates and save a file to share.",
   "exportSavedTitle": "Export saved",
-  "exportSavedMessage": "Written to {path}",
+  "exportSavedMessage": "Saved to {path}",
   "@exportSavedMessage": {
     "placeholders": {
       "path": {
@@ -707,7 +687,7 @@
       }
     }
   },
-  "exportNoSessionsInRange": "No sessions in that range",
+  "exportNoSessionsInRange": "No workouts in that range",
   "exportFailedTitle": "Export failed",
   "profileTitle": "Profile",
   "profileNamePlaceholder": "Your name",
@@ -721,7 +701,7 @@
       }
     }
   },
-  "profileSplitDays": "{count, plural, =1{1-⁠day split} other{{count}-⁠day split}}",
+  "profileSplitDays": "{count, plural, =1{1-⁠day plan} other{{count}-⁠day plan}}",
   "@profileSplitDays": {
     "placeholders": {
       "count": {
@@ -729,7 +709,7 @@
       }
     }
   },
-  "profileStatSessions": "Sessions",
+  "profileStatSessions": "Workouts",
   "profileStatPrs": "PRs",
   "profileStatBodyweight": "Bodyweight",
   "profileWeightUnit": "Weight unit",
@@ -818,13 +798,12 @@
   "restUnavailableUntilSaved": "Available once the workout is saved",
   "restChangesWaitForSave": "Rest changes apply once the workout is saved",
   "finishNotSavedBanner": "Your workout isn't saved yet. Tap Finish workout to try again.",
-  "bodyweightChooseEntry": "Choose the measurement to edit",
+  "bodyweightChooseEntry": "Choose an entry to edit",
   "bodyweightUnavailable": "Measurement unavailable",
   "bodyweightEditTitle": "Edit entry",
   "bodyweightDeleteEntry": "Delete entry",
   "bodyweightDeleteTitle": "Delete this entry?",
   "bodyweightDeleteMessage": "It's removed from your history, chart and stats.",
-  "bodyweightDiscardMessage": "The weight you entered won't be saved.",
   "bodyweightRangeHint": "Enter a weight from {min} to {max} {unit}",
   "@bodyweightRangeHint": {
     "placeholders": {
@@ -858,11 +837,11 @@
       }
     }
   },
-  "alkionOrderChoiceTitle": "Choose a baseline",
-  "alkionOrderChoiceBody": "History has an uncertain order. Choose which workout to use for this action. This records a preference, not a historical fact.",
-  "alkionUnavailableOn": "Unavailable · {date}",
-  "alkionOlderKnownOn": "Older known · {date}",
-  "alkionOrderUncertain": "Order uncertain",
+  "alkionOrderChoiceTitle": "Which workout to use?",
+  "alkionOrderChoiceBody": "The order of your past workouts is unclear. Choose the one to use.",
+  "alkionUnavailableOn": "No value · {date}",
+  "alkionOlderKnownOn": "Last known · {date}",
+  "alkionOrderUncertain": "Order unclear",
   "@alkionUnavailableOn": {
     "placeholders": {
       "date": {
@@ -907,7 +886,7 @@
       }
     }
   },
-  "alkionDateWindowUnavailable": "{count} workouts have no qualified day; time-window totals cover dated workouts only.",
+  "alkionDateWindowUnavailable": "{count, plural, =1{1 workout has no date and is left out of the totals.} other{{count} workouts have no date and are left out of the totals.}}",
   "@alkionDateWindowUnavailable": {
     "placeholders": {
       "count": {
@@ -915,20 +894,9 @@
       }
     }
   },
-  "alkionBodyweightDateCoverage": "{known}/{total} dated entries · current and time-window values unavailable; numeric history retained.",
-  "@alkionBodyweightDateCoverage": {
-    "placeholders": {
-      "known": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
   "alkionBaselineUnavailable": "Previous reference unavailable",
   "alkionValuesUnavailable": "Values unavailable",
-  "alkionVolumeOutOfRange": "Volume is outside the displayable range in {unit}.",
+  "alkionVolumeOutOfRange": "Volume can't be shown in {unit}.",
   "@alkionVolumeOutOfRange": {
     "placeholders": {
       "unit": {
@@ -936,9 +904,9 @@
       }
     }
   },
-  "alkionVolumeNoEvidence": "No qualified weight evidence",
+  "alkionVolumeNoEvidence": "No weights to count",
   "alkionVolumeUnavailableLabel": "Volume unavailable",
-  "alkionLoadUnavailable": "A weight shown as — is unavailable: invalid, or outside the displayable range.",
+  "alkionLoadUnavailable": "A dash means the weight can't be shown.",
   "alkionLoadUnavailableLabel": "Weight unavailable",
   "alkionRepsUnavailableLabel": "Reps unavailable",
   "alkionBackupRestore": "Backup & restore",
@@ -1043,7 +1011,7 @@
       }
     }
   },
-  "alkionBackupCloseEditor": "An open editor has unsaved changes. Save or discard them and close the editor, then try again.",
+  "alkionBackupCloseEditor": "Save or discard your open changes, close the editor, then try again.",
   "alkionRestoreAction": "Restore",
   "alkionRestoreConfirmTitle": "Restore this backup?",
   "alkionRestoreConfirmMessage": "This replaces your data with the backup, then Alkion closes and must be reopened.",
@@ -1187,9 +1155,9 @@
       }
     }
   },
-  "alkionRestoreInterruptedError": "The restore was interrupted before it finished. The backup file is fine; try again.",
-  "alkionRestoreTargetNotEmpty": "This profile already has data, so the backup can't be restored onto it. Nothing was changed.",
-  "alkionRestoreStagingChanged": "The staging copy of the backup changed during the restore. Choose the backup file again and retry.",
+  "alkionRestoreInterruptedError": "The restore didn't finish. The backup is fine; try again.",
+  "alkionRestoreTargetNotEmpty": "This device already has data, so the backup can't be restored here. Nothing was changed.",
+  "alkionRestoreStagingChanged": "The backup file changed while restoring. Choose it again and try again.",
   "alkionRestoreInterruptedTitle": "A restore was interrupted",
   "alkionRestoreInterruptedBody": "Finish the restore, or keep your current data.",
   "alkionRestoreComplete": "Finish restore",
@@ -1211,12 +1179,12 @@
       }
     }
   },
-  "alkionFreshLimitTitle": "Workout needs correction",
-  "alkionFreshWorkingLimit": "{exercise}: {count} working sets. Fresh workouts require 1–99 per exercise.",
-  "alkionFreshWarmupLimit": "{exercise}: {count} warm-up sets. Fresh workouts require 0–99 per exercise.",
-  "alkionFreshSlotLimit": "This plan has {count} exercise slots. Fresh workouts allow at most 100.",
-  "alkionFreshTotalLimit": "This plan exceeds 1,000 combined working and warm-up sets at {exercise}.",
-  "alkionFreshLimitCorrection": "Edit the plan’s set counts or exercise defaults, or split it into smaller plans, then start again. Your original data is preserved.",
+  "alkionFreshLimitTitle": "Can't start this workout",
+  "alkionFreshWorkingLimit": "{exercise}: {count} sets. Use 1–99 per exercise.",
+  "alkionFreshWarmupLimit": "{exercise}: {count} warm-up sets. Use 0–99 per exercise.",
+  "alkionFreshSlotLimit": "This plan has {count} exercises. A workout can have up to 100.",
+  "alkionFreshTotalLimit": "This plan goes over 1,000 sets (working and warm-up) at {exercise}.",
+  "alkionFreshLimitCorrection": "Reduce the sets or exercises in Plan, then start again. Your data is unchanged.",
   "@alkionFreshWorkingLimit": {
     "placeholders": {
       "exercise": {
@@ -1252,7 +1220,7 @@
     }
   },
   "alkionDocumentSaved": "Copy saved and checked",
-  "alkionDocumentSavedMessage": "{name}\nCopy matches the original. Checked on this device only; verify a physical off-device copy separately.",
+  "alkionDocumentSavedMessage": "{name}\nThe copy matches the original. Keep another copy off this device.",
   "@alkionDocumentSavedMessage": {
     "placeholders": {
       "name": {
@@ -1260,12 +1228,12 @@
       }
     }
   },
-  "alkionDocumentShared": "Delivery only",
-  "alkionDocumentSharedMessage": "Sharing does not verify a receiving copy or prove an off-device backup. Keep the local original.",
+  "alkionDocumentShared": "Shared",
+  "alkionDocumentSharedMessage": "Sharing can't confirm the other side got it. Keep your original.",
   "alkionDocumentCancelled": "Save cancelled",
-  "alkionDocumentCancelledMessage": "The local original is kept. No verified external copy was completed.",
-  "alkionDocumentSelectExplain": "Choose a file through Files. Alkion checks a completed private copy and keeps the original unchanged.",
-  "alkionDocumentFailureMessage": "{reason}\nAny external copy may be incomplete. The local original and private staging are kept.",
+  "alkionDocumentCancelledMessage": "Your original is unchanged. No copy was saved.",
+  "alkionDocumentSelectExplain": "Choose a file in Files. Alkion checks the copy and leaves the original unchanged.",
+  "alkionDocumentFailureMessage": "{reason}\nThe copy may be incomplete. Your original is unchanged.",
   "@alkionDocumentFailureMessage": {
     "placeholders": {
       "reason": {
@@ -1276,9 +1244,9 @@
   "alkionFirstStartBody": "Start fresh or bring your workouts from a backup. No account needed.",
   "alkionFirstStartLocal": "Start new",
   "alkionFirstRestoreTitle": "Restore backup",
-  "alkionFirstRestoreConfirm": "Restore this verified backup onto this empty installation? Its profile and saved work will be kept; this installation gets a new identity.",
-  "alkionFirstResumeBody": "This restore has complete verified staging. Complete it to recover the same profile. Your previous attempt is kept.",
-  "alkionFirstReselectBody": "This restore needs the same backup again. Choose it to retry; earlier staging is kept. Starting an unrelated profile is unavailable.",
+  "alkionFirstRestoreConfirm": "Restore this backup on this device? Its workouts and plans will be available here.",
+  "alkionFirstResumeBody": "Finish the restore to get your data back. Nothing from your earlier attempt was lost.",
+  "alkionFirstReselectBody": "To finish the restore, choose the same backup again. Your earlier attempt is kept.",
   "alkionNotificationsDenied": "Notifications are off. Logging and your rest timer still work. Turn them on in Android settings.",
   "alkionNotificationsUnavailable": "Workout notifications are unavailable. Logging and your saved rest deadline still work; reopen Alkion to check your rest.",
   "alkionNotificationsExplainTitle": "Rest timer notifications",
@@ -1345,14 +1313,14 @@
   "animusDifferentAccount": "This profile is linked to a different Animus account. Connect with that account to continue.",
   "animusDisconnectBody": "Disconnect on this device? Local workouts, drafts, pending changes and backups are kept. This does not sign you out of your browser.",
   "animusReadOnly": "Send one selected workout from History after confirming its account, data space and included exercises. Sending is manual; local workouts and backups remain available.",
-  "alkionEntryBody": "Sign in with Animus, or train fully offline.",
-  "alkionEntrySignIn": "Sign in to Animus",
-  "alkionEntryOffline": "Go fully offline",
-  "alkionEntryUnavailable": "Animus sign-in isn’t set up in this build.",
-  "alkionEntrySignupUnavailable": "Account creation is unavailable in this setup.",
-  "alkionEntryFailed": "Could not finish this step. Try again or go fully offline.",
-  "alkionOfflineTitle": "Start training offline",
-  "alkionEntryContinueOffline": "Continue offline",
+  "alkionEntryBody": "Sign in with Animus, or use Alkion without an account.",
+  "alkionEntrySignIn": "Get started",
+  "alkionEntryOffline": "Use without an account",
+  "alkionEntryUnavailable": "Sign-in isn't available right now.",
+  "alkionEntrySignupUnavailable": "Creating an account isn't available right now.",
+  "alkionEntryFailed": "Something went wrong. Try again or use Alkion without an account.",
+  "alkionOfflineTitle": "Use without an account",
+  "alkionEntryContinueOffline": "Continue without an account",
   "alkionEntryTitle": "Make every workout count.",
   "alkionEntryJoin": "Don’t have an account? Join now",
   "trainingPreferences": "Training preferences",
@@ -1426,10 +1394,10 @@
   },
   "trainingWeekdayUnavailable": "Weekday unavailable",
   "trainingOpenPlan": "Open Plan",
-  "trainingEnableDayInPlan": "Enable a day in Plan",
-  "trainingNoActiveDays": "Your saved days are not active. Review them in Plan or start a custom workout.",
+  "trainingEnableDayInPlan": "Turn on days",
+  "trainingNoActiveDays": "All your days are turned off. Turn one on in Plan, or start a custom workout.",
   "trainingStartUnavailable": "Workout unavailable",
-  "trainingDayStartUnavailable": "{name} is not available for a new workout. Open Plan to enable or review this day.",
+  "trainingDayStartUnavailable": "{name} is turned off. Turn it on in Plan.",
   "@trainingDayStartUnavailable": {
     "placeholders": {
       "name": {
@@ -1437,7 +1405,7 @@
       }
     }
   },
-  "trainingRepStartUnavailable": "The rep prescription for {name} is unavailable. Correct it in Plan before starting a new workout.",
+  "trainingRepStartUnavailable": "Check the reps for {name} in Plan.",
   "@trainingRepStartUnavailable": {
     "placeholders": {
       "name": {
@@ -1445,7 +1413,7 @@
       }
     }
   },
-  "trainingRirPolicyUnavailable": "The RIR policy for {name} is unsupported. Review it in Plan before starting a new workout.",
+  "trainingRirPolicyUnavailable": "Check the RIR (reps left) for {name} in Plan.",
   "@trainingRirPolicyUnavailable": {
     "placeholders": {
       "name": {
@@ -1730,28 +1698,18 @@
   },
   "exerciseEditorCatalogGroups": "Muscle groups for this exercise come from the catalog.",
   "todayStatLoading": "Loading",
-  "todayStatUnavailable": "Unavailable",
   "todayRecentPrsLoading": "Loading recent PRs…",
-  "todayRecentPrsUnavailable": "Recent PRs unavailable. They could not be loaded.",
   "catalogProgressNeverLogged": "Log this exercise to see progress.",
   "catalogProgressLoadFailed": "Progress couldn’t be loaded.",
   "planEditorDiscardChanges": "Discard changes",
-  "historyNotSavedWillRetry": "Not saved · will retry",
+  "historyNotSavedWillRetry": "Not saved yet",
   "commonSave": "Save",
-  "historySetsNotSaved": "Sets not saved",
   "historySetsRequired": "Enter the required values for each set before saving.",
-  "historyDiscardSetsTitle": "Discard set changes?",
-  "historyDiscardSetsMessage": "Your unsaved changes to these sets will be lost.",
   "historySetRemoved": "Set removed",
   "historyDeletedExercise": "Deleted exercise",
-  "historyNoSetupToLog": "This exercise has no setup to log yet.",
-  "historyDiscardSetChanges": "Discard set changes",
-  "historyDiscardOwedMessage": "These set changes can't be saved. Discarding drops only them; the stored sets stay as they are.",
-  "historyEarlierNotSaved": "Earlier changes in History are not saved yet.",
+  "historyNoSetupToLog": "Nothing to log for this exercise yet.",
+  "historyEarlierNotSaved": "Some earlier changes aren't saved yet.",
   "targetsNotSaved": "Not saved",
-  "historyDiscardUnsaved": "Discard unsaved changes",
-  "historyDiscardUnsavedTitle": "Discard unsaved changes?",
-  "historyDiscardUnsavedMessage": "These History changes can't be saved. Discarding drops only them; what is stored stays as it is.",
   "sessionSetLogged": "Set {index} logged",
   "@sessionSetLogged": {
     "placeholders": {
@@ -1831,6 +1789,107 @@
   "@splitVolumeDays": {
     "placeholders": {
       "count": {
+        "type": "int"
+      }
+    }
+  },
+  "plainProfileVersion": "Alkion v{version}",
+  "@plainProfileVersion": {
+    "description": "Profile footer: app name and version, in every build.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "plainProfileBuild": "Build: {name}",
+  "@plainProfileBuild": {
+    "description": "Build type line, shown only inside the collapsed Details under the Profile footer.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "plainProfileTrainingHint": "Applies to your current and future workouts.",
+  "@plainProfileTrainingHint": {
+    "description": "Profile-only hint under Training preferences (one claim)."
+  },
+  "plainTodayNoDate": "No date",
+  "@plainTodayNoDate": {
+    "description": "Shown instead of a raw date string when a Today value has no valid date."
+  },
+  "plainTodayNoValue": "—",
+  "@plainTodayNoValue": {
+    "description": "Shown when a Today value is unavailable (an em dash, as elsewhere in the app); needs no explanation."
+  },
+  "plainTodayCouldntLoad": "Couldn't load",
+  "@plainTodayCouldntLoad": {
+    "description": "One-line state for a Today tile or card that failed to load."
+  },
+  "plainTodayEmptyWorkout": "Empty workout – add exercises as you go",
+  "@plainTodayEmptyWorkout": {
+    "description": "Today hero card text for a workout with no planned exercises (one line)."
+  },
+  "plainTodayBasedOnSets": "Based on {known} of {total} sets",
+  "@plainTodayBasedOnSets": {
+    "description": "Caption under Today weekly totals when only some sets have a muscle label.",
+    "placeholders": {
+      "known": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "plainHistoryDiscardTitle": "Discard unsaved changes?",
+  "@plainHistoryDiscardTitle": {
+    "description": "Title of the one discard dialog used by every History editor."
+  },
+  "plainHistoryDiscardSets": "{count, plural, =1{1 set isn't saved yet.} other{{count} sets aren't saved yet.}}",
+  "@plainHistoryDiscardSets": {
+    "description": "Optional body of the History discard dialog, with the number of unsaved sets.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "plainHistoryResumeFailed": "Couldn't resume this workout.",
+  "@plainHistoryResumeFailed": {
+    "description": "Start of the resume-failure message; callers append the shared error mapping message."
+  },
+  "plainHistoryKnownSets": "Based on {known} of {total} sets",
+  "@plainHistoryKnownSets": {
+    "description": "History caption when only some sets have a usable weight.",
+    "placeholders": {
+      "known": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "plainHistoryEntries": "Entries",
+  "@plainHistoryEntries": {
+    "description": "Single heading for the Bodyweight entries list."
+  },
+  "plainHistoryUndatedEntries": "{count, plural, =1{1 entry has no date and is left out of the stats.} other{{count} entries have no date and are left out of the stats.}}",
+  "@plainHistoryUndatedEntries": {
+    "description": "Note when some bodyweight entries have no date; count is total minus dated entries.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "plainHistoryDurationMinutes": "{minutes} min",
+  "@plainHistoryDurationMinutes": {
+    "description": "Workout duration on a History card.",
+    "placeholders": {
+      "minutes": {
         "type": "int"
       }
     }
