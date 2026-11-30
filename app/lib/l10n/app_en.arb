@@ -1880,9 +1880,9 @@
   "@plainTodayNoDate": {
     "description": "Shown instead of a raw date string when a Today value has no valid date."
   },
-  "plainTodayNoValue": "-",
+  "plainTodayNoValue": "—",
   "@plainTodayNoValue": {
-    "description": "Shown when a Today value is unavailable; needs no explanation."
+    "description": "Shown when a Today value is unavailable (an em dash, as elsewhere in the app); needs no explanation."
   },
   "plainTodayCouldntLoad": "Couldn't load",
   "@plainTodayCouldntLoad": {
@@ -1942,6 +1942,15 @@
     "description": "Note when some bodyweight entries have no date; count is total minus dated entries.",
     "placeholders": {
       "count": {
+        "type": "int"
+      }
+    }
+  },
+  "plainHistoryDurationMinutes": "{minutes} min",
+  "@plainHistoryDurationMinutes": {
+    "description": "Workout duration on a History card.",
+    "placeholders": {
+      "minutes": {
         "type": "int"
       }
     }

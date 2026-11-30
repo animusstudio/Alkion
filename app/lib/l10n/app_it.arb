@@ -937,7 +937,7 @@
   "plainProfileBuild": "Build: {name}",
   "plainProfileTrainingHint": "Si applica ai tuoi allenamenti attuali e futuri.",
   "plainTodayNoDate": "Nessuna data",
-  "plainTodayNoValue": "-",
+  "plainTodayNoValue": "—",
   "plainTodayCouldntLoad": "Impossibile caricare",
   "plainTodayEmptyWorkout": "Allenamento vuoto – aggiungi esercizi strada facendo",
   "plainTodayBasedOnSets": "Basato su {known} serie di {total}",
@@ -946,5 +946,6 @@
   "plainHistoryResumeFailed": "Impossibile riprendere questo allenamento.",
   "plainHistoryKnownSets": "Basato su {known} serie di {total}",
   "plainHistoryEntries": "Voci",
-  "plainHistoryUndatedEntries": "{count, plural, =1{1 voce senza data non rientra nelle statistiche.} other{{count} voci senza data non rientrano nelle statistiche.}}"
+  "plainHistoryUndatedEntries": "{count, plural, =1{1 voce senza data non rientra nelle statistiche.} other{{count} voci senza data non rientrano nelle statistiche.}}",
+  "plainHistoryDurationMinutes": "{minutes} min"
 }
