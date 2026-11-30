@@ -196,7 +196,7 @@
   "exerciseEditorStats": "Statistik",
   "exerciseEditorStatsHint": "Pro Übung über alle Pläne hinweg erfasst.",
   "exerciseEditorPr": "Persönlicher Rekord",
-  "exerciseEditorPrHint": "Bester protokollierter Top-Satz",
+  "exerciseEditorPrHint": "Bester protokollierter Satz",
   "exerciseEditorDefaultPrescription": "Standard-Sätze und -Wiederholungen",
   "exerciseEditorRest": "Pause",
   "exerciseEditorRestHint": "Pause zwischen Sätzen. Standard nutzt deine allgemeine Pause.",

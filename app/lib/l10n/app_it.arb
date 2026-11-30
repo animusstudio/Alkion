@@ -945,7 +945,7 @@
   "@plainWorkoutLess": {
     "description": "Hides a slot's extra controls."
   },
-  "plainWorkoutOn": "Attivo",
+  "plainWorkoutOn": "Attivato",
   "@plainWorkoutOn": {
     "description": "Split tab day toggle, on state."
   },

@@ -196,7 +196,7 @@
   "exerciseEditorStats": "Estadísticas",
   "exerciseEditorStatsHint": "Registradas por ejercicio en todos los planes.",
   "exerciseEditorPr": "Récord personal",
-  "exerciseEditorPrHint": "Mejor serie principal registrada",
+  "exerciseEditorPrHint": "Mejor serie registrada",
   "exerciseEditorDefaultPrescription": "Series y repeticiones predeterminadas",
   "exerciseEditorRest": "Descanso",
   "exerciseEditorRestHint": "Descanso entre series. Por defecto usa el ajuste general.",
