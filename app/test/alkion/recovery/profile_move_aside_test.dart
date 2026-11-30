@@ -33,6 +33,9 @@ import '../../support/recording_notification.dart';
 
 final _appId = AlkionIdentity.applicationId;
 
+/// Which originals a Start new moves.
+enum _Layout { both, rootOnly, preparationOnly }
+
 /// Reads back a ustar archive: entry name (directories with no trailing
 /// slash) to SHA-256 of its bytes, or 'directory'. Checks every header's
 /// magic and checksum, and that nothing but files and directories appears.
@@ -103,20 +106,39 @@ void main() {
   String preparation(Directory root) =>
       freshPreparationDirectory(root.path, _appId);
 
-  /// The finished move: both originals preserved byte for byte, an empty
-  /// new root, no intent, the journals where and as they were.
+  /// [path] holds exactly [before], or is absent when [before] is null.
+  void expectTree(String path, Map<String, String>? before, {String? reason}) {
+    if (before == null) {
+      expect(
+        FileSystemEntity.typeSync(path, followLinks: false),
+        FileSystemEntityType.notFound,
+        reason: reason,
+      );
+    } else {
+      expect(Directory(path).existsSync(), isTrue, reason: reason);
+      expect(fileTree(path), before, reason: reason);
+    }
+  }
+
+  /// The finished move: each original that existed preserved byte for byte,
+  /// an empty new root, no intent, the journals where and as they were.
   void expectMoved(
     Directory root,
     MovedAside moved, {
-    required Map<String, String> rootBefore,
+    required Map<String, String>? rootBefore,
     Map<String, String>? preparationBefore,
     required Map<String, Map<String, String>> journals,
   }) {
-    expect(moved.root, preserved(root, moved.stamp));
-    expect(fileTree(moved.root!), rootBefore);
+    if (rootBefore != null) {
+      expect(moved.root, preserved(root, moved.stamp));
+      expectTree(moved.root!, rootBefore);
+    } else {
+      expect(moved.root, isNull);
+      expectTree(preserved(root, moved.stamp), null);
+    }
     if (preparationBefore != null) {
       expect(moved.preparation, preservedPreparation(root, moved.stamp));
-      expect(fileTree(moved.preparation!), preparationBefore);
+      expectTree(moved.preparation!, preparationBefore);
     } else {
       expect(moved.preparation, isNull);
     }
@@ -128,7 +150,7 @@ void main() {
     expect(journalTrees(root), journals, reason: 'the journals never move');
     expect(siblingNames(root), {
       _appId,
-      p.basename(preserved(root, moved.stamp)),
+      if (rootBefore != null) p.basename(preserved(root, moved.stamp)),
       if (preparationBefore != null)
         p.basename(preservedPreparation(root, moved.stamp)),
       for (final journal in siblingJournals(root)) p.basename(journal.path),
@@ -234,12 +256,13 @@ void main() {
     });
   });
 
-  /// Where an interrupted move stands after [cut], before any resume.
+  /// Where an interrupted move stands after [cut], before any resume. A
+  /// null tree is an original that never existed.
   void expectStoppedAt(
     String cut,
     Directory root, {
-    required Map<String, String> rootBefore,
-    required Map<String, String> preparationBefore,
+    required Map<String, String>? rootBefore,
+    required Map<String, String>? preparationBefore,
   }) {
     final intent = preservedIntentPath(root.path);
     final targets = root.parent
@@ -247,158 +270,210 @@ void main() {
         .map((e) => p.basename(e.path))
         .where((name) => name.startsWith('.$_appId-preserved-2'))
         .toList();
+    final moving = [rootBefore, preparationBefore].nonNulls.length;
     switch (cut) {
       case 'move-aside-intent-written':
         expect(File('$intent.tmp').existsSync(), isTrue);
         expect(File(intent).existsSync(), isFalse);
         expect(targets, isEmpty);
-        expect(fileTree(root.path), rootBefore);
-        expect(fileTree(preparation(root)), preparationBefore);
+        expectTree(root.path, rootBefore);
+        expectTree(preparation(root), preparationBefore);
       case 'move-aside-intent':
         expect(File(intent).existsSync(), isTrue);
         expect(targets, isEmpty);
-        expect(fileTree(root.path), rootBefore);
-        expect(fileTree(preparation(root)), preparationBefore);
+        expectTree(root.path, rootBefore);
+        expectTree(preparation(root), preparationBefore);
       case 'move-aside-root-moved':
+        expect(rootBefore, isNotNull, reason: 'reached only with a root');
         expect(File(intent).existsSync(), isTrue);
         expect(root.existsSync(), isFalse);
         expect(targets, hasLength(1));
-        expect(fileTree(p.join(root.parent.path, targets.single)), rootBefore);
-        expect(fileTree(preparation(root)), preparationBefore);
+        expectTree(p.join(root.parent.path, targets.single), rootBefore);
+        expectTree(preparation(root), preparationBefore);
       case 'move-aside-moved':
         expect(File(intent).existsSync(), isTrue);
         expect(root.existsSync(), isFalse);
         expect(Directory(preparation(root)).existsSync(), isFalse);
-        expect(targets, hasLength(2));
+        expect(targets, hasLength(moving));
       case 'move-aside-root-created':
         expect(File(intent).existsSync(), isTrue);
         expect(root.listSync(), isEmpty);
-        expect(targets, hasLength(2));
+        expect(targets, hasLength(moving));
       default:
         fail('unknown cut $cut');
     }
   }
 
-  /// A legacy root, a leftover preparation beside it and both journals:
-  /// every move and every step of D3.
+  /// One layout of the moves D3 makes: (root, its tree or null, the
+  /// preparation's tree or null, the journals). Every layout carries both
+  /// sibling journals.
   Future<
     (
       Directory,
-      Map<String, String>,
-      Map<String, String>,
+      Map<String, String>?,
+      Map<String, String>?,
       Map<String, Map<String, String>>,
     )
   >
-  fullFixture(String name) async {
-    final root = await legacyProfile(caseRoot(name));
-    seedSyntheticPreparation(root);
-    return (
-      root,
-      fileTree(root.path),
-      fileTree(preparation(root)),
-      journalTrees(root),
-    );
+  layoutFixture(_Layout layout, String name) async {
+    final Directory root;
+    switch (layout) {
+      case _Layout.both:
+        // A legacy root and a leftover preparation beside it: every move.
+        root = await legacyProfile(caseRoot(name));
+        seedSyntheticPreparation(root);
+      case _Layout.rootOnly:
+        root = await legacyProfile(caseRoot(name));
+      case _Layout.preparationOnly:
+        // An older build's first-start restore stopped after its
+        // preparation, before any root byte: no root exists yet.
+        root = await olderFreshPreparation(
+          temp,
+          name,
+          cut: 'fresh-preparation',
+        );
+        seedSiblingJournals(root);
+    }
+    Map<String, String>? treeOf(String path) =>
+        Directory(path).existsSync() ? fileTree(path) : null;
+    final rootBefore = treeOf(root.path);
+    final preparationBefore = treeOf(preparation(root));
+    expect(rootBefore == null, layout == _Layout.preparationOnly);
+    expect(preparationBefore == null, layout == _Layout.rootOnly);
+    return (root, rootBefore, preparationBefore, journalTrees(root));
   }
 
+  /// The boundaries a layout reaches: without a root nothing is renamed
+  /// before the preparation.
+  List<String> phasesOf(_Layout layout) => [
+    for (final phase in moveAsidePhases)
+      if (layout != _Layout.preparationOnly || phase != 'move-aside-root-moved')
+        phase,
+  ];
+
   group('S9: a fault at each step resumes to the same end state', () {
-    for (final cut in moveAsidePhases) {
-      test('fault at $cut', () async {
-        final (root, rootBefore, preparationBefore, journals) =
-            await fullFixture('fault-$cut');
-        await expectLater(
-          ProfileMoveAside(
-            root,
-            checkpoint: (phase) async {
-              if (phase == cut) throw StateError('injected at $cut');
-            },
-          ).moveAside(),
-          throwsStateError,
+    for (final layout in _Layout.values) {
+      for (final cut in phasesOf(layout)) {
+        test(
+          '${layout.name}: fault at $cut',
+          () async {
+            final (root, rootBefore, preparationBefore, journals) =
+                await layoutFixture(layout, 'fault-${layout.name}-$cut');
+            await expectLater(
+              ProfileMoveAside(
+                root,
+                checkpoint: (phase) async {
+                  if (phase == cut) throw StateError('injected at $cut');
+                },
+              ).moveAside(),
+              throwsStateError,
+            );
+            expectStoppedAt(
+              cut,
+              root,
+              rootBefore: rootBefore,
+              preparationBefore: preparationBefore,
+            );
+            var moved = await ProfileMoveAside(root).resume();
+            if (cut == 'move-aside-intent-written') {
+              // Step 1 never completed: nothing moved and Start new starts
+              // over.
+              expect(moved, isNull);
+              expectTree(root.path, rootBefore);
+              expectTree(preparation(root), preparationBefore);
+              moved = await ProfileMoveAside(root).moveAside();
+            }
+            expectMoved(
+              root,
+              moved!,
+              rootBefore: rootBefore,
+              preparationBefore: preparationBefore,
+              journals: journals,
+            );
+            expect(await ProfileMoveAside(root).resume(), isNull);
+          },
+          timeout: const Timeout(Duration(minutes: 2)),
         );
-        expectStoppedAt(
-          cut,
-          root,
-          rootBefore: rootBefore,
-          preparationBefore: preparationBefore,
-        );
-        var moved = await ProfileMoveAside(root).resume();
-        if (cut == 'move-aside-intent-written') {
-          // Step 1 never completed: nothing moved and Start new starts over.
-          expect(moved, isNull);
-          expect(fileTree(root.path), rootBefore);
-          moved = await ProfileMoveAside(root).moveAside();
-        }
-        expectMoved(
-          root,
-          moved!,
-          rootBefore: rootBefore,
-          preparationBefore: preparationBefore,
-          journals: journals,
-        );
-        expect(await ProfileMoveAside(root).resume(), isNull);
-      });
+      }
     }
   });
 
   group('S9: a process killed at each step resumes at the next launch', () {
-    for (final cut in moveAsidePhases) {
-      test('killed at $cut', () async {
-        final (root, rootBefore, preparationBefore, journals) =
-            await fullFixture('kill-$cut');
-        final result = await Process.run(
-          'make',
-          [
-            '--no-print-directory',
-            '-C',
-            Directory.current.path,
-            if (Platform.environment['ALKION_TEST_DART'] case final dart?)
-              'DART=$dart',
-            r'--eval=move-aside-crash:;$(DART) run test/support/profile_move_aside_crash.dart "$$MA_ROOT" "$$MA_CUT"',
-            'move-aside-crash',
-          ],
-          environment: {'MA_ROOT': root.path, 'MA_CUT': cut},
-        ).timeout(const Duration(seconds: 90));
-        // make maps the child's intentional exit 86 to its own failure 2.
-        expect(result.exitCode, 2, reason: result.stderr.toString());
-        expect(result.stdout.toString(), contains('move-aside-cut:$cut'));
-        expectStoppedAt(
-          cut,
-          root,
-          rootBefore: rootBefore,
-          preparationBefore: preparationBefore,
-        );
+    for (final layout in _Layout.values) {
+      for (final cut in phasesOf(layout)) {
+        test(
+          '${layout.name}: killed at $cut',
+          () async {
+            final (root, rootBefore, preparationBefore, journals) =
+                await layoutFixture(layout, 'kill-${layout.name}-$cut');
+            final result = await Process.run(
+              'make',
+              [
+                '--no-print-directory',
+                '-C',
+                Directory.current.path,
+                if (Platform.environment['ALKION_TEST_DART'] case final dart?)
+                  'DART=$dart',
+                r'--eval=move-aside-crash:;$(DART) run test/support/profile_move_aside_crash.dart "$$MA_ROOT" "$$MA_CUT"',
+                'move-aside-crash',
+              ],
+              environment: {'MA_ROOT': root.path, 'MA_CUT': cut},
+            ).timeout(const Duration(seconds: 90));
+            // make maps the child's intentional exit 86 to its own failure 2.
+            expect(result.exitCode, 2, reason: result.stderr.toString());
+            expect(result.stdout.toString(), contains('move-aside-cut:$cut'));
+            expectStoppedAt(
+              cut,
+              root,
+              rootBefore: rootBefore,
+              preparationBefore: preparationBefore,
+            );
 
-        // The next launch resumes before any profile is resolved.
-        final presented = <Widget>[];
-        await launchAlkion(root, present: presented.add);
-        late final MovedAside moved;
-        if (cut == 'move-aside-intent-written') {
-          // Nothing moved: the profile is still refused, and Start new
-          // starts over from step 1.
-          expect(
-            (presented.single as AlkionLegacyProfileApp).reason,
-            LegacyProfileReason.olderData,
-          );
-          expect(fileTree(root.path), rootBefore);
-          moved = (await ProfileMoveAside(root).moveAside())!;
-        } else {
-          expect(presented.single, isA<AlkionFirstStartApp>());
-          final name = siblingNames(root).singleWhere(
-            (n) => n.startsWith('.$_appId-preserved-2') && !n.endsWith('re'),
-          );
-          moved = MovedAside(
-            stamp: name.substring('.$_appId-preserved-'.length),
-            root: p.join(root.parent.path, name),
-            preparation: p.join(root.parent.path, '$name-fresh-restore'),
-          );
-        }
-        expectMoved(
-          root,
-          moved,
-          rootBefore: rootBefore,
-          preparationBefore: preparationBefore,
-          journals: journals,
+            // The next launch resumes before any profile is resolved.
+            final presented = <Widget>[];
+            await launchAlkion(root, present: presented.add);
+            late final MovedAside moved;
+            if (cut == 'move-aside-intent-written') {
+              // Nothing moved: still refused, and Start new starts over from
+              // step 1.
+              expect(
+                (presented.single as AlkionLegacyProfileApp).reason,
+                layout == _Layout.preparationOnly
+                    ? LegacyProfileReason.olderRestore
+                    : LegacyProfileReason.olderData,
+              );
+              expectTree(root.path, rootBefore);
+              expectTree(preparation(root), preparationBefore);
+              moved = (await ProfileMoveAside(root).moveAside())!;
+            } else {
+              expect(presented.single, isA<AlkionFirstStartApp>());
+              const suffix = '-fresh-restore';
+              final name = siblingNames(
+                root,
+              ).firstWhere((n) => n.startsWith('.$_appId-preserved-2'));
+              final rest = name.substring('.$_appId-preserved-'.length);
+              final stamp = rest.endsWith(suffix)
+                  ? rest.substring(0, rest.length - suffix.length)
+                  : rest;
+              moved = MovedAside(
+                stamp: stamp,
+                root: rootBefore == null ? null : preserved(root, stamp),
+                preparation: preparationBefore == null
+                    ? null
+                    : preservedPreparation(root, stamp),
+              );
+            }
+            expectMoved(
+              root,
+              moved,
+              rootBefore: rootBefore,
+              preparationBefore: preparationBefore,
+              journals: journals,
+            );
+          },
+          timeout: const Timeout(Duration(minutes: 3)),
         );
-      }, timeout: const Timeout(Duration(minutes: 3)));
+      }
     }
   });
 
@@ -640,5 +715,59 @@ void main() {
         expect(out.listSync(), isEmpty);
       },
     );
+
+    test('a FIFO inside the profile is refused before anything is written, '
+        'and never opened', () async {
+      final root = await legacyProfile(caseRoot('copy-fifo'));
+      final fifo = p.join(root.path, 'synthetic-fifo');
+      final made = await Process.run('mkfifo', [fifo]);
+      expect(made.exitCode, 0, reason: made.stderr.toString());
+      expect(
+        FileSystemEntity.typeSync(fifo, followLinks: false),
+        FileSystemEntityType.pipe,
+      );
+      final out = caseRoot('copy-fifo-out');
+      await expectLater(
+        writeProfileCopy(supportRoot: root, into: out),
+        throwsA(
+          isA<DocumentException>().having(
+            (e) => e.category,
+            'category',
+            'profile_copy_unsupported_entry',
+          ),
+        ),
+      );
+      expect(out.listSync(), isEmpty);
+    }, timeout: const Timeout(Duration(minutes: 1)));
+
+    test('a socket inside the profile is refused before anything is '
+        'written', () async {
+      final root = await legacyProfile(caseRoot('copy-socket'));
+      final path = p.join(root.path, 's.sock');
+      final server = await ServerSocket.bind(
+        InternetAddress(path, type: InternetAddressType.unix),
+        0,
+      );
+      try {
+        expect(
+          FileSystemEntity.typeSync(path, followLinks: false),
+          FileSystemEntityType.unixDomainSock,
+        );
+        final out = caseRoot('copy-socket-out');
+        await expectLater(
+          writeProfileCopy(supportRoot: root, into: out),
+          throwsA(
+            isA<DocumentException>().having(
+              (e) => e.category,
+              'category',
+              'profile_copy_unsupported_entry',
+            ),
+          ),
+        );
+        expect(out.listSync(), isEmpty);
+      } finally {
+        await server.close();
+      }
+    });
   });
 }
