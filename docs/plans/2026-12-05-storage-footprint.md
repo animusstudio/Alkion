@@ -245,9 +245,11 @@ T6 review: PASS with findings; fixes `a594988a`, `a36842df`, `5ae3d622`,
 `cc9b6b7a`, `f79250aa`, `2c4a3bc6`; re-check PASS (the F3 row release saves
 70–120 MB on a 67 MB replace restore). T6b: `ce565697`, `3ad57871`, `c40409aa`,
 `55b14303`, `9d49ab6e`; host stall of a 65 MB open 1.2 s → 15 ms, migration-8
-digests 0.43 s → 19 ms; review PASS with findings, small test and doc fixes in
-progress. `make -C app test TEST=--concurrency=2` → 4540 passed, 16 skipped,
+digests 0.43 s → 19 ms; review PASS with findings, fixed in `dd87d8a7`,
+`8f475a39`, `ea09ef1a`, `afdc72f7`, `913f7108`; re-check PASS. T6 and T6b done. `make -C app test TEST=--concurrency=2` → 4540 passed, 16 skipped,
 0 failed @ `2c4a3bc6`; `make -C app alkion-store-recovery` (finish, refinish,
 history edit) → PASS, 42 cases @ `2c4a3bc6`. Follow-up, pre-existing: nothing
 sweeps a stale `alkion-schema-inspection-*` copy left by a kill mid-preflight.
-Next: the rest of the device check on a new APK.
+Second device APK: `make -C app build-catalog-dev-local-test-release` →
+verified @ `913f7108` (after clearing stale `devRelease` intermediates);
+installed in place over the restored year. Next: the owner's device check.
