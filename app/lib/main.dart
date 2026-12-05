@@ -297,10 +297,13 @@ class AlkionRuntime with WidgetsBindingObserver {
     if (_closing) {
       return;
     }
+    // A sign-in field keeps its focus: a password manager's fill lands after
+    // its picker returns the app to the foreground.
+    commitPendingInputOnLifecycleChange();
     unawaited(
       // An open editor (a History set card under a pulled-down shade) owes
       // nothing yet, so only a write that failed to land fails this flush.
-      flushPersistence(includeOpenForms: false).catchError((Object error) {
+      _queueFlush(false).catchError((Object error) {
         // The barrier retains owed input; the visible failure remains reviewable
         // on resume. A lifecycle callback is never a successful export boundary.
       }),
@@ -314,6 +317,10 @@ class AlkionRuntime with WidgetsBindingObserver {
   /// raises the banner, and a clean flush clears it.
   Future<void> flushPersistence({bool includeOpenForms = true}) {
     commitPendingInput();
+    return _queueFlush(includeOpenForms);
+  }
+
+  Future<void> _queueFlush(bool includeOpenForms) {
     final result = _flushTail.then((_) => _flushNow(includeOpenForms));
     _flushTail = result.then<void>((_) {}, onError: (Object error) {});
     return result;
