@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -90,15 +92,33 @@ const backupExclusions = <String, String>{
   'device_preferences': 'none are retained outside SQLite',
 };
 
+/// Runs [computation] on a short-lived background isolate and returns its
+/// result, which moves back without a copy. Backup creation, receiving
+/// verification and restore staging do their byte work (file reads, gzip,
+/// CRC-32, SHA-256) and their snapshot inspection and covered-state digests
+/// through it, so the UI isolate keeps dispatching input while a large
+/// backup is handled. An error thrown there is rethrown to the caller as the
+/// same type: a [StoreException] keeps its category.
+///
+/// Call it from a top-level function whose parameters are everything the
+/// computation needs: a closure captures its whole enclosing scope, and a
+/// store, a checkpoint callback or a large unused buffer must never be
+/// copied into the worker.
+Future<R> runOffUiIsolate<R>(FutureOr<R> Function() computation) =>
+    Isolate.run(computation, debugName: 'alkion-recovery');
+
 /// Covered state: every preserved table, rows in canonical form (BLOBs as
-/// `{"blob_base64": ...}`) ordered by primary key.
+/// `{"blob_base64": ...}`) ordered by primary key. The rows are never changed
+/// after construction, so each table digest is computed once.
 final class CoveredState {
   CoveredState(this.tables, this.keys);
   final Map<String, List<Map<String, Object?>>> tables;
   final Map<String, List<String>> keys;
+  final _tableDigests = <String, String>{};
 
-  String tableDigest(String table) =>
-      sha256.convert(localBytes(tables[table])).toString();
+  String tableDigest(String table) => _tableDigests[table] ??= sha256
+      .convert(localBytes(tables[table]))
+      .toString();
 
   /// Digest over the listed tables (all covered tables by default).
   String digest({Set<String> excluding = const {}}) => sha256
@@ -123,8 +143,11 @@ final class CoveredState {
   };
 
   String rowKey(String table, Map<String, Object?> row) =>
-      jsonEncode([for (final key in keys[table]!) row[key]]);
+      _rowKey(keys[table]!, row);
 }
+
+String _rowKey(List<String> keys, Map<String, Object?> row) =>
+    jsonEncode([for (final key in keys) row[key]]);
 
 Object? canonicalValue(Object? value) =>
     value is List ? {'blob_base64': base64.encode(value.cast<int>())} : value;
@@ -141,8 +164,18 @@ SqlSelect rawSelect(sqlite.Database db) =>
       for (final row in db.select(sql)) Map<String, Object?>.from(row),
     ];
 
-/// Reads the covered state through one caller-provided snapshot context.
-Future<CoveredState> readCoveredState(
+/// The covered tables' rows exactly as read (BLOBs as bytes, in read order)
+/// and each table's primary key columns: what [coveredStateOf] turns into
+/// [CoveredState]. Reading costs little; the canonical form, the order and
+/// the digests are the CPU work, which a worker isolate can do.
+final class CoveredRows {
+  CoveredRows(this.tables, this.keys);
+  final Map<String, List<Map<String, Object?>>> tables;
+  final Map<String, List<String>> keys;
+}
+
+/// Reads the covered rows through one caller-provided snapshot context.
+Future<CoveredRows> readCoveredRows(
   SqlSelect select, {
   Set<String> excluding = const {},
 }) async {
@@ -160,22 +193,37 @@ Future<CoveredState> readCoveredState(
           )).where((column) => (column['pk'] as int) > 0).toList()
           ..sort((a, b) => (a['pk'] as int).compareTo(b['pk'] as int));
     keys[table] = [for (final column in columns) column['name'] as String];
-    tables[table] = [
-      for (final row in await select('SELECT * FROM $table'))
-        {
-          for (final entry in row.entries)
-            entry.key: canonicalValue(entry.value),
-        },
-    ];
+    tables[table] = await select('SELECT * FROM $table');
   }
-  final state = CoveredState(tables, keys);
-  for (final table in coveredTables) {
-    tables[table]!.sort(
-      (a, b) => state.rowKey(table, a).compareTo(state.rowKey(table, b)),
-    );
-  }
-  return state;
+  return CoveredRows(tables, keys);
 }
+
+/// [rows] in canonical form, each table ordered by primary key.
+CoveredState coveredStateOf(CoveredRows rows) {
+  final tables = <String, List<Map<String, Object?>>>{
+    for (final MapEntry(key: table, value: read) in rows.tables.entries)
+      table:
+          [
+            for (final row in read)
+              {
+                for (final entry in row.entries)
+                  entry.key: canonicalValue(entry.value),
+              },
+          ]..sort(
+            (a, b) => _rowKey(
+              rows.keys[table]!,
+              a,
+            ).compareTo(_rowKey(rows.keys[table]!, b)),
+          ),
+  };
+  return CoveredState(tables, rows.keys);
+}
+
+/// Reads the covered state through one caller-provided snapshot context.
+Future<CoveredState> readCoveredState(
+  SqlSelect select, {
+  Set<String> excluding = const {},
+}) async => coveredStateOf(await readCoveredRows(select, excluding: excluding));
 
 /// Schema/profile facts and covered state of one closed snapshot file.
 final class SnapshotFacts {
@@ -311,7 +359,42 @@ final class VerifiedBackup {
 ///
 /// [maxBytes] bounds the file, its declared sizes and the decompressed
 /// snapshot; only tests pass a smaller bound than [maxBackupBytes].
+///
+/// Everything, from the file type check and the read to the inventory
+/// comparison, runs on a worker isolate ([runOffUiIsolate]), which reads the
+/// file itself. The verified backup, its snapshot bytes included, moves back
+/// without a copy.
 Future<VerifiedBackup> verifyBackupFile(
+  File file, {
+  SchemaRegistry? schema,
+  Directory? workDirectory,
+  bool restorableOnly = true,
+  int maxBytes = maxBackupBytes,
+}) => _verifyFileOffUi(
+  file.path,
+  schema,
+  workDirectory?.path,
+  restorableOnly,
+  maxBytes,
+);
+
+Future<VerifiedBackup> _verifyFileOffUi(
+  String path,
+  SchemaRegistry? schema,
+  String? workDirectory,
+  bool restorableOnly,
+  int maxBytes,
+) => runOffUiIsolate(
+  () => _verifyFile(
+    File(path),
+    schema: schema,
+    workDirectory: workDirectory == null ? null : Directory(workDirectory),
+    restorableOnly: restorableOnly,
+    maxBytes: maxBytes,
+  ),
+);
+
+Future<VerifiedBackup> _verifyFile(
   File file, {
   SchemaRegistry? schema,
   Directory? workDirectory,
@@ -325,7 +408,7 @@ Future<VerifiedBackup> verifyBackupFile(
   if (file.lengthSync() > maxBytes) {
     throw const StoreException('backup_resource_limit');
   }
-  return verifyBackupBytes(
+  return _verifyBytes(
     await file.readAsBytes(),
     schema: schema,
     workDirectory: workDirectory,
@@ -336,8 +419,39 @@ Future<VerifiedBackup> verifyBackupFile(
 
 /// [verifyBackupFile] over bytes already read. Every container check,
 /// including a version 3 decompression, runs in memory before an inspection
-/// copy is written.
+/// copy is written. The bytes are copied once into the worker isolate; the
+/// app verifies files through [verifyBackupFile], whose worker reads them.
 Future<VerifiedBackup> verifyBackupBytes(
+  Uint8List bytes, {
+  SchemaRegistry? schema,
+  Directory? workDirectory,
+  bool restorableOnly = true,
+  int maxBytes = maxBackupBytes,
+}) => _verifyBytesOffUi(
+  bytes,
+  schema,
+  workDirectory?.path,
+  restorableOnly,
+  maxBytes,
+);
+
+Future<VerifiedBackup> _verifyBytesOffUi(
+  Uint8List bytes,
+  SchemaRegistry? schema,
+  String? workDirectory,
+  bool restorableOnly,
+  int maxBytes,
+) => runOffUiIsolate(
+  () => _verifyBytes(
+    bytes,
+    schema: schema,
+    workDirectory: workDirectory == null ? null : Directory(workDirectory),
+    restorableOnly: restorableOnly,
+    maxBytes: maxBytes,
+  ),
+);
+
+Future<VerifiedBackup> _verifyBytes(
   Uint8List bytes, {
   SchemaRegistry? schema,
   Directory? workDirectory,
@@ -690,12 +804,56 @@ void rejectLinkedPath(String path) {
   }
 }
 
+Future<(Uint8List, String)> _containerOffUi(
+  String snapshot,
+  SchemaRegistry schema,
+  String profileId,
+  String createdAt,
+) => runOffUiIsolate(
+  () => _snapshotContainer(snapshot, schema, profileId, createdAt),
+);
+
+/// Container bytes and their SHA-256 for the closed [snapshot] of the
+/// profile [profileId]: rollback-journal mode, READONLY inspection, then the
+/// manifest and the gzip member over the snapshot bytes read here.
+Future<(Uint8List, String)> _snapshotContainer(
+  String snapshot,
+  SchemaRegistry schema,
+  String profileId,
+  String createdAt,
+) async {
+  final raw = sqlite.sqlite3.open(snapshot);
+  try {
+    if (raw.select('PRAGMA journal_mode=DELETE').single.values.single !=
+        'delete') {
+      throw const StoreException('backup_snapshot_mode');
+    }
+  } finally {
+    raw.close();
+  }
+  final facts = await inspectSnapshot(snapshot, schema);
+  if (facts.profile['profile_id'] != profileId) {
+    throw const StoreException('backup_profile_mismatch');
+  }
+  final database = await File(snapshot).readAsBytes();
+  final bytes = backupContainer(
+    backupManifest(facts: facts, database: database, createdAt: createdAt),
+    database,
+  );
+  return (bytes, sha256.convert(bytes).toString());
+}
+
 /// Creates and durably publishes one manual backup of [store] into
 /// [destination]. Callers flush owed durable input first. The snapshot uses
 /// the T1-qualified online backup under the store's ordered ownership, so
 /// committed WAL-only work is included and later writes are excluded. The
 /// published file is re-read and verified like any received copy; this is
 /// publication evidence, not proof that an off-device copy exists.
+///
+/// The snapshot runs in the store's own SQLite isolate; inspection, digests,
+/// gzip and the readback verification run on worker isolates
+/// ([runOffUiIsolate]). The UI isolate only writes the finished container,
+/// publishes it and runs the [checkpoint]s.
 Future<BackupReceipt> createBackup(
   LocalStore store,
   Directory destination, {
@@ -720,23 +878,13 @@ Future<BackupReceipt> createBackup(
     final snapshot = p.join(work.path, 'snapshot.sqlite');
     await store.backupTo(snapshot);
     await checkpoint?.call('backup-snapshot');
-    final raw = sqlite.sqlite3.open(snapshot);
-    try {
-      if (raw.select('PRAGMA journal_mode=DELETE').single.values.single !=
-          'delete') {
-        throw const StoreException('backup_snapshot_mode');
-      }
-    } finally {
-      raw.close();
-    }
-    final facts = await inspectSnapshot(snapshot, store.schema);
-    if (facts.profile['profile_id'] != store.profileId) {
-      throw const StoreException('backup_profile_mismatch');
-    }
-    final database = await File(snapshot).readAsBytes();
-    final bytes = backupContainer(
-      backupManifest(facts: facts, database: database, createdAt: createdAt),
-      database,
+    // Inspection, the manifest's digests, gzip and the container digest run
+    // on a worker isolate, which reads the snapshot itself.
+    final (bytes, containerSha256) = await _containerOffUi(
+      snapshot,
+      store.schema,
+      store.profileId,
+      createdAt,
     );
     final handle = await partial.open(mode: FileMode.writeOnly);
     try {
@@ -763,7 +911,7 @@ Future<BackupReceipt> createBackup(
       workDirectory: work,
       restorableOnly: false,
     );
-    if (verified.containerSha256 != sha256.convert(bytes).toString()) {
+    if (verified.containerSha256 != containerSha256) {
       throw const StoreException('backup_publication_mismatch');
     }
     return BackupReceipt(target, verified);
