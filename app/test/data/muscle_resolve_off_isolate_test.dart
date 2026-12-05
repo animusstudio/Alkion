@@ -566,6 +566,25 @@ void main() {
     });
   });
 
+  test('a write transaction refuses connection worker work', () async {
+    final store = await openStore('write-compute');
+    try {
+      await expectLater(
+        store.writeTransaction((tx) => tx.computeWithDatabase((db) async => 0)),
+        throwsA(
+          isA<StoreException>().having(
+            (e) => e.category,
+            'category',
+            'write_compute_refused',
+          ),
+        ),
+      );
+      expect(await store.getAll('SELECT * FROM catalog_pins'), isEmpty);
+    } finally {
+      await store.close();
+    }
+  });
+
   group('a worker failure is unavailable, never empty', () {
     tearDown(() => debugFailMuscleResolutionWorker = false);
 

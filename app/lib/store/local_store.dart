@@ -1125,9 +1125,11 @@ class LocalRead {
     return row == null ? null : Map<String, dynamic>.from(row);
   }
 
-  /// Runs [compute] on this transaction's connection worker isolate, inside
-  /// the transaction, so the rows it reads and the work it does there never
-  /// reach the UI isolate: only its result comes back.
+  /// Runs [compute] on this read transaction's connection worker isolate,
+  /// inside the transaction, so the rows it reads and the work it does there
+  /// never reach the UI isolate: only its result comes back. Read-only use:
+  /// never write through the [CommonDatabase], which is a read-only
+  /// connection here, and a [LocalTransaction] refuses this call.
   ///
   /// [compute] is copied to the worker with everything it captures: call
   /// this from a top-level function whose parameters are all it needs, never
@@ -1171,6 +1173,14 @@ final class LocalTransaction extends LocalRead {
   LocalTransaction._(super._context, super.token, this.action) : super._();
   SqliteWriteContext get _writer => _context as SqliteWriteContext;
   final LocalAction? action;
+
+  /// Refused: a write transaction changes rows only through [execute] and
+  /// the revision helpers, never through its raw connection.
+  @override
+  Future<T> computeWithDatabase<T>(
+    Future<T> Function(CommonDatabase db) compute,
+  ) async => throw const StoreException('write_compute_refused');
+
   Future<void> execute(
     String sql, [
     List<Object?> parameters = const [],
