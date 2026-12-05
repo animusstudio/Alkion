@@ -665,6 +665,10 @@ Future<void> _generate(Directory outDir, Directory catalogDir) async {
   }
 }
 
+bool _fixedWidth(String type) =>
+    type.contains('INT') ||
+    const {'REAL', 'NUMERIC', 'BOOLEAN', 'FLOAT', 'DOUBLE'}.contains(type);
+
 /// Byte accounting of the generated store, for the storage-footprint plan.
 /// Tables and columns come from sqlite_master/pragma_table_info; lengths are
 /// stored bytes (BLOB length, TEXT as UTF-8 bytes). INTEGER/REAL columns are
@@ -691,7 +695,7 @@ Future<void> _writeStorageReport(
     );
     final sized = [
       for (final c in cols)
-        if (!{'INTEGER', 'REAL'}.contains((c['type'] as String).toUpperCase()))
+        if (!_fixedWidth((c['type'] as String).toUpperCase()))
           c['name'] as String,
     ];
     final sums = sized.isEmpty
@@ -711,10 +715,24 @@ Future<void> _writeStorageReport(
     for (final r in await db.getAll(sql))
       {for (final e in r.entries) e.key: e.value},
   ];
+  final pages = await db.get(
+    'SELECT p.page_count, s.page_size, f.freelist_count FROM pragma_page_count() p, '
+    'pragma_page_size() s, pragma_freelist_count() f',
+  );
+  final counted = tables.values.fold<int>(
+    0,
+    (a, t) => a + ((t! as Map)['total_bytes'] as int),
+  );
   final report = <String, Object?>{
     'seed': _seed,
+    // Uncompressed SQLite snapshot inside the backup, whatever the container.
     'snapshot_bytes': snapshotBytes,
     'backup_container_bytes': containerBytes,
+    'page_count': n(pages['page_count']),
+    'page_size': n(pages['page_size']),
+    'freelist_count': n(pages['freelist_count']),
+    // Integer columns, indexes and page overhead.
+    'unaccounted_bytes': snapshotBytes - counted,
     'tables': tables,
     'operations_by_kind': await grouped(
       'SELECT family, target_kind, action, COUNT(*) AS rows, '
