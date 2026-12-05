@@ -50,6 +50,7 @@ allowlist with `additionalProperties: false`: any key outside it fails.
 re-pinned `muscle_bundle_ref`, scope binding. Refuse unknown manifest versions and extra files.
 **A-T3.** Tests with synthetic bundles: valid, malformed, newer version, digest mismatch, forbidden key
 in catalog or muscle file, lineage mismatch.
+*Note (2026-12-05, [storage footprint](2026-12-05-storage-footprint.md) D5): the new pin version is `alkion-muscle-pin/3`. It keeps the catalog-wide parts (`scopeDefinition`, `anatomy`, `semanticMap`, `measurementDefinition`) out of each per-variant pin and references them by digest. Storage footprint T3 stores them once and runs after this task.*
 
 ## Part B: ship the approved export
 

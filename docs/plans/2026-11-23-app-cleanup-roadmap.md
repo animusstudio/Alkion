@@ -111,6 +111,16 @@ A plan edits only the files it owns. Anything else is a request to the owning pl
   their wording) and `docs/alkion/animus-workout-upload.md`.
 - **Public catalog bundle:** catalog asset staging, the build flag that gates the
   catalog, catalog loading in `main.dart`, licensing notices for catalog data.
+- **Storage footprint** (after Legacy store removal is published, these files pass to it):
+  - `store/` schema 9;
+  - `session_writer.dart`, plus the set-evidence writes in `session_repository.dart`;
+  - the set-evidence and `compatibilityKey` readers listed in its T1, including
+    `data/models.dart` and `export/alkion_exports.dart`;
+  - `catalog_load_history.dart`, `domain/catalog_execution.dart`;
+  - the backup and restore container (`recovery/backup.dart`, `recovery/restore.dart`,
+    `tool/alkion_verify_backup.dart`);
+  - shared muscle-part storage in `catalog_execution_repository.dart`, after Public
+    catalog bundle A-T1b.
 
 ## Shared files
 
