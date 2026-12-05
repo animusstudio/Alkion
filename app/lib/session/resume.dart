@@ -449,12 +449,5 @@ Future<SessionDraft> restoreFinishedDraft(
             : l.sessionDiscardChangesOnlyMessage,
       );
 
-Exercise _placeholderExercise(String id) => Exercise(
-  id: id,
-  name: id,
-  slug: '',
-  muscleGroup: '',
-  compound: false,
-  plateStepKg: 2.5,
-  isTemplate: false,
-);
+Exercise _placeholderExercise(String id) =>
+    Exercise(id: id, name: id, slug: '', compound: false, isTemplate: false);

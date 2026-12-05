@@ -182,9 +182,7 @@ const _exercise = Exercise(
   id: 'bench',
   name: 'Bench',
   slug: 'bench',
-  muscleGroup: 'chest',
   compound: true,
-  plateStepKg: 2.5,
   isTemplate: false,
   defaultRepLow: 8,
 );
@@ -752,18 +750,15 @@ void main() {
     expect(find.text('RIR 4'), findsOneWidget);
   });
 
-  testWidgets('an empty block writes nothing until Add set, which seeds the '
-      'start weight with no RIR at the session revision', (tester) async {
+  testWidgets('an empty block writes nothing until Add set, which seeds 0 '
+      'with no RIR at the session revision', (tester) async {
     final repo = FakeSessionRepository();
     const exercise = Exercise(
       id: 'row',
       name: 'Row',
       slug: 'row',
-      muscleGroup: 'back',
       compound: true,
-      plateStepKg: 2.5,
       isTemplate: false,
-      baseWeightKg: 60,
       defaultRepLow: 10,
     );
     await tester.pumpWidget(
@@ -789,7 +784,7 @@ void main() {
     await tester.tap(find.byKey(const Key('add-set')));
     await tester.pumpAndSettle();
     expect(repo.prepared, hasLength(1));
-    expect(repo.addCalls.single.weightKg, '60.00');
+    expect(repo.addCalls.single.weightKg, '0.00');
     expect(repo.addCalls.single.reps, 10);
     expect(repo.addCalls.single.rir, isNull);
     expect(find.byKey(const Key('live-weight')), findsOneWidget);

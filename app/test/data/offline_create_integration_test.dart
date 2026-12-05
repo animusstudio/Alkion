@@ -16,20 +16,25 @@ void main() {
     await store.close();
     await root.delete(recursive: true);
   });
-  test('createExercise with no base weight is immediately visible', () async {
+  test('createExercise is immediately visible and leaves the inert columns '
+      'NULL', () async {
     final repo = ExerciseRepository.local(store);
     final id = await repo.createExercise(
-      ExerciseDraft(
-        name: 'New',
-        muscleGroup: 'chest',
-        compound: false,
-        plateStepKg: 2.5,
-      ),
+      ExerciseDraft(name: 'New', compound: false),
     );
     final exercise = await repo.byId(id);
     expect(exercise, isNotNull);
-    expect(exercise!.baseWeightKg, isNull);
-    expect(exercise.isTemplate, isFalse);
+    expect(exercise!.isTemplate, isFalse);
+    final row = await store.get(
+      'SELECT muscle_group, base_weight_kg, plate_step_kg FROM exercises '
+      'WHERE profile_id=? AND id=?',
+      [store.profileId, id],
+    );
+    expect(row, {
+      'muscle_group': null,
+      'base_weight_kg': null,
+      'plate_step_kg': null,
+    });
     expect(await store.getAll('SELECT * FROM operations'), hasLength(1));
   });
   test(

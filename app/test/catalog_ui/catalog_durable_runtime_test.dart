@@ -603,9 +603,7 @@ void main() {
         id: 'legacy',
         name: 'Legacy',
         slug: 'legacy',
-        muscleGroup: '',
         compound: false,
-        plateStepKg: 2.5,
         isTemplate: false,
       );
       final block = buildBlock(resolved: resolveSlotForTest(exercise));

@@ -1,5 +1,6 @@
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/ui/exercise_editor.dart';
+import 'package:alkion/widgets/fit_label.dart';
 import 'package:alkion/widgets/plan_form.dart';
 import 'package:alkion/widgets/stepper.dart';
 import 'package:flutter/material.dart';
@@ -125,6 +126,28 @@ void main() {
         expect(labels, isNot(contains('START WEIGHT')));
         expect(find.textContaining('Start weight'), findsNothing);
         expect(find.textContaining('Plate step'), findsNothing);
+        // The always-empty Personal record row and the Stats section that
+        // held only it are gone (store follow-ups E5).
+        final shown = [
+          for (final w in tester.widgetList<Text>(find.byType(Text)))
+            w.data ?? w.textSpan?.toPlainText() ?? '',
+          for (final w in tester.widgetList<FitLabel>(find.byType(FitLabel)))
+            w.text ?? w.span?.toPlainText() ?? '',
+        ];
+        expect(shown, isNotEmpty);
+        for (final text in shown) {
+          expect(
+            text,
+            isNot(
+              matches(
+                RegExp(
+                  r'personal record|best logged set|^stats$|tracked per exercise',
+                  caseSensitive: false,
+                ),
+              ),
+            ),
+          );
+        }
         for (final stepper in tester.widgetList<WStepper>(
           find.byType(WStepper),
         )) {

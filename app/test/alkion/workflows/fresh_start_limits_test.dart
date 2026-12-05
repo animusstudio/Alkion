@@ -113,14 +113,12 @@ class GenerationTrap extends Exercise {
         id: 'trap',
         name: 'Generation trap',
         slug: '',
-        muscleGroup: '',
         compound: false,
-        plateStepKg: 2.5,
         isTemplate: false,
       );
   int generationReads = 0;
   @override
-  double get plateStepKg {
+  bool get compound {
     generationReads++;
     throw StateError('generation started before full preflight');
   }

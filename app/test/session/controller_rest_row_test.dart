@@ -43,15 +43,8 @@ NotificationIntent _intent(
   payload: NotificationEnvelope(action: token.action, step: token.step),
 );
 
-Exercise _ex(String id) => Exercise(
-  id: id,
-  name: id,
-  slug: id,
-  muscleGroup: 'chest',
-  compound: true,
-  plateStepKg: 2.5,
-  isTemplate: false,
-);
+Exercise _ex(String id) =>
+    Exercise(id: id, name: id, slug: id, compound: true, isTemplate: false);
 
 SetState _s(String id, {bool warmup = false, bool done = false}) => SetState(
   id: id,
