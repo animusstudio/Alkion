@@ -86,7 +86,15 @@ Future<LocalStore> restoreStorageSchema8(
     support,
     workDirectory: Directory('${root.path}/${as ?? name}-work')..createSync(),
   ).restore(file);
-  final profile = await AlkionProfile.open(supportRoot: support);
+  return openStorageSchema8(root, as ?? name);
+}
+
+/// Opens again the profile [restoreStorageSchema8] restored under [root] as
+/// [as].
+Future<LocalStore> openStorageSchema8(Directory root, String as) async {
+  final profile = await AlkionProfile.open(
+    supportRoot: Directory('${root.path}/$as/dev.animusstudio.alkion.dev'),
+  );
   return LocalStore.open(
     profile: profile,
     expectedProfileId: profile.profileId,
