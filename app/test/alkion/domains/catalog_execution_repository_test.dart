@@ -688,7 +688,7 @@ void main() {
       expect(jsonEncode(shared), contains('12.340000000000001'));
       final destination = await Directory('${root.path}/backups').create();
       final backup = await createBackup(store, destination);
-      expect(backup.verified.manifest['version'], 2);
+      expect(backup.verified.manifest['version'], backupVersion);
       expect(
         backup.verified.facts.state.tables['exercise_tracking_contexts'],
         hasLength(8),
