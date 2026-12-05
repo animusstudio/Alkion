@@ -1,8 +1,8 @@
 # Storage footprint
 
-Date: 2026-12-05. Revised the same day after design review (verdict FAIL;
-4 blocking and 7 minor findings, all addressed here). Status: **Proposed**,
-awaiting a re-check of the revision and owner approval.
+Date: 2026-12-05. Revised the same day after design review (FAIL: 4 blocking and
+7 minor findings, all addressed) and its re-check (PASS with findings N1–N3,
+addressed). Status: **Proposed**, awaiting owner approval.
 Lane: **Full: stored evidence encoding, schema version, backup container.**
 Parent: [development](../alkion/development.md).
 Implementation: [plan](../plans/2026-12-05-storage-footprint.md).
@@ -92,6 +92,9 @@ Design:
     are stored once per D1.
   - `musclePinDigest` is computed over the version 3 pin, so integrity still
     covers the shared parts transitively.
+  - A-T1b also stores those shared parts itself, per D1, carrying them inline
+    in the definition intent only on first use (D4). No version 3 pin is ever
+    written without its shared parts in the same transaction.
   - Version 2 pins stay valid and resolvable. This plan does not define a
     second competing pin version.
 - **D6 · One expansion point.** Readers turn stored evidence into the existing
@@ -157,9 +160,10 @@ Design:
 - **S3 · Mixed profiles.**
   - A profile restored from the schema-8 fixture, then extended with v2
     workouts, reads both correctly, and the v1 rows keep their exact bytes.
-  - Editing a restored v1 workout keeps its untouched sets' v1 bytes. Edited and
-    added sets are written as v2, and the session's derivations use the hashed
-    key throughout.
+  - Editing a restored v1 workout writes every new set revision as v2, including
+    sets the edit didn't change; the writer revises every set in the input, as
+    today. Earlier revisions keep their exact v1 bytes. Reads before and after
+    the edit match, and the session's derivations use the hashed key throughout.
 - **S4 · Integrity.** Writing a v2 set whose referenced pin is absent, or whose
   stored bytes don't match their digest, aborts the whole transaction with
   nothing stored. A stored reference that can't be resolved on read surfaces
@@ -171,8 +175,10 @@ Design:
   the bytes match, and no pin, row or operation is duplicated. A crash before
   COMMIT leaves no pin behind.
 - **S6 · Shared muscle parts.** Definitions created from one catalog revision
-  store each shared part once. Muscle resolution and body workload match the
-  version 2 pin results for the same variants.
+  store each shared part once, and every stored version 3 pin resolves. Muscle
+  resolution and body workload match the same version 3 pins with their shared
+  parts inline. Comparing with version 2 is out of scope: A-T1b changes the
+  muscle content by design.
 - **S7 · No set-evidence byte arrays.** No finish, history add or edit input,
   and no `workoutSet` revision payload, written by this build nests set
   evidence as a JSON number array.
@@ -187,7 +193,8 @@ Design:
     mismatch.
 - **S9 · Older builds (negative).**
   - (a) The schema-8 verifier at `09e4c727` refuses a v3 container with
-    `backup_version_unsupported`.
+    `backup_version_unsupported` (`ALKION_BACKUP=<v3 file> make -C app
+    alkion-verify-backup` in a worktree at that commit).
   - (b) A schema-9 snapshot, even inside a version 2 container, is refused
     with `backup_newer_schema` by a schema-8 registry.
   - (c) Opening a schema-9 store with a schema-8 registry is refused as newer.

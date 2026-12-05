@@ -118,9 +118,8 @@ A plan edits only the files it owns. Anything else is a request to the owning pl
     `data/models.dart` and `export/alkion_exports.dart`;
   - `catalog_load_history.dart`, `domain/catalog_execution.dart`;
   - the backup and restore container (`recovery/backup.dart`, `recovery/restore.dart`,
-    `tool/alkion_verify_backup.dart`);
-  - shared muscle-part storage in `catalog_execution_repository.dart`, after Public
-    catalog bundle A-T1b.
+    `tool/alkion_verify_backup.dart`).
+  Shared muscle-part storage stays with Public catalog bundle A-T1b.
 
 ## Shared files
 

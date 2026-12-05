@@ -1,7 +1,7 @@
 # Storage footprint
 
-Date: 2026-12-05, revised the same day after design review. Status:
-**Proposed**: re-check of the revision, then owner approval.
+Date: 2026-12-05, revised the same day after design review and its re-check.
+Status: **Proposed**: owner approval.
 Lane: **Full.** Spec: [storage footprint](../specs/2026-12-05-storage-footprint.md)
 (acceptance S1–S11). Parent: [development](../alkion/development.md).
 Branch: `feat/storage-footprint-20261205` on wave 2 integration `09e4c727`.
@@ -21,11 +21,11 @@ measured breakdown and the design (D1–D9).
   whose translation reads stored set evidence through T1's resolver.
 - Lands before the Reps one-shot migration, so imported history is written
   compact from the start.
-- T3 depends on [public catalog bundle](2026-11-23-public-catalog-bundle.md)
-  A-T1b. That task defines the next stored muscle pin (`alkion-muscle-pin/3`)
-  and must include the shared-part split (D5); a note on that plan records it.
-  T3 then only adds the D1/D4 storage of the shared parts, if A-T1b doesn't
-  already write them. No second pin version is defined here.
+- D5 is delivered by [public catalog bundle](2026-11-23-public-catalog-bundle.md)
+  A-T1b, which defines `alkion-muscle-pin/3` and stores its shared parts itself
+  (D1, inline on first use), so no pin can dangle. A note on that plan records
+  this. This plan's T3 only checks S6 once both are integrated. If A-T1b lands
+  later, T5 records S1 without the D5 share, and S1 is re-measured after A-T1b.
 
 ## Tasks
 
@@ -34,11 +34,11 @@ measured breakdown and the design (D1–D9).
 | T0 | Measuring tool: the synthetic-year generator (`fb1e5daa`) also reports bytes per table and per column, so S1 is checkable | `app/tool/mock_training_dataset_test.dart` | Standard code |
 | T1 | D6 resolver, behavior-preserving: every catalog set-evidence reader goes through one resolver (v1 today), and every `compatibilityKey` comparison goes through one helper | `lib/domain/catalog_execution.dart` (resolver, key helper), `lib/data/{models,session_repository,stats_repository,progress_sets,progress_exercise_history,catalog_load_history,body_workload*,planned_workload}.dart`, `lib/export/alkion_exports.dart`, reader paths in `lib/data/catalog_execution_repository.dart`, and their tests | Full lane |
 | T2 | D1/D2/D3/D4/D7/D8: set evidence v2 with selection pins, set evidence carried as objects, `selections` in intents, hashed keys on new derivations, schema 9, the frozen schema-8 fixture, and S2/S3 equivalence | `lib/data/session_writer.dart`, `lib/data/session_repository.dart` (writes), `lib/data/catalog_load_history.dart` (derivation writes), `lib/domain/catalog_execution.dart` (v2 document), `lib/store/schema.dart`, `lib/session/active_session_controller.dart` only if the finish intent needs it, `test/fixtures/storage_schema8/` (new), `test/data/storage_equivalence_test.dart` (new) | Full lane |
-| T3 | D5 storage, after A-T1b: shared muscle parts stored once in `catalog_pins`, inline in definition intents only on first use (S6) | `lib/data/catalog_execution_repository.dart` (prepare, execute and pin validation) and tests; `catalog_muscle.dart` only if A-T1b leaves the split undone | Full lane |
+| T3 | S6 check of D5 as delivered by A-T1b: shared parts stored once, every version 3 pin resolves, and muscle results match inline parts; tests only | `test/data/shared_muscle_parts_test.dart` (new) | Standard code |
 | T4 | D9: backup container v3 with gzip, allowlisted readers for v1–v3, bounded chunked decompression, host verifier (S8, S9a) | `lib/recovery/backup.dart`, `lib/recovery/restore.dart`, `tool/alkion_verify_backup.dart`, `docs/alkion/backup.md`, and tests | Full lane |
 | T5 | Integration: regenerate the year and record S1, run S9b/S9c, update the contract docs, owner device check | `docs/alkion/{storage,acceptance}.md`, this plan | Full lane (final review) |
 
-Order: T0 → T1 → T2 → (A-T1b) → T3 → T5. T4 runs in parallel with T1–T3, since
+Order: T0 → T1 → T2 → T5; T3 after A-T1b is integrated. T4 runs in parallel with T1–T3, since
 its files are disjoint. Its S9 tests use schema 9 from T2 and rebase after T2.
 
 ### Notes
@@ -51,9 +51,13 @@ its files are disjoint. Its S9 tests use schema 9 from T2 and rebase after T2.
     write transaction; and all three decodes in `alkion_exports.dart`.
   - Unresolvable evidence uses the existing unreadable path, ready for S4.
 - **T2:**
-  - Produce the schema-8 fixture from `09e4c727` before changing any writer. It is
-    a few workouts, two setups, one setup rename and one PR, small enough to
-    check in. `lib/` holds no test-only v1 encoder.
+  - Produce the schema-8 fixture at `fb1e5daa`, whose writers match `09e4c727`,
+    before changing any writer. It is a few workouts, two setups, one setup
+    rename and one PR, small enough to check in. Build it **only** from the
+    synthetic catalogs already in `test/fixtures/` (for example
+    `catalog_muscle_v2`), never the staged private catalog. The T2 review
+    includes a leak check that the fixture holds no private catalog names,
+    claims, sources or digests. `lib/` holds no test-only v1 encoder.
   - Each finish and history action carries `selections` (digest → canonical
     selection) once, and sets carry only digests.
   - Execution writes missing pins with `INSERT OR IGNORE`, then checks the stored
@@ -61,11 +65,13 @@ its files are disjoint. Its S9 tests use schema 9 from T2 and rebase after T2.
   - Covers S2–S5, S7 and S10. Grep the diff for new number-array encodings of set
     evidence.
 - **T3:** version 2 pins keep resolving. Body workload, muscle resolution and
-  planned workload match the version 2 pin results (S6).
+  planned workload match the same version 3 pins with their shared parts
+  inline (S6).
 - **T4:** the manifest carries `snapshot_bytes` and `compressed_bytes`. Refuse
   before staging, removing all partial files, on every S8 case. Restoring a
-  schema-8 version 2 backup stays unchanged. For S9a, run the verifier at
-  `09e4c727` on a v3 file.
+  schema-8 version 2 backup stays unchanged. For S9a, run
+  `ALKION_BACKUP=<v3 file> make -C app alkion-verify-backup` in a worktree at
+  `09e4c727`.
 - **T5:** for S9b/S9c, use a registry capped at schema 8. The device check: the
   owner restores the regenerated v3 synthetic-year backup on a disposable Dev
   profile, then opens History, Progress, body workload, a share export and one
@@ -87,8 +93,8 @@ Record each result as `command → result @ SHA`.
 
 ## Gates
 
-1. Design review (done: FAIL with 4 blocking findings, revised), then a re-check
-   of this revision.
+1. Design review (done: FAIL with 4 blocking findings, revised in `07954b2d`).
+   Re-check (done: PASS with findings N1–N3, addressed in this revision).
 2. Owner approval, which covers the D5 note on the public catalog bundle plan.
 3. One independent review per task, and a final review of the integrated range.
 4. Owner device check (T5).
@@ -101,4 +107,4 @@ Record each result as `command → result @ SHA`.
 - T1–T5: not started.
 
 Baseline measurement, synthetic year at `09e4c727`: snapshot about 93 MB, backup
-93 MB, 182 workouts, 4,032 sets. Next: re-check of the revision.
+93 MB, 182 workouts, 4,032 sets. Next: owner approval.
