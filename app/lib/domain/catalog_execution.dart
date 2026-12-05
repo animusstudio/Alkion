@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -462,6 +463,149 @@ final class CatalogSetEvidence {
       ),
     );
   }
+}
+
+/// Loads, in one batch, the canonical selections stored under [digests].
+/// A digest the store cannot supply, absent or failing its integrity check,
+/// is left out of the result.
+typedef CatalogSelectionLoader =
+    Future<Map<String, CatalogSelectionEvidence>> Function(Set<String> digests);
+
+/// The one expansion point from stored catalog set evidence to
+/// [CatalogSetEvidence] (storage footprint D6). Every reader of stored set
+/// evidence goes through a resolver: `sets.catalog_set_bytes`, set evidence
+/// in operation inputs and revision payloads, and exports.
+///
+/// A read first calls [resolve] with every stored value it is about to
+/// decode. That loads each selection they reference, which the resolver does
+/// not hold yet, in one call to the loader. Decoding is then synchronous
+/// ([decode], [fromJson]), so a synchronous decoder such as
+/// `LoggedSet.fromRow` takes a resolved resolver.
+///
+/// Set evidence v1 (`alkion-catalog-set`) embeds its selection, so it
+/// references none and never reaches the loader.
+///
+/// Evidence that cannot be decoded, or whose selection is not resolved,
+/// throws from [decode] exactly as a direct decode would: each reader keeps
+/// its existing unreadable-evidence path.
+final class CatalogSetResolver {
+  /// A resolver loading referenced selections through [load], which is bound
+  /// to the read or write transaction (or the store generation) the
+  /// evidence was read from.
+  CatalogSetResolver(CatalogSelectionLoader load) : _load = load;
+
+  /// A resolver without a store: it decodes evidence that embeds its
+  /// selection, and resolves references only from [selections] (digest to
+  /// canonical selection), such as those an intent carries.
+  factory CatalogSetResolver.preResolved([
+    Map<String, CatalogSelectionEvidence> selections = const {},
+  ]) => CatalogSetResolver(_noStoredSelections)
+    .._selections.addAll(selections);
+
+  static Future<Map<String, CatalogSelectionEvidence>> _noStoredSelections(
+    Set<String> _,
+  ) async => const {};
+
+  final CatalogSelectionLoader _load;
+  final _selections = <String, CatalogSelectionEvidence>{};
+
+  /// Documents parsed by [resolve], so [decode] does not parse them again.
+  final _documents = HashMap<Object, Map<String, dynamic>>.identity();
+
+  /// Evidence already decoded from a resolved stored value.
+  final _decoded = HashMap<Object, CatalogSetEvidence>.identity();
+
+  /// Prepares the stored values in [stored] (raw `catalog_set_bytes`; nulls
+  /// are ignored) for [decode]: each is parsed once, and every selection
+  /// they reference that this resolver does not hold is loaded in one
+  /// loader call. A value that does not parse is left for [decode] to report.
+  Future<void> resolve(Iterable<Object?> stored) async {
+    final digests = <String>{};
+    for (final value in stored) {
+      if (value == null ||
+          _documents.containsKey(value) ||
+          _decoded.containsKey(value)) {
+        continue;
+      }
+      final Map<String, dynamic> document;
+      try {
+        document = decodeCatalogBytes(value);
+      } on Object {
+        continue;
+      }
+      _documents[value] = document;
+      digests.addAll(_references(document));
+    }
+    await loadSelections(digests);
+  }
+
+  /// Loads every selection in [digests] that this resolver does not hold, in
+  /// one loader call, or none when it holds them all. A digest the store
+  /// cannot supply stays unresolved and is asked for again by a later call.
+  Future<void> loadSelections(Iterable<String> digests) async {
+    final missing = {
+      for (final digest in digests)
+        if (!_selections.containsKey(digest)) digest,
+    };
+    if (missing.isEmpty) return;
+    final loaded = await _load(missing);
+    for (final digest in missing) {
+      final selection = loaded[digest];
+      if (selection != null) _selections[digest] = selection;
+    }
+  }
+
+  /// The selection stored under [digest]. Throws [FormatException] when it
+  /// was not resolved: the evidence referencing it is unreadable.
+  CatalogSelectionEvidence selection(String digest) =>
+      _selections[digest] ??
+      (throw const FormatException('Unresolved catalog selection'));
+
+  /// The evidence in stored bytes, such as `catalog_set_bytes`. Throws, as a
+  /// direct decode does, for evidence that cannot be decoded or resolved.
+  CatalogSetEvidence decode(Object stored) {
+    final done = _decoded[stored];
+    if (done != null) return done;
+    final document = _documents[stored];
+    if (document == null) return fromJson(decodeCatalogBytes(stored));
+    final evidence = fromJson(document);
+    _documents.remove(stored);
+    return _decoded[stored] = evidence;
+  }
+
+  /// The evidence in a decoded document, such as the set evidence object of
+  /// an operation input.
+  CatalogSetEvidence fromJson(Map<String, dynamic> document) =>
+      // V1 embeds its selection. A later version naming its selection by
+      // digest resolves it through [selection].
+      CatalogSetEvidence.fromJson(document);
+
+  /// The selection digests [document] references: none for v1, which embeds
+  /// its selection.
+  static Set<String> _references(Map<String, dynamic> document) => const {};
+}
+
+final _catalogDigest = RegExp(r'^[0-9a-f]{64}$');
+
+/// The hashed form of an exact-context `compatibilityKey` (storage footprint
+/// D7): `sha256` of the key as lowercase hex. A key already in that form is
+/// returned unchanged. A raw key, [CatalogSelectionEvidence.compatibilityKey],
+/// is a JSON array, so it is never mistaken for a hashed one.
+String catalogCompatibilityDigest(String key) =>
+    _catalogDigest.hasMatch(key) ? key : catalogHash(key);
+
+/// Whether two exact-context `compatibilityKey` values name the same
+/// comparable setup. Every Dart comparison of these keys goes through here.
+///
+/// Either side may be the raw key, as a selection computes it and older
+/// `exact-context` derivations store it, or its hashed form (D7). Both are
+/// compared as [catalogCompatibilityDigest]; two keys in the same form need
+/// no hashing.
+bool sameCatalogCompatibilityKey(String a, String b) {
+  if (a == b) return true;
+  final hashedA = _catalogDigest.hasMatch(a);
+  if (hashedA == _catalogDigest.hasMatch(b)) return false;
+  return catalogCompatibilityDigest(a) == catalogCompatibilityDigest(b);
 }
 
 /// An edit may retain unavailable evidence, but cannot author a new invalid

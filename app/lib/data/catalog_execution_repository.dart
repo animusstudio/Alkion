@@ -208,6 +208,67 @@ CatalogMuscleResolution _resolveRecordedMuscle(
   return CatalogMuscleResolution(profile: candidates.values.single);
 }
 
+/// The `catalog_pins` namespace of canonical selections that stored set
+/// evidence names by digest (storage footprint D1). Its rows are keyed like
+/// muscle pins: `pin_id` and `digest` are the SHA-256 of `raw_bytes`.
+const catalogSelectionPinNamespace = 'alkion-exercises:selection';
+
+/// Loads the canonical selections stored in [tx]'s profile under [digests]
+/// (the batch behind a [CatalogSetResolver]). Works inside a read or a write
+/// transaction. A row is trusted only when its `pin_id`, its `digest` and
+/// the SHA-256 of its `raw_bytes` agree and the bytes decode to a selection;
+/// any other digest is left out, so its evidence reads as unreadable.
+Future<Map<String, CatalogSelectionEvidence>> loadCatalogSelectionPins(
+  LocalRead tx,
+  Set<String> digests,
+) async {
+  final found = <String, CatalogSelectionEvidence>{};
+  final wanted = digests.toList();
+  // Stay below SQLite's portable parameter limit.
+  for (var offset = 0; offset < wanted.length; offset += 250) {
+    final chunk = wanted.skip(offset).take(250).toList();
+    for (final row in await tx.getAll(
+      'SELECT pin_id,digest,raw_bytes FROM catalog_pins WHERE profile_id=? '
+      'AND namespace=? AND pin_id IN (${List.filled(chunk.length, '?').join(',')})',
+      [tx.profileId, catalogSelectionPinNamespace, ...chunk],
+    )) {
+      try {
+        final bytes = (row['raw_bytes'] as List).cast<int>();
+        final hash = sha256.convert(bytes).toString();
+        if (hash != row['pin_id'] || hash != row['digest']) continue;
+        found[hash] = CatalogSelectionEvidence.fromJson(
+          decodeCatalogBytes(bytes),
+        );
+      } on Object {
+        // Not trusted: the digest stays unresolved.
+      }
+    }
+  }
+  return found;
+}
+
+/// The [CatalogSetResolver] for evidence read in [tx], a read or a write
+/// transaction: referenced selections load from the same transaction.
+CatalogSetResolver catalogSetResolver(LocalRead tx) =>
+    CatalogSetResolver((digests) => loadCatalogSelectionPins(tx, digests));
+
+/// The [CatalogSetResolver] for evidence read from [db] outside a
+/// transaction, such as a watch's rows. Referenced selections load in one
+/// read transaction that must still see [expected] (default: [db]'s current
+/// token), so a replaced generation never supplies them.
+CatalogSetResolver catalogSetResolverFor(
+  LocalDatabase db, {
+  StoreToken? expected,
+}) {
+  final token = expected ?? db.token;
+  return CatalogSetResolver(
+    (digests) => db.readTransaction(
+      (tx) => loadCatalogSelectionPins(tx, digests),
+      expected: token,
+    ),
+  );
+}
+
 final class CatalogOwnedSelection {
   const CatalogOwnedSelection({
     required this.exercise,
@@ -653,7 +714,10 @@ final class CatalogExecutionRepository {
       );
       if (selection.contextId != intent.action.target.id ||
           selection.contextRevision != intent.action.baseLocalRevision + 1 ||
-          oldSelection.compatibilityKey != selection.compatibilityKey) {
+          !sameCatalogCompatibilityKey(
+            oldSelection.compatibilityKey,
+            selection.compatibilityKey,
+          )) {
         throw const StoreException('catalog_context_mismatch');
       }
       await putDomain(tx, intent.action.target, {
