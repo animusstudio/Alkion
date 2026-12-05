@@ -117,18 +117,23 @@ The baseline at `d99543a8` was +4069 ~3. One earlier full run had a load flake i
 
 **Follow-ups:**
 - Wave 2 integration or the catalog send plan:
-  - delete the inert fields and `watchPrTopSets`;
-  - delete the stale comments at `shell/session_launcher.dart:273` and `session/exercise_block.dart:523`;
+  - delete the inert fields and `watchPrTopSets` (moved to and done in the
+    [store follow-ups](2026-12-05-store-follow-ups.md));
+  - delete the stale comments at `shell/session_launcher.dart:273` and `session/exercise_block.dart:523`
+    (moved to and done in the store follow-ups);
   - add the writer refusals, including the plan-slot writer in `day_template_repository.dart`;
   - restore the skipped send tests.
 - Integrator: the fresh-start limit does not refuse catalog slots with out-of-range counts.
-  Check whether the workout-flow fix for more than 99 sets covers it.
+  Check whether the workout-flow fix for more than 99 sets covers it. Moved to the store
+  follow-ups: `8e702f15` already covers it, and that plan adds the catalog-slot proof.
 - **Open defect, found here and not fixed:** an older-build replace restore can be cut after
   the fence while the profile holds a draft or timer (`local_state`). After it is abandoned,
   every launch fails with `stale_local_state` (`quarantineUnreadableWorkflowState` →
   `retireLocalState`). Data is kept. Keep current data in older builds already hit this; the
   launch-time abandonment is a new route to it. It needs a separate fix in `restore.dart` and
-  `data/workflow_state_quarantine.dart`.
+  `data/workflow_state_quarantine.dart`. Moved to and fixed in the store follow-ups, by
+  kept-generation adoption at launch (`data/local_state_adoption.dart`); `restore.dart` is
+  unchanged.
 - Smaller items:
   - a v8 backup of a profile that gained a marker restores and is then refused at open, until
     the writer refusals land;
