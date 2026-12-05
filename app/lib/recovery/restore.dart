@@ -73,34 +73,37 @@ final class PendingRestore {
   final Map<String, Object?> intent;
 }
 
-/// The previous generation as observed before staging.
+/// The previous generation as observed before staging. A readable one keeps
+/// its covered rows as read; the staging worker turns them into covered
+/// state, so the UI isolate never canonicalizes or hashes them.
 final class _Previous {
-  _Previous.readable(this.path, this.generation, this.state)
+  _Previous.readable(this.path, this.generation, this.rows)
     : category = null,
       evidence = null;
   _Previous.unreadable(this.category, this.evidence)
     : path = null,
       generation = null,
-      state = null;
+      rows = null;
   _Previous.absent()
     : path = null,
       generation = null,
-      state = null,
+      rows = null,
       category = null,
       evidence = null;
   final String? path;
   final int? generation;
-  final CoveredState? state;
+  final CoveredRows? rows;
   final String? category;
   final List<Map<String, Object?>>? evidence;
 
-  Map<String, Object?> describe() => state != null
+  /// [state] is [rows] as covered state, null unless readable.
+  Map<String, Object?> describe(CoveredState? state) => state != null
       ? {
           'state': 'readable',
           'path': path,
           'generation': generation,
-          'covered_sha256': state!.digest(excluding: const {'profile_state'}),
-          'rows': state!.rowCount,
+          'covered_sha256': state.digest(excluding: const {'profile_state'}),
+          'rows': state.rowCount,
         }
       : category != null
       ? {'state': 'unreadable', 'category': category, 'files': evidence}
@@ -192,13 +195,14 @@ final class RestoreService {
     if (store != null) {
       try {
         // One read transaction: the reconciliation boundary, WAL included.
-        final state = await store.readTransaction(
-          (tx) => readCoveredState((sql) => tx.getAll(sql)),
+        // The rows stay as read; the staging worker canonicalizes them.
+        final rows = await store.readTransaction(
+          (tx) => readCoveredRows((sql) => tx.getAll(sql)),
         );
         previous = _Previous.readable(
           p.relative(store.path, from: profileDirectory),
           store.token.generation,
-          state,
+          rows,
         );
       } finally {
         await store.close();
@@ -630,138 +634,28 @@ final class RestoreService {
         ) +
         1;
     final now = OperationInstant.now().text;
-    final db = sqlite.sqlite3.open(database);
-    late final Map<String, Object?> reconciliation;
-    late final String stagedInventory;
-    try {
-      db.execute('PRAGMA foreign_keys = ON');
-      db.execute('PRAGMA synchronous = FULL');
-      final backup = await readCoveredState(rawSelect(db));
-      if (backup.digest() != verified.facts.state.digest()) {
-        throw const StoreException('restore_staging_mismatch');
-      }
-      final plan = _reconcile(previous.state, backup, restoreId, now);
-      if (previous.category != null) {
-        // Newer work of an unreadable previous generation is unknown, not
-        // absent: an undecided review keeps it visible and gates transport.
-        plan.counts[unknownNewerWork] = 1;
-        plan.reviews.add({
-          'profile_id': verified.profileId,
-          'review_id': _reviewId(restoreId, unknownNewerWork, ''),
-          'family': null,
-          'operation_id': null,
-          'category': newerWorkCategory,
-          'evidence_bytes': {
-            'blob_base64': base64.encode(
-              localBytes({
-                'format': reconciliationFormat,
-                'restore_id': restoreId,
-                'table': null,
-                'key': const <Object?>[],
-                'disposition': unknownNewerWork,
-                'previous_row': null,
-                'backup_row': null,
-                'previous': previous.describe(),
-              }),
-            ),
-          },
-          'created_at': now,
-        });
-      }
-      reconciliation = {
-        'newer_work': previous.state == null
-            ? (previous.category == null
-                  ? 'none_no_previous_generation'
-                  : unknownNewerWork)
-            : plan.reviews.isEmpty
-            ? 'none'
-            : 'retained_for_review',
-        'counts': plan.counts,
-        'carried_restore_lineage': {
-          for (final entry in plan.carry.entries) entry.key: entry.value.length,
-        },
-      };
-      final adoptedFrom = {
-        for (final row in backup.tables['local_state']!) row['generation'],
-      }.toList()..sort((a, b) => (a as int).compareTo(b as int));
-      db.execute('BEGIN IMMEDIATE');
-      try {
-        db.execute(
-          "UPDATE profile_state SET installation_id=?, generation=?, write_state='writable' WHERE singleton=1",
-          [installationId, generation],
-        );
-        db.execute('UPDATE local_state SET generation=?', [generation]);
-        for (final entry in plan.carry.entries) {
-          for (final row in entry.value) {
-            _insert(db, entry.key, row);
-          }
-        }
-        for (final row in plan.reviews) {
-          _insert(db, 'reviews', row);
-        }
-        _insert(db, 'reviews', {
-          'profile_id': verified.profileId,
-          'review_id': _reviewId(restoreId, 'summary', ''),
-          'family': null,
-          'operation_id': null,
-          'category': reconciliationCategory,
-          'evidence_bytes': {
-            'blob_base64': base64.encode(
-              localBytes({
-                'format': reconciliationFormat,
-                'restore_id': restoreId,
-                'previous': previous.describe(),
-                ...reconciliation,
-              }),
-            ),
-          },
-          'created_at': now,
-        });
-        _insert(db, 'restore_journal', {
-          'profile_id': verified.profileId,
-          'restore_id': restoreId,
-          'entry_id': 'selection',
-          'from_generation': previousGeneration ?? 0,
-          'to_generation': generation,
-          'entry_bytes': {
-            'blob_base64': base64.encode(
-              localBytes({
-                'format': restoreJournalFormat,
-                'restore_id': restoreId,
-                'mode': mode.name,
-                'backup': _backupEvidence(verified),
-                'previous': previous.describe(),
-                'adopted': {
-                  'installation_id_from': verified.installationId,
-                  'installation_id_to': installationId,
-                  'backup_generation': verified.generation,
-                  'local_state_generations_from': adoptedFrom,
-                  'generation_to': generation,
-                },
-                'reconciliation': reconciliation,
-                'credentials': 'none_imported',
-                'transport': 'none_started',
-              }),
-            ),
-          },
-          'created_at': now,
-        });
-        db.execute('COMMIT');
-      } catch (_) {
-        if (!db.autocommit) {
-          db.execute('ROLLBACK');
-        }
-        rethrow;
-      }
-      if (db.select('PRAGMA integrity_check').single.values.single != 'ok' ||
-          db.select('PRAGMA foreign_key_check').isNotEmpty) {
-        throw const StoreException('restore_staging_corrupt');
-      }
-      stagedInventory = (await readCoveredState(rawSelect(db))).digest();
-    } finally {
-      db.close();
-    }
-    flushDirectory(directory.path);
+    // The staged snapshot's covered state, its comparison with the verified
+    // backup, the reconciliation and the staged digests run on a worker
+    // isolate. Small values cross into it, plus a replace restore's previous
+    // rows as read; never the snapshot bytes, which the worker reads from
+    // the staged file.
+    final staged = await _stageOffUi(
+      _Staging(
+        database: database,
+        directory: directory.path,
+        restoreId: restoreId,
+        mode: mode.name,
+        installationId: installationId,
+        generation: generation,
+        now: now,
+        profileId: verified.profileId,
+        backupInstallationId: verified.installationId,
+        backupGeneration: verified.generation,
+        backupCoveredSha256: verified.facts.state.digest(),
+        backupEvidence: _backupEvidence(verified),
+        previous: previous,
+      ),
+    );
     final intent = <String, Object?>{
       'format': restoreIntentFormat,
       'restore_id': restoreId,
@@ -772,12 +666,12 @@ final class RestoreService {
       'backup': _backupEvidence(verified),
       'staged': {
         'database': p.relative(database, from: profileDirectory),
-        'sha256': await _fileDigest(database),
-        'inventory_sha256': stagedInventory,
+        'sha256': staged.sha256,
+        'inventory_sha256': staged.inventory,
         'generation': generation,
       },
-      'previous': previous.describe(),
-      'reconciliation': reconciliation,
+      'previous': staged.previous,
+      'reconciliation': staged.reconciliation,
     };
     if (mode == RestoreMode.fresh) {
       await _writeDurable(
@@ -845,7 +739,7 @@ final class RestoreService {
     final previous = intent['previous'] as Map;
     if (previous['state'] == 'readable') {
       try {
-        await _fence(
+        await _fenceOffUi(
           p.join(profileDirectory, previous['path'] as String),
           previous['covered_sha256'] as String,
           previous['generation'] as int,
@@ -1015,54 +909,9 @@ final class RestoreService {
         throw const StoreException('restore_staging_changed');
       }
       final previous = intent['previous'] as Map;
-      final stagedDb = sqlite.sqlite3.open(
-        stagedFile,
-        mode: sqlite.OpenMode.readOnly,
-      );
-      try {
-        final stagedState = await readCoveredState(rawSelect(stagedDb));
-        final metadata = stagedState.tables['profile_state']!.single;
-        if (metadata['profile_id'] != intent['profile_id'] ||
-            metadata['installation_id'] != intent['installation_id'] ||
-            metadata['generation'] != staged['generation'] ||
-            stagedState.digest() != staged['inventory_sha256']) {
-          throw const StoreException('restore_staging_changed');
-        }
-        // Staging already carries the immutable source boundary from the
-        // original selection transaction. The pending intent must still agree.
-        final selection = stagedState.tables['restore_journal']!
-            .where(
-              (entry) =>
-                  entry['restore_id'] == restoreId &&
-                  entry['entry_id'] == 'selection',
-            )
-            .singleOrNull;
-        if (selection == null) {
-          throw const StoreException('restore_staging_changed');
-        }
-        final evidence =
-            jsonDecode(
-                  utf8.decode(
-                    base64.decode(
-                      (selection['entry_bytes'] as Map)['blob_base64']
-                          as String,
-                    ),
-                  ),
-                )
-                as Map;
-        if (selection['from_generation'] != (previous['generation'] ?? 0) ||
-            selection['to_generation'] != staged['generation'] ||
-            evidence['restore_id'] != restoreId ||
-            evidence['mode'] != intent['mode'] ||
-            !_same(
-              Map<String, Object?>.from(evidence['previous'] as Map),
-              Map<String, Object?>.from(previous),
-            )) {
-          throw const StoreException('restore_source_changed');
-        }
-      } finally {
-        stagedDb.close();
-      }
+      // Both covered-state reads and the decision's transaction run on
+      // worker isolates; the checkpoint follows the committed decision.
+      await _checkAbandonStagingOffUi(stagedFile, intent, previous, restoreId);
       if (previous['state'] == 'readable') {
         final selected = selectedRestoreId(directory);
         final selectedPath = selected == null
@@ -1082,106 +931,15 @@ final class RestoreService {
             FileSystemEntityType.file) {
           throw const StoreException('restore_source_changed');
         }
-        final db = sqlite.sqlite3.open(path);
-        try {
-          db.execute('PRAGMA foreign_keys = ON');
-          db.execute('PRAGMA synchronous = FULL');
-          db.execute('BEGIN IMMEDIATE');
-          try {
-            final state = await readCoveredState(rawSelect(db));
-            final row = state.tables['profile_state']!.single;
-            if (row['profile_id'] != intent['profile_id'] ||
-                row['installation_id'] != intent['installation_id']) {
-              throw const StoreException('foreign_profile');
-            }
-            final generation = previous['generation'] as int;
-            Map<String, Object?> decisionFor(String reason) => {
-              'blob_base64': base64.encode(
-                localBytes({
-                  'format': restoreJournalFormat,
-                  'restore_id': restoreId,
-                  'decision': reason,
-                  'staging_retained': stagedPath,
-                }),
-              ),
-            };
-            final decision = decisionFor(reason);
-            final decisions = state.tables['restore_journal']!
-                .where((entry) => entry['restore_id'] == restoreId)
-                .toList();
-            if (decisions.isNotEmpty) {
-              // Only this restore's exact committed decision, for a known
-              // reason, can bridge the marker gap. Remove just that row to
-              // re-check every pre-decision work byte.
-              final entry = decisions.singleOrNull;
-              final journaled = entry == null
-                  ? null
-                  : _abandonReasons
-                        .where(
-                          (known) => _same(
-                            entry['entry_bytes'] as Map<String, Object?>,
-                            decisionFor(known),
-                          ),
-                        )
-                        .singleOrNull;
-              if (entry == null ||
-                  journaled == null ||
-                  entry['profile_id'] != intent['profile_id'] ||
-                  entry['entry_id'] != 'abandoned' ||
-                  entry['from_generation'] != row['generation'] ||
-                  entry['to_generation'] != row['generation'] ||
-                  row['write_state'] != 'writable' ||
-                  (row['generation'] != generation &&
-                      row['generation'] != generation + 1)) {
-                throw const StoreException('restore_source_changed');
-              }
-              markerReason = journaled;
-              final beforeDecision = CoveredState({
-                ...state.tables,
-                'restore_journal': [
-                  for (final candidate in state.tables['restore_journal']!)
-                    if (!identical(candidate, entry)) candidate,
-                ],
-              }, state.keys);
-              if (beforeDecision.digest(excluding: const {'profile_state'}) !=
-                  previous['covered_sha256']) {
-                throw const StoreException('restore_source_changed');
-              }
-            } else {
-              if (state.digest(excluding: const {'profile_state'}) !=
-                  previous['covered_sha256']) {
-                throw const StoreException('restore_source_changed');
-              }
-              if (row['write_state'] == 'fenced' &&
-                  row['generation'] == generation + 1) {
-                db.execute(
-                  "UPDATE profile_state SET write_state='writable' WHERE singleton=1",
-                );
-              } else if (row['write_state'] != 'writable' ||
-                  row['generation'] != generation) {
-                throw const StoreException('restore_source_changed');
-              }
-              _insert(db, 'restore_journal', {
-                'profile_id': intent['profile_id'],
-                'restore_id': restoreId,
-                'entry_id': 'abandoned',
-                'from_generation': row['generation'],
-                'to_generation': row['generation'],
-                'entry_bytes': decision,
-                'created_at': OperationInstant.now().text,
-              });
-            }
-            db.execute('COMMIT');
-            await checkpoint?.call('restore-abandon-committed');
-          } catch (_) {
-            if (!db.autocommit) {
-              db.execute('ROLLBACK');
-            }
-            rethrow;
-          }
-        } finally {
-          db.close();
-        }
+        markerReason = await _journalAbandonOffUi(
+          path,
+          intent,
+          previous,
+          restoreId,
+          reason,
+          stagedPath,
+        );
+        await checkpoint?.call('restore-abandon-committed');
       }
       await _writeDurable(
         File(
@@ -1247,8 +1005,409 @@ final class RestoreService {
   }
 }
 
+/// What the staging worker needs, all plain values: never the verified
+/// backup's snapshot bytes, a store or a checkpoint callback.
+final class _Staging {
+  _Staging({
+    required this.database,
+    required this.directory,
+    required this.restoreId,
+    required this.mode,
+    required this.installationId,
+    required this.generation,
+    required this.now,
+    required this.profileId,
+    required this.backupInstallationId,
+    required this.backupGeneration,
+    required this.backupCoveredSha256,
+    required this.backupEvidence,
+    required this.previous,
+  });
+  final String database;
+  final String directory;
+  final String restoreId;
+  final String mode;
+  final String installationId;
+  final int generation;
+  final String now;
+  final String profileId;
+  final String backupInstallationId;
+  final int backupGeneration;
+  final String backupCoveredSha256;
+  final Map<String, Object?> backupEvidence;
+  final _Previous previous;
+}
+
+/// The staged generation's reconciliation, inventory digest, file digest and
+/// the previous generation's description, as the intent records them.
+typedef _Staged = ({
+  Map<String, Object?> reconciliation,
+  String inventory,
+  String sha256,
+  Map<String, Object?> previous,
+});
+
+Future<_Staged> _stageOffUi(_Staging staging) =>
+    runOffUiIsolate(() => _stageDatabase(staging));
+
+/// Turns the staged snapshot into the next generation in one SQLite
+/// transaction (see [RestoreService._stage]), then flushes its directory and
+/// digests the staged file. Runs on a worker isolate.
+Future<_Staged> _stageDatabase(_Staging staging) async {
+  final _Staging(
+    :database,
+    :restoreId,
+    :installationId,
+    :generation,
+    :now,
+    :previous,
+  ) = staging;
+  final db = sqlite.sqlite3.open(database);
+  late final Map<String, Object?> reconciliation;
+  late final String stagedInventory;
+  late final Map<String, Object?> described;
+  try {
+    db.execute('PRAGMA foreign_keys = ON');
+    db.execute('PRAGMA synchronous = FULL');
+    final backup = await readCoveredState(rawSelect(db));
+    if (backup.digest() != staging.backupCoveredSha256) {
+      throw const StoreException('restore_staging_mismatch');
+    }
+    final previousState = previous.rows == null
+        ? null
+        : coveredStateOf(previous.rows!);
+    described = previous.describe(previousState);
+    final plan = _reconcile(previousState, backup, restoreId, now);
+    if (previous.category != null) {
+      // Newer work of an unreadable previous generation is unknown, not
+      // absent: an undecided review keeps it visible and gates transport.
+      plan.counts[unknownNewerWork] = 1;
+      plan.reviews.add({
+        'profile_id': staging.profileId,
+        'review_id': _reviewId(restoreId, unknownNewerWork, ''),
+        'family': null,
+        'operation_id': null,
+        'category': newerWorkCategory,
+        'evidence_bytes': {
+          'blob_base64': base64.encode(
+            localBytes({
+              'format': reconciliationFormat,
+              'restore_id': restoreId,
+              'table': null,
+              'key': const <Object?>[],
+              'disposition': unknownNewerWork,
+              'previous_row': null,
+              'backup_row': null,
+              'previous': described,
+            }),
+          ),
+        },
+        'created_at': now,
+      });
+    }
+    reconciliation = {
+      'newer_work': previousState == null
+          ? (previous.category == null
+                ? 'none_no_previous_generation'
+                : unknownNewerWork)
+          : plan.reviews.isEmpty
+          ? 'none'
+          : 'retained_for_review',
+      'counts': plan.counts,
+      'carried_restore_lineage': {
+        for (final entry in plan.carry.entries) entry.key: entry.value.length,
+      },
+    };
+    final adoptedFrom = {
+      for (final row in backup.tables['local_state']!) row['generation'],
+    }.toList()..sort((a, b) => (a as int).compareTo(b as int));
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      db.execute(
+        "UPDATE profile_state SET installation_id=?, generation=?, write_state='writable' WHERE singleton=1",
+        [installationId, generation],
+      );
+      db.execute('UPDATE local_state SET generation=?', [generation]);
+      for (final entry in plan.carry.entries) {
+        for (final row in entry.value) {
+          _insert(db, entry.key, row);
+        }
+      }
+      for (final row in plan.reviews) {
+        _insert(db, 'reviews', row);
+      }
+      _insert(db, 'reviews', {
+        'profile_id': staging.profileId,
+        'review_id': _reviewId(restoreId, 'summary', ''),
+        'family': null,
+        'operation_id': null,
+        'category': reconciliationCategory,
+        'evidence_bytes': {
+          'blob_base64': base64.encode(
+            localBytes({
+              'format': reconciliationFormat,
+              'restore_id': restoreId,
+              'previous': described,
+              ...reconciliation,
+            }),
+          ),
+        },
+        'created_at': now,
+      });
+      _insert(db, 'restore_journal', {
+        'profile_id': staging.profileId,
+        'restore_id': restoreId,
+        'entry_id': 'selection',
+        'from_generation': previous.generation ?? 0,
+        'to_generation': generation,
+        'entry_bytes': {
+          'blob_base64': base64.encode(
+            localBytes({
+              'format': restoreJournalFormat,
+              'restore_id': restoreId,
+              'mode': staging.mode,
+              'backup': staging.backupEvidence,
+              'previous': described,
+              'adopted': {
+                'installation_id_from': staging.backupInstallationId,
+                'installation_id_to': installationId,
+                'backup_generation': staging.backupGeneration,
+                'local_state_generations_from': adoptedFrom,
+                'generation_to': generation,
+              },
+              'reconciliation': reconciliation,
+              'credentials': 'none_imported',
+              'transport': 'none_started',
+            }),
+          ),
+        },
+        'created_at': now,
+      });
+      db.execute('COMMIT');
+    } catch (_) {
+      if (!db.autocommit) {
+        db.execute('ROLLBACK');
+      }
+      rethrow;
+    }
+    if (db.select('PRAGMA integrity_check').single.values.single != 'ok' ||
+        db.select('PRAGMA foreign_key_check').isNotEmpty) {
+      throw const StoreException('restore_staging_corrupt');
+    }
+    stagedInventory = (await readCoveredState(rawSelect(db))).digest();
+  } finally {
+    db.close();
+  }
+  flushDirectory(staging.directory);
+  return (
+    reconciliation: reconciliation,
+    inventory: stagedInventory,
+    sha256: await _fileDigest(database),
+    previous: described,
+  );
+}
+
+Future<void> _fenceOffUi(String path, String coveredSha256, int generation) =>
+    runOffUiIsolate(() => _fence(path, coveredSha256, generation));
+
+Future<void> _checkAbandonStagingOffUi(
+  String stagedFile,
+  Map<String, Object?> intent,
+  Map previous,
+  String restoreId,
+) => runOffUiIsolate(
+  () => _checkAbandonStaging(stagedFile, intent, previous, restoreId),
+);
+
+/// Before an abandonment: the staged generation still holds exactly what
+/// [intent] recorded, including its selection journal entry's source
+/// boundary. Runs on a worker isolate.
+Future<void> _checkAbandonStaging(
+  String stagedFile,
+  Map<String, Object?> intent,
+  Map previous,
+  String restoreId,
+) async {
+  final staged = intent['staged'] as Map;
+  final stagedDb = sqlite.sqlite3.open(
+    stagedFile,
+    mode: sqlite.OpenMode.readOnly,
+  );
+  try {
+    final stagedState = await readCoveredState(rawSelect(stagedDb));
+    final metadata = stagedState.tables['profile_state']!.single;
+    if (metadata['profile_id'] != intent['profile_id'] ||
+        metadata['installation_id'] != intent['installation_id'] ||
+        metadata['generation'] != staged['generation'] ||
+        stagedState.digest() != staged['inventory_sha256']) {
+      throw const StoreException('restore_staging_changed');
+    }
+    // Staging already carries the immutable source boundary from the
+    // original selection transaction. The pending intent must still agree.
+    final selection = stagedState.tables['restore_journal']!
+        .where(
+          (entry) =>
+              entry['restore_id'] == restoreId &&
+              entry['entry_id'] == 'selection',
+        )
+        .singleOrNull;
+    if (selection == null) {
+      throw const StoreException('restore_staging_changed');
+    }
+    final evidence =
+        jsonDecode(
+              utf8.decode(
+                base64.decode(
+                  (selection['entry_bytes'] as Map)['blob_base64'] as String,
+                ),
+              ),
+            )
+            as Map;
+    if (selection['from_generation'] != (previous['generation'] ?? 0) ||
+        selection['to_generation'] != staged['generation'] ||
+        evidence['restore_id'] != restoreId ||
+        evidence['mode'] != intent['mode'] ||
+        !_same(
+          Map<String, Object?>.from(evidence['previous'] as Map),
+          Map<String, Object?>.from(previous),
+        )) {
+      throw const StoreException('restore_source_changed');
+    }
+  } finally {
+    stagedDb.close();
+  }
+}
+
+Future<String> _journalAbandonOffUi(
+  String path,
+  Map<String, Object?> intent,
+  Map previous,
+  String restoreId,
+  String reason,
+  String stagedPath,
+) => runOffUiIsolate(
+  () => _journalAbandon(path, intent, previous, restoreId, reason, stagedPath),
+);
+
+/// Journals the abandonment in the kept generation at [path] in one
+/// transaction, after checking its covered state against the boundary
+/// recorded before staging, and returns the reason the marker records. A
+/// decision already committed for this restore is checked and kept, and its
+/// own reason returned. Runs on a worker isolate.
+Future<String> _journalAbandon(
+  String path,
+  Map<String, Object?> intent,
+  Map previous,
+  String restoreId,
+  String reason,
+  String stagedPath,
+) async {
+  var markerReason = reason;
+  final db = sqlite.sqlite3.open(path);
+  try {
+    db.execute('PRAGMA foreign_keys = ON');
+    db.execute('PRAGMA synchronous = FULL');
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      final state = await readCoveredState(rawSelect(db));
+      final row = state.tables['profile_state']!.single;
+      if (row['profile_id'] != intent['profile_id'] ||
+          row['installation_id'] != intent['installation_id']) {
+        throw const StoreException('foreign_profile');
+      }
+      final generation = previous['generation'] as int;
+      Map<String, Object?> decisionFor(String reason) => {
+        'blob_base64': base64.encode(
+          localBytes({
+            'format': restoreJournalFormat,
+            'restore_id': restoreId,
+            'decision': reason,
+            'staging_retained': stagedPath,
+          }),
+        ),
+      };
+      final decision = decisionFor(reason);
+      final decisions = state.tables['restore_journal']!
+          .where((entry) => entry['restore_id'] == restoreId)
+          .toList();
+      if (decisions.isNotEmpty) {
+        // Only this restore's exact committed decision, for a known
+        // reason, can bridge the marker gap. Remove just that row to
+        // re-check every pre-decision work byte.
+        final entry = decisions.singleOrNull;
+        final journaled = entry == null
+            ? null
+            : _abandonReasons
+                  .where(
+                    (known) => _same(
+                      entry['entry_bytes'] as Map<String, Object?>,
+                      decisionFor(known),
+                    ),
+                  )
+                  .singleOrNull;
+        if (entry == null ||
+            journaled == null ||
+            entry['profile_id'] != intent['profile_id'] ||
+            entry['entry_id'] != 'abandoned' ||
+            entry['from_generation'] != row['generation'] ||
+            entry['to_generation'] != row['generation'] ||
+            row['write_state'] != 'writable' ||
+            (row['generation'] != generation &&
+                row['generation'] != generation + 1)) {
+          throw const StoreException('restore_source_changed');
+        }
+        markerReason = journaled;
+        final beforeDecision = CoveredState({
+          ...state.tables,
+          'restore_journal': [
+            for (final candidate in state.tables['restore_journal']!)
+              if (!identical(candidate, entry)) candidate,
+          ],
+        }, state.keys);
+        if (beforeDecision.digest(excluding: const {'profile_state'}) !=
+            previous['covered_sha256']) {
+          throw const StoreException('restore_source_changed');
+        }
+      } else {
+        if (state.digest(excluding: const {'profile_state'}) !=
+            previous['covered_sha256']) {
+          throw const StoreException('restore_source_changed');
+        }
+        if (row['write_state'] == 'fenced' &&
+            row['generation'] == generation + 1) {
+          db.execute(
+            "UPDATE profile_state SET write_state='writable' WHERE singleton=1",
+          );
+        } else if (row['write_state'] != 'writable' ||
+            row['generation'] != generation) {
+          throw const StoreException('restore_source_changed');
+        }
+        _insert(db, 'restore_journal', {
+          'profile_id': intent['profile_id'],
+          'restore_id': restoreId,
+          'entry_id': 'abandoned',
+          'from_generation': row['generation'],
+          'to_generation': row['generation'],
+          'entry_bytes': decision,
+          'created_at': OperationInstant.now().text,
+        });
+      }
+      db.execute('COMMIT');
+    } catch (_) {
+      if (!db.autocommit) {
+        db.execute('ROLLBACK');
+      }
+      rethrow;
+    }
+  } finally {
+    db.close();
+  }
+  return markerReason;
+}
+
 /// Fences the previous generation in place after checking that its covered
 /// state is exactly the reconciliation boundary. Repeating it is a no-op.
+/// Runs on a worker isolate ([_fenceOffUi]).
 Future<void> _fence(String path, String coveredSha256, int generation) async {
   final db = sqlite.sqlite3.open(path);
   try {
