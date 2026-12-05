@@ -7,6 +7,7 @@ import 'package:alkion/data/session_writer.dart' show UnsavedEditors;
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
+import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/ui/catalog_history_editor.dart';
 import 'package:alkion/units/unit_service.dart';
@@ -123,8 +124,9 @@ void main() {
   Future<void> open(
     WidgetTester tester,
     _Repository repository,
-    List<LoggedSet> sets,
-  ) async {
+    List<LoggedSet> sets, {
+    Locale locale = const Locale('en'),
+  }) async {
     await tester.pumpWidget(
       ChangeNotifierProvider<UnitService>.value(
         value: UnitService(),
@@ -151,6 +153,7 @@ void main() {
               child: const Text('open'),
             ),
           ),
+          locale: locale,
         ),
       ),
     );
@@ -159,7 +162,7 @@ void main() {
   }
 
   Future<void> close(WidgetTester tester) async {
-    await tester.tap(find.byTooltip('Close'));
+    await tester.tap(find.byType(IconButton).first);
     await tester.pumpAndSettle();
   }
 
@@ -187,28 +190,73 @@ void main() {
     expect(find.byType(CatalogHistoryEditor), findsOneWidget);
   });
 
-  testWidgets('discard names sets, is destructive and offers Keep editing', (
-    tester,
-  ) async {
-    final repository = _Repository();
-    await open(tester, repository, [_row('a')]);
-    await tester.tap(find.byTooltip('Remove'));
-    await tester.pumpAndSettle();
-    await close(tester);
-    expect(find.text('Discard set changes?'), findsOneWidget);
-    expect(
-      find.text('Your unsaved changes to these sets will be lost.'),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Keep editing'));
-    await tester.pumpAndSettle();
-    expect(find.byType(CatalogHistoryEditor), findsOneWidget);
-    await close(tester);
-    await tester.tap(find.text('Discard'));
-    await tester.pumpAndSettle();
-    expect(find.byType(CatalogHistoryEditor), findsNothing);
-    expect(repository.committed, isEmpty);
-  });
+  for (final (locale, keep, discard) in [
+    ('en', 'Keep editing', 'Discard'),
+    ('it', 'Continua a modificare', 'Scarta'),
+  ]) {
+    testWidgets('the one discard dialog counts unsaved sets; Keep editing '
+        'keeps the editor and its edits, Discard closes it ($locale)', (
+      tester,
+    ) async {
+      final l = lookupAppLocalizations(Locale(locale));
+      final repository = _Repository();
+      setPhone(tester, width: 412, height: 2400);
+      await open(tester, repository, [
+        _row('a'),
+        _row('b'),
+      ], locale: Locale(locale));
+      final remove = find.byTooltip(l.commonRemove);
+      await tester.tap(remove.first);
+      await tester.pumpAndSettle();
+      await close(tester);
+      expect(find.text(l.plainHistoryDiscardTitle), findsOneWidget);
+      expect(find.text(l.plainHistoryDiscardSets(1)), findsOneWidget);
+      await tester.tap(find.text(keep));
+      await tester.pumpAndSettle();
+      expect(find.byType(CatalogHistoryEditor), findsOneWidget);
+      // The edit survived Keep editing: the row is still marked removed.
+      expect(find.text(l.historySetRemoved), findsOneWidget);
+      await tester.tap(find.byTooltip(l.commonRemove));
+      await tester.pumpAndSettle();
+      await close(tester);
+      expect(find.text(l.plainHistoryDiscardSets(2)), findsOneWidget);
+      for (final word in ['owed', 'stored', 'pending']) {
+        expect(find.textContaining(word), findsNothing, reason: word);
+      }
+      await tester.tap(find.text(discard));
+      await tester.pumpAndSettle();
+      expect(find.byType(CatalogHistoryEditor), findsNothing);
+      expect(repository.committed, isEmpty);
+      expect(repository.prepared, isEmpty);
+    });
+
+    testWidgets('a failed save says Couldn\'t save with the mapped message '
+        'and one action, never the exception text ($locale)', (tester) async {
+      final l = lookupAppLocalizations(Locale(locale));
+      final repository = _Repository()
+        ..failure = StateError('SqliteException: disk I/O error at /tmp/x');
+      await open(tester, repository, [_row('a')], locale: Locale(locale));
+      await tester.tap(find.byTooltip(l.commonRemove));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l.commonSave));
+      await tester.pumpAndSettle();
+      expect(find.text(l.editorSaveFailed), findsOneWidget);
+      expect(find.text(l.errorUnexpected), findsOneWidget);
+      expect(find.textContaining('Sqlite'), findsNothing);
+      expect(find.textContaining('/tmp'), findsNothing);
+      final dialog = find.ancestor(
+        of: find.text(l.editorSaveFailed),
+        matching: find.byType(Container),
+      );
+      expect(
+        find.descendant(of: dialog.first, matching: find.byType(TextButton)),
+        findsOneWidget,
+      );
+      await tester.tap(find.text(l.commonOk));
+      await tester.pumpAndSettle();
+      expect(find.text(l.historyNotSavedWillRetry), findsOneWidget);
+    });
+  }
 
   testWidgets('rows are numbered among the sets that stay', (tester) async {
     setPhone(tester, width: 412, height: 2400);
@@ -221,46 +269,49 @@ void main() {
     expect(find.text('SET 3'), findsNothing);
   });
 
-  testWidgets('a failed save names sets, uses the mapper and can be closed; '
-      'the owed write retries once with its own identity', (tester) async {
-    final repository = _Repository()
-      ..failure = const StoreException('document_busy');
-    await open(tester, repository, [_row('a'), _row('b')]);
-    await tester.tap(find.byTooltip('Remove').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
-    expect(find.text('Sets not saved'), findsOneWidget);
-    expect(
-      find.text('Alkion is still busy. Try again in a moment.'),
-      findsOneWidget,
-    );
-    expect(find.text('Could not add exercise. Try again.'), findsNothing);
-    await tester.tap(find.text('OK'));
-    await tester.pumpAndSettle();
-    expect(find.text('Not saved · will retry'), findsOneWidget);
-    // The owed delete cannot be undone, but other sets stay editable.
-    final undo = tester.widget<IconButton>(
-      find.ancestor(
-        of: find.byTooltip('Undo'),
-        matching: find.byType(IconButton),
-      ),
-    );
-    expect(undo.onPressed, isNull);
-    final prepared = repository.prepared.length;
-    // Only an owed write remains: closing needs no prompt.
-    await close(tester);
-    expect(find.text('Discard set changes?'), findsNothing);
-    expect(find.byType(CatalogHistoryEditor), findsNothing);
-    expect(UnsavedEditors.instance.unsaved(), ['catalog_history']);
-    repository.failure = null;
-    await UnsavedEditors.instance.retryOwed();
-    expect(repository.committed, hasLength(1));
-    expect(repository.prepared, hasLength(prepared));
-    expect(UnsavedEditors.instance.unsaved(), isEmpty);
-    await UnsavedEditors.instance.retryOwed();
-    expect(repository.committed, hasLength(1));
-  });
+  testWidgets(
+    'a failed save uses the shared dialog and mapper and can be closed; '
+    'the owed write retries once with its own identity',
+    (tester) async {
+      final repository = _Repository()
+        ..failure = const StoreException('document_busy');
+      await open(tester, repository, [_row('a'), _row('b')]);
+      await tester.tap(find.byTooltip('Remove').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text("Couldn't save"), findsOneWidget);
+      expect(
+        find.text('Alkion is still busy. Try again in a moment.'),
+        findsOneWidget,
+      );
+      expect(find.text('Could not add exercise. Try again.'), findsNothing);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.text('Not saved yet'), findsOneWidget);
+      // The owed delete cannot be undone, but other sets stay editable.
+      final undo = tester.widget<IconButton>(
+        find.ancestor(
+          of: find.byTooltip('Undo'),
+          matching: find.byType(IconButton),
+        ),
+      );
+      expect(undo.onPressed, isNull);
+      final prepared = repository.prepared.length;
+      // Only an owed write remains: closing needs no prompt.
+      await close(tester);
+      expect(find.text('Discard unsaved changes?'), findsNothing);
+      expect(find.byType(CatalogHistoryEditor), findsNothing);
+      expect(UnsavedEditors.instance.unsaved(), ['catalog_history']);
+      repository.failure = null;
+      await UnsavedEditors.instance.retryOwed();
+      expect(repository.committed, hasLength(1));
+      expect(repository.prepared, hasLength(prepared));
+      expect(UnsavedEditors.instance.unsaved(), isEmpty);
+      await UnsavedEditors.instance.retryOwed();
+      expect(repository.committed, hasLength(1));
+    },
+  );
 
   testWidgets('a permanent failure shows the mapped conflict, not "will '
       'retry"', (tester) async {
@@ -273,7 +324,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
-    expect(find.text('Not saved · will retry'), findsNothing);
+    expect(find.text('Not saved yet'), findsNothing);
     expect(
       find.text('This changed since you opened it. Open it again and retry.'),
       findsOneWidget,

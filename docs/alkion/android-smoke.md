@@ -47,3 +47,16 @@ Record failures and unrun steps as such. This smoke check does not qualify
 power-loss durability, every provider, owner-device behavior, release signing,
 live legacy migration or an Animus connection. Ordinary analysis, tests, format
 and normal Linux/APK builds remain the automated development gates.
+
+## Legacy store removal device check
+
+For the first install of the schema 8 build over an existing profile (owner
+gate 2 in [owner gates](owner-gates.md#legacy-store-removal-gates-schema-8)),
+after settling Animus sends and verifying a backup of the old build on the host:
+
+- The old profile shows the refusal screen, not the app.
+- Save a copy writes a `.tar`; Start new then creates a fresh profile and the
+  old files remain beside it.
+- A backup made by the new build restores; a backup from the old build is
+  refused as not restorable here.
+- Attach Animus again.

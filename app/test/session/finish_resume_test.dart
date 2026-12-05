@@ -229,19 +229,6 @@ void main() {
     },
   );
 
-  test('a resumed finish derives its PR against the draft baseline', () async {
-    final c = await controller(
-      draftWith(sessionId: 'S', sessionDate: '2026-09-20'),
-    );
-    await c.commitFinish(WorkoutRepository.local(db));
-    final top = await db.get(
-      'SELECT * FROM reps_compat1_legacy_local WHERE id=?',
-      ['s1'],
-    );
-    expect([top['legacy_local_top'], top['legacy_local_pr']], [1, 1]);
-    expect([top['is_top_set'], top['is_pr']], [0, 0]);
-  });
-
   test(
     'a finish that fails after its writes keeps the draft and records no snapshot',
     () async {

@@ -1,3 +1,4 @@
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/data/finished_session_store.dart';
 import '../../../tool/alkion_store_recovery.dart' show workflowDraft;
@@ -14,8 +15,8 @@ import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/store/schema.dart';
 import '../domains/local_screen_harness.dart' show RealZoneDatabase;
+import '../../support/catalog_rows.dart';
 
 class ForwardCommitFailure extends RealZoneDatabase {
   ForwardCommitFailure(LocalDatabase database) : super(database, Zone.current);
@@ -126,6 +127,28 @@ class PendingDraftGate extends RealZoneDatabase {
   }
 }
 
+/// [draft] as a catalog draft (spec D1: a stored draft block without a
+/// catalog selection makes the profile legacy): each block pins its
+/// definition's synthetic selection and each set carries its exact evidence.
+SessionDraft catalogDraft(SessionDraft draft) {
+  final json = jsonDecode(jsonEncode(draft.toJson())) as Map<String, dynamic>;
+  for (final block in (json['blocks'] as List).cast<Map<String, dynamic>>()) {
+    final id = block['exerciseId'] as String;
+    block['catalogSelection'] = syntheticSelection(id).toJson();
+    for (final set in [
+      ...block['warmupSets'] as List,
+      ...block['workingSets'] as List,
+    ].cast<Map<String, dynamic>>()) {
+      set['catalog'] = syntheticSetEvidence(
+        id,
+        '${set['originalWeight'] ?? set['weightKg']}',
+        '${set['reps']}',
+      ).toJson();
+    }
+  }
+  return SessionDraft.fromJson(json);
+}
+
 Future<Object?> persistenceOutcome(Future<void> future) async {
   try {
     await future.timeout(const Duration(seconds: 8));
@@ -149,7 +172,6 @@ void main() {
       final store = await LocalStore.open(
         profile: profile,
         expectedProfileId: profile.profileId,
-        schema: prescriptionSchemaRegistry(),
       );
       ActiveSessionController? controller;
       try {
@@ -165,10 +187,14 @@ void main() {
                 'name': 'Synthetic',
                 'plate_step_kg': '2.50',
                 'is_template': 0,
+                'execution_definition_bytes': syntheticDefinitionBytes(
+                  'exercise',
+                ),
               },
             },
           ),
         );
+        await seedSyntheticContext(store, 'exercise');
         final d = DraftStore.local(store);
         await d.load();
         final exercise = Exercise(
@@ -180,46 +206,48 @@ void main() {
           plateStepKg: 2.5,
           isTemplate: false,
         );
-        final draft = SessionDraft(
-          templateId: null,
-          name: 'Synthetic',
-          focus: 'legs',
-          startedAt: DateTime.now().subtract(const Duration(minutes: 5)),
-          blocks: [
-            BlockState(
-              exercise: exercise,
-              resolved: ResolvedSlot(
+        final draft = catalogDraft(
+          SessionDraft(
+            templateId: null,
+            name: 'Synthetic',
+            focus: 'legs',
+            startedAt: DateTime.now().subtract(const Duration(minutes: 5)),
+            blocks: [
+              BlockState(
                 exercise: exercise,
-                workSets: 2,
-                warmupSets: 0,
-                repLow: 5,
-                repHigh: 8,
-                rirLow: 1,
-                rirHigh: 2,
+                resolved: ResolvedSlot(
+                  exercise: exercise,
+                  workSets: 2,
+                  warmupSets: 0,
+                  repLow: 5,
+                  repHigh: 8,
+                  rirLow: 1,
+                  rirHigh: 2,
+                ),
+                warmupSets: [],
+                workingSets: [
+                  SetState(
+                    id: 'done',
+                    weightKg: 80.125,
+                    reps: 5,
+                    rir: 9,
+                    isWarmup: false,
+                    done: true,
+                    originalWeight: '80.125000000000000100',
+                  ),
+                  SetState(
+                    id: 'planned',
+                    weightKg: 81.5,
+                    reps: 5,
+                    rir: null,
+                    isWarmup: false,
+                    done: false,
+                  ),
+                ],
+                expanded: true,
               ),
-              warmupSets: [],
-              workingSets: [
-                SetState(
-                  id: 'done',
-                  weightKg: 80.125,
-                  reps: 5,
-                  rir: 9,
-                  isWarmup: false,
-                  done: true,
-                  originalWeight: '80.125000000000000100',
-                ),
-                SetState(
-                  id: 'planned',
-                  weightKg: 81.5,
-                  reps: 5,
-                  rir: null,
-                  isWarmup: false,
-                  done: false,
-                ),
-              ],
-              expanded: true,
-            ),
-          ],
+            ],
+          ),
         );
         controller = ActiveSessionController.fromDraft(draft, draftStore: d);
         controller.setRestRaw(DateTime.now(), 120);
@@ -262,7 +290,14 @@ void main() {
         expect(base64Encode(intent.action.bytes), bytes);
         expect(controller.hasSession, isFalse);
         expect(
-          (await store.get('SELECT * FROM sets'))['weight_kg'],
+          CatalogSetEvidence.fromJson(
+            decodeCatalogBytes(
+              (await store.get(
+                    "SELECT * FROM sets WHERE id='done'",
+                  ))['catalog_set_bytes']
+                  as Object,
+            ),
+          ).metrics['reported_load']!.raw,
           '80.125000000000000100',
         );
         expect((await store.getAll('SELECT * FROM sessions')).length, 1);
@@ -285,7 +320,6 @@ void main() {
           final reopened = await LocalStore.open(
             profile: profile,
             expectedProfileId: profile.profileId,
-            schema: prescriptionSchemaRegistry(),
           );
           expect(await reopened.inventory(), expected);
           await checkpoint(reopened, root, 'reopen-$i');
@@ -310,7 +344,6 @@ void main() {
       final store = await LocalStore.open(
         profile: profile,
         expectedProfileId: profile.profileId,
-        schema: prescriptionSchemaRegistry(),
       );
       ActiveSessionController? controller;
       StreamSubscription<RecoveryPhase>? subscription;
@@ -323,12 +356,19 @@ void main() {
             'workflow-ex',
             0,
             {
-              'fields': {'name': 'Synthetic', 'is_template': 0},
+              'fields': {
+                'name': 'Synthetic',
+                'is_template': 0,
+                'execution_definition_bytes': syntheticDefinitionBytes(
+                  'workflow-ex',
+                ),
+              },
             },
           ),
         );
-        final draft = SessionDraft.fromJson(
-              Map<String, dynamic>.from(workflowDraft()),
+        await seedSyntheticContext(store, 'workflow-ex');
+        final draft = catalogDraft(
+              SessionDraft.fromJson(Map<String, dynamic>.from(workflowDraft())),
             ),
             d = DraftStore.local(store);
         await d.save(draft);
@@ -413,7 +453,13 @@ void main() {
             'dependency-exercise',
             0,
             {
-              'fields': {'name': 'Dependency', 'is_template': 0},
+              'fields': {
+                'name': 'Dependency',
+                'is_template': 0,
+                'execution_definition_bytes': syntheticDefinitionBytes(
+                  'dependency-exercise',
+                ),
+              },
             },
             operationId: 'missing-workflow-dependency',
           ),
@@ -430,7 +476,6 @@ void main() {
           final reopened = await LocalStore.open(
             profile: profile,
             expectedProfileId: profile.profileId,
-            schema: prescriptionSchemaRegistry(),
           );
           expect(await reopened.inventory(), expected);
           await checkpoint(reopened, root, 'reopen-$i');
@@ -457,7 +502,6 @@ void main() {
         final store = await LocalStore.open(
           profile: profile,
           expectedProfileId: profile.profileId,
-          schema: prescriptionSchemaRegistry(),
         );
         final gate = PendingDraftGate(store, afterCommit: after);
         ActiveSessionController? controller;
@@ -466,9 +510,13 @@ void main() {
           await seed(store, RecordKind.exercise, 'workflow-ex', {
             'name': 'Synthetic workflow',
             'is_template': 0,
+            'execution_definition_bytes': syntheticDefinitionBytes(
+              'workflow-ex',
+            ),
           });
-          final draft = SessionDraft.fromJson(
-            Map<String, dynamic>.from(workflowDraft()),
+          await seedSyntheticContext(store, 'workflow-ex');
+          final draft = catalogDraft(
+            SessionDraft.fromJson(Map<String, dynamic>.from(workflowDraft())),
           );
           final drafts = DraftStore.local(gate);
           await drafts.load();
@@ -566,7 +614,6 @@ void main() {
             final reopened = await LocalStore.open(
               profile: profile,
               expectedProfileId: profile.profileId,
-              schema: prescriptionSchemaRegistry(),
             );
             expect(await reopened.inventory(), expected);
             await checkpoint(reopened, root, 'reopen-$i');
@@ -599,10 +646,16 @@ void main() {
             'workflow-warmup',
             'workflow-set',
           });
+          // The exact typed load lives in the catalog set evidence.
           expect(
-            (expected['sets'] as List).singleWhere(
-              (s) => s['id'] == 'workflow-set',
-            )['weight_kg'],
+            CatalogSetEvidence.fromJson(
+              decodeCatalogBytes(
+                (expected['sets'] as List).singleWhere(
+                      (s) => s['id'] == 'workflow-set',
+                    )['catalog_set_bytes']
+                    as Object,
+              ),
+            ).metrics['reported_load']!.raw,
             '80.12500000000000000100',
           );
           expect((expected['operations'] as List), hasLength(1));

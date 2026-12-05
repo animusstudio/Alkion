@@ -22,6 +22,7 @@ import '../util/dates.dart';
 import '../util/number_input.dart';
 import '../widgets/stepper.dart';
 import '../widgets/w_dialog.dart';
+import 'history_discard_dialog.dart';
 
 /// The bodyweight the sheet accepts, inclusive, in the DISPLAY [unit]:
 /// 20 to 500 kg, or 44 to 1100 lb. Save converts the value to kg with
@@ -448,7 +449,7 @@ class _AddWeightSheetState extends State<_AddWeightSheet>
   }
 
   /// Back, scrim and drag all come here through [PopScope]: a changed sheet
-  /// asks "Discard changes?" first, the same policy as the Plan editors.
+  /// asks "Discard unsaved changes?" first, the same policy as the Plan editors.
   Future<void> _confirmDiscard() async {
     if (_confirming || _saving) {
       // A drag released meanwhile settles back instead of hanging open.
@@ -456,18 +457,10 @@ class _AddWeightSheetState extends State<_AddWeightSheet>
       return;
     }
     _confirming = true;
-    final l = AppLocalizations.of(context);
-    final discard = await showWConfirm(
-      context,
-      title: l.planDiscardTitle,
-      message: l.bodyweightDiscardMessage,
-      cancelLabel: l.commonKeepEditing,
-      confirmLabel: l.commonDiscard,
-      destructive: true,
-    );
+    final discard = await showHistoryDiscardDialog(context);
     _confirming = false;
     if (!mounted) return;
-    if (discard != true) {
+    if (!discard) {
       setState(() => _drag = 0);
       return;
     }

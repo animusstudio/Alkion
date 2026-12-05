@@ -113,7 +113,7 @@ class _BodyweightViewState extends State<BodyweightView> {
             _BodyweightSummary(
               title: l.bodyweightTitle,
               // One count everywhere: every stored entry, readable or not.
-              subtitle: l.bodyweightDailyLog(allEntries.length),
+              subtitle: l.bodyweightEntriesCount(allEntries.length),
             ),
             const SizedBox(height: 16),
 
@@ -151,9 +151,8 @@ class _BodyweightViewState extends State<BodyweightView> {
 
             if (allEntries.any((entry) => !entry.dateAvailable))
               Text(
-                l.alkionBodyweightDateCoverage(
-                  allEntries.where((entry) => entry.dateAvailable).length,
-                  allEntries.length,
+                l.plainHistoryUndatedEntries(
+                  allEntries.where((entry) => !entry.dateAvailable).length,
                 ),
                 style: WorkoutType.body(size: 12, color: context.tokens.faint),
               ),
@@ -175,13 +174,7 @@ class _BodyweightViewState extends State<BodyweightView> {
             const SizedBox(height: 24),
 
             // History section
-            SectionLabel(
-              label: l.bodyweightHistory,
-              action: Text(
-                l.bodyweightEntriesCount(allEntries.length),
-                style: WorkoutType.mono(size: 12, color: context.tokens.dim),
-              ),
-            ),
+            SectionLabel(label: l.plainHistoryEntries),
             const SizedBox(height: 8),
             if (allEntries.isEmpty)
               Padding(
@@ -538,7 +531,9 @@ class BodyweightHistoryCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            fmtDate(entry.date, localeName, weekday: true),
+            entry.dateAvailable
+                ? fmtDate(entry.date, localeName, weekday: true)
+                : l.plainTodayNoDate,
             style: WorkoutType.mono(size: 12, color: tokens.dim),
             maxLines: 1,
             softWrap: false,

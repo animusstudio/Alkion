@@ -266,28 +266,6 @@ void main() {
   });
 
   group('repository (real DB)', () {
-    test('bestTopSet and lastTopSet can exclude one session', () async {
-      await seedSession('Y', '2026-09-22');
-      await seedSet('y1', 'Y', 'bench', 1, '90.00', top: true);
-      await seedSession('T', '2026-09-23');
-      await seedSet('t1', 'T', 'bench', 1, '100.00', top: true);
-      final repo = SessionRepository.local(db);
-
-      expect(await repo.bestTopSet('bench'), 100);
-      expect(await repo.bestTopSet('bench', excludeSessionId: 'T'), 90);
-      expect((await repo.lastTopSet('bench'))!.date, '2026-09-23');
-      final last = (await repo.lastTopSet('bench', excludeSessionId: 'T'))!;
-      expect(last.date, '2026-09-22');
-      expect(last.weight, 90);
-      final before = (await repo.lastTopSet(
-        'bench',
-        beforeDate: '2026-09-24',
-        excludeSessionId: 'T',
-      ))!;
-      expect(before.date, '2026-09-22');
-      expect(await repo.bestTopSet('bench', excludeSessionId: 'Y'), 100);
-    });
-
     test('sessionById returns the row, or null once it is gone', () async {
       await seedSession('S', '2026-09-23', day: 'd1');
       final repo = SessionRepository.local(db);
@@ -324,21 +302,6 @@ void main() {
       await c.addBlock(bench, sessionRepo: SessionRepository.local(db));
       return c;
     }
-
-    test(
-      'an exercise added to a resumed workout is baselined without its own rows',
-      () async {
-        final c = await controllerWithBench(sessionId: 'S');
-        expect(c.draft.blocks.single.bestKg, 90);
-        expect(c.draft.blocks.single.lastTop!.date, '2026-09-22');
-      },
-    );
-
-    test('a fresh workout still sees every logged session', () async {
-      final c = await controllerWithBench();
-      expect(c.draft.blocks.single.bestKg, 100);
-      expect(c.draft.blocks.single.lastTop!.date, '2026-09-23');
-    });
 
     // Blocks are keyed by exercise id on screen: a second block for the same
     // exercise duplicates the key and the live workout glitches.
@@ -422,12 +385,10 @@ void main() {
     );
 
     test(
-      'restores the snapshot, baselines a History-added exercise without this session, continues the clock',
+      'restores the snapshot, keeps a History-added exercise, continues the clock',
       () async {
         await seedExercise('bench', 'Bench');
         await seedExercise('curl', 'Curl');
-        await seedSession('Y', '2026-09-22');
-        await seedSet('y2', 'Y', 'curl', 1, '20.00', top: true);
         await seedSession('S', '2026-09-23');
         await seedSet('s1', 'S', 'bench', 1, '100.00', top: true);
         await seedSet(
@@ -460,8 +421,6 @@ void main() {
         expect(curl.exercise.name, 'Curl');
         expect(curl.workingSets.single.id, 'x1');
         expect(curl.workingSets.single.done, isTrue);
-        expect(curl.bestKg, 20); // not this session's own 22.5
-        expect(curl.lastTop!.date, '2026-09-22');
       },
     );
 
@@ -707,13 +666,10 @@ void main() {
           f.sessionDate,
         ); // the first finish's date
         final sets = await db.getAll(
-          'SELECT id, legacy_local_top AS is_top_set, legacy_local_pr AS is_pr FROM reps_compat1_legacy_local WHERE deleted=0 AND session_id = ? ORDER BY id',
+          'SELECT id FROM sets WHERE deleted=0 AND session_id = ? ORDER BY id',
           [f.sessionId],
         );
         expect(sets.map((r) => r['id']), ['s1', 's2', 's3', 't1', 'w1']);
-        final s1 = sets.firstWhere((r) => r['id'] == 's1');
-        expect(s1['is_top_set'], 1);
-        expect(s1['is_pr'], 1); // 100 > the pre-workout 90
         expect(m.hasActive, isFalse);
         expect(m.lastFinished!.sessionId, f.sessionId);
       },

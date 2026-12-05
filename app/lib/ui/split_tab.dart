@@ -306,8 +306,13 @@ class _SplitTabState extends State<SplitTab> {
     }
   }
 
+  /// The card menu: Edit, then the day's On/Off choice with the current one
+  /// checked. Choosing the other one toggles the day, as before; an owed
+  /// toggle shows a single Try again instead, and an unavailable day one
+  /// disabled row.
   Future<void> _actions(DayTemplate day) async {
     final l = AppLocalizations.of(context);
+    final busy = _statusActions.isBusy(day.id);
     final action = await showWActionSheet<String>(
       context,
       title: day.name,
@@ -317,18 +322,29 @@ class _SplitTabState extends State<SplitTab> {
           value: 'edit',
           icon: AlkionGlyph.edit,
         ),
-        WSheetAction(
-          label: _statusActions.hasPending(day.id)
-              ? l.trainingRetry
-              : day.active == null
-              ? l.trainingDayUnavailable
-              : day.isActive
-              ? l.trainingDisable
-              : l.trainingEnable,
-          value: 'active',
-          icon: AlkionGlyph.refresh,
-          enabled: day.active != null && !_statusActions.isBusy(day.id),
-        ),
+        if (_statusActions.hasPending(day.id) || day.active == null)
+          WSheetAction(
+            label: _statusActions.hasPending(day.id)
+                ? l.plainWorkoutTryAgain
+                : l.trainingDayUnavailable,
+            value: 'active',
+            icon: AlkionGlyph.refresh,
+            enabled: day.active != null && !busy,
+          )
+        else ...[
+          WSheetAction(
+            label: l.plainWorkoutOn,
+            value: day.isActive ? 'current' : 'active',
+            selected: day.isActive,
+            enabled: !busy,
+          ),
+          WSheetAction(
+            label: l.plainWorkoutOff,
+            value: day.isActive ? 'active' : 'current',
+            selected: !day.isActive,
+            enabled: !busy,
+          ),
+        ],
       ],
     );
     if (!mounted) return;
@@ -346,7 +362,7 @@ class _SplitTabState extends State<SplitTab> {
     status: _statusActions.isBusy(day.id)
         ? AppLocalizations.of(context).trainingSaving
         : _statusActions.hasPending(day.id)
-        ? AppLocalizations.of(context).trainingRetryStatus
+        ? AppLocalizations.of(context).plainWorkoutSaveFailed
         : null,
   );
 
@@ -385,7 +401,9 @@ class _SplitTabState extends State<SplitTab> {
                           _card(day),
                           TrainingAction(
                             _statusActions.hasPending(day.id)
-                                ? AppLocalizations.of(context).trainingRetry
+                                ? AppLocalizations.of(
+                                    context,
+                                  ).plainWorkoutTryAgain
                                 : AppLocalizations.of(context).trainingEnable,
                             onTap: _statusActions.isBusy(day.id)
                                 ? null

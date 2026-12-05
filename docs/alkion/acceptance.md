@@ -45,6 +45,29 @@ statements in the dated sections below, which stay as recorded.
 
 Host checks are listed in the plan's task state.
 
+## Legacy store removal (schema 8) — 2026-11-30
+
+Implements the [legacy store removal plan](../plans/2026-11-23-legacy-store-removal.md)
+against its [specification](../specs/2026-11-23-legacy-store-removal.md) on
+branch `feat/legacy-store-removal-20261129`; not integrated into `main`. This
+records scope, not results: the S1 to S16 criteria are the specification's
+acceptance list, and their review verdicts, test counts and host checks belong
+to the plan's task state, not here.
+
+- Covered by the implementation: schema 8 with the in-transaction digest guard
+  (S1, S2, S5, S6), the version-aware legacy gate and its refusal screen (S3,
+  S4, S11), Start new, Restore backup and Save a copy (S9, S10, S13, S16), and
+  the backup floor, host verifier and pending older restores (S8, S12).
+  See [storage](storage.md#legacy-profile-gate),
+  [backup](backup.md#version-floor) and
+  [recovery](recovery.md#legacy-profile-refusal).
+- Not covered, by owner decision on 2026-11-30: S7 rests on route analysis (no
+  normal-use path on a fresh profile writes non-catalog rows), the catalog
+  write tests and the D1 gate; data-layer refusals wait for the catalog send
+  plan (wave 3). 13 Animus native-send reopen tests are skipped until then.
+- UNRUN: the owner device gates in
+  [owner gates](owner-gates.md#legacy-store-removal-gates-schema-8).
+
 ## Catalog integration refresh — 2026-11-12
 
 Integrated published UI updates from `4623c238` at `967aede9`. Focused overlap

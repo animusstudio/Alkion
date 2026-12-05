@@ -350,7 +350,7 @@ void main() {
       ) async {
         await openEmpty(tester);
         await dismiss(tester);
-        expect(find.text('Discard changes?'), findsNothing);
+        expect(find.text('Discard unsaved changes?'), findsNothing);
         expect(find.text('Save entry'), findsNothing);
         expect(await rows(tester), isEmpty);
       });
@@ -361,15 +361,15 @@ void main() {
           await openEmpty(tester);
           await change(tester);
           await dismiss(tester);
-          expect(find.text('Discard changes?'), findsOneWidget);
+          expect(find.text('Discard unsaved changes?'), findsOneWidget);
           await tester.tap(find.text('Keep editing'));
           await tester.pumpAndSettle();
-          expect(find.text('Discard changes?'), findsNothing);
+          expect(find.text('Discard unsaved changes?'), findsNothing);
           expect(find.text('81.4'), findsOneWidget);
           expect(find.text('Save entry'), findsOneWidget);
 
           await dismiss(tester);
-          expect(find.text('Discard changes?'), findsOneWidget);
+          expect(find.text('Discard unsaved changes?'), findsOneWidget);
           await tester.tap(find.text('Discard'));
           await tester.pumpAndSettle();
           expect(find.text('Save entry'), findsNothing);
@@ -384,7 +384,7 @@ void main() {
       await openEmpty(tester);
       await typeValue(tester, '81.4');
       await scrim(tester);
-      expect(find.text('Discard changes?'), findsOneWidget);
+      expect(find.text('Discard unsaved changes?'), findsOneWidget);
       await tester.tap(find.text('Keep editing'));
       await tester.pumpAndSettle();
       expect(find.text('Save entry'), findsOneWidget);

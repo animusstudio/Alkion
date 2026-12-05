@@ -173,12 +173,12 @@ void main() {
           await typeMetric('duration', '75.000000000000000003');
           await tester.pump();
           await tap(find.text('Save'));
-          // The failure names sets, uses the mapped message, and the editor
-          // says the owed write will retry.
-          expect(find.text('Sets not saved'), findsOneWidget);
+          // The failure says "Couldn't save" with the mapped message, and
+          // the editor says the owed write is not saved yet.
+          expect(find.text("Couldn't save"), findsOneWidget);
           expect(find.text('Something went wrong. Try again.'), findsOneWidget);
           await tap(find.text('OK'));
-          expect(find.text('Not saved · will retry'), findsOneWidget);
+          expect(find.text('Not saved yet'), findsOneWidget);
           // A later edit is queued, not dropped: the editor stays editable.
           expect(
             tester
@@ -308,11 +308,11 @@ void main() {
           );
           await tester.pump(const Duration(seconds: 1));
           final working = find.byWidgetPredicate(
-            (widget) =>
-                widget is WStepper && widget.semanticLabel == 'Working sets',
+            (widget) => widget is WStepper && widget.semanticLabel == 'Sets',
           );
           final warmups = find.byWidgetPredicate(
-            (widget) => widget is WStepper && widget.semanticLabel == 'Warmups',
+            (widget) =>
+                widget is WStepper && widget.semanticLabel == 'Warm-ups',
           );
           await tap(
             find.descendant(
@@ -324,6 +324,16 @@ void main() {
             find.descendant(
               of: working,
               matching: find.byKey(const Key('stepper-inc')),
+            ),
+          );
+          // Warm-ups sit behind the card's More row.
+          await tap(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget.key is ValueKey<String> &&
+                  (widget.key! as ValueKey<String>).value.startsWith(
+                    'day-slot-more-',
+                  ),
             ),
           );
           await tap(

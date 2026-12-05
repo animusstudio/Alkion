@@ -1,7 +1,8 @@
+import 'package:alkion/data/catalog_execution_repository.dart';
+import 'package:alkion/domain/catalog_execution.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:alkion/data/day_template_repository.dart';
-import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/active_session_screen.dart';
@@ -285,25 +286,38 @@ void main() {
         await tester.runAsync(() async {
           await preloadAppFonts();
           runtime = await AlkionRuntime.open(root);
-          final exercises = ExerciseRepository.local(runtime!.store);
-          final exercise = await exercises.createExercise(
-            ExerciseDraft(
-              name: 'Synthetic finish',
-              muscleGroup: 'chest',
-              compound: false,
-              baseWeightKg: 20,
-              plateStepKg: 2.5,
-              defaultWorkingSets: 1,
-              defaultWarmupSets: 0,
-              defaultRepLow: 5,
-              defaultRepHigh: 5,
+          // A custom catalog definition and slot (spec D1: a profile with
+          // pre-catalog ones refuses to reopen).
+          final catalog = CatalogExecutionRepository.local(runtime!.store);
+          final owned = await catalog.commitPrepared(
+            await catalog.prepareSelection(
+              displayLabel: 'Synthetic finish',
+              customId: 'synthetic-finish',
+              profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
             ),
           );
           await DayTemplateRepository.local(runtime!.store).saveDay(
             draft: DayDraft(
               name: 'Synthetic day',
               slots: [
-                SlotDraft(exerciseId: exercise, workSets: 1, warmupSets: 0),
+                SlotDraft(
+                  exerciseId: owned.exercise.id,
+                  workSets: 1,
+                  warmupSets: 0,
+                  catalog: owned.selection,
+                  catalogTargets: {
+                    'reported_load': CatalogMetricEvidence.fromInput(
+                      '20',
+                      metric: 'reported_load',
+                      unit: 'kg',
+                    ),
+                    'repetitions': CatalogMetricEvidence.fromInput(
+                      '5',
+                      metric: 'repetitions',
+                      unit: 'count',
+                    ),
+                  },
+                ),
               ],
             ),
           );
@@ -382,10 +396,13 @@ void main() {
             'SELECT * FROM sets',
           )).single;
           expect(stored['id'], set.id);
-          expect(double.parse(stored['weight_kg'] as String), 20);
-          expect(stored['reps'], 5);
+          final metrics = CatalogSetEvidence.fromJson(
+            decodeCatalogBytes(stored['catalog_set_bytes'] as Object),
+          ).metrics;
+          expect(double.parse('${metrics['reported_load']!.raw}'), 20);
+          expect(metrics['repetitions']!.raw, '5');
           final operations = await runtime!.store.getAll(
-            "SELECT * FROM operations WHERE action='workoutFinish'",
+            "SELECT * FROM operations WHERE action='catalogWorkoutFinish'",
           );
           expect(operations.single['operation_id'], operationId);
           expect(operations.single['input_hash'], hash);

@@ -865,6 +865,14 @@ final class _CommitFailure implements LocalDatabase {
   }) => store.apply(a, mutate, expected: expected);
 }
 
+/// Owner decision 2026-11-30 (legacy store removal): these send a native
+/// workout and then reopen its profile, which the migration-8 legacy gate
+/// refuses. Kept, not deleted, for the catalog send plan.
+const _nativeReopenSkip =
+    'Native (non-catalog) workouts are legacy and refused on reopen since '
+    'migration 8; the wave-3 catalog send plan restores restart/replay/backup '
+    'coverage for catalog sends.';
+
 void main() {
   late Directory root;
   late LocalStore store;
@@ -1342,6 +1350,7 @@ void main() {
         attempts.length,
       );
     },
+    skip: _nativeReopenSkip,
   );
   test(
     'dependency denial stops before dependent construction, then same attempt retries after grant returns',
@@ -1516,6 +1525,7 @@ void main() {
         AnimusWorkoutSendIssue.differentScope,
       );
     },
+    skip: _nativeReopenSkip,
   );
 
   test(
@@ -1913,5 +1923,5 @@ void main() {
         expect(denied.single['response_generation'], isNull);
       },
     );
-  });
+  }, skip: _nativeReopenSkip);
 }

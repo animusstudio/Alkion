@@ -23,6 +23,7 @@ import '../widgets/pending_input.dart';
 import '../widgets/rir_picker.dart';
 import '../util/error_message.dart';
 import '../widgets/w_dialog.dart';
+import 'history_discard_dialog.dart';
 
 /// The per-exercise set editor sheet opened from History: each logged set is
 /// a read-only 48dp line (the same look as the live workout's `SetLine`, but
@@ -89,13 +90,13 @@ class _SetEditorSheetState extends State<SetEditorSheet> {
   bool _failed = false;
 
   /// The failure is permanent ([historyWriteIsPermanent]): the sheet shows
-  /// its mapped message and the explicit Discard set changes.
+  /// its mapped message and the explicit Discard.
   bool _permanent = false;
   Object? _failure;
 
   /// A prepared or queued write at the head failed for good: every later
   /// write waits behind it, so nothing retries silently any more; only an
-  /// explicit Discard set changes clears it.
+  /// explicit Discard clears it.
   Object? _blocked;
 
   /// Sets whose edit cannot be prepared (no observed base). They fail
@@ -253,7 +254,7 @@ class _SetEditorSheetState extends State<SetEditorSheet> {
   Future<void> _writeAll() async {
     final blocked = _blocked;
     if (blocked != null) {
-      // No silent retries: only an explicit Discard set changes clears it.
+      // No silent retries: only an explicit Discard clears it.
       throw blocked;
     }
     try {
@@ -309,16 +310,11 @@ class _SetEditorSheetState extends State<SetEditorSheet> {
   /// shows the stored sets again.
   Future<void> _discardOwed() async {
     if (!_permanent) return;
-    final l = AppLocalizations.of(context);
-    final discard = await showWConfirm(
+    final discard = await showHistoryDiscardDialog(
       context,
-      title: l.historyDiscardSetsTitle,
-      message: l.historyDiscardOwedMessage,
-      cancelLabel: l.commonKeepEditing,
-      confirmLabel: l.commonDiscard,
-      destructive: true,
+      unsavedSets: _unwrittenSetCount,
     );
-    if (discard != true || !mounted || !_permanent) return;
+    if (!discard || !mounted || !_permanent) return;
     for (final timer in _timers.values) {
       timer.cancel();
     }
@@ -338,6 +334,15 @@ class _SetEditorSheetState extends State<SetEditorSheet> {
     });
     Navigator.of(context).pop();
   }
+
+  /// How many sets hold a write not yet landed: prepared or queued writes
+  /// (keyed `edit:`, `add:` or `delete:` plus the set id) and unwritten edits.
+  int get _unwrittenSetCount => {
+    for (final key in [..._prepared.keys, for (final p in _planned) p.key])
+      key.substring(key.indexOf(':') + 1),
+    for (final s in _sets)
+      if (s.changed.isNotEmpty) s.id,
+  }.length;
 
   void _adoptResult(Map result) {
     _workoutRevision = result['revision'] as int;
@@ -728,7 +733,7 @@ class _SetEditorSheetState extends State<SetEditorSheet> {
                 ),
               ],
               // A permanent failure does not retry: its mapped message and
-              // the one way out, an explicit Discard set changes.
+              // the one way out, an explicit Discard.
               if (_failed && _unwritten && _permanent) ...[
                 const SizedBox(height: 8),
                 Semantics(
@@ -749,7 +754,7 @@ class _SetEditorSheetState extends State<SetEditorSheet> {
                       minimumSize: const Size(48, 48),
                       foregroundColor: tokens.danger,
                     ),
-                    child: Text(l.historyDiscardSetChanges),
+                    child: Text(l.commonDiscard),
                   ),
                 ),
               ],

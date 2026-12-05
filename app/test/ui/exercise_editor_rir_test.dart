@@ -46,25 +46,23 @@ void main() {
     await scrollIntoView(
       tester,
       find.byType(ExerciseEditor),
-      find.text('RIR HIGH'),
+      find.text('MAX RIR'),
     );
 
-    expect(_inField('RIR LOW', find.text('1')), findsOneWidget);
-    expect(_inField('RIR HIGH', find.text('2')), findsOneWidget);
+    expect(_inField('MIN RIR', find.text('1')), findsOneWidget);
+    expect(_inField('MAX RIR', find.text('2')), findsOneWidget);
 
-    await tester.tap(_inField('RIR LOW', find.byKey(const Key('stepper-inc'))));
+    await tester.tap(_inField('MIN RIR', find.byKey(const Key('stepper-inc'))));
     await tester.pump();
-    await tester.tap(_inField('RIR LOW', find.byKey(const Key('stepper-inc'))));
+    await tester.tap(_inField('MIN RIR', find.byKey(const Key('stepper-inc'))));
     await tester.pump();
-    expect(_inField('RIR LOW', find.text('3')), findsOneWidget);
-    expect(_inField('RIR HIGH', find.text('3')), findsOneWidget);
+    expect(_inField('MIN RIR', find.text('3')), findsOneWidget);
+    expect(_inField('MAX RIR', find.text('3')), findsOneWidget);
 
-    await tester.tap(
-      _inField('RIR HIGH', find.byKey(const Key('stepper-dec'))),
-    );
+    await tester.tap(_inField('MAX RIR', find.byKey(const Key('stepper-dec'))));
     await tester.pump();
-    expect(_inField('RIR LOW', find.text('2')), findsOneWidget);
-    expect(_inField('RIR HIGH', find.text('2')), findsOneWidget);
+    expect(_inField('MIN RIR', find.text('2')), findsOneWidget);
+    expect(_inField('MAX RIR', find.text('2')), findsOneWidget);
 
     await harness.unmount(tester);
   });
@@ -96,27 +94,27 @@ void main() {
     await scrollIntoView(
       tester,
       find.byType(ExerciseEditor),
-      find.text('RIR HIGH'),
+      find.text('MAX RIR'),
     );
 
     // Seeded at RIR 1–2.
     for (var i = 0; i < 7; i++) {
       await tester.tap(
-        _inField('RIR HIGH', find.byKey(const Key('stepper-inc'))),
+        _inField('MAX RIR', find.byKey(const Key('stepper-inc'))),
       );
       await tester.pump();
     }
-    expect(_inField('RIR HIGH', find.text('$rirMax')), findsOneWidget);
-    expect(_inField('RIR LOW', find.text('1')), findsOneWidget);
+    expect(_inField('MAX RIR', find.text('$rirMax')), findsOneWidget);
+    expect(_inField('MIN RIR', find.text('1')), findsOneWidget);
 
     for (var i = 0; i < 3; i++) {
       await tester.tap(
-        _inField('RIR LOW', find.byKey(const Key('stepper-dec'))),
+        _inField('MIN RIR', find.byKey(const Key('stepper-dec'))),
       );
       await tester.pump();
     }
-    expect(_inField('RIR LOW', find.text('$rirMin')), findsOneWidget);
-    expect(_inField('RIR HIGH', find.text('$rirMax')), findsOneWidget);
+    expect(_inField('MIN RIR', find.text('$rirMin')), findsOneWidget);
+    expect(_inField('MAX RIR', find.text('$rirMax')), findsOneWidget);
 
     await harness.unmount(tester);
   });

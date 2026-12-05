@@ -25,6 +25,7 @@ import 'identity/identity_service.dart';
 import 'identity/alkion_profile.dart';
 import 'l10n/app_localizations.dart';
 import 'recovery/backup.dart' as backup;
+import 'recovery/profile_move_aside.dart';
 import 'recovery/recovery_host.dart';
 import 'recovery/restore.dart';
 import 'recovery/stored_copies.dart';
@@ -41,6 +42,7 @@ import 'store/schema.dart';
 import 'theme/app_theme.dart';
 import 'ui/alkion_recovery/recovery_app.dart';
 import 'ui/alkion_recovery/first_start_screen.dart';
+import 'ui/alkion_recovery/legacy_profile_screen.dart';
 import 'ui/launch_failure_app.dart';
 import 'util/error_surface.dart';
 import 'units/unit_service.dart';
@@ -518,6 +520,8 @@ Future<void> launchAlkion(
   Future<void> relaunch() =>
       launchAlkion(root, present: present, catalogLoader: catalogLoader);
   try {
+    // An interrupted Start new finishes before any profile is resolved.
+    await ProfileMoveAside(root).resume();
     final service = RestoreService(root);
     final entry = AnimusEntryLifecycle(root);
     await entry.recover();
@@ -605,11 +609,56 @@ Future<void> _presentLaunchFailure(
   if (error is GenerationSelectionException &&
       error.category == 'restore_interrupted') {
     final service = RestoreService(root);
+    // Restores an older build began from a pre-8 backup are abandoned first
+    // (spec D7): a plain notice, never the interrupted screen; any that stay
+    // pending are never offered for completion.
+    // A malformed intent refuses both: shown like any launch failure.
+    final List<String> abandoned;
+    final List<PendingRestore> pending;
+    try {
+      abandoned = await service.abandonUnrestorable();
+      pending = await service.pending();
+    } catch (failure) {
+      present(AlkionPreflightApp(error: failure, relaunch: relaunch));
+      return;
+    }
+    final stuck = pending
+        .where((r) => !pendingRestorable(service, r))
+        .firstOrNull;
     present(
-      AlkionRecoveryApp.interrupted(
+      abandoned.isNotEmpty
+          ? AlkionLegacyProfileApp.setAside(
+              relaunch: relaunch,
+              restoreIds: abandoned,
+            )
+          : stuck != null
+          ? AlkionLegacyProfileApp(
+              supportRoot: root,
+              relaunch: relaunch,
+              present: present,
+              reason: LegacyProfileReason.olderRestore,
+              service: service,
+              pending: stuck,
+            )
+          : AlkionRecoveryApp.interrupted(
+              relaunch: relaunch,
+              service: service,
+              pending: pending,
+            ),
+    );
+  } else if (error is StoreException &&
+      (error.category == legacyProfilePreserved ||
+          error.category == backup.backupTooOld)) {
+    // Spec D2: a legacy profile, or a first-start restore an older build
+    // prepared from a pre-8 backup; Start new moves either aside.
+    present(
+      AlkionLegacyProfileApp(
+        supportRoot: root,
         relaunch: relaunch,
-        service: service,
-        pending: await service.pending(),
+        present: present,
+        reason: error.category == legacyProfilePreserved
+            ? LegacyProfileReason.olderData
+            : LegacyProfileReason.olderRestore,
       ),
     );
   } else {

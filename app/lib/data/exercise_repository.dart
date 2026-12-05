@@ -285,34 +285,13 @@ class ExerciseRepository {
   }
 
   Future<List<Exercise>> all() => watchCatalog().first;
-  static const _bestLoadsSql =
-      'SELECT s.* FROM reps_compat1_legacy_local s '
-      'JOIN sessions se ON se.id=s.session_id AND se.profile_id=s.profile_id '
-      'WHERE s.profile_id=? AND s.deleted=0 AND se.deleted=0 '
-      'AND s.legacy_local_top=1 AND s.is_warmup=0';
 
-  static Map<String, double> _bestLoads(List<Map<String, dynamic>> rows) {
-    final best = <String, double>{};
-    for (final row in rows) {
-      if (row['catalog_set_bytes'] != null) continue;
-      final evidence = DecimalEvidence.fromRow(row, 'weight_kg');
-      if (evidence.state != ValueState.valid) continue;
-      final value = evidence.exact!.displayDouble;
-      if (value == null || !value.isFinite) continue;
-      final id = row['exercise_id'] as String;
-      if (!best.containsKey(id) || value > best[id]!) best[id] = value;
-    }
-    return best;
-  }
-
-  /// Recreate the qualified read for each subscriber; store watches follow
-  /// committed set, derived-result and parent-session changes.
-  Stream<Map<String, double>> watchPrTopSets() => reListenable(
-    () => db.watch(_bestLoadsSql, parameters: [db.profileId]).map(_bestLoads),
-  );
-
-  Future<Map<String, double>> prTopSets() async =>
-      _bestLoads(await db.getAll(_bestLoadsSql, [db.profileId]));
+  /// Best top-set loads (kg) by exercise id. Catalog sets never counted
+  /// here (a catalog exercise's best is its catalog load reference), so the
+  /// map is always empty. The stream stays for the exercise editor's
+  /// subscription.
+  Stream<Map<String, double>> watchPrTopSets() =>
+      reListenable(() => Stream.value(const <String, double>{}));
 
   PreparedDomainAction prepareExercise(
     ExerciseDraft draft, {

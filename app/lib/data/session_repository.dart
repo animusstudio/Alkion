@@ -9,10 +9,8 @@ import 'catalog_execution_repository.dart';
 import 'catalog_load_history.dart';
 export 'catalog_load_history.dart' show CatalogLastSet, CatalogLoadReference;
 import 'exercise_repository.dart';
-import 'session_writer.dart';
 import 'models.dart';
 import 're_listenable.dart';
-import 'top_set_backfill.dart';
 
 // ── Mutation builders (pure) ──────────────────────────────────────────────────
 //
@@ -94,7 +92,7 @@ List<ExerciseBlockData> groupSetsIntoBlocks(List<LoggedSet> sets) {
     final exSets = byExercise[exId]!;
     final workingSets = exSets.where((s) => !s.isWarmup).toList();
 
-    // Top set: the retained is_top_set flag, falling back to
+    // Top set: the stored catalog top flag, falling back to
     // the set with the highest weight if none is flagged.
     final topSet = workingSets.firstWhere(
       (s) => s.isTopSet,
@@ -116,11 +114,14 @@ List<ExerciseBlockData> groupSetsIntoBlocks(List<LoggedSet> sets) {
 /// `SELECT` of every set column plus `first_set`, the lowest set_number of
 /// the set's exercise within its session — the key that orders a session's
 /// exercises in workout order. Callers append their `WHERE` (on alias `s`)
-/// and `ORDER BY first_set, s.exercise_id, s.set_number`.
+/// and `ORDER BY first_set, s.exercise_id, s.set_number`. `catalog_top` and
+/// `catalog_pr` come from the set's stored `catalog-load/1` derived result
+/// and are NULL for a set without one; `sets.is_top_set`/`is_pr` are never
+/// read here (they stay 0 for catalog sets).
 const workoutOrderSelect =
     "SELECT s.*, (SELECT json_extract(CAST(d.result_bytes AS TEXT),'\$.is_top_set') FROM derived_results d WHERE d.profile_id=s.profile_id AND d.result_id='catalog-workout:'||s.session_id||':'||(SELECT revision FROM sessions parent WHERE parent.profile_id=s.profile_id AND parent.id=s.session_id)||':set:'||s.id||':'||s.revision) AS catalog_top, (SELECT json_extract(CAST(d.result_bytes AS TEXT),'\$.is_pr') FROM derived_results d WHERE d.profile_id=s.profile_id AND d.result_id='catalog-workout:'||s.session_id||':'||(SELECT revision FROM sessions parent WHERE parent.profile_id=s.profile_id AND parent.id=s.session_id)||':set:'||s.id||':'||s.revision) AS catalog_pr, (SELECT revision FROM sessions se WHERE se.profile_id=s.profile_id AND se.id=s.session_id) AS workout_revision, (SELECT MIN(f.set_number) FROM sets f "
     'WHERE f.session_id = s.session_id AND f.exercise_id = s.exercise_id AND f.deleted=0) AS first_set '
-    'FROM reps_compat1_legacy_local s';
+    'FROM sets s';
 
 /// Repository for sessions and sets — history reads, last/best top-set lookups.
 ///
@@ -160,103 +161,32 @@ class SessionRepository {
 
   // ── Top-set lookups ───────────────────────────────────────────────────────
 
-  /// Returns the most-recent top set for [exerciseId], optionally restricted
-  /// to sessions strictly before [beforeDate] (ISO-8601 date string), and
-  /// optionally ignoring one session's rows ([excludeSessionId] — a resumed
-  /// workout's own finished rows, which must not become its own baseline).
+  /// The last top set of [exerciseId], as a recorded reference.
   ///
-  /// The `created_at` DESC tie-break makes same-date results deterministic.
-  Future<({double weight, int reps, String date})?> lastTopSet(
-    String exerciseId, {
-    String? beforeDate,
-    String? excludeSessionId,
-  }) => db.readTransaction((tx) async {
-    final rows = await _orderRows(
-      tx,
-      'last:$exerciseId',
-      beforeDate: beforeDate,
-      excludeSessionId: excludeSessionId,
-    );
-    final row = await _chooseOrder(
-      tx,
-      'last:$exerciseId',
-      rows,
-      beforeDate: beforeDate,
-      excludeSessionId: excludeSessionId,
-    );
-    if (row == null) {
-      return null;
-    }
-    final evidence = DecimalEvidence.fromRow(row, 'weight_kg');
-    final value = evidence.exact?.displayDouble;
-    if (evidence.state != ValueState.valid ||
-        value == null ||
-        !value.isFinite ||
-        row['reps'] is! int ||
-        row['set_number'] is! int) {
-      throw const StoreException('baseline_value_unavailable');
-    }
-    return (
-      weight: value,
-      reps: row['reps'] as int,
-      date: row['date']?.toString() ?? '',
-    );
-  });
-
-  /// Preserves absence versus a recorded but unusable reference. Composing the
-  /// virtual valid-record API keeps existing repository adapters meaningful.
+  /// A catalog exercise's last load comes from [catalogLoadReference]. Its
+  /// sets were never flagged top in the retired pre-catalog rows that
+  /// answered here, so this is always an absent reference. The signature
+  /// stays for the pre-catalog branches of the session controller and resume.
   Future<LastTopReference> lastTopSetEvidence(
     String exerciseId, {
     String? beforeDate,
     String? excludeSessionId,
-  }) async {
-    try {
-      return LastTopReference(
-        await lastTopSet(
-          exerciseId,
-          beforeDate: beforeDate,
-          excludeSessionId: excludeSessionId,
-        ),
-      );
-    } on StoreException catch (error) {
-      if (error.category != 'baseline_value_unavailable') rethrow;
-      return const LastTopReference.unavailable();
-    }
-  }
+  }) async => const LastTopReference(null);
 
+  /// The rows a [scope]'s order is chosen from. Only the training-day
+  /// rotation has one; any other scope (the retired pre-catalog last-top
+  /// scope) has none.
   Future<List<Map<String, dynamic>>> _orderRows(
     LocalRead tx,
-    String scope, {
-    String? beforeDate,
-    String? excludeSessionId,
-  }) {
-    if (scope == 'rotation') {
-      return tx.getAll(
-        "SELECT id AS session_id,revision,date,created_at,day_template_id,split_label FROM sessions WHERE profile_id=? AND deleted=0 AND day_template_id IS NOT NULL ORDER BY date DESC,CASE WHEN created_at IS NULL OR created_at='' THEN 0 ELSE 1 END,created_at DESC,id DESC",
-        [tx.profileId],
-      );
+    String scope,
+  ) async {
+    if (scope != 'rotation') {
+      return const [];
     }
-    final exercise = scope.substring(5);
-    return tx
-        .getAll(
-          "SELECT s.id,s.revision,s.session_id,s.weight_kg,s.reps,s.set_number,se.revision AS workout_revision,se.date,se.created_at,se.split_label FROM reps_compat1_legacy_local s JOIN sessions se ON se.id=s.session_id AND se.profile_id=s.profile_id WHERE s.profile_id=? AND s.deleted=0 AND se.deleted=0 AND s.exercise_id=? AND s.legacy_local_top=1 AND s.is_warmup=0 AND $legacySetOnlySql"
-          "${excludeSessionId == null ? '' : ' AND s.session_id!=?'} ORDER BY se.date DESC,CASE WHEN se.created_at IS NULL OR se.created_at='' THEN 0 ELSE 1 END,se.created_at DESC,se.id DESC,s.id",
-          [
-            tx.profileId,
-            exercise,
-            if (excludeSessionId != null) excludeSessionId,
-          ],
-        )
-        .then(
-          (rows) => rows
-              .where(
-                (row) =>
-                    !hasQualifiedCalendarDay(row['date']?.toString()) ||
-                    beforeDate == null ||
-                    (row['date'] as String).compareTo(beforeDate) < 0,
-              )
-              .toList(),
-        );
+    return tx.getAll(
+      "SELECT id AS session_id,revision,date,created_at,day_template_id,split_label FROM sessions WHERE profile_id=? AND deleted=0 AND day_template_id IS NOT NULL ORDER BY date DESC,CASE WHEN created_at IS NULL OR created_at='' THEN 0 ELSE 1 END,created_at DESC,id DESC",
+      [tx.profileId],
+    );
   }
 
   Future<Map<String, dynamic>?> _chooseOrder(
@@ -352,12 +282,7 @@ class SessionRepository {
       return Future.error(const StoreException('invalid_order_choice'));
     }
     return db.writeTransaction((tx) async {
-      final rows = await _orderRows(
-        tx,
-        review.scope,
-        beforeDate: review.beforeDate,
-        excludeSessionId: review.excludeSessionId,
-      );
+      final rows = await _orderRows(tx, review.scope);
       final fingerprint = sha256
           .convert(
             localBytes({
@@ -396,33 +321,15 @@ class SessionRepository {
     }, expected: token);
   }
 
-  /// Returns the all-time best top-set weight (kg) for [exerciseId], or null
-  /// if the exercise has never been logged. [excludeSessionId] ignores one
-  /// session's rows (a resumed workout's own finished rows).
+  /// The all-time best top-set weight (kg) of [exerciseId], or null.
+  ///
+  /// A catalog exercise's best comes from [catalogLoadReference]'s `bestKg`;
+  /// catalog sets never counted here, so this is always null. The signature
+  /// stays for the pre-catalog branches of the session controller and resume.
   Future<double?> bestTopSet(
     String exerciseId, {
     String? excludeSessionId,
-  }) async {
-    final rows = await db.getAll(
-      'SELECT s.* FROM reps_compat1_legacy_local s JOIN sessions se ON se.id=s.session_id AND se.profile_id=s.profile_id WHERE s.deleted=0 AND se.deleted=0 AND s.exercise_id=? AND s.legacy_local_top=1 AND s.is_warmup=0 '
-      '${excludeSessionId != null ? ' AND s.session_id!=?' : ''}',
-      [exerciseId, if (excludeSessionId != null) excludeSessionId],
-    );
-    final values = rows
-        .where((row) => row['catalog_set_bytes'] == null)
-        .map((row) => DecimalEvidence.fromRow(row, 'weight_kg'))
-        .where((e) => e.state == ValueState.valid)
-        .map((e) => e.exact!.displayDouble)
-        .whereType<double>()
-        .where((v) => v.isFinite);
-    double? best;
-    for (final value in values) {
-      if (best == null || value > best) {
-        best = value;
-      }
-    }
-    return best;
-  }
+  }) async => null;
 
   // ── User id ───────────────────────────────────────────────────────────────
 
@@ -441,20 +348,20 @@ class SessionRepository {
   /// PR count, tonnage), ordered newest first.
   ///
   /// Uses a LEFT JOIN so sessions with no sets still appear. `pr_count` counts
-  /// distinct PR units ([prUnitSql]: the exercise, and for catalog sets the
-  /// setup) where any set is a stored PR: a legacy PR by its local flag, a
-  /// catalog PR by its existing derived result ([setPrSql]; read only). `tonnage` excludes warm-up sets
+  /// distinct PR units ([prUnitSql]: the exercise and the catalog setup)
+  /// where any set is a stored catalog PR, read from its existing derived
+  /// result ([catalogPrSql]; read only). `tonnage` excludes warm-up sets
   /// and is legacy SQL arithmetic, not for display; History volume comes from
   /// the exact evidence of the same `coverage_sets` rows.
   Stream<List<HistorySessionRow>> watchSessionStats() => reListenable(
     () => db
         .watch(
           '''SELECT se.id, se.revision, se.date, se.split_label, se.duration_min, CASE WHEN se.created_at IS NULL OR se.created_at='' OR EXISTS(SELECT 1 FROM sessions other WHERE other.profile_id=se.profile_id AND other.deleted=0 AND other.id!=se.id AND other.date=se.date AND (other.created_at IS NULL OR other.created_at=se.created_at)) THEN 1 ELSE 0 END AS order_uncertain,
-                  json_group_array(json_object('id',s.id,'exercise_id',s.exercise_id,'set_number',s.set_number,'weight_kg',s.weight_kg,'reps',s.reps,'rir',s.rir,'is_warmup',s.is_warmup,'is_top_set',s.legacy_local_top,'is_pr',s.legacy_local_pr)) AS coverage_sets,
+                  json_group_array(json_object('id',s.id,'exercise_id',s.exercise_id,'set_number',s.set_number,'weight_kg',s.weight_kg,'reps',s.reps,'rir',s.rir,'is_warmup',s.is_warmup)) AS coverage_sets,
                   COUNT(DISTINCT s.exercise_id) AS ex_count,
-                  COUNT(DISTINCT CASE WHEN $setPrSql = 1 THEN $prUnitSql END) AS pr_count,
+                  COUNT(DISTINCT CASE WHEN $catalogPrSql = 1 THEN $prUnitSql END) AS pr_count,
                   COALESCE(SUM(CASE WHEN s.is_warmup = 0 THEN CAST(s.weight_kg AS REAL) * s.reps ELSE 0 END), 0) AS tonnage
-             FROM sessions se LEFT JOIN reps_compat1_legacy_local s ON s.session_id = se.id AND s.deleted=0 AND s.profile_id=se.profile_id
+             FROM sessions se LEFT JOIN sets s ON s.session_id = se.id AND s.deleted=0 AND s.profile_id=se.profile_id
             WHERE se.deleted=0
             GROUP BY se.id, se.date, se.split_label, se.duration_min
             ORDER BY se.date DESC, CASE WHEN se.created_at IS NULL OR se.created_at='' THEN 0 ELSE 1 END, se.created_at DESC,se.id DESC''',
@@ -697,7 +604,7 @@ class SessionRepository {
     );
     final fields = projectionFields(old);
     final rows = await tx.getAll(
-      'SELECT * FROM reps_compat1_legacy_local WHERE profile_id=? AND session_id=? AND deleted=0',
+      'SELECT * FROM sets WHERE profile_id=? AND session_id=? AND deleted=0',
       [tx.profileId, a.target.id],
     );
     if (a.action == LocalActionKind.workoutDelete ||
@@ -898,43 +805,14 @@ class SessionRepository {
         throw const StoreException('missing_reference');
       }
     }
-    await putDomain(
+    // Only the edited set changes; its siblings keep their revisions.
+    final setRevision = await putDomain(
       tx,
       ref,
       next,
       deleted: deleting,
       sourceRevisionId: previous?['source_revision_id'] as String?,
     );
-    final group = await tx.getAll(
-      'SELECT s.* FROM reps_compat1_legacy_local s WHERE s.profile_id=? AND s.session_id=? AND s.exercise_id=? AND s.deleted=0 AND $legacySetOnlySql',
-      [tx.profileId, a.target.id, ex],
-    );
-    final top = heaviestNonWarmupId(
-      group.map((r) => Map<String, Object?>.from(r)).toList(),
-    );
-    final revisions = <String, int>{};
-    for (final row in group) {
-      var revision = row['revision'] as int;
-      // Every derived result names the exact immutable input revision.
-      if (row['id'] != id) {
-        revision = await putDomain(
-          tx,
-          LocalRef(tx.profileId, RecordKind.workoutSet, row['id'] as String),
-          projectionFields(row)
-            ..remove('legacy_local_top')
-            ..remove('legacy_local_pr'),
-          sourceRevisionId: row['source_revision_id'] as String?,
-        );
-      }
-      revisions[row['id'] as String] = revision;
-      await writeCompatibleSet(
-        tx,
-        row['id'] as String,
-        revision,
-        top: row['id'] == top ? 1 : 0,
-        pr: row['legacy_local_pr'] as int? ?? 0,
-      );
-    }
     final revision = await putDomain(
       tx,
       a.target,
@@ -946,7 +824,7 @@ class SessionRepository {
       'id': a.target.id,
       'revision': revision,
       'set_id': id,
-      'sets': revisions,
+      'sets': {if (!deleting) id: setRevision},
     };
   }
 

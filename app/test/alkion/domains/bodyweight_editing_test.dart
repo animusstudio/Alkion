@@ -184,7 +184,7 @@ void main() {
       expect(_rowButtons(), findsNWidgets(2));
       final undated = find.descendant(
         of: _card,
-        matching: find.text(_day('not-a-date')),
+        matching: find.text('No date'),
       );
       await scrollIntoView(tester, find.byType(BodyweightView), undated);
       expect(
@@ -283,7 +283,7 @@ void main() {
           ),
       };
       final harness = await _openView(tester, _seed(rows));
-      expect(find.text('Daily log · 60 entries'), findsOneWidget);
+      expect(find.text('60 entries'), findsOneWidget);
       await scrollIntoView(
         tester,
         find.byType(BodyweightView),

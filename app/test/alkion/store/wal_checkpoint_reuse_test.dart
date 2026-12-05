@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:alkion/store/schema.dart' show foundationPreservedTables;
+import 'package:alkion/store/schema.dart' show preservedTables;
 
 import '../../../tool/alkion_store_recovery.dart' show checkpointReuseCase;
 
@@ -22,7 +22,7 @@ void main() {
           expect(result['reopens'], 2);
           expect(
             (result['expected'] as Map).keys.toSet(),
-            foundationPreservedTables.toSet(),
+            preservedTables.toSet(),
           );
           final layout = result['layout'] as Map;
           expect(layout['older_tail_frames'], greaterThan(0));

@@ -127,6 +127,9 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
   bool _busy = false;
   bool _done = false;
 
+  /// Whether the interrupted restore's collapsed Details are open.
+  bool _details = false;
+
   /// The running restore step's label; null when no restore step runs.
   String? _progress;
 
@@ -388,7 +391,9 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                                       ? _state.canComplete
                                             ? l.alkionFirstResumeBody
                                             : l.alkionFirstReselectBody
-                                      : offline
+                                      // Without sign-in the entry step
+                                      // does not mention it.
+                                      : offline || !signInAvailable
                                       ? l.alkionFirstStartBody
                                       : l.alkionEntryBody,
                                   style: WorkoutType.body(
@@ -398,13 +403,16 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                                 ),
                                 if (pending != null) ...[
                                   const SizedBox(height: 12),
-                                  Text(
-                                    'SHA-256 ${(pending.intent['backup'] as Map)['container_sha256']}',
-                                    style: WorkoutType.mono(
-                                      size: 12,
-                                      color: tokens.dim,
+                                  _detailsToggle(l, tokens),
+                                  if (_details)
+                                    Text(
+                                      'SHA-256 ${(pending.intent['backup'] as Map)['container_sha256']}',
+                                      key: const Key('first-restore-digest'),
+                                      style: WorkoutType.mono(
+                                        size: 12,
+                                        color: tokens.dim,
+                                      ),
                                     ),
-                                  ),
                                 ],
                                 if (_failure != null) ...[
                                   const SizedBox(height: 12),
@@ -446,11 +454,12 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                                       ),
                                     ),
                                     const SizedBox(height: 16),
-                                  ] else if (!signInAvailable) ...[
+                                  ] else if (widget.entryMisconfigured) ...[
+                                    // Unconfigured sign-in is simply absent;
+                                    // a broken configuration still says that
+                                    // local workouts work.
                                     Text(
-                                      widget.entryMisconfigured
-                                          ? l.animusMisconfigured
-                                          : l.alkionEntryUnavailable,
+                                      l.animusMisconfigured,
                                       key: const Key(
                                         'first-animus-unavailable',
                                       ),
@@ -530,15 +539,13 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                                           : _cancelAuthentication,
                                       child: Text(l.commonCancel),
                                     ),
-                                  ] else ...[
+                                  ] else if (signInAvailable) ...[
                                     FilledButton(
                                       key: const Key('first-animus-sign-in'),
                                       style: FilledButton.styleFrom(
                                         minimumSize: const Size(48, 56),
                                       ),
-                                      onPressed: busy || !signInAvailable
-                                          ? null
-                                          : _authenticate,
+                                      onPressed: busy ? null : _authenticate,
                                       child: Text(l.alkionEntrySignIn),
                                     ),
                                     const SizedBox(height: 12),
@@ -552,7 +559,7 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                                           : () => _authenticate(signUp: true),
                                       child: Text(l.alkionEntryJoin),
                                     ),
-                                    if (!signUpAvailable && signInAvailable)
+                                    if (!signUpAvailable)
                                       Text(
                                         l.alkionEntrySignupUnavailable,
                                         textAlign: TextAlign.center,
@@ -575,18 +582,12 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                                   ],
                                   const SizedBox(height: 32),
                                   const Spacer(),
-                                  TextButton(
-                                    key: const Key('first-go-offline'),
-                                    style: TextButton.styleFrom(
-                                      minimumSize: const Size(48, 56),
-                                      foregroundColor: tokens.text,
-                                    ),
-                                    onPressed: _busy ? null : _chooseOffline,
-                                    child: Text(
-                                      (widget.hasLocalProfile?.call() ?? false)
-                                          ? l.alkionEntryContinueOffline
-                                          : l.alkionEntryOffline,
-                                    ),
+                                  _offlineAction(
+                                    l,
+                                    tokens,
+                                    // With no sign-in, it is the one action
+                                    // and carries the primary style.
+                                    primary: !signInAvailable,
                                   ),
                                 ] else ...[
                                   if (_state.canStartLocal)
@@ -685,6 +686,80 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
       ),
     );
   }
+
+  /// "Use without an account" (or "Continue without an account" for an
+  /// existing profile): a quiet text action under sign-in, or the primary
+  /// button when sign-in is not offered.
+  Widget _offlineAction(
+    AppLocalizations l,
+    WorkoutTokens tokens, {
+    required bool primary,
+  }) {
+    const key = Key('first-go-offline');
+    final onPressed = _busy ? null : _chooseOffline;
+    final label = Text(
+      (widget.hasLocalProfile?.call() ?? false)
+          ? l.alkionEntryContinueOffline
+          : l.alkionEntryOffline,
+    );
+    if (primary) {
+      return FilledButton(
+        key: key,
+        style: FilledButton.styleFrom(minimumSize: const Size(48, 56)),
+        onPressed: onPressed,
+        child: label,
+      );
+    }
+    return TextButton(
+      key: key,
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 56),
+        foregroundColor: tokens.text,
+      ),
+      onPressed: onPressed,
+      child: label,
+    );
+  }
+
+  /// The collapsed Details of an interrupted restore; closed on every visit.
+  /// Merged, so the one focusable node is the button with its label and
+  /// expanded state.
+  Widget _detailsToggle(AppLocalizations l, WorkoutTokens tokens) =>
+      MergeSemantics(
+        child: Semantics(
+          expanded: _details,
+          child: TextButton(
+            key: const Key('first-restore-details'),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              foregroundColor: tokens.text,
+              alignment: AlignmentDirectional.centerStart,
+              padding: EdgeInsets.zero,
+            ),
+            onPressed: () => setState(() => _details = !_details),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l.plainRecoveryDetails,
+                    style: WorkoutType.body(
+                      size: 14,
+                      weight: FontWeight.w500,
+                      color: tokens.text,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                AlkionIcon(
+                  _details ? AlkionGlyph.chevronUp : AlkionGlyph.chevronDown,
+                  size: 18,
+                  color: tokens.dim,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
 
   Future<void> _cancelAuthentication() async {
     if (_busy) return;

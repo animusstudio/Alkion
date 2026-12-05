@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show listEquals;
@@ -596,7 +597,9 @@ class _TodayScreenState extends State<TodayScreen> {
     // Build SplitCard entries: exerciseCount from slots, lastAgo from sessions.
     final entries = _dayList.map((day) {
       final lastDate = _lastDateForDay(day.id);
-      final lastAgo = lastDate != null ? localizedDaysAgo(l, lastDate) : '—';
+      final lastAgo = lastDate != null
+          ? todayDaysAgoLabel(l, lastDate)
+          : l.plainTodayNoValue;
       return (day: day, exerciseCount: day.slots.length, lastAgo: lastAgo);
     }).toList();
 
@@ -661,6 +664,7 @@ class _TodayScreenState extends State<TodayScreen> {
       stream: _bwStream,
       builder: (context, bwSnap) {
         final l = AppLocalizations.of(context);
+        final localeName = Localizations.localeOf(context).toLanguageTag();
         final bwEntries = bwSnap.data ?? [];
         final knownEntries = bwEntries
             .where(
@@ -686,7 +690,7 @@ class _TodayScreenState extends State<TodayScreen> {
         final hasBw = current != null && current.isFinite;
         final bwValue = current != null && current.isFinite
             ? units.fmtBw(current)
-            : '—';
+            : l.plainTodayNoValue;
         final bwUnit = hasBw ? units.uLabel : null;
         final sparkValues = lastUpTo18;
 
@@ -703,12 +707,14 @@ class _TodayScreenState extends State<TodayScreen> {
                       children: [
                         FitLabel(
                           uncertainDay != null
-                              ? l.alkionDateUnavailable(
-                                  uncertainDay.date.isEmpty
-                                      ? '—'
-                                      : uncertainDay.date,
-                                )
-                              : l.alkionUnavailableOn(bwEntries.last.date),
+                              ? l.plainTodayNoDate
+                              : l.alkionUnavailableOn(
+                                  todayDateLabel(
+                                    l,
+                                    bwEntries.last.date,
+                                    localeName,
+                                  ),
+                                ),
                           style: WorkoutType.body(size: 12, color: tokens.dim),
                           maxLines: 3,
                         ),
@@ -716,7 +722,13 @@ class _TodayScreenState extends State<TodayScreen> {
                           Sparkline(values: sparkValues, stroke: tokens.dim),
                         if (knownEntries.isNotEmpty)
                           FitLabel(
-                            l.alkionOlderKnownOn(knownEntries.last.date),
+                            l.alkionOlderKnownOn(
+                              todayDateLabel(
+                                l,
+                                knownEntries.last.date,
+                                localeName,
+                              ),
+                            ),
                             style: WorkoutType.body(
                               size: 12,
                               color: tokens.dim,
@@ -857,6 +869,26 @@ class _TodayScreenState extends State<TodayScreen> {
     );
   }
 
+  /// Working sets marked done in [draft] that the weekly stat does not hold
+  /// yet, each counted once. Same scope as [DraftVolume.of]: this week's
+  /// workout only, warm-ups and already-logged rows left out.
+  int _draftDoneSets(SessionDraft? draft) {
+    if (draft == null) return 0;
+    final date =
+        draft.sessionDate ??
+        (draft.sessionId == null ? isoDate(DateTime.now()) : '');
+    if (date.compareTo(isoDate(_weekStart)) < 0) return 0;
+    var count = 0;
+    for (final block in draft.blocks) {
+      for (final set in block.workingSets) {
+        if (set.done && !set.isWarmup && !draft.setBases.containsKey(set.id)) {
+          count++;
+        }
+      }
+    }
+    return count;
+  }
+
   Widget _weeklyVolumeContent(
     BuildContext context,
     WorkoutTokens tokens,
@@ -889,6 +921,15 @@ class _TodayScreenState extends State<TodayScreen> {
             ),
     );
     final unknownSets = combined.unknownSets;
+    // Every working set the totals cover, counted once: the finished ones
+    // (each set is in exactly one row before attribution) plus the sets
+    // marked done in the workout that the stat does not hold yet.
+    final totalSets = max(
+      unknownSets,
+      (volume?.unknownSets ?? 0) +
+          (volume?.groups.fold<int>(0, (sum, g) => sum + g.sets) ?? 0) +
+          _draftDoneSets(draft),
+    );
     final rows = [
       for (final r in combined.rows)
         (
@@ -904,7 +945,7 @@ class _TodayScreenState extends State<TodayScreen> {
         SectionLabel(label: l.todayWeeklyVolume),
         const SizedBox(height: 10),
         if (unavailable)
-          _EmptyState(tokens: tokens, message: l.todayVolumeUnavailable)
+          _EmptyState(tokens: tokens, message: l.plainTodayCouldntLoad)
         else if (loading)
           Semantics(
             key: const Key('today-volume-loading'),
@@ -922,7 +963,10 @@ class _TodayScreenState extends State<TodayScreen> {
           if (unknownSets > 0) ...[
             _EmptyState(
               tokens: tokens,
-              message: l.todayVolumeUnknown(unknownSets),
+              message: l.plainTodayBasedOnSets(
+                totalSets - unknownSets,
+                totalSets,
+              ),
             ),
             const SizedBox(height: 10),
           ],
@@ -1033,6 +1077,7 @@ class _PrRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
     final name = exercise?.name ?? pr.exerciseId;
 
     return TextButton(
@@ -1074,7 +1119,8 @@ class _PrRow extends StatelessWidget {
               children: [
                 Expanded(
                   child: FitLabel(
-                    fmtDate(
+                    todayDateLabel(
+                      l,
                       pr.date,
                       Localizations.localeOf(context).toLanguageTag(),
                       weekday: true,
@@ -1093,7 +1139,7 @@ class _PrRow extends StatelessWidget {
                         children: [
                           TextSpan(
                             text: pr.weight == null
-                                ? '—'
+                                ? l.plainTodayNoValue
                                 : units.fmtWt(pr.weight!),
                             style: WorkoutType.mono(
                               size: 16,
@@ -1109,7 +1155,7 @@ class _PrRow extends StatelessWidget {
                             ),
                           ),
                           TextSpan(
-                            text: pr.reps == null ? ' ×—' : ' ×${pr.reps}',
+                            text: ' ×${pr.reps ?? l.plainTodayNoValue}',
                             style: WorkoutType.mono(
                               size: 14,
                               color: tokens.dim,

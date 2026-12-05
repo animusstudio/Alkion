@@ -132,7 +132,8 @@ void main() {
           find.byType(PlanScreen),
           'Plan day editor $code',
         );
-        // An open card: sets and warm-ups stacked, reps and RIR.
+        // An open card with its More row open: sets, reps, warm-ups and
+        // RIR.
         final toggle = find
             .byWidgetPredicate(
               (w) =>
@@ -146,10 +147,16 @@ void main() {
         await tester.tap(toggle);
         await settleReal(tester, ticks: 6);
         await tester.pump(const Duration(seconds: 1));
-        expect(
-          find.byKey(const Key('day-slot-counts-stacked')),
-          findsOneWidget,
+        final more = find.byWidgetPredicate(
+          (w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('day-slot-more-'),
         );
+        await scrollIntoView(tester, find.byType(DayEditor), more);
+        await tester.tap(more);
+        await settleReal(tester, ticks: 6);
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byKey(const Key('day-slot-warmups')), findsOneWidget);
         await expectLayoutHoldsWhileScrolling(
           tester,
           find.byType(PlanScreen),

@@ -19,6 +19,7 @@ import '../settings/settings_service.dart';
 import '../store/local_store.dart';
 import '../theme/motion.dart';
 import '../units/unit_service.dart';
+import '../util/dates.dart';
 import '../widgets/w_dialog.dart';
 import 'notification_explainer.dart';
 
@@ -380,17 +381,44 @@ Future<String?> chooseHistoryOrder(
   HistoryOrderReview review,
 ) {
   final l = AppLocalizations.of(context);
+  final localeName = Localizations.localeOf(context).toLanguageTag();
+  // The workout's name and short date, never its stored date text or id.
+  // Choices that would read the same are numbered so each stays distinct.
+  final labels = [
+    for (final row in review.choices) _orderChoiceLabel(l, row, localeName),
+  ];
+  final total = <String, int>{};
+  for (final label in labels) {
+    total[label] = (total[label] ?? 0) + 1;
+  }
+  final seen = <String, int>{};
   return showWDialog<String>(
     context,
     title: l.alkionOrderChoiceTitle,
     message: l.alkionOrderChoiceBody,
     actions: [
-      for (final row in review.choices)
+      for (var i = 0; i < review.choices.length; i++)
         WDialogAction(
-          label:
-              '${row['split_label'] ?? ''} · ${row['date']} · ${row['session_id']}',
-          value: row['session_id'] as String,
+          label: total[labels[i]]! > 1
+              ? '${labels[i]} (${seen[labels[i]] = (seen[labels[i]] ?? 0) + 1})'
+              : labels[i],
+          value: review.choices[i]['session_id'] as String,
         ),
     ],
   );
+}
+
+String _orderChoiceLabel(
+  AppLocalizations l,
+  Map<String, dynamic> row,
+  String localeName,
+) {
+  final name = row['split_label'];
+  final date = row['date'];
+  final day = date is String && qualifiedCalendarDate(date) != null
+      ? fmtDate(date, localeName, weekday: true)
+      : l.plainTodayNoDate;
+  return name is String && name.isNotEmpty
+      ? '$name · $day'
+      : '${l.todayCustomSession} · $day';
 }

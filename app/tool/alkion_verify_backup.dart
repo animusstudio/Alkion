@@ -51,9 +51,12 @@ Future<Map<String, Object?>> verifyReceivedBackup({
       maxBytes: maxBackupBytes,
       name: p.basename(source),
     );
+    // Every known schema version is verified here; the app restores only
+    // [restorableUserVersion] and newer (spec D7).
     final verified = await verifyBackupFile(
       File(staged.path),
       workDirectory: directory,
+      restorableOnly: false,
     );
     if (verified.containerSha256 != staged.sha256) {
       throw const DocumentException('document_receipt_mismatch');
@@ -61,6 +64,11 @@ Future<Map<String, Object?>> verifyReceivedBackup({
     final report = <String, Object?>{
       'format': 'alkion-receiving-verification/1',
       'result': 'verified',
+      'in_app_restore': verified.restorableHere
+          ? 'restorable here'
+          : 'not restorable here: schema user_version '
+                '${verified.userVersion} is older than $restorableUserVersion, '
+                'the oldest this build restores',
       'container': {
         'sha256': staged.sha256,
         'length': staged.length,

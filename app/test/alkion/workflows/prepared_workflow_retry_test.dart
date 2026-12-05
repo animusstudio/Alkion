@@ -9,7 +9,8 @@ import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/store/schema.dart';
+
+import '../../support/catalog_rows.dart';
 
 void main() {
   test(
@@ -24,7 +25,6 @@ void main() {
       var store = await LocalStore.open(
         profile: profile,
         expectedProfileId: profile.profileId,
-        schema: prescriptionSchemaRegistry(),
       );
       try {
         await ExerciseRepository.local(store).commitPrepared(
@@ -39,10 +39,14 @@ void main() {
                 'name': 'Synthetic',
                 'plate_step_kg': '2.50',
                 'is_template': 0,
+                'execution_definition_bytes': syntheticDefinitionBytes(
+                  'exercise',
+                ),
               },
             },
           ),
         );
+        await seedSyntheticContext(store, 'exercise');
         await commitWorkflowState(
           store,
           PreparedWorkflowState(
@@ -64,7 +68,7 @@ void main() {
         final before = await store.inventory();
         final repo = WorkoutRepository.local(store);
         final intent = repo.prepareFinish(
-          write: const SessionWrite(
+          write: SessionWrite(
             id: 'workout',
             dateIso: '2026-10-15',
             sets: [
@@ -76,6 +80,12 @@ void main() {
                 reps: 5,
                 rir: null,
                 isWarmup: false,
+                catalog: syntheticSetEvidence(
+                  'exercise',
+                  '80.12500000000000100',
+                  '5',
+                ),
+                blockId: 'block',
               ),
             ],
           ),
@@ -131,7 +141,13 @@ void main() {
             'dependency-exercise',
             0,
             {
-              'fields': {'name': 'Dependency', 'is_template': 0},
+              'fields': {
+                'name': 'Dependency',
+                'is_template': 0,
+                'execution_definition_bytes': syntheticDefinitionBytes(
+                  'dependency-exercise',
+                ),
+              },
             },
             operationId: 'dependency',
           ),
@@ -153,7 +169,6 @@ void main() {
           store = await LocalStore.open(
             profile: profile,
             expectedProfileId: profile.profileId,
-            schema: prescriptionSchemaRegistry(),
           );
           expect(await store.inventory(), expected);
           await checkpoint(store, root, 'reopen-$i');

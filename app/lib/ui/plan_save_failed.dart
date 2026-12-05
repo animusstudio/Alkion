@@ -6,9 +6,9 @@ import '../theme/typography.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/w_dialog.dart';
 
-/// The Plan editors' inline "Not saved" note after a failed Save. The fields
-/// stay locked, so Retry save commits exactly the prepared values once; the
-/// note says so and points at Discard.
+/// The Plan editors' inline note after a failed Save: one short message.
+/// The fields stay locked, so Try again commits exactly the prepared values
+/// once; the note itself does not explain that.
 class PlanSaveFailedNote extends StatelessWidget {
   const PlanSaveFailedNote({super.key});
 
@@ -20,8 +20,8 @@ class PlanSaveFailedNote extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: FitLabel(
-          AppLocalizations.of(context).planEditorNotSaved,
-          maxLines: 6,
+          AppLocalizations.of(context).plainWorkoutSaveFailed,
+          maxLines: 3,
           style: WorkoutType.body(size: 13, color: tokens.danger),
         ),
       ),

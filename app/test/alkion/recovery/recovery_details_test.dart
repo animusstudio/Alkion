@@ -52,7 +52,12 @@ final class _Host implements RecoveryHost {
   @override
   Future<VerifiedBackup> verifyBackup(String path) async {
     final verified = await zone.run(
-      () => verifyBackupFile(File(path), workDirectory: directory),
+      // Like RuntimeRecoveryHost: the store's own registry.
+      () => verifyBackupFile(
+        File(path),
+        schema: store.schema,
+        workDirectory: directory,
+      ),
     );
     return checked = verified;
   }

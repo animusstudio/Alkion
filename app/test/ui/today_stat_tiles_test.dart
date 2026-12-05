@@ -59,15 +59,15 @@ void main() {
       );
     });
 
-    testWidgets('an error shows — and an unavailable line', (tester) async {
+    testWidgets('an error shows — and a Couldn\'t load line', (tester) async {
       await tester.pumpWidget(
         wrapL10n(TodaySetsTile(thisWeek: _failed, lastWeek: _count(3))),
       );
       expect(_tile(tester).value, '—');
-      expect(_tile(tester).sub, _l.todayStatUnavailable);
+      expect(_tile(tester).sub, _l.plainTodayCouldntLoad);
       expect(
         find.bySemanticsLabel(
-          '${_l.todaySetsThisWeek}, ${_l.todayStatUnavailable}',
+          '${_l.todaySetsThisWeek}, ${_l.plainTodayCouldntLoad}',
         ),
         findsOneWidget,
       );
@@ -94,12 +94,14 @@ void main() {
       await tester.pumpWidget(
         wrapL10n(TodaySetsTile(thisWeek: _count(5), lastWeek: _failed)),
       );
-      expect(_tile(tester).sub, _l.todayStatUnavailable);
+      expect(_tile(tester).sub, _l.plainTodayCouldntLoad);
     });
   });
 
   group('PRs tile', () {
-    testWidgets('loading shows —, never 0 or "none yet"', (tester) async {
+    testWidgets('loading shows the dash, never 0 or "none yet"', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         wrapL10n(TodayPrsTile(prs: _waiting, recent: _recentWaiting)),
       );
@@ -111,12 +113,12 @@ void main() {
       );
     });
 
-    testWidgets('an error shows — and an unavailable line', (tester) async {
+    testWidgets('an error shows — and a Couldn\'t load line', (tester) async {
       await tester.pumpWidget(
         wrapL10n(TodayPrsTile(prs: _failed, recent: _recent(const []))),
       );
       expect(_tile(tester).value, '—');
-      expect(_tile(tester).sub, _l.todayStatUnavailable);
+      expect(_tile(tester).sub, _l.plainTodayCouldntLoad);
     });
 
     testWidgets('data shows the count and the latest PR date', (tester) async {
@@ -140,7 +142,7 @@ void main() {
       await tester.pumpWidget(
         wrapL10n(TodayPrsTile(prs: _count(2), recent: _recentFailed)),
       );
-      expect(_tile(tester).sub, _l.todayStatUnavailable);
+      expect(_tile(tester).sub, _l.plainTodayCouldntLoad);
     });
   });
 
@@ -163,16 +165,16 @@ void main() {
       return result;
     }
 
-    testWidgets('loading shows —, not "No PRs yet"', (tester) async {
+    testWidgets('loading shows the dash, not "No PRs yet"', (tester) async {
       expect(await placeholder(tester, _recentWaiting), isNotNull);
       expect(find.byKey(const Key('today-recent-prs-loading')), findsOneWidget);
       expect(find.bySemanticsLabel(_l.todayRecentPrsLoading), findsOneWidget);
       expect(find.text(_l.todayNoPrsYet), findsNothing);
     });
 
-    testWidgets('an error shows the unavailable line', (tester) async {
+    testWidgets('an error shows the Couldn\'t load line', (tester) async {
       expect(await placeholder(tester, _recentFailed), isNotNull);
-      expect(find.text(_l.todayRecentPrsUnavailable), findsOneWidget);
+      expect(find.text(_l.plainTodayCouldntLoad), findsOneWidget);
       expect(find.text(_l.todayNoPrsYet), findsNothing);
     });
 
@@ -191,5 +193,46 @@ void main() {
         isNull,
       );
     });
+  });
+
+  group('undated values', () {
+    for (final locale in const [Locale('en'), Locale('it')]) {
+      testWidgets('the latest PR with no calendar day reads No date '
+          '(${locale.languageCode})', (tester) async {
+        final l = lookupAppLocalizations(locale);
+        for (final raw in ['', '2026-02-31', 'not-a-day']) {
+          await tester.pumpWidget(
+            wrapL10n(
+              TodayPrsTile(
+                prs: _count(1),
+                recent: _recent([
+                  (exerciseId: 'bench', weight: 100, reps: 5, date: raw),
+                ]),
+              ),
+              locale: locale,
+            ),
+          );
+          expect(_tile(tester).sub, l.plainTodayNoDate);
+          if (raw.isNotEmpty) {
+            expect(find.textContaining(raw), findsNothing);
+          }
+        }
+      });
+
+      testWidgets('a failed tile is one Couldn\'t load line '
+          '(${locale.languageCode})', (tester) async {
+        final l = lookupAppLocalizations(locale);
+        await tester.pumpWidget(
+          wrapL10n(
+            TodaySetsTile(thisWeek: _failed, lastWeek: _count(3)),
+            locale: locale,
+          ),
+        );
+        expect(_tile(tester).value, l.plainTodayNoValue);
+        expect(_tile(tester).sub, l.plainTodayCouldntLoad);
+        expect(find.textContaining('read failed'), findsNothing);
+        expect(find.textContaining('StateError'), findsNothing);
+      });
+    }
   });
 }

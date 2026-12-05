@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ui' show Tristate;
 import 'package:alkion/data/exercise_repository.dart';
+import 'package:alkion/data/session_writer.dart' show UnsavedEditors;
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/store/local_store.dart';
@@ -42,8 +43,9 @@ class FakeSessionRepository implements SessionRepository {
       >[];
   String nextId = 'new-set';
 
-  /// Commits that throw before landing, counted down.
+  /// Commits that throw [failure] before landing, counted down.
   int failures = 0;
+  Object failure = const StoreException('document_busy');
 
   /// The operation id of every commit that landed, in order.
   final landed = <String>[];
@@ -92,7 +94,7 @@ class FakeSessionRepository implements SessionRepository {
   Future<LocalActionResult> commitPrepared(PreparedDomainAction intent) async {
     if (failures > 0) {
       failures--;
-      throw const StoreException('document_busy');
+      throw failure;
     }
     landed.add(intent.action.operationId);
     final input = intent.input,
@@ -737,7 +739,7 @@ void main() {
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('history-not-saved')), findsOneWidget);
-    expect(find.text('Not saved · will retry'), findsOneWidget);
+    expect(find.text('Not saved yet'), findsOneWidget);
     expect(repo.landed, isEmpty);
     // The card stays editable: the next edit is kept, not dropped.
     await tester.tap(find.byKey(const Key('rir-4')));
@@ -746,7 +748,7 @@ void main() {
     expect(repo.prepared, hasLength(2));
     expect(repo.landed, hasLength(2));
     expect(repo.updateCalls.map((c) => c.rir), [3, 4]);
-    expect(find.text('Not saved · will retry'), findsNothing);
+    expect(find.text('Not saved yet'), findsNothing);
     expect(find.text('RIR 4'), findsOneWidget);
   });
 
@@ -1043,4 +1045,94 @@ void main() {
       });
     }
   });
+
+  for (final locale in ['en', 'it']) {
+    group('plain History wording ($locale)', () {
+      final l = lookupAppLocalizations(Locale(locale));
+      setUp(UnsavedEditors.instance.resetForTesting);
+      tearDown(UnsavedEditors.instance.resetForTesting);
+
+      Future<FakeSessionRepository> failPermanently(WidgetTester tester) async {
+        final repo = FakeSessionRepository()
+          ..failures = 99
+          ..failure = const StoreException('revision_conflict');
+        await tester.pumpWidget(
+          host(repo, [_set('s1', rir: 1)], locale: Locale(locale)),
+        );
+        await tester.tap(find.byKey(const Key('open-sheet')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('set-line-s1')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('rir-3')));
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l.commonOk));
+        await tester.pumpAndSettle();
+        return repo;
+      }
+
+      testWidgets('Discard opens the one discard dialog with a set count; '
+          'Keep editing keeps the sheet and its changes, Discard closes it', (
+        tester,
+      ) async {
+        final repo = await failPermanently(tester);
+        expect(
+          find.byKey(const Key('history-not-saved-permanent')),
+          findsOneWidget,
+        );
+        final button = find.byKey(const Key('history-discard-owed'));
+        expect(
+          find.descendant(of: button, matching: find.text(l.commonDiscard)),
+          findsOneWidget,
+        );
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(find.text(l.plainHistoryDiscardTitle), findsOneWidget);
+        expect(find.text(l.plainHistoryDiscardSets(1)), findsOneWidget);
+        for (final word in ['owed', 'stored', 'pending']) {
+          expect(find.textContaining(word), findsNothing, reason: word);
+        }
+        await tester.tap(find.text(l.commonKeepEditing));
+        await tester.pumpAndSettle();
+        expect(find.byType(SetEditorSheet), findsOneWidget);
+        expect(find.text(l.sessionRir(3)), findsOneWidget);
+        expect(UnsavedEditors.instance.owed(), isNotEmpty);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l.commonDiscard).last);
+        await tester.pumpAndSettle();
+        expect(find.byType(SetEditorSheet), findsNothing);
+        expect(UnsavedEditors.instance.owed(), isEmpty);
+        expect(repo.landed, isEmpty);
+      });
+
+      testWidgets('a failed save says Couldn\'t save with the mapped message '
+          'and one action, never the exception text', (tester) async {
+        final repo = FakeSessionRepository()
+          ..failures = 1
+          ..failure = StateError('SqliteException(10): disk I/O at /data/x');
+        await tester.pumpWidget(
+          host(repo, [_set('s1', rir: 1)], locale: Locale(locale)),
+        );
+        await tester.tap(find.byKey(const Key('open-sheet')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('set-line-s1')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('rir-3')));
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pumpAndSettle();
+        expect(find.text(l.editorSaveFailed), findsOneWidget);
+        expect(find.text(l.errorUnexpected), findsOneWidget);
+        expect(find.textContaining('Sqlite'), findsNothing);
+        expect(find.textContaining('/data'), findsNothing);
+        expect(find.widgetWithText(TextButton, l.commonOk), findsOneWidget);
+        await tester.tap(find.text(l.commonOk));
+        await tester.pumpAndSettle();
+        expect(find.text(l.historyNotSavedWillRetry), findsOneWidget);
+        // Close the sheet so its owed write is released with the test.
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
+      });
+    });
+  }
 }

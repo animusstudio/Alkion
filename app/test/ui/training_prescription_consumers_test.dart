@@ -9,6 +9,7 @@ import 'package:alkion/data/finished_session_store.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
+import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/session/active_session_controller.dart';
@@ -54,6 +55,8 @@ Future<FinishedSession> finished(
     c.dispose();
   }
 }
+
+final _en = lookupAppLocalizations(const Locale('en'));
 
 void main() {
   testWidgets(
@@ -136,16 +139,11 @@ void main() {
       await scrollIntoView(
         tester,
         find.byType(TodayScreen),
-        find.text('Enable a day in Plan'),
+        find.text(_en.trainingEnableDayInPlan),
       );
-      await tester.tap(find.text('Enable a day in Plan'));
+      await tester.tap(find.text(_en.trainingEnableDayInPlan));
       expect(plan, isTrue);
-      expect(
-        find.text(
-          'Your saved days are not active. Review them in Plan or start a custom workout.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text(_en.trainingNoActiveDays), findsOneWidget);
       await h.unmount(tester);
     },
   );
@@ -172,11 +170,8 @@ void main() {
       );
       await settleReal(tester);
       expect(tester.widget<SplitCard>(find.byType(SplitCard)).days, isEmpty);
-      expect(find.text('Enable a day in Plan'), findsNothing);
-      expect(
-        find.textContaining('Your saved days are not active'),
-        findsNothing,
-      );
+      expect(find.text(_en.trainingEnableDayInPlan), findsNothing);
+      expect(find.text(_en.trainingNoActiveDays), findsNothing);
       expectNoSplitWords(tester);
       expect(tester.takeException(), isNull);
       await h.unmount(tester);
@@ -641,8 +636,10 @@ void main() {
         await settleReal(tester, ticks: 8);
         expect(find.text('Workout unavailable'), findsOneWidget);
         expect(
-          find.textContaining(
-            unknownPolicy ? 'The RIR policy' : 'The rep prescription',
+          find.text(
+            unknownPolicy
+                ? _en.trainingRirPolicyUnavailable('Bench Press')
+                : _en.trainingRepStartUnavailable('Bench Press'),
           ),
           findsOneWidget,
         );

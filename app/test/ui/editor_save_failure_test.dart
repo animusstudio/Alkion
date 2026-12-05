@@ -56,9 +56,13 @@ Future<void> _saveDay(
   await settleReal(tester, ticks: 10);
 }
 
-void _expectNoRawText(String code) {
+Future<void> _expectNoRawText(WidgetTester t, String code) async {
   expect(find.textContaining('Alkion store'), findsNothing);
-  // The code appears once, as the small details line, never in the message.
+  // The code is hidden until Details is opened, then appears once, never in
+  // the message.
+  expect(find.textContaining(code), findsNothing);
+  await t.tap(find.text(_l.plainRecoveryDetails));
+  await t.pump();
   expect(find.textContaining(code), findsOneWidget);
   final details = find.byKey(const Key('w-dialog-details'));
   expect((details.evaluate().single.widget as Text).data, code);
@@ -77,7 +81,7 @@ void main() {
 
     expect(find.text(_l.editorSaveFailed), findsOneWidget);
     expect(find.text(_l.errorConflict), findsOneWidget);
-    _expectNoRawText('revision_conflict');
+    await _expectNoRawText(t, 'revision_conflict');
     await harness.unmount(t);
   });
 
@@ -136,7 +140,7 @@ void main() {
 
     expect(find.text(_l.editorSaveFailed), findsOneWidget);
     expect(find.text(_l.errorConflict), findsOneWidget);
-    _expectNoRawText('revision_conflict');
+    await _expectNoRawText(t, 'revision_conflict');
     await harness.unmount(t);
   });
 }

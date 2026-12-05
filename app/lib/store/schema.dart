@@ -3,9 +3,9 @@ import 'package:crypto/crypto.dart';
 
 /// Forward IDs are reserved: 1 foundation, 2 domain adapters, 3 workout,
 /// 4 flexible prescriptions, 5 catalog execution, 6 remote recovery,
-/// 7 remote attachment release.
-/// Migration statements and resulting shapes for IDs 1–6 remain frozen.
-const currentSchemaVersion = 7;
+/// 7 remote attachment release, 8 compatibility view removal.
+/// Migration statements and resulting shapes for IDs 1–7 remain frozen.
+const currentSchemaVersion = 8;
 const alkionApplicationId = 0x414C4B31;
 const reservedMigrationIds = {
   2: 'domains',
@@ -14,6 +14,7 @@ const reservedMigrationIds = {
   5: 'catalog-execution',
   6: 'animus-recovery',
   7: 'animus-attachment-release',
+  8: 'compat-view-removal',
 };
 
 const foundationDomainTables = [
@@ -382,7 +383,7 @@ final class SchemaRegistry {
             r'^[0-9a-f]{64}$',
           ).hasMatch(migrations[i].expectedSchemaDigest)) {
         throw const FormatException(
-          'Contiguous qualified migration IDs 1–7 required',
+          'Contiguous qualified migration IDs 1–8 required',
         );
       }
     }
@@ -688,7 +689,17 @@ const _releasableTables = [
   'animus_response_evidence',
 ];
 
-SchemaRegistry remoteRecoverySchemaRegistry() => SchemaRegistry(
+final _attachmentReleaseSchemaStatements = [
+  for (final sql in _remoteRecoverySchemaStatements)
+    if (!_releasableTables.any(
+      (table) => sql.startsWith('CREATE TRIGGER ${table}_retain '),
+    ))
+      sql,
+  ...attachmentReleaseMigrationStatements.where((s) => s.startsWith('CREATE ')),
+];
+
+/// Version 7: every migration through the remote attachment release.
+SchemaRegistry attachmentReleaseSchemaRegistry() => SchemaRegistry(
   forward: [
     ...catalogExecutionSchemaRegistry().migrations.skip(1),
     ForwardMigration(
@@ -699,16 +710,45 @@ SchemaRegistry remoteRecoverySchemaRegistry() => SchemaRegistry(
     ForwardMigration(
       version: 7,
       statements: attachmentReleaseMigrationStatements,
-      expectedSchemaDigest: schemaSqlDigest([
-        for (final sql in _remoteRecoverySchemaStatements)
-          if (!_releasableTables.any(
-            (table) => sql.startsWith('CREATE TRIGGER ${table}_retain '),
-          ))
-            sql,
-        ...attachmentReleaseMigrationStatements.where(
-          (s) => s.startsWith('CREATE '),
-        ),
-      ]),
+      expectedSchemaDigest: schemaSqlDigest(_attachmentReleaseSchemaStatements),
     ),
   ],
 );
+
+/// The version the pre-catalog compatibility views leave the schema. Its
+/// migration alone runs under the legacy-profile recheck and the per-table
+/// row digest comparison (spec D6): it changes no table row.
+const compatViewRemovalVersion = 8;
+
+/// Migration 8 drops migration 3's three compatibility views and nothing
+/// else. Legacy columns stay, inert.
+const compatViewRemovalMigrationStatements = [
+  'DROP VIEW reps_compat1_captured',
+  'DROP VIEW reps_compat1_legacy_server',
+  'DROP VIEW reps_compat1_legacy_local',
+];
+
+final _compatViewRemovalSchemaStatements = [
+  for (final sql in _attachmentReleaseSchemaStatements)
+    if (!workflowMigrationStatements
+        .where((view) => view.startsWith('CREATE VIEW '))
+        .contains(sql))
+      sql,
+];
+
+/// Version 8: every migration, ending with the compatibility view removal.
+SchemaRegistry compatViewRemovalSchemaRegistry() => SchemaRegistry(
+  forward: [
+    ...attachmentReleaseSchemaRegistry().migrations.skip(1),
+    ForwardMigration(
+      version: compatViewRemovalVersion,
+      statements: compatViewRemovalMigrationStatements,
+      expectedSchemaDigest: schemaSqlDigest(_compatViewRemovalSchemaStatements),
+    ),
+  ],
+);
+
+/// The production registry, kept under its historical name for its callers:
+/// the full chain at [currentSchemaVersion].
+SchemaRegistry remoteRecoverySchemaRegistry() =>
+    compatViewRemovalSchemaRegistry();

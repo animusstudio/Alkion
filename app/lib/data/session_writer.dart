@@ -9,20 +9,10 @@ import 'exercise_repository.dart';
 
 // ── SqlExecutor abstraction ───────────────────────────────────────────────────
 
-/// Retained pure SQL builder seam. Application writes use prepared repository
-/// actions below; call-recording builder tests are not persistence evidence.
+/// Retained SQL executor seam. Application writes use prepared repository
+/// actions below.
 abstract class SqlExecutor {
   Future<void> execute(String sql, [List<Object?> params = const []]);
-}
-
-/// Callback-scoped executor for retained pure helpers. Workflow mutation uses
-/// WorkoutRepository.executePreparedInTransaction with the admitted action.
-class LocalTxExecutor implements SqlExecutor {
-  const LocalTxExecutor(this.tx);
-  final LocalTransaction tx;
-  @override
-  Future<void> execute(String sql, [List<Object?> params = const []]) async =>
-      tx.execute(sql, params);
 }
 
 // ── Data transfer objects ─────────────────────────────────────────────────────
@@ -94,105 +84,13 @@ class SessionWrite {
 
 // ── Top set ───────────────────────────────────────────────────────────────────
 
-/// Index into [sets] of the top set for ONE exercise: heaviest non-warmup set,
-/// tie-break weight DESC, reps DESC, set_number ASC, id ASC (legacy rule).
-/// Returns -1 if there is no non-warmup set. weightKg is TEXT → compare numerically.
-int topSetIndex(List<SetWrite> sets) {
-  var best = -1;
-  for (var i = 0; i < sets.length; i++) {
-    final s = sets[i];
-    if (s.isWarmup || s.catalog != null) {
-      continue;
-    }
-    if (best == -1) {
-      best = i;
-      continue;
-    }
-    final b = sets[best];
-    final sw = double.tryParse(s.weightKg?.toString() ?? '') ?? 0;
-    final bw = double.tryParse(b.weightKg?.toString() ?? '') ?? 0;
-    if (sw > bw ||
-        (sw == bw && s.reps > b.reps) ||
-        (sw == bw && s.reps == b.reps && s.setNumber < b.setNumber) ||
-        (sw == bw &&
-            s.reps == b.reps &&
-            s.setNumber == b.setNumber &&
-            s.id.compareTo(b.id) < 0)) {
-      best = i;
-    }
-  }
-  return best;
-}
-
-// ── persistSession / replaceSession ───────────────────────────────────────────
-
-/// The session INSERT. The training day is bound through a subquery so a day
-/// deleted locally (mid-workout, or while a finished workout was resumed)
-/// becomes NULL instead of retaining an invalid training-day reference.
-const _insertSessionSql =
-    'INSERT INTO sessions (id, date, day_template_id, split_label, duration_min) '
-    'SELECT ?, ?, (SELECT id FROM day_templates WHERE id = ?), ?, ?';
-
-List<Object?> _sessionArgs(SessionWrite w) => [
-  w.id,
-  w.dateIso,
-  w.dayTemplateId,
-  w.splitLabel,
-  w.durationMin,
-];
-
-Future<void> _insertSets(SqlExecutor executor, SessionWrite write) async {
-  for (final s in write.sets) {
-    await executor.execute(
-      'INSERT INTO sets (id, session_id, exercise_id, set_number, weight_kg, reps, rir, is_warmup, is_top_set, is_pr) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [
-        s.id,
-        write.id,
-        s.exerciseId,
-        s.setNumber,
-        s.weightKg, // TEXT — never cast here; the schema maps NUMERIC → text
-        s.reps,
-        s.isWarmup ? null : s.rir, // warm-up RIR → null
-        s.isWarmup ? 1 : 0,
-        s.isTopSet ? 1 : 0,
-        s.isPr ? 1 : 0,
-      ],
-    );
-  }
-}
-
-/// Writes [write] to the database via [executor]: one `sessions` INSERT + one
-/// `sets` INSERT per set.
+/// Index into [sets] of a set flagged top at finish, or -1 for none.
 ///
-/// Retained compatibility SQL helper, exercised by SQL-builder fixtures.
-/// Call within a caller-owned local write transaction so session and set rows
-/// commit together. Production revision/outbox writes use WorkoutRepository.
-Future<void> persistSession(SqlExecutor executor, SessionWrite write) async {
-  await executor.execute(_insertSessionSql, _sessionArgs(write));
-  await _insertSets(executor, write);
-}
-
-/// Replaces an already-finished session in place — finishing a resumed
-/// workout: same session id and date, a new set of sets.
-///
-/// Preserve the session identity/date while replacing its sets with their
-/// existing IDs. The guarded insert restores a missing compatibility row;
-/// this helper has no upload or server-side recomputation path.
-///
-/// Same atomicity rule as [persistSession].
-Future<void> replaceSession(SqlExecutor executor, SessionWrite write) async {
-  await executor.execute(
-    'UPDATE sessions SET split_label = ?, duration_min = ? WHERE id = ?',
-    [write.splitLabel, write.durationMin, write.id],
-  );
-  await executor.execute(
-    '$_insertSessionSql WHERE NOT EXISTS (SELECT 1 FROM sessions WHERE id = ?)',
-    [..._sessionArgs(write), write.id],
-  );
-  await executor.execute('DELETE FROM sets WHERE session_id = ?', [write.id]);
-  await _insertSets(executor, write);
-}
+/// Catalog sets carry their top and PR in `catalog-load/1` derived results
+/// ([writeCatalogDerivations]) and were never flagged here, so this always
+/// returns -1. The pre-catalog weight rule that answered for other sets is
+/// removed with the legacy store.
+int topSetIndex(List<SetWrite> sets) => -1;
 
 /// SQLite workflow state and authored workout aggregate. This boundary is pure
 /// Dart so process recovery exercises exactly the implementation used by Flutter.
@@ -252,8 +150,6 @@ class WorkoutRepository {
                 : set.isWarmup
                 ? 1
                 : 0,
-            'legacy_local_top': set.isTopSet ? 1 : 0,
-            'legacy_local_pr': set.isPr ? 1 : 0,
             if (set.catalog != null) ...{
               'catalog_set_bytes': set.catalog!.bytes,
               'tracking_context_id': set.catalog!.selection.contextId,
@@ -426,21 +322,10 @@ class WorkoutRepository {
         'created_at': previous?['created_at'] ?? intent.createdAt,
         'updated_at': intent.createdAt,
       });
-      final top = values.remove('legacy_local_top');
-      final pr = values.remove('legacy_local_pr');
-      final setRevision = await putDomain(tx, ref, {
+      await putDomain(tx, ref, {
         if (previous != null) ...projectionFields(previous),
         ...values,
       }, sourceRevisionId: previous?['source_revision_id'] as String?);
-      if (catalog == null) {
-        await writeCompatibleSet(
-          tx,
-          id,
-          setRevision,
-          top: top as int,
-          pr: pr as int,
-        );
-      }
     }
     if (sets.any((set) => set['catalog_set_bytes'] != null)) {
       await writeCatalogDerivations(tx, a.target.id, revision);
@@ -477,27 +362,6 @@ class WorkoutRepository {
     return {'id': a.target.id, 'revision': revision};
   }
 }
-
-Future<void> writeCompatibleSet(
-  LocalTransaction tx,
-  String id,
-  int revision, {
-  required int top,
-  required int pr,
-}) => tx.execute('INSERT INTO derived_results VALUES(?,?,?,?,?,?,?,?)', [
-  tx.profileId,
-  'workout-set:$id:$revision',
-  'reps-compat/1',
-  'legacy-local',
-  localBytes({'id': id, 'revision': revision}),
-  localBytes({'is_top_set': top, 'is_pr': pr}),
-  localBytes({
-    'rule': 'heaviest/weight-reps-order-id',
-    'captured_flags': 'separate',
-    'successor': 'unsupported',
-  }),
-  OperationInstant.now().text,
-]);
 
 /// An immutable local-state request; drafts/timers never become public actions.
 final class PreparedWorkflowState {

@@ -185,7 +185,7 @@ void main() {
   // ── D7: finish() tests ───────────────────────────────────────────────────
 
   test(
-    'finish persists split label and warm-ups with separate compatibility flags',
+    'finish persists split label and warm-ups with no compatibility flags',
     () async {
       final ex = Exercise.fromRow({
         'id': 'ex1',
@@ -234,18 +234,21 @@ void main() {
       ]);
       expect(session['split_label'], 'Upper A · Push');
       final sets = await db.getAll(
-        'SELECT * FROM reps_compat1_legacy_local WHERE session_id=? ORDER BY set_number',
+        'SELECT * FROM sets WHERE session_id=? ORDER BY set_number',
         [sessionId],
       );
       expect(sets, hasLength(3));
-      final working = sets.where((r) => r['is_warmup'] == 0);
-      expect(working.where((r) => r['legacy_local_top'] == 1), hasLength(1));
-      expect(sets.every((r) => r['legacy_local_pr'] == 0), isTrue);
       expect(sets.first['is_warmup'], 1);
-      // Captured source flags stay separate from compatibility derivations.
+      // Captured source flags stay 0, and finish derives no compat flags.
       expect(
         sets.every((r) => r['is_top_set'] == 0 && r['is_pr'] == 0),
         isTrue,
+      );
+      expect(
+        await db.getAll(
+          "SELECT * FROM derived_results WHERE profile_version='reps-compat/1'",
+        ),
+        isEmpty,
       );
       final operation = await db.get(
         'SELECT * FROM operations WHERE target_id=?',

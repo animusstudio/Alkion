@@ -585,7 +585,7 @@ void main() {
     final data = tester.getSemantics(semanticWidget).getSemanticsData();
     expect(data.flagsCollection.isSelected, Tristate.isTrue);
     expect(data.flagsCollection.isButton, isTrue);
-    expect(data.value, 'Selected occurrences: 1');
+    expect(data.value, 'Selected: 1');
     expect(data.label, contains('In this day'));
     semantics.dispose();
     await tester.pumpWidget(const SizedBox());
@@ -662,11 +662,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Muscle evidence'));
+      await tester.tap(find.byTooltip('Muscles worked'));
       await tester.pumpAndSettle();
       expect(
         find.textContaining('Detailed muscle evidence may be incomplete'),
-        findsOneWidget,
+        findsNothing,
       );
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();

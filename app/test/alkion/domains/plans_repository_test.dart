@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/store/local_store.dart';
+import '../../support/catalog_rows.dart';
 import 'local_screen_harness.dart';
 
 void main() {
@@ -11,7 +12,7 @@ void main() {
   setUp(() async {
     root = await Directory.systemTemp.createTemp('alkion-plan-domain');
     store = await openDomainStore(root);
-    await seedExercise(store, 'ex', 'Bench');
+    await seedExercise(store, 'ex', 'Bench', catalog: true);
   });
   tearDown(() async {
     await store.close();
@@ -24,7 +25,14 @@ void main() {
       await repo.saveDay(
         draft: DayDraft(
           name: 'Original',
-          slots: [SlotDraft(exerciseId: 'ex', rirLow: 9, rirHigh: -1)],
+          slots: [
+            SlotDraft(
+              exerciseId: 'ex',
+              catalog: syntheticSelection('ex'),
+              rirLow: 9,
+              rirHigh: -1,
+            ),
+          ],
         ),
       );
       final original = (await repo.watchDays().first).single;
@@ -35,6 +43,7 @@ void main() {
             SlotDraft(
               itemId: original.slots.single.id,
               exerciseId: 'ex',
+              catalog: syntheticSelection('ex'),
               rirLow: 9,
               rirHigh: -1,
             ),
@@ -70,7 +79,14 @@ void main() {
     'stale save and foreign existing slot cannot steal a slot; all state preserved',
     () async {
       final repo = DayTemplateRepository.local(store);
-      await seedDay(store, 'day-a', 'A', position: 1, exerciseIds: ['ex']);
+      await seedDay(
+        store,
+        'day-a',
+        'A',
+        position: 1,
+        exerciseIds: ['ex'],
+        catalog: true,
+      );
       await seedDay(store, 'day-b', 'B', position: 2);
       final a = (await repo.byId('day-a'))!, b = (await repo.byId('day-b'))!;
       final draft = DayDraft(
@@ -80,6 +96,7 @@ void main() {
           SlotDraft(
             itemId: a.slots.single.id,
             exerciseId: 'ex',
+            catalog: syntheticSelection('ex'),
             localRevision: a.slots.single.localRevision,
           ),
         ],
@@ -95,7 +112,14 @@ void main() {
   test(
     'day deletion tombstones slots and retains history-compatible identity',
     () async {
-      await seedDay(store, 'd', 'Push', position: 1, exerciseIds: ['ex']);
+      await seedDay(
+        store,
+        'd',
+        'Push',
+        position: 1,
+        exerciseIds: ['ex'],
+        catalog: true,
+      );
       final repo = DayTemplateRepository.local(store);
       await repo.commitPrepared(repo.prepareDelete('d', 1));
       expect(await repo.byId('d'), isNull);

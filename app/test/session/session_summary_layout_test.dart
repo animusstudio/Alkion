@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/domain/catalog_execution.dart';
+import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/session_summary_screen.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/units/unit_service.dart';
@@ -168,10 +169,10 @@ void main() {
       );
       expect(rirTags(), findsOneWidget);
       expect(find.text('RIR 1'), findsOneWidget);
-      expect(find.text('TOP'), findsOneWidget);
+      expect(find.text('TOP SET'), findsOneWidget);
       expect(
         tester.getRect(find.text('RIR 1')).right,
-        lessThan(tester.getRect(find.text('TOP')).left),
+        lessThan(tester.getRect(find.text('TOP SET')).left),
       );
     });
 
@@ -180,7 +181,7 @@ void main() {
         row(_block([_set(1, kg: 100, top: true), _set(2, kg: 90, rir: 2)])),
       );
       expect(find.textContaining('RIR'), findsNothing);
-      expect(find.text('TOP'), findsOneWidget);
+      expect(find.text('TOP SET'), findsOneWidget);
     });
 
     testWidgets('the unflagged top is found by weight and reps', (
@@ -273,6 +274,58 @@ void main() {
         find.byType(SessionSummaryScreen),
         'Summary 320dp ${scale}x',
       );
+      await harness.unmount(tester);
+    });
+  }
+  // Working sets whose load is not a usable number leave the volume a known
+  // subtotal: the caption says how many sets it is based on, and with none
+  // known the volume shows "—".
+  for (final (label, unknown) in [('one', 1), ('every', -1)]) {
+    testWidgets('with $label working set unreadable the summary says what '
+        'its volume is based on', (tester) async {
+      final harness = ScreenHarness();
+      addTearDown(harness.close);
+      late int total;
+      await harness.open(
+        tester,
+        seed: (d) async {
+          await seedLong(d);
+          final working = await d.getAll(
+            "SELECT id FROM sets WHERE session_id = 's0' AND is_warmup = 0 "
+            'ORDER BY set_number',
+          );
+          total = working.length;
+          for (final row in unknown < 0 ? working : working.take(unknown)) {
+            await d.execute(
+              "UPDATE sets SET weight_kg = 'unknown' WHERE id = ?",
+              [row['id']],
+            );
+          }
+        },
+      );
+      final known = unknown < 0 ? 0 : total - unknown;
+      await tester.pumpWidget(
+        harness.wrap(const SessionSummaryScreen(sessionId: 's0')),
+      );
+      await pumpUntilFound(tester, find.text(longExercise));
+      await settleReal(tester, ticks: 10);
+      final l = AppLocalizations.of(
+        tester.element(find.byType(SessionSummaryScreen)),
+      );
+      expect(total, greaterThan(1));
+      expect(find.text(l.plainWorkoutBasedOn(known, total)), findsOneWidget);
+      expect(find.textContaining('Known subtotal'), findsNothing);
+      final volumeTile = find
+          .ancestor(
+            of: find.text(l.summaryVolume),
+            matching: find.byType(Column),
+          )
+          .first;
+      expect(
+        find.descendant(of: volumeTile, matching: find.text('—')),
+        known == 0 ? findsOneWidget : findsNothing,
+      );
+      expect(tester.takeException(), isNull);
       await harness.unmount(tester);
     });
   }

@@ -1,6 +1,6 @@
 # Legacy store removal and fresh profile
 
-2026-11-23 · Full lane (stored data, schema migration, backup compatibility) · **Approved**. Approved by the owner on 2026-11-23 ("I confirm every decision"), with every recommended default. Revised after design review 2026-11-23; re-check passed with findings closed.
+2026-11-23 · Full lane (stored data, schema migration, backup compatibility) · **Done**. Integrated as wave 2 after the owner device check on 2026-12-05. Approved by the owner on 2026-11-23 ("I confirm every decision"), with every recommended default. Revised after design review 2026-11-23; re-check passed with findings closed.
 Plan: [legacy store removal](../plans/2026-11-23-legacy-store-removal.md).
 Parent: [app cleanup roadmap](../plans/2026-11-23-app-cleanup-roadmap.md) (wave 2, after
 [legacy UI removal](../plans/2026-11-23-legacy-ui-removal.md)). Baseline: `104232d`, schema version 7.
@@ -68,6 +68,9 @@ writes catalog-native data.
   Verified: custom exercises carry `execution_definition_bytes`, catalog sets carry
   `catalog_set_bytes`, and catalog derived rows are `catalog-load/1`, so a clean profile is not
   caught. An empty profile is clean.
+
+  *Amendment 2026-11-30 (implementation):* below version 5 any `day_template_items` row also
+  counts, since no catalog slot can exist there.
 - **D2 Refusal.** The check is read-only on the inspection copy, before any write. The store throws
   a new "legacy profile preserved" code. The app shows a plain screen with **Start new**,
   **Restore backup** and **Save a copy**. The profile files stay as found; WAL and sidecar bytes
@@ -118,6 +121,9 @@ writes catalog-native data.
   migration. A pending restore or fresh preparation begun by an older build is resolved at launch,
   before the gate: if its backup predates 8, it is abandoned through the existing abandon path
   with a plain notice, and the old profile is then judged by D1. It is never completed.
+  *Amendment 2026-11-30 (implementation):* a leftover fresh preparation has no abandon path. It is
+  refused as `restore_backup_too_old`, the refusal screen opens, and Start new (D3) moves it aside
+  with the root. Pending replace restores are abandoned as stated.
 - **D8 Profile creation.** A new profile is created at the latest schema through the same chain.
 - **D9 Leaving the old data.** Preserved files cannot leave the device by themselves and a
   downgrade means uninstalling, which wipes them. The refusal screen's **Save a copy** writes a raw
@@ -154,6 +160,10 @@ writes catalog-native data.
 - **S7.** No session, edit, finish, backfill or draft path writes a `reps-compat/1` row, a set
   without catalog bytes, an exercise without an execution definition or a slot without catalog
   selection.
+  *Note 2026-11-30:* data-layer refusals of non-catalog writes are deferred to the wave-3
+  catalog send plan (owner decision). Until then S7 rests on route analysis (no normal-use path
+  on a fresh profile writes such rows), the catalog write tests and the D1 gate: a v8 profile
+  that somehow gained a marker is refused on its next open, data kept, and so is a v8 backup of it.
 - **S8.** Version-8 backups verify and restore. A version-7 backup, from a clean or legacy
   profile, is refused in-app before any staging. `alkion-verify-backup` still verifies versions
   1 to 8 and reports older ones as not restorable here. An unknown manifest version stays
@@ -166,7 +176,8 @@ writes catalog-native data.
 - **S11.** A profile newer than 8, a foreign profile and a corrupt store keep their existing
   "preserved" refusals, even when they also hold legacy rows.
 - **S12.** A pending restore or fresh preparation from an older build whose backup predates 8 is
-  abandoned with a notice, never completed.
+  abandoned with a notice, never completed. *Amendment 2026-11-30:* a fresh preparation is refused
+  and moved aside by Start new instead (see D7).
 - **S13.** After Start new, an old-profile notification tap is refused as foreign, its journal
   entry is removed and the app stays stable. The sibling journals do not move.
 - **S16.** Start new with a pending sign-in reservation is refused with the existing conflict and

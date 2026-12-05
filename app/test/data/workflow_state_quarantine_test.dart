@@ -17,6 +17,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
+import '../support/catalog_rows.dart';
 import '../alkion/domains/local_screen_harness.dart'
     show openDomainStore, seedExercise;
 
@@ -112,7 +113,7 @@ class WorkflowFaultDatabase implements LocalDatabase {
   }
 }
 
-BlockState _block() {
+BlockState _block({bool catalog = false}) {
   final ex = Exercise(
     id: 'e1',
     name: 'Bench',
@@ -142,6 +143,7 @@ BlockState _block() {
         rir: null,
         isWarmup: true,
         done: true,
+        catalog: catalog ? syntheticSetEvidence('e1', '40', '8') : null,
       ),
     ],
     workingSets: [
@@ -152,25 +154,31 @@ BlockState _block() {
         rir: 1,
         isWarmup: false,
         done: true,
+        catalog: catalog ? syntheticSetEvidence('e1', '60', '5') : null,
       ),
     ],
     expanded: true,
     bestKg: 57.5,
     lastTop: (weight: 57.5, reps: 5, date: '2026-09-20'),
+    catalogSelection: catalog ? syntheticSelection('e1') : null,
   );
 }
 
-SessionDraft _draft({String? sessionId, String? sessionDate, String? id}) =>
-    SessionDraft(
-      templateId: 'd1',
-      name: 'Upper A',
-      focus: 'Push',
-      startedAt: DateTime(2026, 9, 23, 9, 0),
-      blocks: [_block()],
-      sessionId: sessionId,
-      sessionDate: sessionDate,
-      identity: id,
-    );
+SessionDraft _draft({
+  String? sessionId,
+  String? sessionDate,
+  String? id,
+  bool catalog = false,
+}) => SessionDraft(
+  templateId: 'd1',
+  name: 'Upper A',
+  focus: 'Push',
+  startedAt: DateTime(2026, 9, 23, 9, 0),
+  blocks: [_block(catalog: catalog)],
+  sessionId: sessionId,
+  sessionDate: sessionDate,
+  identity: id,
+);
 
 Map<String, dynamic> _json(SessionDraft draft) =>
     jsonDecode(jsonEncode(draft.toJson())) as Map<String, dynamic>;
@@ -737,6 +745,22 @@ void main() {
         await check(name);
         expect(await FinishedSessionStore.local(store).load(), isNotNull);
       }
+      // Only catalog-only state reopens (spec D1): a catalog draft and
+      // snapshot are checked last, then again after a real reopen.
+      final catalog = _json(_draft(id: 'catalog-draft', catalog: true));
+      await seedDraft(
+        store,
+        localBytes(catalog),
+        timer: localBytes(SessionDraft.fromJson(catalog).timerJson),
+      );
+      await check('catalog draft');
+      await seed(
+        store,
+        LocalStateKind.finishedRecovery,
+        'last',
+        localBytes(_finished(draft: catalog)),
+      );
+      await check('catalog snapshot');
       await reopen();
       await check('after a real reopen');
     },

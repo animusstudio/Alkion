@@ -30,6 +30,27 @@ final Uint8List _header = Uint8List.fromList(
   utf8.encode('$backupFormat/$backupVersion\n'),
 );
 
+/// The oldest snapshot schema this build restores (spec D7). Every older
+/// snapshot, including every backup of a legacy profile, is refused in-app
+/// with [backupTooOld] before any staging; the host receiving verifier still
+/// inspects every known version and reports older ones as not restorable here.
+const restorableUserVersion = 8;
+
+/// In-app refusal of a backup, or of a pending restore's backup, older than
+/// [restorableUserVersion].
+const backupTooOld = 'restore_backup_too_old';
+
+/// The oldest snapshot schema a build with [registry] restores: dated
+/// registries before version 8 model older builds, which restored any known
+/// version.
+int restorableSince(SchemaRegistry registry) =>
+    registry.latestVersion >= restorableUserVersion ? restorableUserVersion : 1;
+
+/// Whether a snapshot at [userVersion] (null when not recorded) can be
+/// restored by a build with [registry].
+bool restorableUserVersionFor(SchemaRegistry registry, Object? userVersion) =>
+    userVersion is int && userVersion >= restorableSince(registry);
+
 /// Named boundary observed by fault and crash qualification. Production
 /// callers pass none.
 typedef RecoveryCheckpoint = Future<void> Function(String phase);
@@ -245,6 +266,10 @@ final class VerifiedBackup {
   String get installationId => facts.profile['installation_id'] as String;
   int get generation => facts.profile['generation'] as int;
   String get createdAt => manifest['created_at'] as String;
+  int get userVersion => facts.schema['user_version'] as int;
+
+  /// Whether this build can restore it (spec D7).
+  bool get restorableHere => userVersion >= restorableUserVersion;
 
   /// Receiving inspection is variant-neutral; actual restore is same-variant.
   void requireWriterVariant() {
@@ -257,10 +282,17 @@ final class VerifiedBackup {
 }
 
 /// Receiving-side verification of a backup file at any location.
+///
+/// In-app callers keep [restorableOnly]: a snapshot older than
+/// [restorableSince] is refused with [backupTooOld] once the container and
+/// its digest are checked, before an inspection copy is written. Only the
+/// host receiving verifier and a backup's own publication readback inspect
+/// every known version.
 Future<VerifiedBackup> verifyBackupFile(
   File file, {
   SchemaRegistry? schema,
   Directory? workDirectory,
+  bool restorableOnly = true,
 }) async {
   if (FileSystemEntity.typeSync(file.path, followLinks: false) !=
       FileSystemEntityType.file) {
@@ -273,6 +305,7 @@ Future<VerifiedBackup> verifyBackupFile(
     await file.readAsBytes(),
     schema: schema,
     workDirectory: workDirectory,
+    restorableOnly: restorableOnly,
   );
 }
 
@@ -280,6 +313,7 @@ Future<VerifiedBackup> verifyBackupBytes(
   Uint8List bytes, {
   SchemaRegistry? schema,
   Directory? workDirectory,
+  bool restorableOnly = true,
 }) async {
   final registry = schema ?? remoteRecoverySchemaRegistry();
   final headerEnd = bytes.indexOf(10);
@@ -333,6 +367,17 @@ Future<VerifiedBackup> verifyBackupBytes(
   if (sha256.convert(database).toString() != declaredDigest) {
     throw const StoreException('backup_digest_mismatch');
   }
+  // An intact container that declares an older schema is refused before any
+  // byte is written. A false declaration fails the schema check below.
+  final declaredVersion = switch (manifest['schema']) {
+    final Map schema => schema['user_version'],
+    _ => null,
+  };
+  if (restorableOnly &&
+      declaredVersion is int &&
+      !restorableUserVersionFor(registry, declaredVersion)) {
+    throw const StoreException(backupTooOld);
+  }
   final work = await (workDirectory ?? Directory.systemTemp).createTemp(
     'alkion-backup-inspection-',
   );
@@ -340,6 +385,10 @@ Future<VerifiedBackup> verifyBackupBytes(
     final path = p.join(work.path, 'inspection.sqlite');
     await File(path).writeAsBytes(database, flush: true);
     final facts = await inspectSnapshot(path, registry);
+    if (restorableOnly &&
+        !restorableUserVersionFor(registry, facts.schema['user_version'])) {
+      throw const StoreException(backupTooOld);
+    }
     if (!_canonicalEqual(manifest['profile'], facts.profile)) {
       throw const StoreException('backup_profile_mismatch');
     }
@@ -495,10 +544,12 @@ Future<BackupReceipt> createBackup(
     await checkpoint?.call('backup-published');
     if (await partial.exists()) await partial.delete();
     flushDirectory(directory);
+    // Publication evidence for this exact file, whatever the store's version.
     final verified = await verifyBackupFile(
       File(target),
       schema: store.schema,
       workDirectory: work,
+      restorableOnly: false,
     );
     if (verified.containerSha256 != sha256.convert(bytes).toString()) {
       throw const StoreException('backup_publication_mismatch');

@@ -64,16 +64,16 @@ Finder volumeDash(AppLocalizations l) => find.byWidgetPredicate(
 );
 
 const _stackedBandHeights = <String, double>{
-  'en 320 2': 270,
-  'de 320 2': 304,
-  'es 320 2': 338,
-  'it 320 2': 338,
-  'en 412 2': 236,
-  'de 412 2': 236,
-  'es 412 2': 270,
-  'it 412 2': 236,
-  'es 320 1': 143,
-  'it 320 1': 143,
+  'en 320 2': 440,
+  'de 320 2': 440,
+  'es 320 2': 440,
+  'it 320 2': 436,
+  'en 412 2': 304,
+  'de 412 2': 372,
+  'es 412 2': 406,
+  'it 412 2': 406,
+  'es 320 1': 177,
+  'it 320 1': 177,
 };
 
 void main() {
@@ -226,8 +226,8 @@ void main() {
               if (stacked) {
                 expect(rects[1].top, greaterThan(rects[0].bottom - 0.01));
                 expect(rects[2].top, greaterThan(rects[1].bottom - 0.01));
-                // Measured compact heights (+10%): a regression to the old
-                // ~440 dp stack fails.
+                // Measured heights (+10%) with the full "last 4 weeks"
+                // labels, which no longer fit beside their values at 2.0x.
                 final measured =
                     _stackedBandHeights['$locale ${width.toInt()} ${scale.toInt()}'];
                 expect(measured, isNotNull, reason: name);
@@ -433,7 +433,7 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(find.text(l.alkionKnownSubtotal(0, 2)), findsOneWidget);
+        expect(find.text(l.plainHistoryKnownSets(0, 2)), findsOneWidget);
         expectWhole(tester, l.alkionVolumeNoEvidence);
         expectWhole(tester, l.alkionVolumeNoEvidence, cardHeader: true);
         expectLayoutHolds(tester, 'none $locale');

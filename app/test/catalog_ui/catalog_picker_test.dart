@@ -92,12 +92,14 @@ void main() {
       await tester.tap(find.text('Add again'));
       await tester.pumpAndSettle();
       expect(find.text('Add selected · 2'), findsOneWidget);
-      if (find.byTooltip('Leave exercise family').evaluate().isNotEmpty) {
-        await tester.ensureVisible(
-          find.byTooltip('Leave exercise family').first,
-        );
+      final leaveFamily = find.descendant(
+        of: find.byKey(const Key('catalog-family-scope')),
+        matching: find.byTooltip('Remove'),
+      );
+      if (leaveFamily.evaluate().isNotEmpty) {
+        await tester.ensureVisible(leaveFamily.first);
         await tester.pump();
-        await tester.tap(find.byTooltip('Leave exercise family').first);
+        await tester.tap(leaveFamily.first);
         await tester.pump();
       }
       await tester.enterText(
@@ -369,7 +371,12 @@ void main() {
         (v) => v.key == 'neutral_curl',
       );
       expect(find.byKey(ValueKey('variant:${other.id}@default')), findsNothing);
-      await tester.tap(find.byTooltip('Clear equipment'));
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('catalog-equipment-scope')),
+          matching: find.byTooltip('Remove'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('catalog-equipment-scope')), findsNothing);
       await revealPicker(

@@ -15,6 +15,34 @@ Reps-era host recovery tools are removed as well
 [transfer](transfer.md)). The statements below about keeping transfer contracts,
 fixtures and callers describe the 2026-10-20 cleanup as recorded.
 
+## Store retirement (2026-11-30, schema 8)
+
+The [legacy store removal](../plans/2026-11-23-legacy-store-removal.md)
+([specification](../specs/2026-11-23-legacy-store-removal.md)) retires what the
+earlier steps left in the local store:
+
+- Migration 8 drops the `reps_compat1_*` views. Profiles holding Reps-era rows
+  (uncataloged exercises, sets or slots, `reps-compat/1` results, imports,
+  source evidence) are refused with `legacy_profile_preserved`, never
+  converted ([storage](storage.md#legacy-profile-gate)).
+- The refusal screen offers Start new (the whole root moves aside, nothing is
+  deleted), Restore backup and Save a copy
+  ([recovery](recovery.md#legacy-profile-refusal)).
+- In-app restore needs schema 8 or newer; older backups are kept only as input
+  for the later one-shot migration ([backup](backup.md#version-floor)).
+
+Deferred, by owner decision on 2026-11-30:
+
+- The inert legacy fields `Exercise.muscleGroup`, `ExerciseDraft.muscleGroup`,
+  `baseWeightKg` and `plateStepKg` stay in code and columns until after wave 2
+  integration, because other plans still read them. `watchPrTopSets` stays and
+  always emits `{}`; `bestTopSet`, `lastTopSetEvidence` and `topSetIndex` stay
+  with catalog-only bodies.
+- Data-layer refusal of non-catalog writes moves to the wave-3 catalog send
+  plan.
+- 13 Animus native-send reopen tests are skipped until wave 3 restores
+  catalog-send coverage.
+
 ## Runtime and delivery removal
 
 | Paths | Actual callers and disposition |

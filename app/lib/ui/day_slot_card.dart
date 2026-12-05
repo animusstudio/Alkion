@@ -33,7 +33,7 @@ double _loadStep(Unit unit) => unit == Unit.lb ? 5 : 2.5;
 double _loadMax(Unit unit) => unit == Unit.lb ? 1100 : 500;
 
 /// Below this width, or above [_largeText], the header chips drop under the
-/// name row and the sets and warm-ups steppers stack (the `RepControls` rule).
+/// name row (the `RepControls` rule).
 const _narrow = 350.0;
 const _largeText = 1.3;
 
@@ -44,7 +44,9 @@ bool _isLargeText(BuildContext context) =>
 ///
 /// Collapsed, the header shows the thumbnail, the name, the summary chips, a
 /// drag handle and a remove control. Expanded (the handle hides) it edits, in
-/// order: working sets and warm-ups, reps, load, other metrics and RIR.
+/// order: working sets, reps and other metrics, then a More row that opens
+/// warm-ups, load and RIR. The header chips keep showing the warm-ups, RIR
+/// and fixed load while More is closed, so no saved value is hidden.
 ///
 /// The card edits [draft] in place, only through `slot_modes.dart` and the
 /// set-count and metric writers below, and then calls [onChanged]. The host
@@ -113,6 +115,10 @@ class _DaySlotCardState extends State<DaySlotCard> {
   /// clearing RIR under `RirControls.off` does not take the row away.
   bool _rirLatched = false;
 
+  /// Whether the More row is open. Presentation only: each open of the card
+  /// starts with it closed.
+  bool _more = false;
+
   /// The header toggle's focus. A toggle activated from the keyboard keeps
   /// it; only another focused field is committed and unfocused.
   final _toggleFocus = FocusNode(debugLabel: 'day-slot-toggle');
@@ -150,7 +156,10 @@ class _DaySlotCardState extends State<DaySlotCard> {
   @override
   void didUpdateWidget(DaySlotCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.expanded) _rirLatched = false;
+    if (!widget.expanded) {
+      _rirLatched = false;
+      _more = false;
+    }
   }
 
   void _edit(void Function() write) {
@@ -388,15 +397,25 @@ class _DaySlotCardState extends State<DaySlotCard> {
   // ── Expanded body ─────────────────────────────────────────────────────────
 
   Widget _body(BuildContext context) {
-    final rir = _rirRow(context);
+    final l = AppLocalizations.of(context);
+    final rir = _more ? _rirRow(context) : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _setCounts(context),
+        _workSets(context),
         if (_hasReps) _reps(context),
-        if (hasLoadRow(_draft)) _load(context),
         ?_otherMetrics(),
-        ?rir,
+        TrainingDisclosure(
+          key: ValueKey('day-slot-more-${widget.instanceKey}'),
+          label: _more ? l.plainWorkoutLess : l.plainWorkoutMore,
+          expanded: _more,
+          onTap: widget.enabled ? () => setState(() => _more = !_more) : null,
+        ),
+        if (_more) ...[
+          _warmups(context),
+          if (hasLoadRow(_draft)) _load(context),
+          ?rir,
+        ],
       ],
     );
   }
@@ -423,46 +442,23 @@ class _DaySlotCardState extends State<DaySlotCard> {
     ),
   );
 
-  Widget _setCounts(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    // Null fields show what the workout will build, and stay null until
-    // touched, so an untouched save is unchanged.
-    final summary = _summary;
-    final work = _countStepper(
-      key: const Key('day-slot-working-sets'),
-      label: l.dayEditorWorkingSets,
-      value: summary.workSets,
-      min: 1,
-      onChanged: _writeWorkSets,
-    );
-    final warmups = _countStepper(
-      key: const Key('day-slot-warmups'),
-      label: l.dayEditorWarmups,
-      value: summary.warmupSets,
-      min: 0,
-      onChanged: _writeWarmups,
-    );
-    return LayoutBuilder(
-      builder: (context, box) {
-        if (box.maxWidth < _narrow || _isLargeText(context)) {
-          return Column(
-            key: const Key('day-slot-counts-stacked'),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [work, warmups],
-          );
-        }
-        return Row(
-          key: const Key('day-slot-counts-side'),
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: work),
-            const SizedBox(width: 12),
-            Expanded(child: warmups),
-          ],
-        );
-      },
-    );
-  }
+  // Null set counts show what the workout will build, and stay null until
+  // touched, so an untouched save is unchanged.
+  Widget _workSets(BuildContext context) => _countStepper(
+    key: const Key('day-slot-working-sets'),
+    label: AppLocalizations.of(context).dayEditorWorkingSets,
+    value: _summary.workSets,
+    min: 1,
+    onChanged: _writeWorkSets,
+  );
+
+  Widget _warmups(BuildContext context) => _countStepper(
+    key: const Key('day-slot-warmups'),
+    label: AppLocalizations.of(context).dayEditorWarmups,
+    value: _summary.warmupSets,
+    min: 0,
+    onChanged: _writeWarmups,
+  );
 
   Widget _reps(BuildContext context) {
     final l = AppLocalizations.of(context), t = context.tokens;

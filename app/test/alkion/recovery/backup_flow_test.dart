@@ -36,7 +36,12 @@ final class _Host implements RecoveryHost {
   Future<VerifiedBackup> verifyBackup(String path) {
     verified.add(path);
     return zone.run(
-      () => verifyBackupFile(File(path), workDirectory: directory),
+      // Like RuntimeRecoveryHost: the store's own registry.
+      () => verifyBackupFile(
+        File(path),
+        schema: store.schema,
+        workDirectory: directory,
+      ),
     );
   }
 
@@ -198,10 +203,7 @@ void main() {
       flush = () async => throw const StoreException('unsaved_editor_input');
       await press(tester, find.byKey(const Key('backup-create')));
       await settleUntil(tester, find.text(_en.alkionBackupFailed));
-      expect(
-        find.textContaining('Save or discard them and close the editor'),
-        findsOneWidget,
-      );
+      expect(find.textContaining(_en.alkionBackupCloseEditor), findsOneWidget);
       expect(find.textContaining('Reason:'), findsNothing);
       await dismissDialog(tester, find.text(_en.alkionBackupFailed));
     } finally {

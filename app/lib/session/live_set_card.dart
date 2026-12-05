@@ -190,12 +190,7 @@ class LiveSetCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(
-                    height: 48,
-                    child: Center(
-                      child: Text(l.sessionColRir, style: caption()),
-                    ),
-                  ),
+                  RirCaption(style: caption()),
                   const SizedBox(width: 12),
                   Expanded(
                     // Tapping the selected chip clears the RIR.

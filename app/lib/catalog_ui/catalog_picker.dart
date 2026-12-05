@@ -821,8 +821,27 @@ class _CatalogPickerState extends State<CatalogPicker> {
     );
   }
 
+  /// Whether any filter is on: search text, a muscle or activity, equipment,
+  /// an exercise family, secondary muscles, or the Favorites or personal list.
+  bool get _filtered =>
+      _search.text.isNotEmpty ||
+      _group != null ||
+      _equipment != null ||
+      _navigation != null ||
+      _secondary ||
+      _view == _CatalogView.favorites ||
+      _view == _CatalogView.personal;
+
+  /// The one Clear filters action: everything [_filtered] counts goes back to
+  /// the unfiltered list. Leaving a family returns to the list it opened from,
+  /// unless that list is itself a filter.
   void _clearFilters() {
     _update(() {
+      _search.clear();
+      if (_navigation != null) _view = _navigationParentView ?? _view;
+      if (_view == _CatalogView.favorites || _view == _CatalogView.personal) {
+        _view = _CatalogView.all;
+      }
       _group = _equipment = null;
       _secondary = false;
       _navigation = null;
@@ -1172,36 +1191,6 @@ class _CatalogPickerState extends State<CatalogPicker> {
               style: WorkoutType.body(size: 14, color: context.tokens.dim),
             ),
           ],
-          Wrap(
-            spacing: 8,
-            children: [
-              if (_search.text.isNotEmpty)
-                TextButton(
-                  onPressed: () => _update(_search.clear),
-                  child: Text(l.catalogClearSearch),
-                ),
-              if (_group != null)
-                TextButton(
-                  onPressed: _leaveGroup,
-                  child: Text(l.catalogClearGroup),
-                ),
-              if (_equipment != null)
-                TextButton(
-                  onPressed: () => _update(() => _equipment = null),
-                  child: Text(l.catalogClearEquipment),
-                ),
-              if (_navigation != null)
-                TextButton(
-                  onPressed: _leaveNavigation,
-                  child: Text(l.catalogClearFamily),
-                ),
-              if (_view == _CatalogView.favorites)
-                TextButton(
-                  onPressed: () => _update(() => _view = _CatalogView.all),
-                  child: Text(l.catalogClearFavorites),
-                ),
-            ],
-          ),
         ],
       ),
     );
@@ -1461,7 +1450,9 @@ class _CatalogPickerState extends State<CatalogPicker> {
                                   suffixIcon: _search.text.isEmpty
                                       ? null
                                       : IconButton(
-                                          tooltip: l.catalogClearSearch,
+                                          tooltip: MaterialLocalizations.of(
+                                            context,
+                                          ).clearButtonTooltip,
                                           onPressed: () =>
                                               _update(_search.clear),
                                           icon: const AlkionIcon(
@@ -1594,7 +1585,7 @@ class _CatalogPickerState extends State<CatalogPicker> {
                                       onDeleted: () =>
                                           _update(() => _equipment = null),
                                       deleteButtonTooltipMessage:
-                                          l.catalogClearEquipment,
+                                          l.commonRemove,
                                     ),
                                   if (groupLabel != null)
                                     InputChip(
@@ -1604,7 +1595,7 @@ class _CatalogPickerState extends State<CatalogPicker> {
                                       label: Text(groupLabel),
                                       onDeleted: _leaveGroup,
                                       deleteButtonTooltipMessage:
-                                          l.catalogClearGroup,
+                                          l.commonRemove,
                                     ),
                                   if (_secondary)
                                     InputChip(
@@ -1612,6 +1603,8 @@ class _CatalogPickerState extends State<CatalogPicker> {
                                       label: Text(l.catalogIncludeSecondary),
                                       onDeleted: () =>
                                           _update(() => _secondary = false),
+                                      deleteButtonTooltipMessage:
+                                          l.commonRemove,
                                     ),
                                   if (_view == _CatalogView.personal)
                                     InputChip(
@@ -1620,6 +1613,8 @@ class _CatalogPickerState extends State<CatalogPicker> {
                                       onDeleted: () => _update(
                                         () => _view = _CatalogView.all,
                                       ),
+                                      deleteButtonTooltipMessage:
+                                          l.commonRemove,
                                     ),
                                   if (_navigation != null &&
                                       widget.familyId == null)
@@ -1629,7 +1624,7 @@ class _CatalogPickerState extends State<CatalogPicker> {
                                       label: Text(_navigation!.label),
                                       onDeleted: _leaveNavigation,
                                       deleteButtonTooltipMessage:
-                                          l.catalogClearFamily,
+                                          l.commonRemove,
                                     ),
                                 ],
                               ),
@@ -1646,14 +1641,11 @@ class _CatalogPickerState extends State<CatalogPicker> {
                                   color: context.tokens.dim,
                                 ),
                               ),
-                              if (_group != null ||
-                                  _equipment != null ||
-                                  _navigation != null ||
-                                  _secondary)
+                              if (_filtered)
                                 TextButton(
                                   key: const Key('catalog-clear-filters'),
                                   onPressed: _clearFilters,
-                                  child: Text(labels.clearFilters),
+                                  child: Text(l.plainWorkoutClearFilters),
                                 ),
                             ],
                           ),

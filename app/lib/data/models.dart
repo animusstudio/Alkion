@@ -454,7 +454,6 @@ class LoggedSet {
   final Map<String, Object?> rawFields;
   final int? localRevision;
   final int? workoutRevision;
-  final bool? capturedTop, capturedPr;
   final FieldEvidence? repsEvidence;
   final FieldEvidence? setNumberEvidence;
   int? get qualifiedSetNumber => setNumberEvidence == null
@@ -494,8 +493,6 @@ class LoggedSet {
     this.rawFields = const {},
     this.localRevision,
     this.workoutRevision,
-    this.capturedTop,
-    this.capturedPr,
     this.repsEvidence,
     this.setNumberEvidence,
     this.catalog,
@@ -519,22 +516,13 @@ class LoggedSet {
       reps: row['reps'] is int ? row['reps'] as int : 0,
       rir: row['rir'] is int ? row['rir'] as int : null,
       isWarmup: row['is_warmup'] is int && row['is_warmup'] != 0,
-      isTopSet:
-          (row['catalog_top'] ?? row['legacy_local_top'] ?? row['is_top_set'])
-              is int &&
-          (row['catalog_top'] ??
-                  row['legacy_local_top'] ??
-                  row['is_top_set']) !=
-              0,
-      isPr:
-          (row['catalog_pr'] ?? row['legacy_local_pr'] ?? row['is_pr'])
-              is int &&
-          (row['catalog_pr'] ?? row['legacy_local_pr'] ?? row['is_pr']) != 0,
+      // Only the stored catalog derived result flags a set; the sets
+      // table's is_top_set/is_pr stay 0 for catalog sets.
+      isTopSet: row['catalog_top'] is int && row['catalog_top'] != 0,
+      isPr: row['catalog_pr'] is int && row['catalog_pr'] != 0,
       rawFields: Map.unmodifiable(row),
       localRevision: row['revision'] as int?,
       workoutRevision: row['workout_revision'] as int?,
-      capturedTop: row['is_top_set'] is int ? row['is_top_set'] != 0 : null,
-      capturedPr: row['is_pr'] is int ? row['is_pr'] != 0 : null,
       weightEvidence: DecimalEvidence.fromRow(row, 'weight_kg'),
       repsEvidence: _integerEvidence(row, 'reps'),
       setNumberEvidence: _integerEvidence(row, 'set_number'),
@@ -546,8 +534,9 @@ class LoggedSet {
   }
 }
 
-/// Coverage for the named reps-compat/1 numeric view. The old formatter may
-/// display zero; only [knownSubtotal] describes values supported by evidence.
+/// Coverage of the sets' numeric `weight_kg`/`reps` fields. The old formatter
+/// may display zero; only [knownSubtotal] describes values supported by
+/// evidence.
 class CompatibilityCoverage {
   const CompatibilityCoverage({
     required this.total,

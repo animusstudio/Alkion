@@ -90,7 +90,7 @@ class SlotSummary {
         formatRirTarget(rir.low, rir.high)
       else if (rirUnavailable)
         l.trainingRirUnavailable,
-      if (warmupSets > 0) l.dayEditorWarmupShort(warmupSets),
+      if (warmupSets > 0) l.plainWorkoutWarmupCount(warmupSets),
       if (load != null && load.isFinite) '${units.fmtWt(load)}${units.uLabel}',
     ];
   }

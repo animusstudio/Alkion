@@ -164,9 +164,9 @@ void main() {
     b.workingSets[1].done = true; // both done at 60kg
     await tester.pumpWidget(host(b, live: null));
     await tester.pumpAndSettle();
-    expect(find.text('TOP'), findsOneWidget);
+    expect(find.text('TOP SET'), findsOneWidget);
     final firstLine = find.ancestor(
-      of: find.text('TOP'),
+      of: find.text('TOP SET'),
       matching: find.byType(SetLine),
     );
     expect(tester.widget<SetLine>(firstLine).set.id, 's1');

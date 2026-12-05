@@ -1,3 +1,5 @@
+import 'package:alkion/domain/evidence.dart';
+import 'package:alkion/domain/catalog_execution.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -61,7 +63,21 @@ void main() {
       final evidence = <String, Object?>{};
       Future<void> logLiveSet() async {
         final controller = runtime!.sessions.active!;
-        final liveId = controller.liveSet!.set.id;
+        final live = controller.liveSet!.set;
+        final liveId = live.id;
+        // A catalog warm-up starts without a load: enter one, as a user does.
+        if (!live.catalog!.validForLogging) {
+          await act(tester, () {
+            for (final (metric, text) in [
+              ('reported_load', '20'),
+              ('repetitions', '8'),
+            ]) {
+              if (live.catalog!.metrics[metric]?.state != ValueState.valid) {
+                controller.updateCatalogMetric(live, metric, text);
+              }
+            }
+          });
+        }
         await settleUntil(
           tester,
           find.byWidgetPredicate(
@@ -105,8 +121,20 @@ void main() {
         await tester.runAsync(() async {
           final store = runtime!.store;
           expect(await _rows(store, 'SELECT * FROM exercises'), isEmpty);
-          await seedExercise(store, 'acceptance-ex-a', 'Synthetic Press');
-          await seedExercise(store, 'acceptance-ex-b', 'Synthetic Row');
+          // Catalog definitions and slots (spec D1): a profile holding
+          // pre-catalog ones refuses to reopen.
+          await seedExercise(
+            store,
+            'acceptance-ex-a',
+            'Synthetic Press',
+            catalog: true,
+          );
+          await seedExercise(
+            store,
+            'acceptance-ex-b',
+            'Synthetic Row',
+            catalog: true,
+          );
           final exercises = await _rows(
             store,
             'SELECT id FROM exercises WHERE profile_id=? AND deleted=0 ORDER BY name,id',
@@ -123,6 +151,8 @@ void main() {
               exercises[0]['id'] as String,
               exercises[1]['id'] as String,
             ],
+            catalog: true,
+            catalogTargets: {'reported_load': '40', 'repetitions': '8'},
           );
           final days = DayTemplateRepository.local(store);
           final day = (await days.byId(dayId))!;
@@ -131,7 +161,12 @@ void main() {
               name: 'Acceptance Push copy',
               slots: [
                 for (final s in day.slots)
-                  SlotDraft(itemId: s.id, exerciseId: s.exerciseId),
+                  SlotDraft(
+                    itemId: s.id,
+                    exerciseId: s.exerciseId,
+                    catalog: s.catalog,
+                    catalogTargets: s.catalogTargets,
+                  ),
               ],
             ),
             cloneId: day.id,
@@ -148,7 +183,7 @@ void main() {
             'definitionCreate',
             'definitionCreate',
             'planCreate',
-            'planClone',
+            'catalogPlanClone',
           ]);
         });
 
@@ -269,9 +304,12 @@ void main() {
         await act(tester, () {
           final c = runtime!.sessions.active!;
           final live = c.liveSet!;
-          editedKg = live.set.weightKg + 1.25;
-          live.set.weightKg = editedKg;
-          c.markChanged();
+          editedKg =
+              double.parse(
+                '${live.set.catalog!.metrics['reported_load']!.raw}',
+              ) +
+              1.25;
+          c.updateCatalogMetric(live.set, 'reported_load', '$editedKg');
           movedExercise = c.draft.blocks.last.exercise.id;
           c.moveBlock(c.draft.blocks.last, -1);
         });
@@ -309,12 +347,16 @@ void main() {
           expect(setIds.toSet().containsAll(loggedIds), isTrue);
           expect(sets.first['exercise_id'], movedExercise);
           expect(
-            sets.map((s) => double.tryParse('${s['weight_kg']}')),
+            sets.map(
+              (s) => double.tryParse(
+                '${CatalogSetEvidence.fromJson(decodeCatalogBytes(s['catalog_set_bytes'] as Object)).metrics['reported_load']!.raw}',
+              ),
+            ),
             contains(editedKg),
           );
           final finish = await _rows(
             store,
-            "SELECT * FROM operations WHERE action='workoutFinish' AND target_id=?",
+            "SELECT * FROM operations WHERE action='catalogWorkoutFinish' AND target_id=?",
             [sessionId],
           );
           expect(finish, hasLength(1));
@@ -348,8 +390,11 @@ void main() {
           final first = controller!.draft.blocks
               .expand((b) => b.workingSets)
               .first;
-          first.reps = first.reps + 1;
-          controller.markChanged();
+          controller.updateCatalogMetric(
+            first,
+            'repetitions',
+            '${int.parse('${first.catalog!.metrics['repetitions']!.raw}') + 1}',
+          );
           expect(
             await finishWorkout(
               controller,
@@ -387,8 +432,8 @@ void main() {
               [sessionId],
             ),
             [
-              {'action': 'workoutFinish'},
-              {'action': 'workoutReplace'},
+              {'action': 'catalogWorkoutFinish'},
+              {'action': 'catalogWorkoutReplace'},
             ],
           );
         });

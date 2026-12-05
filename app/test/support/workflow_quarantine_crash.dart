@@ -28,7 +28,7 @@ void main() {
     final store = await LocalStore.open(
       profile: profile,
       expectedProfileId: profile.profileId,
-      schema: prescriptionSchemaRegistry(),
+      schema: remoteRecoverySchemaRegistry(),
     );
     await quarantineUnreadableWorkflowState(
       store,

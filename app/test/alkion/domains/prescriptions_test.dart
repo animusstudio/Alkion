@@ -8,6 +8,7 @@ import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/catalog_rows.dart';
 import 'local_screen_harness.dart';
 import 'preferences_retry_test.dart'
     show PreferenceFault, PreferenceFaultDatabase;
@@ -30,6 +31,7 @@ DayDraft editDraft(DayTemplate day, String name) => DayDraft(
         localRevision: slot.localRevision,
         rawFields: slot.rawFields,
         changedFields: {},
+        catalog: slot.catalog,
       ),
   ],
 );
@@ -40,7 +42,13 @@ void main() {
   setUp(() async {
     root = await Directory.systemTemp.createTemp('alkion-prescriptions-');
     store = await openDomainStore(root);
-    await seedExercise(store, 'ex', 'Bench', base: '80.125000000000000001');
+    await seedExercise(
+      store,
+      'ex',
+      'Bench',
+      base: '80.125000000000000001',
+      catalog: true,
+    );
   });
   tearDown(() async {
     await store.close();
@@ -64,6 +72,7 @@ void main() {
             ])
               SlotDraft(
                 exerciseId: 'ex',
+                catalog: syntheticSelection('ex'),
                 rirPolicy: policy,
                 rirLow: 2,
                 rirHigh: 3,
@@ -163,6 +172,7 @@ void main() {
           position: i + 1,
           weekday: i,
           exerciseIds: ['ex'],
+          catalog: true,
         );
       }
       final repo = DayTemplateRepository.local(store);
@@ -235,7 +245,14 @@ void main() {
     test(
       'status retry after ${afterCommit ? 'lost return' : 'deferred COMMIT failure'} reconciles same bytes once',
       () async {
-        await seedDay(store, 'day', 'Push', position: 1, exerciseIds: ['ex']);
+        await seedDay(
+          store,
+          'day',
+          'Push',
+          position: 1,
+          exerciseIds: ['ex'],
+          catalog: true,
+        );
         final before = await store.inventory();
         final fault = FaultDatabase(
           store,
@@ -273,8 +290,22 @@ void main() {
     'reordering must retain inactive saved days and their content',
     () async {
       final repo = DayTemplateRepository.local(store);
-      await seedDay(store, 'a', 'A', position: 1, exerciseIds: ['ex']);
-      await seedDay(store, 'b', 'B', position: 2, exerciseIds: ['ex']);
+      await seedDay(
+        store,
+        'a',
+        'A',
+        position: 1,
+        exerciseIds: ['ex'],
+        catalog: true,
+      );
+      await seedDay(
+        store,
+        'b',
+        'B',
+        position: 2,
+        exerciseIds: ['ex'],
+        catalog: true,
+      );
       await repo.commitPrepared(repo.prepareSetActive('a', 1, false));
       final before = await store.inventory();
       final days = await repo.allDays();
