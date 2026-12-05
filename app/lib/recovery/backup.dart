@@ -476,8 +476,10 @@ Future<VerifiedBackup> verifyBackupBytes(
 /// with nothing after it. Declared sizes are checked against [maxBytes] and
 /// the actual body length before decompressing; the member is then
 /// decompressed in steps, stopping as soon as the output would pass the
-/// declared snapshot length. Its trailer (CRC-32 and length of the snapshot)
-/// must be the body's last 8 bytes. The caller checks the digest.
+/// declared snapshot length. A one-byte sentinel member fed after the body
+/// must then decode on its own, and the member's trailer (CRC-32 and length
+/// of the snapshot) must be the body's last 8 bytes. The caller checks the
+/// digest.
 Uint8List _inflateSnapshot(
   Uint8List body, {
   required int snapshotLength,
@@ -499,6 +501,7 @@ Uint8List _inflateSnapshot(
     throw const StoreException('backup_corrupt');
   }
   final output = _BoundedSnapshot(snapshotLength, maxBytes);
+  final sentinel = Random.secure().nextInt(256);
   try {
     final input = GZipCodec().decoder.startChunkedConversion(output);
     for (var start = 0; start < body.length; start += _inflateStep) {
@@ -510,17 +513,28 @@ Uint8List _inflateSnapshot(
         ),
       );
     }
+    if (output.length < snapshotLength) {
+      throw const StoreException('backup_truncated');
+    }
+    // The body must end exactly where its member ends. A fresh member of one
+    // random byte fed after it decodes on its own only then; after anything
+    // else (an unfinished member, garbage) its bytes are read as part of
+    // what came before, so the output is not the snapshot plus that byte.
+    output.sentinel = true;
+    input.add(GZipCodec().encode([sentinel]));
     input.close();
   } on FormatException {
     throw const StoreException('backup_corrupt');
   }
-  if (output.length < snapshotLength) {
-    throw const StoreException('backup_truncated');
+  if (output.length != snapshotLength + 1 ||
+      output.at(snapshotLength) != sentinel) {
+    throw const StoreException('backup_corrupt');
   }
-  final snapshot = output.bytes;
-  // The decoder accepts a member cut inside its trailer and may read on
-  // after the member ends, so the member's end is checked here: its trailer
-  // must close the body.
+  final snapshot = output.snapshot;
+  // The sentinel still decodes after a complete empty member appended to the
+  // body, and the decoder accepts a member cut inside its trailer, so the
+  // member's own trailer (CRC-32 and length of the snapshot) must close the
+  // body.
   final trailer = ByteData.sublistView(body, body.length - 8);
   if (trailer.getUint32(0, Endian.little) != _crc32(snapshot) ||
       trailer.getUint32(4, Endian.little) != (snapshotLength & 0xffffffff)) {
@@ -529,30 +543,40 @@ Uint8List _inflateSnapshot(
   return snapshot;
 }
 
-/// Decompressed output kept only up to [limit] bytes (the declared snapshot
-/// length, itself at most [maxBytes]). The piece that would pass it is
-/// refused before it is kept: `backup_resource_limit` once the output would
-/// also pass [maxBytes], `backup_length_mismatch` otherwise. The buffer grows
+/// Decompressed output kept only up to [snapshotLength] bytes (itself at most
+/// [maxBytes]), plus one sentinel byte once [sentinel] is set. The piece that
+/// would pass the snapshot is refused before it is kept:
+/// `backup_resource_limit` once the output would also pass [maxBytes],
+/// `backup_length_mismatch` otherwise; output past the sentinel byte means
+/// the body did not end with its member (`backup_corrupt`). The buffer grows
 /// with the actual output, so a small file declaring a large snapshot does
 /// not allocate it up front.
 final class _BoundedSnapshot implements Sink<List<int>> {
-  _BoundedSnapshot(this.limit, this.maxBytes)
-    : _buffer = Uint8List(min(limit, 1 << 20));
-  final int limit;
+  _BoundedSnapshot(this.snapshotLength, this.maxBytes)
+    : _buffer = Uint8List(min(snapshotLength + 1, 1 << 20));
+  final int snapshotLength;
   final int maxBytes;
+
+  /// Set once the whole body is fed: what follows is the sentinel member's.
+  bool sentinel = false;
   Uint8List _buffer;
   int length = 0;
 
   @override
   void add(List<int> piece) {
     final end = length + piece.length;
-    if (end > limit) {
+    if (sentinel && end > snapshotLength + 1) {
+      throw const StoreException('backup_corrupt');
+    }
+    if (!sentinel && end > snapshotLength) {
       throw StoreException(
         end > maxBytes ? 'backup_resource_limit' : 'backup_length_mismatch',
       );
     }
     if (end > _buffer.length) {
-      final grown = Uint8List(min(limit, max(end, _buffer.length * 2)));
+      final grown = Uint8List(
+        min(snapshotLength + 1, max(end, _buffer.length * 2)),
+      );
       grown.setRange(0, length, _buffer);
       _buffer = grown;
     }
@@ -563,9 +587,10 @@ final class _BoundedSnapshot implements Sink<List<int>> {
   @override
   void close() {}
 
-  Uint8List get bytes => length == _buffer.length
-      ? _buffer
-      : Uint8List.sublistView(_buffer, 0, length);
+  int at(int index) => _buffer[index];
+
+  /// The first [snapshotLength] bytes.
+  Uint8List get snapshot => Uint8List.sublistView(_buffer, 0, snapshotLength);
 }
 
 final Uint32List _crcTable = () {

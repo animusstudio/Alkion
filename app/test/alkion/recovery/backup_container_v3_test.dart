@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:alkion/domain/evidence.dart';
@@ -45,6 +46,22 @@ Uint8List _v3(Map<String, Object?> manifest, List<int> member) => _frame(
   {...manifest, 'compressed_bytes': member.length},
   member,
 );
+
+/// What an unfinished member after the member is refused as: the decoder
+/// either reads its bytes as more snapshot output, past the declared length,
+/// or swallows them and the sentinel member with them. Which one depends on
+/// the trailer bytes, so on the snapshot.
+final _craftedTailRefusal = isIn(['backup_corrupt', 'backup_length_mismatch']);
+
+/// [member] followed by an unfinished second member that ends in a copy of
+/// [member]'s own trailer: a 10-byte gzip header, then those 8 bytes as the
+/// start of its deflate data. The decoder takes it as an empty member still
+/// waiting for input, and the last 8 bytes still are the trailer.
+List<int> _craftedTail(List<int> member) => [
+  ...member,
+  ...const [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3],
+  ...member.sublist(member.length - 8),
+];
 
 /// The manifest and body of a written container.
 (Map<String, Object?>, Uint8List) _parts(Uint8List container) {
@@ -376,12 +393,18 @@ void main() {
       ),
       'member cut inside its deflate data, sizes rewritten': (
         _v3(manifest, member.sublist(0, member.length ~/ 2)),
-        isIn(['backup_truncated', 'backup_corrupt']),
+        'backup_truncated',
         maxBackupBytes,
       ),
       'trailing bytes after the member': (
         Uint8List.fromList([...container, 0]),
         'backup_length_mismatch',
+        maxBackupBytes,
+      ),
+      'an unfinished member after the member (a header and a copy of the '
+          'trailer), sizes rewritten': (
+        _v3(manifest, _craftedTail(member)),
+        _craftedTailRefusal,
         maxBackupBytes,
       ),
       'trailing zero byte, sizes rewritten': (
@@ -560,4 +583,111 @@ void main() {
     expect(outcome.mode, RestoreMode.replace);
     expect(work.listSync(), isEmpty);
   }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('an unfinished member after the gzip member is refused for every '
+      'snapshot, while the same snapshots without it pass the container '
+      'checks', () async {
+    final random = Random(11);
+    final absent = Directory(p.join(temp.path, 'absent', 'work'));
+    var pastDecoderAndTrailer = 0;
+    for (var trial = 0; trial < 300; trial++) {
+      final snapshot = Uint8List.fromList(
+        List.generate(2000 + random.nextInt(100), (_) => random.nextInt(256)),
+      );
+      final manifest = <String, Object?>{
+        'format': backupFormat,
+        'version': 3,
+        'created_at': '2026-12-05T00:00:00Z',
+        'database': {
+          'length': snapshot.length,
+          'sha256': sha256.convert(snapshot).toString(),
+        },
+        'compression': backupCompression,
+        'snapshot_bytes': snapshot.length,
+      };
+      final member = GZipCodec().encode(snapshot);
+      final crafted = _craftedTail(member);
+      // The decoder alone takes most of these tails, and their last 8 bytes
+      // are the member's trailer, so neither stops them.
+      final decoded = BytesBuilder();
+      try {
+        final input = GZipCodec().decoder.startChunkedConversion(
+          ByteConversionSink.withCallback(decoded.add),
+        );
+        input.add(crafted);
+        input.close();
+        if (decoded.length == snapshot.length) pastDecoderAndTrailer++;
+      } on FormatException {
+        // Refused by the decoder alone.
+      }
+      await expectLater(
+        verifyBackupBytes(_v3(manifest, crafted), workDirectory: absent),
+        _category(_craftedTailRefusal),
+        reason: 'trial $trial',
+      );
+      // An intact member passes every container check and reaches the
+      // inspection copy, which the absent work directory refuses.
+      await expectLater(
+        verifyBackupBytes(_v3(manifest, member), workDirectory: absent),
+        throwsA(isA<FileSystemException>()),
+        reason: 'trial $trial',
+      );
+    }
+    expect(absent.parent.existsSync(), isFalse);
+    expect(
+      pastDecoderAndTrailer,
+      greaterThan(0),
+      reason: 'some tails must get past the decoder, or this pins nothing',
+    );
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('the host verifier refuses a damaged version 3 file, reports the '
+      'category and keeps the received bytes', () async {
+    final (_, receipt, _) = await backedUp('host-damaged');
+    final container = await File(receipt.path).readAsBytes();
+    final (manifest, member) = _parts(container);
+    for (final (name, bytes, category) in <(String, Uint8List, Object)>[
+      (
+        'unfinished-member',
+        _v3(manifest, _craftedTail(member)),
+        _craftedTailRefusal,
+      ),
+      (
+        'empty-member-after',
+        _v3(manifest, [...member, ...GZipCodec().encode(const <int>[])]),
+        'backup_corrupt',
+      ),
+      (
+        'truncated',
+        Uint8List.sublistView(container, 0, container.length - 10),
+        'backup_truncated',
+      ),
+    ]) {
+      final input = await write('host-$name$backupExtension', bytes);
+      final out = p.join(temp.path, 'received-$name');
+      Object? refusal;
+      try {
+        await verifyReceivedBackup(input: input.path, output: out);
+      } on StoreException catch (error) {
+        refusal = error.category;
+      }
+      expect(refusal, category, reason: name);
+      final failure =
+          jsonDecode(await File(p.join(out, 'failure.json')).readAsString())
+              as Map;
+      expect(failure['result'], 'failed', reason: name);
+      expect(failure['category'], refusal, reason: name);
+      expect(
+        File(p.join(out, 'verification.json')).existsSync(),
+        isFalse,
+        reason: name,
+      );
+      expect(
+        await File(p.join(out, 'source.complete')).readAsBytes(),
+        bytes,
+        reason: name,
+      );
+      expect(await input.readAsBytes(), bytes, reason: name);
+    }
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }
