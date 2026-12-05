@@ -124,13 +124,17 @@ Record each result as `command → result @ SHA`.
   0 failed @ `12eb53ba`. Review FAIL: F1 missed reader
   (`progress_repository.dart` catalog series); F2 resolve doesn't retry misses on
   already-parsed values; F3 optional resolver parameters hide misses; F4 export
-  holds every decoded set. Fixes in progress.
+  holds every decoded set. Fixed in `e49703cd`, `97007f20`, `419dd590`,
+  `509e0fe0`; re-check PASS. `make -C app test TEST=--concurrency=2` → 4454
+  passed, 16 skipped, 0 failed @ `509e0fe0`. T1 done.
 - T2 notes from the T1 review: add a stale-token S10 test for
   `catalogSetResolverFor` (F5); the draft decode in `active_session_controller`
   and `tool/alkion_store_recovery.dart` decode set evidence directly, so route
   them if `CatalogSetEvidence.toJson` or those fixtures change (F6); add a resolver
-  test that reaches the loader with real v2 evidence.
-- T2, T3, T5: not started.
+  test that reaches the loader with real v2 evidence; `_storedReferences` must
+  not throw on a malformed document (it runs outside the parse `try`); optionally
+  harden the source guard to list every `CatalogSetResolver? catalog` parameter.
+- T2: in progress. T3, T5: not started.
 
 Baseline measurement, synthetic year at `09e4c727`: snapshot about 93 MB, backup
-93 MB, 182 workouts, 4,032 sets. Next: T1 review, then T2.
+93 MB, 182 workouts, 4,032 sets. Next: T2.
