@@ -55,13 +55,13 @@ Future<Map<String, Object?>?> buildHistoryExport(
   };
   final out = <Map<String, Object?>>[];
   final contextOrdinals = <String, int>{};
-  // One resolver for the whole export: each selection loads once.
-  final catalog = catalogSetResolver(tx);
   for (final s in inRange) {
     final sets = await tx.getAll(
       'SELECT * FROM sets WHERE profile_id=? AND deleted=0 AND session_id=? ORDER BY id',
       [tx.profileId, s['id']],
     );
+    // One resolver per session, so decoded sets are not held for the range.
+    final catalog = catalogSetResolver(tx);
     await catalog.resolve(sets.map((row) => row['catalog_set_bytes']));
     final qualified = sets.every((r) => r['set_number'] is int);
     // Equal ordinals are tied: the order is a deterministic id tie-break, not
