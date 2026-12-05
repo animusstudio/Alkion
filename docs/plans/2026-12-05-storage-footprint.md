@@ -213,3 +213,14 @@ Baseline measurement, synthetic year at `09e4c727`: snapshot about 93 MB, backup
 93 MB, 182 workouts, 4,032 sets. Next: the final review of the integrated
 range, then the owner device check (T5 notes); T3 with the S1 re-measure
 waits for A-T1b.
+
+Final review of `09e4c727..80ee8f75`: PASS with findings. Full suite 4510
+passed, 16 skipped, 0 failed @ `80ee8f75`; v3 round trips of v2-only and mixed
+profiles (fresh and replace) read identically; public-tree hygiene clean. F1
+(recovery.md schema line) and F2 (storage.md key wording) fixed in the next
+commit. F3: backup on the UI isolate is about 1.3–1.5 s on the host for the
+58.9 MB year, so the owner's timing note in the device check is a real gate.
+F4: the accepted T4 residuals. For delivery: the PR states S6/T3 and the D5
+re-measure are open, that the shipped build's year is 58.9 MB / 10.5 MB until
+A-T1b, and that cited SHAs are local integration SHAs (re-map them if the range
+is rebased onto published wave 2). Next: owner device check.

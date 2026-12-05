@@ -34,8 +34,8 @@ with `GenerationSelectionException`:
 
 No restore-specific schema migration is needed: the T2 `restore_journal`,
 `reviews`, `review_decisions` and `profile_state` fence carry restore selection
-and lineage. Current normal-app storage is schema 8 (6 added Animus recovery, 8 dropped
-the `reps_compat1_*` views). Migrations 1–7 remain frozen; schema-specific backup
+and lineage. Current normal-app storage is schema 9 (6 added Animus recovery, 8 dropped
+the `reps_compat1_*` views, 9 marks compact catalog set evidence). Migrations 1–8 remain frozen; schema-specific backup
 inventories preserve older snapshots. See [storage](storage.md#schema-and-forward-registration)
 and the [durable catalog integration contract](../specs/2026-10-30-catalog-in-alkion-dev.md)
 (2026-10-30, Approved).

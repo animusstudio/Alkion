@@ -223,9 +223,10 @@ and stay readable, and the immutability triggers are unchanged.
   derivation, whatever its set's version, stores `sha256(compatibilityKey)`
   (lowercase hex) in the same `compatibilityKey` field. A session revision's
   derivations are written together, so one session never mixes forms. Older
-  rows keep the raw key. Dart compares keys only through
-  `sameCatalogCompatibilityKey`, which accepts either form; SQL keeps counting
-  distinct values per session.
+  rows keep the raw key. Any Dart comparison of a stored key goes through
+  `sameCatalogCompatibilityKey`, which accepts either form; in-memory grouping
+  of selections keeps the raw key. SQL keeps counting distinct values per
+  session.
 - **Compact finish recovery.** A finish's `recovery` snapshot carries its
   draft in the recovery form (`SessionDraft.toRecoveryJson`): each block's
   selection as its digest, each set's evidence as version 2, and of a set's
