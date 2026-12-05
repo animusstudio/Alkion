@@ -206,7 +206,13 @@ final class CatalogSelectionEvidence {
   final int contextRevision;
   final String? bindingId, familyId, variantId, bundleDigest;
   final String? musclePinNamespace, musclePinDigest, executionSha256;
-  String get muscleResolutionKey => catalogHash(catalogCanonicalJson(toJson()));
+
+  /// Hash of this selection's canonical JSON: the key muscle resolutions are
+  /// kept and looked up by. Computed once per instance, as every field is
+  /// final, so rows sharing one selection hash it once.
+  late final String muscleResolutionKey = catalogHash(
+    catalogCanonicalJson(toJson()),
+  );
 
   /// The canonical bytes of this selection: what its selection pin stores
   /// (storage footprint D1).

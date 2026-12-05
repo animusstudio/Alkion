@@ -860,6 +860,23 @@ void main() {
     await expectEquivalent(all, bundles, phase: 'corrupt');
   });
 
+  test('a selection hashes its resolution key once, to the same value', () {
+    final selection = CatalogSelectionEvidence(
+      exerciseId: 'synthetic-exercise',
+      contextId: 'synthetic-context',
+      contextRevision: 1,
+      profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+      displayLabel: 'Synthetic',
+    );
+    final key = selection.muscleResolutionKey;
+    expect(key, catalogHash(catalogCanonicalJson(selection.toJson())));
+    expect(identical(selection.muscleResolutionKey, key), isTrue);
+    expect(
+      CatalogSelectionEvidence.fromJson(selection.toJson()).muscleResolutionKey,
+      key,
+    );
+  });
+
   test('an empty request and repeated selections resolve as before', () async {
     final fixture = SyntheticMuscleCatalog();
     final v2 = (await repo.commitPrepared(
