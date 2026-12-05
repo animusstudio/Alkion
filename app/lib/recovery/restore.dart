@@ -92,9 +92,17 @@ final class _Previous {
       evidence = null;
   final String? path;
   final int? generation;
-  final CoveredRows? rows;
+
+  /// A readable generation's rows until [releaseRows].
+  CoveredRows? rows;
   final String? category;
   final List<Map<String, Object?>>? evidence;
+
+  bool get readable => path != null;
+
+  /// Drops this isolate's reference to [rows] once a worker holds its own
+  /// copy, so a replace restore does not keep them twice while it stages.
+  void releaseRows() => rows = null;
 
   /// [state] is [rows] as covered state, null unless readable.
   Map<String, Object?> describe(CoveredState? state) => state != null
@@ -195,14 +203,15 @@ final class RestoreService {
     if (store != null) {
       try {
         // One read transaction: the reconciliation boundary, WAL included.
-        // The rows stay as read; the staging worker canonicalizes them.
-        final rows = await store.readTransaction(
-          (tx) => readCoveredRows((sql) => tx.getAll(sql)),
-        );
+        // The rows stay as read; the staging worker canonicalizes them. They
+        // are held only by [_Previous.rows], which staging releases once the
+        // worker has its copy.
         previous = _Previous.readable(
           p.relative(store.path, from: profileDirectory),
           store.token.generation,
-          rows,
+          await store.readTransaction(
+            (tx) => readCoveredRows((sql) => tx.getAll(sql)),
+          ),
         );
       } finally {
         await store.close();
@@ -639,7 +648,7 @@ final class RestoreService {
     // isolate. Small values cross into it, plus a replace restore's previous
     // rows as read; never the snapshot bytes, which the worker reads from
     // the staged file.
-    final staged = await _stageOffUi(
+    final staging = _stageOffUi(
       _Staging(
         database: database,
         directory: directory.path,
@@ -656,6 +665,10 @@ final class RestoreService {
         previous: previous,
       ),
     );
+    // The worker copied the previous rows when it was spawned, within the
+    // call above; this isolate needs them no more.
+    previous.releaseRows();
+    final staged = await staging;
     final intent = <String, Object?>{
       'format': restoreIntentFormat,
       'restore_id': restoreId,
@@ -1073,9 +1086,12 @@ Future<_Staged> _stageDatabase(_Staging staging) async {
     if (backup.digest() != staging.backupCoveredSha256) {
       throw const StoreException('restore_staging_mismatch');
     }
-    final previousState = previous.rows == null
-        ? null
-        : coveredStateOf(previous.rows!);
+    final rows = previous.rows;
+    if (previous.readable && rows == null) {
+      // The rows were released before this worker copied them.
+      throw StateError('previous rows released before staging');
+    }
+    final previousState = rows == null ? null : coveredStateOf(rows);
     described = previous.describe(previousState);
     final plan = _reconcile(previousState, backup, restoreId, now);
     if (previous.category != null) {
