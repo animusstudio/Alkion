@@ -6,6 +6,26 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Store follow-ups — 2026-12-05
+
+Implements the [store follow-ups plan](../plans/2026-12-05-store-follow-ups.md) against its
+[specification](../specs/2026-12-05-store-follow-ups.md) on branch
+`fix/store-followups-20261205`; not yet integrated into `main`. The F, E and L criteria are
+the specification's acceptance list. Review verdicts and host checks are in the plan's task
+state.
+
+- Covered by real-SQLite launch and unit tests:
+  - Kept-generation adoption ends the `stale_local_state` launch loop after an abandoned
+    post-fence restore (F1–F9). See [recovery](recovery.md#kept-generation-adoption-2026-12-05).
+  - The inert exercise fields, `watchPrTopSets` and the empty Personal record row are
+    deleted; migrated column values stay byte-exact (E1–E6).
+  - Catalog slots with out-of-range set counts are refused at start, with nothing written
+    (L1).
+- Not covered: the writer refusals and the 13 skipped send tests stay with the catalog
+  workout send plan.
+- UNRUN: the device check with a synthetic profile, an abandoned restore and a draft (plan
+  owner gate 3).
+
 ## Legacy UI removal T2: transfer, mapping and exports — 2026-11-24
 
 Implements T2 of the approved [legacy UI removal plan](../plans/2026-11-23-legacy-ui-removal.md).

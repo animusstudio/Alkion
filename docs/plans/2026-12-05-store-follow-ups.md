@@ -1,6 +1,6 @@
 # Store follow-ups
 
-2026-12-05 · Full lane (recovery, local-state retention) · **Approved** by the owner on 2026-12-05, with all D4 behavior changes.
+2026-12-05 · Full lane (recovery, local-state retention) · **Approved** by the owner on 2026-12-05, with all D4 behavior changes. Code-complete on 2026-12-05, local only.
 Spec: [store follow-ups](../specs/2026-12-05-store-follow-ups.md).
 Parent: [app cleanup roadmap](2026-11-23-app-cleanup-roadmap.md) (wave 3). Branch
 `fix/store-followups-20261205` from `98ab1889`.
@@ -56,6 +56,38 @@ Test paths are under `app/test`. T1 and T2 own disjoint files and may run in par
   6 minor findings: failure wording, call placement, side effects, L1 cases, D4 wording and
   the T3 doc scope. All were addressed in this revision, and D1, D2 and L1 were confirmed.
 - Re-check of the revision (Sonnet `medium`) at `98d5349d`: **PASS**. Its one minor finding is fixed: T2 now lists E6.
-- T1 pending. T2 pending. T3 pending.
+- **T1** done: `d84a794a`, with tests `e1be66cb` and `0750ab39`, and the fix `9a905baa`.
+  - Kept-generation adoption (`lib/data/local_state_adoption.dart`), called right after the
+    store opens. `_abandon` is unchanged.
+  - Without the call, F1, F3 and F9 failed with `stale_local_state` and F2 presented
+    `AlkionPreflightApp`.
+  - Review (Sonnet `xhigh`): **PASS**. Its 2 minor test findings (predicate bounds, teardown
+    cleanup) are fixed, and the adoption bound was mutation-checked.
+- **T2** done: `60ae6098`, `c988c23a` and `c79c81d6`, with the fix `e61eda3b`, in the second
+  worktree, merged by `07e7d25c`.
+  - Deviation: the editor's Stats header held only the PR row, so it and its two keys went
+    too. Recorded in D4.
+  - The suite lost 11 tests that covered only deleted code and gained 4.
+  - Review (Sonnet `high`): **PASS**. Its 3 minor findings are fixed: the editor assertion,
+    the pinned lb and add-set values, and the Stats keys in the guard.
+- **T3** done: `3b262625` (L1 tests) and `873fe07c` (docs).
+  - Every catalog refusal passed on its first run, so `8e702f15` already covered it and no
+    `lib` change was needed.
+  - Docs updated: `recovery.md` (kept-generation adoption), `app/AGENTS.md`,
+    `legacy-retirement.md`, `storage.md`, and the moved Follow-ups.
+- **Final change review** (Sonnet `xhigh`) of `98ab1889..873fe07c`: **PASS**. Its minor wording
+  findings are fixed in `842cb448`.
+  - It also predicted that the source guard would trip on stale ignored `app_localizations*.dart`.
+    The first full run at `873fe07c` showed exactly that one failure (+4472 ~16 −1).
+    `make -C app gen-l10n` resolved it; no commit was needed.
 
-**Next:** T1 and T2 in parallel (T2 in its own worktree, merged back), then T3.
+**Checks at `842cb448`:**
+- `make -C app analyze` → No issues found
+- `make -C app format` → 645 files, 0 changed
+- `make -C app test TEST=--concurrency=2` → +4473 ~16, all passed (baseline at `98ab1889`:
+  +4447 ~16)
+
+**Next:**
+1. Outgoing-range review and owner approval.
+2. PR delivery and owner-run publication.
+3. The device check (owner gate 3).
