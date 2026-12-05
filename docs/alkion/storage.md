@@ -65,18 +65,27 @@ The preflight above (capture digests, WAL checks, the inspection copy and
 its checks, the legacy gate) runs on a short-lived worker isolate
 (`Isolate.run`), and the opener waits for it. On the UI isolate it would block
 input at every launch, after a restore and when a replace restore opens the
-previous generation: about 1.2 s on the host for a 65 MB store, likely longer on
-a phone. The worker gets only the path, the profile and installation IDs, the
-schema registry and the gate flag. The opener holds ownership throughout, so
-while the UI isolate handles other events no cooperating opener can enter,
-and the open's steps and their order are unchanged. Pool recovery's preflight
-runs the same way, with admission still closed. Migration 8's per-table row
-digests (spec D6) are read and hashed on the migrating connection's own
-worker isolate, inside the migration transaction. Every check, its order, its
-refusal code and the preserved bytes are unchanged. A refusal thrown in a
-worker reaches the caller as the same exception, so a `StoreException` keeps
-its category; any other error inside the preflight is still refused as
-`corrupt_schema_preserved`.
+previous generation: about 1.2 s on the host for a synthetic store of 65.2 MB
+(62.2 MiB), likely longer on a phone. The worker gets only the path, the
+profile and installation IDs, the schema registry and the gate flag. The
+opener holds ownership throughout, so while the UI isolate handles other
+events no cooperating opener can enter, and the open's steps and their order
+are unchanged. Pool recovery's preflight runs the same way, with admission
+still closed. Migration 8's per-table row digests (spec D6) are read and
+hashed on the migrating connection's own worker isolate, inside the migration
+transaction. Every check, its order, its refusal code and the preserved bytes
+are unchanged.
+
+Errors keep their pre-worker form. Inside the checks, a `StoreException`
+keeps its category and any other error is refused as
+`corrupt_schema_preserved`. An error from the cleanup after the checks (the
+final digest recheck, closing the inspection reader, removing the inspection
+directory) keeps its own type and category: a `StoreException`
+`inspection_source_changed`, or a `FileSystemException`. The worker hands each
+one to the caller as the same type. A worker that ends without a result or cannot start fails the open with
+an unclassified error, deliberately not a `StoreException`: a replace restore
+treats almost every store category as an unreadable previous generation and
+replaces it.
 
 ## Frozen repository boundary
 
