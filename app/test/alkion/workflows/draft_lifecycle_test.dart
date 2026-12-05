@@ -11,6 +11,8 @@ import 'package:alkion/data/active_session_draft.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_writer.dart';
+import 'package:alkion/domain/catalog_execution.dart'
+    show CatalogSelectionEvidence;
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/session/active_session_controller.dart';
@@ -49,6 +51,7 @@ class MissingDependencyFinish extends WorkoutRepository {
     required String draftId,
     String? operationId,
     List<OperationDependency> dependencies = const [],
+    Iterable<CatalogSelectionEvidence> recoverySelections = const [],
   }) => super.prepareFinish(
     write: write,
     baseRevision: baseRevision,
@@ -58,6 +61,7 @@ class MissingDependencyFinish extends WorkoutRepository {
     draftRevision: draftRevision,
     draftId: draftId,
     operationId: operationId,
+    recoverySelections: recoverySelections,
     dependencies: [
       ...dependencies,
       OperationDependency(

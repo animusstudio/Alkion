@@ -7,6 +7,8 @@ import '../domain/catalog_execution.dart';
 import 'catalog_execution_repository.dart';
 import 'catalog_load_history.dart';
 import 'exercise_repository.dart';
+import '../session/active_session_controller.dart'
+    show finishRecoveryReferences, finishedRecoveryPayload;
 
 // ── SqlExecutor abstraction ───────────────────────────────────────────────────
 
@@ -111,11 +113,24 @@ class WorkoutRepository {
     String? operationId,
     List<OperationDependency> dependencies = const [],
     Map<String, Object?>? finishTimeEvidence,
+    Iterable<CatalogSelectionEvidence> recoverySelections = const [],
   }) {
     final catalog = [
       for (final set in write.sets)
         if (set.catalog != null) set.catalog!,
     ];
+    // Each selection the sets name, and each one the recovery snapshot names
+    // by digest ([SessionDraft.toRecoveryJson]), once (storage footprint D4).
+    final selections = catalogIntentSelections(catalog);
+    final available = {
+      for (final selection in recoverySelections) selection.digest: selection,
+    };
+    for (final digest in finishRecoveryReferences(recovery)) {
+      if (selections.containsKey(digest)) continue;
+      final selection = available[digest];
+      if (selection == null) throw const StoreException('catalog_pin_missing');
+      selections[digest] = selection.toJson();
+    }
     return prepareDomain(
       db,
       RecordKind.workout,
@@ -129,11 +144,8 @@ class WorkoutRepository {
       write.id,
       baseRevision,
       {
-        if (catalog.isNotEmpty) ...{
-          'catalog_contract': 1,
-          // Each selection the sets name, once (storage footprint D4).
-          'selections': catalogIntentSelections(catalog),
-        },
+        if (catalog.isNotEmpty) 'catalog_contract': 1,
+        if (selections.isNotEmpty) 'selections': selections,
         'session': {
           'date': write.dateIso,
           'original_day_id': write.dayTemplateId,
@@ -263,10 +275,10 @@ class WorkoutRepository {
       throw const StoreException('duplicate_identity');
     }
     // Submitted evidence is a version 2 object (D3): its canonical bytes are
-    // what the set row keeps. The selections it names are pinned first, in
-    // this transaction (D1, D4).
+    // what the set row keeps. The selections it and the recovery snapshot
+    // name are pinned first, in this transaction (D1, D4).
     final submitted = <Uint8List?>[];
-    final referenced = <String>{};
+    final referenced = finishRecoveryReferences(input['recovery']).toSet();
     for (final set in sets) {
       final document = set['catalog_set_bytes'];
       if (document == null) {
@@ -382,7 +394,9 @@ class WorkoutRepository {
     await tx.putLocalState(
       LocalStateKind.finishedRecovery,
       finishedKey,
-      localBytes(input['recovery']),
+      localBytes(
+        finishedRecoveryPayload(input['recovery'], input['selections']),
+      ),
       expectedRevision: previousRecovery?['revision'] as int? ?? 0,
     );
     final timer = await tx.localState(LocalStateKind.timer, activeKey);
