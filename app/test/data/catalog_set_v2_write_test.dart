@@ -230,6 +230,142 @@ void main() {
     );
 
     test(
+      'wrong-typed carried data aborts as malformed, never as a type error: '
+      'a selection field or a metric state, in a finish and a History edit',
+      () async {
+        final db = await restore('base', 'wrong-typed');
+        final edited = await restore('full', 'wrong-typed-edit');
+        try {
+          final intent = await firstFinish(db);
+          final (history, edit) = await _setEdit(edited);
+          Map<String, dynamic> firstSelection(Map<String, dynamic> input) =>
+              (input['selections'] as Map).values.first as Map<String, dynamic>;
+          Map<String, dynamic> firstMetric(Object? evidence) =>
+              ((evidence as Map)['metrics'] as Map).values.first
+                  as Map<String, dynamic>;
+          final before = await db.inventory();
+          for (final change in <void Function(Map<String, dynamic>)>[
+            (input) => firstSelection(input)['contextRevision'] = 'x',
+            (input) => firstMetric(
+              ((input['sets'] as List).firstWhere(
+                    (set) => (set as Map)['catalog_set_bytes'] != null,
+                  )
+                  as Map)['catalog_set_bytes'],
+            )['state'] = 5,
+          ]) {
+            await expectLater(
+              WorkoutRepository.local(
+                db,
+              ).commitPrepared(_tampered(db, intent, change)),
+              _refused('malformed_catalog_set'),
+            );
+            expect(await db.inventory(), before);
+          }
+          final committed = await edited.inventory();
+          for (final change in <void Function(Map<String, dynamic>)>[
+            (input) => firstSelection(input)['contextRevision'] = 'x',
+            (input) =>
+                firstMetric((input['set'] as Map)['catalog'])['state'] = 5,
+          ]) {
+            await expectLater(
+              history.commitPrepared(_tampered(edited, edit, change)),
+              _refused('malformed_catalog_set'),
+            );
+            expect(await edited.inventory(), committed);
+          }
+        } finally {
+          await db.close();
+          await edited.close();
+        }
+      },
+    );
+
+    test('a carried selection that no set names, or that is not an object, '
+        'aborts, with nothing stored', () async {
+      final db = await restore('base', 'carried-shape');
+      try {
+        final intent = await firstFinish(db);
+        final selections = intent.input['selections'] as Map;
+        final digest = selections.keys.first as String;
+        final carried = Map<String, dynamic>.from(selections[digest] as Map);
+        // Another canonical selection, under its own digest.
+        final extra = CatalogSelectionEvidence.fromJson({
+          ...carried,
+          'displayLabel': 'Not named by any set',
+        });
+        final before = await db.inventory();
+        for (final change in <void Function(Map<String, dynamic>)>[
+          (input) =>
+              (input['selections'] as Map)[extra.digest] = extra.toJson(),
+          (input) => (input['selections'] as Map)[digest] = 'selection',
+          (input) => (input['selections'] as Map)[digest] = localBytes(
+            carried,
+          ).toList(),
+        ]) {
+          await expectLater(
+            WorkoutRepository.local(
+              db,
+            ).commitPrepared(_tampered(db, intent, change)),
+            _refused('malformed_catalog_set'),
+          );
+          expect(await db.inventory(), before);
+        }
+      } finally {
+        await db.close();
+      }
+    });
+
+    test(
+      'a carried selection that decodes but is not its canonical encoding is '
+      'never pinned',
+      () async {
+        final db = await restore('base', 'not-canonical');
+        try {
+          // A selection whose canonical form spells out its absent binding.
+          final selection = CatalogSelectionEvidence(
+            exerciseId: 'synthetic-exercise',
+            contextId: 'synthetic-context',
+            contextRevision: 1,
+            profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+            displayLabel: 'Synthetic',
+          );
+          final canonical = selection.toJson();
+          expect(canonical, containsPair('bindingId', null));
+          final omitted = {...canonical}..remove('bindingId');
+          expect(
+            CatalogSelectionEvidence.fromJson(omitted).digest,
+            selection.digest,
+          );
+          final before = await db.inventory();
+          await expectLater(
+            db.writeTransaction(
+              (tx) => writeCatalogSelectionPins(
+                tx,
+                {selection.digest: omitted},
+                {selection.digest},
+                createdAt: '2026-11-20T18:00:00Z',
+              ),
+            ),
+            _refused('malformed_catalog_set'),
+          );
+          expect(await db.inventory(), before);
+          // Its canonical encoding is pinned.
+          await db.writeTransaction(
+            (tx) => writeCatalogSelectionPins(
+              tx,
+              {selection.digest: canonical},
+              {selection.digest},
+              createdAt: '2026-11-20T18:00:00Z',
+            ),
+          );
+          expect(await _selectionPins(db), {selection.digest});
+        } finally {
+          await db.close();
+        }
+      },
+    );
+
+    test(
       'a stored reference that cannot be resolved reads as unreadable evidence, never skipped or zero',
       () async {
         var db = await restore('base', 'unresolved');

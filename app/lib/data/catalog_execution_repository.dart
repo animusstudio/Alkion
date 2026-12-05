@@ -278,7 +278,8 @@ Future<void> writeCatalogSelectionPins(
       selection = CatalogSelectionEvidence.fromJson(
         catalogEvidenceObject(value),
       );
-    } on FormatException {
+    } on Object {
+      // A wrong-typed field fails a cast, not only a format check.
       throw const StoreException('malformed_catalog_set');
     }
     // Only the canonical encoding is pinned, so one selection has one pin.
@@ -354,7 +355,8 @@ CatalogSetEvidence decodeSubmittedCatalogSet(
     evidence = catalog.decode(bytes);
   } on UnresolvedCatalogSelection {
     throw const StoreException('catalog_pin_missing');
-  } on FormatException {
+  } on Object {
+    // A wrong-typed field fails a cast, not only a format check.
     throw const StoreException('malformed_catalog_set');
   }
   if (base64Encode(evidence.storedBytes) != base64Encode(bytes)) {
