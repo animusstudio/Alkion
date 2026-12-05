@@ -155,25 +155,61 @@ void main() {
           reason: unit.name,
         );
       }
-      // The 98ab1889 values for a row without a start weight: a 20 kg seed,
-      // one 2.5 kg plate up for a compound, the ramp on a 2.5 kg step.
-      for (final compound in [true, false]) {
+      // The 98ab1889 values for a row without a start weight, worked by hand
+      // from that build's formula: a 20 kg seed, one plate up for a compound
+      // (2.5 kg, or 5 lb on the whole-5 lb grid), the ramp
+      // `suggested * (0.5 + 0.18 * i)` on the same grid; lb results are kg
+      // rounded to two decimals (50 lb = 22.68 kg, 45 lb = 20.41 kg).
+      const pinned = {
+        (Unit.kg, true): (work: 22.5, warm: [12.5, 15.0], third: 20.0),
+        (Unit.kg, false): (work: 20.0, warm: [10.0, 12.5], third: 17.5),
+        (Unit.lb, true): (work: 22.68, warm: [11.34, 15.88], third: 20.41),
+        (Unit.lb, false): (work: 20.41, warm: [9.07, 13.61], third: 18.14),
+      };
+      for (final MapEntry(key: (unit, compound), value: want)
+          in pinned.entries) {
+        final reason = '${unit.name} ${compound ? 'compound' : 'isolation'}';
         final exercise = Exercise.fromRow({
           ...migrated.rawFields,
           'compound': compound ? 1 : 0,
         });
-        final working = compound ? 22.5 : 20.0;
-        expect(
-          weights(buildBlock(resolved: slot(exercise))),
-          [
-            (compound ? 12.5 : 10.0, true),
-            (compound ? 15.0 : 12.5, true),
-            (working, false),
-            (working, false),
-            (working, false),
-          ],
-          reason: compound ? 'compound' : 'isolation',
+        expect(exercise.rawFields['base_weight_kg'], '60.00');
+        expect(weights(buildBlock(resolved: slot(exercise), unit: unit)), [
+          for (final w in want.warm) (w, true),
+          for (var i = 0; i < 3; i++) (want.work, false),
+        ], reason: reason);
+
+        // Adding to an empty non-catalog block: the warm-up ramps from the
+        // suggestion, a working set takes it, and the next warm-up ramps
+        // from that working set.
+        final block = BlockState(
+          exercise: exercise,
+          resolved: slot(exercise),
+          warmupSets: [],
+          workingSets: [],
+          expanded: true,
         );
+        final controller = ActiveSessionController()
+          ..seedForTest(
+            SessionDraft(
+              templateId: null,
+              name: 'Synthetic',
+              focus: '',
+              startedAt: DateTime.now(),
+              blocks: [block],
+            ),
+          );
+        addTearDown(controller.dispose);
+        controller.addWarmupSet(block, unit: unit);
+        controller.addSet(block, unit: unit);
+        controller.addWarmupSet(block, unit: unit);
+        controller.addWarmupSet(block, unit: unit);
+        expect(weights(block), [
+          (want.warm[0], true),
+          (want.warm[1], true),
+          (want.third, true),
+          (want.work, false),
+        ], reason: reason);
       }
     });
   });
