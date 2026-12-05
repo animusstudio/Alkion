@@ -82,10 +82,10 @@ keeps its category and any other error is refused as
 final digest recheck, closing the inspection reader, removing the inspection
 directory) keeps its own type and category: a `StoreException`
 `inspection_source_changed`, or a `FileSystemException`. The worker hands each
-one to the caller as the same type. A worker that ends without a result or cannot start fails the open with
-an unclassified error, deliberately not a `StoreException`: a replace restore
-treats almost every store category as an unreadable previous generation and
-replaces it.
+one to the caller as the same type. A worker that ends without a result or
+cannot start fails the open with an unclassified error, deliberately not a
+`StoreException`: a replace restore treats almost every store category as an
+unreadable previous generation and replaces it.
 
 ## Frozen repository boundary
 
