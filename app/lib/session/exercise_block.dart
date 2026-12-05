@@ -520,7 +520,8 @@ class _ExerciseBlockState extends State<ExerciseBlock>
 
 /// The one set the live block marks as its top set: among done working sets
 /// at [topKg], the most reps wins, then the earliest set. Null when nothing is
-/// logged. Display only: finishing the workout does not flag it.
+/// logged. Display only: finishing the workout does not flag a top set by
+/// this rule.
 @visibleForTesting
 String? topSetIdOf(BlockState block, double topKg) {
   if (topKg <= 0) return null;

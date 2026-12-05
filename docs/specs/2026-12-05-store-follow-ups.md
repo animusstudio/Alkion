@@ -103,7 +103,8 @@ The real-repository boundary test proves the refusals only for non-catalog slots
   - The draft JSON stops writing the three `exercise*` keys. `_draftFields` keeps accepting
     them, so drafts saved by the wave 2 build still load.
   - The exercise editor drops the always-empty Personal record row and its two
-    `exerciseEditorPr*` keys.
+    `exerciseEditorPr*` keys. Its Stats header, which held only that row, goes with it, along
+    with the `exerciseEditorStats*` keys (recorded at T2 and confirmed by review).
   Export (`export/alkion_exports.dart`) and the Animus translation read the columns directly
   and are unaffected. The stale `muscle_group` comments in `data/muscles.dart` and
   `data/stats_repository.dart` are fixed too.
