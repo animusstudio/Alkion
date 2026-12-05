@@ -1,6 +1,6 @@
 # Store follow-ups after the legacy store removal
 
-2026-12-05 · Full lane (recovery, local-state retention) · **Proposed**.
+2026-12-05 · Full lane (recovery, local-state retention) · **Approved** by the owner on 2026-12-05. Design review passed after one revision.
 Plan: [store follow-ups](../plans/2026-12-05-store-follow-ups.md).
 Parent: [app cleanup roadmap](../plans/2026-11-23-app-cleanup-roadmap.md) (wave 3). Source: the
 Follow-ups of the [legacy store removal](../plans/2026-11-23-legacy-store-removal.md) plan.

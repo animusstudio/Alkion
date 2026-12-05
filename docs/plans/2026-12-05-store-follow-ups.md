@@ -1,6 +1,6 @@
 # Store follow-ups
 
-2026-12-05 · Full lane (recovery, local-state retention) · **Proposed**, awaiting owner approval.
+2026-12-05 · Full lane (recovery, local-state retention) · **Approved** by the owner on 2026-12-05, with all D4 behavior changes.
 Spec: [store follow-ups](../specs/2026-12-05-store-follow-ups.md).
 Parent: [app cleanup roadmap](2026-11-23-app-cleanup-roadmap.md) (wave 3). Branch
 `fix/store-followups-20261205` from `98ab1889`.
@@ -58,4 +58,4 @@ Test paths are under `app/test`. T1 and T2 own disjoint files and may run in par
 - Re-check of the revision (Sonnet `medium`) at `98d5349d`: **PASS**. Its one minor finding is fixed: T2 now lists E6.
 - T1 pending. T2 pending. T3 pending.
 
-**Next:** owner approval, then T1 and T2.
+**Next:** T1 and T2 in parallel (T2 in its own worktree, merged back), then T3.
