@@ -148,12 +148,16 @@ Record each result as `command → result @ SHA`.
   F3 test gaps; F4 owned files also include the pin writer in
   `catalog_execution_repository.dart`, `tool/alkion_store_recovery.dart`,
   `test/support/*`, and for the recovery fix `session/active_session_controller.dart`.
-  Fixes in progress; then one re-check of the recovery commits and the fixes.
+  Fixed in `823ed307`, `67975987`, `f73611d4`, `9b3697b7`, `135db0b4`; re-check
+  of the recovery commits and the fixes: PASS. `make -C app test
+  TEST=--concurrency=2` → 4502 passed, 16 skipped, 0 failed @ `135db0b4`. T2 done.
+  Carried to T5: `finishRecoveryReferences` matches only `Map<String, dynamic>`
+  set evidence; accept any `Map`.
 - T5 note: the generator's finish `recovery` is a constant marker, so before the
   S1 measurement give it a representative recovery (about 18.6 KB per workout,
   about 3.4 MB a year). If S1 is then missed, the next cut is the per-set digest
   repeated in the recovery.
-- T3, T5: not started.
+- T5: in progress. T3: waits for A-T1b.
 
 Baseline measurement, synthetic year at `09e4c727`: snapshot about 93 MB, backup
-93 MB, 182 workouts, 4,032 sets. Next: T2.
+93 MB, 182 workouts, 4,032 sets. Next: T5.
