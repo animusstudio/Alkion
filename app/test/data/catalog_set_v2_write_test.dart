@@ -1,28 +1,40 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:alkion/catalog/catalog.dart';
+import 'package:alkion/catalog_ui/catalog_scope.dart';
 import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/exercise_repository.dart'
-    show PreparedDomainAction, prepareDomain;
+    show ExerciseRepository, PreparedDomainAction, prepareDomain;
+import 'package:alkion/data/finished_session_store.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/progress_sets.dart';
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/data/session_writer.dart';
+import 'package:alkion/data/workflow_state_quarantine.dart'
+    show classifyFinishedPayload;
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart' show localBytes;
 import 'package:alkion/identity/alkion_profile.dart';
+import 'package:alkion/main.dart' show AlkionRuntime;
+import 'package:alkion/session/active_session_controller.dart';
+import 'package:alkion/session/resume.dart' show restoreFinishedDraft;
+import 'package:alkion/shell/session_launcher.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
 import '../alkion/domains/prepared_intent_retry_test.dart' show FaultDatabase;
+import '../catalog/catalog_fixture.dart';
 import '../support/storage_schema8.dart';
 
 // Storage footprint S4, S5, S7 and S10: how set evidence version 2 and its
 // selection pins are written. Each case starts from the frozen schema-8
 // fixture (test/fixtures/storage_schema8): `base` holds the catalog exercise,
 // its two setups and no selection pin; `full` holds four workouts as set
-// evidence version 1 and no selection pin either.
+// evidence version 1 and no selection pin either. The resumed refinish case
+// instead drives a workout through the runtime over a synthetic catalog, so
+// its finishes carry a real recovery snapshot.
 
 final _plan = storageSchema8Plan();
 final _finishes = [
@@ -31,6 +43,7 @@ final _finishes = [
 ];
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late Directory root;
   setUp(() async {
     root = await Directory.systemTemp.createTemp('alkion-set-v2-write-');
@@ -454,6 +467,209 @@ void main() {
     },
   );
 
+  test("S7: a resumed set's refinish carries its recovery snapshot as version 2 "
+      "evidence over the finish's selections, and each reader rebuilds the same "
+      'session', () async {
+    final supportRoot = Directory(
+      '${root.path}/runtime/dev.animusstudio.alkion.dev',
+    );
+    final bundle = CatalogBundle.fromJsonString(jsonEncode(syntheticCatalog()));
+    var runtime = await AlkionRuntime.open(supportRoot, catalogBundle: bundle);
+    try {
+      final store = runtime.store, state = runtime.catalog!;
+      final sessions = SessionRepository.local(store);
+      final exercises = ExerciseRepository.local(store);
+      final controller = ActiveSessionController(
+        draftStore: runtime.sessions.draftStore,
+      )..seedEmpty(name: 'Refinish', focus: '');
+      runtime.sessions.register(controller);
+      for (final variant in state.bundle.variants.values.take(3)) {
+        final choice = CatalogChoice.variant(variant.id);
+        await controller.addCatalogBlock(
+          await state.materialize(choice, exercises, locale: 'en'),
+          state.selectionFor(choice)!,
+          sessionRepo: sessions,
+          allowRepeat: true,
+        );
+      }
+      void log(ActiveSessionController c, SetState set) {
+        for (final metric in set.catalog!.selection.profile.metrics) {
+          c.updateCatalogMetric(
+            set,
+            metric,
+            _metricValue(metric),
+            unit: CatalogMetricEvidence.defaultUnit(metric),
+          );
+        }
+        c.focusSet(set);
+        c.logLiveSet(showRir: false);
+      }
+
+      // Two logged sets; one logged and one planned; a planned block that
+      // only the recovery snapshot names.
+      final [first, second, planned] = controller.draft.blocks;
+      controller.addSet(first);
+      for (final set in first.workingSets) {
+        log(controller, set);
+      }
+      log(controller, second.workingSets.single);
+      controller.addSet(second);
+      await controller.flushPersistence();
+      final id = await finishWorkout(
+        controller,
+        runtime.sessions,
+        repository: WorkoutRepository.local(store),
+      );
+      // Pinned by the finish that carries it, though no set row names it.
+      expect(
+        await _selectionPins(store),
+        contains(planned.catalogSelection!.digest),
+      );
+
+      final resumed = (await prepareResume(
+        runtime.sessions,
+        id,
+        sessionRepo: sessions,
+        exerciseRepo: exercises,
+        draftStore: runtime.sessions.draftStore!,
+      ))!;
+      final resumedSet = resumed.draft.blocks.first.workingSets.first;
+      // A resumed set holds its stored row, `catalog_set_bytes` included.
+      expect(resumedSet.rawFields['catalog_set_bytes'], isA<List<int>>());
+      resumed.updateCatalogMetric(
+        resumedSet,
+        'repetitions',
+        '9',
+        unit: CatalogMetricEvidence.defaultUnit('repetitions'),
+      );
+      await resumed.flushPersistence();
+      final finishing = resumed.snapshot();
+      // The self-contained snapshot the previous build prepared: the same
+      // scan finds the stored row's bytes it copied, and that form still
+      // reads, stored unchanged.
+      final selfContained = FinishedSession(
+        sessionId: id,
+        sessionDate: finishing.sessionDate!,
+        finishedAt: DateTime(2026, 12, 5),
+        elapsedSeconds: 60,
+        draft: finishing,
+      ).toJson();
+      expect(
+        _recoveryShapes({'recovery': selfContained}, 'v1').arrays,
+        isNotEmpty,
+      );
+      expect(finishRecoveryReferences(selfContained), isEmpty);
+      expect(
+        identical(finishedRecoveryPayload(selfContained, null), selfContained),
+        isTrue,
+      );
+      final oldRead = classifyFinishedPayload(localBytes(selfContained));
+      expect(oldRead.value!.draft.toRecoveryJson(), finishing.toRecoveryJson());
+
+      await finishWorkout(
+        resumed,
+        runtime.sessions,
+        repository: WorkoutRepository.local(store),
+      );
+      final written = await _evidenceShapes(store);
+      expect(written.actions, {
+        'catalogWorkoutFinish',
+        'catalogWorkoutReplace',
+      });
+      // Each finish's five sets: three logged, two planned.
+      expect(written.recoverySets, 5 + 5);
+      expect(written.arrays, isEmpty);
+
+      // The refinish input carries each selection once; the stored
+      // snapshot holds the ones its draft names, and the adopted snapshot
+      // is the one it stores.
+      final refinish =
+          _json(
+                (await store.get(
+                  "SELECT input_bytes FROM operations WHERE action='catalogWorkoutReplace'",
+                ))['input_bytes'],
+              )['input']
+              as Map;
+      final digests = {
+        for (final block in finishing.blocks) block.catalogSelection!.digest,
+      };
+      expect((refinish['selections'] as Map).keys.toSet(), digests);
+      final stored = await store.readTransaction(
+        (tx) => tx.localState(LocalStateKind.finishedRecovery, 'last'),
+      );
+      final storedJson = _json(stored!['payload_bytes']);
+      expect(
+        ((storedJson['draft'] as Map)['selections'] as Map).keys.toSet(),
+        digests,
+      );
+      final adopted = runtime.sessions.lastFinished!;
+      expect(
+        classifyFinishedPayload(stored['payload_bytes']).value!.toJson(),
+        adopted.toJson(),
+      );
+      expect(adopted.draft.toRecoveryJson(), finishing.toRecoveryJson());
+      expect(
+        [
+          for (final block in adopted.draft.blocks)
+            for (final set in block.allSets) set.catalog!.toJson(),
+        ],
+        [
+          for (final block in finishing.blocks)
+            for (final set in block.allSets) set.catalog!.toJson(),
+        ],
+      );
+      final rows = await sessions.setsForSession(id);
+      final now = DateTime.now();
+      Future<Map<String, dynamic>> rebuilt(FinishedSession f) async =>
+          (await restoreFinishedDraft(
+            f,
+            rows,
+            durationMin: 1,
+            exerciseRepo: exercises,
+            sessionRepo: sessions,
+            now: now,
+          )).toJson();
+      final fromMemory = await rebuilt(adopted);
+
+      // A later launch reads the stored snapshot: the same session.
+      await runtime.close();
+      runtime = await AlkionRuntime.open(supportRoot, catalogBundle: bundle);
+      final loaded = runtime.sessions.lastFinished!;
+      expect(loaded.toJson(), adopted.toJson());
+      final reopened = SessionRepository.local(runtime.store);
+      expect(
+        await restoreFinishedDraft(
+          loaded,
+          await reopened.setsForSession(id),
+          durationMin: 1,
+          exerciseRepo: ExerciseRepository.local(runtime.store),
+          sessionRepo: reopened,
+          now: now,
+        ).then((draft) => draft.toJson()),
+        fromMemory,
+      );
+      final again = (await prepareResume(
+        runtime.sessions,
+        id,
+        sessionRepo: reopened,
+        exerciseRepo: ExerciseRepository.local(runtime.store),
+        draftStore: runtime.sessions.draftStore!,
+      ))!;
+      expect(
+        [
+          for (final block in again.draft.blocks)
+            for (final set in block.allSets) set.catalog!.toJson(),
+        ],
+        [
+          for (final block in finishing.blocks)
+            for (final set in block.allSets) set.catalog!.toJson(),
+        ],
+      );
+    } finally {
+      await runtime.close();
+    }
+  });
+
   group('S10: isolation', () {
     test('a pin held only in another profile\'s store never satisfies a '
         'reference', () async {
@@ -647,18 +863,30 @@ Future<({Set<Object?> pins, int sets, List<String> operations})> _written(
 
 /// Where [db]'s catalog workout inputs and `workoutSet` revisions hold set
 /// evidence or a selection other than as a JSON object: as a JSON number
-/// array, as the schema-8 writers nested bytes.
-Future<({Set<String> actions, int inputs, int revisions, List<String> arrays})>
+/// array, as the schema-8 writers nested bytes. A finish's `recovery`
+/// snapshot is scanned too ([_recoveryShapes]).
+Future<
+  ({
+    Set<String> actions,
+    int inputs,
+    int revisions,
+    int recoverySets,
+    List<String> arrays,
+  })
+>
 _evidenceShapes(LocalStore db) async {
   final arrays = <String>[];
   final actions = <String>{};
-  var inputs = 0, revisions = 0;
+  var inputs = 0, revisions = 0, recoverySets = 0;
   for (final row in await db.getAll(
     "SELECT operation_id,action,input_bytes FROM operations WHERE action LIKE 'catalogWorkout%'",
   )) {
     actions.add(row['action'] as String);
     final input = _json(row['input_bytes'])['input'] as Map;
     final where = 'operation ${row['operation_id']}';
+    final recovery = _recoveryShapes(input, where);
+    recoverySets += recovery.sets;
+    arrays.addAll(recovery.arrays);
     for (final selection in ((input['selections'] as Map?) ?? {}).values) {
       if (selection is! Map) arrays.add('$where selections');
     }
@@ -687,9 +915,68 @@ _evidenceShapes(LocalStore db) async {
     actions: actions,
     inputs: inputs,
     revisions: revisions,
+    recoverySets: recoverySets,
     arrays: arrays,
   );
 }
+
+/// Where the `recovery` snapshot of a finish [input] holds a JSON number
+/// array (such as a copied `*_bytes` column), or names a selection, or holds
+/// set evidence, other than by digest over the input's own `selections`.
+/// Counts the snapshot's sets with evidence.
+({int sets, List<String> arrays}) _recoveryShapes(Map input, String where) {
+  final arrays = <String>[];
+  final selections = (input['selections'] as Map?) ?? const {};
+  void scan(Object? value, String path) {
+    if (value is List) {
+      if (value.isNotEmpty && value.every((item) => item is int)) {
+        arrays.add('$where recovery$path');
+        return;
+      }
+      for (final (index, item) in value.indexed) {
+        scan(item, '$path[$index]');
+      }
+    } else if (value is Map) {
+      for (final MapEntry(:key, :value) in value.entries) {
+        scan(value, '$path.$key');
+      }
+    }
+  }
+
+  final recovery = input['recovery'];
+  scan(recovery, '');
+  final draft = recovery is Map ? recovery['draft'] : null;
+  var sets = 0;
+  for (final block
+      in ((draft is Map ? draft['blocks'] : null) as List?) ?? const []) {
+    final selection = (block as Map)['catalogSelection'];
+    if (selection != null && !selections.containsKey(selection)) {
+      arrays.add('$where recovery selection');
+    }
+    for (final set in [
+      ...block['warmupSets'] as List,
+      ...block['workingSets'] as List,
+    ].cast<Map>()) {
+      final evidence = set['catalog'];
+      if (evidence == null) continue;
+      sets++;
+      if (evidence is! Map ||
+          evidence['version'] != 2 ||
+          !selections.containsKey(evidence['selectionDigest'])) {
+        arrays.add('$where recovery set evidence');
+      }
+    }
+  }
+  return (sets: sets, arrays: arrays);
+}
+
+String _metricValue(String metric) => switch (metric) {
+  'reported_load' => '40.000000000000000001',
+  'repetitions' => '7',
+  'duration' => '60',
+  'distance' => '100',
+  _ => throw StateError(metric),
+};
 
 Map<String, dynamic> _json(Object? bytes) =>
     jsonDecode(utf8.decode((bytes as List).cast<int>()))
