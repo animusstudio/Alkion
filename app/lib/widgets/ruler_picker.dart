@@ -58,7 +58,7 @@ class RulerScale {
     required double min,
     required double max,
   }) : step = step > 0 ? step : 1 {
-    // A non-positive step (a bad plate_step_kg row) would divide by zero;
+    // A non-positive step would divide by zero;
     // fall back to 1 rather than render an error.
     final top = math.max(max, anchor);
     final lo = math.min(min, anchor);
