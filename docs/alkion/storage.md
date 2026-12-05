@@ -247,6 +247,12 @@ and stay readable, and the immutability triggers are unchanged.
   only by another profile or by a fenced or replaced generation never
   satisfies a reference. An unresolved reference surfaces through the existing
   unreadable-evidence path; it is never skipped or shown as zero.
+  Recorded muscle resolution (`resolveMuscles`) reads, hashes and decodes its
+  pins on the read connection's worker isolate, and its successes are cached
+  per store instance, profile and generation. That cache is valid only while
+  `catalog_pins` and `record_revisions` stay append-only (their immutable
+  triggers), so any feature that rewrites or prunes pins or revisions must
+  invalidate it.
 - **Hashed exact-context key.** Every newly written `exact-context`
   derivation, whatever its set's version, stores `sha256(compatibilityKey)`
   (lowercase hex) in the same `compatibilityKey` field. A session revision's
