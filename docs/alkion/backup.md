@@ -22,24 +22,36 @@ share sheet, a copy or a sync folder is **not** backup proof; only a receiving
 verification of the copy is. Seven-table JSON exports, replicas and hot copies
 of the main SQLite file are not backups (see [exports](exports.md)).
 
-## Format `alkion-backup/2`
+## Format `alkion-backup/3`
 
 One file, `alkion-backup-<profile8>-<UTC stamp>Z-<nonce>.alkionbackup`:
 
-1. the ASCII line `alkion-backup/2`;
+1. the ASCII line `alkion-backup/3`;
 2. one line of canonical local JSON (recursively sorted keys): the manifest;
-3. the exact SQLite snapshot bytes (single file, rollback-journal mode).
+3. exactly one gzip member (`dart:io` `GZipCodec`, no extra dependency)
+   holding the exact SQLite snapshot bytes (single file, rollback-journal
+   mode), with nothing after it.
+
+Versions 1 and 2, written by earlier builds, carry the same manifest without
+the three compression fields and the snapshot bytes uncompressed in place of
+the member. Readers accept exactly versions 1, 2 and 3 (an allowlist) and read
+versions 1 and 2 as before. Any other version is refused with
+`backup_version_unsupported`, never guessed. Builds that write version 2 accept
+only versions 1 and 2, so they refuse a version 3 file the same way.
 
 | Manifest field | Content |
 | --- | --- |
-| `format`, `version` | `alkion-backup`, `2` (writer `alkion-backup-writer/2`). The reader also accepts frame `1`, written by earlier builds. Any other version is refused, never guessed. |
+| `format`, `version` | `alkion-backup`, `3` (writer `alkion-backup-writer/3`). |
 | `created_at` | Offset-bearing creation instant. |
-| `tool` | Writer `alkion-backup-writer/2`, development application ID, pinned `sqlite_async` 0.14.7 / `sqlite3` 3.5.0 and the native SQLite version. |
+| `tool` | Writer `alkion-backup-writer/3`, development application ID, pinned `sqlite_async` 0.14.7 / `sqlite3` 3.5.0 and the native SQLite version. |
 | `profile` | Profile ID, installation ID and store generation of the snapshot. |
 | `schema` | `user_version`, application ID, every migration version/SQL digest and the resulting `sqlite_master` digest. |
 | `boundary` | `sqlite_online_backup_single_owned_read_lease`; committed WAL content included; durable input flushed by the caller first; uncommitted keystrokes excluded. Work after this boundary is not in the backup. |
 | `inventory` | For every preserved table: row count and SHA-256 of its canonical rows (BLOBs as `{"blob_base64": ...}`, rows ordered by primary key), total rows and an overall digest. |
-| `database` | Snapshot length and SHA-256. |
+| `database` | Snapshot length and SHA-256, always over the uncompressed snapshot. |
+| `compression` | `gzip`, the only value version 3 allows. |
+| `snapshot_bytes` | Uncompressed snapshot length; equals `database.length`. |
+| `compressed_bytes` | Length of the gzip member, which runs to the end of the file. |
 | `exclusions` | Credentials (none are stored), installation identity, locks, `-wal/-shm` sidecars (their committed content is inside the snapshot), other generations and staging, exported files, OS notifications/alarms (timer truth is in SQLite), device preferences (none outside SQLite). |
 
 Covered state is the complete store: the seven domain projections with
@@ -63,7 +75,9 @@ lifecycle flush barrier. The writer:
    that exists only in the WAL is included and later writes are excluded;
 2. converts the private snapshot copy to rollback-journal mode and inspects it
    READONLY (schema, integrity, foreign keys, metadata, inventory);
-3. writes the container to a hidden `.<name>.partial-<nonce>` file and flushes it;
+3. compresses the snapshot into one gzip member, records its length in the
+   manifest, and writes the container to a hidden `.<name>.partial-<nonce>`
+   file and flushes it;
 4. publishes it atomically without replacing an existing name: Android uses the
    min24 NDK `renameat2(RENAME_NOREPLACE)` shim, which consumes the temporary
    name; Linux retains libc `link(2)` and removes its remaining temporary name.
@@ -79,9 +93,9 @@ while incomplete.
 
 `verifyBackupFile(file)` runs wherever the copy is. It checks, in order: file
 type and the 512 MiB bound; header and version; canonical manifest bytes;
-snapshot length (`backup_truncated`/`backup_length_mismatch`) and SHA-256
-(`backup_digest_mismatch`); then, on a private inspection copy opened READONLY,
-application ID, newer (`backup_newer_schema`) or unknown schema and migration
+the snapshot (below) and its SHA-256 (`backup_digest_mismatch`), all in
+memory before any file is written; then, on a private inspection copy opened
+READONLY, application ID, newer (`backup_newer_schema`) or unknown schema and migration
 history, `integrity_check`, `foreign_key_check`, uncovered tables, single
 writable profile metadata, and finally that profile, schema and the complete
 recomputed inventory equal the manifest (`backup_inventory_mismatch`). The
@@ -90,6 +104,29 @@ check screen reports a verified backup of another profile under its own title,
 clear Alkion's storage in Android settings, choose Restore backup at first
 start); there is no in-app replace. Verification evidence and restore evidence
 are separate.
+
+For versions 1 and 2 the snapshot is the rest of the file, checked against
+`database.length` (`backup_truncated` if shorter, `backup_length_mismatch` if
+longer). A version 3 snapshot is checked in this order, and the first failure
+refuses the file:
+
+| Check | Refusal |
+| --- | --- |
+| `compression` is `gzip`, `snapshot_bytes` equals `database.length`, both sizes are non-negative integers | `backup_manifest_invalid` |
+| Declared `snapshot_bytes` and `compressed_bytes` within the 512 MiB bound | `backup_resource_limit` |
+| Actual member length against `compressed_bytes` | `backup_truncated` (shorter), `backup_length_mismatch` (longer, such as bytes appended after the member) |
+| Gzip header (`1f 8b`, deflate); a raw snapshot or a zlib stream fails here | `backup_corrupt` |
+| Decompression in 64 KiB input steps. Each output piece is checked before it is kept, so the output never grows past the declared length, and the buffer grows with the actual output rather than the declaration | `backup_resource_limit` once the output would pass the bound, `backup_length_mismatch` once it would pass a smaller declared length |
+| A stream the decoder rejects | `backup_corrupt` |
+| Output shorter than `snapshot_bytes` | `backup_truncated` |
+| The member's trailer (CRC-32 and length of the output) is the file's last 8 bytes. This catches a member cut inside its trailer, which the decoder accepts, and bytes after the member that the decoder does not reject | `backup_corrupt` |
+| SHA-256 of the output against `database.sha256` | `backup_digest_mismatch` |
+
+The receipt, `verifyBackupFile` and restore all hand on the uncompressed
+snapshot (`VerifiedBackup.databaseBytes`), whatever the container version, and
+restore stages only those verified bytes. No new refusal code was needed. Each
+of these refusals happens before an inspection copy or any staging file is
+written.
 
 ## Version floor
 
@@ -101,9 +138,12 @@ removal is therefore not restorable here; keep it as the input for the later
 one-shot migration. Below the floor the file is still a valid backup.
 
 The host tool `make -C app alkion-verify-backup` (with `ALKION_BACKUP` and a
-fresh `ALKION_OUTPUT`) verifies versions 1 to 8 and prints an `in_app_restore`
-field: restorable, or "not restorable here" for versions below 8. Run it on the
-copy you took off the device before installing a build that cannot restore it.
+fresh `ALKION_OUTPUT`) verifies schema versions 1 to 8 in container versions 1
+to 3 and prints an `in_app_restore` field: restorable, or "not restorable
+here" for schema versions below 8. Its `container` field also reports
+`compression` (`gzip`, or `none` for versions 1 and 2) and `snapshot_bytes`.
+Run it on the copy you took off the device before installing a build that
+cannot restore it.
 
 A version 8 backup of a profile that the legacy check would refuse (see
 [storage](storage.md#legacy-profile-gate)) is not made restorable by the
@@ -150,6 +190,12 @@ make -C app test TEST="--concurrency=2 test/alkion/recovery/"
 
 `test/alkion/recovery/backup_restore_test.dart` covers a WAL-only commit in the
 backup, single publication and receiving verification, an injected disk-full
-(`ENOSPC`) while writing (nothing published, source unchanged). The retired
+(`ENOSPC`) while writing (nothing published, source unchanged).
+`test/alkion/recovery/backup_container_v3_test.dart` covers the version 3
+layout and the uncompressed `databaseBytes`, an unchanged restore of a
+schema-8 version 2 backup, the too-old refusal in versions 2 and 3, the host
+verifier on versions 1 to 3, and every refusal in the table above before any
+inspection copy or staging, with the bound injected in place of 512 MiB where
+the output must pass it. The retired
 proof target is described in [recovery](recovery.md#proof-target). Physical `ENOSPC`, power loss, Android
 storage/share destinations and off-device media are UNRUN.
