@@ -404,12 +404,15 @@ void main() {
         try {
           final readsBefore = await _reads(db);
           final before = await _storedBytes(db);
-          final workout = _sessionOf(2);
+          // The PR workout's PR set: the PR is counted inside the mixed
+          // session it now makes.
+          final workout = _prSession;
           final history = SessionRepository.local(db);
           final session = (await history.sessionById(workout))!;
           final target = (await history.setsForSession(
             workout,
-          )).firstWhere((set) => set.id.startsWith('37080e06'));
+          )).firstWhere((set) => set.id.startsWith(_prSet));
+          expect(target.isPr, isTrue);
           await history.commitPrepared(
             history.prepareCatalogSetEdit(
               sessionId: workout,
@@ -432,16 +435,29 @@ void main() {
           };
           expect(versions.values.where((v) => v == 2), hasLength(1));
           expect(versions[target.id], 2);
-          expect(versions.values.where((v) => v == 1), hasLength(3));
+          expect(versions.values.where((v) => v == 1), hasLength(4));
           final after = await _storedBytes(db);
           for (final MapEntry(:key, :value) in before.entries) {
             if (key == 'sets/${target.id}') continue;
             expect(after[key], value, reason: key);
           }
           expect(await _derivationKeys(db, workout, 2), {'hashed'});
+          final reads = await _reads(db);
+          expect(_withoutRevisions(reads), _withoutRevisions(readsBefore));
+          // The v2 set is still the session's one PR, over the v1 sets.
           expect(
-            _withoutRevisions(await _reads(db)),
-            _withoutRevisions(readsBefore),
+            [
+              for (final set in await history.setsForSession(workout))
+                if (set.isPr) set.id,
+            ],
+            [target.id],
+          );
+          expect(
+            {
+              for (final row in reads['history'] as List)
+                (row as Map)['id']: row['prCount'],
+            }[workout],
+            1,
           );
         } finally {
           await db.close();
