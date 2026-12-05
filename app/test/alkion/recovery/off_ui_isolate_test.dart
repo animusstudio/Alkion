@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:alkion/domain/evidence.dart';
@@ -41,6 +42,8 @@ final class _Probe {
   var _last = Duration.zero;
   var longest = Duration.zero;
 
+  bool get started => _timer != null;
+
   void start() {
     _clock.start();
     _last = _clock.elapsed;
@@ -59,6 +62,16 @@ final class _Probe {
     return longest;
   }
 }
+
+/// An error holding a receive port, which cannot be sent between isolates.
+final class _UnsendableFailure implements Exception {
+  _UnsendableFailure(this.port);
+  final RawReceivePort port;
+}
+
+Never _throwUnsendable() => throw _UnsendableFailure(RawReceivePort());
+
+void _endWithoutResult() => Isolate.current.kill(priority: Isolate.immediate);
 
 Future<Duration> _longestStall(Future<void> Function() work) async {
   final probe = _Probe()..start();
@@ -157,13 +170,19 @@ void main() {
       // From the staged bytes on: opening the previous generation
       // (LocalStore.open's preflight) comes before and is not this work.
       final probe = _Probe();
-      final outcome = await RestoreService(
-        proof.supportRootOf(caseRoot),
-        checkpoint: (phase) async {
-          if (phase == 'restore-staged-bytes') probe.start();
-        },
-      ).restore(File(receipt.path));
-      final stall = probe.stop();
+      late final RestoreOutcome outcome;
+      try {
+        outcome = await RestoreService(
+          proof.supportRootOf(caseRoot),
+          checkpoint: (phase) async {
+            if (phase == 'restore-staged-bytes') probe.start();
+          },
+        ).restore(File(receipt.path));
+      } finally {
+        probe.stop();
+      }
+      final stall = probe.longest;
+      expect(probe.started, isTrue);
       expect(outcome.mode, RestoreMode.replace);
       expect(outcome.reconciliation['newer_work'], 'retained_for_review');
       expect(stall, lessThan(_responsive));
@@ -221,6 +240,29 @@ void main() {
 
     Future<File> write(String name, List<int> bytes) =>
         File(p.join(temp.path, name)).writeAsBytes(bytes, flush: true);
+
+    test('a worker error that cannot be sent back, or a worker that ends '
+        'without a result, arrives as recovery_worker_failed', () async {
+      // Isolate.run reports both as a RemoteError, an Error that
+      // abandonUnrestorable's `on Exception` would miss.
+      for (final failing in <void Function()>[
+        _throwUnsendable,
+        _endWithoutResult,
+      ]) {
+        await expectLater(
+          runOffUiIsolate(failing),
+          _category(recoveryWorkerFailed),
+        );
+        await expectLater(runOffUiIsolate(failing), throwsA(isA<Exception>()));
+      }
+      // A sendable error still arrives as itself.
+      await expectLater(
+        runOffUiIsolate<void>(
+          () => throw const StoreException('backup_corrupt'),
+        ),
+        _category('backup_corrupt'),
+      );
+    });
 
     test('verification refusals keep their StoreException category, and a '
         'file system failure its type', () async {
