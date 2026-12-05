@@ -76,8 +76,16 @@ final class VerifiedPublicCatalog {
 /// public bundle layout; a file or export digest mismatch; non-canonical bytes
 /// in the manifest or a data file; a schema copy that differs from the
 /// embedded one; and any lineage mismatch between the manifest and the files,
-/// including counts. The browse file must load. When [expectedApproval] is
-/// given, both values of the pair must match.
+/// including counts. Every claim, source and scope must be reached from a
+/// profile, and the vocabulary must be exactly what the public rows use. The
+/// browse file must load. When [expectedApproval] is given, both values of
+/// the pair must match.
+///
+/// These checks prove a bundle consistent, not approved: only the approval
+/// pair pins its content (the manifest fields nothing else binds included).
+/// Production callers (part B) must pass the approved pair as
+/// [expectedApproval]. The free-text screens of the export (quoted passages,
+/// percentage and EMG figures) are not applied here.
 VerifiedPublicCatalog readPublicCatalogBundle(
   Map<String, List<int>> files, {
   PublicCatalogApproval? expectedApproval,
@@ -206,6 +214,8 @@ VerifiedPublicCatalog _read(
     sourceSha256:
         _object(manifest['source_artifacts'])['catalog_sha256'] as String,
   );
+  _checkReachable(muscles, scopes);
+  _checkVocabulary(catalog);
   // Unlike the optional development browse input, a public bundle's browse
   // file is part of the approved export.
   if (bundle.browse == null) {
@@ -298,6 +308,91 @@ void _checkLineage(
           derived[key],
       'Manifest editorial status mismatch: $key',
     );
+  }
+}
+
+/// Every claim is cited by a relationship, every source by a claim and every
+/// scope revision by a profile (Animus `verify_bundle`: only rows a public
+/// variant reaches ship). Runs on files the readers already accepted.
+void _checkReachable(
+  Map<String, dynamic> muscles,
+  Map<String, dynamic> scopes,
+) {
+  bool same<T>(Set<T> a, Set<T> b) => a.length == b.length && a.containsAll(b);
+  final profiles = [for (final p in muscles['profiles'] as List) _object(p)];
+  final claims = [for (final c in muscles['claims'] as List) _object(c)];
+  final cited = {
+    for (final p in profiles)
+      for (final r in p['relationships'] as List)
+        for (final id in _object(r)['claim_ids'] as List) id as String,
+  };
+  if (!same({for (final c in claims) c['id'] as String}, cited)) {
+    throw const CatalogFormatException(
+      'Claims not referenced by any relationship',
+    );
+  }
+  final sources = {
+    for (final s in muscles['sources'] as List) _object(s)['id'] as String,
+  };
+  if (!same(sources, {for (final c in claims) c['source_id'] as String})) {
+    throw const CatalogFormatException('Sources not referenced by any claim');
+  }
+  (String, int) key(Map<String, dynamic> row) =>
+      (row['id'] as String, row['revision'] as int);
+  final scoped = {for (final p in profiles) key(_object(p['scope_ref']))};
+  final registry = {for (final s in scopes['scopes'] as List) key(_object(s))};
+  if (!same(registry, scoped)) {
+    throw const CatalogFormatException('Scopes not referenced by any profile');
+  }
+}
+
+/// The vocabulary is pruned (Animus `vocabulary_errors`): every equipment kind
+/// and facet value is used by a variant or named by a collection or label
+/// selector (`equipment_kinds`, `facets` or `excluded_facets`).
+void _checkVocabulary(Map<String, dynamic> catalog) {
+  final equipment = <String>{};
+  final facets = <(String, String)>{};
+  for (final v in catalog['variants'] as List) {
+    final variant = _object(v);
+    equipment.add(variant['equipment_kind'] as String);
+    for (final MapEntry(:key, :value) in _object(variant['facets']).entries) {
+      facets.add((key, value as String));
+    }
+  }
+  for (final table in const [
+    'collections',
+    'aliases',
+    'scoped_terms',
+    'abbreviations',
+  ]) {
+    for (final row in catalog[table] as List) {
+      final selector = _object(_object(row)['selector'] ?? <String, dynamic>{});
+      for (final kind in selector['equipment_kinds'] as List? ?? const []) {
+        equipment.add(kind as String);
+      }
+      for (final group in const ['facets', 'excluded_facets']) {
+        final named = _object(selector[group] ?? <String, dynamic>{});
+        for (final MapEntry(:key, :value) in named.entries) {
+          for (final item in value as List) {
+            facets.add((key, item as String));
+          }
+        }
+      }
+    }
+  }
+  for (final kind in catalog['equipment_kinds'] as List) {
+    if (!equipment.contains(kind)) {
+      throw CatalogFormatException('Unused equipment kind: $kind');
+    }
+  }
+  for (final MapEntry(:key, :value) in _object(
+    catalog['facet_vocabulary'],
+  ).entries) {
+    for (final item in value as List) {
+      if (!facets.contains((key, item))) {
+        throw CatalogFormatException('Unused facet value: $key=$item');
+      }
+    }
   }
 }
 
