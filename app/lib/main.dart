@@ -15,6 +15,7 @@ import 'animus/workout_send.dart';
 import 'animus/recovery_review.dart';
 import 'data/active_session_draft.dart';
 import 'data/finished_session_store.dart';
+import 'data/local_state_adoption.dart';
 import 'data/session_writer.dart';
 import 'data/workflow_state_quarantine.dart';
 import 'data/exercise_repository.dart' show DomainRecovery;
@@ -137,6 +138,10 @@ class AlkionRuntime with WidgetsBindingObserver {
     final store = preparedStore ?? await openAlkionStore(profile);
     SessionManager? opening;
     try {
+      // Before anything reads or writes local state: a generation kept by
+      // Keep current after a fence adopts its rows' stamps (spec D1), so
+      // they are neither refused as stale nor left unwritable.
+      await adoptKeptGenerationLocalState(store, checkpoint: openCheckpoint);
       final settings = SettingsService.local(store),
           units = UnitService.local(store),
           identity = IdentityService.local(store);
