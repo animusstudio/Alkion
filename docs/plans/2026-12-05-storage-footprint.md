@@ -75,7 +75,9 @@ its files are disjoint. Its S9 tests use schema 9 from T2 and rebase after T2.
 - **T5:** for S9b/S9c, use a registry capped at schema 8. The device check: the
   owner restores the regenerated v3 synthetic-year backup on a disposable Dev
   profile, then opens History, Progress, body workload, a share export and one
-  resumed workout.
+  resumed workout. The owner also notes backup and restore time and any
+  stutter: if gzip or inflate blocks the screen for about a second or more, move
+  them off the UI isolate (T4 review F2; host: 15 MB encodes in 143 ms).
 
 Follow-up, not in this plan: the generic `putDomain` number-array nesting for
 non-set kinds (spec D3).
@@ -110,7 +112,9 @@ Record each result as `command → result @ SHA`.
   freelist 0), container 92,547,814 B, unaccounted 7.0 MB. T2 keeps the report's
   grouped queries in step with any schema-9 column change, and T4 keeps
   `verified.databaseBytes` the uncompressed snapshot.
-- T1, T4: in progress. T2, T3, T5: not started.
+- T4: `2192c221`, `d6a92f7f`, `a35466af`; review PASS with findings (F1 crafted
+  trailing bytes: fix in progress; F2 to T5; F3 ratio cap is later hardening).
+- T1: in progress. T2, T3, T5: not started.
 
 Baseline measurement, synthetic year at `09e4c727`: snapshot about 93 MB, backup
 93 MB, 182 workouts, 4,032 sets. Next: T1 and T4 reviews, then T2.
