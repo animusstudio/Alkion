@@ -14,21 +14,39 @@ import '../identity/directory_durability.dart';
 import '../store/local_store.dart';
 import '../store/schema.dart';
 
-/// Manual Alkion backup container, version 2 (reader also accepts version 1).
+/// Manual Alkion backup container, version 3 (readers also accept 1 and 2).
 ///
-/// Bytes: the ASCII line `alkion-backup/2`, one line of canonical local JSON
-/// (the manifest), then the exact SQLite snapshot bytes. The manifest records
-/// version, tool, profile, generation, schema, boundary, covered-state
-/// inventory, snapshot digest and exclusions. Only a name without the
-/// `.partial-` prefix is ever published, and only after its bytes are flushed.
+/// Bytes: the ASCII line `alkion-backup/3`, one line of canonical local JSON
+/// (the manifest), then exactly one gzip member holding the exact SQLite
+/// snapshot bytes, with nothing after it. Versions 1 and 2 carry the snapshot
+/// bytes uncompressed after the manifest line. The manifest records version,
+/// tool, profile, generation, schema, boundary, covered-state inventory,
+/// snapshot length and digest (always over the uncompressed snapshot),
+/// exclusions and, from version 3, `compression`, `snapshot_bytes` and
+/// `compressed_bytes`. Only a name without the `.partial-` prefix is ever
+/// published, and only after its bytes are flushed.
 const backupFormat = 'alkion-backup';
-const backupVersion = 2;
-const backupWriter = 'alkion-backup-writer/2';
+const backupVersion = 3;
+const backupWriter = 'alkion-backup-writer/3';
 const backupExtension = '.alkionbackup';
+
+/// The bound on a backup file, on its declared sizes and on the snapshot a
+/// version 3 container decompresses to.
 const maxBackupBytes = 512 * 1024 * 1024;
+
+/// Container versions this build reads. Any other is refused with
+/// `backup_version_unsupported`, never guessed.
+const readableBackupVersions = {1, 2, 3};
+
+/// The only `compression` a version 3 manifest may declare.
+const backupCompression = 'gzip';
 final Uint8List _header = Uint8List.fromList(
   utf8.encode('$backupFormat/$backupVersion\n'),
 );
+
+/// Compressed input fed to the decoder per step. One step can expand to many
+/// output pieces; each piece is checked against the bound before it is kept.
+const _inflateStep = 64 * 1024;
 
 /// The oldest snapshot schema this build restores (spec D7). Every older
 /// snapshot, including every backup of a legacy profile, is refused in-app
@@ -260,6 +278,8 @@ final class VerifiedBackup {
   final Map<String, Object?> manifest;
   final String manifestSha256;
   final String containerSha256;
+
+  /// The exact uncompressed SQLite snapshot, whatever the container version.
   final Uint8List databaseBytes;
   final SnapshotFacts facts;
   String get profileId => facts.profile['profile_id'] as String;
@@ -288,17 +308,21 @@ final class VerifiedBackup {
 /// its digest are checked, before an inspection copy is written. Only the
 /// host receiving verifier and a backup's own publication readback inspect
 /// every known version.
+///
+/// [maxBytes] bounds the file, its declared sizes and the decompressed
+/// snapshot; only tests pass a smaller bound than [maxBackupBytes].
 Future<VerifiedBackup> verifyBackupFile(
   File file, {
   SchemaRegistry? schema,
   Directory? workDirectory,
   bool restorableOnly = true,
+  int maxBytes = maxBackupBytes,
 }) async {
   if (FileSystemEntity.typeSync(file.path, followLinks: false) !=
       FileSystemEntityType.file) {
     throw const StoreException('backup_unreadable');
   }
-  if (file.lengthSync() > maxBackupBytes) {
+  if (file.lengthSync() > maxBytes) {
     throw const StoreException('backup_resource_limit');
   }
   return verifyBackupBytes(
@@ -306,16 +330,24 @@ Future<VerifiedBackup> verifyBackupFile(
     schema: schema,
     workDirectory: workDirectory,
     restorableOnly: restorableOnly,
+    maxBytes: maxBytes,
   );
 }
 
+/// [verifyBackupFile] over bytes already read. Every container check,
+/// including a version 3 decompression, runs in memory before an inspection
+/// copy is written.
 Future<VerifiedBackup> verifyBackupBytes(
   Uint8List bytes, {
   SchemaRegistry? schema,
   Directory? workDirectory,
   bool restorableOnly = true,
+  int maxBytes = maxBackupBytes,
 }) async {
   final registry = schema ?? remoteRecoverySchemaRegistry();
+  if (bytes.length > maxBytes) {
+    throw const StoreException('backup_resource_limit');
+  }
   final headerEnd = bytes.indexOf(10);
   final header = headerEnd < 0
       ? ''
@@ -324,8 +356,9 @@ Future<VerifiedBackup> verifyBackupBytes(
   if (version == null) {
     throw const StoreException('backup_format_unsupported');
   }
-  final containerVersion = int.parse(version.group(1)!);
-  if (containerVersion != 1 && containerVersion != backupVersion) {
+  // An unparseable number is outside the allowlist too.
+  final containerVersion = int.tryParse(version.group(1)!);
+  if (!readableBackupVersions.contains(containerVersion)) {
     throw const StoreException('backup_version_unsupported');
   }
   final manifestEnd = bytes.indexOf(10, headerEnd + 1);
@@ -337,10 +370,11 @@ Future<VerifiedBackup> verifyBackupBytes(
     headerEnd + 1,
     manifestEnd,
   );
-  final database = Uint8List.sublistView(bytes, manifestEnd + 1);
+  final body = Uint8List.sublistView(bytes, manifestEnd + 1);
   late final Map<String, Object?> manifest;
   late final int declaredLength;
   late final String declaredDigest;
+  int? compressedLength;
   try {
     final decoded = jsonDecode(const Utf8Decoder().convert(manifestBytes));
     manifest = Map<String, Object?>.from(decoded as Map);
@@ -353,16 +387,39 @@ Future<VerifiedBackup> verifyBackupBytes(
     final declared = manifest['database'] as Map;
     declaredLength = declared['length'] as int;
     declaredDigest = declared['sha256'] as String;
+    if (containerVersion == 3) {
+      // Versions 1 and 2 are read exactly as before; these fields carry no
+      // meaning there.
+      final snapshotLength = manifest['snapshot_bytes'] as int;
+      compressedLength = manifest['compressed_bytes'] as int;
+      if (manifest['compression'] != backupCompression ||
+          snapshotLength != declaredLength ||
+          snapshotLength < 0 ||
+          compressedLength < 0) {
+        throw const FormatException('compression');
+      }
+    }
   } on FormatException {
     throw const StoreException('backup_manifest_invalid');
   } on TypeError {
     throw const StoreException('backup_manifest_invalid');
   }
-  if (database.length < declaredLength) {
-    throw const StoreException('backup_truncated');
-  }
-  if (database.length != declaredLength) {
-    throw const StoreException('backup_length_mismatch');
+  final Uint8List database;
+  if (compressedLength != null) {
+    database = _inflateSnapshot(
+      body,
+      snapshotLength: declaredLength,
+      compressedLength: compressedLength,
+      maxBytes: maxBytes,
+    );
+  } else {
+    if (body.length < declaredLength) {
+      throw const StoreException('backup_truncated');
+    }
+    if (body.length != declaredLength) {
+      throw const StoreException('backup_length_mismatch');
+    }
+    database = body;
   }
   if (sha256.convert(database).toString() != declaredDigest) {
     throw const StoreException('backup_digest_mismatch');
@@ -405,7 +462,9 @@ Future<VerifiedBackup> verifyBackupBytes(
       manifest,
       sha256.convert(manifestBytes).toString(),
       sha256.convert(bytes).toString(),
-      Uint8List.fromList(database),
+      // A version 1 or 2 snapshot is a view of the whole container; a
+      // decompressed one is already its own buffer.
+      compressedLength == null ? Uint8List.fromList(database) : database,
       facts,
     );
   } finally {
@@ -413,17 +472,140 @@ Future<VerifiedBackup> verifyBackupBytes(
   }
 }
 
-/// Container bytes for [manifest] and [database]; [manifest] must already
-/// carry the database length/digest.
-Uint8List backupContainer(Map<String, Object?> manifest, Uint8List database) =>
-    (BytesBuilder(copy: false)
-          ..add(_header)
-          ..add(localBytes(manifest))
-          ..addByte(10)
-          ..add(database))
-        .takeBytes();
+/// The snapshot of a version 3 body, which must be exactly one gzip member
+/// with nothing after it. Declared sizes are checked against [maxBytes] and
+/// the actual body length before decompressing; the member is then
+/// decompressed in steps, stopping as soon as the output would pass the
+/// declared snapshot length. Its trailer (CRC-32 and length of the snapshot)
+/// must be the body's last 8 bytes. The caller checks the digest.
+Uint8List _inflateSnapshot(
+  Uint8List body, {
+  required int snapshotLength,
+  required int compressedLength,
+  required int maxBytes,
+}) {
+  if (snapshotLength > maxBytes || compressedLength > maxBytes) {
+    throw const StoreException('backup_resource_limit');
+  }
+  if (body.length < compressedLength) {
+    throw const StoreException('backup_truncated');
+  }
+  if (body.length != compressedLength) {
+    throw const StoreException('backup_length_mismatch');
+  }
+  // Gzip: a 10-byte header (magic, deflate method), the deflate data, then
+  // the 8-byte trailer. The decoder alone would also take a zlib stream.
+  if (body.length < 18 || body[0] != 0x1f || body[1] != 0x8b || body[2] != 8) {
+    throw const StoreException('backup_corrupt');
+  }
+  final output = _BoundedSnapshot(snapshotLength, maxBytes);
+  try {
+    final input = GZipCodec().decoder.startChunkedConversion(output);
+    for (var start = 0; start < body.length; start += _inflateStep) {
+      input.add(
+        Uint8List.sublistView(
+          body,
+          start,
+          min(start + _inflateStep, body.length),
+        ),
+      );
+    }
+    input.close();
+  } on FormatException {
+    throw const StoreException('backup_corrupt');
+  }
+  if (output.length < snapshotLength) {
+    throw const StoreException('backup_truncated');
+  }
+  final snapshot = output.bytes;
+  // The decoder accepts a member cut inside its trailer and may read on
+  // after the member ends, so the member's end is checked here: its trailer
+  // must close the body.
+  final trailer = ByteData.sublistView(body, body.length - 8);
+  if (trailer.getUint32(0, Endian.little) != _crc32(snapshot) ||
+      trailer.getUint32(4, Endian.little) != (snapshotLength & 0xffffffff)) {
+    throw const StoreException('backup_corrupt');
+  }
+  return snapshot;
+}
+
+/// Decompressed output kept only up to [limit] bytes (the declared snapshot
+/// length, itself at most [maxBytes]). The piece that would pass it is
+/// refused before it is kept: `backup_resource_limit` once the output would
+/// also pass [maxBytes], `backup_length_mismatch` otherwise. The buffer grows
+/// with the actual output, so a small file declaring a large snapshot does
+/// not allocate it up front.
+final class _BoundedSnapshot implements Sink<List<int>> {
+  _BoundedSnapshot(this.limit, this.maxBytes)
+    : _buffer = Uint8List(min(limit, 1 << 20));
+  final int limit;
+  final int maxBytes;
+  Uint8List _buffer;
+  int length = 0;
+
+  @override
+  void add(List<int> piece) {
+    final end = length + piece.length;
+    if (end > limit) {
+      throw StoreException(
+        end > maxBytes ? 'backup_resource_limit' : 'backup_length_mismatch',
+      );
+    }
+    if (end > _buffer.length) {
+      final grown = Uint8List(min(limit, max(end, _buffer.length * 2)));
+      grown.setRange(0, length, _buffer);
+      _buffer = grown;
+    }
+    _buffer.setRange(length, end, piece);
+    length = end;
+  }
+
+  @override
+  void close() {}
+
+  Uint8List get bytes => length == _buffer.length
+      ? _buffer
+      : Uint8List.sublistView(_buffer, 0, length);
+}
+
+final Uint32List _crcTable = () {
+  final table = Uint32List(256);
+  for (var n = 0; n < 256; n++) {
+    var c = n;
+    for (var k = 0; k < 8; k++) {
+      c = (c & 1) != 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[n] = c;
+  }
+  return table;
+}();
+
+/// CRC-32 (ISO-HDLC, as in the gzip trailer) of [bytes].
+int _crc32(Uint8List bytes) {
+  var crc = 0xffffffff;
+  for (var i = 0; i < bytes.length; i++) {
+    crc = _crcTable[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+  }
+  return crc ^ 0xffffffff;
+}
+
+/// Container bytes for [manifest] and the uncompressed snapshot [database]:
+/// the `alkion-backup/3` header, the canonical manifest line and one gzip
+/// member of [database], nothing after it. [manifest] must already carry the
+/// snapshot length/digest (`database`, `snapshot_bytes`); `compressed_bytes`
+/// is set here from the member written.
+Uint8List backupContainer(Map<String, Object?> manifest, Uint8List database) {
+  final member = GZipCodec().encode(database);
+  return (BytesBuilder(copy: false)
+        ..add(_header)
+        ..add(localBytes({...manifest, 'compressed_bytes': member.length}))
+        ..addByte(10)
+        ..add(member))
+      .takeBytes();
+}
 
 /// Manifest for a closed single-file snapshot that [inspectSnapshot] accepted.
+/// [backupContainer] adds `compressed_bytes`.
 Map<String, Object?> backupManifest({
   required SnapshotFacts facts,
   required Uint8List database,
@@ -453,6 +635,8 @@ Map<String, Object?> backupManifest({
     'length': database.length,
     'sha256': sha256.convert(database).toString(),
   },
+  'compression': backupCompression,
+  'snapshot_bytes': database.length,
   'exclusions': backupExclusions,
 };
 

@@ -288,15 +288,21 @@ void main() {
       } finally {
         await store.close();
       }
+      // An uncompressed frame, as versions 1 and 2 were written.
       Uint8List frame(int header, int manifestVersion) => Uint8List.fromList([
         ...utf8.encode('alkion-backup/$header\n'),
-        ...localBytes({...v8.verified.manifest, 'version': manifestVersion}),
+        ...localBytes(
+          {...v8.verified.manifest, 'version': manifestVersion}
+            ..remove('compression')
+            ..remove('snapshot_bytes')
+            ..remove('compressed_bytes'),
+        ),
         10,
         ...v8.verified.databaseBytes,
       ]);
       expect((await verifyBackupBytes(frame(1, 1))).userVersion, 8);
       await expectLater(
-        verifyBackupBytes(frame(3, 3)),
+        verifyBackupBytes(frame(4, 4)),
         _storeCategory('backup_version_unsupported'),
       );
       await expectLater(

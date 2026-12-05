@@ -118,23 +118,29 @@ final class RestoreService {
     SchemaRegistry? schema,
     this.checkpoint,
     this.workDirectory,
+    this.maxBytes = maxBackupBytes,
   }) : schema = schema ?? remoteRecoverySchemaRegistry();
   final Directory supportRoot;
   final SchemaRegistry schema;
   final RecoveryCheckpoint? checkpoint;
   final Directory? workDirectory;
 
+  /// The bound [verifyBackupFile] applies; only tests pass a smaller one.
+  final int maxBytes;
+
   /// Verifies [backup] on the receiving side, then restores it. The same
   /// profile is replaced with preservation and reconciliation; an empty
   /// support root receives the profile as separate storage; any other
   /// profile, a backup older than [restorableSince] ([backupTooOld]) and a
   /// legacy profile ([legacyProfilePreserved]) are refused before a byte
-  /// changes.
+  /// changes. Every container version this build reads restores the same
+  /// way: a version 3 snapshot is decompressed and checked in memory first.
   Future<RestoreOutcome> restore(File backup) async {
     final verified = await verifyBackupFile(
       backup,
       schema: schema,
       workDirectory: workDirectory,
+      maxBytes: maxBytes,
     );
     verified.requireWriterVariant();
     final existing = await AlkionProfile.existing(supportRoot: supportRoot);
