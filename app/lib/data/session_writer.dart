@@ -7,8 +7,6 @@ import '../domain/catalog_execution.dart';
 import 'catalog_execution_repository.dart';
 import 'catalog_load_history.dart';
 import 'exercise_repository.dart';
-import '../session/active_session_controller.dart'
-    show finishRecoveryReferences, finishedRecoveryPayload;
 
 // ── SqlExecutor abstraction ───────────────────────────────────────────────────
 
@@ -16,6 +14,56 @@ import '../session/active_session_controller.dart'
 /// actions below.
 abstract class SqlExecutor {
   Future<void> execute(String sql, [List<Object?> params = const []]);
+}
+
+// ── Finish recovery snapshot ──────────────────────────────────────────────────
+
+/// The selection digests the draft of a finish's [recovery] snapshot names
+/// (`SessionDraft.toRecoveryJson`): each block's selection digest and each
+/// set's version 2 evidence. A snapshot in the self-contained form, or one
+/// that is not a snapshot at all, names none. Never throws.
+Set<String> finishRecoveryReferences(Object? recovery) {
+  final draft = recovery is Map ? recovery['draft'] : null;
+  final blocks = draft is Map ? draft['blocks'] : null;
+  if (blocks is! List) return const {};
+  final digests = <String>{};
+  for (final block in blocks) {
+    if (block is! Map) continue;
+    if (block['catalogSelection'] case final String digest) {
+      digests.add(digest);
+    }
+    for (final sets in [block['warmupSets'], block['workingSets']]) {
+      if (sets is! List) continue;
+      for (final set in sets) {
+        if (set is Map && set['catalog'] is Map<String, dynamic>) {
+          digests.addAll(
+            catalogSetReferences(set['catalog'] as Map<String, dynamic>),
+          );
+        }
+      }
+    }
+  }
+  return digests;
+}
+
+/// What a finish stores as `finishedRecovery/last` from its [recovery]
+/// snapshot: unchanged when it names no selection, and otherwise with each
+/// selection it names, taken from the finish's own [selections], under its
+/// draft's `selections`. The stored snapshot is then read without a store,
+/// as `SessionDraft.fromJson` reads it. Its executor has already checked
+/// that [selections] holds each of them.
+Object? finishedRecoveryPayload(Object? recovery, Object? selections) {
+  final references = finishRecoveryReferences(recovery);
+  if (references.isEmpty) return recovery;
+  final snapshot = recovery as Map;
+  final carried = selections as Map;
+  return {
+    ...snapshot,
+    'draft': {
+      ...snapshot['draft'] as Map,
+      'selections': {for (final digest in references) digest: carried[digest]},
+    },
+  };
 }
 
 // ── Data transfer objects ─────────────────────────────────────────────────────
@@ -120,7 +168,7 @@ class WorkoutRepository {
         if (set.catalog != null) set.catalog!,
     ];
     // Each selection the sets name, and each one the recovery snapshot names
-    // by digest ([SessionDraft.toRecoveryJson]), once (storage footprint D4).
+    // by digest (`SessionDraft.toRecoveryJson`), once (storage footprint D4).
     final selections = catalogIntentSelections(catalog);
     final available = {
       for (final selection in recoverySelections) selection.digest: selection,
