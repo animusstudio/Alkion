@@ -443,5 +443,101 @@ void main() {
       }
       expect(storeArtifacts(path), before);
     });
+
+    test('no alkion-schema-inspection-* directory remains after a refusal '
+        'that reached the inspection copy', () async {
+      final (newer, newerPath) = await closedProfile('left-newer');
+      damage(newerPath, 'PRAGMA user_version=${currentSchemaVersion + 1}');
+      final (notSqlite, notSqlitePath) = await closedProfile('left-bytes');
+      File(notSqlitePath).writeAsBytesSync(List.filled(8192, 0x5a));
+      final (unknown, unknownPath) = await closedProfile('left-shape');
+      damage(unknownPath, 'CREATE TABLE synthetic_extra(id TEXT)');
+      final before = _inspectionDirectories();
+      // Each is refused after the preflight created and filled its
+      // inspection directory, so each refusal had one to remove.
+      await expectLater(reopen(newer), _category('newer_schema_preserved'));
+      await expectLater(
+        reopen(notSqlite),
+        _category('corrupt_schema_preserved'),
+      );
+      await expectLater(reopen(unknown), _category('unknown_schema_preserved'));
+      expect(await _remainingInspectionDirectories(before), isEmpty);
+      // Control: the check does see a directory that stays.
+      final kept = Directory.systemTemp.createTempSync(
+        'alkion-schema-inspection-',
+      );
+      try {
+        expect(
+          await _remainingInspectionDirectories(
+            before,
+            grace: const Duration(milliseconds: 200),
+          ),
+          contains(kept.path),
+        );
+      } finally {
+        kept.deleteSync(recursive: true);
+      }
+    });
   });
+
+  group('ownership around the preflight worker', () {
+    test('of two concurrent opens of one path, one succeeds and the other is '
+        'refused profile_in_use while the first is in its preflight', () async {
+      final (profile, path) = await closedProfile(
+        'concurrent',
+        bulk: _bulkBytes,
+      );
+      final before = storeArtifacts(path);
+      var firstDone = false;
+      final first = reopen(profile).whenComplete(() => firstDone = true);
+      // The first open holds ownership within a few milliseconds; its
+      // preflight of this multi-MB store takes hundreds.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await expectLater(reopen(profile), _category('profile_in_use'));
+      expect(firstDone, isFalse, reason: 'the first open was still running');
+      final store = await first;
+      expect(store.admission, StoreAdmission.open);
+      await store.close();
+      expect(storeArtifacts(path), before);
+
+      // Started in the same turn: exactly one wins, whichever it is.
+      final outcomes = await Future.wait([
+        for (var i = 0; i < 2; i++)
+          reopen(profile).then<Object>((s) => s, onError: (Object e) => e),
+      ]);
+      final opened = outcomes.whereType<LocalStore>().single;
+      expect(
+        outcomes.whereType<StoreException>().single.category,
+        'profile_in_use',
+      );
+      await opened.close();
+      // The refused opens released nothing they did not hold: the profile
+      // opens again once the winner closes.
+      await (await reopen(profile)).close();
+    }, timeout: const Timeout(Duration(minutes: 2)));
+  });
+}
+
+/// The preflight's inspection directories currently in the system temp.
+Set<String> _inspectionDirectories() => {
+  for (final entry in Directory.systemTemp.listSync(followLinks: false))
+    if (p.basename(entry.path).startsWith('alkion-schema-inspection-'))
+      entry.path,
+};
+
+/// Inspection directories created since [before] that still exist after
+/// [grace]. Another test process may be inside its own preflight, so a new
+/// directory counts only if it outlives the grace period; one this process
+/// left behind never goes away.
+Future<Set<String>> _remainingInspectionDirectories(
+  Set<String> before, {
+  Duration grace = const Duration(seconds: 20),
+}) async {
+  final suspects = _inspectionDirectories().difference(before);
+  final clock = Stopwatch()..start();
+  bool present(String path) => Directory(path).existsSync();
+  while (suspects.any(present) && clock.elapsed < grace) {
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
+  return suspects.where(present).toSet();
 }
