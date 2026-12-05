@@ -69,14 +69,15 @@ CatalogMuscleProfile _legacyMusclePin(
   });
 }
 
-bool _muscleRoleValid(Map<String, dynamic> row) => row['kind'] == 'strength'
-    ? const {'primary', 'secondary', 'stabilizer'}.contains(row['role'])
-    : const {
-            'stretch_target',
-            'mobility_target',
-            'conditioning_participation',
-          }.contains(row['kind']) &&
-          row['role'] == null;
+/// Whether [row] stores a shared muscle part intact under [digest].
+bool _sharedPartIntact(Map<String, dynamic> row, String digest) {
+  final bytes = row['raw_bytes'];
+  return row['pin_id'] == digest &&
+      row['digest'] == digest &&
+      row['schema_version'] == catalogMuscleSharedSchema &&
+      bytes is List<int> &&
+      sha256.convert(bytes).toString() == digest;
+}
 
 /// Stored version 2 pins predate the public schema, so their profile is
 /// checked on the fields this reader uses.
@@ -100,7 +101,7 @@ void _checkStoredV2Profile(Map<String, dynamic> pin) {
         (r) =>
             r is Map<String, dynamic> &&
             text(r['anatomy_node_id']) &&
-            _muscleRoleValid(r) &&
+            catalogMuscleRoleValid(r) &&
             const {
               'unassessed',
               'low',
@@ -601,22 +602,25 @@ final class CatalogExecutionRepository {
       if (assessed && muscle == null) {
         throw const StoreException('catalog_unavailable');
       }
-      // Shared parts go inline only when this profile does not hold them yet;
-      // execution stores them with the pin.
+      // A shared part goes inline only when this profile does not hold it
+      // yet; execution stores it with the pin. Held rows are immutable, so a
+      // corrupt one could never be replaced: refuse before preparing.
       final digests = muscle?.sharedPartDigests ?? const <String, String>{};
-      final held = digests.isEmpty
-          ? const <String>{}
-          : {
-              for (final row in await tx.getAll(
-                'SELECT pin_id,digest,schema_version FROM catalog_pins '
-                'WHERE profile_id=? AND namespace=? AND '
-                'pin_id IN (${List.filled(digests.length, '?').join(',')})',
-                [tx.profileId, catalogMuscleSharedNamespace, ...digests.values],
-              ))
-                if (row['digest'] == row['pin_id'] &&
-                    row['schema_version'] == catalogMuscleSharedSchema)
-                  row['pin_id'] as String,
-            };
+      final held = <String>{};
+      if (digests.isNotEmpty) {
+        for (final row in await tx.getAll(
+          'SELECT pin_id,digest,schema_version,raw_bytes FROM catalog_pins '
+          'WHERE profile_id=? AND namespace=? AND '
+          'pin_id IN (${List.filled(digests.length, '?').join(',')})',
+          [tx.profileId, catalogMuscleSharedNamespace, ...digests.values],
+        )) {
+          final digest = row['pin_id'] as String;
+          if (!_sharedPartIntact(row, digest)) {
+            throw const StoreException('catalog_pin_part_corrupt');
+          }
+          held.add(digest);
+        }
+      }
       final inlineShared = {
         for (final e in digests.entries)
           if (!held.contains(e.value)) e.value: muscle!.sharedPart(e.key),
@@ -906,7 +910,7 @@ final class CatalogExecutionRepository {
   }
 
   /// Writes the version 3 pin and the shared parts it carries inline; every
-  /// other shared part must already be held, or the pin is refused.
+  /// other shared part must already be held intact, or the pin is refused.
   Future<void> _storeMusclePin(
     LocalTransaction tx,
     PreparedDomainAction intent,
@@ -958,18 +962,18 @@ final class CatalogExecutionRepository {
         );
       }
       // An ignored insert keeps an existing row, so every part, inline or
-      // held, must now be stored intact under its digest.
-      final held = await tx.getOptional(
-        'SELECT digest,schema_version,raw_bytes FROM catalog_pins '
+      // held, must now be stored intact under its digest; inline bytes never
+      // stand in for a stored row.
+      final stored = await tx.getOptional(
+        'SELECT pin_id,digest,schema_version,raw_bytes FROM catalog_pins '
         'WHERE profile_id=? AND namespace=? AND pin_id=?',
         [tx.profileId, catalogMuscleSharedNamespace, digest],
       );
-      if (held == null ||
-          held['digest'] != digest ||
-          held['schema_version'] != catalogMuscleSharedSchema ||
-          sha256.convert((held['raw_bytes'] as List).cast<int>()).toString() !=
-              digest) {
+      if (stored == null) {
         throw const StoreException('catalog_pin_incomplete');
+      }
+      if (!_sharedPartIntact(stored, digest)) {
+        throw const StoreException('catalog_pin_part_corrupt');
       }
     }
     await tx.execute(

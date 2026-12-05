@@ -178,7 +178,10 @@ bool _sameIds(Iterable<dynamic> a, Iterable<dynamic> b) {
   return first.length == second.length && first.containsAll(second);
 }
 
-bool _muscleRoleValid(Map<String, dynamic> row) => row['kind'] == 'strength'
+/// Whether [row]'s `kind` and `role` agree: strength rows name a role, every
+/// other kind names none.
+bool catalogMuscleRoleValid(Map<String, dynamic> row) =>
+    row['kind'] == 'strength'
     ? ['primary', 'secondary', 'stabilizer'].contains(row['role'])
     : [
             'stretch_target',
@@ -186,6 +189,26 @@ bool _muscleRoleValid(Map<String, dynamic> row) => row['kind'] == 'strength'
             'conditioning_participation',
           ].contains(row['kind']) &&
           row['role'] == null;
+
+/// Frozen copies of shared parts with their digests, keyed by the caller's
+/// part object: one read resolves many pins that name the same parts, and
+/// each is hashed once. The copy is hashed, so later caller mutation cannot
+/// change what was checked.
+final _checkedParts = Expando<(Map<String, dynamic>, String)>();
+
+Map<String, dynamic> _checkedPart(dynamic part, String digest) {
+  if (part is! Map<String, dynamic>) {
+    throw const CatalogFormatException('Muscle pin part mismatch');
+  }
+  final (frozen, hash) = _checkedParts[part] ??= () {
+    final copy = catalogFrozen(part) as Map<String, dynamic>;
+    return (copy, catalogHash(catalogCanonicalJson(copy)));
+  }();
+  if (hash != digest) {
+    throw const CatalogFormatException('Muscle pin part digest mismatch');
+  }
+  return frozen;
+}
 
 /// Strength roles never apply to stretch, mobility or conditioning participation.
 enum CatalogMuscleKind {
@@ -277,46 +300,43 @@ final class CatalogMuscleProfile {
 
   /// A stored version 3 [pin] with its resolved [shared] parts, keyed as in
   /// the pin's `sharedParts`. The pin is checked here
-  /// ([validateCatalogMusclePin]) and the scope and measurement parts are bound
-  /// to it; each part must already have passed its digest and
-  /// [validateCatalogMuscleSharedPart] check.
+  /// ([validateCatalogMusclePin]), each part must hash to the digest the pin
+  /// names, and the scope and measurement parts are bound to the pin. The
+  /// caller checks each part's schema ([validateCatalogMuscleSharedPart]).
   factory CatalogMuscleProfile.fromPin(
     Map<String, dynamic> pin,
     Map<String, dynamic> shared,
   ) {
     validateCatalogMusclePin(pin);
-    final freezer = _CatalogSnapshotFreezer();
-    return CatalogMuscleProfile._bound(
-      freezer.freeze(pin) as Map<String, dynamic>,
-      freezer.freeze(shared) as Map<String, dynamic>,
-    );
-  }
-
-  factory CatalogMuscleProfile._bound(
-    Map<String, dynamic> pin,
-    Map<String, dynamic> shared,
-  ) {
+    final digests = pin['sharedParts'] as Map<String, dynamic>;
+    if (!_exactKeys(shared, catalogMuscleSharedParts)) {
+      throw const CatalogFormatException('Muscle pin part mismatch');
+    }
+    final parts = Map<String, dynamic>.unmodifiable({
+      for (final key in catalogMuscleSharedParts)
+        key: _checkedPart(shared[key], digests[key] as String),
+    });
+    final frozen = catalogFrozen(pin) as Map<String, dynamic>;
     final scopeRef = catalogObject(
-      catalogObject(pin['profile'], 'profile')['scope_ref'],
+      catalogObject(frozen['profile'], 'profile')['scope_ref'],
       'scope_ref',
     );
-    final scope = catalogObject(shared['scopeDefinition'], 'scope');
+    final scope = catalogObject(parts['scopeDefinition'], 'scope');
     final measurement = catalogObject(
-      shared['measurementDefinition'],
+      parts['measurementDefinition'],
       'measurement',
     );
-    if (!_exactKeys(shared, catalogMuscleSharedParts) ||
-        (pin['sharedParts'] as Map)['scopeDefinition'] != scopeRef['sha256'] ||
+    if (digests['scopeDefinition'] != scopeRef['sha256'] ||
         scope['id'] != scopeRef['id'] ||
         scope['revision'] != scopeRef['revision'] ||
         measurement['key'] !=
             catalogObject(
-              pin['execution'],
+              frozen['execution'],
               'execution',
             )['measurement_profile']) {
       throw const CatalogFormatException('Muscle pin part mismatch');
     }
-    return CatalogMuscleProfile._(pin, shared);
+    return CatalogMuscleProfile._(frozen, parts);
   }
 
   CatalogMuscleProfile._(Map<String, dynamic> snapshot, this._parts)
@@ -596,7 +616,7 @@ final class CatalogMuscleBundle {
               'Mechanics claim asserts anatomical role',
             );
           }
-        } else if (node == null || !_muscleRoleValid(claim)) {
+        } else if (node == null || !catalogMuscleRoleValid(claim)) {
           throw const CatalogFormatException(
             'Invalid relationship claim kind or role',
           );
@@ -618,7 +638,7 @@ final class CatalogMuscleBundle {
           !cells.values.every(
             (c) =>
                 nodes.containsKey(c['anatomy_node_id']) &&
-                _muscleRoleValid(c) &&
+                catalogMuscleRoleValid(c) &&
                 actions.contains(c['action']),
           ) ||
           !(scope['execution_bindings'] as List).every(
@@ -706,7 +726,7 @@ final class CatalogMuscleBundle {
             !relationshipIds.add(r['id']) ||
             !relationshipCells.add(r['cell_id']) ||
             !nodes.containsKey(r['anatomy_node_id']) ||
-            !_muscleRoleValid(r)) {
+            !catalogMuscleRoleValid(r)) {
           throw const CatalogFormatException('Invalid relationship');
         }
         final evidence = <Map<String, dynamic>>[];

@@ -739,9 +739,10 @@ void main() {
         variantId: f.variantId('neutral_curl'),
         displayLabel: 'Synthetic curl',
       );
-      final anatomy = catalog
+      final digests = catalog
           .muscleProfileFor(f.variantId('neutral_curl'))!
-          .sharedPartDigests!['anatomy']!;
+          .sharedPartDigests!;
+      final anatomy = digests['anatomy']!;
       for (final (change, reason)
           in <(void Function(Map<String, dynamic>), String)>[
             (
@@ -750,6 +751,14 @@ void main() {
             ),
             (
               (input) => input.remove('muscle_shared'),
+              'catalog_pin_incomplete',
+            ),
+            // Parts are stored in key order, so the three before semanticMap
+            // are inserted before it is found missing; all of it rolls back.
+            (
+              (input) => (input['muscle_shared'] as Map).remove(
+                digests['semanticMap'],
+              ),
               'catalog_pin_incomplete',
             ),
             (
@@ -762,9 +771,16 @@ void main() {
                   <String, dynamic>{},
               'catalog_pin_mismatch',
             ),
-            // An intent from an earlier build carrying a version 2 pin.
+            // An intent from an earlier build carrying a version 2 pin, with
+            // the selection digest recomputed so only the version refuses it.
             (
-              (input) => (input['muscle_pin'] as Map)['version'] = 2,
+              (input) {
+                final pin = input['muscle_pin'] as Map<String, dynamic>
+                  ..['version'] = 2;
+                (input['selection'] as Map)['musclePinDigest'] = sha256
+                    .convert(localBytes(pin))
+                    .toString();
+              },
               'catalog_pin_mismatch',
             ),
           ]) {
@@ -787,32 +803,34 @@ void main() {
           hasLength(count),
         );
       }
-      // A stored part whose bytes drifted is not intact: prepare treats it as
-      // held and carries nothing inline, and execution refuses the pin.
+      // A stored part whose bytes drifted is not intact. Its row is immutable
+      // and occupies the part's digest, so the inline bytes cannot replace
+      // it: execution refuses a pin prepared before the row appeared, and
+      // prepare refuses once it is there.
       final press = catalog.muscleProfileFor(f.variantId('standing_press'))!;
-      await insertPin(
-        catalogMuscleSharedNamespace,
-        catalogMuscleSharedSchema,
-        {...press.sharedPart('scopeDefinition')!, 'revision': 9},
-        digest: press.sharedPartDigests!['scopeDefinition'],
-        ancestry: {'part': 'scopeDefinition'},
-      );
-      final pressed = await repo.prepareSelection(
+      final scope = press.sharedPartDigests!['scopeDefinition']!;
+      Future<PreparedCatalogSelection> preparePress() => repo.prepareSelection(
         bundle: catalog,
         variantId: f.variantId('standing_press'),
         displayLabel: 'Synthetic press',
       );
-      expect(pressed.intent!.input.containsKey('muscle_shared'), isFalse);
+      final pressed = await preparePress();
+      expect((pressed.intent!.input['muscle_shared'] as Map).keys, [scope]);
+      await insertPin(
+        catalogMuscleSharedNamespace,
+        catalogMuscleSharedSchema,
+        {...press.sharedPart('scopeDefinition')!, 'revision': 9},
+        digest: scope,
+        ancestry: {'part': 'scopeDefinition'},
+      );
+      final before = await store.getAll('SELECT * FROM catalog_pins');
       await expectLater(
         repo.commitPrepared(pressed),
-        refusedAs('catalog_pin_incomplete'),
+        refusedAs('catalog_pin_part_corrupt'),
       );
-      expect(
-        await store.getAll('SELECT * FROM catalog_pins WHERE namespace=?', [
-          catalogMusclePinNamespace,
-        ]),
-        hasLength(1),
-      );
+      await expectLater(preparePress(), refusedAs('catalog_pin_part_corrupt'));
+      expect(await store.getAll('SELECT * FROM catalog_pins'), before);
+      expect(await store.getAll('SELECT * FROM exercises'), hasLength(1));
     },
   );
 
@@ -922,6 +940,36 @@ void main() {
         );
         expect(result.profile!.measurementDefinition!['key'], 'load_reps');
       }
+      Future<String?> reasonFor(String schema, Object pin, int offset) async {
+        final digest = await insertPin(catalogMusclePinNamespace, schema, pin);
+        return (await resolve(
+          await recordAgain(selected, offset, {'musclePinDigest': digest}),
+        )).reason;
+      }
+
+      // The row version and the pin version must agree; each digest is
+      // recomputed, so only the version check refuses these.
+      final v3 = jsonDecode(jsonEncode(profile.toJson())) as Map;
+      expect(
+        await reasonFor(catalogMusclePinSchema, {...v3, 'version': 2}, 600),
+        'corrupt_pin',
+      );
+      expect(
+        await reasonFor('alkion-muscle-pin/2', {...v2, 'version': 3}, 700),
+        'corrupt_pin',
+      );
+      // A stored version 2 profile the snapshot reader would accept but the
+      // stored-pin check refuses: unknown coverage with relationships.
+      final malformed = jsonDecode(jsonEncode(v2)) as Map<String, dynamic>;
+      (malformed['profile'] as Map)['coverage'] = 'unknown';
+      expect(
+        () => CatalogMuscleProfile.fromSnapshot(malformed),
+        returnsNormally,
+      );
+      expect(
+        await reasonFor('alkion-muscle-pin/2', malformed, 800),
+        'corrupt_pin',
+      );
     },
   );
 
