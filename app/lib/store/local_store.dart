@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -192,7 +193,13 @@ final class LocalStore implements LocalDatabase {
         throw const StoreException('unsupported_journal_preserved');
       }
       if (exists) {
-        _preflight(path, profile, registry, legacyGate: true);
+        await _preflightOffUiIsolate(
+          path,
+          profile.profileId,
+          profile.installationId,
+          registry,
+          legacyGate: true,
+        );
       }
       database = SqliteDatabase.withFactory(_StoreOpenFactory(path));
       await database.initialize();
@@ -285,9 +292,13 @@ final class LocalStore implements LocalDatabase {
 
   /// [legacyGate] applies spec D1 on open. Pool recovery revalidates a store
   /// this process already admitted, so it does not judge its rows again.
+  ///
+  /// Reads files and SQLite only, so it runs on a worker isolate (see
+  /// [_preflightOffUiIsolate]); the caller holds ownership meanwhile.
   static void _preflight(
     String path,
-    AlkionProfile profile,
+    String profileId,
+    String installationId,
     SchemaRegistry registry, {
     required bool legacyGate,
   }) {
@@ -355,8 +366,8 @@ final class LocalStore implements LocalDatabase {
         'SELECT * FROM profile_state WHERE singleton=1',
       );
       if (metadata.length != 1 ||
-          metadata.single['profile_id'] != profile.profileId ||
-          metadata.single['installation_id'] != profile.installationId) {
+          metadata.single['profile_id'] != profileId ||
+          metadata.single['installation_id'] != installationId) {
         throw const StoreException('foreign_profile');
       }
       final history = reader.select(
@@ -712,7 +723,13 @@ final class LocalStore implements LocalDatabase {
       await _database.close();
       _recoveryEvents.add(RecoveryPhase.poolClosed);
       await profile.databasePath(expectedProfileId: profileId);
-      _preflight(path, profile, schema, legacyGate: false);
+      await _preflightOffUiIsolate(
+        path,
+        profileId,
+        profile.installationId,
+        schema,
+        legacyGate: false,
+      );
       _database = SqliteDatabase.withFactory(_StoreOpenFactory(path));
       await _database.initialize();
       await _checkMetadata(_database, token);
@@ -964,6 +981,33 @@ final class LocalStore implements LocalDatabase {
     },
   );
 }
+
+/// Runs [LocalStore._preflight] on a short-lived worker isolate
+/// (`Isolate.run`) and waits for it. It hashes the store files three times,
+/// copies them, validates the WAL and runs SQLite's integrity check, which on
+/// a multi-MB store blocks input for seconds if it runs on the UI isolate.
+/// The checks, their order and their refusals are unchanged: an error thrown
+/// there reaches the caller as the same type, so a [StoreException] keeps its
+/// category. The caller holds ownership until it returns.
+///
+/// Top-level, so the worker captures only these parameters, never a store,
+/// pool, owner lock or checkpoint callback.
+Future<void> _preflightOffUiIsolate(
+  String path,
+  String profileId,
+  String installationId,
+  SchemaRegistry registry, {
+  required bool legacyGate,
+}) => Isolate.run(
+  () => LocalStore._preflight(
+    path,
+    profileId,
+    installationId,
+    registry,
+    legacyGate: legacyGate,
+  ),
+  debugName: 'alkion-store-preflight',
+);
 
 /// Keep the isolate closure outside the store's lexical context: only the
 /// destination string may be captured, never a store Future/pool/owner.
