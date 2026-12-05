@@ -16,7 +16,10 @@ const catalogPrSql =
 /// catalog set the comparable setup (`compatibilityKey`) its derived result
 /// was computed for. Legacy sets have none, so they key by exercise alone.
 /// Read from the derived result rather than a sets column, so pre-catalog
-/// stores need no column they lack.
+/// stores need no column they lack. The key is the raw form on derivations
+/// written before schema 9 and the hashed form after (D7); a session
+/// revision's derivations are written together, so within the session that
+/// is counted they are all in one form.
 const prUnitSql =
     "s.exercise_id||':'||COALESCE((SELECT json_extract(CAST(d.coverage_bytes AS TEXT),'\$.compatibilityKey') FROM derived_results d WHERE d.profile_id=s.profile_id AND d.result_id='catalog-workout:'||s.session_id||':'||se.revision||':set:'||s.id||':'||s.revision),'')";
 
@@ -255,7 +258,12 @@ Future<void> writeCatalogDerivations(
         }),
         localBytes({
           'supported': selection.supportsLoadProgression,
-          'compatibilityKey': selection.compatibilityKey,
+          // Every derivation written now stores the hashed key (D7). One
+          // session revision's derivations are written together here, so a
+          // session never mixes the raw and the hashed form.
+          'compatibilityKey': catalogCompatibilityDigest(
+            selection.compatibilityKey,
+          ),
           'known': supported.length,
           'total': group.length,
           'rule': 'exact-kg-load/reps/order/id',
