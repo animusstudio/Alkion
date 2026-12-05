@@ -144,6 +144,47 @@ guarantee is that the restored snapshot has exactly the declared length and
 SHA-256. Accidental damage to a file whose manifest is intact (truncation, bytes
 appended or changed) is refused by the length, stream and digest checks.
 
+## Where the work runs
+
+Flutter on Android runs Dart UI work on the platform thread, so long
+synchronous work on the UI isolate blocks input: restoring the synthetic
+58.9 MB year on a phone raised Android's "not responding" dialog. Backup and
+restore therefore do their byte and inspection work on short-lived worker
+isolates (`runOffUiIsolate`, which is `Isolate.run`), and the UI isolate only
+waits:
+
+- `verifyBackupFile` runs whole in a worker, which reads the file itself:
+  the type and size checks, the container checks, inflate, CRC-32, SHA-256,
+  the inspection copy, `inspectSnapshot` and the inventory comparison. The
+  verified backup, snapshot bytes included, moves back without a copy.
+  `verifyBackupBytes` copies its bytes into the worker once.
+- `createBackup`: the snapshot still runs in the store's own SQLite isolate.
+  One worker reads the snapshot file, sets rollback-journal mode, inspects
+  it, builds the manifest and its digests, compresses it and hashes the
+  container; the readback is `verifyBackupFile`. The UI isolate writes the
+  finished container, publishes it and runs the checkpoints.
+- Restore: the staged snapshot is written from the UI isolate (one copy into
+  the write request). One worker then reads its covered state, compares it
+  with the verified backup, reconciles, runs the selection transaction and
+  the integrity checks, and digests the staged inventory and file. A replace
+  restore still reads the previous generation's rows in the store's read
+  transaction; only the worker canonicalizes and hashes them, so they are
+  copied into it once. The fence, and keep current's staging check and
+  decision transaction, run in workers too.
+
+Every check, its order, its refusal code and the guarantee that nothing is
+written on a refusal are unchanged. A refusal thrown in a worker reaches the
+caller as the same exception, so a `StoreException` keeps its category.
+Checkpoints run on the UI isolate between worker steps. Keep current's
+`restore-abandon-committed` now runs after the decision's connection closes
+rather than just before. Each covered table is hashed once per covered
+state.
+
+Not moved: `LocalStore.open` hashes, copies and checks the whole store file
+on the UI isolate (its preflight, see [storage](storage.md)). That runs when
+a replace restore opens the previous generation and at the launch after any
+restore.
+
 ## Version floor
 
 The snapshot inside a backup carries its schema `user_version`. In-app
@@ -228,6 +269,15 @@ and runs the host verifier on damaged version 3 files.
 holding version 2 set evidence and a registry cut at schema 8: verification
 and restore refuse its snapshot as `backup_newer_schema` in containers 2 and
 3, leaving no inspection copy, target or change to an existing schema-8
-profile, and the store itself is refused as newer, byte for byte. The retired
+profile, and the store itself is refused as newer, byte for byte.
+`test/alkion/recovery/off_ui_isolate_test.dart` builds a profile of about
+10 MB of synthetic rows (`test/support/bulk_store.dart`) and requires a
+periodic timer on the test's own isolate to fire at least every 100 ms while
+`createBackup`, `verifyBackupFile`, a first-start restore, a replace
+restore's staging and fence, complete and keep current run. A negative
+control shows the probe catches a blocked isolate. It also checks that worker
+refusals reach the caller as the same `StoreException` categories, that an
+injected `maxBytes` still applies, and that a file system failure keeps its
+type. The retired
 proof target is described in [recovery](recovery.md#proof-target). Physical `ENOSPC`, power loss, Android
 storage/share destinations and off-device media are UNRUN.
