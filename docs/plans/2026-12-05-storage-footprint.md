@@ -223,4 +223,6 @@ commit. F3: backup on the UI isolate is about 1.3–1.5 s on the host for the
 F4: the accepted T4 residuals. For delivery: the PR states S6/T3 and the D5
 re-measure are open, that the shipped build's year is 58.9 MB / 10.5 MB until
 A-T1b, and that cited SHAs are local integration SHAs (re-map them if the range
-is rebased onto published wave 2). Next: owner device check.
+is rebased onto published wave 2). Device check build: `make -C app
+build-catalog-dev-local-test-release` (private Dev, staged private catalog) →
+verified, `33cf6258`. Next: owner device check.
