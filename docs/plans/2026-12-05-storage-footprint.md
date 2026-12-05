@@ -225,4 +225,11 @@ re-measure are open, that the shipped build's year is 58.9 MB / 10.5 MB until
 A-T1b, and that cited SHAs are local integration SHAs (re-map them if the range
 is rebased onto published wave 2). Device check build: `make -C app
 build-catalog-dev-local-test-release` (private Dev, staged private catalog) →
-verified, `33cf6258`. Next: owner device check.
+verified, `33cf6258`; installed on the owner's phone.
+Owner device check, 2026-12-05: restoring the synthetic-year v3 backup (fresh
+install) froze the progress bar and raised Android's "not responding" dialog,
+then completed. logcat: `ANR in dev.animusstudio.alkion.dev ... Input
+dispatching timed out ... Waited 5000ms`. The T5 gate tripped, so T6 moves
+backup and restore byte work off the UI isolate (Full lane, owned
+`lib/recovery/{backup,restore}.dart`, `docs/alkion/backup.md`, tests). Next: T6,
+its review, then the rest of the device check on a new APK.
