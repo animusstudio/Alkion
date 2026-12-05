@@ -32,7 +32,7 @@ measured breakdown and the design (D1–D9).
 | Task | Behavior | Owned files | Work class |
 | --- | --- | --- | --- |
 | T0 | Measuring tool: the synthetic-year generator (`fb1e5daa`) also reports bytes per table and per column, so S1 is checkable | `app/tool/mock_training_dataset_test.dart` | Standard code |
-| T1 | D6 resolver, behavior-preserving: every catalog set-evidence reader goes through one resolver (v1 today), and every `compatibilityKey` comparison goes through one helper | `lib/domain/catalog_execution.dart` (resolver, key helper), `lib/data/{models,session_repository,stats_repository,progress_sets,progress_exercise_history,catalog_load_history,body_workload*,planned_workload}.dart`, `lib/export/alkion_exports.dart`, reader paths in `lib/data/catalog_execution_repository.dart`, and their tests | Full lane |
+| T1 | D6 resolver, behavior-preserving: every catalog set-evidence reader goes through one resolver (v1 today), and every `compatibilityKey` comparison goes through one helper | `lib/domain/catalog_execution.dart` (resolver, key helper), `lib/data/{models,session_repository,session_writer,stats_repository,progress_repository,progress_sets,progress_exercise_history,catalog_load_history,body_workload*,planned_workload}.dart`, the `compatibilityKey` comparisons in `lib/session/`, `lib/export/alkion_exports.dart`, reader paths in `lib/data/catalog_execution_repository.dart`, and their tests | Full lane |
 | T2 | D1/D2/D3/D4/D7/D8: set evidence v2 with selection pins, set evidence carried as objects, `selections` in intents, hashed keys on new derivations, schema 9, the frozen schema-8 fixture, and S2/S3 equivalence | `lib/data/session_writer.dart`, `lib/data/session_repository.dart` (writes), `lib/data/catalog_load_history.dart` (derivation writes), `lib/domain/catalog_execution.dart` (v2 document), `lib/store/schema.dart`, `lib/session/active_session_controller.dart` only if the finish intent needs it, `test/fixtures/storage_schema8/` (new), `test/data/storage_equivalence_test.dart` (new) | Full lane |
 | T3 | S6 check of D5 as delivered by A-T1b: shared parts stored once, every version 3 pin resolves, and muscle results match inline parts; tests only | `test/data/shared_muscle_parts_test.dart` (new) | Standard code |
 | T4 | D9: backup container v3 with gzip, allowlisted readers for v1–v3, bounded chunked decompression, host verifier (S8, S9a) | `lib/recovery/backup.dart`, `lib/recovery/restore.dart`, `tool/alkion_verify_backup.dart`, `docs/alkion/backup.md`, and tests | Full lane |
@@ -121,7 +121,15 @@ Record each result as `command → result @ SHA`.
   check; F3 (ratio cap) is later hardening.
   `make -C app test TEST="test/alkion/recovery/"` → 241 passed @ `701cdeef`.
 - T1: `633a1a1b`, `eaf231b9`, `fcb93af3`, `7b648de9`; full suite 4448 passed,
-  0 failed @ `12eb53ba`; review in progress.
+  0 failed @ `12eb53ba`. Review FAIL: F1 missed reader
+  (`progress_repository.dart` catalog series); F2 resolve doesn't retry misses on
+  already-parsed values; F3 optional resolver parameters hide misses; F4 export
+  holds every decoded set. Fixes in progress.
+- T2 notes from the T1 review: add a stale-token S10 test for
+  `catalogSetResolverFor` (F5); the draft decode in `active_session_controller`
+  and `tool/alkion_store_recovery.dart` decode set evidence directly, so route
+  them if `CatalogSetEvidence.toJson` or those fixtures change (F6); add a resolver
+  test that reaches the loader with real v2 evidence.
 - T2, T3, T5: not started.
 
 Baseline measurement, synthetic year at `09e4c727`: snapshot about 93 MB, backup
