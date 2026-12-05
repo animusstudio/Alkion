@@ -417,4 +417,99 @@ void main() {
       expect(sameCatalogCompatibilityKey(pressHash, rowHash), isFalse);
     });
   });
+
+  group('every production read decodes through a resolver', () {
+    /// The lib/ sources with whole-line comments blanked, by path.
+    Map<String, String> sources() => {
+      for (final file
+          in Directory('lib')
+              .listSync(recursive: true)
+              .whereType<File>()
+              .where((f) => f.path.endsWith('.dart')))
+        file.path.replaceAll(r'\', '/'): file
+            .readAsLinesSync()
+            .map((line) => line.trimLeft().startsWith('//') ? '' : line)
+            .join('\n'),
+    };
+    int lineOf(String source, int offset) =>
+        '\n'.allMatches(source.substring(0, offset)).length + 1;
+
+    test('readers taking a resolver are always given one', () {
+      // Each defaults to a store-less resolver for its existing tests; a
+      // production call without `catalog:` could not read a stored
+      // selection, so it would fail on evidence that references one.
+      // `unique`: the name means only the reader, so a bare use is a
+      // tear-off. The two-argument functions cannot be torn off into a
+      // one-argument map, and `catalogLastSets` is also a block field, so
+      // only their calls (not member accesses) are checked.
+      const readers = [
+        (name: 'LoggedSet.fromRow', unique: true),
+        (name: 'recentPrFromRow', unique: true),
+        (name: 'parseProgressSetRows', unique: true),
+        (name: 'catalogLastSets', unique: false),
+        (name: 'catalogLoadObservations', unique: false),
+      ];
+      final missing = <String>[];
+      final checked = <String>{};
+      for (final MapEntry(key: path, value: source) in sources().entries) {
+        for (final reader in readers) {
+          final pattern = RegExp(
+            '(?<![A-Za-z0-9_\$])${RegExp.escape(reader.name)}(?![A-Za-z0-9_])',
+          );
+          for (final match in pattern.allMatches(source)) {
+            final at = '$path:${lineOf(source, match.start)} ${reader.name}';
+            final rest = source.substring(match.end).trimLeft();
+            final member = match.start > 0 && source[match.start - 1] == '.';
+            if (!rest.startsWith('(')) {
+              if (reader.unique) missing.add('$at (tear-off)');
+              continue;
+            }
+            if (!reader.unique && member) continue;
+            var depth = 0, end = 0;
+            for (var i = 0; i < rest.length; i++) {
+              if (rest[i] == '(') depth++;
+              if (rest[i] == ')' && --depth == 0) {
+                end = i;
+                break;
+              }
+            }
+            final arguments = rest.substring(0, end + 1);
+            if (arguments.contains('CatalogSetResolver? catalog')) continue;
+            checked.add(path);
+            if (!RegExp(r'\bcatalog:').hasMatch(arguments)) missing.add(at);
+          }
+        }
+      }
+      expect(missing, isEmpty);
+      // The scan sees the production readers it guards.
+      expect(
+        checked,
+        containsAll([
+          'lib/data/progress_repository.dart',
+          'lib/data/session_repository.dart',
+          'lib/data/stats_repository.dart',
+          'lib/data/progress_sets.dart',
+          'lib/data/catalog_load_history.dart',
+        ]),
+      );
+    });
+
+    test('no stored set evidence is decoded outside the resolver', () {
+      // The resolver itself, and the active draft's own JSON (T2 note).
+      const allowed = {
+        'lib/domain/catalog_execution.dart',
+        'lib/session/active_session_controller.dart',
+      };
+      final direct = <String>[];
+      for (final MapEntry(key: path, value: source) in sources().entries) {
+        if (allowed.contains(path)) continue;
+        for (final match in RegExp(
+          r'CatalogSetEvidence\.fromJson\b',
+        ).allMatches(source)) {
+          direct.add('$path:${lineOf(source, match.start)}');
+        }
+      }
+      expect(direct, isEmpty);
+    });
+  });
 }

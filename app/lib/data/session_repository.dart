@@ -372,10 +372,18 @@ class SessionRepository {
         )
         .map(
           (rs) => rs.map((r) {
+            // `coverage_sets` names no catalog evidence column, so these
+            // sets decode none and need no stored selection.
+            final noCatalog = CatalogSetResolver.preResolved();
             final sets = (jsonDecode(r['coverage_sets'] as String) as List)
                 .cast<Map>()
                 .where((s) => s['id'] != null)
-                .map((s) => LoggedSet.fromRow(Map<String, dynamic>.from(s)))
+                .map(
+                  (s) => LoggedSet.fromRow(
+                    Map<String, dynamic>.from(s),
+                    catalog: noCatalog,
+                  ),
+                )
                 .toList();
             final coverage = CompatibilityCoverage.sets(sets);
             final row = HistorySessionRow.fromRow(r);
