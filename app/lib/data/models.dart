@@ -90,11 +90,8 @@ class Exercise {
   final String id;
   final String name;
   final String slug;
-  final String muscleGroup;
   final String? equip;
   final bool compound;
-  final double? baseWeightKg;
-  final double plateStepKg;
   final int? defaultRepLow;
   final int? defaultRepHigh;
   final int? defaultWarmupSets;
@@ -103,8 +100,6 @@ class Exercise {
   final int? defaultRirHigh;
   final int? defaultRestSeconds;
   final bool isTemplate;
-  final DecimalEvidence? baseWeightEvidence;
-  final DecimalEvidence? plateStepEvidence;
   final int? localRevision;
   final Map<String, Object?> rawFields;
   final CatalogExecutionDefinition? executionDefinition;
@@ -115,11 +110,8 @@ class Exercise {
     required this.id,
     required this.name,
     required this.slug,
-    required this.muscleGroup,
     this.equip,
     required this.compound,
-    this.baseWeightKg,
-    required this.plateStepKg,
     this.defaultRepLow,
     this.defaultRepHigh,
     this.defaultWarmupSets,
@@ -128,28 +120,18 @@ class Exercise {
     this.defaultRirHigh,
     this.defaultRestSeconds,
     required this.isTemplate,
-    this.baseWeightEvidence,
-    this.plateStepEvidence,
     this.localRevision,
     this.rawFields = const {},
     this.executionDefinition,
   });
 
   factory Exercise.fromRow(Map<String, dynamic> row) {
-    final baseWt = row['base_weight_kg'];
-    final plateStep = row['plate_step_kg'];
     return Exercise(
       id: row['id'] as String,
       name: row['name'] as String,
       slug: row['slug'] as String? ?? '',
-      muscleGroup: row['muscle_group'] as String? ?? '',
       equip: row['equip'] as String?,
       compound: (row['compound'] as int? ?? 0) != 0,
-      // tryParse (not parse): a locally-created exercise with no base weight is
-      // retained as empty compatibility text. double.parse('')
-      // throws, and one bad row would break the whole catalog stream's map().
-      baseWeightKg: double.tryParse(baseWt?.toString() ?? ''),
-      plateStepKg: double.tryParse(plateStep?.toString() ?? '') ?? 2.5,
       defaultRepLow: row['default_rep_low'] is int
           ? row['default_rep_low'] as int
           : null,
@@ -166,8 +148,6 @@ class Exercise {
           : null,
       defaultRestSeconds: row['default_rest_seconds'] as int?,
       isTemplate: (row['is_template'] as int? ?? 0) != 0,
-      baseWeightEvidence: DecimalEvidence.fromRow(row, 'base_weight_kg'),
-      plateStepEvidence: DecimalEvidence.fromRow(row, 'plate_step_kg'),
       localRevision: row['revision'] as int?,
       rawFields: Map.unmodifiable(row),
       executionDefinition: row['execution_definition_bytes'] == null
@@ -390,11 +370,8 @@ class DayDraft {
 class ExerciseDraft {
   String? id;
   String name;
-  String muscleGroup;
   String? equip;
   bool compound;
-  double? baseWeightKg;
-  double plateStepKg;
   int? defaultRepLow;
   int? defaultRepHigh;
   int? defaultWarmupSets;
@@ -402,19 +379,14 @@ class ExerciseDraft {
   int? defaultRirLow;
   int? defaultRirHigh;
   int? defaultRestSeconds;
-  DecimalEvidence? originalBaseWeightEvidence;
-  DecimalEvidence? originalPlateStepEvidence;
   int? localRevision;
   CatalogExecutionDefinition? executionDefinition;
 
   ExerciseDraft({
     this.id,
     required this.name,
-    required this.muscleGroup,
     this.equip,
     required this.compound,
-    this.baseWeightKg,
-    required this.plateStepKg,
     this.defaultRepLow,
     this.defaultRepHigh,
     this.defaultWarmupSets,
@@ -422,8 +394,6 @@ class ExerciseDraft {
     this.defaultRirLow,
     this.defaultRirHigh,
     this.defaultRestSeconds,
-    this.originalBaseWeightEvidence,
-    this.originalPlateStepEvidence,
     this.localRevision,
     this.executionDefinition,
     this.rawFields = const {},

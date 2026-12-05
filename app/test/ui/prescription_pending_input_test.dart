@@ -17,9 +17,7 @@ const _exercise = Exercise(
   id: 'plain',
   name: 'Plain',
   slug: 'plain',
-  muscleGroup: 'chest',
   compound: false,
-  plateStepKg: 2.5,
   isTemplate: false,
 );
 Finder _field(String label) => find.ancestor(

@@ -20,9 +20,7 @@ BlockState _block({int? restSeconds}) {
     id: 'e1',
     name: 'Bench',
     slug: 'bench',
-    muscleGroup: 'chest',
     compound: true,
-    plateStepKg: 2.5,
     defaultRestSeconds: restSeconds,
     isTemplate: false,
   );
@@ -364,9 +362,7 @@ void main() {
         id: 'cat',
         name: 'Run',
         slug: 'run',
-        muscleGroup: '',
         compound: false,
-        plateStepKg: 2.5,
         isTemplate: false,
       );
       return SessionDraft(

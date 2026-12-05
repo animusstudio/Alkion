@@ -8,10 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/screen_harness.dart';
 
-/// S15: a stored draft that still carries the pre-catalog exercise keys
-/// (`exerciseMuscleGroup`, the start-weight model) and the retired top-set
-/// baseline keys loads from real SQLite. The keys stay in the strict draft
-/// allow-list; the legacy store removal never rewrites a stored draft.
+/// S15 and E4: a stored draft that still carries the pre-catalog exercise
+/// keys (`exerciseMuscleGroup`, the start-weight model) and the retired
+/// top-set baseline keys loads from real SQLite. The keys stay in the strict
+/// draft allow-list, so wave 2 drafts load; new drafts no longer write the
+/// three exercise keys and a loaded draft does not carry them forward.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory dir;
@@ -47,7 +48,14 @@ void main() {
       c.dispose();
 
       final block = (stored['blocks'] as List).single as Map<String, dynamic>;
-      expect(block, contains('exerciseMuscleGroup'));
+      // New drafts omit the inert exercise keys (E4).
+      for (final key in const [
+        'exerciseMuscleGroup',
+        'exerciseBaseWeightKg',
+        'exercisePlateStepKg',
+      ]) {
+        expect(block, isNot(contains(key)));
+      }
       block.addAll({
         'exerciseMuscleGroup': 'chest',
         'exerciseBaseWeightKg': 60.0,
@@ -67,9 +75,11 @@ void main() {
       final restored = loaded.blocks.single;
       expect(restored.catalogSelection?.toJson(), owned.selection.toJson());
       expect(restored.exercise.id, owned.exercise.id);
-      expect(restored.exercise.muscleGroup, 'chest');
-      expect(restored.exercise.baseWeightKg, 60.0);
-      expect(restored.exercise.plateStepKg, 1.25);
+      // Accepted so the draft loads, then ignored: not written back.
+      final rewritten = restored.toJson();
+      expect(rewritten, isNot(contains('exerciseMuscleGroup')));
+      expect(rewritten, isNot(contains('exerciseBaseWeightKg')));
+      expect(rewritten, isNot(contains('exercisePlateStepKg')));
       expect(restored.bestKg, 100.0);
       expect(restored.lastTop, (weight: 95.0, reps: 5, date: '2026-11-01'));
     },

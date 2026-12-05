@@ -28,9 +28,7 @@ const exercise = Exercise(
   id: 'plain',
   name: 'Plain',
   slug: 'plain',
-  muscleGroup: 'chest',
   compound: false,
-  plateStepKg: 2.5,
   isTemplate: false,
   defaultRirLow: 1,
   defaultRirHigh: 2,
@@ -173,9 +171,7 @@ void main() {
         id: 'plain',
         name: 'Plain',
         slug: 'plain',
-        muscleGroup: 'chest',
         compound: false,
-        plateStepKg: 2.5,
         isTemplate: false,
       );
       for (final source in [
@@ -276,12 +272,7 @@ void main() {
         final repo = ExerciseRepository.local(h.database),
             sessions = SessionRepository.local(h.database);
         final plainId = await repo.createExercise(
-          ExerciseDraft(
-            name: 'No defaults',
-            muscleGroup: 'chest',
-            compound: false,
-            plateStepKg: 2.5,
-          ),
+          ExerciseDraft(name: 'No defaults', compound: false),
         );
         final plain = (await repo.byId(plainId))!;
         final store = DraftStore.local(h.database);

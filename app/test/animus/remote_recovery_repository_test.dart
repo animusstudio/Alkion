@@ -61,9 +61,7 @@ Future<String> localExercise(LocalStore store, String name) async {
   final prepared = repo.prepareExercise(
     ExerciseDraft(
       name: name,
-      muscleGroup: '',
       compound: false,
-      plateStepKg: 2.5,
       executionDefinition: CatalogExecutionDefinition(
         profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
         displayLabel: name,

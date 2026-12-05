@@ -326,9 +326,7 @@ Exercise _exercise(String muscle) => Exercise(
   id: muscle,
   name: 'Synthetic chest and triceps exercise',
   slug: 'synthetic',
-  muscleGroup: muscle,
   compound: true,
-  plateStepKg: 2.5,
   defaultWorkingSets: 9,
   isTemplate: false,
 );

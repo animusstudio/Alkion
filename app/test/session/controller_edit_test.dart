@@ -34,15 +34,8 @@ Future<ActiveSessionController> _persistedController(
   return c;
 }
 
-Exercise _ex(String id, {double step = 2.5}) => Exercise(
-  id: id,
-  name: id,
-  slug: id,
-  muscleGroup: 'chest',
-  compound: true,
-  plateStepKg: step,
-  isTemplate: false,
-);
+Exercise _ex(String id, {double step = 2.5}) =>
+    Exercise(id: id, name: id, slug: id, compound: true, isTemplate: false);
 
 SetState _set(
   String id,

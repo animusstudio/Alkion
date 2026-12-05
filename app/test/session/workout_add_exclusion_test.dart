@@ -25,11 +25,8 @@ void main() {
         final id = await repo.createExercise(
           ExerciseDraft(
             name: 'Synthetic machine curl',
-            muscleGroup: '',
             equip: null,
             compound: false,
-            plateStepKg: 2.5,
-            baseWeightKg: null,
             defaultWarmupSets: 0,
             defaultWorkingSets: 1,
             defaultRepLow: 8,

@@ -814,12 +814,7 @@ Future<(String, String)> _workout(
   if (exerciseId == null) {
     final exercises = ExerciseRepository.local(store);
     final action = exercises.prepareExercise(
-      ExerciseDraft(
-        name: 'Paired synthetic ${uuid.v4()}',
-        muscleGroup: '',
-        compound: false,
-        plateStepKg: 2.5,
-      ),
+      ExerciseDraft(name: 'Paired synthetic ${uuid.v4()}', compound: false),
     );
     await exercises.commitPrepared(action);
     exerciseId = action.action.target.id;
