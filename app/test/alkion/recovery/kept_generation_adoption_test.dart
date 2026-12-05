@@ -42,17 +42,20 @@ void main() {
     temp = await Directory.systemTemp.createTemp('alkion-kept-generation-');
   });
   tearDown(() async {
-    for (final runtime in opened) {
-      try {
-        await runtime.close();
-      } on Object {
-        // Owed work that cannot land (a failed case) keeps close's barrier
-        // shut; release the disposable store anyway.
-        await runtime.store.close();
+    try {
+      for (final runtime in opened) {
+        try {
+          await runtime.close();
+        } on Object {
+          // Owed work that cannot land (a failed case) keeps close's
+          // barrier shut; release the disposable store anyway.
+          await runtime.store.close();
+        }
       }
+    } finally {
+      opened.clear();
+      await temp.delete(recursive: true);
     }
-    opened.clear();
-    await temp.delete(recursive: true);
   });
 
   Directory caseRoot(String name) =>
