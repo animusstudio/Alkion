@@ -134,7 +134,9 @@ tests try (garbage, a second member, an unfinished member, an empty gzip member
 or zlib stream with or without junk after it, each ending in a copy of the
 trailer), by the sentinel, the final-byte split and the trailer position, or as
 output past the declared length. That is tested behavior, not a proof for every
-possible tail. The manifest is not authenticated, so anyone can write a
+possible tail. Nor is "exactly one member" enforced against crafted bytes
+before it: an empty member padded to end on a 64 KiB input step is accepted.
+The manifest is not authenticated, so anyone can write a
 consistent manifest for any bytes. Against a deliberately crafted file, the
 guarantee is that the restored snapshot has exactly the declared length and
 SHA-256. Accidental damage to a file whose manifest is intact (truncation, bytes

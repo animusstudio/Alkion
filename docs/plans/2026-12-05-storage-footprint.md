@@ -112,9 +112,17 @@ Record each result as `command → result @ SHA`.
   freelist 0), container 92,547,814 B, unaccounted 7.0 MB. T2 keeps the report's
   grouped queries in step with any schema-9 column change, and T4 keeps
   `verified.databaseBytes` the uncompressed snapshot.
-- T4: `2192c221`, `d6a92f7f`, `a35466af`; review PASS with findings (F1 crafted
-  trailing bytes: fix in progress; F2 to T5; F3 ratio cap is later hardening).
-- T1: in progress. T2, T3, T5: not started.
+- T4: done. `2192c221`, `d6a92f7f`, `a35466af`; review PASS with findings. F1
+  (crafted trailing bytes) fixed in `08cbb723` (re-check FAIL, F1′) and, after a
+  bounded replan, `701cdeef` (re-check PASS: 9 tail shapes × 480 trials and 2,500
+  random tails refused, no false rejections). Accepted residual: crafted empty
+  members padded before the member; the guarantee against crafted input is length
+  and SHA-256 (spec S8, `docs/alkion/backup.md`). F2 moves to the T5 device
+  check; F3 (ratio cap) is later hardening.
+  `make -C app test TEST="test/alkion/recovery/"` → 241 passed @ `701cdeef`.
+- T1: `633a1a1b`, `eaf231b9`, `fcb93af3`, `7b648de9`; full suite 4448 passed,
+  0 failed @ `12eb53ba`; review in progress.
+- T2, T3, T5: not started.
 
 Baseline measurement, synthetic year at `09e4c727`: snapshot about 93 MB, backup
-93 MB, 182 workouts, 4,032 sets. Next: T1 and T4 reviews, then T2.
+93 MB, 182 workouts, 4,032 sets. Next: T1 review, then T2.
