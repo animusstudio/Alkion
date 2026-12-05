@@ -18,6 +18,7 @@ import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/data/stats_repository.dart';
 import 'package:alkion/domain/catalog_execution.dart';
+import 'package:alkion/domain/evidence.dart' show localBytes;
 import 'package:alkion/domain/local_action.dart' show OperationDependency;
 import 'package:alkion/export/alkion_exports.dart';
 import 'package:alkion/session/active_session_controller.dart';
@@ -326,6 +327,75 @@ void main() {
         }
       },
     );
+
+    test('finishing a restored v1 workout again without one set tombstones it '
+        'with its own stored evidence, as an object, and reads as the v2 '
+        'workouts do', () async {
+      final db = await restoreStorageSchema8(root, 'full', as: 'drop');
+      final allV2 = await restoreStorageSchema8(root, 'base', as: 'drop-v2');
+      try {
+        await replayStorageSchema8(allV2, _plan, renameOperationId: rename);
+        final dropped =
+            (await db.get(
+                  'SELECT id FROM sets WHERE session_id=? AND is_warmup=0 '
+                  'AND id NOT LIKE ? ORDER BY set_number LIMIT 1',
+                  [_prSession, '$_prSet%'],
+                ))['id']
+                as String;
+        final stored = (await db.get(
+          'SELECT catalog_set_bytes FROM sets WHERE id=?',
+          [dropped],
+        ))['catalog_set_bytes'];
+        expect(_document(stored)['version'], 1);
+
+        await _refinish(db, _prSession, without: dropped);
+        await _refinish(allV2, _prSession, without: dropped);
+
+        // A tombstone records the deletion, not new evidence: it keeps the
+        // set's own stored form, version 1 here, as a JSON object.
+        final tombstone = await db.get(
+          "SELECT revision,deleted,payload_bytes FROM record_revisions WHERE kind='workoutSet' AND record_id=? ORDER BY revision DESC LIMIT 1",
+          [dropped],
+        );
+        expect(tombstone['revision'], 2);
+        expect(tombstone['deleted'], 1);
+        final evidence = _document(
+          tombstone['payload_bytes'],
+        )['catalog_set_bytes'];
+        expect(evidence, isA<Map>());
+        expect(evidence, _document(stored));
+        expect(
+          base64Encode(localBytes(evidence)),
+          base64Encode((stored as List).cast<int>()),
+        );
+        // The row keeps its bytes; only its tombstone changes.
+        final row = await db.get(
+          'SELECT deleted,catalog_set_bytes FROM sets WHERE id=?',
+          [dropped],
+        );
+        expect(row['deleted'], 1);
+        expect(row['catalog_set_bytes'], stored);
+
+        final reads = _withoutRevisions(await _reads(db));
+        expect(reads, _withoutRevisions(await _reads(allV2)));
+        final sets =
+            ((((reads as Map)['sessions'] as Map)[_prSession] as Map)['sets']
+                    as List)
+                .map((set) => (set as Map)['id']);
+        expect(sets, hasLength(4));
+        expect(sets, isNot(contains(dropped)));
+        expect(
+          {
+            for (final row in reads['history'] as List)
+              (row as Map)['id']: row['prCount'],
+          }[_prSession],
+          1,
+        );
+      } finally {
+        await db.close();
+        await allV2.close();
+      }
+    });
 
     test(
       'a History edit makes a mixed session: the edited set is v2 beside v1 sets, and every read and PR count stays',
@@ -869,11 +939,18 @@ Future<Set<String>> _derivationKeys(
 
 /// Resumes [sessionId] and finishes it again, every set unchanged, as the
 /// app's resume and finish do: the writer revises every set in the input.
-Future<void> _refinish(LocalStore db, String sessionId) async {
+Future<void> _refinish(
+  LocalStore db,
+  String sessionId, {
+  String? without,
+}) async {
   final sessions = SessionRepository.local(db);
   final executions = CatalogExecutionRepository.local(db);
   final session = (await sessions.sessionById(sessionId))!;
-  final rows = await sessions.setsForSession(sessionId);
+  final rows = [
+    for (final row in await sessions.setsForSession(sessionId))
+      if (row.id != without) row,
+  ];
   final draftState = await db.readTransaction(
     (tx) => tx.localState(LocalStateKind.draft, WorkoutRepository.activeKey),
   );
