@@ -231,5 +231,14 @@ install) froze the progress bar and raised Android's "not responding" dialog,
 then completed. logcat: `ANR in dev.animusstudio.alkion.dev ... Input
 dispatching timed out ... Waited 5000ms`. The T5 gate tripped, so T6 moves
 backup and restore byte work off the UI isolate (Full lane, owned
-`lib/recovery/{backup,restore}.dart`, `docs/alkion/backup.md`, tests). Next: T6,
-its review, then the rest of the device check on a new APK.
+`lib/recovery/{backup,restore}.dart`, `docs/alkion/backup.md`, tests).
+T6: `283ad644`, `e5476280`, `17258341`, `ad2663e3`. Host, 62 MB synthetic store,
+longest UI-isolate stall before → after: first-start restore 4,381 → 18 ms,
+`createBackup` 2,366 → 7 ms, `verifyBackupFile` 1,899 → 14 ms. `make -C app test
+TEST=--concurrency=2` → 4521 passed, 16 skipped, 0 failed @ `ad2663e3`. Review in
+progress. T6b (`LocalStore.open` preflight, about 1.2 s on the UI isolate at
+every launch, found by T6) is in progress, owned `lib/store/local_store.dart`.
+The startup reveal stutter the owner saw is a separate, pre-existing issue:
+muscle pins resolved on the UI isolate by Today and Plan (about 200 ms each on
+the host), proposed to the owner as its own plan.
+Next: T6 and T6b reviews, then the rest of the device check on a new APK.
