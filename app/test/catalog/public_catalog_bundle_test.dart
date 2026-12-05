@@ -50,6 +50,13 @@ Map<String, List<int>> _edited(
   return publicBundleFiles(f);
 }
 
+/// A deep copy of the row with [id] in [rows], renamed to [newId].
+Map<String, dynamic> _copyRow(dynamic rows, String id, String newId) => {
+  ...jsonDecode(jsonEncode((rows as List).firstWhere((r) => r['id'] == id)))
+      as Map<String, dynamic>,
+  'id': newId,
+};
+
 const _dataPaths = [
   'browse.json',
   'catalog.json',
@@ -202,6 +209,30 @@ void main() {
         );
       }
     });
+
+    test('only the expected pair pins fields nothing else binds', () {
+      final pair = publicBundleApproval(files);
+      for (final field in [
+        'muscle_bundle_sha256',
+        'scope_registry_sha256',
+        'browse_classification_sha256',
+      ]) {
+        // Re-sealed: the manifest is canonical again and the export digest,
+        // which never covers the manifest, is unchanged.
+        final resealed = withPublicManifest(
+          files,
+          (m) => m['source_artifacts'][field] = 'e' * 64,
+        );
+        final read = _read(resealed);
+        expect(read.approval.exportDigest, pair.exportDigest, reason: field);
+        expect(read.approval.manifestSha256, isNot(pair.manifestSha256));
+        expect(
+          () => _read(resealed, expected: pair),
+          _refused('Approval pair mismatch'),
+          reason: field,
+        );
+      }
+    });
   });
 
   group('the file set', () {
@@ -257,6 +288,28 @@ void main() {
         expect(
           () => _read(withPublicFile(files, path, utf8.encode('{}\n'))),
           _refused('Unsupported bundle file: $path'),
+        );
+      }
+    });
+
+    test('refuses path tricks, listed or not', () {
+      final bytes = files['catalog.json']!;
+      for (final (path, listedMessage) in [
+        ('schemas/../catalog.json', 'Manifest violates its schema'),
+        ('Catalog.json', 'Unsupported bundle file: Catalog.json'),
+        ('catalog.json\n', 'Manifest violates its schema'),
+        ('/catalog.json', 'Manifest violates its schema'),
+        (r'schemas\catalog.schema.json', 'Manifest violates its schema'),
+      ]) {
+        expect(
+          () => _read({...files, path: bytes}),
+          _refused('Bundle file not listed in manifest'),
+          reason: path,
+        );
+        expect(
+          () => _read(withPublicFile(files, path, bytes)),
+          _refused(listedMessage),
+          reason: path,
         );
       }
     });
@@ -421,6 +474,19 @@ void main() {
         );
       }
     });
+
+    test('a copy that is not strict UTF-8 JSON is refused', () {
+      const path = 'schemas/catalog.schema.json';
+      for (final bytes in [
+        utf8.encode('{"\$id":\n'),
+        [0x7B, 0xFF, 0x7D, 0x0A],
+      ]) {
+        expect(
+          () => _read(withPublicFile(files, path, bytes)),
+          _refused('Invalid JSON: $path'),
+        );
+      }
+    });
   });
 
   group('lineage', () {
@@ -457,6 +523,17 @@ void main() {
         ),
         _refused('Manifest execution digest mismatch'),
       );
+      // The catalog and manifest agree; the muscle file binds another
+      // catalog revision.
+      expect(
+        () => _read(
+          _edited(
+            (f) => f.muscles['catalog_binding']['catalog_revision'] =
+                'other-catalog.2',
+          ),
+        ),
+        _refused('Manifest execution digest mismatch'),
+      );
     });
 
     test('the muscle bundle reference is the catalog one, re-pinned', () {
@@ -479,6 +556,17 @@ void main() {
         ),
         _refused('Manifest muscle bundle reference mismatch'),
       );
+      // The catalog and manifest agree, but not with the muscle file's
+      // revision or namespace.
+      for (final edit in <void Function(PublicCatalogFixture)>[
+        (f) => f.catalog['muscle_bundle_ref']['revision'] = 'other-muscle.2',
+        (f) => f.muscles['namespace'] = 'other.namespace',
+      ]) {
+        expect(
+          () => _read(_edited(edit)),
+          _refused('Manifest muscle bundle reference mismatch'),
+        );
+      }
     });
 
     test('the scope registry reference binds the registry digest', () {
@@ -495,6 +583,17 @@ void main() {
       expect(
         () => _read(
           _edited((f) => f.muscles['scope_registry_ref']['sha256'] = 'a' * 64),
+        ),
+        _refused('Manifest scope registry reference mismatch'),
+      );
+      // The manifest and muscle file agree on a revision the registry does
+      // not have (its digest still matches).
+      expect(
+        () => _read(
+          _edited(
+            (f) =>
+                f.muscles['scope_registry_ref']['revision'] = 'other-scopes.2',
+          ),
         ),
         _refused('Manifest scope registry reference mismatch'),
       );
@@ -573,6 +672,123 @@ void main() {
         ),
         _refused('Bundle catalog is not public'),
       );
+    });
+  });
+
+  group('reachable rows and vocabulary', () {
+    test('refuses a claim that no relationship cites', () {
+      expect(
+        () => _read(
+          _edited(
+            (f) => (f.muscles['claims'] as List).add(
+              _copyRow(
+                f.muscles['claims'],
+                'claim-elbow-flexion-anatomy',
+                'claim-orphan',
+              ),
+            ),
+          ),
+        ),
+        _refused('Claims not referenced by any relationship'),
+      );
+    });
+
+    test('refuses a source that no claim cites', () {
+      expect(
+        () => _read(
+          _edited(
+            (f) => (f.muscles['sources'] as List).add(
+              _copyRow(f.muscles['sources'], 'source-anatomy', 'source-orphan'),
+            ),
+          ),
+        ),
+        _refused('Sources not referenced by any claim'),
+      );
+    });
+
+    test('refuses a scope revision that no profile uses', () {
+      for (final copy in <Map<String, dynamic> Function(PublicCatalogFixture)>[
+        (f) => _copyRow(
+          f.scopes['scopes'],
+          'synthetic-curl-scope',
+          'synthetic-orphan-scope',
+        ),
+        (f) => {
+          ..._copyRow(
+            f.scopes['scopes'],
+            'synthetic-curl-scope',
+            'synthetic-curl-scope',
+          ),
+          'revision': 2,
+        },
+      ]) {
+        expect(
+          () => _read(
+            _edited((f) {
+              (f.scopes['scopes'] as List).add(copy(f));
+              f.rebind();
+            }),
+          ),
+          _refused('Scopes not referenced by any profile'),
+        );
+      }
+    });
+
+    test('refuses vocabulary that nothing uses or names', () {
+      for (final (edit, message)
+          in <(void Function(PublicCatalogFixture), String)>[
+            (
+              (f) => (f.catalog['equipment_kinds'] as List).add('kettlebell'),
+              'Unused equipment kind: kettlebell',
+            ),
+            (
+              (f) => (f.catalog['facet_vocabulary']['grip'] as List).add(
+                'pronated',
+              ),
+              'Unused facet value: grip=pronated',
+            ),
+            (
+              (f) => f.catalog['facet_vocabulary']['stance'] = ['sumo'],
+              'Unused facet value: stance=sumo',
+            ),
+          ]) {
+        expect(() => _read(_edited(edit)), _refused(message));
+      }
+    });
+
+    test('vocabulary that only a selector names is used', () {
+      const collectionId = '0c0c0c0c-0c0c-4c0c-8c0c-0c0c0c0c0c0c';
+      final bundle = _read(
+        _edited((f) {
+          (f.catalog['equipment_kinds'] as List).add('kettlebell');
+          (f.catalog['facet_vocabulary']['grip'] as List).add('pronated');
+          (f.catalog['collections'] as List).add({
+            'id': collectionId,
+            'key': 'synthetic_selector_vocabulary',
+            'names': {'en': 'Synthetic selector', 'it': 'Selettore sintetico'},
+            'selector': {
+              'equipment_kinds': ['dumbbell', 'kettlebell'],
+            },
+          });
+          (f.catalog['aliases'] as List).add({
+            'id': 'synthetic-selector-alias',
+            'locale': 'en',
+            'text': 'synthetic selector alias',
+            'target': {
+              'kind': 'family',
+              'id': (f.catalog['families'] as List).first['id'],
+            },
+            'selector': {
+              'excluded_facets': {
+                'grip': ['pronated'],
+              },
+            },
+          });
+        }),
+      ).bundle;
+      expect(bundle.collections, contains(collectionId));
+      expect(bundle.equipmentKinds, contains('kettlebell'));
+      expect(bundle.facetVocabulary['grip'], contains('pronated'));
     });
   });
 }
