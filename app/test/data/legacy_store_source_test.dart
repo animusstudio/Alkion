@@ -61,6 +61,37 @@ void main() {
     expect(hits, isEmpty);
   });
 
+  // The inert exercise fields, their decimal evidence, the pure upsert
+  // builder, the always-empty PR stream and the editor's PR row keys are
+  // deleted (store follow-ups D4). The `muscle_group`, `base_weight_kg` and
+  // `plate_step_kg` columns stay in the schema; only these Dart names go.
+  // Draft JSON keys such as `exerciseMuscleGroup` remain accepted and do not
+  // match, because the names below are matched as whole identifiers.
+  test('no lib file names a deleted inert exercise field or its readers', () {
+    final deleted = RegExp(
+      r'\b(muscleGroup|baseWeightKg|plateStepKg|baseWeightEvidence|'
+      r'plateStepEvidence|originalBaseWeightEvidence|'
+      r'originalPlateStepEvidence|exerciseUpsertOp|watchPrTopSets|'
+      r'exerciseEditorPr|exerciseEditorPrHint)\b',
+    );
+    final hits = <String>[];
+    final files = Directory(
+      'lib',
+    ).listSync(recursive: true).whereType<File>().toList();
+    expect(files, isNotEmpty);
+    for (final file in files) {
+      final lines = const LineSplitter().convert(
+        utf8.decode(file.readAsBytesSync(), allowMalformed: true),
+      );
+      for (var i = 0; i < lines.length; i++) {
+        if (deleted.hasMatch(lines[i])) {
+          hits.add('${file.path.replaceAll(r'\', '/')}:${i + 1}');
+        }
+      }
+    }
+    expect(hits, isEmpty);
+  });
+
   test('the allowed schema lines are the three views created by migration 3 '
       'and dropped by migration 8, each named once per migration', () {
     expect(allowed, hasLength(6));
