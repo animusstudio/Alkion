@@ -3,7 +3,8 @@
 //
 // It writes one pseudorealistic year of training into a disposable profile by
 // driving the app's own repositories (catalog selection, day templates, the
-// workflow draft and the catalog workout finish), then publishes a manual
+// workflow draft and the catalog workout finish, with the recovery snapshot a
+// live workout's finish carries), then publishes a manual
 // `.alkionbackup` with the app's own backup writer and verifies it as
 // restorable. A JSON mirror of the generated plan is written beside it.
 //
@@ -21,15 +22,24 @@ import 'package:alkion/catalog/catalog.dart';
 import 'package:alkion/data/bodyweight_repository.dart';
 import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/day_template_repository.dart';
+import 'package:alkion/data/finished_session_store.dart' show FinishedSession;
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/muscle_target_repository.dart';
 import 'package:alkion/data/muscles.dart';
 import 'package:alkion/data/progress_exercise_history.dart';
+import 'package:alkion/data/session_repository.dart' show SessionRepository;
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/local_action.dart' show OperationDependency;
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/recovery/backup.dart';
+import 'package:alkion/session/active_session_controller.dart'
+    show
+        BlockState,
+        SessionDraft,
+        SetState,
+        attachCatalogReference,
+        authoredRepRangeFor;
 import 'package:alkion/settings/settings_service.dart'
     show RepEntry, RirControls;
 import 'package:alkion/store/local_store.dart';
@@ -723,6 +733,16 @@ Future<void> _writeStorageReport(
     0,
     (a, t) => a + ((t! as Map)['total_bytes'] as int),
   );
+  // Storage footprint D5: the share public catalog bundle A-T1b replaces,
+  // the muscle pins and the definition inputs that carry them inline.
+  final d5 = await db.get(
+    "SELECT (SELECT COALESCE(SUM(length(raw_bytes)+length(ancestry_bytes)),0) "
+    "FROM catalog_pins WHERE namespace='alkion.exercise-catalog:muscle') "
+    'AS muscle_pins, (SELECT COALESCE(SUM(length(input_bytes)),0) '
+    "FROM operations WHERE action='catalogDefinitionCreate') "
+    'AS definition_inputs',
+  );
+  final d5Bytes = n(d5['muscle_pins']) + n(d5['definition_inputs']);
   final report = <String, Object?>{
     'seed': _seed,
     // Uncompressed SQLite snapshot inside the backup, whatever the container.
@@ -733,6 +753,13 @@ Future<void> _writeStorageReport(
     'freelist_count': n(pages['freelist_count']),
     // Integer columns, indexes and page overhead.
     'unaccounted_bytes': snapshotBytes - counted,
+    'd5_share': {
+      'muscle_pin_bytes': n(d5['muscle_pins']),
+      'definition_input_bytes': n(d5['definition_inputs']),
+      'total_bytes': d5Bytes,
+      // Stored bytes left out; page overhead stays in, so it is an estimate.
+      'snapshot_bytes_without': snapshotBytes - d5Bytes,
+    },
     'tables': tables,
     'operations_by_kind': await grouped(
       'SELECT family, target_kind, action, COUNT(*) AS rows, '
@@ -767,6 +794,7 @@ Future<void> _writeStorageReport(
   final lines = <String>[
     'storage report (MiB)',
     '  snapshot ${mb(snapshotBytes)}   container ${mb(containerBytes)}',
+    '  D5 share ${mb(d5Bytes)}   snapshot without ${mb(snapshotBytes - d5Bytes)}',
     '  table                              rows   MiB',
     for (final e in tables.entries)
       '  ${e.key.padRight(32)} ${'${(e.value as Map)['rows']}'.padLeft(7)} '
@@ -789,6 +817,7 @@ Future<void> _populate(
   final executions = CatalogExecutionRepository.local(db);
   final days = DayTemplateRepository.local(db);
   final workouts = WorkoutRepository.local(db);
+  final sessions = SessionRepository.local(db);
   final bodyweights = BodyweightRepository.local(db);
 
   // Exercise selections, plus named setups.
@@ -992,9 +1021,11 @@ Future<void> _populate(
     final dependencies = <String, OperationDependency>{};
     final blocksJson = <Map<String, Object?>>[];
     var setNumber = 1;
+    final draftBlocks = <BlockState>[];
     for (final (bi, block) in blocks.indexed) {
       final o = await select(block.key, block.setup);
-      for (final d in await depsFor(o.selection)) {
+      final blockDependencies = await depsFor(o.selection);
+      for (final d in blockDependencies) {
         dependencies[d.operationId] = d;
       }
       final blockId = _id('block:$sessionNo:$bi');
@@ -1004,38 +1035,66 @@ Future<void> _populate(
             .where((s) => s.catalog?.contextId == o.selection.contextId)
             .firstOrNull;
       }
+      // The block as the live workout opens it: from its day slot
+      // (buildFromTemplate), or as an added exercise (addCatalogBlock) for a
+      // swap or an off-plan session, with the exact-context reference read
+      // before this finish.
+      final slot = origin ?? Slot(exerciseId: o.exercise.id, position: bi);
+      final reference = await sessions.catalogLoadReference(
+        o.selection,
+        includeLastSets: true,
+      );
+      final warmupStates = <SetState>[];
+      final workingStates = <SetState>[];
       final setsJson = <Map<String, Object?>>[];
       for (final (si, g) in block.sets.indexed) {
         final load = loadText(g.load);
+        final setId = _id('set:$sessionNo:$bi:$si');
+        final evidence = CatalogSetEvidence(
+          selection: o.selection,
+          metrics: {
+            'reported_load': CatalogMetricEvidence.fromInput(
+              load,
+              metric: 'reported_load',
+              unit: 'kg',
+            ),
+            'repetitions': CatalogMetricEvidence.fromInput(
+              '${g.reps}',
+              metric: 'repetitions',
+              unit: 'count',
+            ),
+          },
+        );
         sets.add(
           SetWrite(
-            id: _id('set:$sessionNo:$bi:$si'),
+            id: setId,
             exerciseId: o.selection.exerciseId,
             setNumber: setNumber++,
             weightKg: null,
             reps: 0,
             rir: g.warmup ? null : g.rir,
             isWarmup: g.warmup,
-            catalog: CatalogSetEvidence(
-              selection: o.selection,
-              metrics: {
-                'reported_load': CatalogMetricEvidence.fromInput(
-                  load,
-                  metric: 'reported_load',
-                  unit: 'kg',
-                ),
-                'repetitions': CatalogMetricEvidence.fromInput(
-                  '${g.reps}',
-                  metric: 'repetitions',
-                  unit: 'count',
-                ),
-              },
-            ),
+            catalog: evidence,
             blockId: blockId,
             originSlotId: origin?.id,
             originSlotRevision: origin?.localRevision,
           ),
         );
+        // A fresh catalog set (buildCatalogBlock), its values entered
+        // (updateCatalogMetric), logged, and its RIR picked from the prompt
+        // (setRirFromPrompt).
+        final state = SetState(
+          id: setId,
+          weightKg: 0,
+          reps: 0,
+          rir: null,
+          isWarmup: g.warmup,
+          done: true,
+          catalog: evidence,
+          catalogTouched: true,
+        )..weightUnavailable = true;
+        if (!g.warmup && g.rir != null) state.rir = g.rir;
+        (g.warmup ? warmupStates : workingStates).add(state);
         setsJson.add({
           'warmup': g.warmup,
           'load_kg': load,
@@ -1043,6 +1102,22 @@ Future<void> _populate(
           'rir': g.rir,
         });
       }
+      final draftBlock = BlockState(
+        blockId: blockId,
+        exercise: o.exercise,
+        resolved: resolveSlot(slot, o.exercise),
+        originSlotId: origin?.id,
+        originSlotRevision: origin?.localRevision,
+        catalogSelection: o.selection,
+        targetRepRange: authoredRepRangeFor(slot, o.exercise),
+        warmupSets: warmupStates,
+        workingSets: workingStates,
+        // Logging a block's last set collapses it, except the workout's last.
+        expanded: bi == blocks.length - 1,
+      );
+      attachCatalogReference(draftBlock, o.selection, reference);
+      draftBlock.catalogDependencies.addAll(blockDependencies);
+      draftBlocks.add(draftBlock);
       blocksJson.add({
         'exercise': block.key,
         'name': variantByKey[block.key]!.names['en'],
@@ -1051,6 +1126,34 @@ Future<void> _populate(
         'sets': setsJson,
       });
     }
+
+    // The finish's recovery snapshot, as ActiveSessionController.prepareFinish
+    // builds it from the controller's snapshot() of the draft: the finished
+    // session with its draft in the recovery form, beside the selections that
+    // form names by digest.
+    DateTime wall(DateTime t) =>
+        DateTime(t.year, t.month, t.day, t.hour, t.minute, t.second);
+    final name = template?.name ?? splitLabel!;
+    final focus = template?.focus ?? '';
+    expect(focus.isEmpty ? name : '$name · $focus', splitLabel);
+    final draft = SessionDraft.fromJson(
+      SessionDraft(
+        templateId: templateId,
+        name: name,
+        focus: focus,
+        startedAt: wall(start),
+        blocks: draftBlocks,
+        identity: sessionId,
+      ).toJson(),
+    );
+    expect(draft.draftId, sessionId);
+    final recovery = FinishedSession(
+      sessionId: sessionId,
+      sessionDate: dateIso,
+      finishedAt: wall(finish),
+      elapsedSeconds: durationMin * 60,
+      draft: draft,
+    ).toJson()..['draft'] = draft.toRecoveryJson();
 
     await workouts.commitPrepared(
       workouts.prepareFinish(
@@ -1064,7 +1167,8 @@ Future<void> _populate(
         ),
         baseRevision: 0,
         setBases: const {},
-        recovery: const {'synthetic_dataset': _format},
+        recovery: recovery,
+        recoverySelections: draft.recoverySelections.values,
         draftRevision: draftRevision,
         draftId: sessionId,
         finishTimeEvidence: {
