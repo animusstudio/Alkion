@@ -2,7 +2,7 @@
 
 Date: 2026-12-05. Revised the same day after design review (FAIL: 4 blocking and
 7 minor findings, all addressed) and its re-check (PASS with findings N1–N3,
-addressed). Status: **Proposed**, awaiting owner approval.
+addressed). Status: **Approved** by the owner on 2026-12-05.
 Lane: **Full: stored evidence encoding, schema version, backup container.**
 Parent: [development](../alkion/development.md).
 Implementation: [plan](../plans/2026-12-05-storage-footprint.md).

@@ -1,7 +1,7 @@
 # Storage footprint
 
 Date: 2026-12-05, revised the same day after design review and its re-check.
-Status: **Proposed**: owner approval.
+Status: **Approved** by the owner on 2026-12-05 ("Approved"), including the D5 note on the public catalog bundle plan.
 Lane: **Full.** Spec: [storage footprint](../specs/2026-12-05-storage-footprint.md)
 (acceptance S1–S11). Parent: [development](../alkion/development.md).
 Branch: `feat/storage-footprint-20261205` on wave 2 integration `09e4c727`.
@@ -95,7 +95,7 @@ Record each result as `command → result @ SHA`.
 
 1. Design review (done: FAIL with 4 blocking findings, revised in `07954b2d`).
    Re-check (done: PASS with findings N1–N3, addressed in this revision).
-2. Owner approval, which covers the D5 note on the public catalog bundle plan.
+2. Owner approval (done 2026-12-05), which covers the D5 note on the public catalog bundle plan.
 3. One independent review per task, and a final review of the integrated range.
 4. Owner device check (T5).
 5. Delivery: outgoing-range review, owner approval, then the owner runs the
@@ -107,4 +107,4 @@ Record each result as `command → result @ SHA`.
 - T1–T5: not started.
 
 Baseline measurement, synthetic year at `09e4c727`: snapshot about 93 MB, backup
-93 MB, 182 workouts, 4,032 sets. Next: owner approval.
+93 MB, 182 workouts, 4,032 sets. Next: T0 per-table report, then T1.

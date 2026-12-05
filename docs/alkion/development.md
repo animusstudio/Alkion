@@ -1,7 +1,7 @@
 # Alkion development and qualified driver handoff
 
-2026-12-05 · [Storage footprint](../plans/2026-12-05-storage-footprint.md) · Proposed.
-2026-12-05 · [Storage footprint specification](../specs/2026-12-05-storage-footprint.md) · Proposed.
+2026-12-05 · [Storage footprint](../plans/2026-12-05-storage-footprint.md) · Approved.
+2026-12-05 · [Storage footprint specification](../specs/2026-12-05-storage-footprint.md) · Approved.
 
 2026-11-23 · [App cleanup roadmap](../plans/2026-11-23-app-cleanup-roadmap.md) · Approved.
 2026-11-23 · [Legacy UI and code removal](../plans/2026-11-23-legacy-ui-removal.md) · Done.
