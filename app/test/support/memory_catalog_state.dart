@@ -97,15 +97,12 @@ class MemoryCatalogState extends CatalogRuntimeState {
         () => repo.prepareExercise(
           ExerciseDraft(
             name: identifyingLabel(choice, locale),
-            muscleGroup: '',
             equip: choice.variantId == null
                 ? null
                 : CatalogLabels(
                     locale,
                   ).equipment(bundle.variants[choice.variantId]!.equipmentKind),
             compound: false,
-            plateStepKg: 2.5,
-            baseWeightKg: null,
             defaultWarmupSets: 0,
             defaultWorkingSets: 1,
             defaultRepLow: 8,

@@ -245,7 +245,7 @@ void main() {
           locale: 'en',
         );
         // Catalog definitions store no exercise-level muscle group.
-        expect(exercise.muscleGroup, '');
+        expect(exercise.rawFields['muscle_group'], '');
         await controller.addCatalogBlock(
           exercise,
           state.selectionFor(choice)!,

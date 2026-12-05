@@ -115,11 +115,8 @@ Future<Map<String, dynamic>> observedRecord(
 Map<String, Object?> exerciseDraftFields(ExerciseDraft d) {
   final values = <String, Object?>{
     'name': d.name,
-    'muscle_group': d.muscleGroup,
     'equip': d.equip,
     'compound': d.compound ? 1 : 0,
-    'base_weight_kg': d.baseWeightKg?.toStringAsFixed(2),
-    'plate_step_kg': d.plateStepKg.toStringAsFixed(2),
     'default_rep_low': d.defaultRepLow,
     'default_rep_high': d.defaultRepHigh,
     'default_warmup_sets': d.defaultWarmupSets,
@@ -135,12 +132,6 @@ Map<String, Object?> exerciseDraftFields(ExerciseDraft d) {
       for (final k in d.changedFields!)
         if (values.containsKey(k)) k: values[k],
     };
-  }
-  if (d.originalBaseWeightEvidence != null) {
-    values['base_weight_kg'] = d.originalBaseWeightEvidence!.raw;
-  }
-  if (d.originalPlateStepEvidence != null) {
-    values['plate_step_kg'] = d.originalPlateStepEvidence!.raw;
   }
   return values;
 }
@@ -178,90 +169,6 @@ ExerciseDeleteAction decideExerciseDelete({
   return ExerciseDeleteAction.confirmPlain;
 }
 
-// ── exerciseUpsertOp ─────────────────────────────────────────────────────────
-
-/// Pure builder: returns the SQL + args for an exercise INSERT or UPDATE.
-///
-/// - INSERT when [existingId] is null (uses [newId] + [slug]).
-/// - UPDATE when [existingId] is non-null (targets that id; slug not changed).
-///
-/// Value rules (mirror bodyweightUpsertOp pattern):
-/// - [ExerciseDraft.baseWeightKg] null → `''` in the compatibility builder;
-///   non-null → `toStringAsFixed(2)`.
-/// - [ExerciseDraft.plateStepKg] always `toStringAsFixed(2)`.
-/// - [ExerciseDraft.compound] → `0`/`1`.
-/// - OMIT old user_id / created_at / created_by fields.
-/// - SET is_template = 0 locally so the row is visible offline: the list
-///   queries hide templates, and an unset is_template (NULL) would be hidden
-///   too. Keep this compatibility value explicit.
-({String sql, List<Object?> args}) exerciseUpsertOp(
-  String? existingId,
-  String newId,
-  ExerciseDraft d,
-  String slug,
-) {
-  final baseWt = d.baseWeightKg == null
-      ? ''
-      : d.baseWeightKg!.toStringAsFixed(2);
-  final plateStep = d.plateStepKg.toStringAsFixed(2);
-  final compound = d.compound ? 1 : 0;
-  final equip = d.equip ?? '';
-
-  if (existingId == null) {
-    return (
-      sql:
-          'INSERT INTO exercises '
-          '(id, slug, name, muscle_group, equip, compound, base_weight_kg, plate_step_kg, '
-          'default_rep_low, default_rep_high, default_warmup_sets, default_working_sets, '
-          'default_rir_low, default_rir_high, default_rest_seconds, is_template) '
-          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
-      args: [
-        newId,
-        slug,
-        d.name,
-        d.muscleGroup,
-        equip,
-        compound,
-        baseWt,
-        plateStep,
-        d.defaultRepLow,
-        d.defaultRepHigh,
-        d.defaultWarmupSets,
-        d.defaultWorkingSets,
-        d.defaultRirLow,
-        d.defaultRirHigh,
-        d.defaultRestSeconds,
-      ],
-    );
-  } else {
-    return (
-      sql:
-          'UPDATE exercises SET '
-          'name = ?, muscle_group = ?, equip = ?, compound = ?, base_weight_kg = ?, '
-          'plate_step_kg = ?, default_rep_low = ?, default_rep_high = ?, '
-          'default_warmup_sets = ?, default_working_sets = ?, '
-          'default_rir_low = ?, default_rir_high = ?, default_rest_seconds = ? '
-          'WHERE id = ?',
-      args: [
-        d.name,
-        d.muscleGroup,
-        equip,
-        compound,
-        baseWt,
-        plateStep,
-        d.defaultRepLow,
-        d.defaultRepHigh,
-        d.defaultWarmupSets,
-        d.defaultWorkingSets,
-        d.defaultRirLow,
-        d.defaultRirHigh,
-        d.defaultRestSeconds,
-        existingId,
-      ],
-    );
-  }
-}
-
 class ExerciseRepository {
   const ExerciseRepository.local(LocalDatabase database) : _database = database;
   final LocalDatabase? _database;
@@ -285,13 +192,6 @@ class ExerciseRepository {
   }
 
   Future<List<Exercise>> all() => watchCatalog().first;
-
-  /// Best top-set loads (kg) by exercise id. Catalog sets never counted
-  /// here (a catalog exercise's best is its catalog load reference), so the
-  /// map is always empty. The stream stays for the exercise editor's
-  /// subscription.
-  Stream<Map<String, double>> watchPrTopSets() =>
-      reListenable(() => Stream.value(const <String, double>{}));
 
   PreparedDomainAction prepareExercise(
     ExerciseDraft draft, {

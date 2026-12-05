@@ -23,9 +23,7 @@ void main() {
         id: 'bench',
         name: 'Bench',
         slug: 'bench',
-        muscleGroup: 'chest',
         compound: true,
-        plateStepKg: 2.5,
         isTemplate: false,
       );
       final done = SetState(

@@ -20,9 +20,7 @@ BlockState _block({bool firstDone = false, bool expanded = true}) {
     id: 'e1',
     name: 'Bench Press',
     slug: 'bench',
-    muscleGroup: 'chest',
     compound: true,
-    plateStepKg: 2.5,
     isTemplate: false,
   );
   return BlockState(

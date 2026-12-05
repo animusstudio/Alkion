@@ -28,9 +28,7 @@ const _squat = Exercise(
   id: 'squat',
   name: 'Squat',
   slug: 'squat',
-  muscleGroup: 'legs',
   compound: true,
-  plateStepKg: 2.5,
   isTemplate: false,
 );
 
@@ -38,9 +36,7 @@ const _curl = Exercise(
   id: 'curl',
   name: 'Curl',
   slug: 'curl',
-  muscleGroup: 'arms',
   compound: false,
-  plateStepKg: 2.5,
   isTemplate: false,
 );
 

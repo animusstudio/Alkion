@@ -112,11 +112,8 @@ DaySnapshot daySnapshot(DayDraft d) {
 class ExerciseSnapshot {
   const ExerciseSnapshot({
     required this.name,
-    required this.muscleGroup,
     required this.equip,
     required this.compound,
-    required this.baseWeightKg,
-    required this.plateStepKg,
     required this.repLow,
     required this.repHigh,
     required this.workingSets,
@@ -128,14 +125,8 @@ class ExerciseSnapshot {
   });
 
   final String name;
-  final String muscleGroup;
   final String? equip;
   final bool compound;
-
-  /// Weights in their persisted form, kg to two decimals.
-  final String? baseWeightKg;
-  final String plateStepKg;
-
   final int? repLow;
   final int? repHigh;
   final int? workingSets;
@@ -149,11 +140,8 @@ class ExerciseSnapshot {
   bool operator ==(Object other) =>
       other is ExerciseSnapshot &&
       other.name == name &&
-      other.muscleGroup == muscleGroup &&
       other.equip == equip &&
       other.compound == compound &&
-      other.baseWeightKg == baseWeightKg &&
-      other.plateStepKg == plateStepKg &&
       other.repLow == repLow &&
       other.repHigh == repHigh &&
       other.workingSets == workingSets &&
@@ -166,11 +154,8 @@ class ExerciseSnapshot {
   @override
   int get hashCode => Object.hash(
     name,
-    muscleGroup,
     equip,
     compound,
-    baseWeightKg,
-    plateStepKg,
     repLow,
     repHigh,
     workingSets,
@@ -183,31 +168,20 @@ class ExerciseSnapshot {
 
   @override
   String toString() =>
-      'ExerciseSnapshot($name, $muscleGroup, equip: $equip, '
-      'compound: $compound, base: $baseWeightKg, step: $plateStepKg, '
+      'ExerciseSnapshot($name, equip: $equip, compound: $compound, '
       'reps: $repLow-$repHigh, sets: $workingSets+$warmupSets, '
       'rir: $rirLow-$rirHigh, rest: $restSeconds)';
 }
 
 /// The exercise as Save would persist it: trimmed text (empty equipment is
-/// none), weights as kg strings, and nullable defaults without zero sentinels. The kg
-/// string is the stored form, so a weight stepped up and back down in lb is
-/// not a change.
+/// none) and nullable defaults without zero sentinels.
 ExerciseSnapshot exerciseSnapshot(ExerciseDraft d) {
   final equip = d.equip?.trim();
   final rest = d.defaultRestSeconds;
   return ExerciseSnapshot(
     name: d.name.trim(),
-    muscleGroup: d.muscleGroup,
     equip: equip == null || equip.isEmpty ? null : equip,
     compound: d.compound,
-    baseWeightKg: d.changedFields?.contains('base_weight_kg') == true
-        ? d.baseWeightKg?.toStringAsFixed(2)
-        : d.originalBaseWeightEvidence?.raw ??
-              d.baseWeightKg?.toStringAsFixed(2),
-    plateStepKg: d.changedFields?.contains('plate_step_kg') == true
-        ? d.plateStepKg.toStringAsFixed(2)
-        : d.originalPlateStepEvidence?.raw ?? d.plateStepKg.toStringAsFixed(2),
     repLow: d.defaultRepLow,
     repHigh: d.defaultRepHigh,
     workingSets: d.defaultWorkingSets,

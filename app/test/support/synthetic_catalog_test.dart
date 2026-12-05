@@ -167,7 +167,7 @@ void main() {
           bundle.browse,
           variantOf: (id) => state.exercises[id]?.variantId,
         );
-        expect(curl.exercise.muscleGroup, '');
+        expect(curl.exercise.rawFields['muscle_group'], '');
         expect(targets(curl.exercise.id, null), {'biceps'});
         expect(targets(custom.exercise.id, null), isEmpty);
       },

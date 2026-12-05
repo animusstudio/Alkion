@@ -50,7 +50,7 @@ void main() {
   // ── D1: build-model tests ────────────────────────────────────────────────
 
   test(
-    'compound block: suggested = roundTo(base + step, step); warm-up ramp',
+    'compound block: suggested = roundTo(last top + step, step); warm-up ramp',
     () {
       final ex = Exercise.fromRow({
         'id': 'e',
@@ -61,7 +61,7 @@ void main() {
         'plate_step_kg': '2.5',
         'base_weight_kg': '75',
       });
-      // no history -> base seed; compound bumps one plate
+      // The last top seeds; compound bumps one 2.5 kg plate
       final block = buildBlock(
         resolved: ResolvedSlot(
           exercise: ex,
@@ -72,7 +72,7 @@ void main() {
           rirLow: 0,
           rirHigh: 1,
         ),
-        lastTopKg: null,
+        lastTopKg: 75,
       );
       expect(block.workingSets.length, 4);
       expect(block.warmupSets.length, 2);
@@ -120,14 +120,16 @@ void main() {
     expect(block.workingSets.first.weightKg, 50.0);
   });
 
-  test('no baseWeightKg and no history -> falls back to 20 floor', () {
+  test('no history -> the fixed 20 kg seed; a stored start weight and plate '
+      'step are ignored', () {
     final ex = Exercise.fromRow({
       'id': 'e3',
       'name': 'Z',
       'slug': 'z',
       'muscle_group': 'arms',
       'compound': 0,
-      'plate_step_kg': '2.5',
+      'plate_step_kg': '1.25',
+      'base_weight_kg': '42.5',
     });
     final block = buildBlock(
       resolved: ResolvedSlot(
@@ -141,8 +143,7 @@ void main() {
       ),
       lastTopKg: null,
     );
-    // seed = 20 (custom-only floor), no compound bump
-    // suggested = roundTo(20 + 0, 2.5) = 20.0
+    // seed = 20, no compound bump: suggested = roundTo(20 + 0, 2.5) = 20.0
     expect(block.workingSets.first.weightKg, 20.0);
   });
 
