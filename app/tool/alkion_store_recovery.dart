@@ -214,6 +214,25 @@ Map<String, Object?> workflowDraft({
   return {'format': 'alkion-session-draft', 'version': 2, ...draft};
 }
 
+/// The workflow draft as a finish's recovery snapshot carries it
+/// (`SessionDraft.toRecoveryJson`): its selection by digest and its sets'
+/// evidence as version 2, over the selection the finish carries.
+Map<String, Object?> workflowRecoveryDraft({bool resumed = false}) {
+  final draft = workflowDraft(resumed: resumed, catalog: true);
+  final block = (draft['blocks'] as List).single as Map<String, Object?>;
+  block['catalogSelection'] = workflowSelection.digest;
+  for (final set in [
+    ...block['warmupSets'] as List,
+    ...block['workingSets'] as List,
+  ].cast<Map<String, Object?>>()) {
+    set['catalog'] = workflowSetEvidence(
+      set['originalWeight'] as String,
+      set['reps'] as int,
+    ).toStoredJson();
+  }
+  return draft;
+}
+
 Map<String, Object?> _workflowDraft({
   required bool resumed,
   required int reps,
@@ -331,8 +350,9 @@ PreparedDomainAction workflowFinishIntent(
     'sessionDate': '2026-10-13',
     'finishedAt': fixedInstant.text,
     'elapsedSeconds': 300,
-    'draft': workflowDraft(resumed: replace, catalog: true),
+    'draft': workflowRecoveryDraft(resumed: replace),
   },
+  recoverySelections: [workflowSelection],
   draftRevision: replace ? 3 : 1,
   draftId: 'workflow-draft',
   operationId: operationId,
@@ -779,6 +799,29 @@ void validateRecoveryCase(
             value['sessionId'] == 'workflow-workout' &&
                 (value['draft'] as Map)['draftId'] == 'workflow-draft',
             'Recovery identity split',
+          );
+          // Stored with the one selection it names, so it reads without a
+          // store; its sets name it by digest.
+          final stored = value['draft'] as Map;
+          final block = (stored['blocks'] as List).single as Map;
+          require(
+            block['catalogSelection'] == workflowSelection.digest &&
+                [
+                  ...block['warmupSets'] as List,
+                  ...block['workingSets'] as List,
+                ].every(
+                  (set) =>
+                      (set as Map)['catalog'] is Map &&
+                      (set['catalog'] as Map)['selectionDigest'] ==
+                          workflowSelection.digest,
+                ) &&
+                base64Encode(localBytes(stored['selections'])) ==
+                    base64Encode(
+                      localBytes({
+                        workflowSelection.digest: workflowSelection.toJson(),
+                      }),
+                    ),
+            'Recovery snapshot selection unresolved',
           );
         }
       }
