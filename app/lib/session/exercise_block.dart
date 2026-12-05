@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../data/muscles.dart';
+import '../domain/catalog_execution.dart' show sameCatalogCompatibilityKey;
 import '../domain/evidence.dart';
 import '../theme/app_theme.dart';
 import '../theme/alkion_icon.dart';
@@ -29,9 +30,13 @@ import 'set_line.dart';
   ExactDecimal? top;
   String? id;
   for (final candidate in block.workingSets) {
+    final candidateSelection = candidate.catalog?.selection;
     if (!candidate.done ||
-        candidate.catalog?.selection.compatibilityKey !=
-            selection.compatibilityKey) {
+        candidateSelection == null ||
+        !sameCatalogCompatibilityKey(
+          candidateSelection.compatibilityKey,
+          selection.compatibilityKey,
+        )) {
       continue;
     }
     final value = candidate.catalog?.metrics['reported_load']?.loadKg;

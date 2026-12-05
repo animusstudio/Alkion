@@ -355,8 +355,11 @@ typedef LiveSet = ({BlockState block, SetState set});
         .where(
           (s) =>
               s.done &&
-              s.catalog?.selection.compatibilityKey ==
-                  selection.compatibilityKey,
+              s.catalog != null &&
+              sameCatalogCompatibilityKey(
+                s.catalog!.selection.compatibilityKey,
+                selection.compatibilityKey,
+              ),
         )
         .fold<double>(0, (best, set) {
           final exact = set.catalog?.metrics['reported_load']?.loadKg;
@@ -2008,7 +2011,14 @@ class ActiveSessionController extends ChangeNotifier {
     if (finishPending) throw const StoreException('finish_retry_required');
     final key = selection.compatibilityKey;
     final index = (isWarmup ? block.warmupSets : block.workingSets)
-        .where((set) => set.catalog?.selection.compatibilityKey == key)
+        .where(
+          (set) =>
+              set.catalog != null &&
+              sameCatalogCompatibilityKey(
+                set.catalog!.selection.compatibilityKey,
+                key,
+              ),
+        )
         .length;
     final added = SetState(
       id: uuid.v4(),
@@ -2299,8 +2309,11 @@ class ActiveSessionController extends ChangeNotifier {
     if (!allowRepeat &&
         current.blocks.any(
           (b) =>
-              b.catalogSelection?.compatibilityKey ==
-              selection.compatibilityKey,
+              b.catalogSelection != null &&
+              sameCatalogCompatibilityKey(
+                b.catalogSelection!.compatibilityKey,
+                selection.compatibilityKey,
+              ),
         )) {
       return;
     }
