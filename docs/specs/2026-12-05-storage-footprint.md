@@ -191,6 +191,10 @@ Design:
     left behind: truncated, trailing bytes after the gzip member, a corrupt
     stream, a declared or actual uncompressed size over the limit, or a digest
     mismatch.
+  - The manifest is unauthenticated, so against deliberately crafted input the
+    guarantee is the snapshot's exact length and SHA-256: a crafted tail never
+    changes the restored bytes. Tail detection covers accidental damage and the
+    crafted tails the tests list.
 - **S9 · Older builds (negative).**
   - (a) The schema-8 verifier at `09e4c727` refuses a v3 container with
     `backup_version_unsupported` (`ALKION_BACKUP=<v3 file> make -C app
