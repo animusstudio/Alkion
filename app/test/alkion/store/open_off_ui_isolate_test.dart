@@ -13,11 +13,13 @@ import 'package:sqlite3/sqlite3.dart' as sqlite;
 
 import '../../support/backup_proof.dart' as proof;
 import '../../support/bulk_store.dart';
-import '../../support/legacy_store_fixtures.dart' show storeArtifacts;
+import '../../support/legacy_store_fixtures.dart'
+    show schemaRegistryAt, storeArtifacts;
 
 // Storage footprint T6b: LocalStore.open's preflight (three SHA-256 passes
 // over the store files, the inspection copy, the WAL checks and SQLite's
-// integrity check) runs on a worker isolate, so the UI isolate keeps
+// integrity check) runs on a worker isolate, and migration 8's per-table row
+// digests on the connection's own worker, so the UI isolate keeps
 // dispatching input at launch, after a restore and in pool recovery. A
 // periodic timer on the test's own isolate stands in for input dispatch, as
 // in the T6 backup and restore tests: it must keep firing at least every
@@ -248,6 +250,37 @@ void main() {
       },
       timeout: const Timeout(Duration(minutes: 2)),
     );
+
+    test('while LocalStore.open migrates a multi-MB version-7 store, whose '
+        'migration 8 hashes every table twice', () async {
+      final caseRoot = Directory(p.join(temp.path, 'migrate'));
+      final profile = await profileOf(caseRoot);
+      final v7 = await LocalStore.open(
+        profile: profile,
+        expectedProfileId: profile.profileId,
+        schema: schemaRegistryAt(7),
+      );
+      try {
+        await addSyntheticBulk(v7, _bulkBytes);
+      } finally {
+        await v7.close();
+      }
+      late LocalStore store;
+      final stall = await _longestStall(() async {
+        store = await reopen(profile);
+      });
+      try {
+        expect(
+          (await store.getAll(
+            'SELECT version FROM schema_migrations ORDER BY version',
+          )).map((row) => row['version']),
+          [for (var v = 1; v <= currentSchemaVersion; v++) v],
+        );
+      } finally {
+        await store.close();
+      }
+      expect(stall, lessThan(_responsive));
+    }, timeout: const Timeout(Duration(minutes: 2)));
   });
 
   group('refusals in the preflight worker reach the caller', () {
