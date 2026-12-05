@@ -653,10 +653,111 @@ Future<void> _generate(Directory outDir, Directory catalogDir) async {
     await summary.writeAsString(const JsonEncoder.withIndent('  ').convert(s));
     // ignore: avoid_print
     print('backup: ${receipt.path}');
+    await _writeStorageReport(
+      db,
+      outDir,
+      snapshotBytes: verified.databaseBytes.length,
+      containerBytes: File(receipt.path).lengthSync(),
+    );
   } finally {
     await db.close();
     await work.delete(recursive: true);
   }
+}
+
+/// Byte accounting of the generated store, for the storage-footprint plan.
+/// Tables and columns come from sqlite_master/pragma_table_info; lengths are
+/// stored bytes (BLOB length, TEXT as UTF-8 bytes). INTEGER/REAL columns are
+/// fixed-width and omitted. Written to storage-report.json in [outDir].
+Future<void> _writeStorageReport(
+  LocalStore db,
+  Directory outDir, {
+  required int snapshotBytes,
+  required int containerBytes,
+}) async {
+  int n(Object? v) => (v as num?)?.toInt() ?? 0;
+  final tables = <String, Object?>{};
+  final names = [
+    for (final r in await db.getAll(
+      "SELECT name FROM sqlite_master WHERE type='table' "
+      "AND name NOT LIKE 'sqlite_%' ORDER BY name",
+    ))
+      r['name'] as String,
+  ];
+  for (final t in names) {
+    final cols = await db.getAll(
+      'SELECT name, type FROM pragma_table_info(?) ORDER BY cid',
+      [t],
+    );
+    final sized = [
+      for (final c in cols)
+        if (!{'INTEGER', 'REAL'}.contains((c['type'] as String).toUpperCase()))
+          c['name'] as String,
+    ];
+    final sums = sized.isEmpty
+        ? ''
+        : ', ${[for (var i = 0; i < sized.length; i++) 'SUM(length(CAST("${sized[i]}" AS BLOB))) AS c$i'].join(', ')}';
+    final row = await db.get('SELECT COUNT(*) AS n$sums FROM "$t"');
+    final columns = <String, int>{
+      for (var i = 0; i < sized.length; i++) sized[i]: n(row['c$i']),
+    };
+    tables[t] = {
+      'rows': n(row['n']),
+      'total_bytes': columns.values.fold<int>(0, (a, b) => a + b),
+      'column_bytes': columns,
+    };
+  }
+  Future<List<Map<String, Object?>>> grouped(String sql) async => [
+    for (final r in await db.getAll(sql))
+      {for (final e in r.entries) e.key: e.value},
+  ];
+  final report = <String, Object?>{
+    'seed': _seed,
+    'snapshot_bytes': snapshotBytes,
+    'backup_container_bytes': containerBytes,
+    'tables': tables,
+    'operations_by_kind': await grouped(
+      'SELECT family, target_kind, action, COUNT(*) AS rows, '
+      'SUM(length(input_bytes)) AS input_bytes, '
+      'SUM(length(result_bytes)) AS result_bytes '
+      'FROM operations GROUP BY family, target_kind, action '
+      'ORDER BY input_bytes DESC',
+    ),
+    'record_revisions_by_kind': await grouped(
+      'SELECT kind, COUNT(*) AS rows, '
+      'SUM(length(payload_bytes)) AS payload_bytes '
+      'FROM record_revisions GROUP BY kind ORDER BY payload_bytes DESC',
+    ),
+    'catalog_pins_by_namespace': await grouped(
+      'SELECT namespace, COUNT(*) AS rows, '
+      'SUM(length(raw_bytes)) AS raw_bytes, '
+      'SUM(length(ancestry_bytes)) AS ancestry_bytes '
+      'FROM catalog_pins GROUP BY namespace ORDER BY raw_bytes DESC',
+    ),
+  };
+  await File(
+    '${outDir.path}/storage-report.json',
+  ).writeAsString(const JsonEncoder.withIndent('  ').convert(report));
+
+  String mb(int b) => (b / 1048576).toStringAsFixed(2).padLeft(8);
+  final top = <(int, String)>[
+    for (final e in tables.entries)
+      for (final c
+          in ((e.value as Map)['column_bytes'] as Map<String, int>).entries)
+        (c.value, '${e.key}.${c.key}'),
+  ]..sort((a, b) => b.$1.compareTo(a.$1));
+  final lines = <String>[
+    'storage report (MiB)',
+    '  snapshot ${mb(snapshotBytes)}   container ${mb(containerBytes)}',
+    '  table                              rows   MiB',
+    for (final e in tables.entries)
+      '  ${e.key.padRight(32)} ${'${(e.value as Map)['rows']}'.padLeft(7)} '
+          '${mb((e.value as Map)['total_bytes'] as int)}',
+    '  top columns',
+    for (final c in top.take(12)) '  ${c.$2.padRight(40)} ${mb(c.$1)}',
+  ];
+  // ignore: avoid_print
+  print(lines.join('\n'));
 }
 
 Future<void> _populate(
