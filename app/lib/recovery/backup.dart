@@ -476,10 +476,12 @@ Future<VerifiedBackup> verifyBackupBytes(
 /// with nothing after it. Declared sizes are checked against [maxBytes] and
 /// the actual body length before decompressing; the member is then
 /// decompressed in steps, stopping as soon as the output would pass the
-/// declared snapshot length. A one-byte sentinel member fed after the body
-/// must then decode on its own, and the member's trailer (CRC-32 and length
-/// of the snapshot) must be the body's last 8 bytes. The caller checks the
-/// digest.
+/// declared snapshot length; the final byte goes in on its own. A one-byte
+/// sentinel member fed after the body must then decode on its own, and the
+/// member's trailer (CRC-32 and length of the snapshot) must be the body's
+/// last 8 bytes. These refuse every tested shape of bytes after the member;
+/// against a crafted file the guarantee is the snapshot's exact length and
+/// digest, which the caller checks.
 Uint8List _inflateSnapshot(
   Uint8List body, {
   required int snapshotLength,
@@ -504,15 +506,16 @@ Uint8List _inflateSnapshot(
   final sentinel = Random.secure().nextInt(256);
   try {
     final input = GZipCodec().decoder.startChunkedConversion(output);
-    for (var start = 0; start < body.length; start += _inflateStep) {
+    // The last byte goes in on its own: within one add, the decoder drops
+    // without an error whatever follows a member that decodes to nothing, so
+    // an empty member could otherwise hide the bytes after it.
+    final last = body.length - 1;
+    for (var start = 0; start < last; start += _inflateStep) {
       input.add(
-        Uint8List.sublistView(
-          body,
-          start,
-          min(start + _inflateStep, body.length),
-        ),
+        Uint8List.sublistView(body, start, min(start + _inflateStep, last)),
       );
     }
+    input.add(Uint8List.sublistView(body, last));
     if (output.length < snapshotLength) {
       throw const StoreException('backup_truncated');
     }
@@ -532,9 +535,9 @@ Uint8List _inflateSnapshot(
   }
   final snapshot = output.snapshot;
   // The sentinel still decodes after a complete empty member appended to the
-  // body, and the decoder accepts a member cut inside its trailer, so the
-  // member's own trailer (CRC-32 and length of the snapshot) must close the
-  // body.
+  // body, so the member's own trailer (CRC-32 and length of the snapshot)
+  // must close the body. (A member cut inside its trailer is already refused
+  // above: the sentinel's bytes are read as the rest of that trailer.)
   final trailer = ByteData.sublistView(body, body.length - 8);
   if (trailer.getUint32(0, Endian.little) != _crc32(snapshot) ||
       trailer.getUint32(4, Endian.little) != (snapshotLength & 0xffffffff)) {

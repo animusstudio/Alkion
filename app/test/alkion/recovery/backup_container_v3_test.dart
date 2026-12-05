@@ -47,10 +47,10 @@ Uint8List _v3(Map<String, Object?> manifest, List<int> member) => _frame(
   member,
 );
 
-/// What an unfinished member after the member is refused as: the decoder
-/// either reads its bytes as more snapshot output, past the declared length,
-/// or swallows them and the sentinel member with them. Which one depends on
-/// the trailer bytes, so on the snapshot.
+/// What bytes after the member that end in a copy of its trailer are refused
+/// as: the decoder either reads them as more snapshot output, past the
+/// declared length, or as something the sentinel member then cannot follow.
+/// Which one depends on the trailer bytes, so on the snapshot.
 final _craftedTailRefusal = isIn(['backup_corrupt', 'backup_length_mismatch']);
 
 /// [member] followed by an unfinished second member that ends in a copy of
@@ -407,6 +407,38 @@ void main() {
         _craftedTailRefusal,
         maxBackupBytes,
       ),
+      'an empty gzip member and a copy of the trailer, sizes rewritten': (
+        _v3(manifest, [
+          ...member,
+          ...GZipCodec().encode(const <int>[]),
+          ...member.sublist(member.length - 8),
+        ]),
+        _craftedTailRefusal,
+        maxBackupBytes,
+      ),
+      'an empty zlib stream and a copy of the trailer, sizes rewritten': (
+        _v3(manifest, [
+          ...member,
+          ...ZLibCodec().encode(const <int>[]),
+          ...member.sublist(member.length - 8),
+        ]),
+        _craftedTailRefusal,
+        maxBackupBytes,
+      ),
+      'an empty member, junk and a copy of the trailer, sizes rewritten': (
+        _v3(manifest, [
+          ...member,
+          ...GZipCodec().encode(const <int>[]),
+          1,
+          2,
+          3,
+          4,
+          5,
+          ...member.sublist(member.length - 8),
+        ]),
+        _craftedTailRefusal,
+        maxBackupBytes,
+      ),
       'trailing zero byte, sizes rewritten': (
         _v3(manifest, [...member, 0]),
         'backup_corrupt',
@@ -584,15 +616,29 @@ void main() {
     expect(work.listSync(), isEmpty);
   }, timeout: const Timeout(Duration(minutes: 4)));
 
-  test('an unfinished member after the gzip member is refused for every '
-      'snapshot, while the same snapshots without it pass the container '
-      'checks', () async {
+  test('bytes after the gzip member are refused in every tested shape, while '
+      'the same members without them pass the container checks', () async {
     final random = Random(11);
     final absent = Directory(p.join(temp.path, 'absent', 'work'));
+    final emptyGzip = GZipCodec().encode(const <int>[]);
+    final emptyZlib = ZLibCodec().encode(const <int>[]);
+    const header = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3];
     var pastDecoderAndTrailer = 0;
     for (var trial = 0; trial < 300; trial++) {
+      // Sizes around the 64 KiB input step; random, zero and mixed bytes.
+      final length =
+          const [1, 100, 2000, 65535, 65536, 65537, 200000][random.nextInt(7)] +
+          random.nextInt(50);
+      final kind = random.nextInt(3);
       final snapshot = Uint8List.fromList(
-        List.generate(2000 + random.nextInt(100), (_) => random.nextInt(256)),
+        List.generate(
+          length,
+          (i) => switch (kind) {
+            0 => random.nextInt(256),
+            1 => 0,
+            _ => i % 97 < 40 ? random.nextInt(256) : (i ~/ 97) & 0x3f,
+          },
+        ),
       );
       final manifest = <String, Object?>{
         'format': backupFormat,
@@ -606,25 +652,47 @@ void main() {
         'snapshot_bytes': snapshot.length,
       };
       final member = GZipCodec().encode(snapshot);
-      final crafted = _craftedTail(member);
-      // The decoder alone takes most of these tails, and their last 8 bytes
-      // are the member's trailer, so neither stops them.
-      final decoded = BytesBuilder();
-      try {
-        final input = GZipCodec().decoder.startChunkedConversion(
-          ByteConversionSink.withCallback(decoded.add),
+      final trailer = member.sublist(member.length - 8);
+      // Every tail ends in a copy of the member's trailer.
+      final tails = <String, List<int>>{
+        'trailer copy': trailer,
+        'header': header,
+        'empty gzip member': emptyGzip,
+        'empty zlib stream': emptyZlib,
+        'two empty gzip members': [...emptyGzip, ...emptyGzip],
+        'empty member and junk': [...emptyGzip, 1, 2, 3, 4, 5],
+        'empty member and 200 junk bytes': [
+          ...emptyGzip,
+          ...List.filled(200, 9),
+        ],
+        'empty member and header': [...emptyGzip, ...header],
+        'empty member and empty zlib stream': [...emptyGzip, ...emptyZlib],
+      };
+      for (final MapEntry(key: name, value: tail) in tails.entries) {
+        final body = [
+          ...member,
+          ...tail,
+          if (name != 'trailer copy') ...trailer,
+        ];
+        // The decoder alone, fed the body in one piece, takes many of these:
+        // its output is the snapshot, and the last 8 bytes are the trailer.
+        final decoded = BytesBuilder();
+        try {
+          final input = GZipCodec().decoder.startChunkedConversion(
+            ByteConversionSink.withCallback(decoded.add),
+          );
+          input.add(body);
+          input.close();
+          if (decoded.length == snapshot.length) pastDecoderAndTrailer++;
+        } on FormatException {
+          // Refused by the decoder alone.
+        }
+        await expectLater(
+          verifyBackupBytes(_v3(manifest, body), workDirectory: absent),
+          _category(_craftedTailRefusal),
+          reason: 'trial $trial, $name',
         );
-        input.add(crafted);
-        input.close();
-        if (decoded.length == snapshot.length) pastDecoderAndTrailer++;
-      } on FormatException {
-        // Refused by the decoder alone.
       }
-      await expectLater(
-        verifyBackupBytes(_v3(manifest, crafted), workDirectory: absent),
-        _category(_craftedTailRefusal),
-        reason: 'trial $trial',
-      );
       // An intact member passes every container check and reaches the
       // inspection copy, which the absent work directory refuses.
       await expectLater(
@@ -639,7 +707,7 @@ void main() {
       greaterThan(0),
       reason: 'some tails must get past the decoder, or this pins nothing',
     );
-  }, timeout: const Timeout(Duration(minutes: 2)));
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('the host verifier refuses a damaged version 3 file, reports the '
       'category and keeps the received bytes', () async {

@@ -116,11 +116,11 @@ refuses the file:
 | Declared `snapshot_bytes` and `compressed_bytes` within the 512 MiB bound | `backup_resource_limit` |
 | Actual member length against `compressed_bytes` | `backup_truncated` (shorter), `backup_length_mismatch` (longer, such as bytes appended after the member) |
 | Gzip header (`1f 8b`, deflate); a raw snapshot or a zlib stream fails here | `backup_corrupt` |
-| Decompression in 64 KiB input steps. Each output piece is checked before it is kept, so the output never grows past the declared length, and the buffer grows with the actual output rather than the declaration | `backup_resource_limit` once the output would pass the bound, `backup_length_mismatch` once it would pass a smaller declared length |
-| A stream the decoder rejects, at any point below | `backup_corrupt` |
+| Decompression. The member goes in 64 KiB input steps, except its final byte, which goes in on its own: within one step the decoder silently drops whatever follows a member that decodes to nothing. Each output piece is checked before it is kept, so the output never grows past the declared length, and the buffer grows with the actual output rather than the declaration | `backup_resource_limit` once the output would pass the bound, `backup_length_mismatch` once it would pass a smaller declared length |
+| A stream the decoder rejects, at any point below. This includes a member cut inside its trailer: the sentinel's bytes are then read as the rest of that trailer and fail its check | `backup_corrupt` |
 | Output shorter than `snapshot_bytes` once the whole body after the manifest is fed | `backup_truncated` |
-| The member must end exactly where the file ends. The decoder reads on into anything after it: a second member, or an unfinished one it silently waits on. So a fresh gzip member of one random byte is fed after the member, and the output must be exactly the snapshot followed by that byte. That byte decodes on its own only if nothing came after the member. Bytes after it are refused here, or above as output past the declared length | `backup_corrupt` |
-| The file's last 8 bytes are the member's trailer (CRC-32 and length of the snapshot). This refuses a member cut inside its trailer and a complete empty member appended after it; the decoder accepts the first, and the sentinel byte still decodes after the second | `backup_corrupt` |
+| Sentinel: a fresh gzip member of one random byte is fed after the final byte, and the output must be exactly the snapshot followed by that byte. It decodes on its own only when the decoder is back at a member boundary, so it refuses an unfinished member or garbage after the member | `backup_corrupt` |
+| The file's last 8 bytes are the member's trailer (CRC-32 and length of the snapshot). This refuses a complete empty member appended after the member, after which the sentinel still decodes | `backup_corrupt` |
 | SHA-256 of the snapshot against `database.sha256` | `backup_digest_mismatch` |
 
 The receipt, `verifyBackupFile` and restore all hand on the uncompressed
@@ -128,6 +128,17 @@ snapshot (`VerifiedBackup.databaseBytes`), whatever the container version, and
 restore stages only those verified bytes. No new refusal code was needed. Each
 of these refusals happens before an inspection copy or any staging file is
 written.
+
+What this guarantees: bytes after the member are refused in every shape the
+tests try (garbage, a second member, an unfinished member, an empty gzip member
+or zlib stream with or without junk after it, each ending in a copy of the
+trailer), by the sentinel, the final-byte split and the trailer position, or as
+output past the declared length. That is tested behavior, not a proof for every
+possible tail. The manifest is not authenticated, so anyone can write a
+consistent manifest for any bytes. Against a deliberately crafted file, the
+guarantee is that the restored snapshot has exactly the declared length and
+SHA-256. Accidental damage to a file whose manifest is intact (truncation, bytes
+appended or changed) is refused by the length, stream and digest checks.
 
 ## Version floor
 
@@ -197,8 +208,9 @@ layout and the uncompressed `databaseBytes`, an unchanged restore of a
 schema-8 version 2 backup, the too-old refusal in versions 2 and 3, the host
 verifier on versions 1 to 3, and every refusal in the table above before any
 inspection copy or staging, with the bound injected in place of 512 MiB where
-the output must pass it. It also appends an unfinished member ending in a copy
-of the trailer to 300 random members (the decoder and the trailer check alone
-accept some of these) and runs the host verifier on damaged version 3 files. The retired
+the output must pass it. It also appends nine shapes of bytes, each ending in
+a copy of the trailer, to 300 random members of varied sizes (the decoder alone
+takes many of them), checks that each is refused while the members alone pass,
+and runs the host verifier on damaged version 3 files. The retired
 proof target is described in [recovery](recovery.md#proof-target). Physical `ENOSPC`, power loss, Android
 storage/share destinations and off-device media are UNRUN.
