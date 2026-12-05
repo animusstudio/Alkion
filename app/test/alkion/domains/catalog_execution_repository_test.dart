@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/catalog/catalog.dart';
 import 'package:alkion/data/bodyweight_repository.dart';
@@ -628,30 +629,83 @@ void main() {
     },
   );
   for (final after in [false, true]) {
-    test(
-      'materialization retains exact intent after ${after ? 'lost result' : 'true COMMIT failure'}',
-      () async {
+    for (final muscles in [false, true]) {
+      test('materialization retains exact intent and pins after '
+          '${after ? 'lost result' : 'true COMMIT failure'}'
+          '${muscles ? ', with a muscle pin' : ''}', () async {
         final fault = FaultDatabase(
               store,
               beforeCommit: !after,
               afterCommit: after,
             ),
             repo = CatalogExecutionRepository.local(fault);
-        final catalog = bundle();
+        final catalog = muscles ? SyntheticMuscleCatalog().load() : bundle();
         final prepared = await repo.prepareSelection(
           bundle: catalog,
-          variantId: catalog.variants.values.first.id,
+          variantId: muscles
+              ? SyntheticMuscleCatalog.variantId
+              : catalog.variants.values.first.id,
           displayLabel: 'Synthetic',
         );
+        // The pins this definition carries, exactly: its execution pin
+        // and any muscle pin, each once, as the intent holds them (S5).
+        final intent = prepared.intent!, input = intent.input;
+        final selection = prepared.selection;
+        expect(input.containsKey('muscle_pin'), muscles);
+        final execution = localBytes(input['pin']);
+        final expectedPins = [
+          (
+            '${selection.catalogNamespace}:execution',
+            sha256.convert(execution).toString(),
+            'alkion-execution-pin/1',
+            base64Encode(execution),
+            base64Encode(localBytes({'bundle_digest': selection.bundleDigest})),
+          ),
+          if (muscles)
+            (
+              selection.musclePinNamespace!,
+              selection.musclePinDigest!,
+              'alkion-muscle-pin/2',
+              base64Encode(localBytes(input['muscle_pin'])),
+              base64Encode(
+                localBytes({
+                  'source_bundle_sha256':
+                      (input['muscle_pin'] as Map)['sourceBundleSha256'],
+                }),
+              ),
+            ),
+        ]..sort((a, b) => a.$1.compareTo(b.$1));
+        Future<List<Object>> pins() async => [
+          for (final row in await store.getAll(
+            'SELECT * FROM catalog_pins ORDER BY namespace,pin_id',
+          )) ...[
+            row['profile_id'] == store.profileId &&
+                row['pin_id'] == row['digest'] &&
+                row['created_at'] == intent.createdAt,
+            (
+              row['namespace'] as String,
+              row['pin_id'] as String,
+              row['schema_version'] as String,
+              base64Encode((row['raw_bytes'] as List).cast<int>()),
+              base64Encode((row['ancestry_bytes'] as List).cast<int>()),
+            ),
+          ],
+        ];
+        final exact = [
+          for (final pin in expectedPins) ...[true, pin],
+        ];
+        expect(await pins(), isEmpty);
         await expectLater(repo.commitPrepared(prepared), throwsA(anything));
+        expect(await pins(), after ? exact : isEmpty);
         await repo.commitPrepared(prepared);
         expect(fault.actions.map((a) => a.hash).toSet(), {
           prepared.intent!.action.hash,
         });
         expect(await store.getAll('SELECT * FROM exercises'), hasLength(1));
         expect(await store.getAll('SELECT * FROM operations'), hasLength(1));
-      },
-    );
+        expect(await pins(), exact);
+      });
+    }
   }
   test(
     'all eight profiles finish/history/backup/export preserve exact quantities and NULL compatibility',
