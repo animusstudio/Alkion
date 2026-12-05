@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:sqlite3/common.dart' show CommonDatabase;
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:sqlite_async/native.dart';
 import 'package:sqlite_async/sqlite_async.dart';
@@ -493,28 +494,34 @@ final class LocalStore implements LocalDatabase {
 
   /// Canonical per-table row digests over the covered tables, excluding
   /// `schema_migrations` as restore does: rows in primary-key order, every
-  /// value tagged by storage class.
+  /// value tagged by storage class. They are read and hashed on [tx]'s own
+  /// connection worker isolate, inside its transaction, so neither the rows
+  /// nor their hashing reach the UI isolate. The closure captures only
+  /// [version].
   static Future<Map<String, String>> _tableRowDigests(
     SqliteReadContext tx,
     int version,
-  ) async => {
+  ) => tx.computeWithDatabase((db) async => _tableRowDigestsIn(db, version));
+
+  static Map<String, String> _tableRowDigestsIn(
+    CommonDatabase db,
+    int version,
+  ) => {
     for (final table in preservedTablesAt(version))
-      if (table != 'schema_migrations') table: await _tableRowDigest(tx, table),
+      if (table != 'schema_migrations') table: _tableRowDigest(db, table),
   };
 
-  static Future<String> _tableRowDigest(
-    SqliteReadContext tx,
-    String table,
-  ) async {
+  static String _tableRowDigest(CommonDatabase db, String table) {
     final keys =
-        (await tx.getAll(
-            'PRAGMA table_info($table)',
-          )).where((column) => (column['pk'] as int) > 0).toList()
+        db
+            .select('PRAGMA table_info($table)')
+            .where((column) => (column['pk'] as int) > 0)
+            .toList()
           ..sort((a, b) => (a['pk'] as int).compareTo(b['pk'] as int));
     final order = keys.isEmpty
         ? 'rowid'
         : keys.map((column) => column['name']).join(',');
-    final rows = await tx.getAll('SELECT * FROM $table ORDER BY $order');
+    final rows = db.select('SELECT * FROM $table ORDER BY $order');
     Object? canonical(Object? value) => switch (value) {
       List<int>() => {'blob': base64Encode(value)},
       double() => {'real': value.toString()},
