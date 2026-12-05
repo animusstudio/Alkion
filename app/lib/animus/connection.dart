@@ -208,8 +208,11 @@ final class AnimusConnectionController extends ChangeNotifier {
         _session = null;
         _confirmed = false;
         try {
-          // Local-only pre-clear: Connect never revokes over the network.
-          await _auth!.disconnect();
+          // Pre-clear: the previous connection is removed locally before the
+          // new sign-in and revoked at the provider in the background. Only
+          // the local removal is awaited; the revocation cannot fail, delay or
+          // cancel this Connect.
+          await _auth!.clearForConnect();
           if (!_current(epoch)) {
             _endInApp(inApp, AnimusSignInEnd.cancelled);
             return;

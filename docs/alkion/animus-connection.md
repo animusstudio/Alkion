@@ -84,8 +84,13 @@ token and then the access token at the discovered `revocation_endpoint`
 (RFC 7009, at most 8 seconds, through the same guarded auth transport). It also
 revokes a saved connection that was not checked this run. When the provider
 cannot confirm the sign-out (unreachable, refused or no endpoint), the local
-session is still cleared and the app says so. The local-only pre-clear inside
-Connect never contacts the provider.
+session is still cleared and the app says so. Connect replaces any previous
+connection the same way: before the new sign-in it clears this device and, in
+the background, revokes the connection it replaces (in memory, or saved and not
+checked this run) with the same endpoint, bounds and transport. Connect waits
+only for the local clear; a slow, refused or failed revocation never delays,
+fails or cancels the new sign-in, and only the old connection's tokens are
+sent.
 
 Android secrets use Keystore-backed RSA-OAEP/AES-GCM in the dedicated
 `alkion_animus_v1` namespace. Linux requires libsecret and an unlocked Secret

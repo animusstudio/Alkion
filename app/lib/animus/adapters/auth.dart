@@ -57,7 +57,7 @@ final class AnimusAuthFailure implements Exception {
 
 /// One inert adapter per installation/profile/generation/configuration scope.
 /// SDK state, PKCE and unconfirmed tokens remain only in memory. Secure writes
-/// are serialized separately so a late write can never survive disconnect.
+/// are serialized separately so a late write can never survive a local clear.
 final class OidcAnimusAuth implements AnimusAuthPort {
   OidcAnimusAuth({
     required this.scope,
@@ -98,7 +98,8 @@ final class OidcAnimusAuth implements AnimusAuthPort {
   // Sign-in covers discovery, the full 300 s browser window and the exchange.
   static const _signInTimeout = Duration(seconds: 360);
   static const _localTimeout = Duration(seconds: 5);
-  // Disconnect's provider revocation; local removal never waits on it.
+  // Provider revocation for Disconnect and for the connection a Connect
+  // replaces; local removal never waits on it.
   static const _revokeTimeout = Duration(seconds: 8);
   static const _freshLogin = ['login'];
   final Set<http.Client> _revocations = {};
@@ -483,9 +484,29 @@ final class OidcAnimusAuth implements AnimusAuthPort {
   }
 
   @override
-  Future<void> disconnect() async {
+  Future<void> clearForConnect() async {
+    // Same capture-then-fence as [signOut]: no await may precede the fence.
+    final live = _liveToken();
     _fence();
-    final cleanup = _secret(() => _secrets.delete(scope));
+    // The previous connection is revoked best effort and never awaited, so
+    // the new sign-in neither waits on the provider nor shares its fate. Each
+    // revocation sends only the old material captured here or read below.
+    if (live != null) unawaited(_revoke(live.$1, live.$2));
+    // Queued like every secure write: the saved bytes are read before any new
+    // sign-in can store its own, and an unreadable or malformed saved
+    // connection is simply cleared.
+    final cleanup = _secret(() async {
+      if (live == null) {
+        OidcToken? stored;
+        try {
+          stored = _storedToken(await _secrets.read(scope));
+        } on Object {
+          stored = null;
+        }
+        if (stored != null) unawaited(_revoke(stored, null));
+      }
+      await _secrets.delete(scope);
+    });
     try {
       await Future.wait([_browser.cancel(), _dropManager(), cleanup]).timeout(
         _localTimeout,
@@ -502,18 +523,9 @@ final class OidcAnimusAuth implements AnimusAuthPort {
   Future<bool> signOut() async {
     // Capture the provider material, then fence synchronously: no await may
     // precede the fence, or it would cancel a Connect started meanwhile.
-    final manager = _manager;
-    final token = manager?.currentUser?.token;
-    Uri? endpoint;
-    if (token != null) {
-      try {
-        endpoint = manager!.discoveryDocument.revocationEndpoint;
-      } on Object {
-        endpoint = null;
-      }
-    }
+    final live = _liveToken();
     _fence();
-    Future<bool>? revoked = token == null ? null : _revoke(token, endpoint);
+    Future<bool>? revoked = live == null ? null : _revoke(live.$1, live.$2);
     // One queued secure operation: a saved connection that was never restored
     // this run still holds live provider tokens, so read them, then delete.
     final cleanup = _secret(() async {
@@ -538,6 +550,21 @@ final class OidcAnimusAuth implements AnimusAuthPort {
       throw const AnimusSecretStoreUnavailable();
     }
     return revoked ?? Future.value(false);
+  }
+
+  /// The in-memory provider material and its discovered revocation endpoint,
+  /// read synchronously so a caller can capture it before fencing.
+  (OidcToken, Uri?)? _liveToken() {
+    final manager = _manager;
+    final token = manager?.currentUser?.token;
+    if (token == null) return null;
+    Uri? endpoint;
+    try {
+      endpoint = manager!.discoveryDocument.revocationEndpoint;
+    } on Object {
+      endpoint = null;
+    }
+    return (token, endpoint);
   }
 
   OidcToken? _storedToken(String? raw) {

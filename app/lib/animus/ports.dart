@@ -23,13 +23,18 @@ abstract interface class AnimusAuthPort {
   /// A coordinated single exchange; caller bounds API 401 handling to one retry.
   Future<AnimusAuthSession?> refresh();
 
-  /// Local-only cancellation/secret removal. Never performs network I/O, so it
-  /// fits inside Connect's own bounded pre-clear.
-  Future<void> disconnect();
+  /// Connect's pre-clear: the same local cancellation/secret removal as
+  /// [signOut], before the new sign-in starts. A previous connection
+  /// (in memory, or saved and never restored this run) is also revoked at the
+  /// provider with [signOut]'s bounds, but best effort and never awaited:
+  /// this returns after the local removal, and the revocation can neither
+  /// fail, delay nor fence the new sign-in. It throws only when the local
+  /// removal itself fails.
+  Future<void> clearForConnect();
 
   /// User Disconnect: best-effort, bounded provider revocation (refresh token
   /// first, then access token) alongside the same local removal as
-  /// [disconnect]. The local removal never waits on, or depends on, the
+  /// [clearForConnect]. The local removal never waits on, or depends on, the
   /// provider. Returns whether the provider confirmed the sign-out; throws only
   /// when the local removal itself fails.
   Future<bool> signOut();
