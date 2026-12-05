@@ -141,8 +141,14 @@ Record each result as `command → result @ SHA`.
   rows as number arrays. Fixed in `2f65f3de`, `9403662d`, `ed41bc8c`, `9f7396ab`
   (recovery as v2 over the intent's `selections`); full suite 4493 passed,
   0 failed @ `9f7396ab`. Synthetic year @ `e4595625`: snapshot 53.9 MB (muscle
-  pins and definition inputs about 34 MB until A-T1b), backup 9.9 MB. Review in
-  progress.
+  pins and definition inputs about 34 MB until A-T1b), backup 9.9 MB. Review of
+  `e4595625`: PASS with findings (leak check clean; fixture reproduced from
+  `plan.json` with the pre-T2 writers). F1 type errors escape as `_TypeError`;
+  F2 tombstones keep the deleted set's form (now in spec S3, needs a test);
+  F3 test gaps; F4 owned files also include the pin writer in
+  `catalog_execution_repository.dart`, `tool/alkion_store_recovery.dart`,
+  `test/support/*`, and for the recovery fix `session/active_session_controller.dart`.
+  Fixes in progress; then one re-check of the recovery commits and the fixes.
 - T5 note: the generator's finish `recovery` is a constant marker, so before the
   S1 measurement give it a representative recovery (about 18.6 KB per workout,
   about 3.4 MB a year). If S1 is then missed, the next cut is the per-set digest

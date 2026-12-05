@@ -162,7 +162,8 @@ Design:
     workouts, reads both correctly, and the v1 rows keep their exact bytes.
   - Editing a restored v1 workout writes every new set revision as v2, including
     sets the edit didn't change; the writer revises every set in the input, as
-    today. Earlier revisions keep their exact v1 bytes. Reads before and after
+    today. A set the edit drops gets a tombstone revision that keeps that
+    set's own stored evidence form: it records a deletion, not new evidence. Earlier revisions keep their exact v1 bytes. Reads before and after
     the edit match, and the session's derivations use the hashed key throughout.
 - **S4 · Integrity.** Writing a v2 set whose referenced pin is absent, or whose
   stored bytes don't match their digest, aborts the whole transaction with
