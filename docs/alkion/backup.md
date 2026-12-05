@@ -180,10 +180,12 @@ Checkpoints run on the UI isolate between worker steps. Keep current's
 rather than just before. Each covered table is hashed once per covered
 state.
 
-Not moved: `LocalStore.open` hashes, copies and checks the whole store file
-on the UI isolate (its preflight, see [storage](storage.md)). That runs when
-a replace restore opens the previous generation and at the launch after any
-restore.
+`LocalStore.open` also keeps its whole-file work off the UI isolate: its
+preflight (hashes, inspection copy, WAL and integrity checks) runs in a
+worker, and migration 8's row digests on the connection's own worker
+([storage](storage.md#where-the-open-work-runs)). So opening the previous
+generation in a replace restore, and the launch after any restore, no
+longer block input.
 
 ## Version floor
 
