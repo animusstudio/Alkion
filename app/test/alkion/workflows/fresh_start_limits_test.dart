@@ -2,11 +2,13 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:alkion/data/active_session_draft.dart';
+import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../../catalog/muscle_fixture.dart';
 import '../../support/catalog_rows.dart';
 import '../../support/stored_rows.dart';
 import 'compatibility_history_test.dart' show seed, checkpoint, archiveOwned;
@@ -223,15 +225,53 @@ void main() {
     },
   );
   for (final c in [
-    (work: 1, warm: 0, slots: 100, error: null),
-    (work: 5, warm: 5, slots: 100, error: null),
-    (work: 5, warm: 5, slots: 100, error: FreshSessionLimit.generatedSets),
-    (work: 0, warm: 0, slots: 1, error: FreshSessionLimit.workingSets),
-    (work: -1, warm: 0, slots: 1, error: FreshSessionLimit.workingSets),
-    (work: 100, warm: 0, slots: 1, error: FreshSessionLimit.workingSets),
-    (work: 1, warm: -1, slots: 1, error: FreshSessionLimit.warmupSets),
-    (work: 1, warm: 100, slots: 1, error: FreshSessionLimit.warmupSets),
-    (work: 99, warm: 99, slots: 1, error: null),
+    (work: 1, warm: 0, slots: 100, error: null, catalog: true),
+    (work: 5, warm: 5, slots: 100, error: null, catalog: true),
+    (work: 99, warm: 99, slots: 1, error: null, catalog: true),
+    for (final catalog in [false, true]) ...[
+      (
+        work: 5,
+        warm: 5,
+        slots: 100,
+        error: FreshSessionLimit.generatedSets,
+        catalog: catalog,
+      ),
+      (
+        work: 0,
+        warm: 0,
+        slots: 1,
+        error: FreshSessionLimit.workingSets,
+        catalog: catalog,
+      ),
+      (
+        work: -1,
+        warm: 0,
+        slots: 1,
+        error: FreshSessionLimit.workingSets,
+        catalog: catalog,
+      ),
+      (
+        work: 100,
+        warm: 0,
+        slots: 1,
+        error: FreshSessionLimit.workingSets,
+        catalog: catalog,
+      ),
+      (
+        work: 1,
+        warm: -1,
+        slots: 1,
+        error: FreshSessionLimit.warmupSets,
+        catalog: catalog,
+      ),
+      (
+        work: 1,
+        warm: 100,
+        slots: 1,
+        error: FreshSessionLimit.warmupSets,
+        catalog: catalog,
+      ),
+    ],
   ]) {
     test('real repository fresh counts $c', () async {
       final h = await StoreHarness.open('workflow-fresh-boundary');
@@ -253,7 +293,7 @@ void main() {
                 (c.error == FreshSessionLimit.generatedSets && i == c.slots - 1
                     ? 1
                     : 0),
-            catalog: c.error == null,
+            catalog: c.catalog,
           ),
         );
         final build = controller.buildFromTemplate(
@@ -291,6 +331,98 @@ void main() {
         await archiveOwned(h.root);
       }
     });
+  }
+  for (final c in [
+    (work: 0, warm: 0, error: FreshSessionLimit.workingSets),
+    (work: -1, warm: 0, error: FreshSessionLimit.workingSets),
+    (work: 100, warm: 0, error: FreshSessionLimit.workingSets),
+    (work: 1, warm: -1, error: FreshSessionLimit.warmupSets),
+    (work: 1, warm: 100, error: FreshSessionLimit.warmupSets),
+  ]) {
+    test(
+      'real repository refuses $c after an earlier slot needing a selection upgrade',
+      () async {
+        final h = await StoreHarness.open('workflow-fresh-upgrade');
+        final drafts = DraftStore.local(h.store);
+        final controller = ActiveSessionController(draftStore: drafts);
+        try {
+          final old = SyntheticMuscleCatalog();
+          final current = SyntheticMuscleCatalog(
+            previous: old,
+            role: 'secondary',
+          );
+          final repo = CatalogExecutionRepository.local(h.store);
+          final owned = await repo.commitPrepared(
+            await repo.prepareSelection(
+              bundle: old.load(),
+              variantId: SyntheticMuscleCatalog.variantId,
+              displayLabel: 'Synthetic compound',
+            ),
+          );
+          await seed(h.store, RecordKind.exercise, 'lift', {
+            'name': 'Synthetic lift',
+          });
+          await drafts.load();
+          final bundle = current.load();
+          expect(owned.selection.bundleDigest, isNot(bundle.digest));
+          final before = await h.store.inventory();
+          final slots = [
+            Slot(
+              exerciseId: owned.exercise.id,
+              position: 0,
+              workSets: 2,
+              warmupSets: 0,
+              catalog: owned.selection,
+            ),
+            slot(work: c.work, warm: c.warm, catalog: true),
+          ];
+          Future<void> start() => controller.buildFromTemplate(
+            plan(slots),
+            exerciseRepo: ExerciseRepository.local(h.store),
+            sessionRepo: SessionRepository.local(h.store),
+            currentBundle: bundle,
+          );
+          await expectLater(start(), throwsA(limit(c.error)));
+          expect(controller.hasSession, isFalse);
+          await controller.flushPersistence();
+          expect(drafts.pending, isNull);
+          expect(await h.store.inventory(), before);
+          await checkpoint(h.store, h.root, 'refused');
+          expect(await h.reopenTwice(), before);
+
+          // Control: without the invalid slot the same start does upgrade, so
+          // the unchanged inventory above is the refusal's doing.
+          final control = ActiveSessionController(
+            draftStore: DraftStore.local(h.store),
+          );
+          await control.buildFromTemplate(
+            plan([slots.first]),
+            exerciseRepo: ExerciseRepository.local(h.store),
+            sessionRepo: SessionRepository.local(h.store),
+            currentBundle: bundle,
+          );
+          expect(
+            control
+                .draft
+                .blocks
+                .single
+                .workingSets
+                .first
+                .catalog!
+                .selection
+                .bundleDigest,
+            bundle.digest,
+          );
+          await control.flushPersistence();
+          expect(await h.store.inventory(), isNot(before));
+          control.dispose();
+        } finally {
+          controller.dispose();
+          await h.store.close();
+          await archiveOwned(h.root);
+        }
+      },
+    );
   }
   test(
     'real fallback precedence, missing exercise policy and addBlock defaults',
