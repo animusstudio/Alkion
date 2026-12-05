@@ -254,7 +254,11 @@ still refuses, with no profile reset or cleanup of recovery evidence.
 
 Current Linux/synthetic proof includes actual marker-file failure and actual
 owned-child SIGKILL immediately after abandon COMMIT/before the marker, in both
-fencing cases. Explicit retry and two independent process launches preserve
+fencing cases. That proof predates storage footprint T6 (2026-12-05), which
+moved the `restore-abandon-committed` boundary to after the decision's
+connection closes: a kill there now lands after COMMIT and close, while a kill
+between them, which leaves the committed frames only in `-wal` for SQLite to
+recover at the next open, is no longer injected. Explicit retry and two independent process launches preserve
 complete work/journal/profile/generation inventories and staging hashes. Mounted
 production Keep-current buttons also retry the failure and perform real runtime
 startup. These are the two additional cases in the 20-case backup qualification;
