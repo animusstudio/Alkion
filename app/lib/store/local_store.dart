@@ -1125,6 +1125,22 @@ class LocalRead {
     return row == null ? null : Map<String, dynamic>.from(row);
   }
 
+  /// Runs [compute] on this transaction's connection worker isolate, inside
+  /// the transaction, so the rows it reads and the work it does there never
+  /// reach the UI isolate: only its result comes back.
+  ///
+  /// [compute] is copied to the worker with everything it captures: call
+  /// this from a top-level function whose parameters are all it needs, never
+  /// with a store, a transaction or a large unused value in scope. Its
+  /// result and any error it throws must be sendable between isolates; an
+  /// unsendable one ends the connection worker.
+  Future<T> computeWithDatabase<T>(
+    Future<T> Function(CommonDatabase db) compute,
+  ) async {
+    _checkActive();
+    return _context.computeWithDatabase(compute);
+  }
+
   Future<int> latestRevision(LocalRef ref) async {
     requireRef(ref);
     final row = await get(
