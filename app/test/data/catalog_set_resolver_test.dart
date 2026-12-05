@@ -243,6 +243,47 @@ void main() {
       await resolver.loadSelections(['a', 'b']);
       expect(() => resolver.selection('b'), throwsFormatException);
     });
+
+    test('resolve loads what stored values reference in one batch, and asks '
+        'again for a miss on the same values', () async {
+      // No stored format references a selection yet, so the documents here
+      // name one through a test-only reading of their embedded selection.
+      final pinned = <String, CatalogSelectionEvidence>{};
+      final calls = <Set<String>>[];
+      final resolver = CatalogSetResolver.withReferences((digests) async {
+        calls.add({...digests});
+        return {
+          for (final digest in digests)
+            if (pinned[digest] != null) digest: pinned[digest]!,
+        };
+      }, (document) => {'pin:${(document['selection'] as Map)['exerciseId']}'});
+      final pressBytes = evidence('press', '80', '5').bytes;
+      final rowBytes = evidence('row', '60', '8').bytes;
+      await resolver.resolve([pressBytes, rowBytes, pressBytes, null]);
+      expect(calls, [
+        {'pin:press', 'pin:row'},
+      ]);
+      expect(() => resolver.selection('pin:press'), throwsFormatException);
+      // The pin is written since; resolving the same byte objects asks again.
+      pinned['pin:press'] = press;
+      await resolver.resolve([pressBytes, rowBytes]);
+      expect(calls.last, {'pin:press', 'pin:row'});
+      expect(identical(resolver.selection('pin:press'), press), isTrue);
+      expect(() => resolver.selection('pin:row'), throwsFormatException);
+      // A held selection is not asked for again; the remaining miss is.
+      await resolver.resolve([pressBytes, rowBytes]);
+      expect(calls.last, {'pin:row'});
+      // A decoded value needs nothing more.
+      expect(resolver.decode(pressBytes).bytes, pressBytes);
+      final asked = calls.length;
+      await resolver.resolve([pressBytes]);
+      expect(calls, hasLength(asked));
+      pinned['pin:row'] = row;
+      await resolver.resolve([rowBytes]);
+      expect(calls.last, {'pin:row'});
+      expect(identical(resolver.selection('pin:row'), row), isTrue);
+      expect(resolver.decode(rowBytes).bytes, rowBytes);
+    });
   });
 
   group('selection pins (real SQLite)', () {

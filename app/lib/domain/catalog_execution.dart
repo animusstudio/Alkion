@@ -2,6 +2,8 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:meta/meta.dart' show visibleForTesting;
+
 import '../catalog/catalog_bundle.dart'
     show CatalogMeasurementProfile, catalogCanonicalJson, catalogHash;
 import 'evidence.dart';
@@ -492,7 +494,19 @@ final class CatalogSetResolver {
   /// A resolver loading referenced selections through [load], which is bound
   /// to the read or write transaction (or the store generation) the
   /// evidence was read from.
-  CatalogSetResolver(CatalogSelectionLoader load) : _load = load;
+  CatalogSetResolver(CatalogSelectionLoader load)
+    : _load = load,
+      _referencesOf = _storedReferences;
+
+  /// A resolver whose documents name their selections through [references]
+  /// rather than through this build's set evidence formats. It exercises the
+  /// load path before any stored format references a selection.
+  @visibleForTesting
+  CatalogSetResolver.withReferences(
+    CatalogSelectionLoader load,
+    Set<String> Function(Map<String, dynamic> document) references,
+  ) : _load = load,
+      _referencesOf = references;
 
   /// A resolver without a store: it decodes evidence that embeds its
   /// selection, and resolves references only from [selections] (digest to
@@ -506,10 +520,17 @@ final class CatalogSetResolver {
   ) async => const {};
 
   final CatalogSelectionLoader _load;
+  final Set<String> Function(Map<String, dynamic> document) _referencesOf;
   final _selections = <String, CatalogSelectionEvidence>{};
 
-  /// Documents parsed by [resolve], so [decode] does not parse them again.
-  final _documents = HashMap<Object, Map<String, dynamic>>.identity();
+  /// Values parsed by [resolve] and not decoded yet: their document, so
+  /// [decode] does not parse it again, and the selections it references, so
+  /// a later [resolve] asks again for any still missing.
+  final _parsed =
+      HashMap<
+        Object,
+        ({Map<String, dynamic> document, Set<String> references})
+      >.identity();
 
   /// Evidence already decoded from a resolved stored value.
   final _decoded = HashMap<Object, CatalogSetEvidence>.identity();
@@ -517,23 +538,27 @@ final class CatalogSetResolver {
   /// Prepares the stored values in [stored] (raw `catalog_set_bytes`; nulls
   /// are ignored) for [decode]: each is parsed once, and every selection
   /// they reference that this resolver does not hold is loaded in one
-  /// loader call. A value that does not parse is left for [decode] to report.
+  /// loader call. That includes the references of values an earlier call
+  /// parsed but could not resolve, such as a pin written since. A value
+  /// that does not parse is left for [decode] to report.
   Future<void> resolve(Iterable<Object?> stored) async {
     final digests = <String>{};
     for (final value in stored) {
-      if (value == null ||
-          _documents.containsKey(value) ||
-          _decoded.containsKey(value)) {
-        continue;
+      if (value == null || _decoded.containsKey(value)) continue;
+      var parsed = _parsed[value];
+      if (parsed == null) {
+        final Map<String, dynamic> document;
+        try {
+          document = decodeCatalogBytes(value);
+        } on Object {
+          continue;
+        }
+        parsed = _parsed[value] = (
+          document: document,
+          references: _referencesOf(document),
+        );
       }
-      final Map<String, dynamic> document;
-      try {
-        document = decodeCatalogBytes(value);
-      } on Object {
-        continue;
-      }
-      _documents[value] = document;
-      digests.addAll(_references(document));
+      digests.addAll(parsed.references);
     }
     await loadSelections(digests);
   }
@@ -565,10 +590,10 @@ final class CatalogSetResolver {
   CatalogSetEvidence decode(Object stored) {
     final done = _decoded[stored];
     if (done != null) return done;
-    final document = _documents[stored];
-    if (document == null) return fromJson(decodeCatalogBytes(stored));
-    final evidence = fromJson(document);
-    _documents.remove(stored);
+    final parsed = _parsed[stored];
+    if (parsed == null) return fromJson(decodeCatalogBytes(stored));
+    final evidence = fromJson(parsed.document);
+    _parsed.remove(stored);
     return _decoded[stored] = evidence;
   }
 
@@ -579,9 +604,10 @@ final class CatalogSetResolver {
       // digest resolves it through [selection].
       CatalogSetEvidence.fromJson(document);
 
-  /// The selection digests [document] references: none for v1, which embeds
-  /// its selection.
-  static Set<String> _references(Map<String, dynamic> document) => const {};
+  /// The selection digests a stored [document] references: none for v1,
+  /// which embeds its selection.
+  static Set<String> _storedReferences(Map<String, dynamic> document) =>
+      const {};
 }
 
 final _catalogDigest = RegExp(r'^[0-9a-f]{64}$');
