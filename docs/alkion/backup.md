@@ -37,7 +37,9 @@ the three compression fields and the snapshot bytes uncompressed in place of
 the member. Readers accept exactly versions 1, 2 and 3 (an allowlist) and read
 versions 1 and 2 as before. Any other version is refused with
 `backup_version_unsupported`, never guessed. Builds that write version 2 accept
-only versions 1 and 2, so they refuse a version 3 file the same way.
+only versions 1 and 2, so they refuse a version 3 file the same way; the
+schema-8 host verifier was checked to do so (storage footprint S9a in
+[acceptance](acceptance.md#storage-footprint-schema-9--2026-12-05)).
 
 | Manifest field | Content |
 | --- | --- |
@@ -152,12 +154,20 @@ removal is therefore not restorable here; keep it as the input for the later
 one-shot migration. Below the floor the file is still a valid backup.
 
 The host tool `make -C app alkion-verify-backup` (with `ALKION_BACKUP` and a
-fresh `ALKION_OUTPUT`) verifies schema versions 1 to 8 in container versions 1
+fresh `ALKION_OUTPUT`) verifies schema versions 1 to 9 in container versions 1
 to 3 and prints an `in_app_restore` field: restorable, or "not restorable
 here" for schema versions below 8. Its `container` field also reports
 `compression` (`gzip`, or `none` for versions 1 and 2) and `snapshot_bytes`.
 Run it on the copy you took off the device before installing a build that
 cannot restore it.
+
+New backups hold schema 9 ([storage](storage.md#compact-catalog-set-evidence-schema-9)),
+which marks compact catalog set evidence. A build of schema 8 refuses such a
+snapshot as `backup_newer_schema`, in a version 2 container as in version 3,
+at its version gate before any row is read, and so never decodes the newer
+evidence. Its verifier and restore refuse a version 3 container even earlier,
+as `backup_version_unsupported`. Going back to a schema-8 build therefore needs
+a backup that build made.
 
 A version 8 backup of a profile that the legacy check would refuse (see
 [storage](storage.md#legacy-profile-gate)) is not made restorable by the
@@ -213,6 +223,11 @@ inspection copy or staging, with the bound injected in place of 512 MiB where
 the output must pass it. It also appends nine shapes of bytes, each ending in
 a copy of the trailer, to 300 random members of varied sizes (the decoder alone
 takes many of them), checks that each is refused while the members alone pass,
-and runs the host verifier on damaged version 3 files. The retired
+and runs the host verifier on damaged version 3 files.
+`test/alkion/recovery/older_build_refusal_test.dart` takes a schema-9 profile
+holding version 2 set evidence and a registry cut at schema 8: verification
+and restore refuse its snapshot as `backup_newer_schema` in containers 2 and
+3, leaving no inspection copy, target or change to an existing schema-8
+profile, and the store itself is refused as newer, byte for byte. The retired
 proof target is described in [recovery](recovery.md#proof-target). Physical `ENOSPC`, power loss, Android
 storage/share destinations and off-device media are UNRUN.

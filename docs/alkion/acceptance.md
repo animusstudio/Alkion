@@ -6,6 +6,62 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Storage footprint (schema 9) — 2026-12-05
+
+Implements the [storage footprint plan](../plans/2026-12-05-storage-footprint.md)
+against its [specification](../specs/2026-12-05-storage-footprint.md) on
+branch `feat/storage-footprint-20261205` (base `09e4c727`); not integrated
+into `main`. Contracts: [storage](storage.md#compact-catalog-set-evidence-schema-9)
+and [backup](backup.md). Status of S1–S11 at `1414c3cf`; test counts and
+commands are in the plan's task state.
+
+| Criterion | Status | Evidence |
+| --- | --- | --- |
+| S1 footprint | **Missed**, before A-T1b | Below |
+| S2 read equivalence | Met | `test/data/storage_equivalence_test.dart` S2 group, against the frozen schema-8 fixture in `test/fixtures/storage_schema8/` (T2, review PASS) |
+| S3 mixed profiles | Met | Same file, S3 group: restored v1 rows keep their bytes, an edit writes every set as v2, a dropped set's tombstone keeps its own form (`67975987`), PR count in a mixed session (`f73611d4`) |
+| S4 integrity | Met | `test/data/catalog_set_v2_write_test.dart` S4 group |
+| S5 atomic replay | Met | Same file, S5 group |
+| S6 shared muscle parts | **Waits on A-T1b** | Plan task T3, after [public catalog bundle](../plans/2026-11-23-public-catalog-bundle.md) A-T1b |
+| S7 no set-evidence byte arrays | Met | Same file, S7 tests, including the finish recovery snapshot (`9f7396ab`); the regenerated year below holds no number array in its 182 finish inputs or 4,032 `workoutSet` payloads, and all 4,032 recovery sets are v2 |
+| S8 backup v3 | Met at `701cdeef` | `test/alkion/recovery/backup_container_v3_test.dart`; the accepted residual (crafted padding before the member) is in [backup](backup.md#receiving-verification), the open ratio cap (T4 review F3) in the plan |
+| S9a older verifier | Met | The host verifier in a worktree at `09e4c727`, given the regenerated version 3 backup, failed with `backup_version_unsupported` |
+| S9b, S9c older registry | Met | `test/alkion/recovery/older_build_refusal_test.dart` (registry cut at schema 8): `backup_newer_schema` in containers 2 and 3, `newer_schema_preserved` on open, nothing staged or changed |
+| S10 isolation | Met | `catalog_set_v2_write_test.dart` S10 group |
+| S11 send unchanged | Met | `app/lib/animus/`, `workout_send_test.dart` and `app/test/fixtures/animus_workout_upload/` unchanged since `09e4c727`; they pass in the full suite and `tests/test_animus_workout_upload_fixtures.py` |
+
+**S1 measurement.** The synthetic year (182 workouts, 4,032 sets, 57 catalog
+exercises), regenerated at `1414c3cf` against the staged private catalog by
+`tool/mock_training_dataset_test.dart`. Each finish now carries the recovery
+snapshot a live finish builds (`891eb276`). MB are 10^6 bytes.
+
+| | Snapshot | Backup (v3) |
+| --- | ---: | ---: |
+| Baseline `09e4c727` | about 93 MB | about 93 MB |
+| T2 `e4595625` (constant recovery marker) | 53.9 MB | 9.9 MB |
+| This build | 58,863,616 B (58.9 MB) | 10,524,707 B (10.5 MB) |
+| D5 share: muscle pins 17,118,148 B and `catalogDefinitionCreate` inputs 17,271,026 B | 34,389,174 B | |
+| This build without the D5 share | 24.5 MB by subtraction; 23.9 MB in a vacuumed scratch copy with those bytes emptied | about 2.8 MB (that copy gzipped) |
+| Target | ≤ 15 MB | ≤ 5 MB |
+
+Without the D5 share the backup target is met and the snapshot target is
+missed by about 8.9 MB. A-T1b shrinks the D5 share rather than removing it,
+so S1 is measured again after A-T1b. Of the 23.9 MB left, by page size:
+
+- `operations` 9.8 MB. The 182 finish inputs are 8.97 MB, about 49 KB each:
+  the recovery snapshot 4.88 MB (26.8 KB each, about 1 KB of it per block
+  for the last session's sets), the set objects 2.55 MB, and `selections`
+  1.30 MB.
+- `record_revisions` 5.2 MB, of which `workoutSet` payloads 3.03 MB.
+- `sets` 2.8 MB (`catalog_set_bytes` 1.03 MB) and `derived_results` 2.4 MB.
+- Indexes about 2.4 MB.
+
+No further cut is started without the owner: the plan names the per-set
+digest repeated in the recovery snapshot as the next candidate.
+
+Not yet run: the final review of the integrated range and the owner device
+check (plan task T5 notes).
+
 ## Legacy UI removal T2: transfer, mapping and exports — 2026-11-24
 
 Implements T2 of the approved [legacy UI removal plan](../plans/2026-11-23-legacy-ui-removal.md).

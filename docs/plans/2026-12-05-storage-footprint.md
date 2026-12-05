@@ -157,7 +157,59 @@ Record each result as `command → result @ SHA`.
   S1 measurement give it a representative recovery (about 18.6 KB per workout,
   about 3.4 MB a year). If S1 is then missed, the next cut is the per-set digest
   repeated in the recovery.
-- T5: in progress. T3: waits for A-T1b.
+- T5: `cc5b6287` (carried T2 note: `finishRecoveryReferences` reads set
+  evidence from any `Map` with string keys; test
+  `test/data/finish_recovery_references_test.dart`), `891eb276` (the
+  generator's finishes carry the recovery a live finish builds: blocks through
+  `resolveSlot`, `authoredRepRangeFor` and `attachCatalogReference` over the
+  exact-context reference read before each finish, the draft through
+  `SessionDraft.fromJson`/`toRecoveryJson` and `FinishedSession`, and the
+  finish's `recoverySelections`; seed, simulation and counts unchanged; the
+  report adds the D5 share), `1414c3cf` (S9b/S9c,
+  `test/alkion/recovery/older_build_refusal_test.dart`), then the contract
+  docs `docs/alkion/{storage,backup,acceptance}.md` and this entry.
+  - `MOCK_DATASET_OUT=<fresh scratch dir> MOCK_DATASET_CATALOG=<staged private
+    catalog> fvm flutter test --no-pub tool/mock_training_dataset_test.dart` →
+    All tests passed @ `1414c3cf`: 182 workouts, 4,032 sets; snapshot
+    58,863,616 B (14,371 pages × 4 KiB, freelist 0), container 10,524,707 B,
+    unaccounted 5,327,945 B. D5 share 34,389,174 B (muscle pins 17,118,148 B,
+    `catalogDefinitionCreate` inputs 17,271,026 B); without it 24,474,442 B by
+    subtraction, 23,900,160 B in a vacuumed scratch copy with those bytes
+    emptied, about 2.8 MB gzipped. **S1 missed**: the backup target is met
+    without the D5 share, the snapshot target is missed by about 8.9 MB.
+    Top columns: `operations.input_bytes` 26.7 MB (finish inputs 8.97 MB:
+    recovery 4.88 MB at 26.8 KB a finish, set objects 2.55 MB, `selections`
+    1.30 MB), `catalog_pins.raw_bytes` 17.2 MB, `record_revisions.payload_bytes`
+    3.8 MB (`workoutSet` 3.03 MB), `sets.catalog_set_bytes` 1.0 MB,
+    `derived_results.coverage_bytes` 0.65 MB. The year holds no set-evidence
+    number array (S7). Per-table report in
+    [acceptance](../alkion/acceptance.md#storage-footprint-schema-9--2026-12-05).
+    No further cut started; the next candidate stays the per-set digest in the
+    recovery, for the owner to decide.
+  - S9a: `ALKION_BACKUP=<that v3 backup> ALKION_OUTPUT=<fresh scratch dir>
+    make -C app alkion-verify-backup` in a temporary worktree at `09e4c727` →
+    `Verification failed: Alkion store: backup_version_unsupported` (exit 2,
+    `failure.json` category `backup_version_unsupported`); worktree removed.
+    The same command at `1414c3cf` → verified, schema 9, container 3, gzip,
+    `restorable here`.
+  - `make -C app test TEST="test/data/finish_recovery_references_test.dart
+    test/data/catalog_set_v2_write_test.dart"` → 22 passed @ `cc5b6287`.
+    `make -C app test TEST=test/alkion/recovery/older_build_refusal_test.dart`
+    → 4 passed @ `1414c3cf`.
+  - `python3 -m unittest discover -s tests -p
+    test_animus_workout_upload_fixtures.py` → 3 passed; `app/lib/animus/`,
+    `workout_send_test.dart` and the upload fixtures unchanged since
+    `09e4c727` (S11).
+  - `make -C app analyze` → No issues @ `1414c3cf`. `make -C app format` →
+    0 changed @ `1414c3cf`.
+  - `make -C app test TEST=--concurrency=2` → 4510 passed, 16 skipped, 0 failed
+    @ `1414c3cf`.
+  - `make -C app alkion-store-recovery ALKION_OUTPUT=<fresh scratch dir>
+    ALKION_CASE_ARGS="--case workflow-finish --case workflow-refinish --case
+    workflow-history-edit"` → PASS: 42 real production-store cases @ `1414c3cf`.
+- T3: waits for A-T1b, then S6 and the D5 re-measure of S1.
 
 Baseline measurement, synthetic year at `09e4c727`: snapshot about 93 MB, backup
-93 MB, 182 workouts, 4,032 sets. Next: T5.
+93 MB, 182 workouts, 4,032 sets. Next: the final review of the integrated
+range, then the owner device check (T5 notes); S1 needs an owner decision
+(above), and T3 with the S1 re-measure waits for A-T1b.
