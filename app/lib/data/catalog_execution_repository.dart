@@ -588,7 +588,9 @@ final class _RecordedMuscleCache {
 /// connection worker (plan D1): their pins and record revisions are read,
 /// hashed, decoded and checked there, so pin bytes never reach the UI
 /// isolate. Top-level, so the worker copy captures only these arguments.
-/// Any failure there or of the worker itself throws
+/// A [StoreException] (the worker's own [muscleResolutionWorkerFailed], or
+/// one from [tx] such as an expired transaction context) is rethrown
+/// unchanged; any other failure of the worker throws
 /// [muscleResolutionWorkerFailed].
 Future<_RecordedMuscles> _recordedMusclesOffUi(
   LocalRead tx,
@@ -601,9 +603,12 @@ Future<_RecordedMuscles> _recordedMusclesOffUi(
       (db) async => _recordedMusclesIn(db, profileId, selections, fail: fail),
     );
   } on StoreException {
+    // The worker's own failure, or the transaction's (an expired context):
+    // its category is kept.
     rethrow;
   } on Object {
-    // The worker ended without a result, or its answer could not be sent.
+    // Anything else: the worker ended without a result, or its answer could
+    // not be sent.
     throw const StoreException(muscleResolutionWorkerFailed);
   }
 }
