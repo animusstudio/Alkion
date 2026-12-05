@@ -51,6 +51,45 @@ re-pinned `muscle_bundle_ref`, scope binding. Refuse unknown manifest versions a
 **A-T3.** Tests with synthetic bundles: valid, malformed, newer version, digest mismatch, forbidden key
 in catalog or muscle file, lineage mismatch.
 
+### A-T1b decision: `alkion-muscle-pin/3` (fixed 2026-12-05, frozen after the task 1 review)
+
+Matches D5 of the storage footprint plan (2026-12-05, not yet merged). The catalog-send plan builds on it.
+- **Row:** `catalog_pins` namespace `alkion.exercise-catalog:muscle`, `schema_version` `alkion-muscle-pin/3`,
+  `pin_id` = `digest` = SHA-256 of `localBytes(pin)` (the selection's `musclePinDigest`); ancestry
+  `localBytes({"source_bundle_sha256": …})`. Selection evidence keeps its v2 shape.
+- **Pin, exactly these keys:** `format` `"alkion-muscle-pin"`, `version` `3`, `catalogNamespace`
+  `"alkion-exercises"`, `catalogRevision`, `sourceCatalogSha256` (`catalog.json` bytes, the selection's
+  `bundleDigest`), `sourceNamespace` `"alkion.exercise-catalog"`, `sourceRevision` (muscle file revision),
+  `sourceBundleSha256` (`muscles.json` bytes), `scopeRegistryRef` (`{revision, sha256}` from `muscles.json`),
+  `execution` (`catalogExecutionSnapshot`), `executionSha256`, `profile` (the public profile row as read),
+  `assessment` (`{id, assessment_status}`), `claims` (public claim rows the relationships cite, sorted by `id`),
+  `sources` (public source rows those claims cite, sorted by `id`), `sharedParts`
+  (`{anatomy, measurementDefinition, scopeDefinition, semanticMap}`, each the SHA-256 of `localBytes(part)`).
+- **Shared parts:** `anatomy` and `semanticMap` are `muscles.json` `anatomy` and `semantic_map`;
+  `scopeDefinition` is the scope row; `measurementDefinition` is the catalog `measurement_profiles` row.
+  Each is stored once per profile (namespace `alkion.exercise-catalog:muscle-shared`, `schema_version`
+  `alkion-muscle-shared/1`, `pin_id` = `digest`, raw bytes `localBytes(part)`, ancestry
+  `localBytes({"part": "<key>"})`, `INSERT OR IGNORE`). The definition intent carries `muscle_pin` and, under
+  `muscle_shared` (`{digest: part}`), only the parts the profile did not hold when prepared; execution
+  stores them in the same transaction and refuses a pin whose parts are neither held nor inline.
+- **Read:** a v3 pin is used only when its row digest, closed key set, the public schema check of
+  `profile`, `claims` and `sources`, and every shared part's digest and schema check pass.
+- **Dropped from v2:** `legacy`, `humanQualificationVerified` (always false in code), inline shared parts,
+  assessment text, private claim and source fields. Stored v2 pins stay readable (D5), checked on the
+  fields the reader uses; no v2 pin is written. An older build reads a v3 pin as unavailable muscle data.
+
+### Part A task state
+
+| Task | Scope | State |
+| --- | --- | --- |
+| 1 (A-T1 + A-T1b) | Public catalog, muscle and scope readers; pin v3 write and read; synthetic public fixtures. One task: both change the same reader and an intermediate state would label v3 content as v2. | Not started |
+| 2 (A-T2) | Manifest reader and lineage check | Not started |
+| 3 (A-T3) | Synthetic bundle test matrix | Not started |
+
+Baseline re-located on `98ab1889` (wave 2 removed the legacy store; the cited loader checks still exist
+there). Between part A and part B a staged private v2 catalog no longer loads in a Dev build: it shows the
+not-included state until part B ships the public bundle.
+
 ## Part B: ship the approved export
 
 **B-T1. Import.** `app/assets/catalog/` holds the export exactly, with licence text, `NOTICE.md`,
