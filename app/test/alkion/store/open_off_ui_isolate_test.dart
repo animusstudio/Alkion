@@ -33,6 +33,12 @@ const _responsive = Duration(milliseconds: 100);
 /// the preflight needed a few hundred milliseconds for on the UI isolate.
 const _bulkBytes = 16 * 1024 * 1024;
 
+/// Bulk for the migration test. Migration 8 hashes one table at a time, so
+/// its stall grows with the largest table: about 140 ms at [_bulkBytes] with
+/// the digests on the UI isolate, too close to [_responsive] to tell a
+/// regression from noise; about 310 ms at this size.
+const _migrationBulkBytes = 40 * 1024 * 1024;
+
 Matcher _category(String category) => throwsA(
   isA<StoreException>().having((e) => e.category, 'category', category),
 );
@@ -261,7 +267,7 @@ void main() {
         schema: schemaRegistryAt(7),
       );
       try {
-        await addSyntheticBulk(v7, _bulkBytes);
+        await addSyntheticBulk(v7, _migrationBulkBytes);
       } finally {
         await v7.close();
       }
