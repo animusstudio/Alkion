@@ -2,6 +2,8 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
+import 'package:meta/meta.dart';
+import 'package:sqlite3/common.dart' show CommonDatabase;
 import 'package:uuid/uuid.dart';
 
 import '../catalog/catalog.dart';
@@ -89,6 +91,9 @@ final class _CatalogMusclePinRead {
   final _decoded =
       HashMap<Map<String, dynamic>, _CatalogDecodedPin?>.identity();
 
+  /// Rows hashed and decoded so far.
+  int decodes = 0;
+
   List<Map<String, dynamic>> matching(CatalogSelectionEvidence selection) =>
       selection.musclePinDigest == null
       ? _namespaces['${selection.catalogNamespace}:execution'] ?? const []
@@ -97,6 +102,7 @@ final class _CatalogMusclePinRead {
 
   _CatalogDecodedPin? decode(Map<String, dynamic> row) {
     if (_decoded.containsKey(row)) return _decoded[row];
+    decodes++;
     try {
       final bytes = (row['raw_bytes'] as List).cast<int>();
       return _decoded[row] = _CatalogDecodedPin(
@@ -493,13 +499,249 @@ Future<List<OperationDependency>> catalogSelectionDependencies(
   ];
 }
 
+/// The deterministic catalog id of [key] in [profileId]'s store.
+String _catalogId(String profileId, String key) =>
+    const Uuid().v5(Namespace.url.value, 'alkion-catalog:$profileId:$key');
+
+/// A muscle resolution worker failed: its reads or its checks threw, or the
+/// connection worker ended without a result. Callers present it as
+/// unavailable, never as an empty workload.
+const muscleResolutionWorkerFailed = 'muscle_resolution_worker_failed';
+
+/// Test seam: while true, every muscle resolution worker throws on the
+/// connection worker, so a worker failure reaches callers.
+@visibleForTesting
+bool debugFailMuscleResolutionWorker = false;
+
+/// Muscle pins hashed and decoded by [CatalogExecutionRepository.resolveMuscles]
+/// workers for this isolate so far: a cached resolution adds none.
+@visibleForTesting
+int get debugResolvedMusclePinDecodes => _resolvedMusclePinDecodes;
+var _resolvedMusclePinDecodes = 0;
+
+/// How far one selection's recorded resolution got on the worker.
+enum _MuscleStage { foreign, history, recorded }
+
+/// What the connection worker found for one selection: a refusal before its
+/// recorded pin was consulted, or the recorded resolution itself. Everything
+/// here is sendable between isolates.
+final class _RecordedMuscle {
+  const _RecordedMuscle(
+    this.stage,
+    this.resolution, {
+    this.namespace,
+    this.namespaceRows,
+  });
+  final _MuscleStage stage;
+
+  /// The refusal's reason, or the recorded resolution.
+  final CatalogMuscleResolution resolution;
+
+  /// A version 1 selection's execution namespace and how many pins it held
+  /// when resolved. Pins are only ever added, so the same count is the same
+  /// candidate set.
+  final String? namespace;
+  final int? namespaceRows;
+}
+
+/// The worker's answer for one call: per resolution key, and how many pins
+/// it hashed and decoded.
+final class _RecordedMuscles {
+  const _RecordedMuscles(this.selections, this.decodes);
+  final Map<String, _RecordedMuscle> selections;
+  final int decodes;
+}
+
+/// Successful recorded resolutions of one store generation and profile
+/// (plan D2), by selection resolution key. A recorded success cannot change
+/// within a generation: pins and record revisions are immutable and only
+/// ever added, its explicit pin is one primary key, and a version 1
+/// namespace is rechecked by count. Failures are never kept, because a later
+/// write can supply what was missing.
+final class _RecordedMuscleCache {
+  _RecordedMuscleCache(this.profileId, this.generation);
+  final String profileId;
+  final int generation;
+  final entries = <String, _RecordedMuscle>{};
+
+  static final _byDatabase = Expando<_RecordedMuscleCache>(
+    'recorded muscle resolutions',
+  );
+
+  /// [db]'s cache for [token]'s profile and generation; another profile or
+  /// generation starts an empty one.
+  static _RecordedMuscleCache of(LocalDatabase db, StoreToken token) {
+    final cache = _byDatabase[db];
+    if (cache != null &&
+        cache.profileId == token.profileId &&
+        cache.generation == token.generation) {
+      return cache;
+    }
+    return _byDatabase[db] = _RecordedMuscleCache(
+      token.profileId,
+      token.generation,
+    );
+  }
+}
+
+/// Resolves [selections] (by resolution key) recorded in [tx] on its
+/// connection worker (plan D1): their pins and record revisions are read,
+/// hashed, decoded and checked there, so pin bytes never reach the UI
+/// isolate. Top-level, so the worker copy captures only these arguments.
+/// Any failure there or of the worker itself throws
+/// [muscleResolutionWorkerFailed].
+Future<_RecordedMuscles> _recordedMusclesOffUi(
+  LocalRead tx,
+  Map<String, CatalogSelectionEvidence> selections, {
+  required bool fail,
+}) async {
+  final profileId = tx.profileId;
+  try {
+    return await tx.computeWithDatabase(
+      (db) async => _recordedMusclesIn(db, profileId, selections, fail: fail),
+    );
+  } on StoreException {
+    rethrow;
+  } on Object {
+    // The worker ended without a result, or its answer could not be sent.
+    throw const StoreException(muscleResolutionWorkerFailed);
+  }
+}
+
+/// The worker side of [_recordedMusclesOffUi]: one profile-scoped read
+/// supplies every pin and history revision [selections] use, then each is
+/// checked as [CatalogExecutionRepository.resolveMuscles] always has.
+_RecordedMuscles _recordedMusclesIn(
+  CommonDatabase db,
+  String profileId,
+  Map<String, CatalogSelectionEvidence> selections, {
+  required bool fail,
+}) {
+  try {
+    if (fail) throw StateError('muscle resolution worker fault');
+    List<Map<String, dynamic>> getAll(String sql, List<Object?> parameters) => [
+      for (final row in db.select(sql, parameters))
+        Map<String, dynamic>.from(row),
+    ];
+    final rows = <Map<String, dynamic>>[];
+    final explicitPins = {
+      for (final selection in selections.values)
+        if (selection.musclePinDigest != null)
+          (selection.musclePinNamespace, selection.musclePinDigest),
+    }.toList();
+    for (var offset = 0; offset < explicitPins.length; offset += 250) {
+      final chunk = explicitPins.skip(offset).take(250).toList();
+      rows.addAll(
+        getAll(
+          'SELECT * FROM catalog_pins WHERE profile_id=? AND '
+          '(${List.filled(chunk.length, '(namespace=? AND pin_id=?)').join(' OR ')})',
+          [
+            profileId,
+            for (final ref in chunk) ...[ref.$1, ref.$2],
+          ],
+        ),
+      );
+    }
+    // V1 has no pin pointer; only its execution namespace can supply candidates.
+    final legacyNamespaces = {
+      for (final selection in selections.values)
+        if (selection.musclePinDigest == null && selection.variantId != null)
+          '${selection.catalogNamespace}:execution',
+    };
+    final namespaceRows = <String, int>{};
+    for (final namespace in legacyNamespaces) {
+      final found = getAll(
+        'SELECT * FROM catalog_pins WHERE profile_id=? AND namespace=?',
+        [profileId, namespace],
+      );
+      namespaceRows[namespace] = found.length;
+      rows.addAll(found);
+    }
+    final references = <(String, String, int)>{
+      for (final selection in selections.values) ...[
+        ('trackingContext', selection.contextId, selection.contextRevision),
+        if (selection.bindingId != null)
+          ('catalogBinding', selection.bindingId!, selection.bindingRevision!),
+      ],
+    }.toList();
+    final history = <(String, String, int), Map<String, dynamic>>{};
+    // Stay below SQLite's portable parameter limit while batching exact refs.
+    for (var offset = 0; offset < references.length; offset += 250) {
+      final chunk = references.skip(offset).take(250).toList();
+      for (final row in getAll(
+        'SELECT kind,record_id,revision,payload_bytes,deleted FROM record_revisions '
+        'WHERE profile_id=? AND (${List.filled(chunk.length, '(kind=? AND record_id=? AND revision=?)').join(' OR ')})',
+        [
+          profileId,
+          for (final ref in chunk) ...[ref.$1, ref.$2, ref.$3],
+        ],
+      )) {
+        history[(
+              row['kind'] as String,
+              row['record_id'] as String,
+              row['revision'] as int,
+            )] =
+            row;
+      }
+    }
+    final pins = _CatalogMusclePinRead(rows);
+    _RecordedMuscle resolve(CatalogSelectionEvidence selection) {
+      if (selection.variantId != null &&
+          selection.exerciseId !=
+              _catalogId(
+                profileId,
+                'exercise:${selection.catalogNamespace}:${selection.variantId}',
+              )) {
+        return const _RecordedMuscle(
+          _MuscleStage.foreign,
+          CatalogMuscleResolution(reason: 'foreign_profile_or_namespace'),
+        );
+      }
+      final failure = _catalogSelectionHistoryFailure(
+        selection,
+        history[(
+          'trackingContext',
+          selection.contextId,
+          selection.contextRevision,
+        )],
+        history[(
+          'catalogBinding',
+          selection.bindingId,
+          selection.bindingRevision,
+        )],
+      );
+      if (failure != null) {
+        return _RecordedMuscle(
+          _MuscleStage.history,
+          CatalogMuscleResolution(reason: failure),
+        );
+      }
+      final namespace =
+          selection.musclePinDigest == null && selection.variantId != null
+          ? '${selection.catalogNamespace}:execution'
+          : null;
+      return _RecordedMuscle(
+        _MuscleStage.recorded,
+        _resolveRecordedMuscle(selection, rows, pinRead: pins),
+        namespace: namespace,
+        namespaceRows: namespaceRows[namespace],
+      );
+    }
+
+    return _RecordedMuscles({
+      for (final MapEntry(:key, value: selection) in selections.entries)
+        key: resolve(selection),
+    }, pins.decodes);
+  } on Object {
+    // Only a sendable error may leave the worker.
+    throw const StoreException(muscleResolutionWorkerFailed);
+  }
+}
+
 final class CatalogExecutionRepository {
   const CatalogExecutionRepository.local(this.db);
   final LocalDatabase db;
-  String _id(String key) => const Uuid().v5(
-    Namespace.url.value,
-    'alkion-catalog:${db.profileId}:$key',
-  );
+  String _id(String key) => _catalogId(db.profileId, key);
   String defaultContextIdFor(String exerciseId) =>
       _id('context:$exerciseId:default');
   bool isDefaultContext(CatalogSelectionEvidence selection) =>
@@ -951,6 +1193,11 @@ final class CatalogExecutionRepository {
 
   /// One profile-scoped read supplies every pin used by the workout. Current
   /// definitions and their tombstones do not erase immutable historical pins.
+  ///
+  /// The recorded resolution runs on the read transaction's connection
+  /// worker (plan D1), and its successes are kept for this store generation
+  /// and profile (D2); the comparison with [currentBundle] stays here. A
+  /// worker failure throws, so callers present it as unavailable.
   Future<Map<String, CatalogMuscleResolution>> resolveMuscles(
     List<CatalogSelectionEvidence> selections, {
     CatalogBundle? currentBundle,
@@ -961,145 +1208,126 @@ final class CatalogExecutionRepository {
         selection.muscleResolutionKey: selection,
     };
     if (unique.isEmpty) return {};
-    final rows = <Map<String, dynamic>>[];
-    final explicitPins = {
-      for (final selection in unique.values)
-        if (selection.musclePinDigest != null)
-          (selection.musclePinNamespace, selection.musclePinDigest),
-    }.toList();
-    for (var offset = 0; offset < explicitPins.length; offset += 250) {
-      final chunk = explicitPins.skip(offset).take(250).toList();
-      rows.addAll(
-        await tx.getAll(
-          'SELECT * FROM catalog_pins WHERE profile_id=? AND '
-          '(${List.filled(chunk.length, '(namespace=? AND pin_id=?)').join(' OR ')})',
-          [
-            tx.profileId,
-            for (final ref in chunk) ...[ref.$1, ref.$2],
-          ],
-        ),
-      );
-    }
-    // V1 has no pin pointer; only its execution namespace can supply candidates.
-    final legacyNamespaces = {
-      for (final selection in unique.values)
-        if (selection.musclePinDigest == null && selection.variantId != null)
-          '${selection.catalogNamespace}:execution',
-    };
-    for (final namespace in legacyNamespaces) {
-      rows.addAll(
-        await tx.getAll(
-          'SELECT * FROM catalog_pins WHERE profile_id=? AND namespace=?',
-          [tx.profileId, namespace],
-        ),
-      );
-    }
-    final references = <(String, String, int)>{
-      for (final selection in unique.values) ...[
-        ('trackingContext', selection.contextId, selection.contextRevision),
-        if (selection.bindingId != null)
-          ('catalogBinding', selection.bindingId!, selection.bindingRevision!),
-      ],
-    }.toList();
-    final history = <(String, String, int), Map<String, dynamic>>{};
-    // Stay below SQLite's portable parameter limit while batching exact refs.
-    for (var offset = 0; offset < references.length; offset += 250) {
-      final chunk = references.skip(offset).take(250).toList();
-      for (final row in await tx.getAll(
-        'SELECT kind,record_id,revision,payload_bytes,deleted FROM record_revisions '
-        'WHERE profile_id=? AND (${List.filled(chunk.length, '(kind=? AND record_id=? AND revision=?)').join(' OR ')})',
-        [
-          tx.profileId,
-          for (final ref in chunk) ...[ref.$1, ref.$2, ref.$3],
-        ],
-      )) {
-        history[(
-              row['kind'] as String,
-              row['record_id'] as String,
-              row['revision'] as int,
-            )] =
-            row;
-      }
-    }
-    final pins = _CatalogMusclePinRead(rows);
+    final recorded = await _recordedMuscles(tx, unique);
     return {
-      for (final entry in unique.entries)
-        entry.key: (() {
-          final selection = entry.value;
-          if (selection.variantId != null &&
-              selection.exerciseId !=
-                  _id(
-                    'exercise:${selection.catalogNamespace}:${selection.variantId}',
-                  )) {
-            return const CatalogMuscleResolution(
-              reason: 'foreign_profile_or_namespace',
-            );
-          }
-          final failure = _catalogSelectionHistoryFailure(
-            selection,
-            history[(
-              'trackingContext',
-              selection.contextId,
-              selection.contextRevision,
-            )],
-            history[(
-              'catalogBinding',
-              selection.bindingId,
-              selection.bindingRevision,
-            )],
-          );
-          if (failure != null) {
-            return CatalogMuscleResolution(
-              reason: failure,
-              currentAssessment: currentAssessment,
-            );
-          }
-          final recorded = _resolveRecordedMuscle(
-            selection,
-            rows,
-            pinRead: pins,
-          );
-          if (!currentAssessment) return recorded;
-          final current = currentBundle?.muscleProfileFor(
-            selection.variantId ?? '',
-          );
-          if (recorded.profile == null) {
-            return CatalogMuscleResolution(
-              reason: recorded.reason,
-              currentAssessment: true,
-            );
-          }
-          if (current == null) {
-            return CatalogMuscleResolution(
-              recordedProfile: recorded.profile,
-              reason: 'current_unavailable',
-              currentAssessment: true,
-            );
-          }
-          if (selection.catalogNamespace != 'alkion-exercises' ||
-              current.executionSha256 != recorded.profile!.executionSha256 ||
-              (!current.isLegacy &&
-                  !recorded.profile!.isLegacy &&
-                  catalogCanonicalJson(
-                        current.snapshot['measurementDefinition'],
-                      ) !=
-                      catalogCanonicalJson(
-                        recorded.profile!.snapshot['measurementDefinition'],
-                      ))) {
-            return CatalogMuscleResolution(
-              recordedProfile: recorded.profile,
-              reason: 'incompatible_current_execution',
-              currentAssessment: true,
-            );
-          }
-          return CatalogMuscleResolution(
-            profile: current,
-            recordedProfile: recorded.profile,
-            currentAssessment: true,
-          );
-        })(),
+      for (final MapEntry(:key, value: selection) in unique.entries)
+        key: _assessCurrent(
+          selection,
+          recorded[key]!,
+          currentBundle: currentBundle,
+          currentAssessment: currentAssessment,
+        ),
     };
   });
+
+  /// The recorded stage of [unique] in [tx]: this generation's cached
+  /// successes whose evidence is unchanged, and the rest from the worker.
+  Future<Map<String, _RecordedMuscle>> _recordedMuscles(
+    LocalRead tx,
+    Map<String, CatalogSelectionEvidence> unique,
+  ) async {
+    final cache = _RecordedMuscleCache.of(db, tx.token);
+    final found = <String, _RecordedMuscle>{
+      for (final key in unique.keys)
+        if (cache.entries[key] case final hit?) key: hit,
+    };
+    // A version 1 success holds while its namespace gained no pin.
+    final namespaces = {
+      for (final hit in found.values)
+        if (hit.namespace case final namespace?) namespace,
+    }.toList();
+    if (namespaces.isNotEmpty) {
+      final counts = {
+        for (final row in await tx.getAll(
+          'SELECT namespace,COUNT(*) AS n FROM catalog_pins WHERE profile_id=? '
+          'AND namespace IN (${List.filled(namespaces.length, '?').join(',')}) '
+          'GROUP BY namespace',
+          [tx.profileId, ...namespaces],
+        ))
+          row['namespace']: row['n'],
+      };
+      found.removeWhere((key, hit) {
+        final stale =
+            hit.namespace != null && counts[hit.namespace] != hit.namespaceRows;
+        if (stale) cache.entries.remove(key);
+        return stale;
+      });
+    }
+    final missing = {
+      for (final MapEntry(:key, :value) in unique.entries)
+        if (!found.containsKey(key)) key: value,
+    };
+    if (missing.isEmpty) return found;
+    final resolved = await _recordedMusclesOffUi(
+      tx,
+      missing,
+      fail: debugFailMuscleResolutionWorker,
+    );
+    _resolvedMusclePinDecodes += resolved.decodes;
+    for (final MapEntry(:key, :value) in resolved.selections.entries) {
+      found[key] = value;
+      if (value.stage == _MuscleStage.recorded && value.resolution.available) {
+        cache.entries[key] = value;
+      }
+    }
+    return found;
+  }
+
+  /// [selection]'s resolution from what [found] recorded, compared with the
+  /// current assessment of [currentBundle] when [currentAssessment] is set.
+  static CatalogMuscleResolution _assessCurrent(
+    CatalogSelectionEvidence selection,
+    _RecordedMuscle found, {
+    required CatalogBundle? currentBundle,
+    required bool currentAssessment,
+  }) {
+    switch (found.stage) {
+      case _MuscleStage.foreign:
+        return found.resolution;
+      case _MuscleStage.history:
+        return CatalogMuscleResolution(
+          reason: found.resolution.reason,
+          currentAssessment: currentAssessment,
+        );
+      case _MuscleStage.recorded:
+        break;
+    }
+    final recorded = found.resolution;
+    if (!currentAssessment) return recorded;
+    final current = currentBundle?.muscleProfileFor(selection.variantId ?? '');
+    if (recorded.profile == null) {
+      return CatalogMuscleResolution(
+        reason: recorded.reason,
+        currentAssessment: true,
+      );
+    }
+    if (current == null) {
+      return CatalogMuscleResolution(
+        recordedProfile: recorded.profile,
+        reason: 'current_unavailable',
+        currentAssessment: true,
+      );
+    }
+    if (selection.catalogNamespace != 'alkion-exercises' ||
+        current.executionSha256 != recorded.profile!.executionSha256 ||
+        (!current.isLegacy &&
+            !recorded.profile!.isLegacy &&
+            catalogCanonicalJson(current.snapshot['measurementDefinition']) !=
+                catalogCanonicalJson(
+                  recorded.profile!.snapshot['measurementDefinition'],
+                ))) {
+      return CatalogMuscleResolution(
+        recordedProfile: recorded.profile,
+        reason: 'incompatible_current_execution',
+        currentAssessment: true,
+      );
+    }
+    return CatalogMuscleResolution(
+      profile: current,
+      recordedProfile: recorded.profile,
+      currentAssessment: true,
+    );
+  }
 
   Future<List<CatalogSelectionEvidence>> selectionsForExercise(
     String id,
