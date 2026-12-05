@@ -11,6 +11,7 @@ export 'catalog_load_history.dart' show CatalogLastSet, CatalogLoadReference;
 import 'exercise_repository.dart';
 import 'models.dart';
 import 're_listenable.dart';
+import 'session_writer.dart' show putWorkoutSet;
 
 // ── Mutation builders (pure) ──────────────────────────────────────────────────
 //
@@ -497,19 +498,15 @@ class SessionRepository {
     Map<String, Object?> input, {
     String? operationId,
     List<OperationDependency> dependencies = const [],
+    CatalogSelectionEvidence? catalogSelection,
   }) {
     final set = input['set'] as Map?;
     final typed =
         input['catalog_contract'] == 1 ||
         _observedSets[set?['id']]?['catalog_set_bytes'] != null;
-    final catalog = set?['catalog'] == null
-        ? null
-        : CatalogSetResolver.preResolved().fromJson(
-            catalogEvidenceObject(set!['catalog']),
-          );
     final previousCatalog = _observedSets[set?['id']]?['catalog_set_bytes'];
     final selection =
-        catalog?.selection ??
+        catalogSelection ??
         (previousCatalog == null
             ? null
             : (_observedCatalog[set?['id']] ?? CatalogSetResolver.preResolved())
@@ -548,10 +545,17 @@ class SessionRepository {
     {
       'catalog_contract': 1,
       'mode': 'edit',
-      'set': {'id': setId, 'base': setRevision, 'catalog': evidence.toJson()},
+      // The evidence as its version 2 object and its selection, once (D3, D4).
+      'selections': catalogIntentSelections([evidence]),
+      'set': {
+        'id': setId,
+        'base': setRevision,
+        'catalog': evidence.toStoredJson(),
+      },
     },
     operationId: operationId,
     dependencies: dependencies,
+    catalogSelection: evidence.selection,
   );
   PreparedDomainAction prepareCatalogSetAdd({
     required String sessionId,
@@ -571,10 +575,11 @@ class SessionRepository {
     {
       'catalog_contract': 1,
       'mode': 'add',
+      'selections': catalogIntentSelections([evidence]),
       'set': {
         'id': setId ?? domainUuid.v4(),
         'base': 0,
-        'catalog': evidence.toJson(),
+        'catalog': evidence.toStoredJson(),
         'block_id': blockId,
         'origin_slot_id': originSlotId,
         'origin_slot_revision': originSlotRevision,
@@ -584,6 +589,7 @@ class SessionRepository {
     },
     operationId: operationId,
     dependencies: dependencies,
+    catalogSelection: evidence.selection,
   );
   PreparedDomainAction prepareDelete(
     String id,
@@ -692,13 +698,34 @@ class SessionRepository {
       final next = previous == null
           ? <String, Object?>{}
           : projectionFields(previous);
-      if (mode != 'delete') {
+      // The submitted evidence is a version 2 object (D3); the selection it
+      // names is pinned first, in this transaction (D1, D4).
+      final Uint8List? submitted;
+      if (mode == 'delete') {
+        if (change['catalog'] != null) {
+          throw const StoreException('malformed_catalog_set');
+        }
+        submitted = null;
+      } else {
+        final document = change['catalog'];
+        if (document is! Map) {
+          throw const StoreException('malformed_catalog_set');
+        }
+        submitted = localBytes(catalogEvidenceObject(document));
+      }
+      await writeCatalogSelectionPins(
+        tx,
+        input['selections'],
+        submitted == null
+            ? const {}
+            : catalogSetReferences(decodeCatalogBytes(submitted)),
+        createdAt: intent.createdAt,
+      );
+      if (submitted != null) {
         final catalog = catalogSetResolver(tx);
         final stored = previous?['catalog_set_bytes'];
-        await catalog.resolve([stored]);
-        final evidence = catalog.fromJson(
-          catalogEvidenceObject(change['catalog']),
-        );
+        await catalog.resolve([stored, submitted]);
+        final evidence = decodeSubmittedCatalogSet(catalog, submitted);
         if (!catalogLoggingChangeAllowed(
           evidence,
           previous: stored == null ? null : catalog.decode(stored),
@@ -709,7 +736,7 @@ class SessionRepository {
         next.addAll({
           'exercise_id': evidence.selection.exerciseId,
           'tracking_context_id': evidence.selection.contextId,
-          'catalog_set_bytes': evidence.bytes,
+          'catalog_set_bytes': submitted,
           'weight_kg': null,
           'reps': null,
         });
@@ -736,7 +763,7 @@ class SessionRepository {
         });
       }
       next['updated_at'] = intent.createdAt;
-      final setRevision = await putDomain(
+      final setRevision = await putWorkoutSet(
         tx,
         ref,
         next,
@@ -820,7 +847,7 @@ class SessionRepository {
       }
     }
     // Only the edited set changes; its siblings keep their revisions.
-    final setRevision = await putDomain(
+    final setRevision = await putWorkoutSet(
       tx,
       ref,
       next,

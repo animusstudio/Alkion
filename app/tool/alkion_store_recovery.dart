@@ -556,20 +556,16 @@ Future<LocalAction> recoveryAction(String name, LocalStore store) async {
     ).action;
   }
   if (name == 'workflow-history-edit') {
-    return SessionRepository.local(store).prepareHistoryEdit(
-      'workflow-workout',
-      1,
-      {
-        'mode': 'edit',
-        'catalog_contract': 1,
-        'set': {
-          'id': 'workflow-set',
-          'base': 1,
-          'catalog': workflowSetEvidence('80.12500000000000000100', 6).toJson(),
-        },
-      },
-      operationId: 'workflow-action',
-    ).action;
+    return SessionRepository.local(store)
+        .prepareCatalogSetEdit(
+          sessionId: 'workflow-workout',
+          workoutRevision: 1,
+          setId: 'workflow-set',
+          setRevision: 1,
+          evidence: workflowSetEvidence('80.12500000000000000100', 6),
+          operationId: 'workflow-action',
+        )
+        .action;
   }
   switch (name) {
     case 'domain-plan-clone':
@@ -726,9 +722,9 @@ void validateRecoveryCase(
           'Workout revision boundary',
         );
         final set = sets.singleWhere((r) => r['id'] == 'workflow-set');
-        final metrics = CatalogSetEvidence.fromJson(
-          decodeCatalogBytes(set['catalog_set_bytes'] as Object),
-        ).metrics;
+        final metrics = inventorySetResolver(
+          state,
+        ).decode(set['catalog_set_bytes'] as Object).metrics;
         require(
           metrics['reported_load']!.raw == '80.12500000000000000100' &&
               set['rir'] == 9,
@@ -1203,6 +1199,19 @@ Future<Map<String, Object?>> checkpointReuseCase(
   }
   return report;
 }
+
+/// A resolver of the set evidence in an [inventory] state: the selections
+/// its trusted selection pins hold (storage footprint D1, D6).
+CatalogSetResolver inventorySetResolver(Map<String, Object?> state) =>
+    CatalogSetResolver.preResolved({
+      for (final row in (state['catalog_pins'] as List).cast<Map>())
+        if (row['namespace'] == catalogSelectionPinNamespace &&
+            sha256.convert((row['raw_bytes'] as List).cast<int>()).toString() ==
+                row['pin_id'])
+          row['pin_id'] as String: CatalogSelectionEvidence.fromJson(
+            decodeCatalogBytes(row['raw_bytes'] as Object),
+          ),
+    });
 
 bool invariant(Map<String, Object?> state) {
   final records = state['exercises'] as List;

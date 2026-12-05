@@ -21,6 +21,7 @@ import 'package:alkion/store/local_store.dart';
 import 'package:alkion/store/schema.dart';
 import '../../catalog/catalog_fixture.dart';
 import '../../catalog/muscle_fixture.dart';
+import '../../support/catalog_rows.dart' show storedCatalogSet;
 import 'prepared_intent_retry_test.dart' show FaultDatabase;
 
 void main() {
@@ -260,9 +261,10 @@ void main() {
           [restored.profileId, 'synthetic-v2-muscle-workout'],
         );
         expect(
-          CatalogSetEvidence.fromJson(
-            decodeCatalogBytes(rows.single['catalog_set_bytes']!),
-          ).selection.musclePinDigest,
+          (await storedCatalogSet(
+            restored,
+            rows.single['catalog_set_bytes']!,
+          )).selection.musclePinDigest,
           fresh.selection.musclePinDigest,
         );
       } finally {
@@ -1280,9 +1282,7 @@ void main() {
         expect(await store.getAll('SELECT * FROM operations'), hasLength(2));
         final row = await store.get('SELECT * FROM sets');
         expect(
-          CatalogSetEvidence.fromJson(
-            decodeCatalogBytes(row['catalog_set_bytes']!),
-          ).toJson(),
+          (await storedCatalogSet(store, row['catalog_set_bytes']!)).toJson(),
           metrics(owned.selection).toJson(),
         );
         final states = await store.getAll(

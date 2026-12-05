@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:alkion/catalog/catalog_bundle.dart' show catalogHash;
 import 'package:alkion/data/catalog_execution_repository.dart';
@@ -17,9 +18,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/catalog_rows.dart';
 
-/// Storage footprint T1: the one resolver of stored catalog set evidence
-/// (D6) and the one comparison of exact-context keys (D7), pinned on
-/// synthetic evidence only.
+/// Version 1 stored bytes: the self-contained form schema-8 builds wrote.
+extension on CatalogSetEvidence {
+  Uint8List get v1 => localBytes(toJson());
+}
+
+/// Storage footprint: the one resolver of stored catalog set evidence (D6),
+/// for version 1 and version 2 (D2), and the one comparison of
+/// exact-context keys (D7), pinned on synthetic evidence only.
 void main() {
   /// A synthetic selection whose loads are comparable (external, reported
   /// mass), so load readers consider it.
@@ -79,27 +85,24 @@ void main() {
         'loader', () async {
       final a = evidence('press', '80.125', '5');
       final b = evidence('row', '62.5', '8');
-      final rows = [
-        for (var i = 0; i < 200; i++) i.isEven ? a.bytes : b.bytes,
-        null,
-      ];
+      final rows = [for (var i = 0; i < 200; i++) i.isEven ? a.v1 : b.v1, null];
       final (resolver, calls) = counting();
       await resolver.resolve(rows);
       expect(calls, isEmpty);
       for (final bytes in rows.nonNulls) {
         final resolved = resolver.decode(bytes);
         final direct = CatalogSetEvidence.fromJson(decodeCatalogBytes(bytes));
-        expect(resolved.bytes, bytes);
-        expect(resolved.bytes, direct.bytes);
+        expect(resolved.v1, bytes);
+        expect(resolved.v1, direct.v1);
       }
       // Set evidence nested as a JSON number array (an operation input).
-      final nested = jsonDecode(jsonEncode(a.bytes)) as List;
-      expect(CatalogSetResolver.preResolved().decode(nested).bytes, a.bytes);
+      final nested = jsonDecode(jsonEncode(a.v1)) as List;
+      expect(CatalogSetResolver.preResolved().decode(nested).v1, a.v1);
       expect(calls, isEmpty);
     });
 
     test('a resolved value is parsed and decoded once per read', () async {
-      final bytes = evidence('press', '80', '5').bytes;
+      final bytes = evidence('press', '80', '5').v1;
       final (resolver, _) = counting();
       await resolver.resolve([bytes, bytes]);
       final first = resolver.decode(bytes);
@@ -122,7 +125,7 @@ void main() {
         [0xff, 0xfe],
         utf8.encode('{not json'),
         utf8.encode('[1,2]'),
-        localBytes({...valid, 'version': 2}),
+        localBytes({...valid, 'version': 3}),
         localBytes({...valid, 'format': 'alkion-catalog-set/2'}),
         localBytes({...valid, 'extra': true}),
         localBytes({
@@ -157,7 +160,7 @@ void main() {
     test('readers keep their unreadable paths: never skipped silently, '
         'never zero', () async {
       final selection = loadSelection('press');
-      final good = evidence('press', '80', '5').bytes;
+      final good = evidence('press', '80', '5').v1;
       final bad = utf8.encode('{not json');
       final (resolver, _) = counting();
       await resolver.resolve([good, bad]);
@@ -224,7 +227,7 @@ void main() {
         {'a', 'b'},
       ]);
       await resolver.loadSelections(['a', 'b']);
-      await resolver.resolve([evidence('press', '80', '5').bytes]);
+      await resolver.resolve([evidence('press', '80', '5').v1]);
       expect(calls, hasLength(1));
       expect(identical(resolver.selection('a'), press), isTrue);
       expect(identical(resolver.selection('b'), row), isTrue);
@@ -244,45 +247,56 @@ void main() {
       expect(() => resolver.selection('b'), throwsFormatException);
     });
 
-    test('resolve loads what stored values reference in one batch, and asks '
-        'again for a miss on the same values', () async {
-      // No stored format references a selection yet, so the documents here
-      // name one through a test-only reading of their embedded selection.
+    test('resolve loads what stored v2 values reference in one batch, and '
+        'asks again for a miss on the same values', () async {
       final pinned = <String, CatalogSelectionEvidence>{};
       final calls = <Set<String>>[];
-      final resolver = CatalogSetResolver.withReferences((digests) async {
+      final resolver = CatalogSetResolver((digests) async {
         calls.add({...digests});
         return {
           for (final digest in digests)
             if (pinned[digest] != null) digest: pinned[digest]!,
         };
-      }, (document) => {'pin:${(document['selection'] as Map)['exerciseId']}'});
-      final pressBytes = evidence('press', '80', '5').bytes;
-      final rowBytes = evidence('row', '60', '8').bytes;
-      await resolver.resolve([pressBytes, rowBytes, pressBytes, null]);
-      expect(calls, [
-        {'pin:press', 'pin:row'},
+      });
+      final pressBytes = evidence('press', '80', '5').storedBytes;
+      final rowBytes = evidence('row', '60', '8').storedBytes;
+      // V1 values in the same batch reference nothing.
+      await resolver.resolve([
+        pressBytes,
+        rowBytes,
+        pressBytes,
+        null,
+        evidence('press', '70', '5').v1,
       ]);
-      expect(() => resolver.selection('pin:press'), throwsFormatException);
+      expect(calls, [
+        {press.digest, row.digest},
+      ]);
+      expect(
+        () => resolver.decode(pressBytes),
+        throwsA(isA<UnresolvedCatalogSelection>()),
+      );
       // The pin is written since; resolving the same byte objects asks again.
-      pinned['pin:press'] = press;
+      pinned[press.digest] = press;
       await resolver.resolve([pressBytes, rowBytes]);
-      expect(calls.last, {'pin:press', 'pin:row'});
-      expect(identical(resolver.selection('pin:press'), press), isTrue);
-      expect(() => resolver.selection('pin:row'), throwsFormatException);
+      expect(calls.last, {press.digest, row.digest});
+      expect(identical(resolver.selection(press.digest), press), isTrue);
+      expect(
+        () => resolver.selection(row.digest),
+        throwsA(isA<UnresolvedCatalogSelection>()),
+      );
       // A held selection is not asked for again; the remaining miss is.
       await resolver.resolve([pressBytes, rowBytes]);
-      expect(calls.last, {'pin:row'});
+      expect(calls.last, {row.digest});
       // A decoded value needs nothing more.
-      expect(resolver.decode(pressBytes).bytes, pressBytes);
+      expect(resolver.decode(pressBytes).storedBytes, pressBytes);
       final asked = calls.length;
       await resolver.resolve([pressBytes]);
       expect(calls, hasLength(asked));
-      pinned['pin:row'] = row;
+      pinned[row.digest] = row;
       await resolver.resolve([rowBytes]);
-      expect(calls.last, {'pin:row'});
-      expect(identical(resolver.selection('pin:row'), row), isTrue);
-      expect(resolver.decode(rowBytes).bytes, rowBytes);
+      expect(calls.last, {row.digest});
+      expect(identical(resolver.selection(row.digest), row), isTrue);
+      expect(resolver.decode(rowBytes).storedBytes, rowBytes);
     });
   });
 
@@ -384,6 +398,197 @@ void main() {
         (tx) => loadCatalogSelectionPins(tx, wanted),
       );
       expect(found.keys, [hash(press)]);
+    });
+
+    test('a stored v2 row reaches the loader and decodes from its pin, in '
+        'a read or a write transaction', () async {
+      final set = evidence('press', '80.125', '5');
+      final selection = set.selection;
+      await pin(
+        catalogSelectionPinNamespace,
+        selection.digest,
+        selection.canonicalBytes,
+      );
+      final stored = set.storedBytes;
+      Future<void> check(CatalogSetResolver resolver) async {
+        await resolver.resolve([stored]);
+        final decoded = resolver.decode(stored);
+        expect(decoded.storedBytes, stored);
+        expect(decoded.toJson(), set.toJson());
+        // A synchronous reader given the resolver decodes it.
+        expect(
+          LoggedSet.fromRow({
+            'id': 'set',
+            'exercise_id': 'press',
+            'set_number': 1,
+            'is_warmup': 0,
+            'catalog_set_bytes': stored,
+          }, catalog: resolver).catalog!.toJson(),
+          set.toJson(),
+        );
+      }
+
+      await check(catalogSetResolverFor(db));
+      await db.readTransaction((tx) => check(catalogSetResolver(tx)));
+      await db.writeTransaction((tx) => check(catalogSetResolver(tx)));
+    });
+
+    test('a pin that hashes to its id but is not the canonical encoding is '
+        'not trusted', () async {
+      final selection = loadSelection('press');
+      // Same content, keys in insertion order: a second encoding.
+      final loose = utf8.encode(jsonEncode(selection.toJson()));
+      expect(
+        base64Encode(loose),
+        isNot(base64Encode(selection.canonicalBytes)),
+      );
+      await pin(catalogSelectionPinNamespace, hash(loose), loose);
+      final found = await db.readTransaction(
+        (tx) => loadCatalogSelectionPins(tx, {hash(loose)}),
+      );
+      expect(found, isEmpty);
+    });
+  });
+
+  group('v2 set evidence (D2)', () {
+    final press = loadSelection('press');
+
+    test('keeps the v1 metrics exactly and names the selection by the '
+        'digest of its canonical bytes', () {
+      final set = CatalogSetEvidence(
+        selection: press,
+        metrics: {
+          'reported_load': CatalogMetricEvidence.fromInput(
+            '80.12500000000000000100',
+            metric: 'reported_load',
+            unit: 'lb',
+          ),
+          'repetitions': CatalogMetricEvidence.fromInput(
+            '',
+            metric: 'repetitions',
+            unit: 'count',
+          ),
+        },
+      );
+      final v2 = set.toStoredJson();
+      expect(v2.keys.toSet(), {
+        'format',
+        'version',
+        'selectionDigest',
+        'metrics',
+      });
+      expect(v2['format'], 'alkion-catalog-set');
+      expect(v2['version'], 2);
+      expect(
+        v2['selectionDigest'],
+        sha256.convert(localBytes(press.toJson())).toString(),
+      );
+      expect(jsonEncode(v2['metrics']), jsonEncode(set.toJson()['metrics']));
+      expect(set.storedBytes, localBytes(v2));
+      final decoded = CatalogSetResolver.preResolved({
+        press.digest: press,
+      }).decode(set.storedBytes);
+      expect(decoded.toJson(), set.toJson());
+    });
+
+    test('a malformed v2 document reads as unreadable, and naming its '
+        'references never throws', () async {
+      final valid = evidence('press', '80', '5').toStoredJson();
+      final cases = <Map<String, Object?>>[
+        {...valid, 'selectionDigest': 'not-a-digest'},
+        {...valid, 'selectionDigest': press.digest.toUpperCase()},
+        {...valid, 'selectionDigest': 7},
+        {...valid, 'selectionDigest': null},
+        {...valid}..remove('selectionDigest'),
+        {...valid, 'selection': press.toJson()},
+        {...valid, 'extra': true},
+        {...valid, 'metrics': 'none'},
+        {
+          ...valid,
+          'metrics': {
+            'reported_load': {'state': 'valid', 'raw': 'x', 'unit': 'kg'},
+          },
+        },
+        {...valid, 'format': 'alkion-catalog-set/2'},
+        // The v1 shape claiming version 2.
+        {...evidence('press', '80', '5').toJson(), 'version': 2},
+      ];
+      for (final document in cases) {
+        expect(
+          () => catalogSetReferences(Map<String, dynamic>.from(document)),
+          returnsNormally,
+          reason: '$document',
+        );
+      }
+      final (resolver, _) = counting({press.digest: press});
+      final stored = [for (final document in cases) localBytes(document)];
+      await resolver.resolve(stored);
+      for (final bytes in stored) {
+        expect(
+          () => resolver.decode(bytes),
+          throwsFormatException,
+          reason: utf8.decode(bytes),
+        );
+      }
+    });
+
+    test('a held selection that is not the one the digest names is '
+        'refused', () {
+      final set = evidence('press', '80', '5');
+      expect(
+        () => CatalogSetResolver.preResolved({
+          press.digest: loadSelection('row'),
+        }).decode(set.storedBytes),
+        throwsFormatException,
+      );
+    });
+
+    test('an unresolved v2 reference keeps every reader on its unreadable '
+        'path: never skipped silently, never zero', () async {
+      final selection = loadSelection('press');
+      final good = evidence('press', '80', '5').storedBytes;
+      final missing = evidence('row', '60', '8').storedBytes;
+      final (resolver, _) = counting({press.digest: press});
+      await resolver.resolve([good, missing]);
+      Map<String, dynamic> row(String id, Object bytes) => {
+        'id': id,
+        'session_id': 'session',
+        'exercise_id': 'press',
+        'set_number': id == 'good' ? 1 : 2,
+        'is_warmup': 0,
+        'catalog_set_bytes': bytes,
+        'date': '2026-11-23',
+        'weight_kg': '0',
+        'reps': 0,
+      };
+      final parsed = parseProgressSetRows([
+        row('good', good),
+        row('missing', missing),
+      ], catalog: resolver);
+      expect(parsed.rows.map((r) => r.setId), ['good']);
+      expect(
+        parsed.excluded.single.reason,
+        ProgressExclusion.unreadableEvidence,
+      );
+      expect(
+        StatsRepository.recentPrFromRow(
+          row('missing', missing),
+          catalog: resolver,
+        ),
+        (exerciseId: 'press', weight: null, reps: null, date: '2026-11-23'),
+      );
+      expect(
+        () => LoggedSet.fromRow(row('missing', missing), catalog: resolver),
+        throwsA(isA<UnresolvedCatalogSelection>()),
+      );
+      expect(
+        () => catalogLoadObservations(
+          [row('good', good), row('missing', missing)],
+          selection,
+          catalog: resolver,
+        ),
+        throwsFormatException,
+      );
     });
   });
 

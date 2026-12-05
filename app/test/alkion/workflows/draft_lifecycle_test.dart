@@ -1,7 +1,7 @@
-import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/data/finished_session_store.dart';
-import '../../../tool/alkion_store_recovery.dart' show workflowDraft;
+import '../../../tool/alkion_store_recovery.dart'
+    show inventorySetResolver, workflowDraft;
 import 'resume_history_test.dart' show archiveOwned, checkpoint, seed;
 import 'dart:async';
 import 'dart:convert';
@@ -290,14 +290,13 @@ void main() {
         expect(base64Encode(intent.action.bytes), bytes);
         expect(controller.hasSession, isFalse);
         expect(
-          CatalogSetEvidence.fromJson(
-            decodeCatalogBytes(
-              (await store.get(
-                    "SELECT * FROM sets WHERE id='done'",
-                  ))['catalog_set_bytes']
-                  as Object,
-            ),
-          ).metrics['reported_load']!.raw,
+          (await storedCatalogSet(
+            store,
+            (await store.get(
+                  "SELECT * FROM sets WHERE id='done'",
+                ))['catalog_set_bytes']
+                as Object,
+          )).metrics['reported_load']!.raw,
           '80.125000000000000100',
         );
         expect((await store.getAll('SELECT * FROM sessions')).length, 1);
@@ -648,14 +647,15 @@ void main() {
           });
           // The exact typed load lives in the catalog set evidence.
           expect(
-            CatalogSetEvidence.fromJson(
-              decodeCatalogBytes(
-                (expected['sets'] as List).singleWhere(
-                      (s) => s['id'] == 'workflow-set',
-                    )['catalog_set_bytes']
-                    as Object,
-              ),
-            ).metrics['reported_load']!.raw,
+            inventorySetResolver(expected)
+                .decode(
+                  (expected['sets'] as List).singleWhere(
+                        (s) => s['id'] == 'workflow-set',
+                      )['catalog_set_bytes']
+                      as Object,
+                )
+                .metrics['reported_load']!
+                .raw,
             '80.12500000000000000100',
           );
           expect((expected['operations'] as List), hasLength(1));

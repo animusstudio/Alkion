@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import '../store/local_store.dart';
 import '../domain/evidence.dart';
 import '../domain/local_action.dart';
@@ -110,69 +111,81 @@ class WorkoutRepository {
     String? operationId,
     List<OperationDependency> dependencies = const [],
     Map<String, Object?>? finishTimeEvidence,
-  }) => prepareDomain(
-    db,
-    RecordKind.workout,
-    write.sets.any((set) => set.catalog != null)
-        ? (baseRevision == 0
-              ? LocalActionKind.catalogWorkoutFinish
-              : LocalActionKind.catalogWorkoutReplace)
-        : (baseRevision == 0
-              ? LocalActionKind.workoutFinish
-              : LocalActionKind.workoutReplace),
-    write.id,
-    baseRevision,
-    {
-      if (write.sets.any((set) => set.catalog != null)) 'catalog_contract': 1,
-      'session': {
-        'date': write.dateIso,
-        'original_day_id': write.dayTemplateId,
-        'split_label': write.splitLabel,
-        'duration_min': write.durationMin,
-      },
-      'sets': [
-        for (final set in write.sets)
-          {
-            'id': set.id,
-            'exercise_id': set.exerciseId,
-            'set_number': set.setNumber,
-            'weight_kg': set.catalog != null ? null : set.weightKg,
-            'reps': set.catalog != null
-                ? null
-                : set.rawUntouched.containsKey('reps')
-                ? set.rawUntouched['reps']
-                : set.reps,
-            'rir': set.rawUntouched.containsKey('rir')
-                ? set.rawUntouched['rir']
-                : set.rir,
-            'is_warmup': set.rawUntouched.containsKey('is_warmup')
-                ? set.rawUntouched['is_warmup']
-                : set.isWarmup
-                ? 1
-                : 0,
-            if (set.catalog != null) ...{
-              'catalog_set_bytes': set.catalog!.bytes,
-              'tracking_context_id': set.catalog!.selection.contextId,
+  }) {
+    final catalog = [
+      for (final set in write.sets)
+        if (set.catalog != null) set.catalog!,
+    ];
+    return prepareDomain(
+      db,
+      RecordKind.workout,
+      catalog.isNotEmpty
+          ? (baseRevision == 0
+                ? LocalActionKind.catalogWorkoutFinish
+                : LocalActionKind.catalogWorkoutReplace)
+          : (baseRevision == 0
+                ? LocalActionKind.workoutFinish
+                : LocalActionKind.workoutReplace),
+      write.id,
+      baseRevision,
+      {
+        if (catalog.isNotEmpty) ...{
+          'catalog_contract': 1,
+          // Each selection the sets name, once (storage footprint D4).
+          'selections': catalogIntentSelections(catalog),
+        },
+        'session': {
+          'date': write.dateIso,
+          'original_day_id': write.dayTemplateId,
+          'split_label': write.splitLabel,
+          'duration_min': write.durationMin,
+        },
+        'sets': [
+          for (final set in write.sets)
+            {
+              'id': set.id,
+              'exercise_id': set.exerciseId,
+              'set_number': set.setNumber,
+              'weight_kg': set.catalog != null ? null : set.weightKg,
+              'reps': set.catalog != null
+                  ? null
+                  : set.rawUntouched.containsKey('reps')
+                  ? set.rawUntouched['reps']
+                  : set.reps,
+              'rir': set.rawUntouched.containsKey('rir')
+                  ? set.rawUntouched['rir']
+                  : set.rir,
+              'is_warmup': set.rawUntouched.containsKey('is_warmup')
+                  ? set.rawUntouched['is_warmup']
+                  : set.isWarmup
+                  ? 1
+                  : 0,
+              if (set.catalog != null) ...{
+                // The evidence as its canonical object, never as a JSON number
+                // array (D3); the column keeps its canonical bytes.
+                'catalog_set_bytes': set.catalog!.toStoredJson(),
+                'tracking_context_id': set.catalog!.selection.contextId,
+              },
+              if (set.blockId != null) 'block_id': set.blockId,
+              if (set.originSlotId != null) 'origin_slot_id': set.originSlotId,
+              if (set.originSlotRevision != null)
+                'origin_slot_revision': set.originSlotRevision,
             },
-            if (set.blockId != null) 'block_id': set.blockId,
-            if (set.originSlotId != null) 'origin_slot_id': set.originSlotId,
-            if (set.originSlotRevision != null)
-              'origin_slot_revision': set.originSlotRevision,
-          },
-      ],
-      'set_bases': setBases,
-      'recovery': recovery,
-      'draft_revision': draftRevision,
-      'draft_id': draftId,
-      if (finishTimeEvidence != null)
-        'finish_time_evidence': finishTimeEvidence,
-    },
-    operationId: operationId,
-    dependencies: dependencies,
-    eligibility: write.sets.any((set) => set.catalog != null)
-        ? SyncEligibility.unsupportedMapping
-        : SyncEligibility.awaitingAttachment,
-  );
+        ],
+        'set_bases': setBases,
+        'recovery': recovery,
+        'draft_revision': draftRevision,
+        'draft_id': draftId,
+        if (finishTimeEvidence != null)
+          'finish_time_evidence': finishTimeEvidence,
+      },
+      operationId: operationId,
+      dependencies: dependencies,
+      eligibility: catalog.isNotEmpty
+          ? SyncEligibility.unsupportedMapping
+          : SyncEligibility.awaitingAttachment,
+    );
+  }
 
   Future<LocalActionResult> commitPrepared(PreparedDomainAction intent) =>
       db.apply(
@@ -249,11 +262,36 @@ class WorkoutRepository {
     if (ids.length != sets.length) {
       throw const StoreException('duplicate_identity');
     }
+    // Submitted evidence is a version 2 object (D3): its canonical bytes are
+    // what the set row keeps. The selections it names are pinned first, in
+    // this transaction (D1, D4).
+    final submitted = <Uint8List?>[];
+    final referenced = <String>{};
+    for (final set in sets) {
+      final document = set['catalog_set_bytes'];
+      if (document == null) {
+        submitted.add(null);
+        continue;
+      }
+      if (input['catalog_contract'] != 1) {
+        throw const StoreException('catalog_contract_required');
+      }
+      if (document is! Map) throw const StoreException('malformed_catalog_set');
+      final json = catalogEvidenceObject(document);
+      referenced.addAll(catalogSetReferences(json));
+      submitted.add(localBytes(json));
+    }
+    await writeCatalogSelectionPins(
+      tx,
+      input['selections'],
+      referenced,
+      createdAt: intent.createdAt,
+    );
     // One batch for the stored and the submitted set evidence.
     final catalog = catalogSetResolver(tx);
     await catalog.resolve([
       for (final row in existing) row['catalog_set_bytes'],
-      for (final set in sets) set['catalog_set_bytes'],
+      ...submitted,
     ]);
     final revision = await putDomain(
       tx,
@@ -264,7 +302,7 @@ class WorkoutRepository {
     for (final row in existing.where(
       (r) => !ids.contains(r['id']) && r['deleted'] == 0,
     )) {
-      await putDomain(
+      await putWorkoutSet(
         tx,
         LocalRef(tx.profileId, RecordKind.workoutSet, row['id'] as String),
         projectionFields(row),
@@ -293,11 +331,9 @@ class WorkoutRepository {
       if (exercise == null || (exercise['deleted'] == 1 && previous == null)) {
         throw const StoreException('missing_reference');
       }
-      if (values['catalog_set_bytes'] != null) {
-        if (input['catalog_contract'] != 1) {
-          throw const StoreException('catalog_contract_required');
-        }
-        final evidence = catalog.decode(values['catalog_set_bytes']!);
+      final bytes = submitted[index];
+      if (bytes != null) {
+        final evidence = decodeSubmittedCatalogSet(catalog, bytes);
         if (evidence.selection.exerciseId != values['exercise_id'] ||
             evidence.selection.contextId != values['tracking_context_id'] ||
             !catalogLoggingChangeAllowed(
@@ -310,6 +346,7 @@ class WorkoutRepository {
           throw const StoreException('malformed_catalog_set');
         }
         await validateCatalogSelection(tx, evidence.selection);
+        values['catalog_set_bytes'] = bytes;
         values['weight_kg'] = null;
         values['reps'] = null;
       } else if (previous?['catalog_set_bytes'] != null) {
@@ -323,7 +360,7 @@ class WorkoutRepository {
         'created_at': previous?['created_at'] ?? intent.createdAt,
         'updated_at': intent.createdAt,
       });
-      await putDomain(tx, ref, {
+      await putWorkoutSet(tx, ref, {
         if (previous != null) ...projectionFields(previous),
         ...values,
       }, sourceRevisionId: previous?['source_revision_id'] as String?);
@@ -362,6 +399,61 @@ class WorkoutRepository {
     );
     return {'id': a.target.id, 'revision': revision};
   }
+}
+
+/// Writes one `workoutSet` revision and its projection row, as [putDomain]
+/// does, except for its catalog set evidence (storage footprint D3): the
+/// revision payload carries `catalog_set_bytes` as the evidence's canonical
+/// JSON object, never as a JSON number array, while the `sets` column keeps
+/// its canonical bytes. A set without evidence is written exactly as
+/// [putDomain] writes it. A revision of stored evidence that is not a JSON
+/// object (never written by a catalog build) is refused, not re-encoded.
+Future<int> putWorkoutSet(
+  LocalTransaction tx,
+  LocalRef ref,
+  Map<String, Object?> fields, {
+  bool deleted = false,
+  String? sourceRevisionId,
+}) async {
+  tx.requireRef(ref, kind: RecordKind.workoutSet);
+  final stored = fields['catalog_set_bytes'];
+  if (stored == null) {
+    return putDomain(
+      tx,
+      ref,
+      fields,
+      deleted: deleted,
+      sourceRevisionId: sourceRevisionId,
+    );
+  }
+  final projection = Map<String, Object?>.from(fields);
+  for (final key
+      in projection.keys.where((key) => key.endsWith('_bytes')).toList()) {
+    final value = projection[key];
+    if (value is List && value is! Uint8List) {
+      projection[key] = Uint8List.fromList(value.cast<int>());
+    }
+  }
+  final Map<String, dynamic> evidence;
+  try {
+    evidence = decodeCatalogBytes(stored);
+  } on Object {
+    throw const StoreException('malformed_catalog_set');
+  }
+  final revision = await tx.writeRevision(
+    ref,
+    localBytes({...projection, 'catalog_set_bytes': evidence}),
+    deleted: deleted,
+    sourceRevisionId: sourceRevisionId,
+  );
+  await tx.putRecord(
+    ref,
+    revision,
+    projection,
+    deleted: deleted,
+    sourceRevisionId: sourceRevisionId,
+  );
+  return revision;
 }
 
 /// An immutable local-state request; drafts/timers never become public actions.

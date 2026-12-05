@@ -2,7 +2,7 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:meta/meta.dart' show visibleForTesting;
+import 'package:crypto/crypto.dart' show sha256;
 
 import '../catalog/catalog_bundle.dart'
     show CatalogMeasurementProfile, catalogCanonicalJson, catalogHash;
@@ -207,6 +207,14 @@ final class CatalogSelectionEvidence {
   final String? bindingId, familyId, variantId, bundleDigest;
   final String? musclePinNamespace, musclePinDigest, executionSha256;
   String get muscleResolutionKey => catalogHash(catalogCanonicalJson(toJson()));
+
+  /// The canonical bytes of this selection: what its selection pin stores
+  /// (storage footprint D1).
+  Uint8List get canonicalBytes => localBytes(toJson());
+
+  /// SHA-256 of [canonicalBytes] as lowercase hex: the id of this selection's
+  /// pin, by which set evidence version 2 names it (D2).
+  late final String digest = sha256.convert(canonicalBytes).toString();
   final int? bindingRevision, variantRevision;
   final String catalogNamespace, labelPolicy, resistanceSource, loadConvention;
   final CatalogMeasurementProfileEvidence profile;
@@ -442,30 +450,113 @@ final class CatalogSetEvidence {
               ValueState.empty,
             }.contains(metrics[key]!.state),
       );
+  Map<String, Object?> get _metricsJson => {
+    for (final entry in metrics.entries) entry.key: entry.value.toJson(),
+  };
+
+  /// The self-contained form, `alkion-catalog-set` version 1, which embeds
+  /// its selection. An active workout draft keeps its sets in this form, so
+  /// a resumed draft needs no store. Stored evidence is written as
+  /// [toStoredJson] (storage footprint D2); version 1 rows stay readable.
   Map<String, Object?> toJson() => {
     'format': 'alkion-catalog-set',
     'version': 1,
     'selection': selection.toJson(),
-    'metrics': {
-      for (final entry in metrics.entries) entry.key: entry.value.toJson(),
-    },
+    'metrics': _metricsJson,
   };
-  Uint8List get bytes => localBytes(toJson());
+
+  /// The stored form, `alkion-catalog-set` version 2 (storage footprint D2):
+  /// the metrics exactly as version 1 holds them, and the selection by its
+  /// [CatalogSelectionEvidence.digest], whose selection pin holds it once
+  /// per profile (D1). Intents carry this object (D3) beside the selections
+  /// it names (D4); `sets.catalog_set_bytes` keeps its [storedBytes].
+  Map<String, Object?> toStoredJson() => {
+    'format': 'alkion-catalog-set',
+    'version': 2,
+    'selectionDigest': selection.digest,
+    'metrics': _metricsJson,
+  };
+
+  /// The canonical bytes of [toStoredJson].
+  Uint8List get storedBytes => localBytes(toStoredJson());
+
+  static Map<String, CatalogMetricEvidence> _metricsFrom(Object? json) =>
+      catalogEvidenceObject(json).map(
+        (key, value) => MapEntry(
+          key,
+          CatalogMetricEvidence.fromJson(catalogEvidenceObject(value)),
+        ),
+      );
+
+  /// Version 1 evidence, which embeds its selection.
   factory CatalogSetEvidence.fromJson(Map<String, dynamic> json) {
     _envelope(json, 'alkion-catalog-set', {'selection', 'metrics'});
     return CatalogSetEvidence(
       selection: CatalogSelectionEvidence.fromJson(
         catalogEvidenceObject(json['selection']),
       ),
-      metrics: catalogEvidenceObject(json['metrics']).map(
-        (key, value) => MapEntry(
-          key,
-          CatalogMetricEvidence.fromJson(catalogEvidenceObject(value)),
-        ),
-      ),
+      metrics: _metricsFrom(json['metrics']),
+    );
+  }
+
+  /// Version 2 evidence ([toStoredJson]), whose selection [selection]
+  /// supplies by digest. Throws [FormatException] when the document is
+  /// malformed, its selection is not supplied, or the supplied selection is
+  /// not the one its digest names.
+  factory CatalogSetEvidence.fromStoredJson(
+    Map<String, dynamic> json,
+    CatalogSelectionEvidence Function(String digest) selection,
+  ) {
+    catalogEvidenceKeys(json, {
+      'format',
+      'version',
+      'selectionDigest',
+      'metrics',
+    });
+    final digest = json['selectionDigest'];
+    if (json['format'] != 'alkion-catalog-set' ||
+        json['version'] != 2 ||
+        digest is! String ||
+        !_catalogDigest.hasMatch(digest)) {
+      throw const FormatException('Unsupported catalog evidence version');
+    }
+    final resolved = selection(digest);
+    if (resolved.digest != digest) {
+      throw const FormatException('Catalog selection digest mismatch');
+    }
+    return CatalogSetEvidence(
+      selection: resolved,
+      metrics: _metricsFrom(json['metrics']),
     );
   }
 }
+
+/// Set evidence names a selection that its resolver could not supply: the
+/// selection pin is absent from the store the evidence was read from, or
+/// failed its integrity check. Readers treat it as any unreadable evidence.
+final class UnresolvedCatalogSelection extends FormatException {
+  const UnresolvedCatalogSelection() : super('Unresolved catalog selection');
+}
+
+/// The selection digests a stored set evidence [document] names: the one of
+/// version 2, none for version 1 (which embeds its selection) or for a
+/// document that is not well formed. Never throws.
+Set<String> catalogSetReferences(Map<String, dynamic> document) {
+  final digest = document['selectionDigest'];
+  return document['format'] == 'alkion-catalog-set' &&
+          document['version'] == 2 &&
+          digest is String &&
+          _catalogDigest.hasMatch(digest)
+      ? {digest}
+      : const {};
+}
+
+/// The `selections` a prepared finish, history add or edit carries
+/// (storage footprint D4): each distinct selection its [evidence] names,
+/// once, by digest, as its canonical object.
+Map<String, Object?> catalogIntentSelections(
+  Iterable<CatalogSetEvidence> evidence,
+) => {for (final set in evidence) set.selection.digest: set.selection.toJson()};
 
 /// Loads, in one batch, the canonical selections stored under [digests].
 /// A digest the store cannot supply, absent or failing its integrity check,
@@ -484,29 +575,20 @@ typedef CatalogSelectionLoader =
 /// ([decode], [fromJson]), so a synchronous decoder such as
 /// `LoggedSet.fromRow` takes a resolved resolver.
 ///
-/// Set evidence v1 (`alkion-catalog-set`) embeds its selection, so it
-/// references none and never reaches the loader.
+/// Set evidence v1 (`alkion-catalog-set` version 1) embeds its selection, so
+/// it references none and never reaches the loader. Version 2 names its
+/// selection by digest ([CatalogSetEvidence.toStoredJson]), which the loader
+/// supplies from the selection pins of the same store.
 ///
 /// Evidence that cannot be decoded, or whose selection is not resolved,
-/// throws from [decode] exactly as a direct decode would: each reader keeps
+/// throws a [FormatException] from [decode] as a direct decode would (an
+/// unresolved selection as [UnresolvedCatalogSelection]): each reader keeps
 /// its existing unreadable-evidence path.
 final class CatalogSetResolver {
   /// A resolver loading referenced selections through [load], which is bound
   /// to the read or write transaction (or the store generation) the
   /// evidence was read from.
-  CatalogSetResolver(CatalogSelectionLoader load)
-    : _load = load,
-      _referencesOf = _storedReferences;
-
-  /// A resolver whose documents name their selections through [references]
-  /// rather than through this build's set evidence formats. It exercises the
-  /// load path before any stored format references a selection.
-  @visibleForTesting
-  CatalogSetResolver.withReferences(
-    CatalogSelectionLoader load,
-    Set<String> Function(Map<String, dynamic> document) references,
-  ) : _load = load,
-      _referencesOf = references;
+  CatalogSetResolver(CatalogSelectionLoader load) : _load = load;
 
   /// A resolver without a store: it decodes evidence that embeds its
   /// selection, and resolves references only from [selections] (digest to
@@ -520,7 +602,6 @@ final class CatalogSetResolver {
   ) async => const {};
 
   final CatalogSelectionLoader _load;
-  final Set<String> Function(Map<String, dynamic> document) _referencesOf;
   final _selections = <String, CatalogSelectionEvidence>{};
 
   /// Values parsed by [resolve] and not decoded yet: their document, so
@@ -555,7 +636,7 @@ final class CatalogSetResolver {
         }
         parsed = _parsed[value] = (
           document: document,
-          references: _referencesOf(document),
+          references: catalogSetReferences(document),
         );
       }
       digests.addAll(parsed.references);
@@ -579,11 +660,11 @@ final class CatalogSetResolver {
     }
   }
 
-  /// The selection stored under [digest]. Throws [FormatException] when it
-  /// was not resolved: the evidence referencing it is unreadable.
+  /// The selection stored under [digest]. Throws
+  /// [UnresolvedCatalogSelection] when it was not resolved: the evidence
+  /// referencing it is unreadable.
   CatalogSelectionEvidence selection(String digest) =>
-      _selections[digest] ??
-      (throw const FormatException('Unresolved catalog selection'));
+      _selections[digest] ?? (throw const UnresolvedCatalogSelection());
 
   /// The evidence in stored bytes, such as `catalog_set_bytes`. Throws, as a
   /// direct decode does, for evidence that cannot be decoded or resolved.
@@ -598,16 +679,12 @@ final class CatalogSetResolver {
   }
 
   /// The evidence in a decoded document, such as the set evidence object of
-  /// an operation input.
+  /// an operation input. Version 1 embeds its selection; version 2 names it
+  /// by digest, resolved through [selection].
   CatalogSetEvidence fromJson(Map<String, dynamic> document) =>
-      // V1 embeds its selection. A later version naming its selection by
-      // digest resolves it through [selection].
-      CatalogSetEvidence.fromJson(document);
-
-  /// The selection digests a stored [document] references: none for v1,
-  /// which embeds its selection.
-  static Set<String> _storedReferences(Map<String, dynamic> document) =>
-      const {};
+      document['version'] == 2
+      ? CatalogSetEvidence.fromStoredJson(document, selection)
+      : CatalogSetEvidence.fromJson(document);
 }
 
 final _catalogDigest = RegExp(r'^[0-9a-f]{64}$');

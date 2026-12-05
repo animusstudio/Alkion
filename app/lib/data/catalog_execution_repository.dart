@@ -1,5 +1,6 @@
 import 'dart:collection';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:uuid/uuid.dart';
 
@@ -216,8 +217,9 @@ const catalogSelectionPinNamespace = 'alkion-exercises:selection';
 /// Loads the canonical selections stored in [tx]'s profile under [digests]
 /// (the batch behind a [CatalogSetResolver]). Works inside a read or a write
 /// transaction. A row is trusted only when its `pin_id`, its `digest` and
-/// the SHA-256 of its `raw_bytes` agree and the bytes decode to a selection;
-/// any other digest is left out, so its evidence reads as unreadable.
+/// the SHA-256 of its `raw_bytes` agree and the bytes are a selection's
+/// canonical encoding; any other digest is left out, so its evidence reads
+/// as unreadable.
 Future<Map<String, CatalogSelectionEvidence>> loadCatalogSelectionPins(
   LocalRead tx,
   Set<String> digests,
@@ -236,15 +238,83 @@ Future<Map<String, CatalogSelectionEvidence>> loadCatalogSelectionPins(
         final bytes = (row['raw_bytes'] as List).cast<int>();
         final hash = sha256.convert(bytes).toString();
         if (hash != row['pin_id'] || hash != row['digest']) continue;
-        found[hash] = CatalogSelectionEvidence.fromJson(
+        final selection = CatalogSelectionEvidence.fromJson(
           decodeCatalogBytes(bytes),
         );
+        if (selection.digest != hash) continue;
+        found[hash] = selection;
       } on Object {
         // Not trusted: the digest stays unresolved.
       }
     }
   }
   return found;
+}
+
+/// Writes the selection pins a prepared finish, history add or edit carries
+/// (storage footprint D1, D4), in its transaction [tx].
+///
+/// [carried] is the intent's `selections` (digest to canonical selection);
+/// [referenced] the digests its set evidence names, which must be exactly
+/// the carried ones. Each selection must be canonical and hash to its
+/// digest. It is inserted with `INSERT OR IGNORE`, and the stored row is then
+/// checked against its digest, so a pin already held is reused only when it
+/// is intact. Any failure throws a [StoreException], which aborts the whole
+/// transaction: no pin, row or outbox entry is stored.
+Future<void> writeCatalogSelectionPins(
+  LocalTransaction tx,
+  Object? carried,
+  Set<String> referenced, {
+  required String createdAt,
+}) async {
+  if (carried == null && referenced.isEmpty) return;
+  if (carried is! Map) throw const StoreException('catalog_pin_missing');
+  final selections = <String, (Uint8List, CatalogSelectionEvidence)>{};
+  for (final MapEntry(:key, :value) in carried.entries) {
+    final Uint8List bytes;
+    final CatalogSelectionEvidence selection;
+    try {
+      bytes = localBytes(value);
+      selection = CatalogSelectionEvidence.fromJson(
+        catalogEvidenceObject(value),
+      );
+    } on FormatException {
+      throw const StoreException('malformed_catalog_set');
+    }
+    // Only the canonical encoding is pinned, so one selection has one pin.
+    if (key is! String ||
+        base64Encode(selection.canonicalBytes) != base64Encode(bytes)) {
+      throw const StoreException('malformed_catalog_set');
+    }
+    if (selection.digest != key) {
+      throw const StoreException('catalog_pin_mismatch');
+    }
+    selections[key] = (bytes, selection);
+  }
+  if (referenced.any((digest) => !selections.containsKey(digest))) {
+    throw const StoreException('catalog_pin_missing');
+  }
+  if (selections.keys.any((digest) => !referenced.contains(digest))) {
+    throw const StoreException('malformed_catalog_set');
+  }
+  for (final MapEntry(key: digest, value: (bytes, selection))
+      in selections.entries) {
+    await tx
+        .execute('INSERT OR IGNORE INTO catalog_pins VALUES(?,?,?,?,?,?,?,?)', [
+          tx.profileId,
+          catalogSelectionPinNamespace,
+          digest,
+          digest,
+          'alkion-catalog-selection/${selection.toJson()['version']}',
+          bytes,
+          localBytes(const <String, Object?>{}),
+          createdAt,
+        ]);
+  }
+  final stored = await loadCatalogSelectionPins(tx, selections.keys.toSet());
+  if (stored.length != selections.length) {
+    throw const StoreException('catalog_pin_mismatch');
+  }
 }
 
 /// The [CatalogSetResolver] for evidence read in [tx], a read or a write
@@ -267,6 +337,30 @@ CatalogSetResolver catalogSetResolverFor(
       expected: token,
     ),
   );
+}
+
+/// The version 2 set evidence an intent submits, as [bytes] (its canonical
+/// encoding), decoded by [catalog] after [writeCatalogSelectionPins] pinned
+/// its selection. Refuses, aborting the transaction, evidence whose
+/// selection is not pinned (`catalog_pin_missing`) and evidence that does
+/// not decode or is not the canonical version 2 form
+/// (`malformed_catalog_set`), so a new write never stores version 1.
+CatalogSetEvidence decodeSubmittedCatalogSet(
+  CatalogSetResolver catalog,
+  Uint8List bytes,
+) {
+  final CatalogSetEvidence evidence;
+  try {
+    evidence = catalog.decode(bytes);
+  } on UnresolvedCatalogSelection {
+    throw const StoreException('catalog_pin_missing');
+  } on FormatException {
+    throw const StoreException('malformed_catalog_set');
+  }
+  if (base64Encode(evidence.storedBytes) != base64Encode(bytes)) {
+    throw const StoreException('malformed_catalog_set');
+  }
+  return evidence;
 }
 
 final class CatalogOwnedSelection {

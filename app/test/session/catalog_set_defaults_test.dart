@@ -324,7 +324,11 @@ void main() {
         'is_warmup': 0,
         'catalog_set_bytes': [1, 2, 3],
       },
-      {'session_id': 's1', 'is_warmup': 0, 'catalog_set_bytes': good.bytes},
+      {
+        'session_id': 's1',
+        'is_warmup': 0,
+        'catalog_set_bytes': localBytes(good.toJson()),
+      },
     ], loadReps);
     expect(sets, hasLength(1));
     expect(_json(sets.single.metrics), _json(good.metrics));
