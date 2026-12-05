@@ -46,7 +46,12 @@ final class _Host implements RecoveryHost {
   Future<VerifiedBackup> verifyBackup(String path) {
     verified.add(path);
     return zone.run(
-      () => verifyBackupFile(File(path), workDirectory: directory),
+      // Like RuntimeRecoveryHost: the store's own registry.
+      () => verifyBackupFile(
+        File(path),
+        schema: store.schema,
+        workDirectory: directory,
+      ),
     );
   }
 
@@ -158,7 +163,9 @@ void main() {
         await press(tester, find.byKey(const Key('backup-create')));
         await dismissDialog(
           tester,
-          find.textContaining('Any external copy may be incomplete'),
+          find.textContaining(
+            _en.alkionDocumentFailureMessage('x').split('\n').last,
+          ),
         );
         expect(h.database.profileId, expectedProfile);
         expect(host.restored, isEmpty);
@@ -275,6 +282,9 @@ void main() {
         await press(tester, find.byKey(const Key('backup-check')));
         // Mapped words and a small category line; never the exception text.
         await settleUntil(tester, find.textContaining(_en.errorDamaged));
+        expect(find.text('backup_unreadable'), findsNothing);
+        await tester.tap(find.byKey(const Key('w-details-toggle')));
+        await tester.pump();
         expect(find.text('backup_unreadable'), findsOneWidget);
         expect(find.textContaining('Reason:'), findsNothing);
         await dismissDialog(tester, find.textContaining(_en.errorDamaged));

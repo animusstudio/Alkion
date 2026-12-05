@@ -9,6 +9,7 @@ import 'package:alkion/identity/alkion_identity.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/main.dart';
 import 'package:alkion/identity/identity_service.dart';
+import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/shell/app_shell.dart';
 import 'package:alkion/store/schema.dart';
 import 'package:alkion/settings/settings_service.dart';
@@ -246,8 +247,8 @@ void main() {
         // A build without the exercise catalog cannot create exercises.
         expect(
           find.text(
-            'This build does not include the exercise catalog, so exercises '
-            'cannot be added or created here.',
+            "The exercise catalog isn't available, so you can't add exercises "
+            'here.',
           ),
           findsOneWidget,
         );
@@ -320,7 +321,9 @@ void main() {
         await settleUntil(
           tester,
           find.text(
-            'Restore this verified backup onto this empty installation? Its profile and saved work will be kept; this installation gets a new identity.',
+            lookupAppLocalizations(
+              const Locale('en'),
+            ).alkionFirstRestoreConfirm,
           ),
         );
         await tester.tap(find.text('Cancel').last);
@@ -353,7 +356,9 @@ void main() {
         // one; the category is only the small details line.
         expect(
           find.textContaining(
-            'The restore was interrupted before it finished. The backup file is fine; try again.',
+            lookupAppLocalizations(
+              const Locale('en'),
+            ).alkionRestoreInterruptedError,
           ),
           findsOneWidget,
         );

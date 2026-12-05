@@ -351,7 +351,7 @@ class _SummaryBody extends StatelessWidget {
               ),
               if (!_coverage.complete)
                 Text(
-                  l.alkionKnownSubtotal(_coverage.known, _coverage.total),
+                  l.plainWorkoutBasedOn(_coverage.known, _coverage.total),
                   style: WorkoutType.body(size: 12, color: tokens.dim),
                 ),
               const SizedBox(height: 32),
@@ -629,7 +629,7 @@ class SummaryExerciseRow extends StatelessWidget {
             badge: block.isPr
                 ? const PRBadge(small: true)
                 : Tag(
-                    label: AppLocalizations.of(context).sessionTagTop,
+                    label: AppLocalizations.of(context).plainWorkoutTopSet,
                     tone: TagTone.solid,
                   ),
           ),
@@ -684,13 +684,13 @@ class _SummarySetLine extends StatelessWidget {
         runSpacing: 4,
         children: [
           values,
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ?rirTag,
-              if (rirTag != null && badge != null) const SizedBox(width: 8),
-              ?badge,
-            ],
+          // The tags stay together, and the top-set tag drops under the RIR
+          // tag when even they do not fit one line.
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [?rirTag, ?badge],
           ),
         ],
       ),

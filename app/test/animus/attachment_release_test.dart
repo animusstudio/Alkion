@@ -763,7 +763,7 @@ void main() {
           (after['schema_migrations'] as List).map(
             (r) => (r as Map)['version'],
           ),
-          [1, 2, 3, 4, 5, 6, 7],
+          [for (var v = 1; v <= currentSchemaVersion; v++) v],
         );
         await attempt(repo, account(store, 'synthetic-owner'), readStatus: 200);
         expect(

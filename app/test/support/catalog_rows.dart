@@ -1,0 +1,168 @@
+import 'dart:typed_data';
+
+import 'package:alkion/domain/catalog_execution.dart';
+import 'package:alkion/domain/evidence.dart';
+import 'package:alkion/domain/local_action.dart';
+import 'package:alkion/store/local_store.dart';
+
+// Synthetic catalog data under caller-chosen ids, for fixtures that must stay
+// catalog-only (spec D1) to reopen: a custom execution definition on the
+// definition row, the tracking context its selection pins, and catalog set
+// evidence. Needs a catalog-execution schema (version 5 or later).
+
+/// The custom selection pinned for [exerciseId]'s synthetic context.
+CatalogSelectionEvidence syntheticSelection(
+  String exerciseId, {
+  String profile = 'load_reps',
+}) => CatalogSelectionEvidence(
+  exerciseId: exerciseId,
+  contextId: '$exerciseId-context',
+  contextRevision: 1,
+  profile: CatalogMeasurementProfileEvidence.forKey(profile),
+  displayLabel: 'Synthetic $exerciseId',
+);
+
+/// Execution definition bytes for a definition row's
+/// `execution_definition_bytes`.
+Uint8List syntheticDefinitionBytes(
+  String exerciseId, {
+  String profile = 'load_reps',
+}) => localBytes(
+  CatalogExecutionDefinition(
+    profile: CatalogMeasurementProfileEvidence.forKey(profile),
+    displayLabel: 'Synthetic $exerciseId',
+  ).toJson(),
+);
+
+/// Writes the tracking context [syntheticSelection] pins, as a stored row
+/// (revision 1, no domain action), so the selection validates.
+Future<void> seedSyntheticContext(
+  LocalDatabase db,
+  String exerciseId, {
+  String profile = 'load_reps',
+}) => db.writeTransaction((tx) async {
+  final selection = syntheticSelection(exerciseId, profile: profile);
+  final ref = LocalRef(
+    tx.profileId,
+    RecordKind.trackingContext,
+    selection.contextId,
+  );
+  final fields = <String, Object?>{
+    'exercise_id': exerciseId,
+    'label': selection.displayLabel,
+    'resistance_source': 'unknown',
+    'load_convention': 'unknown',
+    'execution_bytes': localBytes(selection.toJson()),
+  };
+  final revision = await tx.writeRevision(
+    ref,
+    localBytes(fields),
+    layer: 'sourceSelection',
+  );
+  await tx.putRecord(ref, revision, fields);
+});
+
+/// Catalog slot fields pinning [exerciseId]'s synthetic selection, with
+/// optional [targets] (metric → exact text).
+Map<String, Object?> syntheticSlotFields(
+  String exerciseId, {
+  Map<String, String> targets = const {},
+}) {
+  final selection = syntheticSelection(exerciseId);
+  return {
+    'tracking_context_id': selection.contextId,
+    'catalog_selection_bytes': localBytes(selection.toJson()),
+    if (targets.isNotEmpty)
+      'catalog_targets_bytes': localBytes(
+        catalogTargetsJson({
+          for (final MapEntry(key: metric, value: text) in targets.entries)
+            metric: CatalogMetricEvidence.fromInput(
+              text,
+              metric: metric,
+              unit: CatalogMetricEvidence.defaultUnit(metric),
+            ),
+        }),
+      ),
+  };
+}
+
+/// Catalog set evidence of load and repetitions, exactly as typed.
+CatalogSetEvidence syntheticSetEvidence(
+  String exerciseId,
+  String load,
+  String reps,
+) => CatalogSetEvidence(
+  selection: syntheticSelection(exerciseId),
+  metrics: {
+    'reported_load': CatalogMetricEvidence.fromInput(
+      load,
+      metric: 'reported_load',
+      unit: 'kg',
+    ),
+    'repetitions': CatalogMetricEvidence.fromInput(
+      reps,
+      metric: 'repetitions',
+      unit: 'count',
+    ),
+  },
+);
+
+/// Catalog set columns for a stored set row of [exerciseId].
+Map<String, Object?> syntheticSetFields(
+  String exerciseId,
+  String load,
+  String reps, {
+  String blockId = 'synthetic-block',
+}) => {
+  'tracking_context_id': syntheticSelection(exerciseId).contextId,
+  'block_id': blockId,
+  'catalog_set_bytes': localBytes(
+    syntheticSetEvidence(exerciseId, load, reps).toJson(),
+  ),
+};
+
+/// [data] (table → rows, as `seedStoredRows` takes) with every definition,
+/// slot and set as synthetic catalog rows, keeping each stored field: a
+/// definition carries an execution definition, a slot its definition's
+/// selection, a set its catalog evidence of the stored `weight_kg`/`reps`
+/// text. Seed the pinned contexts with [seedSyntheticContexts].
+Map<String, Object?> catalogStoredRows(Map<String, Object?> data) => {
+  for (final MapEntry(:key, :value) in data.entries)
+    key: switch (key) {
+      'exercises' => [
+        for (final row in (value as List).cast<Map>())
+          {
+            ...row,
+            'execution_definition_bytes': syntheticDefinitionBytes(
+              row['id'] as String,
+            ),
+          },
+      ],
+      'day_template_items' => [
+        for (final row in (value as List).cast<Map>())
+          {...row, ...syntheticSlotFields(row['exercise_id'] as String)},
+      ],
+      'sets' => [
+        for (final row in (value as List).cast<Map>())
+          {
+            ...row,
+            ...syntheticSetFields(
+              row['exercise_id'] as String,
+              '${row['weight_kg'] ?? ''}',
+              '${row['reps'] ?? ''}',
+            ),
+          },
+      ],
+      _ => value,
+    },
+};
+
+/// The tracking contexts [catalogStoredRows] definitions pin.
+Future<void> seedSyntheticContexts(
+  LocalDatabase db,
+  Map<String, Object?> data,
+) async {
+  for (final row in (data['exercises'] as List? ?? const []).cast<Map>()) {
+    await seedSyntheticContext(db, row['id'] as String);
+  }
+}

@@ -630,6 +630,15 @@ void main() {
         .data!;
     final chips = find.byType(SlotSummaryChips).at(1);
     final load = find.byKey(const Key('day-slot-load'));
+    // The Load row sits behind the open card's More row.
+    final more = find.byWidgetPredicate(
+      (widget) =>
+          widget.key is ValueKey<String> &&
+          (widget.key! as ValueKey<String>).value.startsWith('day-slot-more-'),
+    );
+    await tester.ensureVisible(more);
+    await tester.tap(more);
+    await tester.pump();
     await tester.ensureVisible(
       find.text(lookupAppLocalizations(const Locale('en')).dayEditorLoadFixed),
     );

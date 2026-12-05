@@ -1,6 +1,6 @@
 # Plain language: Today, Profile and History
 
-2026-11-23 · Standard lane · **Approved**. Approved by the owner on 2026-11-23 ("I confirm every decision"), with every recommended default.
+2026-11-23 · Standard lane · **Done**. Integrated as wave 2 after the owner device check on 2026-12-05. Approved by the owner on 2026-11-23 ("I confirm every decision"), with every recommended default.
 Parent: [app cleanup roadmap](2026-11-23-app-cleanup-roadmap.md) (wave 2).
 Writing guide, terminology table and owner decisions R1-R4:
 [backup and recovery](2026-11-23-plain-language-backup-recovery.md#writing-guide-shared-by-all-three-plans).
@@ -113,5 +113,25 @@ after the legacy UI removal plan merges.
 
 ## Status
 
-Approved 2026-11-23. Next: waits for the legacy UI
-removal plan.
+Approved 2026-11-23. Implemented 2026-11-30 on
+`feat/plain-language-today-profile-history-20261129` from `d99543a8`; waits for the wave 2
+integration and the owner's Italian review.
+
+- T5 copy `67b5948e`, review PASS (minors fixed `3c933f7b`, `45cce625`, `4a8e5e54`).
+- T1 Today, launcher, first start: merged `c6a1bfdd`, review PASS, minors `e9c32907`, `fc7ffcd9`.
+- T2 Profile: merged `edbb4e57`, review FINDINGS (two test-only blocking) fixed `26859242`, `c4da5890`.
+- T3 History: merged `7f266d74` with minors `5f2dcbfe`, review PASS.
+- T4 Bodyweight: merged `2b805f3f`, review PASS.
+- Integration: History duration key `d2a0b769`, `2a83a2e6`; 18 keys left unused deleted `4945b1a9`;
+  test strings `c5e93d5c`, `70c654cf`. Fix re-check of all fix commits PASS.
+- Handed over from wave 1: the four "staging" strings reworded; the write-failed dialog's
+  category code sits behind a collapsed Details (`widgets/w_dialog.dart`, this one change only).
+- Deviations: Profile keys use `plainProfile*`; `widgets/split_card.dart` (Today's hero card) is
+  edited as part of Today; keys shared with other plans' screens keep their values and these
+  screens use new keys instead; "no value" is the app's dash "—".
+- `make -C app analyze` → No issues found; `make -C app format` → 613 files, 0 changed;
+  `make -C app test TEST=--concurrency=2` → 4122 passed, 3 skipped, 0 failed (`70c654cf`).
+- Follow-ups: the session summary still shows its error code in plain view (workout flow);
+  `util/dates.dart` `localizedDaysAgo` still has a raw-date fallback; two identical
+  order-choice labels read "(1)"/"(2)"; Animus keys with "setup"/"session"/"profile" (send plan);
+  `todayVsLastWeek` length on an it/es tile (device check).

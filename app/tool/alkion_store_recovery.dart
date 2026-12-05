@@ -8,12 +8,14 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_identity.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/store/schema.dart';
+import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/bodyweight_repository.dart';
@@ -33,21 +35,33 @@ final fixedInstant = OperationInstant('2026-10-13T12:00:00Z');
 Future<AlkionProfile> syntheticProfile(Directory parent) => AlkionProfile.open(
   supportRoot: Directory(p.join(parent.path, AlkionIdentity.applicationId)),
 );
+
+/// Every case runs on the production schema: its definitions are catalog
+/// data, so the legacy-profile gate admits each reopen.
 Future<LocalStore> syntheticStore(
   Directory parent, {
   String caseName = 'atomic-action',
+  SchemaRegistry? schema,
 }) async {
   final profile = await syntheticProfile(parent);
   return LocalStore.open(
     profile: profile,
     expectedProfileId: profile.profileId,
-    schema: workflowCases.contains(caseName)
-        ? prescriptionSchemaRegistry()
-        : domainCases.contains(caseName)
-        ? prescriptionSchemaRegistry()
-        : SchemaRegistry(),
+    schema: schema,
   );
 }
+
+/// A catalog-shaped definition row: a custom execution definition, so no
+/// legacy marker. Legacy columns stay empty.
+Map<String, Object?> catalogExerciseFields(String name) => {
+  'name': name,
+  'execution_definition_bytes': localBytes(
+    CatalogExecutionDefinition(
+      profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+      displayLabel: name,
+    ).toJson(),
+  ),
+};
 
 Future<String> isolateOwnershipProbe(String rootPath) async {
   final receive = ReceivePort();
@@ -119,10 +133,91 @@ Map<String, Object?> workflowTimer({int total = 120}) => {
   'restStart': fixedInstant.text,
   'restTotal': total,
 };
+
+/// The workflow cases' definition pins this custom catalog selection, so
+/// their profiles stay catalog-only and reopen past the legacy gate.
+final workflowSelection = CatalogSelectionEvidence(
+  exerciseId: 'workflow-ex',
+  contextId: 'workflow-context',
+  contextRevision: 1,
+  profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+  displayLabel: 'Synthetic workflow',
+);
+CatalogSetEvidence workflowSetEvidence(String load, int reps) =>
+    CatalogSetEvidence(
+      selection: workflowSelection,
+      metrics: {
+        'reported_load': CatalogMetricEvidence.fromInput(
+          load,
+          metric: 'reported_load',
+          unit: 'kg',
+        ),
+        'repetitions': CatalogMetricEvidence.fromInput(
+          '$reps',
+          metric: 'repetitions',
+          unit: 'count',
+        ),
+      },
+    );
+
+/// Writes the tracking context [selection] pins, as a stored row.
+Future<void> seedCatalogContext(
+  LocalStore store,
+  CatalogSelectionEvidence selection,
+) => store.writeTransaction((tx) async {
+  final ref = LocalRef(
+    tx.profileId,
+    RecordKind.trackingContext,
+    selection.contextId,
+  );
+  final fields = <String, Object?>{
+    'exercise_id': selection.exerciseId,
+    'label': selection.displayLabel,
+    'resistance_source': 'unknown',
+    'load_convention': 'unknown',
+    'execution_bytes': localBytes(selection.toJson()),
+  };
+  final revision = await tx.writeRevision(
+    ref,
+    localBytes(fields),
+    layer: 'sourceSelection',
+  );
+  await tx.putRecord(ref, revision, fields);
+});
+
+/// The workflow draft. With [catalog] (every recovery case), a versioned
+/// draft whose block pins [workflowSelection] and whose sets carry their
+/// catalog evidence.
 Map<String, Object?> workflowDraft({
   bool resumed = false,
   int reps = 5,
   int restTotal = 120,
+  bool catalog = false,
+}) {
+  final draft = _workflowDraft(
+    resumed: resumed,
+    reps: reps,
+    restTotal: restTotal,
+  );
+  if (!catalog) return draft;
+  final block = (draft['blocks'] as List).single as Map<String, Object?>;
+  block['catalogSelection'] = workflowSelection.toJson();
+  for (final set in [
+    ...block['warmupSets'] as List,
+    ...block['workingSets'] as List,
+  ].cast<Map<String, Object?>>()) {
+    set['catalog'] = workflowSetEvidence(
+      set['originalWeight'] as String,
+      set['reps'] as int,
+    ).toJson();
+  }
+  return {'format': 'alkion-session-draft', 'version': 2, ...draft};
+}
+
+Map<String, Object?> _workflowDraft({
+  required bool resumed,
+  required int reps,
+  required int restTotal,
 }) => {
   'draftId': 'workflow-draft',
   'templateId': null,
@@ -202,7 +297,7 @@ PreparedDomainAction workflowFinishIntent(
     dateIso: replace ? '2026-10-14' : '2026-10-13',
     splitLabel: 'Synthetic workflow',
     durationMin: 5,
-    sets: const [
+    sets: [
       SetWrite(
         id: 'workflow-warmup',
         exerciseId: 'workflow-ex',
@@ -211,6 +306,8 @@ PreparedDomainAction workflowFinishIntent(
         reps: 8,
         rir: null,
         isWarmup: true,
+        catalog: workflowSetEvidence('40.0000', 8),
+        blockId: 'workflow-block',
       ),
       SetWrite(
         id: 'workflow-set',
@@ -222,6 +319,8 @@ PreparedDomainAction workflowFinishIntent(
         isWarmup: false,
         isTopSet: true,
         isPr: true,
+        catalog: workflowSetEvidence('80.12500000000000000100', 5),
+        blockId: 'workflow-block',
       ),
     ],
   ),
@@ -232,7 +331,7 @@ PreparedDomainAction workflowFinishIntent(
     'sessionDate': '2026-10-13',
     'finishedAt': fixedInstant.text,
     'elapsedSeconds': 300,
-    'draft': workflowDraft(resumed: replace),
+    'draft': workflowDraft(resumed: replace, catalog: true),
   },
   draftRevision: replace ? 3 : 1,
   draftId: 'workflow-draft',
@@ -270,6 +369,7 @@ Future<void> executeWorkflowLocalCase(
                 ? 6
                 : 5,
             restTotal: timer ? 150 : 120,
+            catalog: true,
           ),
     discarded
         ? {'draftId': 'workflow-draft', 'restStart': null, 'restTotal': 0}
@@ -306,7 +406,7 @@ Future<void> prepareRecoveryCase(String name, LocalStore store) async {
         0,
         {
           'fields': {
-            'name': 'Synthetic workflow',
+            ...catalogExerciseFields('Synthetic workflow'),
             'plate_step_kg': '2.5000',
             'base_weight_kg': '80.125000000000000001',
             'is_template': 0,
@@ -315,9 +415,15 @@ Future<void> prepareRecoveryCase(String name, LocalStore store) async {
         operationId: 'workflow-ex-create',
       ),
     );
+    await seedCatalogContext(store, workflowSelection);
     await commitWorkflowState(
       store,
-      PreparedWorkflowState(store, workflowDraft(), workflowTimer(), 0),
+      PreparedWorkflowState(
+        store,
+        workflowDraft(catalog: true),
+        workflowTimer(),
+        0,
+      ),
     );
     await store.writeTransaction((tx) async {
       await tx.putLocalState(
@@ -341,7 +447,7 @@ Future<void> prepareRecoveryCase(String name, LocalStore store) async {
           store,
           PreparedWorkflowState(
             store,
-            workflowDraft(resumed: true),
+            workflowDraft(resumed: true, catalog: true),
             workflowTimer(),
             2,
           ),
@@ -351,24 +457,15 @@ Future<void> prepareRecoveryCase(String name, LocalStore store) async {
     return;
   }
   if (name == 'domain-plan-clone' || name == 'domain-definition-delete-slots') {
-    final ex = prepareDomain(
-      store,
-      RecordKind.exercise,
-      LocalActionKind.definitionCreate,
-      'domain-ex',
-      0,
-      {
-        'fields': {
-          'name': 'Synthetic',
-          'muscle_group': 'chest',
-          'compound': 1,
-          'base_weight_kg': '80.125000000000000001',
-          'plate_step_kg': '2.5000',
-        },
-      },
-      operationId: 'domain-ex-create',
+    // A custom catalog definition and a catalog slot with raw overrides.
+    final catalog = CatalogExecutionRepository.local(store);
+    final owned = await catalog.commitPrepared(
+      await catalog.prepareSelection(
+        displayLabel: 'Synthetic',
+        customId: 'domain-ex',
+        profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+      ),
     );
-    await ExerciseRepository.local(store).commitPrepared(ex);
     final day = prepareDomain(
       store,
       RecordKind.trainingDay,
@@ -377,13 +474,19 @@ Future<void> prepareRecoveryCase(String name, LocalStore store) async {
       0,
       {
         'fields': {'name': 'Synthetic day'},
+        'catalog_contract': 1,
         'slots': [
           {
             'id': 'domain-slot',
             'base': 0,
             'position': 1,
             'fields': {
-              'exercise_id': 'domain-ex',
+              ...slotDraftFields(
+                SlotDraft(
+                  exerciseId: owned.exercise.id,
+                  catalog: owned.selection,
+                ),
+              ),
               'target_working_sets': null,
               'target_rir_low': 9,
               'target_rir_high': -1,
@@ -427,7 +530,22 @@ Future<void> prepareRecoveryCase(String name, LocalStore store) async {
   }
 }
 
-LocalAction recoveryAction(String name, LocalStore store) {
+/// The domain cases' catalog slot: its definition and selection.
+Future<(String, CatalogSelectionEvidence)> domainSlotSelection(
+  LocalStore store,
+) async {
+  final slot = await store.get(
+    "SELECT exercise_id,catalog_selection_bytes FROM day_template_items WHERE id='domain-slot'",
+  );
+  return (
+    slot['exercise_id'] as String,
+    CatalogSelectionEvidence.fromJson(
+      decodeCatalogBytes(slot['catalog_selection_bytes'] as Object),
+    ),
+  );
+}
+
+Future<LocalAction> recoveryAction(String name, LocalStore store) async {
   if (name == 'workflow-finish' ||
       name == 'workflow-refinish' ||
       name == 'workflow-commit-failure') {
@@ -443,10 +561,11 @@ LocalAction recoveryAction(String name, LocalStore store) {
       1,
       {
         'mode': 'edit',
+        'catalog_contract': 1,
         'set': {
           'id': 'workflow-set',
           'base': 1,
-          'fields': {'reps': 6},
+          'catalog': workflowSetEvidence('80.12500000000000000100', 6).toJson(),
         },
       },
       operationId: 'workflow-action',
@@ -454,6 +573,7 @@ LocalAction recoveryAction(String name, LocalStore store) {
   }
   switch (name) {
     case 'domain-plan-clone':
+      final (exerciseId, selection) = await domainSlotSelection(store);
       return DayTemplateRepository.local(store)
           .prepareDay(
             DayDraft(
@@ -461,9 +581,10 @@ LocalAction recoveryAction(String name, LocalStore store) {
               slots: [
                 SlotDraft(
                   itemId: 'domain-slot',
-                  exerciseId: 'domain-ex',
+                  exerciseId: exerciseId,
                   rirLow: 9,
                   rirHigh: -1,
+                  catalog: selection,
                 ),
               ],
             ),
@@ -473,9 +594,10 @@ LocalAction recoveryAction(String name, LocalStore store) {
           )
           .action;
     case 'domain-definition-delete-slots':
+      final (exerciseId, _) = await domainSlotSelection(store);
       return ExerciseRepository.local(store)
           .prepareDelete(
-            'domain-ex',
+            exerciseId,
             1,
             removeFromDays: true,
             relatedBases: {'domain-slot': 1, 'domain-day': 1},
@@ -604,12 +726,17 @@ void validateRecoveryCase(
           'Workout revision boundary',
         );
         final set = sets.singleWhere((r) => r['id'] == 'workflow-set');
+        final metrics = CatalogSetEvidence.fromJson(
+          decodeCatalogBytes(set['catalog_set_bytes'] as Object),
+        ).metrics;
         require(
-          set['weight_kg'] == '80.12500000000000000100' && set['rir'] == 9,
+          metrics['reported_load']!.raw == '80.12500000000000000100' &&
+              set['rir'] == 9,
           'Raw kg/RIR normalized',
         );
         require(
-          set['reps'] == (name == 'workflow-history-edit' && after ? 6 : 5),
+          metrics['repetitions']!.raw ==
+              (name == 'workflow-history-edit' && after ? '6' : '5'),
           'History edit boundary',
         );
         final planned = sets.singleWhere((r) => r['id'] == 'workflow-warmup');
@@ -815,12 +942,7 @@ Future<Object?> executeCase(
   await tx.putRecord(
     action.target,
     revision,
-    {
-      'name': 'Synthetic exercise',
-      'base_weight_kg': value,
-      'plate_step_kg': '2.5000',
-      'rir': null,
-    }..remove('rir'),
+    catalogExerciseFields('Synthetic exercise'),
   );
   await tx.putLocalState(
     LocalStateKind.draft,
@@ -851,10 +973,15 @@ Map<String, String> artifactBytes(String path) => {
 Future<Map<String, Object?>> reopenTwice(
   Directory root, {
   String caseName = 'atomic-action',
+  SchemaRegistry? schema,
 }) async {
   Map<String, Object?>? first;
   for (var i = 0; i < 2; i++) {
-    final store = await syntheticStore(root, caseName: caseName);
+    final store = await syntheticStore(
+      root,
+      caseName: caseName,
+      schema: schema,
+    );
     try {
       final state = await store.inventory();
       if (first != null) {
@@ -1125,7 +1252,7 @@ Future<void> child(List<String> args) async {
     return;
   }
   if (name == 'workflow-commit-failure') {
-    final action = recoveryAction(name, store);
+    final action = await recoveryAction(name, store);
     final before = await store.inventory();
     var callbackCompleted = false, failedCommit = false;
     try {
@@ -1165,7 +1292,7 @@ Future<void> child(List<String> args) async {
     await Completer<void>().future;
     return;
   }
-  final action = recoveryAction(name, store);
+  final action = await recoveryAction(name, store);
   if (args[2] == 'split') {
     await store.writeTransaction((tx) async {
       // Deliberately invalid reference implementation: shared data commits in a
@@ -1175,10 +1302,11 @@ Future<void> child(List<String> args) async {
         localBytes({'weight_kg': '80.125000000000000001'}),
         layer: 'correction',
       );
-      await tx.putRecord(action.target, revision, {
-        'name': 'Split negative control',
-        'base_weight_kg': '80.125000000000000001',
-      });
+      await tx.putRecord(
+        action.target,
+        revision,
+        catalogExerciseFields('Split negative control'),
+      );
     });
     stdout.writeln('BOUNDARY split');
   } else {
@@ -1367,6 +1495,88 @@ Future<void> expectFailure(
   throw StateError('Expected refusal ${category ?? ''}');
 }
 
+/// Source origins are scoped per namespace and kind, and their raw artifact
+/// bytes are immutable. Both belong to the retired import model, so the
+/// profile holding them is a legacy profile: its own root, refused on reopen
+/// with every byte unchanged.
+Future<Map<String, Object?>> scopedOriginsCase(Directory output) async {
+  final root = await Directory(p.join(output.path, 'scoped-origins')).create();
+  final store = await syntheticStore(root);
+  final profile = store.profile, path = store.path;
+  final raw = Uint8List.fromList([0, 255, 123, 10]);
+  late List<Map<String, dynamic>> mappings;
+  try {
+    await store.writeTransaction((tx) async {
+      await tx.putArtifact(
+        id: 'malformed',
+        bytes: raw,
+        digest: sha256.convert(raw).toString(),
+        parserVersion: 'reps-full/1',
+        format: 'incoming-draft',
+        disposition: 'invalid_utf8',
+      );
+      for (final (namespace, kind, local) in [
+        ('source-A', 'exercises', RecordKind.exercise),
+        ('source-B', 'exercises', RecordKind.exercise),
+        ('source-A', 'sessions', RecordKind.workout),
+      ]) {
+        await tx.mapOrigin(
+          SourceOrigin(
+            profileId: store.profileId,
+            namespace: namespace,
+            sourceKind: kind,
+            externalId: 'same-uuid',
+          ),
+          LocalRef(store.profileId, local, 'mapped-$namespace-$kind'),
+        );
+      }
+    });
+    await expectFailure(
+      () => store.writeTransaction(
+        (tx) => tx.execute(
+          "UPDATE source_artifacts SET raw_bytes=x'00' WHERE artifact_id='malformed'",
+        ),
+      ),
+    );
+    require(
+      jsonEncode(
+            (await store.get(
+              'SELECT raw_bytes FROM source_artifacts',
+            ))['raw_bytes'],
+          ) ==
+          jsonEncode(raw),
+      'Raw corruption preservation changed bytes',
+    );
+    mappings = await store.getAll(
+      'SELECT * FROM origin_mappings ORDER BY namespace,source_kind',
+    );
+    require(mappings.length == 3, 'Scoped origins collapsed');
+  } finally {
+    await store.close();
+  }
+  final before = artifactBytes(path);
+  for (var reopen = 0; reopen < 2; reopen++) {
+    await expectFailure(
+      () => LocalStore.open(
+        profile: profile,
+        expectedProfileId: profile.profileId,
+      ),
+      category: legacyProfilePreserved,
+    );
+  }
+  require(
+    jsonEncode(before) == jsonEncode(artifactBytes(path)),
+    'Legacy profile refusal changed its bytes',
+  );
+  return {
+    'status': 'PASS',
+    'bytes': raw.toList(),
+    'mappings': mappings,
+    'reopen': legacyProfilePreserved,
+    'preserved': before,
+  };
+}
+
 Future<Map<String, Object?>> qualifyStore(
   Directory output, {
   Set<String> extensions = const {},
@@ -1470,67 +1680,43 @@ Future<Map<String, Object?>> qualifyStore(
     );
     cases['callback_context_lifetime'] = {'status': 'PASS'};
 
+    // Raw catalog pin bytes are immutable evidence, exactly as stored.
     final raw = Uint8List.fromList([0, 255, 123, 10]);
-    await store.writeTransaction((tx) async {
-      await tx.putArtifact(
-        id: 'malformed',
-        bytes: raw,
-        digest: sha256.convert(raw).toString(),
-        parserVersion: 'reps-full/1',
-        format: 'incoming-draft',
-        disposition: 'invalid_utf8',
-      );
-      await tx.mapOrigin(
-        SourceOrigin(
-          profileId: store.profileId,
-          namespace: 'source-A',
-          sourceKind: 'exercises',
-          externalId: 'same-uuid',
-        ),
-        LocalRef(store.profileId, RecordKind.exercise, 'mapped-A'),
-      );
-      await tx.mapOrigin(
-        SourceOrigin(
-          profileId: store.profileId,
-          namespace: 'source-B',
-          sourceKind: 'exercises',
-          externalId: 'same-uuid',
-        ),
-        LocalRef(store.profileId, RecordKind.exercise, 'mapped-B'),
-      );
-      await tx.mapOrigin(
-        SourceOrigin(
-          profileId: store.profileId,
-          namespace: 'source-A',
-          sourceKind: 'sessions',
-          externalId: 'same-uuid',
-        ),
-        LocalRef(store.profileId, RecordKind.workout, 'mapped-workout'),
-      );
-    });
+    await store.writeTransaction(
+      (tx) => tx.execute('INSERT INTO catalog_pins VALUES(?,?,?,?,?,?,?,?)', [
+        tx.profileId,
+        'synthetic',
+        'malformed',
+        sha256.convert(raw).toString(),
+        'synthetic/1',
+        raw,
+        localBytes({'synthetic': true}),
+        fixedInstant.text,
+      ]),
+    );
     await expectFailure(
       () => store.writeTransaction(
         (tx) => tx.execute(
-          "UPDATE source_artifacts SET raw_bytes=x'00' WHERE artifact_id='malformed'",
+          "UPDATE catalog_pins SET raw_bytes=x'00' WHERE pin_id='malformed'",
         ),
       ),
     );
     require(
       jsonEncode(
             (await store.get(
-              'SELECT raw_bytes FROM source_artifacts',
+              'SELECT raw_bytes FROM catalog_pins',
             ))['raw_bytes'],
           ) ==
           jsonEncode(raw),
       'Raw corruption preservation changed bytes',
     );
-    cases['raw_immutable_and_scoped_origins'] = {
+    cases['raw_immutable_catalog_pin'] = {
       'status': 'PASS',
       'bytes': raw.toList(),
-      'mappings': await store.getAll(
-        'SELECT * FROM origin_mappings ORDER BY namespace,source_kind',
-      ),
     };
+    cases['scoped_origins_then_legacy_refused'] = await scopedOriginsCase(
+      output,
+    );
 
     // A real deferred FK: mutation statements complete; COMMIT itself returns 787.
     final missing = OperationDependency(
@@ -1618,7 +1804,11 @@ Future<Map<String, Object?>> qualifyStore(
         dep.target,
         localBytes({'name': 'dependency'}),
       );
-      await tx.putRecord(dep.target, revision, {'name': 'dependency'});
+      await tx.putRecord(
+        dep.target,
+        revision,
+        catalogExerciseFields('dependency'),
+      );
       return {'revision': revision};
     });
     final retried = await executeAction(store, failed);
@@ -1713,7 +1903,7 @@ Future<Map<String, Object?>> qualifyStore(
         await tx.execute(
           'ALTER TABLE exercises ADD COLUMN uncommitted_migration TEXT',
         );
-        await tx.execute('PRAGMA user_version=2');
+        await tx.execute('PRAGMA user_version=${currentSchemaVersion + 1}');
         await tx.execute('INSERT INTO operation_dependencies VALUES(?,?,?,?)', [
           store.profileId,
           'workouts',
@@ -1724,7 +1914,8 @@ Future<Map<String, Object?>> qualifyStore(
       }),
     );
     require(
-      (await store.get('PRAGMA user_version')).values.single == 1,
+      (await store.get('PRAGMA user_version')).values.single ==
+          currentSchemaVersion,
       'Failed migration left version changed',
     );
     require(
@@ -1747,14 +1938,17 @@ Future<Map<String, Object?>> qualifyStore(
       await store.writeTransaction((tx) async {
         final pages = (await tx.get('PRAGMA page_count')).values.single as int;
         await tx.execute('PRAGMA max_page_count=$pages');
-        await tx.putArtifact(
-          id: 'disk-full',
-          bytes: Uint8List(8 * 1024 * 1024),
-          digest: sha256.convert(Uint8List(8 * 1024 * 1024)).toString(),
-          parserVersion: 'synthetic/1',
-          format: 'raw',
-          disposition: 'staged',
-        );
+        final bytes = Uint8List(8 * 1024 * 1024);
+        await tx.execute('INSERT INTO catalog_pins VALUES(?,?,?,?,?,?,?,?)', [
+          tx.profileId,
+          'synthetic',
+          'disk-full',
+          sha256.convert(bytes).toString(),
+          'synthetic/1',
+          bytes,
+          localBytes({'synthetic': true}),
+          fixedInstant.text,
+        ]);
       });
     } on sqlite.SqliteException catch (error) {
       actualDiskFull = error.extendedResultCode == 13 || error.resultCode == 13;
@@ -1800,9 +1994,11 @@ Future<Map<String, Object?>> qualifyStore(
           uncertain.target,
           localBytes({'name': 'never published'}),
         );
-        await tx.putRecord(uncertain.target, revision, {
-          'name': 'never published',
-        });
+        await tx.putRecord(
+          uncertain.target,
+          revision,
+          catalogExerciseFields('never published'),
+        );
         return {'revision': revision};
       }),
     );
@@ -1969,7 +2165,8 @@ Future<Map<String, Object?>> qualifyStore(
     mode: sqlite.OpenMode.readOnly,
   );
   require(
-    mainReader.select('PRAGMA user_version').single.values.single == 1,
+    mainReader.select('PRAGMA user_version').single.values.single ==
+        currentSchemaVersion,
     'Preflight fixture did not distinguish committed WAL',
   );
   mainReader.close();
@@ -2178,22 +2375,13 @@ Future<Map<String, Object?>> qualifyStore(
       }),
     );
   }
-  // Registered successful upgrade appends ID2 without changing migration1.
-  const indexSql =
-      'CREATE INDEX qualified_upgrade ON exercises(profile_id,name)';
-  final registry = SchemaRegistry(
-    forward: [
-      ForwardMigration(
-        version: 2,
-        statements: [indexSql],
-        expectedSchemaDigest: schemaSqlDigest([...schemaStatements, indexSql]),
-      ),
-    ],
-  );
+  // The registered production upgrade (7 to 8) appends its history row and
+  // changes no table row; earlier migrations stay frozen.
+  final previous = attachmentReleaseSchemaRegistry();
   final upgradeRoot = await Directory(
     p.join(output.path, 'upgrade-success'),
   ).create();
-  var upgraded = await syntheticStore(upgradeRoot);
+  var upgraded = await syntheticStore(upgradeRoot, schema: previous);
   await executeAction(upgraded, proofAction(upgraded));
   final upgradeBefore = await upgraded.inventory(),
       upgradeProfile = upgraded.profile;
@@ -2201,10 +2389,10 @@ Future<Map<String, Object?>> qualifyStore(
   upgraded = await LocalStore.open(
     profile: upgradeProfile,
     expectedProfileId: upgradeProfile.profileId,
-    schema: registry,
   );
   require(
-    (await upgraded.get('PRAGMA user_version')).values.single == 2,
+    (await upgraded.get('PRAGMA user_version')).values.single ==
+        currentSchemaVersion,
     'Registered upgrade did not advance',
   );
   final upgradeAfter = await upgraded.inventory();
@@ -2217,8 +2405,15 @@ Future<Map<String, Object?>> qualifyStore(
     );
   }
   require(
-    (upgradeAfter['schema_migrations'] as List).length == 2,
-    'Upgrade history missing',
+    (upgradeAfter['schema_migrations'] as List).length ==
+            currentSchemaVersion &&
+        jsonEncode(upgradeBefore['schema_migrations']) ==
+            jsonEncode(
+              (upgradeAfter['schema_migrations'] as List)
+                  .take(previous.latestVersion)
+                  .toList(),
+            ),
+    'Upgrade history missing or changed',
   );
   final upgradePath = upgraded.path;
   await upgraded.close();
@@ -2226,7 +2421,6 @@ Future<Map<String, Object?>> qualifyStore(
     final reopened = await LocalStore.open(
       profile: upgradeProfile,
       expectedProfileId: upgradeProfile.profileId,
-      schema: registry,
     );
     require(
       inventoryDigest(await reopened.inventory()) ==
@@ -2240,13 +2434,13 @@ Future<Map<String, Object?>> qualifyStore(
     () => LocalStore.open(
       profile: upgradeProfile,
       expectedProfileId: upgradeProfile.profileId,
-      schema: SchemaRegistry(),
+      schema: previous,
     ),
     category: 'newer_schema_preserved',
   );
   require(
     jsonEncode(upgradeBytes) == jsonEncode(artifactBytes(upgradePath)),
-    'Explicit foundation fixture registry modified its newer schema',
+    'Explicit older registry modified its newer schema',
   );
   cases['registered_upgrade_two_reopens'] = {
     'status': 'PASS',
@@ -2254,42 +2448,42 @@ Future<Map<String, Object?>> qualifyStore(
     'after': upgradeAfter,
     'migration_one_digest': foundationMigrationDigest,
   };
+  // The same upgrade whose COMMIT itself fails (a deferred FK) keeps the
+  // exact version-7 state.
   final failedRoot = await Directory(
     p.join(output.path, 'upgrade-failed'),
   ).create();
-  final baseline = await syntheticStore(failedRoot);
+  final baseline = await syntheticStore(failedRoot, schema: previous);
   await executeAction(baseline, proofAction(baseline));
   final failedBefore = await baseline.inventory(),
       failedProfile = baseline.profile;
   await baseline.close();
-  final badRegistry = SchemaRegistry(
-    forward: [
-      ForwardMigration(
-        version: 2,
-        statements: [
-          indexSql,
-          "INSERT INTO operation_dependencies VALUES('${failedProfile.profileId}','workouts','action-1','missing-upgrade')",
-        ],
-        expectedSchemaDigest: schemaSqlDigest([...schemaStatements, indexSql]),
-      ),
-    ],
-  );
-  await expectFailure(
-    () => LocalStore.open(
+  var commitFailed = false;
+  try {
+    await LocalStore.open(
       profile: failedProfile,
       expectedProfileId: failedProfile.profileId,
-      schema: badRegistry,
-    ),
-  );
+      migrationCheckpoint: (phase, tx) async {
+        if (phase != 'migrations-before-commit') return;
+        await tx.execute(
+          "INSERT INTO operation_dependencies VALUES(?,'workouts','action-1','missing-upgrade')",
+          [failedProfile.profileId],
+        );
+      },
+    );
+  } on sqlite.SqliteException catch (error) {
+    commitFailed = error.extendedResultCode == 787;
+  }
+  require(commitFailed, 'Registered upgrade did not fail at COMMIT');
   require(
     inventoryDigest(failedBefore) ==
-        inventoryDigest(await reopenTwice(failedRoot)),
+        inventoryDigest(await reopenTwice(failedRoot, schema: previous)),
     'Failed registered upgrade changed state',
   );
   cases['registered_failed_commit_upgrade'] = {
     'status': 'PASS',
     'before': failedBefore,
-    'after': await reopenTwice(failedRoot),
+    'after': await reopenTwice(failedRoot, schema: previous),
   };
   final fenceRoot = await Directory(p.join(output.path, 'fence')).create();
   final fenced = await syntheticStore(fenceRoot);

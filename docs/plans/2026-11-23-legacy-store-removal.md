@@ -1,6 +1,6 @@
 # Legacy store removal and fresh profile
 
-2026-11-23 · Full lane · **Approved**. Revised after design review 2026-11-23; re-check passed with findings closed.
+2026-11-23 · Full lane · **Done**. Integrated as wave 2 after the owner device check on 2026-12-05. Revised after design review 2026-11-23; re-check passed with findings closed.
 Owner approved the plan set with all defaults (fresh profile, inert columns, refuse legacy
 profiles, Start new moves aside and never deletes).
 Spec: [legacy store removal](../specs/2026-11-23-legacy-store-removal.md).
@@ -69,4 +69,76 @@ Real SQLite files built by the version-7 registry, not fakes:
 
 ## Task state
 
-Approved; nothing started. Next: start once the UI plan has merged.
+Code-complete 2026-11-30 on `feat/legacy-store-removal-20261129` (from `d99543a8`, local; the
+wave 2 integrator merges it). Every task review, fix re-check and the final change review
+(Sonnet `xhigh`) **PASS**.
+
+**Owner decisions (2026-11-30):**
+- The `Exercise`/`ExerciseDraft` fields `muscleGroup`, `baseWeightKg` and `plateStepKg` stay
+  inert. Their deletion waits until wave 2 is integrated, because files owned by other plans
+  still read them. `watchPrTopSets`, `bestTopSet`, `lastTopSetEvidence` and `topSetIndex` keep
+  catalog-only bodies. `active_session_controller.dart` is unchanged.
+- Data-layer refusals of non-catalog writes are deferred to the catalog workout send plan.
+  S7 rests on three things: no normal-use path on a fresh profile writes such rows, the
+  catalog write tests, and the D1 gate.
+- 13 native-send reopen tests in `test/animus/workout_send_test.dart` are skipped until the
+  catalog send plan restores restart, replay and backup coverage. 23 tests whose subject is
+  retired were deleted: imports, legacy drafts, pre-v5 restore and stored pre-catalog plans.
+
+**Tasks:**
+- **T1** done (`240fb3a3`, `4b11a619`, `b0c2828f`), with the fix `b42f0c81` and `1b72f422`:
+  the compat writes, readers, backfill and dead raw writers are gone; the S2 guard, S7, S15 and
+  S1 read tests are added.
+- **T2** done (`a0435472`..`6494030a`, tests to `77009c46`): migration 8 and the D1 gate on every
+  open (`legacy_profile_preserved`); D6 in-transaction digests (`migration_rows_changed`); S1–S6
+  and S11; the store recovery tool runs on catalog data (`PASS: 36`).
+- **T3** done (`d95e02f7`..`a85ab708`, fix `f92634b0`, `0c47b925`):
+  - in-app restore floor v8 (`restore_backup_too_old`);
+  - the host tool reports `in_app_restore`;
+  - replace over a legacy profile is refused;
+  - older-build pending restores are abandoned at launch;
+  - the wave 1 `source_artifacts` follow-up became a refusal-plus-host-verification test.
+- **T4** done (`e90670ba`..`9e3a903d`, fixes `1f46227a`..`a08f254a` and `c8f4f510`..`18cc2d5b`):
+  - D3 move-aside with resume;
+  - the refusal screen with Start new, Restore backup and Save a copy (raw `.tar`);
+  - routing in `_presentLaunchFailure` plus the resume hook in `launchAlkion`;
+  - the set-aside notice;
+  - 25 `alkionLegacyProfile*` keys, whose Italian awaits the owner.
+- **T5** was split across T1 and T2.
+- **T6** done (`4ab19c8a`, `3456d985`), including dated spec amendments to D1, S7, D7 and S12.
+
+**Checks at `18cc2d5b`:**
+- `make -C app analyze` → No issues found
+- `make -C app format` → 621 files, 0 changed
+- `make -C app test TEST=--concurrency=2` → +4246 ~16, all passed
+
+The baseline at `d99543a8` was +4069 ~3. One earlier full run had a load flake in
+`test/session/weekly_volume_live_test.dart`; that test passes alone and its code is unchanged.
+
+**Follow-ups:**
+- Wave 2 integration or the catalog send plan:
+  - delete the inert fields and `watchPrTopSets`;
+  - delete the stale comments at `shell/session_launcher.dart:273` and `session/exercise_block.dart:523`;
+  - add the writer refusals, including the plan-slot writer in `day_template_repository.dart`;
+  - restore the skipped send tests.
+- Integrator: the fresh-start limit does not refuse catalog slots with out-of-range counts.
+  Check whether the workout-flow fix for more than 99 sets covers it.
+- **Open defect, found here and not fixed:** an older-build replace restore can be cut after
+  the fence while the profile holds a draft or timer (`local_state`). After it is abandoned,
+  every launch fails with `stale_local_state` (`quarantineUnreadableWorkflowState` →
+  `retireLocalState`). Data is kept. Keep current data in older builds already hit this; the
+  launch-time abandonment is a new route to it. It needs a separate fix in `restore.dart` and
+  `data/workflow_state_quarantine.dart`.
+- Smaller items:
+  - a v8 backup of a profile that gained a marker restores and is then refused at open, until
+    the writer refusals land;
+  - a negative bridging test for a different restore id or tampered bytes;
+  - a State-retention test to replace the empty `best_load_consumers_test.dart` main;
+  - Spanish uses both "copia de seguridad" and "respaldo";
+  - each Android Save a copy keeps a private copy in `document-exports`;
+  - some DE, ES and IT front lines run 82–94 characters.
+
+**Next:**
+1. The owner reviews the Italian table.
+2. The integrator merges last in wave 2.
+3. Owner gates 1 and 2, then publication.

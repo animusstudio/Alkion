@@ -101,7 +101,7 @@ void main() {
       countdown: false,
       when: started,
       withAction: false,
-      channelName: 'Workout session',
+      channelName: 'Workout',
     );
     expect(quiet.importance, Importance.low);
     expect(quiet.onlyAlertOnce, isTrue);

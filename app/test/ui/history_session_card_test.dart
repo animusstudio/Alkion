@@ -81,7 +81,8 @@ LoggedSet logged(double w) => LoggedSet(
   isPr: false,
 );
 
-/// A stored-row set carrying [load] as its preserved weight text.
+/// A stored-row set carrying [load] as its preserved weight text, flagged
+/// top by its stored catalog result (`catalog_top`, as History reads it).
 LoggedSet storedSet(Object? load, {Object? reps = 5}) => LoggedSet.fromRow({
   'id': 's1',
   'exercise_id': 'bench',
@@ -90,8 +91,10 @@ LoggedSet storedSet(Object? load, {Object? reps = 5}) => LoggedSet.fromRow({
   'reps': reps,
   'rir': 1,
   'is_warmup': 0,
-  'is_top_set': 1,
+  'is_top_set': 0,
   'is_pr': 0,
+  'catalog_top': 1,
+  'catalog_pr': 0,
 });
 
 /// Every reported Flutter error with its stack; `takeException` keeps one.
@@ -267,6 +270,16 @@ void main() {
     expect(findGlyph(AlkionGlyph.chevronRight), findsNWidgets(2));
   });
 
+  testWidgets('the duration reads as whole minutes, not an abbreviation', (
+    tester,
+  ) async {
+    await tester.pumpWidget(card(FakeSessionRepository([logged(100)])));
+    await tester.pumpAndSettle();
+
+    expect(find.text('40 min'), findsOneWidget);
+    expect(find.text('40m'), findsNothing);
+  });
+
   testWidgets('a confirmed Delete removes the session and reports it', (
     tester,
   ) async {
@@ -422,8 +435,8 @@ void main() {
         ...flagged.rawFields,
         'id': 's2',
         'weight_kg': '100',
-        'is_top_set': 0,
-        'is_pr': 1,
+        'catalog_top': 0,
+        'catalog_pr': 1,
       });
       await tester.pumpWidget(card(FakeSessionRepository([flagged, valid])));
       await expand(tester);
@@ -456,8 +469,8 @@ void main() {
       LoggedSet unflagged(String id, String load, int pr) => LoggedSet.fromRow({
         ...storedSet(load).rawFields,
         'id': id,
-        'is_top_set': 0,
-        'is_pr': pr,
+        'catalog_top': 0,
+        'catalog_pr': pr,
       });
       await tester.pumpWidget(
         card(
@@ -497,7 +510,7 @@ void main() {
       (withSets([storedSet('NaN'), storedSet('')]), l.alkionVolumeNoEvidence),
       (
         withSets([storedSet(List.filled(400, '9').join()), storedSet('x')]),
-        l.alkionKnownSubtotal(1, 2),
+        l.plainHistoryKnownSets(1, 2),
       ),
       (withSets([storedSet('80')]), null),
       (withSets([]), null),
@@ -506,7 +519,7 @@ void main() {
       await tester.pumpWidget(card(repo, session: row));
       for (final text in [
         l.alkionVolumeNoEvidence,
-        l.alkionKnownSubtotal(1, 2),
+        l.plainHistoryKnownSets(1, 2),
       ]) {
         expect(find.text(text), text == line ? findsOneWidget : findsNothing);
       }

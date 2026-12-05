@@ -44,7 +44,7 @@ const _notifStrings = <String, Map<String, String>>{
   'en': {
     'rest': 'Rest',
     'inProgress': 'Workout in progress',
-    'channel': 'Workout session',
+    'channel': 'Workout',
     'next': 'Next · {name}',
     'restEnd': 'Rest finished',
     'restEndChannel': 'Rest end',
@@ -55,7 +55,7 @@ const _notifStrings = <String, Map<String, String>>{
   'it': {
     'rest': 'Recupero',
     'inProgress': 'Allenamento in corso',
-    'channel': 'Sessione di allenamento',
+    'channel': 'Allenamento',
     'next': 'Dopo · {name}',
     'restEnd': 'Recupero finito',
     'restEndChannel': 'Fine del recupero',
@@ -66,7 +66,7 @@ const _notifStrings = <String, Map<String, String>>{
   'de': {
     'rest': 'Pause',
     'inProgress': 'Training läuft',
-    'channel': 'Trainingssitzung',
+    'channel': 'Training',
     'next': 'Als Nächstes · {name}',
     'restEnd': 'Pause vorbei',
     'restEndChannel': 'Pausenende',
@@ -77,7 +77,7 @@ const _notifStrings = <String, Map<String, String>>{
   'es': {
     'rest': 'Descanso',
     'inProgress': 'Entrenamiento en curso',
-    'channel': 'Sesión de entrenamiento',
+    'channel': 'Entrenamiento',
     'next': 'Siguiente · {name}',
     'restEnd': 'Descanso terminado',
     'restEndChannel': 'Fin del descanso',

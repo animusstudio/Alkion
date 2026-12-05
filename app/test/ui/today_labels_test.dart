@@ -2,9 +2,52 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/ui/today_labels.dart';
+import 'package:alkion/util/dates.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 void main() {
   final l = lookupAppLocalizations(const Locale('en'));
+  setUpAll(() => initializeDateFormatting());
+
+  for (final locale in const ['en', 'it']) {
+    final ll = lookupAppLocalizations(Locale(locale));
+    group('todayDateLabel ($locale)', () {
+      test('a calendar day reads as the short date', () {
+        expect(
+          todayDateLabel(ll, '2026-11-03', locale),
+          locale == 'en' ? '3 Nov' : '3 nov',
+        );
+        expect(
+          todayDateLabel(ll, '2026-11-03', locale, weekday: true),
+          locale == 'en' ? 'Tue 3 Nov' : 'mar 3 nov',
+        );
+      });
+      test('an invalid or empty day reads No date, never the stored text', () {
+        for (final raw in ['2026-02-31', 'not-a-day', '']) {
+          expect(todayDateLabel(ll, raw, locale), ll.plainTodayNoDate);
+          expect(
+            todayDateLabel(ll, raw, locale, weekday: true),
+            ll.plainTodayNoDate,
+          );
+        }
+      });
+    });
+
+    group('todayDaysAgoLabel ($locale)', () {
+      test('a calendar day reads how long ago it was', () {
+        final now = DateTime.now();
+        final today = isoDate(now);
+        final yesterday = isoDate(DateTime(now.year, now.month, now.day - 1));
+        expect(todayDaysAgoLabel(ll, today), ll.sessionToday);
+        expect(todayDaysAgoLabel(ll, yesterday), ll.sessionYesterday);
+      });
+      test('an invalid or empty day reads No date, never the stored text', () {
+        for (final raw in ['2026-02-31', 'not-a-day', '']) {
+          expect(todayDaysAgoLabel(ll, raw), ll.plainTodayNoDate);
+        }
+      });
+    });
+  }
 
   group('todayHeaderLine', () {
     test('names the next day in rotation', () {
@@ -31,16 +74,16 @@ void main() {
 
   group('setsVsLastWeek', () {
     test('more sets than last week', () {
-      expect(setsVsLastWeek(l, 28, 23), '+5 vs last wk');
+      expect(setsVsLastWeek(l, 28, 23), '+5 vs last week');
     });
     test('fewer sets, with a true minus', () {
-      expect(setsVsLastWeek(l, 23, 31), '−8 vs last wk');
+      expect(setsVsLastWeek(l, 23, 31), '−8 vs last week');
     });
     test('the same', () {
-      expect(setsVsLastWeek(l, 12, 12), 'same as last wk');
+      expect(setsVsLastWeek(l, 12, 12), 'same as last week');
     });
     test('nothing last week', () {
-      expect(setsVsLastWeek(l, 23, 0), '+23 vs last wk');
+      expect(setsVsLastWeek(l, 23, 0), '+23 vs last week');
     });
   });
 

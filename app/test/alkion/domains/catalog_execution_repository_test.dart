@@ -3,15 +3,14 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/catalog/catalog.dart';
+import 'package:alkion/data/bodyweight_repository.dart';
 import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/catalog_personal_state.dart';
 import 'package:alkion/data/day_template_repository.dart';
-import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/progress_repository.dart';
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/data/session_writer.dart';
-import 'package:alkion/data/top_set_backfill.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/export/alkion_exports.dart';
@@ -237,7 +236,10 @@ void main() {
         '${root.path}/muscle-restored/dev.animusstudio.alkion.dev',
       );
       await target.parent.create(recursive: true);
-      await RestoreService(target).restore(File(backup.path));
+      await RestoreService(
+        target,
+        schema: catalogExecutionSchemaRegistry(),
+      ).restore(File(backup.path));
       final restoredProfile = await AlkionProfile.open(supportRoot: target);
       final restored = await LocalStore.open(
         profile: restoredProfile,
@@ -674,9 +676,6 @@ void main() {
         expect(sets[i].rawFields['reps'], isNull);
         expect(sets[i].originSlotId, 'original-slot-$i');
       }
-      final before = await store.inventory();
-      await backfillTopSets(store);
-      expect(await store.inventory(), before);
       final shared = await store.readTransaction(
         (tx) => buildHistoryExport(
           tx,
@@ -699,7 +698,10 @@ void main() {
         '${root.path}/restored/dev.animusstudio.alkion.dev',
       );
       await target.parent.create(recursive: true);
-      await RestoreService(target).restore(File(backup.path));
+      await RestoreService(
+        target,
+        schema: catalogExecutionSchemaRegistry(),
+      ).restore(File(backup.path));
       final targetProfile = await AlkionProfile.open(supportRoot: target);
       final restored = await LocalStore.open(
         profile: targetProfile,
@@ -737,12 +739,6 @@ void main() {
       expect(reference.bestKg, closeTo(45.359237, 1e-10));
       expect(reference.lastMetrics!['reported_load']!.raw, '100.0000');
       expect(await history.bestTopSet(first.exercise.id), isNull);
-      expect(
-        await ProgressRepository.local(
-          store,
-        ).watchSeriesFor(first.exercise.id).first,
-        isEmpty,
-      );
       expect(
         (await ProgressRepository.local(
           store,
@@ -836,7 +832,8 @@ void main() {
   );
   for (final prior in [1, 2, 3, 4]) {
     test(
-      'backup1 v$prior inventory remains readable and restores before forward migration',
+      'backup1 v$prior inventory remains readable on the host and is refused '
+      'in-app before any staging',
       () async {
         await store.close();
         final oldProfile = await AlkionProfile.open(
@@ -856,13 +853,13 @@ void main() {
         );
         late BackupReceipt backup;
         try {
-          await ExerciseRepository.local(old).createExercise(
-            ExerciseDraft(
-              name: 'Synthetic old evidence',
-              muscleGroup: '',
-              compound: false,
-              plateStepKg: 2.5,
-              originalBaseWeightEvidence: const DecimalEvidence(
+          // Exact old evidence that is not a legacy-profile marker (spec D1):
+          // below version 5 every definition is one.
+          final bodyweight = BodyweightRepository.local(old);
+          await bodyweight.commitPrepared(
+            bodyweight.prepareMeasurement(
+              dateIso: '2026-10-13',
+              kg: const DecimalEvidence(
                 ValueState.valid,
                 '80.125000000000000001',
               ),
@@ -882,9 +879,24 @@ void main() {
           10,
           ...backup.verified.databaseBytes,
         ]);
-        final verified = await verifyBackupBytes(legacy);
+        // Host receiving verification reads frame 1 with exact evidence.
+        final verified = await verifyBackupBytes(legacy, restorableOnly: false);
         expect(verified.facts.schema['user_version'], prior);
         expect(verified.facts.state.tables.keys, foundationPreservedTables);
+        expect(verified.restorableHere, isFalse);
+        expect(
+          verified.facts.state.tables['bodyweight_logs']!.single['weight_kg'],
+          '80.125000000000000001',
+        );
+        // In-app (spec D7): refused before any staging.
+        final refused = throwsA(
+          isA<StoreException>().having(
+            (e) => e.category,
+            'category',
+            backupTooOld,
+          ),
+        );
+        await expectLater(verifyBackupBytes(legacy), refused);
         final file = await File(
           '${root.path}/legacy.alkionbackup',
         ).writeAsBytes(legacy);
@@ -892,21 +904,9 @@ void main() {
           '${root.path}/old-restored/dev.animusstudio.alkion.dev',
         );
         await target.parent.create(recursive: true);
-        await RestoreService(target).restore(file);
-        final targetProfile = await AlkionProfile.open(supportRoot: target),
-            restored = await LocalStore.open(
-              profile: targetProfile,
-              expectedProfileId: targetProfile.profileId,
-              schema: catalogExecutionSchemaRegistry(),
-            );
-        expect((await restored.get('PRAGMA user_version')).values.single, 5);
-        expect(
-          (await restored.get(
-            'SELECT base_weight_kg FROM exercises',
-          )).values.single,
-          '80.125000000000000001',
-        );
-        await restored.close();
+        await expectLater(RestoreService(target).restore(file), refused);
+        expect(target.parent.listSync(), isEmpty);
+        expect(await File(file.path).readAsBytes(), legacy);
         store = await open();
       },
     );
@@ -988,7 +988,26 @@ void main() {
         recents: [],
       );
       await union.close();
-      await RestoreService(support).restore(File(backup.path));
+      // This build refuses a version-4 backup before any staging (spec D7);
+      // the version-5 build this file models restored it.
+      final profileDirectory = await unionProfile.profileDirectory(
+        expectedProfileId: unionProfile.profileId,
+      );
+      await expectLater(
+        RestoreService(support).restore(File(backup.path)),
+        throwsA(
+          isA<StoreException>().having(
+            (e) => e.category,
+            'category',
+            backupTooOld,
+          ),
+        ),
+      );
+      expect(Directory('$profileDirectory/generations').existsSync(), isFalse);
+      await RestoreService(
+        support,
+        schema: catalogExecutionSchemaRegistry(),
+      ).restore(File(backup.path));
       union = await LocalStore.open(
         profile: unionProfile,
         expectedProfileId: unionProfile.profileId,

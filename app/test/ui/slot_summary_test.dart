@@ -80,7 +80,7 @@ void main() {
             rirPolicy: RirPolicy.target,
           ),
         ),
-        ['4×10', 'RIR 1–2', '2wu'],
+        ['4×10', 'RIR 1–2', '2 warm-ups'],
       );
     });
 
@@ -316,7 +316,7 @@ void main() {
       ),
     );
     expect(find.text('3×8–12'), findsOneWidget);
-    expect(find.text('1aw'), findsOneWidget);
+    expect(find.text('1 Aufwärmsatz'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

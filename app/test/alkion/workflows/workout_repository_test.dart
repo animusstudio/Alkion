@@ -6,7 +6,10 @@ import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/store/schema.dart';
+
+import 'package:alkion/domain/catalog_execution.dart';
+
+import '../../support/catalog_rows.dart';
 
 void main() {
   test(
@@ -21,7 +24,6 @@ void main() {
       LocalStore store = await LocalStore.open(
         profile: profile,
         expectedProfileId: profile.profileId,
-        schema: prescriptionSchemaRegistry(),
       );
       try {
         await ExerciseRepository.local(store).commitPrepared(
@@ -36,10 +38,14 @@ void main() {
                 'name': 'Synthetic',
                 'plate_step_kg': '2.50',
                 'is_template': 0,
+                'execution_definition_bytes': syntheticDefinitionBytes(
+                  'exercise',
+                ),
               },
             },
           ),
         );
+        await seedSyntheticContext(store, 'exercise');
         final state = PreparedWorkflowState(
           store,
           {'draftId': 'draft', 'planned': 'retained', 'focus': 'legs'},
@@ -57,7 +63,7 @@ void main() {
           'draft': {'draftId': 'draft', 'planned': 'retained'},
         };
         final intent = repo.prepareFinish(
-          write: const SessionWrite(
+          write: SessionWrite(
             id: 'workout',
             dateIso: '2026-10-15',
             dayTemplateId: 'deleted-day',
@@ -71,6 +77,12 @@ void main() {
                 rir: 9,
                 isWarmup: false,
                 isTopSet: true,
+                catalog: syntheticSetEvidence(
+                  'exercise',
+                  '80.12500000000000000100',
+                  '5',
+                ),
+                blockId: 'block',
               ),
             ],
           ),
@@ -83,8 +95,12 @@ void main() {
         recovery['sessionId'] = 'mutated-after-prepare';
         await repo.commitPrepared(intent);
         expect((await repo.commitPrepared(intent)).replayed, isTrue);
+        // The exact typed load lives in the catalog set evidence.
+        final set = await store.get('SELECT * FROM sets');
         expect(
-          (await store.get('SELECT * FROM sets'))['weight_kg'],
+          CatalogSetEvidence.fromJson(
+            decodeCatalogBytes(set['catalog_set_bytes'] as Object),
+          ).metrics['reported_load']!.raw,
           '80.12500000000000000100',
         );
         expect((await store.get('SELECT * FROM sets'))['rir'], 9);
@@ -97,10 +113,10 @@ void main() {
           isNull,
         );
         expect(
-          (await store.get(
-            'SELECT * FROM reps_compat1_legacy_local',
-          ))['legacy_local_top'],
-          1,
+          await store.getAll(
+            "SELECT * FROM derived_results WHERE profile_version='reps-compat/1'",
+          ),
+          isEmpty,
         );
         expect((await store.get('SELECT * FROM sets'))['is_top_set'], 0);
         await checkpoint(store, root, 'committed');
@@ -110,7 +126,6 @@ void main() {
           store = await LocalStore.open(
             profile: profile,
             expectedProfileId: profile.profileId,
-            schema: prescriptionSchemaRegistry(),
           );
           expect(await store.inventory(), expected);
           await checkpoint(store, root, 'reopen-$i');

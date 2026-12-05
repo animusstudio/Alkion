@@ -294,7 +294,12 @@ void main() {
         findsNothing,
       );
       await browserTop(tester);
-      await tester.tap(find.byTooltip('Clear equipment'));
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('catalog-equipment-scope')),
+          matching: find.byTooltip('Remove'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('catalog-equipment-scope')), findsNothing);
       await showRow(
@@ -334,7 +339,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Load (kg)'), findsOneWidget);
       // The coverage note now lives in the evidence dialog over the sheet.
-      await tester.tap(find.byTooltip('Muscle evidence'));
+      await tester.tap(find.byTooltip('Muscles worked'));
       await tester.pumpAndSettle();
       expect(
         find.textContaining(
@@ -847,88 +852,6 @@ void main() {
       );
       await tester.pumpWidget(const SizedBox());
       await settleReal(tester, ticks: 5);
-    },
-  );
-
-  testWidgets(
-    'an exercise without catalog data is not offered and favorites persist across reopen',
-    (tester) async {
-      late Directory temporary;
-      AlkionRuntime? runtime;
-      late CatalogBundle bundle;
-      late Exercise legacy;
-      await tester.runAsync(() async {
-        temporary = await Directory.systemTemp.createTemp(
-          'alkion-legacy-browser-',
-        );
-        final source = discoveryState();
-        bundle = source.bundle;
-        source.dispose();
-        final root = Directory('${temporary.path}/dev.animusstudio.alkion.dev');
-        runtime = await AlkionRuntime.open(root, catalogBundle: bundle);
-        final repo = ExerciseRepository.local(runtime!.store);
-        final intent = repo.prepareExercise(
-          ExerciseDraft(
-            name: 'Synthetic legacy favorite',
-            muscleGroup: '',
-            compound: false,
-            plateStepKg: 2.5,
-            defaultWarmupSets: 0,
-            defaultWorkingSets: 1,
-            defaultRepLow: 8,
-            defaultRepHigh: 8,
-          ),
-        );
-        await repo.commitPrepared(intent);
-        legacy = (await repo.byId(intent.action.target.id))!;
-        await runtime!.close();
-        runtime = await AlkionRuntime.open(root, catalogBundle: bundle);
-      });
-      addTearDown(() async {
-        await tester.pumpWidget(const SizedBox());
-        await tester.runAsync(() async {
-          await runtime?.close();
-          await temporary.delete(recursive: true);
-        });
-      });
-      final state = runtime!.catalog!;
-      await tester.pumpWidget(
-        discoveryApp(CatalogPicker(state: state, multiple: true)),
-      );
-      await tester.enterText(
-        find.byKey(const Key('catalog-search')),
-        legacy.name,
-      );
-      await tester.pumpAndSettle();
-      await tester.pump();
-      await tester.pump();
-      expect(find.text(legacy.name), findsOneWidget, reason: 'search field');
-      expect(
-        find.descendant(
-          of: find.byType(CatalogPickerRow),
-          matching: find.text(legacy.name),
-        ),
-        findsNothing,
-      );
-      expect(find.text('Legacy exercise'), findsNothing);
-      final supported = CatalogChoice.variant(fixtureId(10));
-      await tester.runAsync(() async {
-        state.toggleFavorite(supported);
-      });
-      await tester.pumpWidget(const SizedBox());
-      await tester.runAsync(() async {
-        final root = runtime!.supportRoot;
-        await state.flushPersistence();
-        await runtime!.close();
-        runtime = await AlkionRuntime.open(root, catalogBundle: bundle);
-        expect(runtime!.catalogUnavailable, isFalse);
-        expect(runtime!.catalog, isNotNull);
-        expect(runtime!.catalog!.favorites, {supported.key});
-        expect(
-          runtime!.catalog!.ownedExercises.map((e) => e.id),
-          contains(legacy.id),
-        );
-      });
     },
   );
 

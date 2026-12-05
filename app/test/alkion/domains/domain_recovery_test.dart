@@ -3,7 +3,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/store/schema.dart';
 import 'package:alkion/identity/alkion_profile.dart';
-import 'local_screen_harness.dart' show seedExercise;
+import 'package:alkion/data/bodyweight_repository.dart';
+import 'package:alkion/domain/evidence.dart';
+
+/// Retained foundation evidence: below version 5 a definition row would make
+/// the profile legacy (spec D1), so an exact bodyweight log stands in.
+Future<void> seedRetained(LocalStore store, String kg) async {
+  final repo = BodyweightRepository.local(store);
+  await repo.commitPrepared(
+    repo.prepareMeasurement(
+      dateIso: '2026-10-13',
+      kg: DecimalEvidence(ValueState.valid, kg),
+    ),
+  );
+}
 
 void main() {
   test(
@@ -22,12 +35,7 @@ void main() {
             SchemaRegistry(), // Explicit dated foundation migration fixture.
       );
       try {
-        await seedExercise(
-          store,
-          'retained',
-          'Bench',
-          base: '80.125000000000000001',
-        );
+        await seedRetained(store, '80.125000000000000001');
         final before = await store.inventory();
         for (var i = 0; i < 2; i++) {
           await store.close();
@@ -73,7 +81,7 @@ void main() {
             SchemaRegistry(), // Explicit dated foundation migration fixture.
       );
       try {
-        await seedExercise(store, 'retained', 'Bench', base: '2.5000');
+        await seedRetained(store, '2.5000');
         final before = await store.inventory();
         await store.close();
         final registry = SchemaRegistry(

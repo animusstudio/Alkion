@@ -68,8 +68,10 @@ LoggedSet stored(
   'reps': reps,
   'rir': null,
   'is_warmup': warmup,
-  'is_top_set': top,
+  'is_top_set': 0,
   'is_pr': 0,
+  // The stored catalog top flag, as workoutOrderSelect reads it.
+  'catalog_top': top,
 });
 
 LoggedSet memory(String id, double weight, {bool top = false}) => LoggedSet(

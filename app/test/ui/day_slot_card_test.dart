@@ -173,6 +173,15 @@ Future<_HostState> _pumpHost(
 Finder toggleOf(String key) => find.byKey(ValueKey('day-slot-expand-$key'));
 Finder handleOf(String key) => find.byKey(ValueKey('day-slot-reorder-$key'));
 Finder removeOf(String key) => find.byKey(ValueKey('day-slot-remove-$key'));
+Finder moreOf(String key) => find.byKey(ValueKey('day-slot-more-$key'));
+
+/// Opens the More row of the card [key], where warm-ups, load and RIR live.
+Future<void> openMore(WidgetTester tester, [String key = 'a']) async {
+  await tester.ensureVisible(moreOf(key));
+  await tester.pumpAndSettle();
+  await tester.tap(moreOf(key));
+  await tester.pumpAndSettle();
+}
 
 Finder stepperButton(String key, String button) => find.descendant(
   of: find.byKey(Key(key)),
@@ -213,14 +222,14 @@ void main() {
       expect(find.byKey(const Key('slot-thumbnail-neutral')), findsOneWidget);
       expect(find.text('Bench'), findsOneWidget);
       expect(find.text('3×8–12'), findsOneWidget);
-      expect(find.text(en.dayEditorWarmupShort(2)), findsOneWidget);
+      expect(find.text(en.plainWorkoutWarmupCount(2)), findsOneWidget);
       expect(handleOf('a'), findsOneWidget);
       expect(removeOf('a'), findsOneWidget);
       expect(find.byKey(const Key('day-slot-working-sets')), findsNothing);
       expect(
         tester.getSemantics(toggleOf('a')),
         isSemantics(
-          label: 'Bench\n3×8–12\n${en.dayEditorWarmupShort(2)}',
+          label: 'Bench\n3×8–12\n${en.plainWorkoutWarmupCount(2)}',
           isButton: true,
           hasExpandedState: true,
           isExpanded: false,
@@ -241,9 +250,8 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('expanded body runs sets, reps, load, metrics, RIR', (
-      tester,
-    ) async {
+    testWidgets('expanded body runs sets, reps, metrics, then More: '
+        'warm-ups, load, RIR', (tester) async {
       await _pumpHost(
         tester,
         _Host(
@@ -262,16 +270,20 @@ void main() {
           ],
         ),
       );
+      await openMore(tester);
       final sets = top(tester, find.byKey(const Key('day-slot-working-sets')));
       final reps = top(tester, find.text(en.trainingRepEntry.toUpperCase()));
-      final load = top(tester, find.byKey(const Key('day-slot-load-mode')));
       final duration = top(tester, find.byKey(const Key('metric-duration')));
+      final more = top(tester, moreOf('a'));
+      final warmups = top(tester, find.byKey(const Key('day-slot-warmups')));
+      final load = top(tester, find.byKey(const Key('day-slot-load-mode')));
       final rir = top(tester, find.byKey(const Key('rir-0')));
       expect(sets, lessThan(reps));
-      expect(reps, lessThan(load));
-      expect(load, lessThan(duration));
-      expect(duration, lessThan(rir));
-      expect(find.byKey(const Key('day-slot-warmups')), findsOneWidget);
+      expect(reps, lessThan(duration));
+      expect(duration, lessThan(more));
+      expect(more, lessThan(warmups));
+      expect(warmups, lessThan(load));
+      expect(load, lessThan(rir));
       // Reps and load have their own rows, not text fields.
       expect(find.byKey(const Key('metric-repetitions')), findsNothing);
       expect(find.byKey(const Key('metric-reported_load')), findsNothing);
@@ -310,6 +322,7 @@ void main() {
           entries: [_Entry('a', loaded(profile: 'duration_load_optional'))],
         ),
       );
+      await openMore(tester);
       expect(find.text(en.trainingRepEntry.toUpperCase()), findsNothing);
       expect(find.byKey(const Key('day-slot-load-mode')), findsOneWidget);
       expect(find.byKey(const Key('metric-duration')), findsOneWidget);
@@ -367,6 +380,7 @@ void main() {
         tester,
         _Host(expanded: 'a', entries: [_Entry('a', draft)]),
       );
+      await openMore(tester);
       final work = tester.widget<WStepper>(
         find.byKey(const Key('day-slot-working-sets')),
       );
@@ -422,15 +436,11 @@ void main() {
           ),
         );
         final wide = c.width >= 412 && c.textScale <= 1.3;
+        await openMore(tester);
+        expect(find.byKey(const Key('day-slot-warmups')), findsOneWidget);
         expect(
-          find.byKey(const Key('day-slot-counts-side')),
-          wide ? findsOneWidget : findsNothing,
-          reason: where,
-        );
-        expect(
-          find.byKey(const Key('day-slot-counts-stacked')),
-          wide ? findsNothing : findsOneWidget,
-          reason: where,
+          find.text(lookupAppLocalizations(c.locale).plainWorkoutLess),
+          findsOneWidget,
         );
         // The chips sit beside the name when wide, under the row when not.
         expect(
@@ -448,6 +458,89 @@ void main() {
         );
       });
     }
+  });
+
+  group('More', () {
+    for (final locale in const [Locale('en'), Locale('it')]) {
+      final l = lookupAppLocalizations(locale);
+      testWidgets('${locale.languageCode}: closed by default, advanced values '
+          'stay in the chips; open shows warm-ups, load and RIR', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        final draft = loaded(
+          warmupSets: 2,
+          rirLow: 1,
+          rirHigh: 1,
+          rirPolicy: RirPolicy.target,
+          profile: 'load_reps',
+          targets: {'reported_load': metric('reported_load', '60')},
+        );
+        await _pumpHost(
+          tester,
+          locale: locale,
+          _Host(expanded: 'a', entries: [_Entry('a', draft)]),
+        );
+        expect(find.byKey(const Key('day-slot-working-sets')), findsOneWidget);
+        expect(find.text(l.trainingRepEntry.toUpperCase()), findsOneWidget);
+        expect(find.byKey(const Key('day-slot-warmups')), findsNothing);
+        expect(find.byKey(const Key('day-slot-load-mode')), findsNothing);
+        expect(find.byType(RirPicker), findsNothing);
+        Finder chip(String text) => find.descendant(
+          of: find.byType(SlotSummaryChips),
+          matching: find.text(text),
+        );
+        expect(chip(l.plainWorkoutWarmupCount(2)), findsOneWidget);
+        expect(chip('RIR 1'), findsOneWidget);
+        expect(chip('60kg'), findsOneWidget);
+        expect(find.text(l.plainWorkoutMore), findsOneWidget);
+        expect(
+          tester.getSemantics(moreOf('a')),
+          isSemantics(
+            isButton: true,
+            hasExpandedState: true,
+            isExpanded: false,
+          ),
+        );
+
+        await openMore(tester);
+        expect(find.text(l.plainWorkoutLess), findsOneWidget);
+        expect(
+          tester.getSemantics(moreOf('a')),
+          isSemantics(hasExpandedState: true, isExpanded: true),
+        );
+        expect(
+          tester
+              .widget<WStepper>(find.byKey(const Key('day-slot-warmups')))
+              .value,
+          2,
+        );
+        expect(loadMode(draft), LoadMode.fixed);
+        expect(loadText('60kg'), findsOneWidget);
+        expect(tester.widget<RirPicker>(find.byType(RirPicker)).value, 1);
+
+        await tapAndSettle(tester, moreOf('a'));
+        expect(find.byKey(const Key('day-slot-warmups')), findsNothing);
+        expect(draft.changedFields, isEmpty, reason: 'presentation only');
+        semantics.dispose();
+      });
+    }
+
+    testWidgets('collapsing the card closes More for the next open', (
+      tester,
+    ) async {
+      final state = await _pumpHost(
+        tester,
+        _Host(expanded: 'a', entries: [_Entry('a', loaded())]),
+      );
+      await openMore(tester);
+      expect(find.byKey(const Key('day-slot-warmups')), findsOneWidget);
+      await tapAndSettle(tester, toggleOf('a'));
+      await tapAndSettle(tester, toggleOf('a'));
+      expect(state.expanded, 'a');
+      expect(find.byKey(const Key('day-slot-warmups')), findsNothing);
+      expect(find.text(en.plainWorkoutMore), findsOneWidget);
+    });
   });
 
   group('reps', () {
@@ -530,6 +623,7 @@ void main() {
           entries: [_Entry('a', draft)],
         ),
       );
+      await openMore(tester);
       expect(find.text('Load (kg)'.toUpperCase()), findsOneWidget);
       expect(find.byKey(const Key('day-slot-load')), findsNothing);
       expect(loadMode(draft), LoadMode.last);
@@ -569,6 +663,7 @@ void main() {
           entries: [_Entry('a', draft)],
         ),
       );
+      await openMore(tester);
       expect(find.text('Load (lb)'.toUpperCase()), findsOneWidget);
       await tapAndSettle(tester, find.text(en.dayEditorLoadFixed));
       // 62.5 kg is 137.79 lb; the stored text is whole lb.
@@ -600,6 +695,7 @@ void main() {
         tester,
         _Host(expanded: 'a', unit: Unit.lb, entries: [_Entry('a', draft)]),
       );
+      await openMore(tester);
       await tapAndSettle(tester, find.text(en.dayEditorLoadFixed));
       expect(draft.catalogTargets['reported_load']!.raw, '45');
     });
@@ -615,6 +711,7 @@ void main() {
         tester,
         _Host(expanded: 'a', unit: Unit.lb, entries: [_Entry('a', draft)]),
       );
+      await openMore(tester);
       expect(loadText('220lb'), findsOneWidget);
       expect(draft.catalogTargets['reported_load']!.raw, '100');
       expect(draft.catalogTargets['reported_load']!.unit, 'kg');
@@ -673,6 +770,7 @@ void main() {
         tester,
         _Host(expanded: 'a', entries: [_Entry('a', draft)]),
       );
+      await openMore(tester);
       expect(tester.widget<RirPicker>(find.byType(RirPicker)).value, isNull);
       expect(
         tester.widget<RirPicker>(find.byType(RirPicker)).onClear,
@@ -704,6 +802,7 @@ void main() {
           entries: [_Entry('a', loaded(rirPolicy: RirPolicy.off))],
         ),
       );
+      await openMore(tester);
       expect(find.byType(RirPicker), findsNothing);
     });
 
@@ -719,6 +818,7 @@ void main() {
           entries: [_Entry('a', draft)],
         ),
       );
+      await openMore(tester);
       expect(tester.widget<RirPicker>(find.byType(RirPicker)).value, 1);
       await tapAndSettle(tester, find.byKey(const Key('rir-1')));
       expect(draft.rirPolicy, RirPolicy.off);
@@ -733,6 +833,8 @@ void main() {
       expect(state.expanded, isNull);
       await tapAndSettle(tester, toggleOf('a'));
       expect(state.expanded, 'a');
+      expect(find.byType(RirPicker), findsNothing, reason: 'More closed');
+      await openMore(tester);
       expect(find.byType(RirPicker), findsNothing, reason: 'latch released');
     });
 
@@ -744,6 +846,7 @@ void main() {
         tester,
         _Host(expanded: 'a', entries: [_Entry('a', draft)]),
       );
+      await openMore(tester);
       expect(
         find.descendant(
           of: find.byKey(const Key('day-slot-rir-note')),
@@ -778,6 +881,7 @@ void main() {
           ],
         ),
       );
+      await openMore(tester);
       expect(tester.getSize(handleOf('b')), const Size(48, 48));
       expect(tester.getSize(removeOf('a')), const Size(48, 48));
       expect(tester.getSize(removeOf('b')), const Size(48, 48));
@@ -885,9 +989,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.tap(stepperButton('day-slot-working-sets', 'stepper-inc'));
-      await tester.tap(find.byKey(const Key('rir-2')), warnIfMissed: false);
+      // A locked card keeps its More row closed.
+      await tester.tap(moreOf('a'));
       await tester.tap(removeOf('a'));
       await tester.pumpAndSettle();
+      expect(find.byType(RirPicker), findsNothing);
       expect((removed, changed), (0, 0));
       expect(draft.changedFields, isEmpty);
     });

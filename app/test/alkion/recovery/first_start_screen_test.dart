@@ -73,6 +73,98 @@ void _completeParagraphs(WidgetTester tester) {
 
 void main() {
   setUpAll(preloadAppFonts);
+  for (final locale in ['en', 'it']) {
+    testWidgets(
+      'unconfigured sign-in is hidden, not explained; one primary action ($locale)',
+      (tester) async {
+        final l = lookupAppLocalizations(Locale(locale));
+        await tester.pumpWidget(
+          _app(
+            FirstStartScreen(
+              service: RestoreService(
+                Directory('/synthetic-unopened-entry-target'),
+              ),
+              state: const FreshRestoreState(canStartLocal: true),
+              startLocal: () async {},
+              relaunch: () async {},
+            ),
+            locale: locale,
+          ),
+        );
+        await tester.pump();
+        expect(find.byKey(const Key('first-animus-sign-in')), findsNothing);
+        expect(find.byKey(const Key('first-animus-sign-up')), findsNothing);
+        expect(find.byKey(const Key('first-animus-unavailable')), findsNothing);
+        expect(find.text(l.alkionEntryUnavailable), findsNothing);
+        // The body does not mention a sign-in that is not offered.
+        expect(find.text(l.alkionFirstStartBody), findsOneWidget);
+        expect(find.text(l.alkionEntryBody), findsNothing);
+        expect(find.textContaining('not set up'), findsNothing);
+        expect(find.textContaining('build'), findsNothing);
+        expect(find.byType(FilledButton), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('first-go-offline')),
+            matching: find.text(l.alkionEntryOffline),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget(find.byKey(const Key('first-go-offline'))),
+          isA<FilledButton>(),
+        );
+        _completeParagraphs(tester);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets(
+      'configured sign-in is the one primary action, Get started ($locale)',
+      (tester) async {
+        final l = lookupAppLocalizations(Locale(locale));
+        final c = AnimusConnectionController(
+          config: syntheticAnimusConfig(),
+          auth: _EntryAuth(),
+          probe: _EntryProbe(),
+        );
+        await tester.pumpWidget(
+          _app(
+            FirstStartScreen(
+              service: RestoreService(
+                Directory('/synthetic-unopened-entry-target'),
+              ),
+              state: const FreshRestoreState(canStartLocal: true),
+              entryConfig: syntheticAnimusConfig(),
+              prepareConnection: () async => c,
+              abandonAuthentication: c.cancel,
+              startLocal: () async {},
+              relaunch: () async {},
+            ),
+            locale: locale,
+          ),
+        );
+        await tester.pump();
+        expect(find.byType(FilledButton), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('first-animus-sign-in')),
+            matching: find.text(l.alkionEntrySignIn),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget(find.byKey(const Key('first-go-offline'))),
+          isA<TextButton>(),
+        );
+        expect(find.text(l.alkionEntryOffline), findsOneWidget);
+        expect(find.text(l.alkionEntryBody), findsOneWidget);
+        expect(find.textContaining('not set up'), findsNothing);
+        _completeParagraphs(tester);
+        await tester.pumpWidget(const SizedBox());
+        c.dispose();
+      },
+    );
+  }
   testWidgets(
     'production large-text step navigation starts at the top and picker cancellation preserves offline choices',
     (tester) async {
@@ -133,7 +225,10 @@ void main() {
         tester.getRect(find.byType(AlkionBrandLockup)).top,
         greaterThanOrEqualTo(viewport.top),
       );
-      expect(find.byKey(const Key('first-animus-sign-in')), findsOneWidget);
+      // Back on the entry step: sign-in is not configured, so its one
+      // action is going on without an account.
+      expect(find.byKey(const Key('first-go-offline')), findsOneWidget);
+      expect(find.byKey(const Key('first-animus-sign-in')), findsNothing);
       expect(find.byKey(const Key('first-restore')), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
@@ -180,9 +275,7 @@ void main() {
             context.tokens.bg,
           );
           expect(
-            find.byKey(
-              Key(offline ? 'first-start-local' : 'first-animus-sign-in'),
-            ),
+            find.byKey(Key(offline ? 'first-start-local' : 'first-go-offline')),
             findsOneWidget,
           );
           expect(find.byType(AlkionBrandLockup), findsOneWidget);
@@ -242,13 +335,14 @@ void main() {
             expect(find.text('Alkion'), findsOneWidget);
             expect(find.text('by Animus'), findsOneWidget);
             if (state.canStartLocal) {
+              // Sign-in is not configured here: hidden, not explained.
               expect(
                 find.byKey(const Key('first-animus-sign-in')),
-                findsOneWidget,
+                findsNothing,
               );
               expect(
                 find.byKey(const Key('first-animus-sign-up')),
-                findsOneWidget,
+                findsNothing,
               );
               expect(find.byKey(const Key('first-go-offline')), findsOneWidget);
               expect(find.byKey(const Key('first-restore')), findsNothing);
@@ -266,6 +360,12 @@ void main() {
             );
             expect(action, findsOneWidget);
             if (state.pending != null) {
+              // The backup's checksum stays behind the collapsed Details.
+              expect(find.text('SHA-256 $digest'), findsNothing);
+              final details = find.byKey(const Key('first-restore-details'));
+              await tester.ensureVisible(details);
+              await tester.tap(details);
+              await tester.pump();
               expect(find.text('SHA-256 $digest'), findsOneWidget);
             }
             _completeParagraphs(tester);
@@ -418,13 +518,13 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('first-offline-back')));
       await tester.tap(find.byKey(const Key('first-offline-back')));
       await tester.pump();
-      expect(find.byKey(const Key('first-animus-sign-in')), findsOneWidget);
+      expect(find.byKey(const Key('first-go-offline')), findsOneWidget);
       expect(find.byKey(const Key('first-restore')), findsNothing);
       expect(started, 0);
       await openOfflineChoices(tester);
       await tester.binding.handlePopRoute();
       await tester.pump();
-      expect(find.byKey(const Key('first-animus-sign-in')), findsOneWidget);
+      expect(find.byKey(const Key('first-go-offline')), findsOneWidget);
       expect(started, 0);
       await tester.pumpWidget(const SizedBox());
     },
@@ -636,7 +736,7 @@ void main() {
   );
 
   testWidgets(
-    'configured signup uses create-account intent; unconfigured setup is explicit',
+    'configured signup uses create-account intent; misconfigured sign-in is hidden',
     (tester) async {
       _narrow(tester);
       final semantics = tester.ensureSemantics();
@@ -701,17 +801,15 @@ void main() {
         find.text('Animus setup is unavailable. Local workouts are available.'),
         findsOneWidget,
       );
+      // A broken configuration hides sign-in; going on without an account
+      // is the one action.
+      expect(find.byKey(const Key('first-animus-sign-in')), findsNothing);
+      expect(find.byKey(const Key('first-animus-sign-up')), findsNothing);
       expect(
         tester
-            .widget<FilledButton>(find.byKey(const Key('first-animus-sign-in')))
+            .widget<FilledButton>(find.byKey(const Key('first-go-offline')))
             .onPressed,
-        isNull,
-      );
-      expect(
-        tester
-            .widget<TextButton>(find.byKey(const Key('first-animus-sign-up')))
-            .onPressed,
-        isNull,
+        isNotNull,
       );
       await openOfflineChoices(tester);
       expect(find.byKey(const Key('first-start-local')), findsOneWidget);
@@ -802,7 +900,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(published, isTrue);
       expect(probe.calls, 0);
-      expect(find.text('Continue offline'), findsOneWidget);
+      expect(
+        find.text(
+          lookupAppLocalizations(const Locale('en')).alkionEntryContinueOffline,
+        ),
+        findsOneWidget,
+      );
       final offline = find.byKey(const Key('first-go-offline'));
       await tester.ensureVisible(offline);
       await tester.tap(offline);

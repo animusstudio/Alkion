@@ -1,6 +1,6 @@
 # Plain language: workout flow
 
-2026-11-23 · Standard lane · **Approved**. Approved by the owner on 2026-11-23 ("I confirm every decision"), with every recommended default.
+2026-11-23 · Standard lane · **Done**. Integrated as wave 2 after the owner device check on 2026-12-05. Approved by the owner on 2026-11-23 ("I confirm every decision"), with every recommended default.
 Parent: [app cleanup roadmap](2026-11-23-app-cleanup-roadmap.md) (wave 2).
 Writing guide, terminology table and owner decisions R1-R4:
 [backup and recovery](2026-11-23-plain-language-backup-recovery.md#writing-guide-shared-by-all-three-plans).
@@ -110,5 +110,36 @@ All of it starts only after the legacy UI removal plan merges.
 
 ## Status
 
-Approved 2026-11-23. Next: waits for the legacy UI
-removal plan.
+Approved 2026-11-23. Implemented 2026-11-30 on `feat/plain-language-workout-flow-20261129` from
+`d99543a8`; local only, integrated with wave 2 by the coordinator. Italian wording awaits owner review.
+
+- **T4** `3c3a43a6`, `f38102e0`, `030ff985`; review FINDINGS: the blocking browse-only notice
+  wording was resolved by T1 removing the notice, and the minors were fixed in `ec90723e`. It adds twelve `plainWorkout*`
+  keys. Shared keys keep their values; `alkionKnownSubtotal`, `sessionWarmupShort` and
+  `trainingRetry` stay for other screens.
+- **T1** `a194f9a1`, `7d6125a0`, `1ccab6d8`; review PASS. Clear filters now also clears the
+  search text and the Favorites/personal views, as A2 requires; the old header button kept them.
+- **T2** `ef7816a8`, `ffd73050`; review PASS. The More row holds warm-ups, load mode and RIR; the
+  day editor has no per-slot rest control. Compound and stats are exercise-level and stay in
+  the exercise editor. The Split day menu shows On/Off rows; the state machine is unchanged.
+- **T3** `dad90ec2`, `e1563837`; review PASS. The RIR hint is a tap-to-show tooltip on the "RIR"
+  caption, available every time, not once: remembering a first view needs a stored setting.
+  The top-set and warm-up tags wrap in the set row. Wave 1 follow-up fixed in `e1563837`:
+  a catalog plan slot with more than 99 working sets or warm-ups now names the exercise
+  instead of crashing the limit dialog, with UI tests.
+- **T5** merges `dd7fef48`, `31e2a512`, `cd4c0e2b`. The notification channel no longer says
+  "session" (`163c9a3f`). The twelve keys left unused were dropped in `76bb40d5`.
+  - `make -C app analyze` → No issues found; `make -C app format` → 0 changed (`76bb40d5`).
+  - `make -C app test TEST=--concurrency=4` → PASS, 4094 passed, 3 skipped, 0 failed (`76bb40d5`).
+
+Follow-ups:
+- Every filter chip's delete tooltip reads just "Remove".
+- `catalog/catalog_labels.dart` still shows "Unspecified setup" and a technical
+  muscle explanation; `setup` and `clearFilters` there are now unused.
+- Italian `bodyWorkload` reads "Carico della sessione" (shared key).
+- `trainingRepStartUnavailable` says "prescription" (Today plan's launcher).
+- The Split "Turn on" button sits beside the On/Off menu.
+- The More row has no hint naming what it reveals, and it vanishes abruptly on collapse.
+- Owner question M2 (from legacy UI removal): a failed catalog load shows the same text as a build without the catalog. The neutral wording
+  ("Exercise catalog unavailable") now fits both; a distinct load-failure state needs catalog
+  loading in `main.dart` (public catalog plan).

@@ -2,9 +2,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
+import 'package:alkion/data/bodyweight_repository.dart';
 import 'package:alkion/data/catalog_execution_repository.dart';
-import 'package:alkion/data/exercise_repository.dart';
-import 'package:alkion/data/models.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/store/schema.dart';
@@ -154,14 +153,11 @@ void main() {
         schema: prescriptionSchemaRegistry(),
       );
       try {
-        await ExerciseRepository.local(store).createExercise(
-          ExerciseDraft(
-            name: 'Synthetic retained v4',
-            muscleGroup: '',
-            compound: false,
-            plateStepKg: 2.5,
-          ),
-        );
+        // A pre-catalog definition would make the profile legacy (spec D1);
+        // retained v4 evidence is a bodyweight log.
+        await BodyweightRepository.local(
+          store,
+        ).logBodyweight(dateIso: '2026-10-13', kg: 80.125);
         final before = await store.inventory(),
             migration = catalogExecutionSchemaRegistry().at(5);
         for (final commitFailure in [false, true]) {

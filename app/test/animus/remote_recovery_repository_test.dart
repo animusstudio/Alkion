@@ -7,6 +7,7 @@ import 'package:alkion/catalog/catalog.dart';
 import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_profile.dart';
@@ -53,6 +54,8 @@ Map<String, dynamic> binding(LocalStore store) => {
   'data_space_id': g,
 };
 
+/// An offline authored definition. It carries an execution definition, so
+/// the profile stays catalog-only and reopens past the legacy-profile gate.
 Future<String> localExercise(LocalStore store, String name) async {
   final repo = ExerciseRepository.local(store);
   final prepared = repo.prepareExercise(
@@ -61,6 +64,10 @@ Future<String> localExercise(LocalStore store, String name) async {
       muscleGroup: '',
       compound: false,
       plateStepKg: 2.5,
+      executionDefinition: CatalogExecutionDefinition(
+        profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+        displayLabel: name,
+      ),
     ),
   );
   await repo.commitPrepared(prepared);
@@ -88,6 +95,20 @@ Future<void> seedRichState(LocalStore store) async {
     await tx.execute('UPDATE sets SET catalog_set_bytes=?', [
       Uint8List.fromList([255, 0, 1, 128]),
     ]);
+    // Exact opaque catalog bytes on every stored definition and slot too, so
+    // the rich state is catalog-only (spec D1) and reopens.
+    await tx.execute(
+      'UPDATE exercises SET execution_definition_bytes=? WHERE execution_definition_bytes IS NULL',
+      [
+        Uint8List.fromList([128, 0, 255, 7]),
+      ],
+    );
+    await tx.execute(
+      'UPDATE day_template_items SET catalog_selection_bytes=?',
+      [
+        Uint8List.fromList([7, 255, 0, 128]),
+      ],
+    );
     await tx.putLocalState(
       LocalStateKind.draft,
       'synthetic-recovery-draft',
