@@ -265,6 +265,20 @@ keeps the check. `make -C app analyze` → clean; `make -C app test
 TEST="--concurrency=2 test/alkion/files"` → 16 passed; review PASS (no Kotlin
 unit coverage, device-verified). Third device APK built @ `91548019` and
 installed in place: five backup saves to Downloads → "Copy saved and
-checked" 5/5, about 13 s from tap to picker. Next: the owner's remaining
-checks (History, Progress, body workload, share export, resume + refinish;
-optional restore on this build).
+checked" 5/5, about 13 s from tap to picker. At the owner's request the coordinator ran the remaining checks over adb on
+this build:
+- share export, whole year → "Copy saved and checked"; 4.2 MB, all 4,032 sets
+  with load and reps;
+- Today body workload and the Progress Overview and Muscles heatmap → shown;
+- a new workout finished, resumed from History and finished again → shown
+  correctly, and the count stayed at 183, so the second finish replaced the
+  workout;
+- no crash or ANR in the device log.
+Two pre-existing findings, not caused by this plan, became follow-ups:
+1. History and the workout summary count volume only from
+   `sets.weight_kg`/`reps`, which catalog sets leave null. Every catalog
+   workout therefore reads "No weights to count".
+2. The mock generator leaves `resistanceSource`/`loadConvention` "unknown".
+   The app derives external/reported_mass for weighted equipment, so the
+   synthetic year has no top sets, no PRs and no load chart.
+Next: delivery after wave 2 is published.
