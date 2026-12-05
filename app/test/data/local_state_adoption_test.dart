@@ -223,13 +223,32 @@ void main() {
       'other column, its storage class and every other table stay exact; '
       'a second run writes nothing', () async {
     final f = await kept('f4');
+    // Synthetic rows already at the generation and above it: neither is
+    // adopted nor counted.
+    for (final (key, offset) in [
+      ('synthetic-current', 0),
+      ('synthetic-ahead', 1),
+    ]) {
+      f.sql(
+        "INSERT INTO local_state SELECT profile_id,'semanticSetting','$key',"
+        "generation+$offset,1,x'7b7d','active','2026-12-05T09:00:00Z' "
+        'FROM profile_state',
+      );
+    }
     final before = await f.exact();
     final generation = int.parse(
       before['profile_state']!.single['generation']!,
     );
     final rows = localStateRows(before);
-    expect(rows, hasLength(9));
-    expect(stamps(before).values.toSet(), {generation - 1});
+    expect(rows, hasLength(11));
+    expect(stamps(before), {
+      for (final key in rows.keys)
+        key: switch (key) {
+          'semanticSetting|synthetic-current' => generation,
+          'semanticSetting|synthetic-ahead' => generation + 1,
+          _ => generation - 1,
+        },
+    });
     expect(rows['finishedRecovery|last']!['typeof(payload_bytes)'], 'text');
     expect(rows['draft|active']!['typeof(payload_bytes)'], 'blob');
     expect(
@@ -249,7 +268,21 @@ void main() {
     expect((counting.reads, counting.writes), (1, 1));
     final after = await _exact(store);
     expectOnlyAdopted(before, after, to: generation);
-    expect(stamps(after).values.toSet(), {generation});
+    final adopted = localStateRows(after);
+    expect(
+      adopted['semanticSetting|synthetic-current'],
+      rows['semanticSetting|synthetic-current'],
+    );
+    expect(
+      adopted['semanticSetting|synthetic-ahead'],
+      rows['semanticSetting|synthetic-ahead'],
+    );
+    expect(stamps(after), {
+      for (final key in rows.keys)
+        key: key == 'semanticSetting|synthetic-ahead'
+            ? generation + 1
+            : generation,
+    });
     expect(
       localStateRows(after)['finishedRecovery|last']!['typeof(payload_bytes)'],
       'text',
@@ -305,6 +338,8 @@ void main() {
       ('a selection entry at the generation', 'selection', 0, 0),
       ('an abandoned entry that advanced', 'abandoned', -1, 0),
       ('an abandoned entry ahead of the generation', 'abandoned', 1, 1),
+      ('an abandoned entry from the generation onwards', 'abandoned', 0, 1),
+      ('an abandoned entry back to the generation', 'abandoned', 1, 0),
     ]) {
       test(name, () async {
         final c = caseRoot('f5-$entry-$from-$to');
