@@ -62,8 +62,8 @@ void main() {
   });
 
   // The inert exercise fields, their decimal evidence, the pure upsert
-  // builder, the always-empty PR stream and the editor's PR row keys are
-  // deleted (store follow-ups D4). The `muscle_group`, `base_weight_kg` and
+  // builder, the always-empty PR stream and the editor's PR row and Stats
+  // header keys are deleted (store follow-ups D4). The `muscle_group`, `base_weight_kg` and
   // `plate_step_kg` columns stay in the schema; only these Dart names go.
   // Draft JSON keys such as `exerciseMuscleGroup` remain accepted and do not
   // match, because the names below are matched as whole identifiers.
@@ -72,7 +72,8 @@ void main() {
       r'\b(muscleGroup|baseWeightKg|plateStepKg|baseWeightEvidence|'
       r'plateStepEvidence|originalBaseWeightEvidence|'
       r'originalPlateStepEvidence|exerciseUpsertOp|watchPrTopSets|'
-      r'exerciseEditorPr|exerciseEditorPrHint)\b',
+      r'exerciseEditorPr|exerciseEditorPrHint|exerciseEditorStats|'
+      r'exerciseEditorStatsHint)\b',
     );
     final hits = <String>[];
     final files = Directory(
