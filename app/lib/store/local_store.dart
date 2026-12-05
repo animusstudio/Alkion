@@ -999,6 +999,11 @@ final class LocalStore implements LocalDatabase {
 ///
 /// Top-level, so the worker captures only these parameters, never a store,
 /// pool, owner lock or checkpoint callback.
+///
+/// A worker that ends without a result (a `RemoteError`) or cannot be spawned
+/// is deliberately not mapped to a [StoreException]: a replace restore treats
+/// almost every category as an unreadable previous generation and goes on to
+/// replace it, so an unclassified error that aborts the restore is safer.
 Future<void> _preflightOffUiIsolate(
   String path,
   String profileId,
