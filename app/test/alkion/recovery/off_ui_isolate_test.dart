@@ -73,6 +73,16 @@ Never _throwUnsendable() => throw _UnsendableFailure(RawReceivePort());
 
 void _endWithoutResult() => Isolate.current.kill(priority: Isolate.immediate);
 
+/// Data a worker reads through a holder its caller clears right after
+/// starting it, as restore staging clears the previous rows.
+final class _Holder {
+  _Holder(this.data);
+  List<int>? data;
+}
+
+Future<int?> _lengthOffUi(_Holder holder) =>
+    runOffUiIsolate(() => holder.data?.length);
+
 Future<Duration> _longestStall(Future<void> Function() work) async {
   final probe = _Probe()..start();
   try {
@@ -109,6 +119,24 @@ void main() {
     );
     return (caseRoot, store, receipt);
   }
+
+  test('a worker copies what it captures before runOffUiIsolate returns, '
+      'so its caller may release it before awaiting', () async {
+    final holder = _Holder(List<int>.filled(4096, 7));
+    final pending = _lengthOffUi(holder);
+    holder.data = null;
+    expect(
+      await pending,
+      4096,
+      reason:
+          'SDK spawn-copy assumption broken: Isolate.run no longer copies the '
+          "computation's captures within the call (Isolate.spawn must copy its "
+          'message before its first await). RestoreService._stage releases '
+          'the previous rows right after starting the staging worker '
+          '(_Previous.releaseRows) and relies on it; keep the rows until the '
+          'worker result arrives instead.',
+    );
+  });
 
   group('the UI isolate stays responsive', () {
     test('the probe sees a blocked UI isolate (negative control)', () async {
