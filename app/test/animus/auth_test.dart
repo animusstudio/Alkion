@@ -785,28 +785,159 @@ void main() {
       fixture.revocationGate!.complete();
       expect(await signingOut, isTrue);
     });
+  });
 
-    test("Connect's local pre-clear never contacts the provider", () async {
-      final controller = AnimusConnectionController(
-        config: fixture.scope.config,
-        auth: auth,
-        probe: _SdkSessionProbe(),
-      );
-      try {
-        await controller.connect();
-        await controller.confirm();
-        await controller.connect();
-        expect(controller.state, AnimusConnectionState.awaitingConfirmation);
-        await auth.disconnect();
-        expect(fixture.revocations, isEmpty);
-        await controller.disconnect();
-        expect(controller.state, AnimusConnectionState.disconnected);
-        expect(controller.issue, isNull);
-      } finally {
-        await controller.close();
-        controller.dispose();
-      }
+  group('Connect replacing a connection', () {
+    late AnimusConnectionController controller;
+    AnimusConnectionController build() => AnimusConnectionController(
+      config: fixture.scope.config,
+      auth: auth,
+      probe: _SdkSessionProbe(),
+    );
+    setUp(() => controller = build());
+    tearDown(() async {
+      await controller.close();
+      controller.dispose();
     });
+
+    // The first connection: access `unit-bearer-1`, refresh `unit-refresh`.
+    // Later sign-ins get a distinct refresh token so a stray revocation of the
+    // new session is visible.
+    const oldTokens = ['unit-refresh', 'unit-bearer-1'];
+    Future<void> connected() async {
+      await controller.connect();
+      await controller.confirm();
+      expect(controller.state, AnimusConnectionState.verified);
+      expect(fixture.secrets.values, hasLength(1));
+      fixture.refreshToken = 'unit-refresh-new';
+    }
+
+    // A later run: the connection is saved but nobody tapped "Check saved
+    // connection", so nothing is in memory.
+    Future<void> reopened() async {
+      await controller.close();
+      controller.dispose();
+      await auth.close();
+      auth = OidcAnimusAuth(
+        scope: fixture.scope,
+        secrets: fixture.secrets,
+        browser: fixture.browser,
+        httpClientFactory: fixture.client,
+      );
+      controller = build();
+    }
+
+    List<String?> revoked() => [
+      for (final r in fixture.revocations) r['token'],
+    ];
+
+    Future<void> confirmedNew() async {
+      await controller.confirm();
+      expect(controller.state, AnimusConnectionState.verified);
+      expect(
+        fixture.secrets.values.values.single,
+        contains('unit-refresh-new'),
+      );
+    }
+
+    test('revokes the in-memory connection it replaces', () async {
+      await connected();
+      await controller.connect();
+      expect(controller.state, AnimusConnectionState.awaitingConfirmation);
+      await _until(() => fixture.revocations.length == 2);
+      expect(revoked(), oldTokens);
+      expect(fixture.revocations.map((r) => r['token_type_hint']), [
+        'refresh_token',
+        'access_token',
+      ]);
+      await confirmedNew();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(revoked(), oldTokens);
+    });
+
+    test('revokes a saved connection that was never restored', () async {
+      await connected();
+      await reopened();
+      final records = <LogRecord>[];
+      final logging = Logger.root.onRecord.listen(records.add);
+      Logger.root.level = Level.ALL;
+      await controller.connect();
+      expect(controller.state, AnimusConnectionState.awaitingConfirmation);
+      await _until(() => fixture.revocations.length == 2);
+      await logging.cancel();
+      expect(records, isEmpty);
+      expect(revoked(), oldTokens);
+      expect(fixture.refreshes, 0);
+      await confirmedNew();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(revoked(), oldTokens);
+    });
+
+    test('nothing saved means no revocation', () async {
+      await controller.connect();
+      expect(controller.state, AnimusConnectionState.awaitingConfirmation);
+      await controller.confirm();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(fixture.revocations, isEmpty);
+    });
+
+    for (final saved in [false, true]) {
+      final where = saved ? 'saved' : 'in-memory';
+      for (final failure in ['hangs', 'is refused', 'drops']) {
+        test('a $where revocation that $failure never holds up Connect '
+            'and never reaches the new session', () async {
+          await connected();
+          if (saved) await reopened();
+          final gate = fixture.revocationGate = Completer<void>();
+          if (failure == 'is refused') fixture.revocationStatus = 503;
+          if (failure == 'drops') {
+            fixture.revocationFailure = const SocketException('synthetic');
+          }
+          // Far below the 8 s revocation bound: Connect never waits on it.
+          // An escaping revocation error would fail this test's zone.
+          await controller.connect().timeout(const Duration(seconds: 3));
+          expect(controller.state, AnimusConnectionState.awaitingConfirmation);
+          expect(controller.issue, isNull);
+          expect(fixture.secrets.values, isEmpty);
+          await _until(() => fixture.revocations.length == 1);
+          await confirmedNew();
+          if (failure != 'hangs') gate.complete();
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          if (failure == 'hangs') {
+            expect(revoked(), [oldTokens.first]);
+            gate.complete();
+          }
+          await _until(() => fixture.revocations.length == 2);
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          expect(revoked(), oldTokens);
+          expect(controller.state, AnimusConnectionState.verified);
+          expect(controller.issue, isNull);
+        });
+      }
+    }
+
+    for (final damage in ['malformed', 'unreadable']) {
+      test(
+        'a $damage saved connection is cleared without revocation',
+        () async {
+          await connected();
+          await reopened();
+          if (damage == 'malformed') {
+            fixture.secrets.values[fixture.scope.storageKey] = '{"version":';
+          } else {
+            fixture.secrets.failRead = true;
+          }
+          final deletes = fixture.secrets.deletes;
+          await controller.connect();
+          expect(controller.state, AnimusConnectionState.awaitingConfirmation);
+          expect(fixture.secrets.deletes, deletes + 1);
+          expect(fixture.secrets.values, isEmpty);
+          await confirmedNew();
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          expect(fixture.revocations, isEmpty);
+        },
+      );
+    }
   });
 
   group('authorization request guard', () {
@@ -882,7 +1013,7 @@ void main() {
   });
 
   test(
-    'disconnect fences a late token response and no staged session survives',
+    'the pre-clear fences a late token response; no staged session survives',
     () async {
       fixture.tokenGate = Completer<void>();
       final operation = auth.authorize();
@@ -891,7 +1022,7 @@ void main() {
         throwsA(isA<AnimusAuthFailure>()),
       );
       await _until(() => fixture.exchanges == 1);
-      await auth.disconnect();
+      await auth.clearForConnect();
       fixture.tokenGate!.complete();
       await assertion;
       expect(fixture.secrets.values, isEmpty);
@@ -900,7 +1031,7 @@ void main() {
   );
 
   test(
-    'pending secret write is deleted after disconnect before a new write',
+    'pending secret write is deleted after the pre-clear before a new write',
     () async {
       final session = (await auth.authorize())!;
       fixture.secrets.writeGate = Completer<void>();
@@ -910,7 +1041,7 @@ void main() {
         throwsA(isA<AnimusAuthFailure>()),
       );
       await _until(() => fixture.secrets.writes == 1);
-      final disconnecting = auth.disconnect();
+      final disconnecting = auth.clearForConnect();
       fixture.secrets.writeGate!.complete();
       await assertion;
       await disconnecting;

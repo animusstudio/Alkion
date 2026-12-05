@@ -853,12 +853,12 @@ class _EntryAuth implements AnimusAuthPort {
   Future<AnimusAuthSession?> refresh() async => null;
   @override
   Future<bool> signOut() async {
-    await disconnect();
+    await clearForConnect();
     return true;
   }
 
   @override
-  Future<void> disconnect() async {}
+  Future<void> clearForConnect() async {}
   @override
   Future<void> cancel() async {}
   @override

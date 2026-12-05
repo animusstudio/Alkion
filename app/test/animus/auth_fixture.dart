@@ -38,6 +38,10 @@ class AuthFixture {
   String? revocationEndpoint = 'https://identity.example.test/revoke';
   int revocationStatus = 200;
   String? refusedRevocationHint;
+  // Thrown by the transport at the revocation endpoint, as a dropped
+  // connection would be.
+  Object? revocationFailure;
+  String refreshToken = 'unit-refresh';
   final revocations = <Map<String, String>>[];
   Completer<void>? revocationGate;
   Completer<void>? tokenGate;
@@ -114,6 +118,7 @@ class AuthFixture {
       final fields = request.bodyFields;
       revocations.add(fields);
       await revocationGate?.future;
+      if (revocationFailure case final failure?) throw failure;
       return http.Response(
         '',
         fields['token_type_hint'] == refusedRevocationHint
@@ -155,7 +160,7 @@ class AuthFixture {
           'expires_in': refresh
               ? refreshExpiresInSeconds
               : accessExpiresInSeconds,
-          'refresh_token': 'unit-refresh',
+          'refresh_token': refreshToken,
           'id_token': idToken,
           'scope': 'openid profile offline_access',
         }),
@@ -257,6 +262,7 @@ class MemoryAuthSecrets implements AnimusSecretStore {
   int deletes = 0;
   bool unavailable = false;
   bool failWrite = false;
+  bool failRead = false;
   Completer<void>? writeGate;
   Completer<void>? readGate;
   int reads = 0;
@@ -272,6 +278,7 @@ class MemoryAuthSecrets implements AnimusSecretStore {
     _check();
     reads++;
     await readGate?.future;
+    if (failRead) throw const AnimusSecretStoreUnavailable();
     return values[scope.storageKey];
   }
 
