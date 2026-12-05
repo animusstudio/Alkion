@@ -252,4 +252,19 @@ history edit) → PASS, 42 cases @ `2c4a3bc6`. Follow-up, pre-existing: nothing
 sweeps a stale `alkion-schema-inspection-*` copy left by a kill mid-preflight.
 Second device APK: `make -C app build-catalog-dev-local-test-release` →
 verified @ `913f7108` (after clearing stale `devRelease` intermediates);
-installed in place over the restored year. Next: the owner's device check.
+installed in place over the restored year. Owner device check: Today still
+freezes on open (pre-existing; separate plan
+[muscle resolution off the UI isolate](2026-12-05-startup-muscle-resolve.md),
+proposed). Saving a backup to Downloads failed once with
+`document_length_mismatch`. The saved file was byte-correct and
+`make -C app alkion-verify-backup` → verified. A retry succeeded. Cause,
+pre-existing: the save readback compared the provider's declared size, which
+can still be the picker's empty document right after the write.
+T7 `91548019`: that readback trusts length + SHA-256 only; user-opened input
+keeps the check. `make -C app analyze` → clean; `make -C app test
+TEST="--concurrency=2 test/alkion/files"` → 16 passed; review PASS (no Kotlin
+unit coverage, device-verified). Third device APK built @ `91548019` and
+installed in place: five backup saves to Downloads → "Copy saved and
+checked" 5/5, about 13 s from tap to picker. Next: the owner's remaining
+checks (History, Progress, body workload, share export, resume + refinish;
+optional restore on this build).
