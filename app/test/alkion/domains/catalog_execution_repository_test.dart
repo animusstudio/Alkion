@@ -7,20 +7,24 @@ import 'package:alkion/data/bodyweight_repository.dart';
 import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/catalog_personal_state.dart';
 import 'package:alkion/data/day_template_repository.dart';
+import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/progress_repository.dart';
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
+import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/export/alkion_exports.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/recovery/backup.dart';
 import 'package:alkion/recovery/restore.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/store/schema.dart';
+import 'package:crypto/crypto.dart';
 import '../../catalog/catalog_fixture.dart';
 import '../../catalog/muscle_fixture.dart';
+import '../../catalog/public_catalog_fixture.dart';
 import 'prepared_intent_retry_test.dart' show FaultDatabase;
 
 void main() {
@@ -526,6 +530,398 @@ void main() {
         (await repo.resolveMuscles([fresh.selection])).values.single.available,
         isTrue,
       );
+    },
+  );
+
+  /// [prepared] with its intent input changed, as a tampered or foreign
+  /// intent would arrive at execution.
+  PreparedCatalogSelection withInput(
+    PreparedCatalogSelection prepared,
+    void Function(Map<String, dynamic> input) change,
+  ) {
+    final intent = prepared.intent!, action = intent.action;
+    final input = intent.input;
+    change(input);
+    return PreparedCatalogSelection(
+      prepared.selection,
+      PreparedDomainAction(
+        LocalAction(
+          operationId: action.operationId,
+          target: action.target,
+          action: action.action,
+          baseLocalRevision: action.baseLocalRevision,
+          createdAt: OperationInstant(intent.createdAt),
+          input: input,
+          eligibility: action.eligibility,
+          origin: action.origin,
+          dependencies: action.dependencies,
+        ),
+        intent.token,
+      ),
+      prepared.token,
+    );
+  }
+
+  Future<String> insertPin(
+    String namespace,
+    String schema,
+    Object value, {
+    String? digest,
+    Object ancestry = const <String, dynamic>{},
+  }) async {
+    final bytes = localBytes(value);
+    final id = digest ?? sha256.convert(bytes).toString();
+    await store.writeTransaction(
+      (tx) => tx.execute('INSERT INTO catalog_pins VALUES(?,?,?,?,?,?,?,?)', [
+        store.profileId,
+        namespace,
+        id,
+        id,
+        schema,
+        bytes,
+        localBytes(ancestry),
+        '2026-12-05T00:00:00Z',
+      ]),
+    );
+    return id;
+  }
+
+  /// Records [selected] again at its revisions plus [offset], with [changes],
+  /// as an imported history would; stored rows are copied, never edited.
+  Future<CatalogSelectionEvidence> recordAgain(
+    CatalogSelectionEvidence selected,
+    int offset,
+    Map<String, dynamic> changes,
+  ) async {
+    final selection = CatalogSelectionEvidence.fromJson({
+      ...selected.toJson(),
+      ...changes,
+      'contextRevision': selected.contextRevision + offset,
+      'bindingRevision': selected.bindingRevision! + offset,
+    });
+    final binding = (await store.getOptional(
+      "SELECT * FROM record_revisions WHERE kind='catalogBinding' AND record_id=? AND revision=?",
+      [selected.bindingId, selected.bindingRevision],
+    ))!;
+    final context = (await store.getOptional(
+      "SELECT * FROM record_revisions WHERE kind='trackingContext' AND record_id=? AND revision=?",
+      [selected.contextId, selected.contextRevision],
+    ))!;
+    await store.writeTransaction((tx) async {
+      for (final (row, revision, payload) in [
+        (binding, selection.bindingRevision, binding['payload_bytes']),
+        (
+          context,
+          selection.contextRevision,
+          localBytes({
+            ...decodeCatalogBytes(context['payload_bytes']!),
+            'execution_bytes': localBytes(selection.toJson()).toList(),
+          }),
+        ),
+      ]) {
+        await tx.execute(
+          'INSERT INTO record_revisions VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+          [
+            store.profileId,
+            row['kind'],
+            row['record_id'],
+            revision,
+            0,
+            row['layer'],
+            payload,
+            row['family'],
+            row['operation_id'],
+            row['source_revision_id'],
+            row['created_at'],
+          ],
+        );
+      }
+    });
+    return selection;
+  }
+
+  Matcher refusedAs(String category) => throwsA(
+    isA<StoreException>().having((e) => e.category, 'category', category),
+  );
+
+  test('shared muscle parts are stored once per profile', () async {
+    final repo = CatalogExecutionRepository.local(store);
+    final f = PublicCatalogFixture(), catalog = f.load();
+    Future<PreparedCatalogSelection> prepare(String key) =>
+        repo.prepareSelection(
+          bundle: catalog,
+          variantId: f.variantId(key),
+          displayLabel: 'Synthetic $key',
+        );
+    Future<List<Map<String, dynamic>>> rows(String namespace) => store.getAll(
+      'SELECT * FROM catalog_pins WHERE namespace=?',
+      [namespace],
+    );
+    Map<String, String> digests(String key) =>
+        catalog.muscleProfileFor(f.variantId(key))!.sharedPartDigests!;
+    final curl = await prepare('neutral_curl');
+    // Prepared before any part is held, so it carries the same parts inline.
+    final cable = await prepare('preacher_cable_curl');
+    expect(
+      curl.selection.musclePinDigest,
+      PublicCatalogFixture.neutralCurlPinDigest,
+    );
+    expect(
+      (curl.intent!.input['muscle_pin'] as Map).keys.toSet(),
+      catalogMusclePinKeys,
+    );
+    for (final prepared in [curl, cable]) {
+      expect(
+        (prepared.intent!.input['muscle_shared'] as Map).keys.toSet(),
+        digests('neutral_curl').values.toSet(),
+      );
+    }
+    await repo.commitPrepared(curl);
+    await repo.commitPrepared(cable);
+    final shared = await rows(catalogMuscleSharedNamespace);
+    expect(shared, hasLength(4));
+    for (final MapEntry(:key, :value) in digests('neutral_curl').entries) {
+      final row = shared.singleWhere((r) => r['pin_id'] == value);
+      expect(row['digest'], value);
+      expect(row['schema_version'], catalogMuscleSharedSchema);
+      expect(decodeCatalogBytes(row['ancestry_bytes']!), {'part': key});
+      expect(sha256.convert(row['raw_bytes'] as List<int>).toString(), value);
+    }
+    // The second definition in the same scope names held parts only.
+    final preacher = await prepare('preacher_neutral_curl');
+    expect(preacher.intent!.input.containsKey('muscle_shared'), isFalse);
+    final press = await prepare('standing_press');
+    expect((press.intent!.input['muscle_shared'] as Map).keys, [
+      digests('standing_press')['scopeDefinition'],
+    ]);
+    await repo.commitPrepared(preacher);
+    await repo.commitPrepared(press);
+    expect(await rows(catalogMuscleSharedNamespace), hasLength(5));
+    final pins = await rows(catalogMusclePinNamespace);
+    expect(pins, hasLength(4));
+    for (final row in pins) {
+      expect(row['schema_version'], catalogMusclePinSchema);
+      expect(
+        decodeCatalogBytes(row['raw_bytes']!).keys.toSet(),
+        catalogMusclePinKeys,
+      );
+    }
+    final selections = [
+      for (final p in [curl, cable, preacher, press]) p.selection,
+    ];
+    final resolved = await repo.resolveMuscles(selections);
+    expect(resolved.values.every((r) => r.available), isTrue);
+    final recorded = resolved[curl.selection.muscleResolutionKey]!.profile!;
+    expect(
+      recorded.toJson(),
+      catalog.muscleProfileFor(f.variantId('neutral_curl'))!.toJson(),
+    );
+    expect(recorded.measurementDefinition!['key'], 'load_reps');
+    expect(
+      resolved[press.selection.muscleResolutionKey]!.profile!.relationships,
+      hasLength(2),
+    );
+    final current = await repo.resolveMuscles(
+      selections,
+      currentBundle: catalog,
+      currentAssessment: true,
+    );
+    expect(current.values.every((r) => r.available), isTrue);
+  });
+
+  test(
+    'a muscle pin is refused unless every shared part is held or carried intact',
+    () async {
+      final repo = CatalogExecutionRepository.local(store);
+      final f = PublicCatalogFixture(), catalog = f.load();
+      final curl = await repo.prepareSelection(
+        bundle: catalog,
+        variantId: f.variantId('neutral_curl'),
+        displayLabel: 'Synthetic curl',
+      );
+      final anatomy = catalog
+          .muscleProfileFor(f.variantId('neutral_curl'))!
+          .sharedPartDigests!['anatomy']!;
+      for (final (change, reason)
+          in <(void Function(Map<String, dynamic>), String)>[
+            (
+              (input) => (input['muscle_shared'] as Map).remove(anatomy),
+              'catalog_pin_incomplete',
+            ),
+            (
+              (input) => input.remove('muscle_shared'),
+              'catalog_pin_incomplete',
+            ),
+            (
+              (input) => (input['muscle_shared'] as Map)[anatomy]['revision'] =
+                  'synthetic-anatomy.9',
+              'catalog_pin_mismatch',
+            ),
+            (
+              (input) => (input['muscle_shared'] as Map)['f' * 64] =
+                  <String, dynamic>{},
+              'catalog_pin_mismatch',
+            ),
+            // An intent from an earlier build carrying a version 2 pin.
+            (
+              (input) => (input['muscle_pin'] as Map)['version'] = 2,
+              'catalog_pin_mismatch',
+            ),
+          ]) {
+        await expectLater(
+          repo.commitPrepared(withInput(curl, change)),
+          refusedAs(reason),
+        );
+        expect(await store.getAll('SELECT * FROM catalog_pins'), isEmpty);
+        expect(await store.getAll('SELECT * FROM exercises'), isEmpty);
+      }
+      await repo.commitPrepared(curl);
+      for (final (namespace, count) in [
+        (catalogMuscleSharedNamespace, 4),
+        (catalogMusclePinNamespace, 1),
+      ]) {
+        expect(
+          await store.getAll('SELECT * FROM catalog_pins WHERE namespace=?', [
+            namespace,
+          ]),
+          hasLength(count),
+        );
+      }
+      // A stored part whose bytes drifted is not intact: prepare treats it as
+      // held and carries nothing inline, and execution refuses the pin.
+      final press = catalog.muscleProfileFor(f.variantId('standing_press'))!;
+      await insertPin(
+        catalogMuscleSharedNamespace,
+        catalogMuscleSharedSchema,
+        {...press.sharedPart('scopeDefinition')!, 'revision': 9},
+        digest: press.sharedPartDigests!['scopeDefinition'],
+        ancestry: {'part': 'scopeDefinition'},
+      );
+      final pressed = await repo.prepareSelection(
+        bundle: catalog,
+        variantId: f.variantId('standing_press'),
+        displayLabel: 'Synthetic press',
+      );
+      expect(pressed.intent!.input.containsKey('muscle_shared'), isFalse);
+      await expectLater(
+        repo.commitPrepared(pressed),
+        refusedAs('catalog_pin_incomplete'),
+      );
+      expect(
+        await store.getAll('SELECT * FROM catalog_pins WHERE namespace=?', [
+          catalogMusclePinNamespace,
+        ]),
+        hasLength(1),
+      );
+    },
+  );
+
+  test(
+    'recorded pins need intact shared parts; stored version 2 pins still resolve',
+    () async {
+      final repo = CatalogExecutionRepository.local(store);
+      final f = PublicCatalogFixture(), catalog = f.load();
+      final selected = (await repo.commitPrepared(
+        await repo.prepareSelection(
+          bundle: catalog,
+          variantId: f.variantId('neutral_curl'),
+          displayLabel: 'Synthetic curl',
+        ),
+      )).selection;
+      final profile = catalog.muscleProfileFor(f.variantId('neutral_curl'))!;
+      Map<String, dynamic> anatomy(String name) {
+        final part =
+            jsonDecode(jsonEncode(profile.sharedPart('anatomy'))) as Map;
+        (part['nodes'] as List).last['names']['en'] = name;
+        return part.cast<String, dynamic>();
+      }
+
+      /// A recorded selection whose pin names [part] as its anatomy.
+      Future<CatalogSelectionEvidence> recordWith(
+        Map<String, dynamic> part,
+        int offset,
+      ) async {
+        final digest = sha256.convert(localBytes(part)).toString();
+        final pin = jsonDecode(jsonEncode(profile.toJson())) as Map;
+        pin['sharedParts']['anatomy'] = digest;
+        final pinDigest = await insertPin(
+          catalogMusclePinNamespace,
+          catalogMusclePinSchema,
+          pin,
+        );
+        return recordAgain(selected, offset, {'musclePinDigest': pinDigest});
+      }
+
+      Future<CatalogMuscleResolution> resolve(
+        CatalogSelectionEvidence selection,
+      ) async => (await repo.resolveMuscles([selection])).values.single;
+
+      // The named part is missing.
+      final missing = anatomy('Synthetic missing part');
+      final pinned = await recordWith(missing, 100);
+      expect((await resolve(pinned)).reason, 'corrupt_pin');
+      // The named part is stored under its digest with other bytes.
+      await insertPin(
+        catalogMuscleSharedNamespace,
+        catalogMuscleSharedSchema,
+        anatomy('Synthetic tampered part'),
+        digest: sha256.convert(localBytes(missing)).toString(),
+      );
+      expect((await resolve(pinned)).reason, 'corrupt_pin');
+      // The named part fails its public schema.
+      final private = anatomy('Synthetic private part')..['history'] = [];
+      await insertPin(
+        catalogMuscleSharedNamespace,
+        catalogMuscleSharedSchema,
+        private,
+      );
+      expect(
+        (await resolve(await recordWith(private, 200))).reason,
+        'corrupt_pin',
+      );
+      // An intact part resolves: the digest alone decides.
+      final altered = anatomy('Synthetic altered part');
+      await insertPin(
+        catalogMuscleSharedNamespace,
+        catalogMuscleSharedSchema,
+        altered,
+      );
+      final resolved = await resolve(await recordWith(altered, 300));
+      expect(resolved.available, isTrue);
+      expect(
+        resolved.profile!.anatomy.values.map((n) => n.names['en']),
+        contains('Synthetic altered part'),
+      );
+      // A version 2 pin written by an earlier build: shared parts inline,
+      // no sharedParts, plus fields this build no longer writes.
+      final v2 = inlineMuscleSnapshot(profile)
+        ..['version'] = 2
+        ..remove('sharedParts');
+      (v2['profile'] as Map)['human_review'] = {'status': 'pending'};
+      (v2['claims'] as List).first['locator'] = 'Synthetic section';
+      final v2Digest = await insertPin(
+        catalogMusclePinNamespace,
+        'alkion-muscle-pin/2',
+        v2,
+      );
+      final legacy = await recordAgain(selected, 500, {
+        'musclePinDigest': v2Digest,
+      });
+      await store.readTransaction((tx) => validateCatalogSelection(tx, legacy));
+      for (final current in [false, true]) {
+        final result = (await repo.resolveMuscles(
+          [legacy],
+          currentBundle: catalog,
+          currentAssessment: current,
+        )).values.single;
+        expect(result.available, isTrue, reason: '$current');
+        expect(result.recordedProfile?.version ?? result.profile!.version, 2);
+        expect(
+          result.profile!.relationships.single.role,
+          CatalogMuscleRole.primary,
+        );
+        expect(result.profile!.measurementDefinition!['key'], 'load_reps');
+      }
     },
   );
 
