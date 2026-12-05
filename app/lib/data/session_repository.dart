@@ -156,6 +156,10 @@ class SessionRepository {
 
   SessionRepository.local(this.db);
   final _observedSets = <String, Map<String, dynamic>>{};
+
+  /// The resolver each observed set's evidence was read with, so a
+  /// synchronous prepare decodes it as that read did.
+  final _observedCatalog = <String, CatalogSetResolver>{};
   final _sessionBases = <String, int>{};
   final _pending = <String, PreparedDomainAction>{};
 
@@ -448,13 +452,14 @@ class SessionRepository {
             : (a['id'] as String).compareTo(b['id'] as String);
       });
     }
+    final catalog = catalogSetResolverFor(db);
+    await catalog.resolve(rows.map((row) => row['catalog_set_bytes']));
     for (final row in rows) {
       _observedSets[row['id'] as String] = Map.from(row);
+      _observedCatalog[row['id'] as String] = catalog;
       if (row['catalog_set_bytes'] != null) {
         await preloadCatalogDependencies(
-          CatalogSetEvidence.fromJson(
-            decodeCatalogBytes(row['catalog_set_bytes']!),
-          ).selection,
+          catalog.decode(row['catalog_set_bytes']!).selection,
         );
       }
     }
@@ -462,7 +467,7 @@ class SessionRepository {
     if (session == null) {
       throw const StoreException('deleted_target');
     }
-    return rows.map(LoggedSet.fromRow).toList();
+    return [for (final row in rows) LoggedSet.fromRow(row, catalog: catalog)];
   }
 
   /// See [groupSetsIntoBlocks].
@@ -491,15 +496,17 @@ class SessionRepository {
         _observedSets[set?['id']]?['catalog_set_bytes'] != null;
     final catalog = set?['catalog'] == null
         ? null
-        : CatalogSetEvidence.fromJson(catalogEvidenceObject(set!['catalog']));
+        : CatalogSetResolver.preResolved().fromJson(
+            catalogEvidenceObject(set!['catalog']),
+          );
     final previousCatalog = _observedSets[set?['id']]?['catalog_set_bytes'];
     final selection =
         catalog?.selection ??
         (previousCatalog == null
             ? null
-            : CatalogSetEvidence.fromJson(
-                decodeCatalogBytes(previousCatalog),
-              ).selection);
+            : (_observedCatalog[set?['id']] ?? CatalogSetResolver.preResolved())
+                  .decode(previousCatalog)
+                  .selection);
     return prepareDomain(
       db,
       RecordKind.workout,
@@ -678,16 +685,15 @@ class SessionRepository {
           ? <String, Object?>{}
           : projectionFields(previous);
       if (mode != 'delete') {
-        final evidence = CatalogSetEvidence.fromJson(
+        final catalog = catalogSetResolver(tx);
+        final stored = previous?['catalog_set_bytes'];
+        await catalog.resolve([stored]);
+        final evidence = catalog.fromJson(
           catalogEvidenceObject(change['catalog']),
         );
         if (!catalogLoggingChangeAllowed(
           evidence,
-          previous: previous?['catalog_set_bytes'] == null
-              ? null
-              : CatalogSetEvidence.fromJson(
-                  decodeCatalogBytes(previous!['catalog_set_bytes']!),
-                ),
+          previous: stored == null ? null : catalog.decode(stored),
         )) {
           throw const StoreException('malformed_catalog_set');
         }
@@ -941,6 +947,7 @@ class SessionRepository {
       }),
     ).then((_) {
       _observedSets.remove(id);
+      _observedCatalog.remove(id);
     });
   }
 

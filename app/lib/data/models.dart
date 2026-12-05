@@ -501,13 +501,18 @@ class LoggedSet {
     this.originSlotRevision,
   });
 
-  factory LoggedSet.fromRow(Map<String, dynamic> row) {
+  /// Synchronous: a row whose catalog evidence references a selection needs
+  /// [catalog] already resolved over the read's rows. Without it, only
+  /// evidence that embeds its selection decodes.
+  factory LoggedSet.fromRow(
+    Map<String, dynamic> row, {
+    CatalogSetResolver? catalog,
+  }) {
     final wt = row['weight_kg'];
-    final catalog = row['catalog_set_bytes'] == null
+    final bytes = row['catalog_set_bytes'];
+    final evidence = bytes == null
         ? null
-        : CatalogSetEvidence.fromJson(
-            decodeCatalogBytes(row['catalog_set_bytes']!),
-          );
+        : (catalog ?? CatalogSetResolver.preResolved()).decode(bytes);
     return LoggedSet(
       id: row['id'] as String,
       exerciseId: row['exercise_id'] as String,
@@ -526,7 +531,7 @@ class LoggedSet {
       weightEvidence: DecimalEvidence.fromRow(row, 'weight_kg'),
       repsEvidence: _integerEvidence(row, 'reps'),
       setNumberEvidence: _integerEvidence(row, 'set_number'),
-      catalog: catalog,
+      catalog: evidence,
       blockId: row['block_id'] as String?,
       originSlotId: row['origin_slot_id'] as String?,
       originSlotRevision: row['origin_slot_revision'] as int?,

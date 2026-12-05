@@ -249,6 +249,12 @@ class WorkoutRepository {
     if (ids.length != sets.length) {
       throw const StoreException('duplicate_identity');
     }
+    // One batch for the stored and the submitted set evidence.
+    final catalog = catalogSetResolver(tx);
+    await catalog.resolve([
+      for (final row in existing) row['catalog_set_bytes'],
+      for (final set in sets) set['catalog_set_bytes'],
+    ]);
     final revision = await putDomain(
       tx,
       a.target,
@@ -287,28 +293,23 @@ class WorkoutRepository {
       if (exercise == null || (exercise['deleted'] == 1 && previous == null)) {
         throw const StoreException('missing_reference');
       }
-      CatalogSetEvidence? catalog;
       if (values['catalog_set_bytes'] != null) {
         if (input['catalog_contract'] != 1) {
           throw const StoreException('catalog_contract_required');
         }
-        catalog = CatalogSetEvidence.fromJson(
-          decodeCatalogBytes(values['catalog_set_bytes']!),
-        );
-        if (catalog.selection.exerciseId != values['exercise_id'] ||
-            catalog.selection.contextId != values['tracking_context_id'] ||
+        final evidence = catalog.decode(values['catalog_set_bytes']!);
+        if (evidence.selection.exerciseId != values['exercise_id'] ||
+            evidence.selection.contextId != values['tracking_context_id'] ||
             !catalogLoggingChangeAllowed(
-              catalog,
+              evidence,
               previous: previous?['catalog_set_bytes'] == null
                   ? null
-                  : CatalogSetEvidence.fromJson(
-                      decodeCatalogBytes(previous!['catalog_set_bytes']!),
-                    ),
+                  : catalog.decode(previous!['catalog_set_bytes']!),
             ) ||
             values['block_id'] == null) {
           throw const StoreException('malformed_catalog_set');
         }
-        await validateCatalogSelection(tx, catalog.selection);
+        await validateCatalogSelection(tx, evidence.selection);
         values['weight_kg'] = null;
         values['reps'] = null;
       } else if (previous?['catalog_set_bytes'] != null) {

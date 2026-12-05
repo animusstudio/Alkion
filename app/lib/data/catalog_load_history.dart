@@ -1,6 +1,7 @@
 import '../domain/catalog_execution.dart';
 import '../domain/evidence.dart';
 import '../store/local_store.dart';
+import 'catalog_execution_repository.dart' show catalogSetResolver;
 import 'models.dart' show hasQualifiedCalendarDay;
 
 /// The stored catalog PR flag of set `s` in its session `se`'s current
@@ -46,27 +47,32 @@ final class CatalogLoadReference {
 
 /// The sets of the latest session in [rows] (ordered newest session first,
 /// then by `set_number`) that has a catalog set in [selection]'s exact
-/// context. Rows of other contexts and legacy rows are skipped.
+/// context. Rows of other contexts and legacy rows are skipped. [catalog]
+/// decodes the rows' evidence; resolve it over [rows] first.
 List<CatalogLastSet> catalogLastSets(
   List<Map<String, dynamic>> rows,
-  CatalogSelectionEvidence selection,
-) {
+  CatalogSelectionEvidence selection, {
+  CatalogSetResolver? catalog,
+}) {
+  final reads = catalog ?? CatalogSetResolver.preResolved();
   final sets = <CatalogLastSet>[];
   Object? session;
   for (final row in rows) {
     if (session != null && row['session_id'] != session) break;
-    if (row['catalog_set_bytes'] == null) continue;
+    final bytes = row['catalog_set_bytes'];
+    if (bytes == null) continue;
     final CatalogSetEvidence evidence;
     try {
-      evidence = CatalogSetEvidence.fromJson(
-        decodeCatalogBytes(row['catalog_set_bytes']!),
-      );
+      evidence = reads.decode(bytes);
     } catch (_) {
       // Prefill is a convenience: an unreadable history row is skipped,
       // never fatal to starting a workout.
       continue;
     }
-    if (evidence.selection.compatibilityKey != selection.compatibilityKey) {
+    if (!sameCatalogCompatibilityKey(
+      evidence.selection.compatibilityKey,
+      selection.compatibilityKey,
+    )) {
       continue;
     }
     session = row['session_id'];
@@ -88,18 +94,25 @@ final class CatalogLoadObservation {
   final int reps;
 }
 
+/// The supported load observations of [rows] in [selection]'s exact
+/// context. [catalog] decodes the rows' evidence; resolve it over [rows]
+/// first. Unreadable evidence throws.
 List<CatalogLoadObservation> catalogLoadObservations(
   List<Map<String, dynamic>> rows,
-  CatalogSelectionEvidence selection,
-) {
+  CatalogSelectionEvidence selection, {
+  CatalogSetResolver? catalog,
+}) {
   if (!selection.supportsLoadProgression) return [];
+  final reads = catalog ?? CatalogSetResolver.preResolved();
   final values = <CatalogLoadObservation>[];
   for (final row in rows) {
-    if (row['catalog_set_bytes'] == null || row['is_warmup'] != 0) continue;
-    final evidence = CatalogSetEvidence.fromJson(
-      decodeCatalogBytes(row['catalog_set_bytes']!),
-    );
-    if (evidence.selection.compatibilityKey != selection.compatibilityKey) {
+    final bytes = row['catalog_set_bytes'];
+    if (bytes == null || row['is_warmup'] != 0) continue;
+    final evidence = reads.decode(bytes);
+    if (!sameCatalogCompatibilityKey(
+      evidence.selection.compatibilityKey,
+      selection.compatibilityKey,
+    )) {
       continue;
     }
     final load = evidence.metrics['reported_load']?.loadKg;
@@ -127,11 +140,15 @@ int compareCatalogLoad(CatalogLoadObservation a, CatalogLoadObservation b) {
       : (b.row['id'] as String).compareTo(a.row['id'] as String);
 }
 
+/// The exact-context load reference of [selection], read in [tx] (a read
+/// or a write transaction). [catalog], when given, is a resolver of the same
+/// transaction, so selections it already holds are not loaded again.
 Future<CatalogLoadReference> readCatalogLoadReference(
   LocalRead tx,
   CatalogSelectionEvidence selection, {
   String? excludeSessionId,
   bool includeLastSets = false,
+  CatalogSetResolver? catalog,
 }) async {
   if (!selection.supportsLoadProgression && !includeLastSets) {
     return const CatalogLoadReference();
@@ -151,10 +168,12 @@ Future<CatalogLoadReference> readCatalogLoadReference(
         ),
       )
       .toList();
+  final reads = catalog ?? catalogSetResolver(tx);
+  await reads.resolve(qualified.map((row) => row['catalog_set_bytes']));
   final lastSets = includeLastSets
-      ? catalogLastSets(qualified, selection)
+      ? catalogLastSets(qualified, selection, catalog: reads)
       : const <CatalogLastSet>[];
-  final values = catalogLoadObservations(qualified, selection);
+  final values = catalogLoadObservations(qualified, selection, catalog: reads);
   if (values.isEmpty) return CatalogLoadReference(lastSets: lastSets);
   final best = values.reduce((a, b) => compareCatalogLoad(a, b) >= 0 ? a : b);
   final lastSession = values.first.row['session_id'];
@@ -188,19 +207,24 @@ Future<void> writeCatalogDerivations(
     'SELECT * FROM sets WHERE profile_id=? AND session_id=? AND deleted=0 ORDER BY set_number,id',
     [tx.profileId, sessionId],
   );
+  final catalog = catalogSetResolver(tx);
+  await catalog.resolve(rows.map((row) => row['catalog_set_bytes']));
   final groups = <String, List<Map<String, dynamic>>>{};
   for (final row in rows) {
-    if (row['catalog_set_bytes'] == null) continue;
-    final evidence = CatalogSetEvidence.fromJson(
-      decodeCatalogBytes(row['catalog_set_bytes']!),
-    );
+    final bytes = row['catalog_set_bytes'];
+    if (bytes == null) continue;
+    final evidence = catalog.decode(bytes);
     (groups[evidence.selection.compatibilityKey] ??= []).add(row);
   }
   for (final group in groups.values) {
-    final selection = CatalogSetEvidence.fromJson(
-      decodeCatalogBytes(group.first['catalog_set_bytes']!),
-    ).selection;
-    final supported = catalogLoadObservations(group, selection);
+    final selection = catalog
+        .decode(group.first['catalog_set_bytes']!)
+        .selection;
+    final supported = catalogLoadObservations(
+      group,
+      selection,
+      catalog: catalog,
+    );
     final top = supported.isEmpty
         ? null
         : supported.reduce((a, b) => compareCatalogLoad(a, b) >= 0 ? a : b);
@@ -208,6 +232,7 @@ Future<void> writeCatalogDerivations(
       tx,
       selection,
       excludeSessionId: sessionId,
+      catalog: catalog,
     );
     final previous = reference.bestMetrics?['reported_load']?.loadKg;
     final pr =

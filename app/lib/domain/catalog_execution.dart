@@ -499,8 +499,7 @@ final class CatalogSetResolver {
   /// canonical selection), such as those an intent carries.
   factory CatalogSetResolver.preResolved([
     Map<String, CatalogSelectionEvidence> selections = const {},
-  ]) => CatalogSetResolver(_noStoredSelections)
-    .._selections.addAll(selections);
+  ]) => CatalogSetResolver(_noStoredSelections).._selections.addAll(selections);
 
   static Future<Map<String, CatalogSelectionEvidence>> _noStoredSelections(
     Set<String> _,
