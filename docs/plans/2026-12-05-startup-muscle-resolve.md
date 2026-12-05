@@ -1,6 +1,6 @@
 # Muscle resolution off the UI isolate
 
-Status: Proposed 2026-12-05 (Standard lane). Branch
+Status: Approved by the owner 2026-12-05 (Standard lane). Branch
 `perf/startup-muscle-resolve-20261205`, stacked on the
 [storage footprint](2026-12-05-storage-footprint.md) branch and delivered after it.
 
@@ -102,4 +102,4 @@ review Sonnet xhigh)
 
 - T1: not started.
 
-Next: owner approval of this plan.
+Next: T1 implementation.
