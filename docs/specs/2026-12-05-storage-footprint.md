@@ -10,8 +10,8 @@ Baseline: `09e4c727` (wave 2 integration). Paths are relative to `app/`.
 
 ## Outcome
 
-A year of ordinary training stores and backs up in a few megabytes, not about
-100 MB. The training facts, their exact evidence and provenance stay as they
+A year of ordinary training backs up in a few megabytes and stores in tens of
+megabytes, not about 100 MB. The training facts, their exact evidence and provenance stay as they
 are. Only duplicated catalog material and wasteful byte encodings go. This must
 land before the Reps one-shot migration writes a full history in the current
 format, and before catalog workout send fixes its translation input.
@@ -144,8 +144,12 @@ Design:
 ## Acceptance
 
 - **S1 · Footprint.** The synthetic year, regenerated at the integrated head,
-  stores in at most 15 MB of snapshot and backs up in at most 5 MB. The per-table
-  report is recorded so later plans can compare against it.
+  stores in at most 25 MB of snapshot and backs up in at most 5 MB, measured
+  without the D5 share until A-T1b lands. The per-table report is recorded so
+  later plans can compare against it. (Owner decision, 2026-12-05: the snapshot
+  target moved from 15 MB to 25 MB once the measurement showed that the rest is
+  each set's three records by design, its finish input, revision and row, plus
+  the finish recovery. The backup is what scales, and it is met.)
 - **S2 · Read equivalence.**
   - The same workouts, as v1 evidence (a frozen schema-8 fixture written at
     `09e4c727`) and as v2, give identical results in:

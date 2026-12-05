@@ -17,7 +17,7 @@ commands are in the plan's task state.
 
 | Criterion | Status | Evidence |
 | --- | --- | --- |
-| S1 footprint | **Missed**, before A-T1b | Below |
+| S1 footprint | Met without the D5 share (target revised by the owner); re-measured after A-T1b | Below |
 | S2 read equivalence | Met | `test/data/storage_equivalence_test.dart` S2 group, against the frozen schema-8 fixture in `test/fixtures/storage_schema8/` (T2, review PASS) |
 | S3 mixed profiles | Met | Same file, S3 group: restored v1 rows keep their bytes, an edit writes every set as v2, a dropped set's tombstone keeps its own form (`67975987`), PR count in a mixed session (`f73611d4`) |
 | S4 integrity | Met | `test/data/catalog_set_v2_write_test.dart` S4 group |
@@ -42,10 +42,12 @@ snapshot a live finish builds (`891eb276`). MB are 10^6 bytes.
 | This build | 58,863,616 B (58.9 MB) | 10,524,707 B (10.5 MB) |
 | D5 share: muscle pins 17,118,148 B and `catalogDefinitionCreate` inputs 17,271,026 B | 34,389,174 B | |
 | This build without the D5 share | 24.5 MB by subtraction; 23.9 MB in a vacuumed scratch copy with those bytes emptied | about 2.8 MB (that copy gzipped) |
-| Target | ≤ 15 MB | ≤ 5 MB |
+| Target (owner decision, 2026-12-05) | ≤ 25 MB | ≤ 5 MB |
 
-Without the D5 share the backup target is met and the snapshot target is
-missed by about 8.9 MB. A-T1b shrinks the D5 share rather than removing it,
+Without the D5 share both targets are met. The snapshot target was 15 MB; the
+owner moved it to 25 MB on 2026-12-05 after this measurement, because what is
+left is each set's three records by design plus the finish recovery, and the
+backup, which is what scales, is about 2.8 MB. A-T1b shrinks the D5 share rather than removing it,
 so S1 is measured again after A-T1b. Of the 23.9 MB left, by page size:
 
 - `operations` 9.8 MB. The 182 finish inputs are 8.97 MB, about 49 KB each:
@@ -56,8 +58,8 @@ so S1 is measured again after A-T1b. Of the 23.9 MB left, by page size:
 - `sets` 2.8 MB (`catalog_set_bytes` 1.03 MB) and `derived_results` 2.4 MB.
 - Indexes about 2.4 MB.
 
-No further cut is started without the owner: the plan names the per-set
-digest repeated in the recovery snapshot as the next candidate.
+No further cut is planned. Trimming the recovery snapshot (the last
+session's sets, the per-set digest) remains an option for a later plan.
 
 Not yet run: the final review of the integrated range and the owner device
 check (plan task T5 notes).

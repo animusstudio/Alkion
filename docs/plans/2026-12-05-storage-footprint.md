@@ -10,8 +10,8 @@ Branch: `feat/storage-footprint-20261205` on wave 2 integration `09e4c727`.
 
 A synthetic year of training (182 workouts) stores and backs up at about 93 MB.
 About 90% of that is duplicated catalog material and int-array byte nesting, not
-training data. The target is at most 15 MB stored and 5 MB backed up for the
-same year, with identical reads and unchanged provenance. The spec has the
+training data. The target is at most 25 MB stored (15 MB until the owner's
+decision on 2026-12-05, see S1) and 5 MB backed up for the same year, with identical reads and unchanged provenance. The spec has the
 measured breakdown and the design (D1–D9).
 
 ## Sequencing
@@ -175,8 +175,9 @@ Record each result as `command → result @ SHA`.
     unaccounted 5,327,945 B. D5 share 34,389,174 B (muscle pins 17,118,148 B,
     `catalogDefinitionCreate` inputs 17,271,026 B); without it 24,474,442 B by
     subtraction, 23,900,160 B in a vacuumed scratch copy with those bytes
-    emptied, about 2.8 MB gzipped. **S1 missed**: the backup target is met
-    without the D5 share, the snapshot target is missed by about 8.9 MB.
+    emptied, about 2.8 MB gzipped. Against 15 MB the snapshot missed by about
+    8.9 MB; the owner then moved the target to 25 MB (spec S1), so **S1 is met**
+    without the D5 share.
     Top columns: `operations.input_bytes` 26.7 MB (finish inputs 8.97 MB:
     recovery 4.88 MB at 26.8 KB a finish, set objects 2.55 MB, `selections`
     1.30 MB), `catalog_pins.raw_bytes` 17.2 MB, `record_revisions.payload_bytes`
@@ -184,8 +185,7 @@ Record each result as `command → result @ SHA`.
     `derived_results.coverage_bytes` 0.65 MB. The year holds no set-evidence
     number array (S7). Per-table report in
     [acceptance](../alkion/acceptance.md#storage-footprint-schema-9--2026-12-05).
-    No further cut started; the next candidate stays the per-set digest in the
-    recovery, for the owner to decide.
+    No further cut planned; trimming the recovery snapshot is a later option.
   - S9a: `ALKION_BACKUP=<that v3 backup> ALKION_OUTPUT=<fresh scratch dir>
     make -C app alkion-verify-backup` in a temporary worktree at `09e4c727` →
     `Verification failed: Alkion store: backup_version_unsupported` (exit 2,
@@ -211,5 +211,5 @@ Record each result as `command → result @ SHA`.
 
 Baseline measurement, synthetic year at `09e4c727`: snapshot about 93 MB, backup
 93 MB, 182 workouts, 4,032 sets. Next: the final review of the integrated
-range, then the owner device check (T5 notes); S1 needs an owner decision
-(above), and T3 with the S1 re-measure waits for A-T1b.
+range, then the owner device check (T5 notes); T3 with the S1 re-measure
+waits for A-T1b.
