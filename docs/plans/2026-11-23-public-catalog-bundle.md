@@ -82,7 +82,7 @@ Matches D5 of the storage footprint plan (2026-12-05, not yet merged). The catal
 
 | Task | Scope | State |
 | --- | --- | --- |
-| 1 (A-T1 + A-T1b) | Public catalog, muscle and scope readers; pin v3 write and read; synthetic public fixtures. One task: both change the same reader and an intermediate state would label v3 content as v2. | Not started |
+| 1 (A-T1 + A-T1b) | Public catalog, muscle and scope readers; pin v3 write and read; synthetic public fixtures. One task: both change the same reader and an intermediate state would label v3 content as v2. | Implemented, awaiting review: head `12d6e4c2` (`f0758c41` feat, `12d6e4c2` tests). `make -C app analyze` no issues; `make -C app format` 0 changed; focused `test/catalog`, `catalog_execution_repository_test.dart`, `test/data` 362 passed; full suite `--concurrency=2` 4454 passed, 16 skipped. Golden `neutral_curl` pin digest `8aeff849…5445570a` (`PublicCatalogFixture.neutralCurlPinDigest`). |
 | 2 (A-T2) | Manifest reader and lineage check | Not started |
 | 3 (A-T3) | Synthetic bundle test matrix | Not started |
 
