@@ -19,8 +19,7 @@ const _qualifiedStatsDay =
 /// The stream holds every exercise's sets as [unlabeled], per exercise and
 /// with the catalog variant its catalog binding links to; they count in
 /// [unknownSets] until [attribute] gives them their catalog target groups
-/// and moves them into [groups]. An exercise's stored `muscle_group` is not
-/// attribution evidence.
+/// and moves them into [groups].
 final class WeeklyMuscleVolume {
   WeeklyMuscleVolume({
     required List<({String muscle, int sets})> groups,
