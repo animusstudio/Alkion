@@ -1,6 +1,6 @@
 # Alkion development and qualified driver handoff
 
-2026-12-05 · [Muscle resolution off the UI isolate](../plans/2026-12-05-startup-muscle-resolve.md) · Approved.
+2026-12-05 · [Muscle resolution off the UI isolate](../plans/2026-12-05-startup-muscle-resolve.md) · Done.
 2026-12-05 · [Storage footprint](../plans/2026-12-05-storage-footprint.md) · Approved.
 2026-12-05 · [Storage footprint specification](../specs/2026-12-05-storage-footprint.md) · Approved.
 

@@ -1,6 +1,6 @@
 # Muscle resolution off the UI isolate
 
-Status: Approved by the owner 2026-12-05 (Standard lane). Branch
+Status: Approved by the owner 2026-12-05 (Standard lane). Done 2026-12-06; delivery waits for the storage footprint branch. Branch
 `perf/startup-muscle-resolve-20261205`, stacked on the
 [storage footprint](2026-12-05-storage-footprint.md) branch and delivered after it.
 
@@ -100,6 +100,38 @@ review Sonnet xhigh)
 
 ## Task state
 
-- T1: not started.
+- T1: done. Commits (after restacking on the storage branch): `a67c1dc5` (A2
+  equivalence pinned against the old algorithm), `babc058a` (read-transaction
+  `computeWithDatabase`, outside the owned files, accepted in review),
+  `bda1c986` (worker resolution + success cache), `938c730b` (A1/A3/A4/A5).
+  Pre-restack the same code was at `ee1dab1b`.
+- Host results: the longest UI-isolate stall per call was 180–227 ms before,
+  9.6–17 ms after a cold 24-pin call and 0.9–1.6 ms after a cached call. A
+  Progress-sized call (3,000 selections) took 47–57 ms before `muscleResolutionKey`
+  became `late final`, and 0.5–1.7 ms after.
+  - `make -C app analyze` → clean.
+  - `make -C app test TEST=--concurrency=2` → 4555 passed, 16 skipped, 0 failed
+    @ `ee1dab1b`.
+  - `make -C app alkion-store-recovery` (8 workflow cases) → PASS, 52 cases
+    @ `f1edf86d`.
+- Review: PASS, no blocking findings. Fixes: `fd78583b` (key hashed once),
+  `a9ef3878` (a write transaction refuses worker work), `e0d503c4` and
+  `bbe5bc8d` (docs). Re-check: PASS.
+  - Accepted: the success cache keeps about 35–42 MiB for the year's 24 pins.
+    D5 / A-T1b shrinks each pin.
+  - Not changed: the A1 100 ms bound has a thin margin under heavy contention
+    (F3), and the generation tag has no test (F5).
+- A6 device: a private dev APK built @ `ee1dab1b`, installed in place over the
+  restored year on the owner's phone and checked by screen-recording cold
+  launches, longest still during the 4 s reveal:
+  - previous build `91548019` (3 launches): 419–548 ms, twice per launch;
+  - this build (4 launches): 82–100 ms;
+  - loading screen: 3.6–7.5 s on both builds.
 
-Next: T1 implementation.
+  Plan, Progress Overview/Muscles and History open without a visible stall.
+- Follow-ups:
+  - `validateCatalogSelection` still decodes a pin on the UI isolate once per
+    set at finish and history edit;
+  - the `prepareSelection` upgrade path reads every pin on the UI isolate.
+
+Next: delivery after the storage footprint branch.
