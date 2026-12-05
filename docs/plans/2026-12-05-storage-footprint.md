@@ -103,8 +103,14 @@ Record each result as `command → result @ SHA`.
 
 ## Task state
 
-- T0: generator committed (`fb1e5daa`); the per-table report is not started.
-- T1–T5: not started.
+- T0: done. Generator `fb1e5daa`, report `15606043`, review PASS with findings,
+  fixes `03a92370` (page accounting, unaccounted bytes, fixed-width types).
+  `MOCK_DATASET_OUT=… fvm flutter test --no-pub tool/mock_training_dataset_test.dart`
+  → All tests passed @ `03a92370`; snapshot 92,540,928 B (22,593 pages × 4 KiB,
+  freelist 0), container 92,547,814 B, unaccounted 7.0 MB. T2 keeps the report's
+  grouped queries in step with any schema-9 column change, and T4 keeps
+  `verified.databaseBytes` the uncompressed snapshot.
+- T1, T4: in progress. T2, T3, T5: not started.
 
 Baseline measurement, synthetic year at `09e4c727`: snapshot about 93 MB, backup
-93 MB, 182 workouts, 4,032 sets. Next: T0 per-table report, then T1.
+93 MB, 182 workouts, 4,032 sets. Next: T1 and T4 reviews, then T2.
