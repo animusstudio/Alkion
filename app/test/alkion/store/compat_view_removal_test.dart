@@ -35,9 +35,10 @@ void main() {
         'b29c447d8e6c00ce3f2e50b71c4d276b227aa6c8a679c83f8c107f277f6ed52a',
       ),
     };
-    final registry = remoteRecoverySchemaRegistry();
-    expect(currentSchemaVersion, 8);
-    expect(registry.latestVersion, currentSchemaVersion);
+    // Migration 8 stays frozen under version 9 (storage footprint), whose
+    // registry extends this chain.
+    final registry = compatViewRemovalSchemaRegistry();
+    expect(registry.latestVersion, compatViewRemovalVersion);
     expect(attachmentReleaseSchemaRegistry().latestVersion, 7);
     for (final MapEntry(key: version, value: (digest, shape))
         in expected.entries) {
@@ -76,7 +77,9 @@ void main() {
   }) => LocalStore.open(
     profile: profile,
     expectedProfileId: profile.profileId,
-    schema: schema,
+    // This file qualifies migration 8 itself: by default, the chain ending
+    // at 8. The production registry adds the statement-free version 9.
+    schema: schema ?? compatViewRemovalSchemaRegistry(),
     migrationCheckpoint: checkpoint,
   );
 
@@ -151,7 +154,7 @@ void main() {
     Map<String, String> digests,
     List<(int, String)> history,
   ) => using(open(), (store) async {
-    final registry = remoteRecoverySchemaRegistry();
+    final registry = compatViewRemovalSchemaRegistry();
     expect(await version(store), 8);
     expect(await migrationHistory(store), [
       ...history,
@@ -199,7 +202,7 @@ void main() {
   test('S2/D8: a new profile is created at 8 through the same chain, with '
       'the migrated profile\'s shape', () async {
     await using(open(), (store) async {
-      final registry = remoteRecoverySchemaRegistry();
+      final registry = compatViewRemovalSchemaRegistry();
       expect(await version(store), 8);
       expect(await migrationHistory(store), [
         for (final m in registry.migrations) (m.version, m.digest),

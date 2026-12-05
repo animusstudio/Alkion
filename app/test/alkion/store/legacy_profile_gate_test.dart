@@ -355,7 +355,11 @@ void main() {
 
   group('S11: an existing preserved refusal wins over the legacy one', () {
     for (final (name, category, damage) in <(String, String, String)>[
-      ('newer', 'newer_schema_preserved', 'PRAGMA user_version=9'),
+      (
+        'newer',
+        'newer_schema_preserved',
+        'PRAGMA user_version=${currentSchemaVersion + 1}',
+      ),
       (
         'foreign',
         'foreign_profile',

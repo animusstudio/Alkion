@@ -3,9 +3,10 @@ import 'package:crypto/crypto.dart';
 
 /// Forward IDs are reserved: 1 foundation, 2 domain adapters, 3 workout,
 /// 4 flexible prescriptions, 5 catalog execution, 6 remote recovery,
-/// 7 remote attachment release, 8 compatibility view removal.
-/// Migration statements and resulting shapes for IDs 1–7 remain frozen.
-const currentSchemaVersion = 8;
+/// 7 remote attachment release, 8 compatibility view removal, 9 storage
+/// footprint. Migration statements and resulting shapes for IDs 1–8 remain
+/// frozen.
+const currentSchemaVersion = 9;
 const alkionApplicationId = 0x414C4B31;
 const reservedMigrationIds = {
   2: 'domains',
@@ -15,6 +16,7 @@ const reservedMigrationIds = {
   6: 'animus-recovery',
   7: 'animus-attachment-release',
   8: 'compat-view-removal',
+  9: 'storage-footprint',
 };
 
 const foundationDomainTables = [
@@ -383,7 +385,7 @@ final class SchemaRegistry {
             r'^[0-9a-f]{64}$',
           ).hasMatch(migrations[i].expectedSchemaDigest)) {
         throw const FormatException(
-          'Contiguous qualified migration IDs 1–8 required',
+          'Contiguous qualified migration IDs 1–9 required',
         );
       }
     }
@@ -748,7 +750,26 @@ SchemaRegistry compatViewRemovalSchemaRegistry() => SchemaRegistry(
   ],
 );
 
+/// The version that marks a profile which may hold compact catalog set
+/// evidence (storage footprint D8): `alkion-catalog-set` version 2, selection
+/// pins and hashed exact-context keys. Its migration has no statement and
+/// leaves the schema shape of version 8: it only raises `user_version`, so a
+/// schema-8 build refuses such a store or a backup of it as newer.
+const storageFootprintVersion = 9;
+
+/// Version 9: every migration, ending with the storage footprint marker.
+SchemaRegistry storageFootprintSchemaRegistry() => SchemaRegistry(
+  forward: [
+    ...compatViewRemovalSchemaRegistry().migrations.skip(1),
+    ForwardMigration(
+      version: storageFootprintVersion,
+      statements: const [],
+      expectedSchemaDigest: schemaSqlDigest(_compatViewRemovalSchemaStatements),
+    ),
+  ],
+);
+
 /// The production registry, kept under its historical name for its callers:
 /// the full chain at [currentSchemaVersion].
 SchemaRegistry remoteRecoverySchemaRegistry() =>
-    compatViewRemovalSchemaRegistry();
+    storageFootprintSchemaRegistry();
