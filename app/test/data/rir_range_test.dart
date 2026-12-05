@@ -7,9 +7,7 @@ const _ex = Exercise(
   id: 'ex',
   name: 'Row',
   slug: 'row',
-  muscleGroup: 'back',
   compound: true,
-  plateStepKg: 2.5,
   isTemplate: false,
 );
 

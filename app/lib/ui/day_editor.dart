@@ -629,9 +629,7 @@ class _DayEditorState extends State<DayEditor> {
                         id: slot.exerciseId,
                         name: slot.exerciseId,
                         slug: '',
-                        muscleGroup: '',
                         compound: false,
-                        plateStepKg: 2.5,
                         isTemplate: true,
                       ),
                     );

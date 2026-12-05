@@ -29,9 +29,7 @@ SessionDraft draftWith({String? sessionId, String? sessionDate}) {
     id: 'bench',
     name: 'Bench',
     slug: 'bench',
-    muscleGroup: 'chest',
     compound: true,
-    plateStepKg: 2.5,
     isTemplate: false,
   );
   return SessionDraft(

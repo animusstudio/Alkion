@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
-import '../data/muscles.dart';
 import '../domain/evidence.dart';
 import '../theme/app_theme.dart';
 import '../theme/alkion_icon.dart';
@@ -174,7 +173,7 @@ class _ExerciseBlockState extends State<ExerciseBlock>
       unavailable: l.trainingUnavailable,
     );
     final subLabel =
-        '${localizedMuscle(context, ex.muscleGroup)} · $prescription${resolved.rirUnavailable ? ' · ${l.trainingRirUnavailable}' : ''}';
+        '$prescription${resolved.rirUnavailable ? ' · ${l.trainingRirUnavailable}' : ''}';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -519,9 +518,9 @@ class _ExerciseBlockState extends State<ExerciseBlock>
   }
 }
 
-/// The one set the finished workout will record as its top set, mirroring
-/// `topSetIndex` in session_writer.dart: among done working sets at [topKg],
-/// the most reps wins, then the earliest set. Null when nothing is logged.
+/// The one set the live block marks as its top set: among done working sets
+/// at [topKg], the most reps wins, then the earliest set. Null when nothing is
+/// logged. Display only: finishing the workout does not flag it.
 @visibleForTesting
 String? topSetIdOf(BlockState block, double topKg) {
   if (topKg <= 0) return null;

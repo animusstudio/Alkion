@@ -503,9 +503,7 @@ void main() {
         id: 'synthetic-row',
         name: 'Synthetic row',
         slug: 'synthetic-row',
-        muscleGroup: 'back',
         compound: true,
-        plateStepKg: 2.5,
         isTemplate: false,
       );
       final c = ActiveSessionController.fromDraft(

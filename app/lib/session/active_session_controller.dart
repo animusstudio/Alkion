@@ -134,9 +134,15 @@ void _validateSetCounts(ResolvedSlot resolved) {
 /// Example: `roundTo(38.75, 2.5) == 40.0`.
 double roundTo(double v, double step) => (v / step).round() * step;
 
-/// The plate step suggestions round to in lb: whole 5 lb, whatever the
-/// stored `plate_step_kg` (which stays unchanged).
+/// The plate step non-catalog suggestions round to in kg.
+const double kgSuggestionStep = 2.5;
+
+/// The plate step suggestions round to in lb: whole 5 lb.
 const double lbSuggestionStep = 5;
+
+/// The weight a non-catalog suggestion starts from when the exercise has no
+/// last top set.
+const double suggestionSeedKg = 20;
 
 /// Rounds a suggested weight [kg] to the grid the user sees: [stepKg] in kg,
 /// [lbSuggestionStep] in lb, converted back to kg so it displays as a
@@ -148,9 +154,10 @@ double roundSuggestion(double kg, double stepKg, Unit unit) {
 }
 
 /// The suggested working weight from [seedKg]: one plate up for a compound
-/// exercise (2.5 kg on a 2.5 kg step, 5 lb in lb), on the [unit]'s grid.
+/// exercise ([kgSuggestionStep] in kg, [lbSuggestionStep] in lb), on the
+/// [unit]'s grid.
 double suggestedWeightKg(double seedKg, Exercise exercise, Unit unit) {
-  final step = exercise.plateStepKg;
+  const step = kgSuggestionStep;
   if (unit != Unit.lb) {
     return roundTo(seedKg + (exercise.compound ? step : 0), step);
   }
@@ -163,8 +170,7 @@ double suggestedWeightKg(double seedKg, Exercise exercise, Unit unit) {
 }
 
 /// Builds a [BlockState] from a fully-resolved slot, seeding weights from
-/// [lastTopKg] (or the exercise's base weight, or 20 as a last-resort floor
-/// for custom exercises that have no base weight yet).
+/// [lastTopKg], or [suggestionSeedKg] without one.
 ///
 /// The warm-up ramp formula:
 ///   weight_i = roundTo(suggested * (0.5 + 0.18 * i), step)
@@ -184,11 +190,10 @@ BlockState buildBlock({
 }) {
   _validateFreshCounts(resolved);
   final exercise = resolved.exercise;
-  final step = exercise.plateStepKg;
+  const step = kgSuggestionStep;
 
-  // Seed: last known top weight beats base; 20 is the custom-only floor —
-  // the seeded catalog always has base_weight_kg after the trait migration.
-  final seed = lastTopKg ?? exercise.baseWeightKg ?? 20.0;
+  // Seed: the last known top weight, else the fixed suggestion seed.
+  final seed = lastTopKg ?? suggestionSeedKg;
 
   // Compound exercises bump one plate on top of the seed to encourage
   // progressive overload; isolation exercises stay at the seed.
@@ -630,11 +635,8 @@ class BlockState {
     'exerciseId': exercise.id,
     'exerciseName': exercise.name,
     'exerciseSlug': exercise.slug,
-    'exerciseMuscleGroup': exercise.muscleGroup,
     'exerciseEquip': exercise.equip,
     'exerciseCompound': exercise.compound,
-    'exerciseBaseWeightKg': exercise.baseWeightKg,
-    'exercisePlateStepKg': exercise.plateStepKg,
     'exerciseDefaultRepLow': exercise.defaultRepLow,
     'exerciseDefaultRepHigh': exercise.defaultRepHigh,
     'exerciseDefaultWarmupSets': exercise.defaultWarmupSets,
@@ -675,6 +677,7 @@ class BlockState {
       'exerciseId',
       'exerciseName',
       'exerciseSlug',
+      // Written by earlier builds: accepted so their drafts load, then ignored.
       'exerciseMuscleGroup',
       'exerciseEquip',
       'exerciseCompound',
@@ -708,11 +711,8 @@ class BlockState {
       id: json['exerciseId'] as String,
       name: json['exerciseName'] as String,
       slug: json['exerciseSlug'] as String? ?? '',
-      muscleGroup: json['exerciseMuscleGroup'] as String? ?? '',
       equip: json['exerciseEquip'] as String?,
       compound: json['exerciseCompound'] as bool? ?? false,
-      baseWeightKg: (json['exerciseBaseWeightKg'] as num?)?.toDouble(),
-      plateStepKg: (json['exercisePlateStepKg'] as num?)?.toDouble() ?? 2.5,
       defaultRepLow: json['exerciseDefaultRepLow'] as int?,
       defaultRepHigh: json['exerciseDefaultRepHigh'] as int?,
       defaultWarmupSets: json['exerciseDefaultWarmupSets'] as int?,
@@ -2064,8 +2064,7 @@ class ActiveSessionController extends ChangeNotifier {
       return;
     }
     final last = block.workingSets.isNotEmpty ? block.workingSets.last : null;
-    final seed = block.resolved.exercise.baseWeightKg ?? 20.0;
-    final suggested = suggestedWeightKg(seed, block.exercise, unit);
+    final suggested = suggestedWeightKg(suggestionSeedKg, block.exercise, unit);
     block.workingSets.add(
       SetState(
         id: uuid.v4(),
@@ -2120,13 +2119,15 @@ class ActiveSessionController extends ChangeNotifier {
       appendCatalogSet(block, selection, isWarmup: true);
       return;
     }
-    final step = block.exercise.plateStepKg;
-    final seed = block.exercise.baseWeightKg ?? 20.0;
     final reference = block.workingSets.isNotEmpty
         ? block.workingSets.first.weightKg
-        : suggestedWeightKg(seed, block.exercise, unit);
+        : suggestedWeightKg(suggestionSeedKg, block.exercise, unit);
     final i = block.warmupSets.length;
-    final weight = roundSuggestion(reference * (0.5 + 0.18 * i), step, unit);
+    final weight = roundSuggestion(
+      reference * (0.5 + 0.18 * i),
+      kgSuggestionStep,
+      unit,
+    );
     block.warmupSets.add(
       SetState(
         id: uuid.v4(),

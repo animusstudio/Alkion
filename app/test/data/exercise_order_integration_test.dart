@@ -114,9 +114,7 @@ void main() {
         id: id,
         name: id,
         slug: id,
-        muscleGroup: 'chest',
         compound: false,
-        plateStepKg: 2.5,
         isTemplate: false,
       );
       BlockState block(String id, String setId) => BlockState(

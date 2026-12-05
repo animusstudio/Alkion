@@ -147,7 +147,7 @@ void main() {
           displayLabel: 'Owned synthetic name',
         ),
       );
-      expect(old.exercise.muscleGroup, '');
+      expect(old.exercise.rawFields['muscle_group'], '');
       final oldJson = jsonEncode(old.selection.toJson());
       expect(old.selection.labelPolicy, 'eligible-familiar/1');
       await finish('synthetic-old-muscle-workout', [metrics(old.selection)]);

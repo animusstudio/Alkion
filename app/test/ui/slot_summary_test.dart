@@ -26,9 +26,7 @@ const bench = Exercise(
   id: 'bench',
   name: 'Bench',
   slug: 'bench',
-  muscleGroup: 'chest',
   compound: false,
-  plateStepKg: 2.5,
   isTemplate: false,
 );
 
@@ -223,9 +221,7 @@ void main() {
         id: 'bench',
         name: 'Bench',
         slug: 'bench',
-        muscleGroup: 'chest',
         compound: false,
-        plateStepKg: 2.5,
         isTemplate: false,
         defaultRepLow: 5,
         defaultRepHigh: 7,

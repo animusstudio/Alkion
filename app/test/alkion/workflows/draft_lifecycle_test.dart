@@ -201,9 +201,7 @@ void main() {
           id: 'exercise',
           name: 'Synthetic',
           slug: 'synthetic',
-          muscleGroup: 'legs',
           compound: false,
-          plateStepKg: 2.5,
           isTemplate: false,
         );
         final draft = catalogDraft(
