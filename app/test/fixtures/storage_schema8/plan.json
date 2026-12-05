@@ -1,0 +1,300 @@
+{
+  "format": "alkion-storage-schema8-fixture/1",
+  "synthetic": true,
+  "written_at": "fb1e5daa",
+  "schema_user_version": 8,
+  "catalog_source": "test/fixtures/catalog_muscle_v2/synthetic.json",
+  "profile_id": "8235e69b-8fde-4cbf-b3fd-34eb224eddc1",
+  "variant_id": "10000000-0000-4000-8000-000000000010",
+  "exercise_id": "7273e12d-de5d-553c-a169-a124c17a2824",
+  "setups": {
+    "default": "871fbaf7-7ebd-5974-ade0-7bc277131b9f",
+    "setup_b": "a222f629-8019-531d-950e-7a27ac9eee86"
+  },
+  "day_template_id": "ffa97a38-f89e-4f53-a4ea-8978463522cb",
+  "backups": {
+    "base": {
+      "file": "base.alkionbackup",
+      "sha256": "3756e7835d20acb0abcbec17e540953386dcd1225c6370a962c5a89e1075b277"
+    },
+    "full": {
+      "file": "full.alkionbackup",
+      "sha256": "643ae1293484d9780ce543a58b5c663ef553f32764c19f1cf46ba25cab194313"
+    }
+  },
+  "steps": [
+    {
+      "kind": "finish",
+      "session_id": "0bc01ebc-8418-59eb-8583-f26b29fbae52",
+      "date": "2026-11-02",
+      "day_template_id": "ffa97a38-f89e-4f53-a4ea-8978463522cb",
+      "split_label": "Synthetic arms · Curl",
+      "duration_min": 35,
+      "finish_time_evidence": {
+        "format": "alkion-native-finish-time/1",
+        "finished_at": "2026-11-02T18:11:00+01:00",
+        "offset_minutes": 60,
+        "timezone": "CET",
+        "elapsed_seconds": 2100
+      },
+      "blocks": [
+        {
+          "setup": "default",
+          "block_id": "5493162f-b86f-5b18-9ac7-9e3681ce3714",
+          "origin_slot_id": "3df699dd-d5c9-4eb0-a5bd-8f2f4559ce36",
+          "origin_slot_revision": 1,
+          "sets": [
+            {
+              "id": "2e76081f-9c20-5e0c-a683-448e3740a156",
+              "warmup": true,
+              "load": "10",
+              "unit": "kg",
+              "reps": "10",
+              "rir": null
+            },
+            {
+              "id": "65588eac-6c37-5559-bb22-6db2a9f032da",
+              "warmup": false,
+              "load": "20",
+              "unit": "kg",
+              "reps": "8",
+              "rir": 2
+            },
+            {
+              "id": "b166f313-39e1-51cf-8d96-9b4f2e171bab",
+              "warmup": false,
+              "load": "20",
+              "unit": "kg",
+              "reps": "8",
+              "rir": 1
+            }
+          ]
+        },
+        {
+          "setup": "setup_b",
+          "block_id": "34a62976-f72f-5983-a277-b6854bf07dbf",
+          "origin_slot_id": "a70dbfc4-2373-4560-a441-9cb2bcbde7cc",
+          "origin_slot_revision": 1,
+          "sets": [
+            {
+              "id": "bb57a675-b418-580a-9951-112949c9d039",
+              "warmup": false,
+              "load": "12",
+              "unit": "kg",
+              "reps": "10",
+              "rir": 2
+            },
+            {
+              "id": "e5116e5b-fc2b-595c-a47f-8335928c6d5e",
+              "warmup": false,
+              "load": "12",
+              "unit": "kg",
+              "reps": "9",
+              "rir": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "finish",
+      "session_id": "2f21d161-d219-5b99-bf1a-b3dd299b2012",
+      "date": "2026-11-05",
+      "day_template_id": "ffa97a38-f89e-4f53-a4ea-8978463522cb",
+      "split_label": "Synthetic arms · Curl",
+      "duration_min": 40,
+      "finish_time_evidence": {
+        "format": "alkion-native-finish-time/1",
+        "finished_at": "2026-11-05T18:12:00+01:00",
+        "offset_minutes": 60,
+        "timezone": "CET",
+        "elapsed_seconds": 2400
+      },
+      "blocks": [
+        {
+          "setup": "default",
+          "block_id": "841ae364-068d-5e2d-af36-97697469e83d",
+          "origin_slot_id": "3df699dd-d5c9-4eb0-a5bd-8f2f4559ce36",
+          "origin_slot_revision": 1,
+          "sets": [
+            {
+              "id": "7af52940-2f8f-55f4-a476-cc420db69e7d",
+              "warmup": false,
+              "load": "20",
+              "unit": "kg",
+              "reps": "9",
+              "rir": 1
+            },
+            {
+              "id": "f80305e3-55b0-52c3-8c59-0e9fef4d665c",
+              "warmup": false,
+              "load": "19.5",
+              "unit": "kg",
+              "reps": "8",
+              "rir": 1
+            }
+          ]
+        },
+        {
+          "setup": "setup_b",
+          "block_id": "8925cbbc-f6cb-5e03-bf6f-c573eb91b67b",
+          "origin_slot_id": "a70dbfc4-2373-4560-a441-9cb2bcbde7cc",
+          "origin_slot_revision": 1,
+          "sets": [
+            {
+              "id": "37080e06-3e3c-540d-9f09-dab0c677fd2a",
+              "warmup": false,
+              "load": "12",
+              "unit": "kg",
+              "reps": "10",
+              "rir": 1
+            },
+            {
+              "id": "35d6cdf9-f01c-5b0b-9b34-bcee9172c302",
+              "warmup": false,
+              "load": "11.75",
+              "unit": "kg",
+              "reps": "10",
+              "rir": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "rename",
+      "setup": "setup_b",
+      "label": "Setup B renamed"
+    },
+    {
+      "kind": "finish",
+      "session_id": "f3d07a4e-1027-562a-97f9-067d8fab0de2",
+      "date": "2026-11-09",
+      "day_template_id": null,
+      "split_label": null,
+      "duration_min": 45,
+      "finish_time_evidence": {
+        "format": "alkion-native-finish-time/1",
+        "finished_at": "2026-11-09T18:13:00+01:00",
+        "offset_minutes": 60,
+        "timezone": "CET",
+        "elapsed_seconds": 2700
+      },
+      "blocks": [
+        {
+          "setup": "setup_b",
+          "block_id": "c10456db-03a2-54d1-89e6-b6f7690cf88d",
+          "origin_slot_id": null,
+          "origin_slot_revision": null,
+          "sets": [
+            {
+              "id": "c74ee7bb-9abe-58f6-b49f-ad8a911fc6be",
+              "warmup": true,
+              "load": "6",
+              "unit": "kg",
+              "reps": "12",
+              "rir": null
+            },
+            {
+              "id": "5189b255-f180-51c6-b5de-3f717755c287",
+              "warmup": false,
+              "load": "13",
+              "unit": "kg",
+              "reps": "8",
+              "rir": 1
+            },
+            {
+              "id": "00f0effe-2bfa-52e3-a399-b55ae7752fa5",
+              "warmup": false,
+              "load": "12.5",
+              "unit": "kg",
+              "reps": "8",
+              "rir": 0
+            }
+          ]
+        },
+        {
+          "setup": "default",
+          "block_id": "09a26331-27a3-5133-b4e0-18a699e2cf8d",
+          "origin_slot_id": null,
+          "origin_slot_revision": null,
+          "sets": [
+            {
+              "id": "a8d4ce03-b2bb-5f54-862d-acdd49172fac",
+              "warmup": false,
+              "load": "19",
+              "unit": "kg",
+              "reps": "10",
+              "rir": 2
+            },
+            {
+              "id": "e845f13d-63ff-5918-a47f-5fe3c69b2fd3",
+              "warmup": false,
+              "load": "44",
+              "unit": "lb",
+              "reps": "8",
+              "rir": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "finish",
+      "session_id": "e1e0b770-5098-5618-82aa-598cfb5afd48",
+      "date": "2026-11-12",
+      "day_template_id": "ffa97a38-f89e-4f53-a4ea-8978463522cb",
+      "split_label": "Synthetic arms · Curl",
+      "duration_min": 50,
+      "finish_time_evidence": {
+        "format": "alkion-native-finish-time/1",
+        "finished_at": "2026-11-12T18:14:00+01:00",
+        "offset_minutes": 60,
+        "timezone": "CET",
+        "elapsed_seconds": 3000
+      },
+      "blocks": [
+        {
+          "setup": "default",
+          "block_id": "594c3fbd-c03a-5311-9048-29eefb2032bc",
+          "origin_slot_id": "3df699dd-d5c9-4eb0-a5bd-8f2f4559ce36",
+          "origin_slot_revision": 1,
+          "sets": [
+            {
+              "id": "ba3bbdfb-ba66-5faa-9401-dbfe15753e29",
+              "warmup": false,
+              "load": "20",
+              "unit": "kg",
+              "reps": "8",
+              "rir": 1
+            },
+            {
+              "id": "a580ff17-6f61-54d5-a4d4-7ef96768ff56",
+              "warmup": false,
+              "load": "20.000",
+              "unit": "kg",
+              "reps": "7",
+              "rir": 0
+            }
+          ]
+        },
+        {
+          "setup": "setup_b",
+          "block_id": "ab1f58c8-b969-5297-bcb3-00e7e431b2da",
+          "origin_slot_id": "a70dbfc4-2373-4560-a441-9cb2bcbde7cc",
+          "origin_slot_revision": 1,
+          "sets": [
+            {
+              "id": "4863e609-318f-528d-8f78-08d470c50760",
+              "warmup": false,
+              "load": "12.5",
+              "unit": "kg",
+              "reps": "9",
+              "rir": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
