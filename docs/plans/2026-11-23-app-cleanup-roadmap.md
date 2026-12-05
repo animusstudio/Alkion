@@ -38,6 +38,7 @@ own branch and PR. This page records only the order and which files each plan ow
 | 2 | [Plain language: Today, Profile and History](2026-11-23-plain-language-today-profile-history.md) | Standard | Legacy UI removal |
 | 3 | [Catalog workout send](2026-11-23-catalog-workout-send.md) | Full, cross-repository | Legacy store removal; current LAN follow-ups delivered |
 | 3 | [Public catalog bundle](2026-11-23-public-catalog-bundle.md) | Full (part A loader contract, part B import) | Part A: legacy UI removal; part B: publication approval (G2) |
+| 3 | [Storage footprint](2026-12-05-storage-footprint.md) ([spec](../specs/2026-12-05-storage-footprint.md)) | Full | Wave 2 published; lands before catalog workout send T2 and the Reps one-shot migration |
 
 The catalog rights review and licence choice run first and in parallel, in the private
 coordination repository. Only their outcome comes here.
