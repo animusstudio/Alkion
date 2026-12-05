@@ -20,8 +20,9 @@ abstract class SqlExecutor {
 
 /// The selection digests the draft of a finish's [recovery] snapshot names
 /// (`SessionDraft.toRecoveryJson`): each block's selection digest and each
-/// set's version 2 evidence. A snapshot in the self-contained form, or one
-/// that is not a snapshot at all, names none. Never throws.
+/// set's version 2 evidence, whatever the static type of the maps holding
+/// them. A snapshot in the self-contained form, or one that is not a snapshot
+/// at all, names none. Never throws.
 Set<String> finishRecoveryReferences(Object? recovery) {
   final draft = recovery is Map ? recovery['draft'] : null;
   final blocks = draft is Map ? draft['blocks'] : null;
@@ -35,9 +36,14 @@ Set<String> finishRecoveryReferences(Object? recovery) {
     for (final sets in [block['warmupSets'], block['workingSets']]) {
       if (sets is! List) continue;
       for (final set in sets) {
-        if (set is Map && set['catalog'] is Map<String, dynamic>) {
+        if (set is! Map) continue;
+        // Any map, not only a decoded `Map<String, dynamic>`: a reference
+        // skipped here would leave its selection out of the finish. A map
+        // with a key that is not a string is no evidence document.
+        if (set['catalog'] case final Map catalog
+            when catalog.keys.every((key) => key is String)) {
           digests.addAll(
-            catalogSetReferences(set['catalog'] as Map<String, dynamic>),
+            catalogSetReferences(Map<String, dynamic>.from(catalog)),
           );
         }
       }
