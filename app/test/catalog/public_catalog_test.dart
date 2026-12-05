@@ -222,13 +222,46 @@ void main() {
       (pin) => pin['sources'] = <dynamic>[],
       (pin) => pin['assessment']['dispositions'] = <dynamic>[],
       (pin) => pin['profile']['human_review'] = <String, dynamic>{},
-      (pin) => pin['sharedParts']['anatomy'] = 'F' * 64,
     ]) {
       final changed = pin();
       change(changed);
       expect(
         () => CatalogMuscleProfile.fromPin(changed, shared()),
         throwsA(isA<CatalogFormatException>()),
+      );
+    }
+    // Drift: a well-formed digest the part does not hash to, and parts that
+    // stay schema-valid and bound but no longer hash to the pin's digests.
+    final drifted = throwsA(
+      isA<CatalogFormatException>().having(
+        (e) => e.message,
+        'message',
+        'Muscle pin part digest mismatch',
+      ),
+    );
+    expect(
+      () => CatalogMuscleProfile.fromPin(
+        pin()..['sharedParts']['anatomy'] = 'f' * 64,
+        shared(),
+      ),
+      drifted,
+    );
+    for (final (key, change) in <(String, void Function(Map<String, dynamic>))>[
+      ('anatomy', (part) => part['nodes'][0]['names']['en'] = 'Drifted'),
+      ('semanticMap', (part) => part['regions'][0]['names']['en'] = 'Drifted'),
+      (
+        'scopeDefinition',
+        (part) => part['declared_on'] = '2026-01-02T00:00:00Z',
+      ),
+      ('measurementDefinition', (part) => part['notes'] = 'Drifted note.'),
+    ]) {
+      final parts = shared();
+      change(parts[key] as Map<String, dynamic>);
+      validateCatalogMuscleSharedPart(key, parts[key]);
+      expect(
+        () => CatalogMuscleProfile.fromPin(pin(), parts),
+        drifted,
+        reason: key,
       );
     }
     for (final (key, change) in <(String, void Function(Map<String, dynamic>))>[
