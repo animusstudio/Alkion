@@ -134,7 +134,20 @@ Record each result as `command → result @ SHA`.
   test that reaches the loader with real v2 evidence; `_storedReferences` must
   not throw on a malformed document (it runs outside the parse `try`); optionally
   harden the source guard to list every `CatalogSetResolver? catalog` parameter.
-- T2: in progress. T3, T5: not started.
+- T2: `0d741b35` (schema-8 fixture), `cb1c0076`, `0d74cdbf`, `c0dcff62`,
+  `fb6d10be`, `e4595625`; full suite 4492 passed, 0 failed @ `e4595625`. Gap
+  found by the implementer and ruled in scope (S7, D4): the finish input's
+  `recovery` snapshot carried v1 selections per set and, after a resume, stored
+  rows as number arrays. Fixed in `2f65f3de`, `9403662d`, `ed41bc8c`, `9f7396ab`
+  (recovery as v2 over the intent's `selections`); full suite 4493 passed,
+  0 failed @ `9f7396ab`. Synthetic year @ `e4595625`: snapshot 53.9 MB (muscle
+  pins and definition inputs about 34 MB until A-T1b), backup 9.9 MB. Review in
+  progress.
+- T5 note: the generator's finish `recovery` is a constant marker, so before the
+  S1 measurement give it a representative recovery (about 18.6 KB per workout,
+  about 3.4 MB a year). If S1 is then missed, the next cut is the per-set digest
+  repeated in the recovery.
+- T3, T5: not started.
 
 Baseline measurement, synthetic year at `09e4c727`: snapshot about 93 MB, backup
 93 MB, 182 workouts, 4,032 sets. Next: T2.
