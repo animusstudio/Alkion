@@ -92,20 +92,38 @@ const backupExclusions = <String, String>{
   'device_preferences': 'none are retained outside SQLite',
 };
 
+/// A recovery worker isolate failed without an error that could reach the
+/// caller: it threw something that cannot be sent between isolates, or it
+/// ended without a result. Nothing is known about the cause, so it reads as
+/// unexpected; what the worker had written is kept as its checks left it.
+const recoveryWorkerFailed = 'recovery_worker_failed';
+
 /// Runs [computation] on a short-lived background isolate and returns its
 /// result, which moves back without a copy. Backup creation, receiving
 /// verification and restore staging do their byte work (file reads, gzip,
 /// CRC-32, SHA-256) and their snapshot inspection and covered-state digests
 /// through it, so the UI isolate keeps dispatching input while a large
 /// backup is handled. An error thrown there is rethrown to the caller as the
-/// same type: a [StoreException] keeps its category.
+/// same type: a [StoreException] keeps its category. One that cannot be sent
+/// back, or a worker that ends without a result, arrives from
+/// [Isolate.run] as a [RemoteError], an [Error] that `on Exception` callers
+/// would miss; it is rethrown as a [StoreException] with
+/// [recoveryWorkerFailed], never with the remote error's text.
+///
+/// The worker's copy of [computation] and everything it captures is taken
+/// within this call, before it returns.
 ///
 /// Call it from a top-level function whose parameters are everything the
 /// computation needs: a closure captures its whole enclosing scope, and a
 /// store, a checkpoint callback or a large unused buffer must never be
 /// copied into the worker.
-Future<R> runOffUiIsolate<R>(FutureOr<R> Function() computation) =>
-    Isolate.run(computation, debugName: 'alkion-recovery');
+Future<R> runOffUiIsolate<R>(FutureOr<R> Function() computation) async {
+  try {
+    return await Isolate.run(computation, debugName: 'alkion-recovery');
+  } on RemoteError {
+    throw const StoreException(recoveryWorkerFailed);
+  }
+}
 
 /// Covered state: every preserved table, rows in canonical form (BLOBs as
 /// `{"blob_base64": ...}`) ordered by primary key. The rows are never changed
