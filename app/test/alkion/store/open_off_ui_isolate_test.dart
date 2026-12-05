@@ -1,0 +1,408 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:alkion/domain/evidence.dart';
+import 'package:alkion/identity/alkion_profile.dart';
+import 'package:alkion/store/local_store.dart';
+import 'package:alkion/store/schema.dart';
+import 'package:crypto/crypto.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqlite3/sqlite3.dart' as sqlite;
+
+import '../../support/backup_proof.dart' as proof;
+import '../../support/bulk_store.dart';
+import '../../support/legacy_store_fixtures.dart' show storeArtifacts;
+
+// Storage footprint T6b: LocalStore.open's preflight (three SHA-256 passes
+// over the store files, the inspection copy, the WAL checks and SQLite's
+// integrity check) runs on a worker isolate, so the UI isolate keeps
+// dispatching input at launch, after a restore and in pool recovery. A
+// periodic timer on the test's own isolate stands in for input dispatch, as
+// in the T6 backup and restore tests: it must keep firing at least every
+// 100 ms. Refusals thrown in the worker must reach the caller as the same
+// StoreException categories, with the store's bytes unchanged.
+
+/// The longest the UI isolate may go without running a queued timer.
+const _responsive = Duration(milliseconds: 100);
+
+/// Synthetic bulk added to the profile: a store file of about 19 MB, which
+/// the preflight needed a few hundred milliseconds for on the UI isolate.
+const _bulkBytes = 16 * 1024 * 1024;
+
+Matcher _category(String category) => throwsA(
+  isA<StoreException>().having((e) => e.category, 'category', category),
+);
+
+/// A 5 ms periodic timer on this isolate that records the longest gap
+/// between its ticks while it runs.
+final class _Probe {
+  final _clock = Stopwatch();
+  Timer? _timer;
+  var _last = Duration.zero;
+  var longest = Duration.zero;
+
+  void start() {
+    _clock.start();
+    _last = _clock.elapsed;
+    _timer = Timer.periodic(const Duration(milliseconds: 5), (_) => _tick());
+  }
+
+  void _tick() {
+    final now = _clock.elapsed;
+    if (now - _last > longest) longest = now - _last;
+    _last = now;
+  }
+
+  Duration stop() {
+    _timer?.cancel();
+    _tick();
+    return longest;
+  }
+}
+
+Future<Duration> _longestStall(Future<void> Function() work) async {
+  final probe = _Probe()..start();
+  try {
+    await work();
+  } finally {
+    probe.stop();
+  }
+  return probe.longest;
+}
+
+void main() {
+  late Directory temp;
+  setUp(() async {
+    temp = await Directory.systemTemp.createTemp('alkion-open-off-ui-');
+  });
+  tearDown(() async {
+    if (temp.existsSync()) await temp.delete(recursive: true);
+  });
+
+  Future<AlkionProfile> profileOf(Directory caseRoot) =>
+      AlkionProfile.open(supportRoot: proof.supportRootOf(caseRoot));
+
+  Future<LocalStore> reopen(AlkionProfile profile) => LocalStore.open(
+    profile: profile,
+    expectedProfileId: profile.profileId,
+    schema: remoteRecoverySchemaRegistry(),
+  );
+
+  /// A closed profile under [name] with [bulk] bytes of synthetic rows.
+  Future<(AlkionProfile, String)> closedProfile(
+    String name, {
+    int bulk = 0,
+    Future<void> Function(LocalStore store)? write,
+  }) async {
+    final caseRoot = Directory(p.join(temp.path, name));
+    final store = await proof.openStore(caseRoot);
+    try {
+      await proof.seedBeforeBackup(store);
+      if (bulk > 0) await addSyntheticBulk(store, bulk);
+      await write?.call(store);
+    } finally {
+      await store.close();
+    }
+    return (await profileOf(caseRoot), store.path);
+  }
+
+  group('the UI isolate stays responsive', () {
+    test('the probe sees the pre-T6b preflight byte work done on this '
+        'isolate (negative control)', () async {
+      final (_, path) = await closedProfile('control', bulk: _bulkBytes);
+      expect(File(path).lengthSync(), greaterThan(_bulkBytes));
+      final copy = p.join(temp.path, 'control-copy.sqlite');
+      final stall = await _longestStall(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        // What the preflight did here before T6b: capture and twice recheck
+        // the file's digest, copy it and check the copy's integrity.
+        for (var pass = 0; pass < 3; pass++) {
+          sha256.convert(File(path).readAsBytesSync());
+        }
+        File(path).copySync(copy);
+        final reader = sqlite.sqlite3.open(
+          copy,
+          mode: sqlite.OpenMode.readOnly,
+        );
+        try {
+          expect(
+            reader.select('PRAGMA integrity_check').single.values.single,
+            'ok',
+          );
+        } finally {
+          reader.close();
+        }
+      });
+      expect(stall, greaterThanOrEqualTo(_responsive));
+    }, timeout: const Timeout(Duration(minutes: 2)));
+
+    test(
+      'while LocalStore.open preflights a multi-MB store',
+      () async {
+        final (profile, path) = await closedProfile('open', bulk: _bulkBytes);
+        final before = storeArtifacts(path);
+        expect(File(path).lengthSync(), greaterThan(_bulkBytes));
+        late LocalStore store;
+        final stall = await _longestStall(() async {
+          store = await reopen(profile);
+        });
+        try {
+          expect(store.profileId, profile.profileId);
+          expect(store.admission, StoreAdmission.open);
+          expect(
+            (await store.get('PRAGMA user_version')).values.single,
+            currentSchemaVersion,
+          );
+        } finally {
+          await store.close();
+        }
+        expect(storeArtifacts(path), before, reason: 'the open wrote nothing');
+        expect(stall, lessThan(_responsive));
+      },
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+
+    test(
+      'while LocalStore.open checks a multi-MB committed WAL',
+      () async {
+        final (profile, path) = await closedProfile('wal', bulk: _bulkBytes);
+        // A live producer keeps its committed frames in the WAL, so the
+        // preflight validates, hashes and copies a multi-MB WAL as well.
+        final producer = sqlite.sqlite3.open(path);
+        try {
+          producer
+            ..execute('PRAGMA journal_mode=WAL')
+            ..execute('PRAGMA wal_autocheckpoint=0');
+          final random = Random(11);
+          producer.execute('BEGIN');
+          for (var i = 0; i < 100; i++) {
+            producer
+                .execute('INSERT INTO catalog_pins VALUES(?,?,?,?,?,?,?,?)', [
+                  profile.profileId,
+                  'synthetic-wal',
+                  'wal-pin-$i',
+                  'wal-digest-$i',
+                  'synthetic',
+                  syntheticJson(random, 40 * 1024),
+                  localBytes({}),
+                  '2026-12-05T00:00:00Z',
+                ]);
+          }
+          producer.execute('COMMIT');
+          expect(File('$path-wal').lengthSync(), greaterThan(4 * 1024 * 1024));
+          late LocalStore store;
+          final stall = await _longestStall(() async {
+            store = await reopen(profile);
+          });
+          try {
+            expect(
+              (await store.get(
+                "SELECT COUNT(*) FROM catalog_pins WHERE namespace='synthetic-wal'",
+              )).values.single,
+              100,
+            );
+          } finally {
+            await store.close();
+          }
+          expect(stall, lessThan(_responsive));
+        } finally {
+          producer.close();
+        }
+      },
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+
+    test(
+      'while pool recovery preflights a multi-MB store again',
+      () async {
+        final (profile, _) = await closedProfile('recovery', bulk: _bulkBytes);
+        final store = await reopen(profile);
+        try {
+          final phases = <RecoveryPhase>[];
+          final events = store.recoveryEvents.listen(phases.add);
+          final stall = await _longestStall(() async {
+            // A statement error takes the preserved close/reopen route.
+            await expectLater(
+              store.writeTransaction(
+                (tx) => tx.execute('INSERT INTO synthetic_missing VALUES(1)'),
+              ),
+              throwsA(isA<sqlite.SqliteException>()),
+            );
+          });
+          await events.cancel();
+          expect(phases, [
+            RecoveryPhase.admissionClosed,
+            RecoveryPhase.watchesCancelled,
+            RecoveryPhase.poolClosed,
+            RecoveryPhase.validated,
+            RecoveryPhase.ready,
+          ]);
+          expect(store.poolEpoch, 1);
+          expect(store.admission, StoreAdmission.open);
+          expect(stall, lessThan(_responsive));
+        } finally {
+          await store.close();
+        }
+      },
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+  });
+
+  group('refusals in the preflight worker reach the caller', () {
+    /// Raw damage outside the store: no triggers or foreign-key enforcement.
+    void damage(String path, String sql) {
+      final native = sqlite.sqlite3.open(path);
+      try {
+        native
+          ..execute('PRAGMA foreign_keys=OFF')
+          ..execute(sql);
+      } finally {
+        native.close();
+      }
+    }
+
+    /// Refused twice with the same category: the first refusal released the
+    /// profile (no `profile_in_use`) and left every store file unchanged.
+    Future<void> expectRefused(
+      AlkionProfile profile,
+      String path,
+      String category,
+    ) async {
+      final before = storeArtifacts(path);
+      for (var attempt = 0; attempt < 2; attempt++) {
+        await expectLater(reopen(profile), _category(category));
+        expect(storeArtifacts(path), before, reason: 'attempt $attempt');
+      }
+    }
+
+    for (final (name, category, sql) in <(String, String, String)>[
+      (
+        'a newer schema',
+        'newer_schema_preserved',
+        'PRAGMA user_version=${currentSchemaVersion + 1}',
+      ),
+      (
+        'an altered schema shape',
+        'unknown_schema_preserved',
+        'CREATE TABLE synthetic_extra(id TEXT)',
+      ),
+      (
+        'an unknown migration history',
+        'unknown_schema_preserved',
+        "INSERT INTO schema_migrations VALUES(99,'synthetic','2026-12-05T00:00:00Z')",
+      ),
+      (
+        'another installation',
+        'foreign_profile',
+        "UPDATE profile_state SET installation_id='foreign-installation'",
+      ),
+      (
+        'a foreign-key violation',
+        'corrupt_schema_preserved',
+        "INSERT INTO sets(profile_id,id,kind,revision) SELECT profile_id,'orphan-set','workoutSet',1 FROM profile_state",
+      ),
+      (
+        // Checked on the UI isolate after the worker admits the store.
+        'a fenced generation',
+        'profile_fenced',
+        "UPDATE profile_state SET write_state='fenced'",
+      ),
+    ]) {
+      test('$name is refused as $category', () async {
+        final (profile, path) = await closedProfile(category);
+        damage(path, sql);
+        await expectRefused(profile, path, category);
+      });
+    }
+
+    test('a legacy draft is refused as legacy_profile_preserved', () async {
+      final (profile, path) = await closedProfile(
+        'legacy',
+        write: (store) => store.writeTransaction(
+          (tx) => tx.putLocalState(
+            LocalStateKind.draft,
+            'synthetic-legacy',
+            localBytes({
+              'draftId': 'legacy-draft',
+              'blocks': [
+                {'exerciseId': 'legacy-exercise'},
+              ],
+            }),
+            expectedRevision: 0,
+          ),
+        ),
+      );
+      await expectRefused(profile, path, legacyProfilePreserved);
+    });
+
+    test('bytes that are not SQLite (a SqliteException in the worker) are '
+        'refused as corrupt_schema_preserved', () async {
+      final (profile, path) = await closedProfile('not-sqlite');
+      File(path).writeAsBytesSync(List.filled(8192, 0x5a), flush: true);
+      await expectRefused(profile, path, 'corrupt_schema_preserved');
+      File(path).writeAsBytesSync(List.filled(99, 0x5a), flush: true);
+      await expectRefused(profile, path, 'corrupt_schema_preserved');
+    });
+
+    test('a damaged WAL is refused as corrupt_wal_preserved', () async {
+      final (profile, path) = await closedProfile('bad-wal');
+      File('$path-wal').writeAsBytesSync(List.filled(64, 0x5a), flush: true);
+      await expectRefused(profile, path, 'corrupt_wal_preserved');
+    });
+
+    test('inspection input over 512 MiB is refused as '
+        'inspection_resource_limit_preserved before it is read', () async {
+      final (profile, path) = await closedProfile('oversized');
+      final main = sha256.convert(File(path).readAsBytesSync()).toString();
+      // A sparse WAL: its length counts, and nothing reads its bytes.
+      final wal = File('$path-wal').openSync(mode: FileMode.write);
+      try {
+        wal.truncateSync(512 * 1024 * 1024 + 1);
+      } finally {
+        wal.closeSync();
+      }
+      for (var attempt = 0; attempt < 2; attempt++) {
+        await expectLater(
+          reopen(profile),
+          _category('inspection_resource_limit_preserved'),
+        );
+        expect(
+          sha256.convert(File(path).readAsBytesSync()).toString(),
+          main,
+          reason: 'attempt $attempt',
+        );
+        expect(File('$path-wal').lengthSync(), 512 * 1024 * 1024 + 1);
+        expect(File('$path-shm').existsSync(), isFalse);
+      }
+    });
+
+    test('an unreadable store file (a FileSystemException in the worker) is '
+        'refused as corrupt_schema_preserved', () async {
+      final (profile, path) = await closedProfile('unreadable');
+      final before = storeArtifacts(path);
+      final file = File(path);
+      final mode = file.statSync().mode;
+      Process.runSync('chmod', ['000', path]);
+      try {
+        try {
+          file.openSync().closeSync();
+          markTestSkipped('the test process can read a mode-000 file');
+          return;
+        } on FileSystemException {
+          // Expected: the worker's first read fails the same way.
+        }
+        for (var attempt = 0; attempt < 2; attempt++) {
+          await expectLater(
+            reopen(profile),
+            _category('corrupt_schema_preserved'),
+          );
+        }
+      } finally {
+        Process.runSync('chmod', [(mode & 0x1ff).toRadixString(8), path]);
+      }
+      expect(storeArtifacts(path), before);
+    });
+  });
+}
