@@ -2,6 +2,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -380,6 +381,15 @@ class ImportPublicCatalogTest(unittest.TestCase):
             code = importer.main(['--source', str(self.source), '--destination', str(self.destination),
                                   '--expect-export-digest', export, '--expect-manifest-sha256', manifest])
         self.assertEqual((code, json.loads(out.getvalue())['status']), (0, 'PASS'))
+
+    def test_committed_bundle_verifies_against_the_approved_pair(self):
+        committed = importer.DEFAULT_DESTINATION
+        files = importer.verify(committed, (APPROVED_EXPORT_DIGEST, APPROVED_MANIFEST_SHA256))
+        self.assertEqual(set(files), importer.BUNDLE_FILES)
+        for name in importer.NOTICE_FILES:
+            self.assertTrue(files[name].strip(), name)
+        self.assertEqual([n for n in os.listdir(committed.parent) if n.startswith('.catalog')], [])
+
 
 if __name__ == '__main__':
     unittest.main()
