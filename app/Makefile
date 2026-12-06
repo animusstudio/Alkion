@@ -142,6 +142,19 @@ brand-icons:
 brand-entry-frames:
 	node tool/generate_entry_frames.mjs
 
+# Approved public catalog export in assets/catalog/ (CC BY-SA 4.0 data). The
+# pair is the owner's approval; a different export needs a new approval first.
+override CATALOG_APPROVED_EXPORT_DIGEST := a8d847744b53799167da880939018c4f2ad2df300b54b536b540059c19f33e28
+override CATALOG_APPROVED_MANIFEST_SHA256 := 074a1e5117b03b12c34de834c543552e33f3e2e85cf62bd5a9a558e8df5479ed
+.PHONY: import-catalog verify-catalog-bundle test-catalog-import
+import-catalog:
+	@test -n "$${CATALOG_EXPORT}" || (echo 'Set explicit CATALOG_EXPORT to the approved export folder (absolute path).' >&2; exit 2)
+	python3 tool/import_public_catalog.py --source "$${CATALOG_EXPORT}" --expect-export-digest $(CATALOG_APPROVED_EXPORT_DIGEST) --expect-manifest-sha256 $(CATALOG_APPROVED_MANIFEST_SHA256)
+verify-catalog-bundle:
+	python3 tool/import_public_catalog.py --verify --expect-export-digest $(CATALOG_APPROVED_EXPORT_DIGEST) --expect-manifest-sha256 $(CATALOG_APPROVED_MANIFEST_SHA256)
+test-catalog-import:
+	python3 -m unittest discover -s tool -p test_import_public_catalog.py
+
 # Private candidate input is never an ordinary Flutter asset or default build.
 .PHONY: stage-catalog verify-catalog test-catalog-staging test-catalog-apk
 stage-catalog:
