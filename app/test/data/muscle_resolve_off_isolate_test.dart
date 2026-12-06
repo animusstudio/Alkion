@@ -564,6 +564,174 @@ void main() {
     });
   });
 
+  group('version 3 pins load and verify shared parts on the worker', () {
+    tearDown(() => debugFailMuscleResolutionWorker = false);
+
+    /// Commits the synthetic public execution, a version 3 pin whose shared
+    /// parts the commit stores, in [store].
+    Future<(CatalogBundle, CatalogSelectionEvidence)> selectV3(
+      LocalStore store,
+    ) async {
+      final bundle = SyntheticMuscleCatalog().load();
+      final repo = CatalogExecutionRepository.local(store);
+      final selection = (await repo.commitPrepared(
+        await repo.prepareSelection(
+          bundle: bundle,
+          variantId: SyntheticMuscleCatalog.variantId,
+          displayLabel: 'Synthetic',
+        ),
+      )).selection;
+      final pin = await store.get(
+        'SELECT schema_version FROM catalog_pins WHERE namespace=? AND pin_id=?',
+        [catalogMusclePinNamespace, selection.musclePinDigest],
+      );
+      expect(pin['schema_version'], catalogMusclePinSchema);
+      return (bundle, selection);
+    }
+
+    /// Replaces the stored shared part [digest] with [bytes], or deletes it
+    /// when [bytes] is null: storage damage the app itself never writes.
+    Future<void> damage(
+      LocalStore store,
+      String digest,
+      List<int>? bytes,
+    ) => store.writeTransaction((tx) async {
+      await tx.execute('DROP TRIGGER IF EXISTS catalog_pins_update_immutable');
+      await tx.execute('DROP TRIGGER IF EXISTS catalog_pins_delete_immutable');
+      await tx.execute(
+        bytes == null
+            ? 'DELETE FROM catalog_pins WHERE namespace=? AND pin_id=?'
+            : 'UPDATE catalog_pins SET raw_bytes=? WHERE namespace=? AND '
+                  'pin_id=?',
+        [
+          if (bytes != null) Uint8List.fromList(bytes),
+          catalogMuscleSharedNamespace,
+          digest,
+        ],
+      );
+    });
+
+    Future<void> restorePart(
+      LocalStore store,
+      String digest,
+      List<int> bytes,
+    ) => store.writeTransaction(
+      (tx) => tx.execute(
+        'INSERT OR REPLACE INTO catalog_pins VALUES(?,?,?,?,?,?,?,?)',
+        [
+          store.profileId,
+          catalogMuscleSharedNamespace,
+          digest,
+          digest,
+          catalogMuscleSharedSchema,
+          Uint8List.fromList(bytes),
+          utf8.encode('{"part":"anatomy"}'),
+          '2026-12-05T00:00:00Z',
+        ],
+      ),
+    );
+
+    test('a v3 pin resolves with its shared parts through the worker, then '
+        'from the kept success', () async {
+      final store = await openStore('v3-worker');
+      try {
+        final (bundle, selection) = await selectV3(store);
+        final repo = CatalogExecutionRepository.local(store);
+        // The cold resolution runs on the connection worker.
+        debugFailMuscleResolutionWorker = true;
+        await expectLater(
+          repo.resolveMuscles([selection]),
+          throwsA(
+            isA<StoreException>().having(
+              (e) => e.category,
+              'category',
+              muscleResolutionWorkerFailed,
+            ),
+          ),
+        );
+        debugFailMuscleResolutionWorker = false;
+        final checks = catalogSharedPartChecks;
+        var before = debugResolvedMusclePinDecodes;
+        final resolved = (await repo.resolveMuscles([selection])).values.single;
+        expect(debugResolvedMusclePinDecodes - before, 1);
+        // Its shared parts were loaded and checked there, not here.
+        expect(catalogSharedPartChecks, checks);
+        expect(resolved.available, isTrue);
+        final expected = bundle.muscleProfileFor(
+          SyntheticMuscleCatalog.variantId,
+        )!;
+        expect(resolved.profile!.toJson(), expected.toJson());
+        for (final key in catalogMuscleSharedParts) {
+          expect(resolved.profile!.sharedPart(key), expected.sharedPart(key));
+        }
+        // Kept: no pin decoded again, and the profile is the same one.
+        before = debugResolvedMusclePinDecodes;
+        final again = (await repo.resolveMuscles([selection])).values.single;
+        expect(debugResolvedMusclePinDecodes - before, 0);
+        expect(identical(again.profile, resolved.profile), isTrue);
+        // The kept success still rechecks its parts on the worker.
+        debugFailMuscleResolutionWorker = true;
+        await expectLater(
+          repo.resolveMuscles([selection]),
+          throwsA(isA<StoreException>()),
+        );
+      } finally {
+        await store.close();
+      }
+    });
+
+    test('a missing or corrupt shared part is refused there, cold and '
+        'warm, and never kept', () async {
+      final store = await openStore('v3-damaged');
+      try {
+        final (bundle, selection) = await selectV3(store);
+        final anatomy = bundle
+            .muscleProfileFor(SyntheticMuscleCatalog.variantId)!
+            .sharedPartDigests!['anatomy']!;
+        final original =
+            (await store.get(
+                  'SELECT raw_bytes FROM catalog_pins WHERE namespace=? AND '
+                  'pin_id=?',
+                  [catalogMuscleSharedNamespace, anatomy],
+                ))['raw_bytes']
+                as List<int>;
+        // Same length, still a valid anatomy part, but not its digest.
+        final tampered = utf8.encode(
+          utf8
+              .decode(original)
+              .replaceFirst('Synthetic elbow muscle', 'Synthetic elbow musclf'),
+        );
+        expect(tampered, hasLength(original.length));
+        expect(tampered, isNot(original));
+        Future<String?> reason() async =>
+            (await CatalogExecutionRepository.local(
+              store,
+            ).resolveMuscles([selection])).values.single.reason;
+
+        // Cold: nothing resolved yet in this store.
+        await damage(store, anatomy, tampered);
+        expect(await reason(), 'corrupt_pin');
+        await damage(store, anatomy, null);
+        expect(await reason(), 'corrupt_pin');
+        await restorePart(store, anatomy, original);
+        expect(await reason(), isNull);
+
+        // Warm: the kept success is refused once its part drifts or goes.
+        await damage(store, anatomy, tampered);
+        expect(await reason(), 'corrupt_pin');
+        expect(await reason(), 'corrupt_pin', reason: 'never kept');
+        await damage(store, anatomy, original);
+        expect(await reason(), isNull);
+        await damage(store, anatomy, null);
+        expect(await reason(), 'corrupt_pin');
+        await restorePart(store, anatomy, original);
+        expect(await reason(), isNull);
+      } finally {
+        await store.close();
+      }
+    });
+  });
+
   test('a write transaction refuses connection worker work', () async {
     final store = await openStore('write-compute');
     try {
