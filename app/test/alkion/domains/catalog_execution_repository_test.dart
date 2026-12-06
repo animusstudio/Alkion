@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/catalog/catalog.dart';
+import 'package:alkion/catalog/catalog_public_bundle.dart';
 import 'package:alkion/data/bodyweight_repository.dart';
 import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/catalog_personal_state.dart';
@@ -24,6 +25,7 @@ import 'package:alkion/store/schema.dart';
 import 'package:crypto/crypto.dart';
 import '../../catalog/catalog_fixture.dart';
 import '../../catalog/muscle_fixture.dart';
+import '../../catalog/public_catalog_bundle_fixture.dart';
 import '../../catalog/public_catalog_fixture.dart';
 import 'prepared_intent_retry_test.dart' show FaultDatabase;
 
@@ -969,6 +971,46 @@ void main() {
       expect(
         await reasonFor('alkion-muscle-pin/2', malformed, 800),
         'corrupt_pin',
+      );
+    },
+  );
+
+  test(
+    'a public bundle read from its files records the golden pin and resolves it after reopening',
+    () async {
+      final files = publicBundleFiles(PublicCatalogFixture());
+      final read = readPublicCatalogBundle(
+        files,
+        expectedApproval: publicBundleApproval(files),
+      );
+      final catalog = read.bundle;
+      final variant = catalog.variants.values.singleWhere(
+        (v) => v.key == 'neutral_curl',
+      );
+      final repo = CatalogExecutionRepository.local(store);
+      final selected = (await repo.commitPrepared(
+        await repo.prepareSelection(
+          bundle: catalog,
+          variantId: variant.id,
+          displayLabel: 'Synthetic curl',
+        ),
+      )).selection;
+      expect(
+        selected.musclePinDigest,
+        PublicCatalogFixture.neutralCurlPinDigest,
+      );
+      await store.close();
+      store = await open();
+      final resolved = (await CatalogExecutionRepository.local(
+        store,
+      ).resolveMuscles([selected])).values.single;
+      expect(resolved.available, isTrue);
+      expect(
+        resolved.profile!.toJson(),
+        catalog.muscleProfileFor(variant.id)!.toJson(),
+      );
+      await store.readTransaction(
+        (tx) => validateCatalogSelection(tx, selected),
       );
     },
   );
