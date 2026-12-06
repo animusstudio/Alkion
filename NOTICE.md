@@ -45,8 +45,9 @@ rights in every file in this repository:
   software, study material and assets retain their own terms and notices.
 - Brand/launcher artwork, names and trademarks, distinct non-software artwork,
   private body models and external source content beyond the licensed
-  illustrations and the bundled catalog data are outside this new software/artwork grant; their existing
-  rights and permissions are unchanged. Rights in the licensed illustrations
+  illustrations are outside this new software/artwork grant; their existing
+  rights and permissions are unchanged. The bundled catalog data has its own
+  grant, above. Rights in the licensed illustrations
   continue across copies, media, formats and permitted adaptations. Private
   source files are not supplied; CC BY-SA does not require publishing them.
 
