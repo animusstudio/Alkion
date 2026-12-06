@@ -14,7 +14,7 @@ const display={version:5,style:'male',scores:Object.fromEntries(regions.map(k=>[
 assert.equal(validateDisplay(display),display);
 assert.deepEqual(surfaceRegions.filter(Boolean),regions);
 assert.equal(regions.length,13);assert.equal(surfaceRegions[12],'adductors');assert.equal(surfaceRegions[13],'abductors');
-assert.equal(surfaceProjectionRevision,'alkion-surface-3');
+assert.equal(surfaceProjectionRevision,'alkion-surface-4');
 // Each code-defined field writes its own atlas row; hip fields yield to painted masks.
 for(const id of [9,10,11,12,13])assert.ok(regionProjectionGLSL.includes(`return ${id}.0/255.0`),`projected row ${id}`);
 assert.ok(regionProjectionGLSL.indexOf('return 11.0/255.0')<regionProjectionGLSL.indexOf('if(original>.5/255.0)return original;'));
