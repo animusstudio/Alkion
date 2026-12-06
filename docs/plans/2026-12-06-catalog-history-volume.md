@@ -1,6 +1,6 @@
 # Catalog workouts in History volume, and a realistic synthetic year
 
-Status: Proposed 2026-12-06 (Standard lane). Branch
+Status: Approved by the owner 2026-12-06 (Standard lane). Branch
 `fix/catalog-history-volume-20261206`, stacked on
 [muscle resolution off the UI isolate](2026-12-05-startup-muscle-resolve.md) and
 delivered after it.
@@ -130,4 +130,4 @@ review Sonnet xhigh)
 
 - T1, T2, T3: not started.
 
-Next: owner approval.
+Next: T1 and T2 implementation.
