@@ -53,7 +53,7 @@ in catalog or muscle file, lineage mismatch.
 
 ### A-T1b decision: `alkion-muscle-pin/3` (fixed 2026-12-05, frozen after the task 1 review)
 
-Matches D5 of the storage footprint plan (2026-12-05, not yet merged). The catalog-send plan builds on it.
+Matches decision D5 of the storage footprint plan (2026-12-05), which leaves this pin version to this task. The catalog workout send plan builds on it.
 - **Row:** `catalog_pins` namespace `alkion.exercise-catalog:muscle`, `schema_version` `alkion-muscle-pin/3`,
   `pin_id` = `digest` = SHA-256 of `localBytes(pin)` (the selection's `musclePinDigest`); ancestry
   `localBytes({"source_bundle_sha256": …})`. Selection evidence keeps its v2 shape.
@@ -87,7 +87,7 @@ Matches D5 of the storage footprint plan (2026-12-05, not yet merged). The catal
 | 3 (A-T3) | Synthetic bundle test matrix | Done. `76818148`; review PASS-WITH-FINDINGS, gaps closed in `fb5788b7`. `make -C app test TEST=--concurrency=2` → 4546 passed, 16 skipped @ `76818148`. |
 
 Notes for part B from the part A reviews: `readPublicCatalogBundle` checks structure, lineage and
-reachability, not free text, so only the approval pair pins content: B-T2 always passes the approved pair.
+reachability, not free text, so only the approval pair pins content: B-T2's loader entry point takes the approved pair as a required argument.
 B-T1/B-T4 assert that `LICENSE.txt`, `NOTICE.md` and `PROVENANCE.md` are present (the reader allows them to be
 absent), keep the free-text screens importer-side, and measure load time on the real bundle (each data file
 is decoded more than once). The listed-path allowlist is the T4 export set; a new export file needs a loader
