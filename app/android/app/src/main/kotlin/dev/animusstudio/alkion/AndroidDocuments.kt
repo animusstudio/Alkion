@@ -174,14 +174,19 @@ class AndroidDocuments(private val activity: Activity, messenger: BinaryMessenge
             FileInputStream(source).use { input -> digest(input, output, request.limit) }
         } ?: throw Refusal("document_provider_write_failed")
         if (copied.first != request.length || copied.second != request.digest) throw Refusal("document_source_changed")
-        val receipt = receive(request, uri, "readback")
+        val receipt = receive(request, uri, "readback", checkDeclaredLength = false)
         if (receipt["length"] != request.length || receipt["sha256"] != request.digest) {
             throw Refusal("document_readback_mismatch")
         }
         return receipt
     }
 
-    private fun receive(request: Request, uri: Uri, stem: String): Map<String, Any> {
+    private fun receive(
+        request: Request,
+        uri: Uri,
+        stem: String,
+        checkDeclaredLength: Boolean = true,
+    ): Map<String, Any> {
         val (name, declared) = metadata(uri)
         if (declared != null && declared > request.limit) throw Refusal("document_resource_limit")
         val partial = File(request.directory, "$stem.partial")
@@ -195,7 +200,13 @@ class AndroidDocuments(private val activity: Activity, messenger: BinaryMessenge
             output.fd.sync()
             result
         }
-        if (declared != null && copied.first != declared) throw Refusal("document_length_mismatch")
+        // Right after our own write, a provider (MediaProvider/FUSE for
+        // Downloads) may still declare the empty document's size. That
+        // readback is held to the source by exact length and SHA-256 instead,
+        // here in save() and again in Dart; user-opened input keeps this check.
+        if (checkDeclaredLength && declared != null && copied.first != declared) {
+            throw Refusal("document_length_mismatch")
+        }
         if (!partial.renameTo(complete)) throw Refusal("document_staging_failed")
         flushDirectory(request.directory)
         return mapOf(

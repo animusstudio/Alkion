@@ -179,10 +179,15 @@ final class ProgressExcludedSet {
 /// Rows without catalog evidence are dropped (never progress rows, A9). Rows
 /// whose date is not a qualified calendar day are dropped too: they cannot be
 /// placed in a week and are counted per session by [countUnqualifiedSessions].
-/// Warm-ups, unknown warm-up flags and undecodable evidence become
-/// [ProgressExcludedSet]s.
+/// Warm-ups, unknown warm-up flags and evidence that cannot be decoded or
+/// resolved become [ProgressExcludedSet]s. [catalog] decodes the evidence;
+/// resolve it over [raw] first.
 ({List<ProgressSetRow> rows, List<ProgressExcludedSet> excluded})
-parseProgressSetRows(Iterable<Map<String, dynamic>> raw) {
+parseProgressSetRows(
+  Iterable<Map<String, dynamic>> raw, {
+  CatalogSetResolver? catalog,
+}) {
+  final reads = catalog ?? CatalogSetResolver.preResolved();
   final rows = <ProgressSetRow>[];
   final excluded = <ProgressExcludedSet>[];
   for (final row in raw) {
@@ -210,7 +215,7 @@ parseProgressSetRows(Iterable<Map<String, dynamic>> raw) {
     }
     final CatalogSetEvidence evidence;
     try {
-      evidence = CatalogSetEvidence.fromJson(decodeCatalogBytes(bytes));
+      evidence = reads.decode(bytes);
     } catch (_) {
       excluded.add(exclude(ProgressExclusion.unreadableEvidence));
       continue;
@@ -327,19 +332,22 @@ class ProgressSetsRepository {
     CatalogBundle? currentBundle,
   }) async {
     final token = db.token;
-    final (raw, dates) = await db.readTransaction(
-      (tx) async => (
-        await tx.getAll(progressSetsSql, [
-          tx.profileId,
-          window.firstWeek,
-          window.endExclusive,
-        ]),
+    final (raw, dates, catalog) = await db.readTransaction((tx) async {
+      final raw = await tx.getAll(progressSetsSql, [
+        tx.profileId,
+        window.firstWeek,
+        window.endExclusive,
+      ]);
+      final catalog = catalogSetResolver(tx);
+      await catalog.resolve(raw.map((row) => row['catalog_set_bytes']));
+      return (
+        raw,
         await tx.getAll(progressUnqualifiedSql, [tx.profileId]),
-      ),
-      expected: token,
-    );
+        catalog,
+      );
+    }, expected: token);
     requireWorkloadToken(db, token);
-    final parsed = parseProgressSetRows(raw);
+    final parsed = parseProgressSetRows(raw, catalog: catalog);
     final current = await _resolve(parsed.rows, currentBundle);
     requireWorkloadToken(db, token);
     return ProgressSetsSnapshot.ready(
@@ -373,7 +381,9 @@ class ProgressSetsRepository {
           )
           .asyncMap((raw) async {
             requireWorkloadToken(db, token);
-            final parsed = parseProgressSetRows(raw);
+            final catalog = catalogSetResolverFor(db, expected: token);
+            await catalog.resolve(raw.map((row) => row['catalog_set_bytes']));
+            final parsed = parseProgressSetRows(raw, catalog: catalog);
             final dates = await db.getAll(progressUnqualifiedSql, [
               db.profileId,
             ]);

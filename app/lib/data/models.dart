@@ -471,13 +471,18 @@ class LoggedSet {
     this.originSlotRevision,
   });
 
-  factory LoggedSet.fromRow(Map<String, dynamic> row) {
+  /// Synchronous: a row whose catalog evidence references a selection needs
+  /// [catalog] already resolved over the read's rows. Without it, only
+  /// evidence that embeds its selection decodes.
+  factory LoggedSet.fromRow(
+    Map<String, dynamic> row, {
+    CatalogSetResolver? catalog,
+  }) {
     final wt = row['weight_kg'];
-    final catalog = row['catalog_set_bytes'] == null
+    final bytes = row['catalog_set_bytes'];
+    final evidence = bytes == null
         ? null
-        : CatalogSetEvidence.fromJson(
-            decodeCatalogBytes(row['catalog_set_bytes']!),
-          );
+        : (catalog ?? CatalogSetResolver.preResolved()).decode(bytes);
     return LoggedSet(
       id: row['id'] as String,
       exerciseId: row['exercise_id'] as String,
@@ -496,7 +501,7 @@ class LoggedSet {
       weightEvidence: DecimalEvidence.fromRow(row, 'weight_kg'),
       repsEvidence: _integerEvidence(row, 'reps'),
       setNumberEvidence: _integerEvidence(row, 'set_number'),
-      catalog: catalog,
+      catalog: evidence,
       blockId: row['block_id'] as String?,
       originSlotId: row['origin_slot_id'] as String?,
       originSlotRevision: row['origin_slot_revision'] as int?,
@@ -504,9 +509,31 @@ class LoggedSet {
   }
 }
 
-/// Coverage of the sets' numeric `weight_kg`/`reps` fields. The old formatter
-/// may display zero; only [knownSubtotal] describes values supported by
-/// evidence.
+/// The exact load (kg) and reps a catalog working set counts with: the one
+/// rule Progress, PRs and volume share. It counts only when its selection
+/// supports load progression (`load_reps`, `external`, `reported_mass`),
+/// `reported_load` has an exact kg value and `repetitions` is a valid
+/// positive integer. Any other set (bodyweight, assistance, band or unknown
+/// resistance, a missing or invalid value) is null: unknown, never zero.
+/// Whether the set is a warm-up is for the caller to decide.
+({ExactDecimal load, int reps})? catalogWorkingLoad(
+  CatalogSetEvidence evidence,
+) {
+  if (!evidence.selection.supportsLoadProgression) return null;
+  final load = evidence.metrics['reported_load']?.loadKg;
+  final repetition = evidence.metrics['repetitions'];
+  final reps = repetition?.state == ValueState.valid
+      ? int.tryParse(repetition!.raw as String)
+      : null;
+  return load != null && reps != null && reps > 0
+      ? (load: load, reps: reps)
+      : null;
+}
+
+/// Coverage of the sets' volume: a catalog set by its evidence
+/// ([catalogWorkingLoad]), any other by its numeric `weight_kg`/`reps`
+/// fields. The old formatter may display zero; only [knownSubtotal]
+/// describes values supported by evidence.
 class CompatibilityCoverage {
   const CompatibilityCoverage({
     required this.total,
@@ -522,6 +549,15 @@ class CompatibilityCoverage {
     var subtotal = 0.0;
     for (final set in sets.where((s) => !s.isWarmup)) {
       total++;
+      if (set.catalog case final evidence?) {
+        final counted = catalogWorkingLoad(evidence);
+        final kg = counted?.load.displayDouble;
+        if (_warmupKnown(set) && kg != null && kg.isFinite) {
+          known++;
+          subtotal += kg * counted!.reps;
+        }
+        continue;
+      }
       final weight = set.weightEvidence;
       final reps = set.repsEvidence;
       final validWeight =
@@ -530,9 +566,7 @@ class CompatibilityCoverage {
               weight.exact?.displayDouble?.isFinite == true);
       final validReps =
           reps == null || (reps.state == ValueState.valid && reps.raw is int);
-      final validWarmup =
-          set.rawFields.isEmpty || set.rawFields['is_warmup'] is int;
-      if (validWeight && validReps && validWarmup) {
+      if (validWeight && validReps && _warmupKnown(set)) {
         known++;
         subtotal += set.weightKg * set.reps;
       }
@@ -545,21 +579,32 @@ class CompatibilityCoverage {
   }
 }
 
+/// Whether [set]'s stored `is_warmup` is an integer. A working set without
+/// one is unknown for volume.
+bool _warmupKnown(LoggedSet set) =>
+    set.rawFields.isEmpty || set.rawFields['is_warmup'] is int;
+
 /// History volume evidence of one session's live sets. A warm-up (integer
 /// `is_warmup` other than 0) is excluded. A working set is known only with an
-/// exact load, integer reps and an integer `is_warmup`; otherwise it counts in
-/// the total and never as zero.
+/// integer `is_warmup` and, for a catalog set, a load [catalogWorkingLoad]
+/// counts, or for any other set an exact load and integer reps; otherwise it
+/// counts in the total and never as zero.
 HistoryVolumeEvidence historyVolumeOf(Iterable<LoggedSet> sets) {
   var evidence = HistoryVolumeEvidence.empty;
   for (final set in sets.where((s) => !s.isWarmup)) {
-    final load = set.historyLoadKg;
-    final warmupKnown =
-        set.rawFields.isEmpty || set.rawFields['is_warmup'] is int;
-    evidence = evidence.add(
-      load != null && set.repsAvailable && warmupKnown
+    final HistoryDecimal? contribution;
+    if (set.catalog case final catalog?) {
+      final counted = catalogWorkingLoad(catalog);
+      contribution = counted == null
+          ? null
+          : HistoryDecimal.of(counted.load).times(counted.reps);
+    } else {
+      final load = set.historyLoadKg;
+      contribution = load != null && set.repsAvailable
           ? load.times(set.reps)
-          : null,
-    );
+          : null;
+    }
+    evidence = evidence.add(_warmupKnown(set) ? contribution : null);
   }
   return evidence;
 }

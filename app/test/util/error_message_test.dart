@@ -54,6 +54,7 @@ void main() {
       // Unexpected.
       'not_found': ErrorBucket.unexpected,
       'malformed_value': ErrorBucket.unexpected,
+      'recovery_worker_failed': ErrorBucket.unexpected,
       'a_category_no_build_has_yet': ErrorBucket.unexpected,
     };
     for (final entry in table.entries) {

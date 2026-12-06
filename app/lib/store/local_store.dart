@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:sqlite3/common.dart' show CommonDatabase;
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:sqlite_async/native.dart';
 import 'package:sqlite_async/sqlite_async.dart';
@@ -192,7 +194,13 @@ final class LocalStore implements LocalDatabase {
         throw const StoreException('unsupported_journal_preserved');
       }
       if (exists) {
-        _preflight(path, profile, registry, legacyGate: true);
+        await _preflightOffUiIsolate(
+          path,
+          profile.profileId,
+          profile.installationId,
+          registry,
+          legacyGate: true,
+        );
       }
       database = SqliteDatabase.withFactory(_StoreOpenFactory(path));
       await database.initialize();
@@ -285,9 +293,13 @@ final class LocalStore implements LocalDatabase {
 
   /// [legacyGate] applies spec D1 on open. Pool recovery revalidates a store
   /// this process already admitted, so it does not judge its rows again.
+  ///
+  /// Reads files and SQLite only, so it runs on a worker isolate (see
+  /// [_preflightOffUiIsolate]); the caller holds ownership meanwhile.
   static void _preflight(
     String path,
-    AlkionProfile profile,
+    String profileId,
+    String installationId,
     SchemaRegistry registry, {
     required bool legacyGate,
   }) {
@@ -355,8 +367,8 @@ final class LocalStore implements LocalDatabase {
         'SELECT * FROM profile_state WHERE singleton=1',
       );
       if (metadata.length != 1 ||
-          metadata.single['profile_id'] != profile.profileId ||
-          metadata.single['installation_id'] != profile.installationId) {
+          metadata.single['profile_id'] != profileId ||
+          metadata.single['installation_id'] != installationId) {
         throw const StoreException('foreign_profile');
       }
       final history = reader.select(
@@ -482,28 +494,34 @@ final class LocalStore implements LocalDatabase {
 
   /// Canonical per-table row digests over the covered tables, excluding
   /// `schema_migrations` as restore does: rows in primary-key order, every
-  /// value tagged by storage class.
+  /// value tagged by storage class. They are read and hashed on [tx]'s own
+  /// connection worker isolate, inside its transaction, so neither the rows
+  /// nor their hashing reach the UI isolate. The closure captures only
+  /// [version].
   static Future<Map<String, String>> _tableRowDigests(
     SqliteReadContext tx,
     int version,
-  ) async => {
+  ) => tx.computeWithDatabase((db) async => _tableRowDigestsIn(db, version));
+
+  static Map<String, String> _tableRowDigestsIn(
+    CommonDatabase db,
+    int version,
+  ) => {
     for (final table in preservedTablesAt(version))
-      if (table != 'schema_migrations') table: await _tableRowDigest(tx, table),
+      if (table != 'schema_migrations') table: _tableRowDigest(db, table),
   };
 
-  static Future<String> _tableRowDigest(
-    SqliteReadContext tx,
-    String table,
-  ) async {
+  static String _tableRowDigest(CommonDatabase db, String table) {
     final keys =
-        (await tx.getAll(
-            'PRAGMA table_info($table)',
-          )).where((column) => (column['pk'] as int) > 0).toList()
+        db
+            .select('PRAGMA table_info($table)')
+            .where((column) => (column['pk'] as int) > 0)
+            .toList()
           ..sort((a, b) => (a['pk'] as int).compareTo(b['pk'] as int));
     final order = keys.isEmpty
         ? 'rowid'
         : keys.map((column) => column['name']).join(',');
-    final rows = await tx.getAll('SELECT * FROM $table ORDER BY $order');
+    final rows = db.select('SELECT * FROM $table ORDER BY $order');
     Object? canonical(Object? value) => switch (value) {
       List<int>() => {'blob': base64Encode(value)},
       double() => {'real': value.toString()},
@@ -712,7 +730,13 @@ final class LocalStore implements LocalDatabase {
       await _database.close();
       _recoveryEvents.add(RecoveryPhase.poolClosed);
       await profile.databasePath(expectedProfileId: profileId);
-      _preflight(path, profile, schema, legacyGate: false);
+      await _preflightOffUiIsolate(
+        path,
+        profileId,
+        profile.installationId,
+        schema,
+        legacyGate: false,
+      );
       _database = SqliteDatabase.withFactory(_StoreOpenFactory(path));
       await _database.initialize();
       await _checkMetadata(_database, token);
@@ -965,6 +989,38 @@ final class LocalStore implements LocalDatabase {
   );
 }
 
+/// Runs [LocalStore._preflight] on a short-lived worker isolate
+/// (`Isolate.run`) and waits for it. It hashes the store files three times,
+/// copies them, validates the WAL and runs SQLite's integrity check, which on
+/// a multi-MB store blocks input for seconds if it runs on the UI isolate.
+/// The checks, their order and their refusals are unchanged: an error thrown
+/// there reaches the caller as the same type, so a [StoreException] keeps its
+/// category. The caller holds ownership until it returns.
+///
+/// Top-level, so the worker captures only these parameters, never a store,
+/// pool, owner lock or checkpoint callback.
+///
+/// A worker that ends without a result (a `RemoteError`) or cannot be spawned
+/// is deliberately not mapped to a [StoreException]: a replace restore treats
+/// almost every category as an unreadable previous generation and goes on to
+/// replace it, so an unclassified error that aborts the restore is safer.
+Future<void> _preflightOffUiIsolate(
+  String path,
+  String profileId,
+  String installationId,
+  SchemaRegistry registry, {
+  required bool legacyGate,
+}) => Isolate.run(
+  () => LocalStore._preflight(
+    path,
+    profileId,
+    installationId,
+    registry,
+    legacyGate: legacyGate,
+  ),
+  debugName: 'alkion-store-preflight',
+);
+
 /// Keep the isolate closure outside the store's lexical context: only the
 /// destination string may be captured, never a store Future/pool/owner.
 Future<void> _nativeBackup(SqliteReadContext reader, String destination) =>
@@ -1069,6 +1125,24 @@ class LocalRead {
     return row == null ? null : Map<String, dynamic>.from(row);
   }
 
+  /// Runs [compute] on this read transaction's connection worker isolate,
+  /// inside the transaction, so the rows it reads and the work it does there
+  /// never reach the UI isolate: only its result comes back. Read-only use:
+  /// never write through the [CommonDatabase], which is a read-only
+  /// connection here, and a [LocalTransaction] refuses this call.
+  ///
+  /// [compute] is copied to the worker with everything it captures: call
+  /// this from a top-level function whose parameters are all it needs, never
+  /// with a store, a transaction or a large unused value in scope. Its
+  /// result and any error it throws must be sendable between isolates; an
+  /// unsendable one ends the connection worker.
+  Future<T> computeWithDatabase<T>(
+    Future<T> Function(CommonDatabase db) compute,
+  ) async {
+    _checkActive();
+    return _context.computeWithDatabase(compute);
+  }
+
   Future<int> latestRevision(LocalRef ref) async {
     requireRef(ref);
     final row = await get(
@@ -1099,6 +1173,14 @@ final class LocalTransaction extends LocalRead {
   LocalTransaction._(super._context, super.token, this.action) : super._();
   SqliteWriteContext get _writer => _context as SqliteWriteContext;
   final LocalAction? action;
+
+  /// Refused: a write transaction changes rows only through [execute] and
+  /// the revision helpers, never through its raw connection.
+  @override
+  Future<T> computeWithDatabase<T>(
+    Future<T> Function(CommonDatabase db) compute,
+  ) async => throw const StoreException('write_compute_refused');
+
   Future<void> execute(
     String sql, [
     List<Object?> parameters = const [],

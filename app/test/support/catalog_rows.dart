@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:alkion/data/catalog_execution_repository.dart'
+    show catalogSetResolverFor;
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
@@ -165,4 +167,16 @@ Future<void> seedSyntheticContexts(
   for (final row in (data['exercises'] as List? ?? const []).cast<Map>()) {
     await seedSyntheticContext(db, row['id'] as String);
   }
+}
+
+/// The stored set evidence [stored] (a `catalog_set_bytes` value) read from
+/// [db] as the app reads it: through a resolver, so a version 2 row resolves
+/// its selection from [db]'s selection pins.
+Future<CatalogSetEvidence> storedCatalogSet(
+  LocalDatabase db,
+  Object stored,
+) async {
+  final catalog = catalogSetResolverFor(db);
+  await catalog.resolve([stored]);
+  return catalog.decode(stored);
 }

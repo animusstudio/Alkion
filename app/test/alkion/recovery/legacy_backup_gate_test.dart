@@ -174,7 +174,8 @@ void main() {
 
   test('S8: a version-8 backup verifies in-app and restores; the restored '
       'profile reads back the same', () async {
-    final source = await proof.openStore(Directory(p.join(temp.path, 'v8')));
+    // Written at 8 exactly: the current build writes 9 (storage footprint).
+    final source = await openAt(support('v8'), compatViewRemovalVersion);
     late final CleanCatalogProfile seeded;
     late final Map<String, Object?> readBack;
     late final BackupReceipt receipt;
@@ -200,7 +201,9 @@ void main() {
       workDirectory: temp,
     ).restore(File(receipt.path));
     expect(outcome.mode, RestoreMode.fresh);
-    final restored = await proof.openStore(target.parent);
+    // Read back at 8, so the restored history is the backup's; opening at
+    // the current version adds only the statement-free migration 9.
+    final restored = await openAt(target, compatViewRemovalVersion);
     try {
       expect(await catalogReadBack(restored, seeded), readBack);
       expect(
@@ -277,7 +280,7 @@ void main() {
       }
 
       // The reader still accepts frame 1 of a version-8 snapshot.
-      final store = await proof.openStore(Directory(p.join(temp.path, 'f1')));
+      final store = await openAt(support('f1'), compatViewRemovalVersion);
       late final BackupReceipt v8;
       try {
         await _bodyweight(store);
@@ -288,15 +291,21 @@ void main() {
       } finally {
         await store.close();
       }
+      // An uncompressed frame, as versions 1 and 2 were written.
       Uint8List frame(int header, int manifestVersion) => Uint8List.fromList([
         ...utf8.encode('alkion-backup/$header\n'),
-        ...localBytes({...v8.verified.manifest, 'version': manifestVersion}),
+        ...localBytes(
+          {...v8.verified.manifest, 'version': manifestVersion}
+            ..remove('compression')
+            ..remove('snapshot_bytes')
+            ..remove('compressed_bytes'),
+        ),
         10,
         ...v8.verified.databaseBytes,
       ]);
       expect((await verifyBackupBytes(frame(1, 1))).userVersion, 8);
       await expectLater(
-        verifyBackupBytes(frame(3, 3)),
+        verifyBackupBytes(frame(4, 4)),
         _storeCategory('backup_version_unsupported'),
       );
       await expectLater(
@@ -575,10 +584,14 @@ void main() {
             _storeCategory('restore_not_pending'),
           );
 
-          // Then judged on open like any profile: clean, so it migrates to 8.
+          // Then judged on open like any profile: clean, so it migrates to
+          // the current version.
           final store = await proof.openStore(root.parent);
           try {
-            expect((await store.get('PRAGMA user_version')).values.single, 8);
+            expect(
+              (await store.get('PRAGMA user_version')).values.single,
+              currentSchemaVersion,
+            );
             final opened = await proof.coveredOf(store);
             expect(
               opened.digest(excluding: {...decided, 'schema_migrations'}),
@@ -823,7 +836,7 @@ void main() {
       } finally {
         await store.close();
       }
-      expect(receipt.verified.userVersion, 8);
+      expect(receipt.verified.userVersion, currentSchemaVersion);
       await expectLater(
         proof.openStore(caseRoot),
         _storeCategory(legacyProfilePreserved),

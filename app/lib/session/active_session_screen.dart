@@ -1098,8 +1098,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
                                     .catalog!
                                     .selection;
                             final label = _typedSetLabel(catalog, selection);
-                            if (selection.compatibilityKey ==
-                                    header.compatibilityKey &&
+                            if (sameCatalogCompatibilityKey(
+                                  selection.compatibilityKey,
+                                  header.compatibilityKey,
+                                ) &&
                                 label == header.displayLabel &&
                                 selection.contextLabel == header.contextLabel) {
                               return '';
