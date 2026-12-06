@@ -126,12 +126,36 @@ void _checkStoredV2Profile(Map<String, dynamic> pin) {
 /// content-addressed, so a part checked once is not decoded, checked or
 /// frozen again. Every read still requires its own intact row: the row must
 /// name the digest and schema and hold exactly the verified bytes, which
-/// therefore hash to the digest. Only successes are held; the least recently
-/// used part goes beyond the limit, which covers several catalog revisions of
-/// four parts each.
+/// therefore hash to the digest. Only successes are held. The least recently
+/// used parts go once the cache holds more than [_verifiedSharedPartLimit]
+/// parts or [_verifiedSharedPartByteLimit] verified bytes: room for every
+/// part a year of training names (one scope part per execution beside the
+/// three common parts) while memory stays bounded per isolate.
 final _verifiedSharedParts =
     <(String, String), (Uint8List, Map<String, dynamic>)>{};
-const _verifiedSharedPartLimit = 16;
+const _verifiedSharedPartLimit = 256;
+const _verifiedSharedPartByteLimit = 12 * 1024 * 1024;
+var _verifiedSharedPartBytes = 0;
+
+/// Holds [part] verified from [bytes] as the most recently used entry, then
+/// evicts the least recently used beyond either limit.
+void _keepVerifiedSharedPart(
+  (String, String) key,
+  (Uint8List, Map<String, dynamic>) part,
+) {
+  final old = _verifiedSharedParts.remove(key);
+  if (old != null) _verifiedSharedPartBytes -= old.$1.length;
+  _verifiedSharedParts[key] = part;
+  _verifiedSharedPartBytes += part.$1.length;
+  while (_verifiedSharedParts.isNotEmpty &&
+      (_verifiedSharedParts.length > _verifiedSharedPartLimit ||
+          _verifiedSharedPartBytes > _verifiedSharedPartByteLimit)) {
+    final evicted = _verifiedSharedParts.remove(
+      _verifiedSharedParts.keys.first,
+    );
+    _verifiedSharedPartBytes -= evicted!.$1.length;
+  }
+}
 
 /// How many shared parts were decoded and checked since the last
 /// [resetCatalogSharedPartCache].
@@ -143,6 +167,7 @@ int _sharedPartChecks = 0;
 @visibleForTesting
 void resetCatalogSharedPartCache() {
   _verifiedSharedParts.clear();
+  _verifiedSharedPartBytes = 0;
   _sharedPartChecks = 0;
 }
 
@@ -162,10 +187,10 @@ Map<String, dynamic>? _verifiedSharedPart(
   Map<String, dynamic> row,
 ) {
   final cacheKey = (key, digest);
-  final cached = _verifiedSharedParts.remove(cacheKey);
+  final cached = _verifiedSharedParts[cacheKey];
   final bytes = row['raw_bytes'];
   if (cached != null) {
-    _verifiedSharedParts[cacheKey] = cached;
+    _keepVerifiedSharedPart(cacheKey, cached);
     if (row['pin_id'] == digest &&
         row['digest'] == digest &&
         row['schema_version'] == catalogMuscleSharedSchema &&
@@ -186,10 +211,7 @@ Map<String, dynamic>? _verifiedSharedPart(
   } on Object {
     return null;
   }
-  _verifiedSharedParts[cacheKey] = (Uint8List.fromList(raw), part);
-  if (_verifiedSharedParts.length > _verifiedSharedPartLimit) {
-    _verifiedSharedParts.remove(_verifiedSharedParts.keys.first);
-  }
+  _keepVerifiedSharedPart(cacheKey, (Uint8List.fromList(raw), part));
   return part;
 }
 
@@ -740,6 +762,20 @@ bool debugFailMuscleResolutionWorker = false;
 int get debugResolvedMusclePinDecodes => _resolvedMusclePinDecodes;
 var _resolvedMusclePinDecodes = 0;
 
+/// Shared muscle parts hashed, decoded and checked by
+/// [CatalogExecutionRepository.resolveMuscles] workers so far, summed over
+/// every connection worker (each keeps its own verified parts). A part a
+/// worker verified before is compared in SQLite and adds none.
+@visibleForTesting
+int get debugResolvedSharedPartChecks => _resolvedSharedPartChecks;
+var _resolvedSharedPartChecks = 0;
+
+/// Distinct shared parts of kept version 3 successes that workers checked
+/// again so far: once per part per call.
+@visibleForTesting
+int get debugRecheckedSharedParts => _recheckedSharedParts;
+var _recheckedSharedParts = 0;
+
 /// How far one selection's recorded resolution got on the worker.
 enum _MuscleStage { foreign, history, recorded }
 
@@ -768,9 +804,20 @@ final class _RecordedMuscle {
 /// The worker's answer for one call: per resolution key, and how many pins
 /// it hashed and decoded.
 final class _RecordedMuscles {
-  const _RecordedMuscles(this.selections, this.decodes);
+  const _RecordedMuscles(
+    this.selections,
+    this.decodes, {
+    required this.sharedChecks,
+    required this.sharedRechecks,
+  });
   final Map<String, _RecordedMuscle> selections;
   final int decodes;
+
+  /// Shared parts hashed, decoded and checked on the worker.
+  final int sharedChecks;
+
+  /// Distinct shared parts of kept version 3 successes checked again.
+  final int sharedRechecks;
 }
 
 /// Successful recorded resolutions of one store generation and profile
@@ -868,31 +915,69 @@ _RecordedMuscles _recordedMusclesIn(
         Map<String, dynamic>.from(row),
     ];
     final selections = {...requested};
+    final checksBefore = _sharedPartChecks;
+    var rechecked = 0;
     if (recheck.isNotEmpty) {
-      final stored = <Object?, List<Map<String, dynamic>>>{};
-      for (final chunk in _sharedChunks({
-        for (final (_, digests) in recheck.values) ...digests.values,
-      })) {
-        for (final row in getAll(_sharedPartsSql(chunk.length), [
-          profileId,
-          catalogMuscleSharedNamespace,
-          ...chunk,
-        ])) {
-          (stored[row['pin_id']] ??= []).add(row);
+      // Each distinct part is checked once per call, however many kept
+      // selections name it.
+      final intact = <(String, String), bool>{
+        for (final (_, digests) in recheck.values)
+          for (final MapEntry(:key, :value) in digests.entries)
+            (key, value): false,
+      };
+      rechecked = intact.length;
+      // A part this isolate verified before is compared with its row inside
+      // SQLite, so its bytes are neither read back nor hashed again. The row
+      // is keyed by profile, namespace and digest, so it is the only one.
+      final unverified = <String>{};
+      for (final part in intact.keys) {
+        final cached = _verifiedSharedParts[part];
+        if (cached != null &&
+            db.select(
+              'SELECT 1 FROM catalog_pins WHERE profile_id=? AND namespace=? '
+              'AND pin_id=? AND digest=? AND schema_version=? AND raw_bytes=?',
+              [
+                profileId,
+                catalogMuscleSharedNamespace,
+                part.$2,
+                part.$2,
+                catalogMuscleSharedSchema,
+                cached.$1,
+              ],
+            ).isNotEmpty) {
+          _keepVerifiedSharedPart(part, cached);
+          intact[part] = true;
+        } else {
+          unverified.add(part.$2);
         }
       }
-      // The same check as a first read: the row must be the only one under
-      // its digest and hold the verified bytes, or hash to the digest and
-      // pass its schema.
+      // Any other part: the same check as a first read. Its row must be the
+      // only one under its digest, hash to the digest and pass its schema.
+      if (unverified.isNotEmpty) {
+        final stored = <Object?, List<Map<String, dynamic>>>{};
+        for (final chunk in _sharedChunks(unverified)) {
+          for (final row in getAll(_sharedPartsSql(chunk.length), [
+            profileId,
+            catalogMuscleSharedNamespace,
+            ...chunk,
+          ])) {
+            (stored[row['pin_id']] ??= []).add(row);
+          }
+        }
+        for (final part in intact.keys.toList()) {
+          if (intact[part]!) continue;
+          final rows = stored[part.$2];
+          intact[part] =
+              rows != null &&
+              rows.length == 1 &&
+              _verifiedSharedPart(part.$1, part.$2, rows.single) != null;
+        }
+      }
       for (final MapEntry(:key, value: (selection, digests))
           in recheck.entries) {
-        final intact = digests.entries.every((part) {
-          final rows = stored[part.value];
-          return rows != null &&
-              rows.length == 1 &&
-              _verifiedSharedPart(part.key, part.value, rows.single) != null;
-        });
-        if (!intact) selections[key] = selection;
+        if (!digests.entries.every((e) => intact[(e.key, e.value)]!)) {
+          selections[key] = selection;
+        }
       }
     }
     final rows = <Map<String, dynamic>>[];
@@ -1000,10 +1085,16 @@ _RecordedMuscles _recordedMusclesIn(
       );
     }
 
-    return _RecordedMuscles({
+    final resolved = {
       for (final MapEntry(:key, value: selection) in selections.entries)
         key: resolve(selection),
-    }, pins.decodes);
+    };
+    return _RecordedMuscles(
+      resolved,
+      pins.decodes,
+      sharedChecks: _sharedPartChecks - checksBefore,
+      sharedRechecks: rechecked,
+    );
   } on Object {
     // Only a sendable error may leave the worker.
     throw const StoreException(muscleResolutionWorkerFailed);
@@ -1626,6 +1717,8 @@ final class CatalogExecutionRepository {
       fail: debugFailMuscleResolutionWorker,
     );
     _resolvedMusclePinDecodes += resolved.decodes;
+    _resolvedSharedPartChecks += resolved.sharedChecks;
+    _recheckedSharedParts += resolved.sharedRechecks;
     for (final MapEntry(:key, :value) in resolved.selections.entries) {
       found[key] = value;
       if (value.stage == _MuscleStage.recorded && value.resolution.available) {
