@@ -85,7 +85,6 @@ class AlkionRuntime with WidgetsBindingObserver {
     this.sessions,
     this.animus,
     this.catalog,
-    this.catalogUnavailable,
   ) {
     workoutSender = AnimusWorkoutSender(
       database: store,
@@ -109,7 +108,6 @@ class AlkionRuntime with WidgetsBindingObserver {
   late final AnimusWorkoutSender workoutSender;
   late final AnimusRecoveryReview recoveryReview;
   final CatalogRuntimeState? catalog;
-  final bool catalogUnavailable;
   static Future<AlkionRuntime> open(
     Directory supportRoot, {
     WorkoutNotification? notifications,
@@ -162,13 +160,11 @@ class AlkionRuntime with WidgetsBindingObserver {
       var catalog = catalogInput.bundle == null
           ? null
           : CatalogRuntimeState(catalogInput.bundle!, store);
-      var catalogUnavailable = catalogInput.unavailable;
       try {
         await catalog?.initialize();
       } on Object {
         catalog?.dispose();
         catalog = null;
-        catalogUnavailable = true;
       }
       // Before any controller, autosave or notification owns the rows: copy
       // unreadable saved workout state into reviews and retire it, so it can
@@ -211,7 +207,6 @@ class AlkionRuntime with WidgetsBindingObserver {
               database: () => store,
             ))(profile, store.token.generation),
         catalog,
-        catalogUnavailable,
       );
       sessions
         ..onPersistenceError = runtime._reportPersistenceFailure

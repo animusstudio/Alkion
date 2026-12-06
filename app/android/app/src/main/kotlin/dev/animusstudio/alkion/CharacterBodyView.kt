@@ -263,7 +263,7 @@ internal class CharacterBodyView(
                             rendered = token
                         } else if (status != "ready") invalidatePick()
                         channel.invokeMethod("status", safe)
-                        // Debug, or the explicit private Dev timing build (BODY_TIMING).
+                        // Debug, or the local release test timing build (BODY_TIMING).
                         if (BuildConfig.DEBUG || BuildConfig.BODY_TIMING) Log.i("AlkionBody", "view=$viewId lease=$lease $status $metrics")
                     }
                 }
