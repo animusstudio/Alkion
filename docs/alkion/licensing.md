@@ -78,10 +78,9 @@ artwork grant above; it adds nothing to either.
 The data notice adds one permission: an application may display or bundle
 unchanged copies of the data, with its notices intact, without that application's
 code becoming subject to ShareAlike. The application's software licence and the
-data licence stay separate. Shared adaptations of the data follow the CC BY-SA
-ShareAlike terms. The example credit in the notice is "Alkion exercise catalog -
-psychonaut0 (2026), CC BY-SA 4.0. Unmodified." The notice's wording governs; this
-guide does not add to it.
+data licence stay separate. The example credit in the notice is "Alkion exercise
+catalog — psychonaut0 (2026), CC BY-SA 4.0. Unmodified." The notice's wording
+governs; this guide does not add to it.
 
 Some search terms are product or brand names, kept only as search vocabulary; the
 names remain their owners', with no affiliation or endorsement. The data comes
