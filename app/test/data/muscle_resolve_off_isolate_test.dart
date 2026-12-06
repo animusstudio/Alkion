@@ -307,6 +307,63 @@ void main() {
       }
     });
 
+    test('a cached v3 year call checks each distinct shared part once and '
+        're-hashes none a worker verified', () async {
+      final store = await openStore('cached-year');
+      try {
+        final bundle = yearCatalog().load();
+        final selections = await selectYear(store, bundle);
+        final repo = CatalogExecutionRepository.local(store);
+        final distinct = {
+          for (final selection in selections)
+            for (final MapEntry(:key, :value)
+                in bundle
+                    .muscleProfileFor(selection.variantId!)!
+                    .sharedPartDigests!
+                    .entries)
+              (key, value),
+        }.length;
+        // One scope part per execution beside the three common parts.
+        expect(distinct, _yearVariants + 3);
+        var checks = debugResolvedSharedPartChecks;
+        await repo.resolveMuscles(selections);
+        expect(
+          debugResolvedSharedPartChecks - checks,
+          distinct,
+          reason: 'cold: each part hashed and checked once',
+        );
+        checks = debugResolvedSharedPartChecks;
+        final times = <Duration>[];
+        for (var call = 0; call < 6; call++) {
+          final rechecked = debugRecheckedSharedParts;
+          final decodes = debugResolvedMusclePinDecodes;
+          final clock = Stopwatch()..start();
+          final results = await repo.resolveMuscles(selections);
+          times.add(clock.elapsed);
+          expect(results.values.every((r) => r.available), isTrue);
+          expect(
+            debugRecheckedSharedParts - rechecked,
+            distinct,
+            reason: 'each distinct part once per call, not once per selection',
+          );
+          expect(debugResolvedMusclePinDecodes - decodes, 0);
+        }
+        // A worker compares a part it verified inside SQLite. Only the
+        // other reader connection, if it served a call, hashed the year's
+        // parts, once.
+        expect(
+          debugResolvedSharedPartChecks - checks,
+          lessThanOrEqualTo(distinct),
+        );
+        // About 1-2 ms on a development host; the bound only catches a
+        // regression to re-reading or re-hashing the year's parts.
+        times.sort();
+        expect(times.first, lessThan(const Duration(milliseconds: 50)));
+      } finally {
+        await store.close();
+      }
+    });
+
     test('a v1 selection decodes no pin a second time while its namespace '
         'is unchanged', () async {
       final store = await openStore('cached-v1');
