@@ -28,6 +28,11 @@ licence: [licensing](licensing.md#exercise-catalog-data).
   growth 667805 bytes. The 13 catalog entries are 600161 bytes compressed (4349800 raw);
   `libapp.so` grows 65536 bytes (about 64 KiB: the reader code and the embedded schemas it
   now reaches); the rest is ZIP headers and the asset manifest.
+- Load time (host, Dart AOT, median of 15): verifying the bundle takes 304 ms, off the UI
+  isolate; building the search index takes 31 ms per locale. Four data files are decoded
+  twice (about 45 ms); not optimised.
+- Synthetic year: the mock-year generator builds from the bundled catalog and writes version 3
+  muscle pins that resolve against it after a restore (182 workouts, backup 3.4 MB).
 - Earlier sections below name the removed Dev routes as they stood on their dates.
 - UNRUN: the owner phone check of a complete APK before publication.
 
