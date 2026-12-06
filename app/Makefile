@@ -52,6 +52,7 @@ build:
 build-apk:
 	@case "$(ALKION_FLAVOR)" in dev|supported) ;; *) echo 'ALKION_FLAVOR must be dev or supported.' >&2; exit 2 ;; esac
 	$(MAKE) verify-catalog-bundle
+	@if test "$${ALKION_PRIVATE_BODY_ASSETS}" = 1; then $(MAKE) verify-character-body; fi
 	$(FLUTTER) build apk --debug --no-pub --flavor "$(ALKION_FLAVOR)"
 	python3 tool/verify_catalog_apk.py --apk "build/app/outputs/flutter-apk/app-$(ALKION_FLAVOR)-debug.apk" $(CATALOG_APPROVED_PAIR) --catalog-only
 build-apk-dev:
