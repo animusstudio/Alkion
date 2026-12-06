@@ -399,13 +399,13 @@ class _Auth implements AnimusAuthPort {
   @override
   Future<bool> signOut() async {
     signOuts++;
-    await disconnect();
+    await clearForConnect();
     if (signOutGate != null) return signOutGate!.future;
     return revoked;
   }
 
   @override
-  Future<void> disconnect() async {
+  Future<void> clearForConnect() async {
     calls++;
   }
 

@@ -1,6 +1,6 @@
 # Legacy store removal and fresh profile
 
-2026-11-23 · Full lane · **Approved**. Revised after design review 2026-11-23; re-check passed with findings closed.
+2026-11-23 · Full lane · **Done**. Integrated as wave 2 after the owner device check on 2026-12-05. Revised after design review 2026-11-23; re-check passed with findings closed.
 Owner approved the plan set with all defaults (fresh profile, inert columns, refuse legacy
 profiles, Start new moves aside and never deletes).
 Spec: [legacy store removal](../specs/2026-11-23-legacy-store-removal.md).

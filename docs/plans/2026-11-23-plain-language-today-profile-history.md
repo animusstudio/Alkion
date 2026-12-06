@@ -1,6 +1,6 @@
 # Plain language: Today, Profile and History
 
-2026-11-23 · Standard lane · **Approved**. Approved by the owner on 2026-11-23 ("I confirm every decision"), with every recommended default.
+2026-11-23 · Standard lane · **Done**. Integrated as wave 2 after the owner device check on 2026-12-05. Approved by the owner on 2026-11-23 ("I confirm every decision"), with every recommended default.
 Parent: [app cleanup roadmap](2026-11-23-app-cleanup-roadmap.md) (wave 2).
 Writing guide, terminology table and owner decisions R1-R4:
 [backup and recovery](2026-11-23-plain-language-backup-recovery.md#writing-guide-shared-by-all-three-plans).

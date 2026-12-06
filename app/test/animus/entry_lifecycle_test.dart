@@ -661,12 +661,12 @@ final class _Auth implements AnimusAuthPort {
       throw StateError('no startup refresh');
   @override
   Future<bool> signOut() async {
-    await disconnect();
+    await clearForConnect();
     return true;
   }
 
   @override
-  Future<void> disconnect() async {}
+  Future<void> clearForConnect() async {}
   @override
   Future<void> cancel() async {}
   @override

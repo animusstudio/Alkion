@@ -6,6 +6,8 @@ import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/widgets/stepper.dart';
 
+import '../support/lifecycle_runtime.dart';
+
 void main() {
   Widget host(Widget child) => MaterialApp(
     theme: buildTheme(Brightness.dark, accents[0]),
@@ -138,6 +140,36 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(changed, 85.0);
+  });
+
+  testWidgets('the app going to the background commits the typed value', (
+    tester,
+  ) async {
+    // Through the runtime's own lifecycle flush: a workout field still loses
+    // focus there, so its typed value is committed before persisting.
+    await withLifecycleRuntime(tester, () async {
+      double? changed;
+      await tester.pumpWidget(host(stepper((v) => changed = v)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('80.0'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '85');
+      await tester.pump();
+      expect(changed, isNull);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      expect(changed, 85.0);
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('85.0'), findsOneWidget);
+      expect(tester.testTextInput.hasAnyClients, isFalse);
+      for (final state in lifecycleRoundTrip.skip(1)) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+      expect(changed, 85.0);
+    });
   });
 
   testWidgets('being disposed mid-edit commits the typed value', (

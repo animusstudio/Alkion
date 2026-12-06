@@ -42,11 +42,20 @@ final class _SecretController extends TextEditingController {
 }
 
 /// What the sign-in route shows. Created per route; the route disposes it.
-/// Its controllers are the only place typed values live in the UI.
+/// Its controllers, and the code being checked, are the only place typed
+/// values live in the UI.
 final class AnimusSignInSession extends ChangeNotifier {
   final TextEditingController username = _SecretController();
   final TextEditingController password = _SecretController();
   final TextEditingController code = _SecretController();
+
+  /// The submitted code, shown in its disabled field while it is checked,
+  /// until the next screen or the ending. It is not kept in [code]: the
+  /// platform's autofill state learns a field's value only while the field is
+  /// connected, so [code] is emptied while it still is and a later save never
+  /// carries the code.
+  String? get checkingCode => _checkingCode;
+  String? _checkingCode;
 
   AnimusSignInScreen screen = AnimusSignInScreen.credentials;
   AnimusSignInRetry? retry;
@@ -76,6 +85,7 @@ final class AnimusSignInSession extends ChangeNotifier {
       if (next.retry != null) password.clear();
     }
     code.clear();
+    _checkingCode = null;
     step++;
     _changed();
   }
@@ -113,6 +123,7 @@ final class AnimusSignInSession extends ChangeNotifier {
     username.clear();
     password.clear();
     code.clear();
+    _checkingCode = null;
     passwordVisible = false;
   }
 
@@ -311,6 +322,9 @@ class _AnimusSignInHostState extends State<AnimusSignInHost>
     final code = session.code.text;
     if (code.length != animusSignInCodeLength) return;
     _pending = null;
+    // The digits stay on screen while they are checked; the field itself is
+    // emptied while still connected, so the save never carries the code.
+    session._checkingCode = code;
     session.code.clear();
     session._showBusy();
     pending.complete(AnimusSignInCode(code));

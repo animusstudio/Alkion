@@ -41,8 +41,9 @@ OidcUserManagerSettings createAnimusOidcSettings(
     sendUserInfoRequest: false,
     followDistributedClaims: false,
   ),
-  // The SDK logout is never called. Disconnect revokes explicitly through the
-  // guarded auth transport, then clears locally (OidcAnimusAuth.signOut).
+  // The SDK logout is never called. Disconnect, and Connect for the connection
+  // it replaces, revoke explicitly through the guarded auth transport
+  // (OidcAnimusAuth.signOut and clearForConnect).
   revokeTokensOnLogout: false,
   // Matches SystemAnimusBrowser.maxFlowTimeout and the provider's 300 s bound.
   options: const OidcPlatformSpecificOptions(

@@ -378,7 +378,7 @@ void main() {
 
     for (final (label, action)
         in <(String, Future<void> Function(OidcAnimusAuth))>[
-          ('Disconnect', (auth) => auth.disconnect()),
+          ('Connect pre-clear', (auth) => auth.clearForConnect()),
           ('cancel', (auth) => auth.cancel()),
           ('sign-out', (auth) async => auth.signOut()),
           ('close', (auth) => auth.close()),

@@ -264,12 +264,13 @@ void main() {
   );
 
   test(
-    'Connect pre-clears locally and never signs out at the provider',
+    'every Connect replaces through the pre-clear, never the sign-out',
     () async {
       await controller.connect();
       await controller.confirm();
       await controller.connect();
       expect(controller.state, AnimusConnectionState.awaitingConfirmation);
+      expect(auth.clears, 2);
       expect(auth.signOuts, 0);
     },
   );
@@ -356,7 +357,7 @@ AnimusAuthSession _session({String subject = 'one', bool expired = false}) =>
 
 class _Auth implements AnimusAuthPort {
   int calls = 0, retains = 0, refreshes = 0;
-  int signOuts = 0;
+  int signOuts = 0, clears = 0;
   bool revoked = true;
   Completer<bool>? signOutGate;
   AnimusAuthSession? session = _session(), fresh = _session(), restored;
@@ -405,14 +406,15 @@ class _Auth implements AnimusAuthPort {
   @override
   Future<bool> signOut() async {
     signOuts++;
-    await disconnect();
+    await clearForConnect();
     if (signOutGate != null) return signOutGate!.future;
     return revoked;
   }
 
   @override
-  Future<void> disconnect() async {
+  Future<void> clearForConnect() async {
     calls++;
+    clears++;
   }
 
   @override
