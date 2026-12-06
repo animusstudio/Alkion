@@ -51,7 +51,8 @@ Future<CatalogDevelopmentInput> loadDevelopmentCatalog({
     );
     if (manifest is! Map<String, dynamic> ||
         manifest['format'] != 'alkion-catalog-development-manifest' ||
-        ![3, 4].contains(manifest['schema_version']) ||
+        // Schema 4 staged the private muscle catalog, which no longer loads.
+        manifest['schema_version'] != 3 ||
         manifest['private_development_only'] != true ||
         manifest['redistribution_cleared'] != false ||
         manifest['media_included'] != false ||
@@ -68,55 +69,16 @@ Future<CatalogDevelopmentInput> loadDevelopmentCatalog({
         // Classification is optional; name search remains usable.
       }
     }
-    final muscle = manifest['muscle_bundle'];
-    final scopes = manifest['scope_registry'];
-    List<int>? muscleBytes, scopeBytes;
-    if (manifest['schema_version'] == 4) {
-      if (muscle is! Map || scopes is! Map) {
-        throw const FormatException('Missing muscle manifest');
-      }
-      muscleBytes = await asset('$_assets/muscles.dev.json');
-      scopeBytes = await asset('$_assets/muscle-scopes.dev.json');
-    }
     final catalogBytes = await asset('$_assets/catalog.dev.json');
-    // Hashing and validating the large muscle bundle takes seconds on a phone;
-    // keep it off the UI thread so startup frames still draw.
+    // Hashing and validating the catalog off the UI thread keeps startup
+    // frames drawing.
     final bundle = await Isolate.run(
-      () => _verifiedBundle(
-        catalogBytes,
-        manifest,
-        browseBytes,
-        muscleBytes,
-        scopeBytes,
-      ),
+      () => _verifiedBundle(catalogBytes, manifest, browseBytes),
     );
     if (bundle.catalogRevision != manifest['catalog_revision'] ||
         bundle.searchRevision != manifest['search_revision'] ||
-        (bundle.schemaVersion == 2) != (manifest['schema_version'] == 4)) {
+        bundle.isPublic) {
       throw const FormatException('Development catalog revision mismatch');
-    }
-    if (bundle.schemaVersion == 2) {
-      final profile = bundle.muscleProfiles.values.first;
-      final registryRef = profile.snapshot['scopeRegistryRef'] as Map;
-      if (muscle is! Map ||
-          scopes is! Map ||
-          muscle.keys.toSet().difference({
-            'namespace',
-            'revision',
-            'source_sha256',
-          }).isNotEmpty ||
-          scopes.keys.toSet().difference({
-            'revision',
-            'source_sha256',
-            'canonical_sha256',
-          }).isNotEmpty ||
-          muscle['namespace'] != profile.sourceNamespace ||
-          muscle['revision'] != profile.sourceRevision ||
-          muscle['source_sha256'] != profile.sourceBundleDigest ||
-          scopes['revision'] != registryRef['revision'] ||
-          scopes['canonical_sha256'] != registryRef['sha256']) {
-        throw const FormatException('Muscle manifest reference mismatch');
-      }
     }
     return CatalogDevelopmentInput(bundle: bundle);
   } on Object {
@@ -129,21 +91,9 @@ CatalogBundle _verifiedBundle(
   List<int> catalogBytes,
   Map<String, dynamic> manifest,
   List<int>? browseBytes,
-  List<int>? muscleBytes,
-  List<int>? scopeBytes,
 ) {
   final browse = manifest['browse'];
-  if (manifest['schema_version'] == 4) {
-    final muscle = manifest['muscle_bundle'] as Map,
-        scopes = manifest['scope_registry'] as Map;
-    if (catalogHash(utf8.decode(muscleBytes!)) != muscle['source_sha256'] ||
-        catalogHash(utf8.decode(scopeBytes!)) != scopes['source_sha256']) {
-      throw const FormatException('Muscle manifest digest mismatch');
-    }
-  }
   return CatalogBundle.fromBytes(
-    muscleBundleBytes: muscleBytes,
-    trustedScopeRegistryBytes: scopeBytes,
     catalogBytes,
     expectedSha256: manifest['projection_sha256'] as String,
     browseBytes: browseBytes,
