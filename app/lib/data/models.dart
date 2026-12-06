@@ -560,9 +560,10 @@ class LoggedSet {
       : null;
 }
 
-/// Coverage of the sets' numeric `weight_kg`/`reps` fields. The old formatter
-/// may display zero; only [knownSubtotal] describes values supported by
-/// evidence.
+/// Coverage of the sets' volume: a catalog set by its evidence
+/// ([catalogWorkingLoad]), any other by its numeric `weight_kg`/`reps`
+/// fields. The old formatter may display zero; only [knownSubtotal]
+/// describes values supported by evidence.
 class CompatibilityCoverage {
   const CompatibilityCoverage({
     required this.total,
@@ -578,6 +579,15 @@ class CompatibilityCoverage {
     var subtotal = 0.0;
     for (final set in sets.where((s) => !s.isWarmup)) {
       total++;
+      if (set.catalog case final evidence?) {
+        final counted = catalogWorkingLoad(evidence);
+        final kg = counted?.load.displayDouble;
+        if (_warmupKnown(set) && kg != null && kg.isFinite) {
+          known++;
+          subtotal += kg * counted!.reps;
+        }
+        continue;
+      }
       final weight = set.weightEvidence;
       final reps = set.repsEvidence;
       final validWeight =
@@ -586,9 +596,7 @@ class CompatibilityCoverage {
               weight.exact?.displayDouble?.isFinite == true);
       final validReps =
           reps == null || (reps.state == ValueState.valid && reps.raw is int);
-      final validWarmup =
-          set.rawFields.isEmpty || set.rawFields['is_warmup'] is int;
-      if (validWeight && validReps && validWarmup) {
+      if (validWeight && validReps && _warmupKnown(set)) {
         known++;
         subtotal += set.weightKg * set.reps;
       }
@@ -601,21 +609,32 @@ class CompatibilityCoverage {
   }
 }
 
+/// Whether [set]'s stored `is_warmup` is an integer. A working set without
+/// one is unknown for volume.
+bool _warmupKnown(LoggedSet set) =>
+    set.rawFields.isEmpty || set.rawFields['is_warmup'] is int;
+
 /// History volume evidence of one session's live sets. A warm-up (integer
 /// `is_warmup` other than 0) is excluded. A working set is known only with an
-/// exact load, integer reps and an integer `is_warmup`; otherwise it counts in
-/// the total and never as zero.
+/// integer `is_warmup` and, for a catalog set, a load [catalogWorkingLoad]
+/// counts, or for any other set an exact load and integer reps; otherwise it
+/// counts in the total and never as zero.
 HistoryVolumeEvidence historyVolumeOf(Iterable<LoggedSet> sets) {
   var evidence = HistoryVolumeEvidence.empty;
   for (final set in sets.where((s) => !s.isWarmup)) {
-    final load = set.historyLoadKg;
-    final warmupKnown =
-        set.rawFields.isEmpty || set.rawFields['is_warmup'] is int;
-    evidence = evidence.add(
-      load != null && set.repsAvailable && warmupKnown
+    final HistoryDecimal? contribution;
+    if (set.catalog case final catalog?) {
+      final counted = catalogWorkingLoad(catalog);
+      contribution = counted == null
+          ? null
+          : HistoryDecimal.of(counted.load).times(counted.reps);
+    } else {
+      final load = set.historyLoadKg;
+      contribution = load != null && set.repsAvailable
           ? load.times(set.reps)
-          : null,
-    );
+          : null;
+    }
+    evidence = evidence.add(_warmupKnown(set) ? contribution : null);
   }
   return evidence;
 }

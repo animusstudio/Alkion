@@ -357,56 +357,115 @@ class SessionRepository {
   /// where any set is a stored catalog PR, read from its existing derived
   /// result ([catalogPrSql]; read only). `tonnage` excludes warm-up sets
   /// and is legacy SQL arithmetic, not for display; History volume comes from
-  /// the exact evidence of the same `coverage_sets` rows.
-  Stream<List<HistorySessionRow>> watchSessionStats() => reListenable(
-    () => db
-        .watch(
-          '''SELECT se.id, se.revision, se.date, se.split_label, se.duration_min, CASE WHEN se.created_at IS NULL OR se.created_at='' OR EXISTS(SELECT 1 FROM sessions other WHERE other.profile_id=se.profile_id AND other.deleted=0 AND other.id!=se.id AND other.date=se.date AND (other.created_at IS NULL OR other.created_at=se.created_at)) THEN 1 ELSE 0 END AS order_uncertain,
+  /// the exact evidence of the same `coverage_sets` rows. A catalog set's
+  /// evidence is its stored `catalog_set_bytes`, read beside them and
+  /// resolved over the read in the store generation the stream started in;
+  /// evidence that cannot be decoded or resolved leaves its set unknown,
+  /// never zero.
+  Stream<List<HistorySessionRow>> watchSessionStats() => reListenable(() {
+    final token = db.token;
+    // Every store the app opens has the column; a pre-catalog (schema 4)
+    // fixture store has none, and so no catalog sets.
+    return Stream.fromFuture(
+      db.getOptional(
+        "SELECT 1 FROM pragma_table_info('sets') WHERE name='catalog_set_bytes'",
+      ),
+    ).asyncExpand(
+      (column) => db
+          .watch(_sessionStatsSql(catalogEvidence: column != null))
+          .asyncMap((rs) async {
+            final stored = [
+              for (final r in rs)
+                {
+                  for (final MapEntry(:key, :value)
+                      in (jsonDecode(r['catalog_set_bytes'] as String) as Map)
+                          .entries)
+                    key as String: _hexBytes(value as String),
+                },
+            ];
+            final catalog = catalogSetResolverFor(db, expected: token);
+            await catalog.resolve(stored.expand((bytes) => bytes.values));
+            return [
+              for (final (index, r) in rs.indexed)
+                _historyRow(r, stored[index], catalog),
+            ];
+          }),
+    );
+  });
+
+  /// [watchSessionStats]' query. `catalog_set_bytes` is each session's
+  /// stored set evidence as a JSON object of set id to hex bytes; without
+  /// [catalogEvidence] (a store without the column) it is empty.
+  static String _sessionStatsSql({required bool catalogEvidence}) =>
+      '''SELECT se.id, se.revision, se.date, se.split_label, se.duration_min, CASE WHEN se.created_at IS NULL OR se.created_at='' OR EXISTS(SELECT 1 FROM sessions other WHERE other.profile_id=se.profile_id AND other.deleted=0 AND other.id!=se.id AND other.date=se.date AND (other.created_at IS NULL OR other.created_at=se.created_at)) THEN 1 ELSE 0 END AS order_uncertain,
                   json_group_array(json_object('id',s.id,'exercise_id',s.exercise_id,'set_number',s.set_number,'weight_kg',s.weight_kg,'reps',s.reps,'rir',s.rir,'is_warmup',s.is_warmup)) AS coverage_sets,
+                  ${catalogEvidence ? 'json_group_object(s.id, hex(s.catalog_set_bytes)) FILTER (WHERE s.catalog_set_bytes IS NOT NULL)' : "'{}'"} AS catalog_set_bytes,
                   COUNT(DISTINCT s.exercise_id) AS ex_count,
                   COUNT(DISTINCT CASE WHEN $catalogPrSql = 1 THEN $prUnitSql END) AS pr_count,
                   COALESCE(SUM(CASE WHEN s.is_warmup = 0 THEN CAST(s.weight_kg AS REAL) * s.reps ELSE 0 END), 0) AS tonnage
              FROM sessions se LEFT JOIN sets s ON s.session_id = se.id AND s.deleted=0 AND s.profile_id=se.profile_id
             WHERE se.deleted=0
             GROUP BY se.id, se.date, se.split_label, se.duration_min
-            ORDER BY se.date DESC, CASE WHEN se.created_at IS NULL OR se.created_at='' THEN 0 ELSE 1 END, se.created_at DESC,se.id DESC''',
-        )
-        .map(
-          (rs) => rs.map((r) {
-            // `coverage_sets` names no catalog evidence column, so these
-            // sets decode none and need no stored selection.
-            final noCatalog = CatalogSetResolver.preResolved();
-            final sets = (jsonDecode(r['coverage_sets'] as String) as List)
-                .cast<Map>()
-                .where((s) => s['id'] != null)
-                .map(
-                  (s) => LoggedSet.fromRow(
-                    Map<String, dynamic>.from(s),
-                    catalog: noCatalog,
-                  ),
-                )
-                .toList();
-            final coverage = CompatibilityCoverage.sets(sets);
-            final row = HistorySessionRow.fromRow(r);
-            return HistorySessionRow(
-              id: row.id,
-              localRevision: row.localRevision,
-              orderUncertain: row.orderUncertain,
-              date: row.date,
-              dateEvidence: row.dateEvidence,
-              splitLabel: row.splitLabel,
-              durationMin: row.durationMin,
-              durationEvidence: row.durationEvidence,
-              rawFields: row.rawFields,
-              exerciseCount: row.exerciseCount,
-              prCount: row.prCount,
-              tonnageKg: row.tonnageKg,
-              coverage: coverage,
-              volumeEvidence: historyVolumeOf(sets),
-            );
-          }).toList(),
-        ),
-  );
+            ORDER BY se.date DESC, CASE WHEN se.created_at IS NULL OR se.created_at='' THEN 0 ELSE 1 END, se.created_at DESC,se.id DESC''';
+
+  /// One History row: [r] with the volume evidence of its `coverage_sets`,
+  /// each catalog set decoded from [stored] (set id to stored evidence) by
+  /// [catalog], resolved over the read.
+  static HistorySessionRow _historyRow(
+    Map<String, dynamic> r,
+    Map<String, Uint8List> stored,
+    CatalogSetResolver catalog,
+  ) {
+    LoggedSet logged(Map<String, dynamic> set) {
+      final bytes = stored[set['id']];
+      if (bytes == null) return LoggedSet.fromRow(set, catalog: catalog);
+      try {
+        return LoggedSet.fromRow({
+          ...set,
+          'catalog_set_bytes': bytes,
+        }, catalog: catalog);
+      } on Object {
+        // Unreadable or unresolved evidence: the set counts as unknown, not
+        // by the sets columns a catalog set leaves null.
+        return LoggedSet.fromRow({...set, 'weight_kg': null, 'reps': null});
+      }
+    }
+
+    final sets = (jsonDecode(r['coverage_sets'] as String) as List)
+        .cast<Map>()
+        .where((s) => s['id'] != null)
+        .map((s) => logged(Map<String, dynamic>.from(s)))
+        .toList();
+    final row = HistorySessionRow.fromRow(r);
+    return HistorySessionRow(
+      id: row.id,
+      localRevision: row.localRevision,
+      orderUncertain: row.orderUncertain,
+      date: row.date,
+      dateEvidence: row.dateEvidence,
+      splitLabel: row.splitLabel,
+      durationMin: row.durationMin,
+      durationEvidence: row.durationEvidence,
+      rawFields: row.rawFields,
+      exerciseCount: row.exerciseCount,
+      prCount: row.prCount,
+      tonnageKg: row.tonnageKg,
+      coverage: CompatibilityCoverage.sets(sets),
+      volumeEvidence: historyVolumeOf(sets),
+    );
+  }
+
+  /// The bytes SQLite's `hex()` wrote as [hex].
+  static Uint8List _hexBytes(String hex) {
+    int nibble(int unit) => (unit & 0xf) + (unit >> 6) * 9;
+    final bytes = Uint8List(hex.length ~/ 2);
+    for (var i = 0; i < bytes.length; i++) {
+      bytes[i] =
+          nibble(hex.codeUnitAt(2 * i)) << 4 |
+          nibble(hex.codeUnitAt(2 * i + 1));
+    }
+    return bytes;
+  }
 
   /// A live stream of the most-recent [limit] sessions, newest first.
   Stream<List<SessionSummaryRow>> watchRecentSessions({int limit = 30}) {
