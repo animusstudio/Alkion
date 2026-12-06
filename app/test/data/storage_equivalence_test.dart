@@ -8,6 +8,7 @@ import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/finished_session_store.dart';
+import 'package:alkion/data/history_numeric_evidence.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/planned_workload.dart';
 import 'package:alkion/data/progress_exercise_history.dart';
@@ -188,6 +189,19 @@ void main() {
         expect(v2Reads[read], v1Reads[read]);
       });
     }
+
+    test('History counts every catalog working set, alike in v1 and v2', () {
+      for (final (version, reads) in [('v1', v1Reads), ('v2', v2Reads)]) {
+        expect(
+          {
+            for (final row in reads['history'] as List)
+              (row as Map)['id']: row['volumeEvidence'],
+          },
+          {for (final step in _finishes) step['session_id']: _volumeOf(step)},
+          reason: version,
+        );
+      }
+    });
 
     test('the PR count per session holds across the setup rename', () {
       final counts = {
@@ -465,6 +479,26 @@ void main() {
       },
     );
   });
+}
+
+/// History's volume evidence of fixture workout [step], from its typed
+/// values: every working set is known and adds its exact load (in kg) × reps.
+List<Object?> _volumeOf(Map<String, dynamic> step) {
+  var total = 0;
+  var sum = HistoryDecimal.zero;
+  for (final block in (step['blocks'] as List).cast<Map>()) {
+    for (final set in (block['sets'] as List).cast<Map>()) {
+      if (set['warmup'] == true) continue;
+      total++;
+      final load = CatalogMetricEvidence.fromInput(
+        set['load'] as String,
+        metric: 'reported_load',
+        unit: set['unit'] as String,
+      ).loadKg!;
+      sum += HistoryDecimal.of(load).times(int.parse(set['reps'] as String));
+    }
+  }
+  return [total, total, '${sum.coefficient}e-${sum.scale}'];
 }
 
 // ── Reads ────────────────────────────────────────────────────────────────────
