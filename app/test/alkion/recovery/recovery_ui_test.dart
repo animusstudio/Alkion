@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:alkion/catalog_ui/catalog_loading.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/domain/local_action.dart';
@@ -560,7 +561,14 @@ void main() {
         );
         await tester.runAsync(() async {
           complete.onPressed!();
-          for (var i = 0; i < 200 && presented.length < 2; i++) {
+          // The relaunch loads the bundled catalog behind its loading
+          // screen, then presents the app.
+          for (
+            var i = 0;
+            i < 200 &&
+                (presented.length < 2 || presented.last is CatalogLoadingApp);
+            i++
+          ) {
             await Future<void>.delayed(const Duration(milliseconds: 50));
           }
         });
@@ -637,20 +645,27 @@ void main() {
             await fixture.markerObstacle.delete();
           });
           await choose();
-          for (var i = 0; i < 120 && presented.isEmpty; i++) {
+          for (
+            var i = 0;
+            i < 200 &&
+                (presented.isEmpty || presented.last is CatalogLoadingApp);
+            i++
+          ) {
             await settleReal(tester, ticks: 1);
           }
           expect(
-            presented.single,
+            presented.last,
             isA<AlkionApp>(),
-            reason: presented.single is AlkionPreflightApp
-                ? '${(presented.single as AlkionPreflightApp).error}'
+            reason: presented.last is AlkionPreflightApp
+                ? '${(presented.last as AlkionPreflightApp).error}'
                 : null,
           );
+          // Only the catalog loading screen came before the app.
+          expect(presented, [isA<CatalogLoadingApp>(), isA<AlkionApp>()]);
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox());
           await tester.runAsync(() async {
-            final first = (presented.single as AlkionApp).runtime;
+            final first = (presented.last as AlkionApp).runtime;
             final kept = await proof.coveredOf(first.store);
             await first.close();
             for (var i = 0; i < 2; i++) {

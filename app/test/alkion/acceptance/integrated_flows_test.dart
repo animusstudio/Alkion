@@ -2,6 +2,7 @@ import 'package:alkion/domain/evidence.dart';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:alkion/catalog_ui/catalog_loading.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/bodyweight_repository.dart';
 import 'package:alkion/data/exercise_repository.dart';
@@ -505,7 +506,13 @@ void main() {
           tester,
           () => tester.tap(find.byKey(const Key('restore-reopen'))),
         );
-        await settleWhile(tester, () => presented.length == count);
+        // The relaunch shows the catalog loading screen while it loads the
+        // bundled catalog, then the app.
+        await settleWhile(
+          tester,
+          () =>
+              presented.length == count || presented.last is CatalogLoadingApp,
+        );
         expect(presented.last, isA<AlkionApp>());
         runtime = (presented.last as AlkionApp).runtime;
         await tester.runAsync(() => tester.pumpWidget(presented.last));

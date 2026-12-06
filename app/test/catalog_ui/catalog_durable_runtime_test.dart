@@ -3,7 +3,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:alkion/catalog/catalog.dart';
-import 'package:alkion/catalog/catalog_development.dart';
+import 'package:alkion/catalog/catalog_loader.dart';
 import 'package:alkion/catalog_ui/catalog_scope.dart';
 import 'package:alkion/data/active_session_draft.dart';
 import 'package:alkion/data/catalog_execution_repository.dart';
@@ -58,7 +58,7 @@ void main() {
       await runtime!.close();
       runtime = null;
       final entered = Completer<void>();
-      final pending = Completer<CatalogDevelopmentInput>();
+      final pending = Completer<CatalogInput>();
       var calls = 0;
       final opening = AlkionRuntime.open(
         root,
@@ -72,7 +72,7 @@ void main() {
       );
       await entered.future;
       expect(calls, 1);
-      pending.complete(CatalogDevelopmentInput(bundle: _bundle()));
+      pending.complete(CatalogInput(bundle: _bundle()));
       runtime = await opening;
       await runtime!.close();
       runtime = await AlkionRuntime.open(
@@ -152,8 +152,7 @@ void main() {
       runtime = null;
       runtime = await AlkionRuntime.open(
         root,
-        catalogLoader: () async =>
-            const CatalogDevelopmentInput(unavailable: true),
+        catalogLoader: () async => const CatalogInput(unavailable: true),
       );
       expect(runtime!.catalog, isNull);
       final resumed = runtime!.sessions.active!;
@@ -958,64 +957,6 @@ void main() {
       'unclassified-original',
     );
   });
-
-  test(
-    'normal development loader requires native admission and rejects staged-input scope or mismatched bytes',
-    () async {
-      final bytes = utf8.encode(jsonEncode(syntheticCatalog())),
-          bundle = _bundle();
-      final manifest = <String, Object?>{
-        'format': 'alkion-catalog-development-manifest',
-        'schema_version': 3,
-        'private_development_only': true,
-        'redistribution_cleared': false,
-        'media_included': false,
-        'projection_sha256': bundle.digest,
-        'catalog_revision': bundle.catalogRevision,
-        'search_revision': bundle.searchRevision,
-        'browse': {
-          'projection_sha256': 'missing',
-          'classification_revision': 'synthetic',
-        },
-      };
-      final native = <String, dynamic>{
-        'applicationId': 'dev.animusstudio.alkion.dev',
-        'flavor': 'dev',
-        'displayName': 'Alkion Dev',
-        'privateCatalogDev': true,
-      };
-      Future<CatalogDevelopmentInput> load() => loadDevelopmentCatalog(
-        enabled: true,
-        isAndroid: true,
-        nativeIdentity: () async => native,
-        loadBytes: (path) async {
-          if (path.endsWith('manifest.dev.json')) {
-            return utf8.encode(jsonEncode(manifest));
-          }
-          if (path.endsWith('catalog.dev.json')) return bytes;
-          throw const FormatException('Optional browse absent');
-        },
-      );
-      final admitted = await load();
-      expect(admitted.bundle, isNotNull);
-      expect(admitted.bundle!.browse, isNull);
-      native['privateCatalogDev'] = false;
-      expect((await load()).unavailable, isTrue);
-      native['privateCatalogDev'] = true;
-      native['applicationId'] = 'other';
-      expect((await load()).unavailable, isTrue);
-      native['applicationId'] = 'dev.animusstudio.alkion.dev';
-      manifest['private_trial_only'] = true;
-      expect((await load()).unavailable, isTrue);
-      manifest.remove('private_trial_only');
-      manifest['projection_sha256'] = 'wrong';
-      expect((await load()).unavailable, isTrue);
-      expect(
-        (await loadDevelopmentCatalog(enabled: false)).unavailable,
-        isFalse,
-      );
-    },
-  );
 }
 
 ResolvedSlot resolveSlotForTest(Exercise exercise) => ResolvedSlot(

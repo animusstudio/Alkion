@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:alkion/catalog_ui/catalog_loading.dart';
 import 'package:alkion/data/workflow_state_quarantine.dart'
     show workflowQuarantineCategory;
 import 'package:alkion/domain/evidence.dart' show localBytes;
@@ -401,13 +402,21 @@ void main() {
           tester
               .widget<FilledButton>(find.byKey(const Key('legacy-continue')))
               .onPressed!();
-          for (var i = 0; i < 600 && presented.length < 2; i++) {
+          // The relaunch loads the bundled catalog behind its loading
+          // screen, then presents the app.
+          for (
+            var i = 0;
+            i < 600 &&
+                (presented.length < 2 || presented.last is CatalogLoadingApp);
+            i++
+          ) {
             await Future<void>.delayed(const Duration(milliseconds: 25));
           }
         });
         // The kept generation is clean, so the next launch opens it, and
         // migrating to 8 keeps every domain row as the notice left it.
-        expect(presented, hasLength(2));
+        expect(presented, hasLength(3));
+        expect(presented[1], isA<CatalogLoadingApp>());
         runtime = (presented.last as AlkionApp).runtime;
         await tester.runAsync(() async {
           final opened = await proof.coveredOf(runtime!.store);
@@ -474,11 +483,19 @@ void main() {
           tester
               .widget<FilledButton>(find.byKey(const Key('legacy-continue')))
               .onPressed!();
-          for (var i = 0; i < 600 && presented.length < 2; i++) {
+          // The relaunch loads the bundled catalog behind its loading
+          // screen, then presents the app.
+          for (
+            var i = 0;
+            i < 600 &&
+                (presented.length < 2 || presented.last is CatalogLoadingApp);
+            i++
+          ) {
             await Future<void>.delayed(const Duration(milliseconds: 25));
           }
         });
-        expect(presented, hasLength(2));
+        expect(presented, hasLength(3));
+        expect(presented[1], isA<CatalogLoadingApp>());
         expect(presented.last, isA<AlkionApp>());
         runtime = (presented.last as AlkionApp).runtime;
         expect(runtime.sessions.hasActive, isFalse);

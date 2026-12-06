@@ -52,7 +52,7 @@ import 'widgets/pending_input.dart';
 import 'widgets/storage_recovery_banner.dart';
 import 'widgets/w_toast.dart';
 import 'catalog/catalog.dart';
-import 'catalog/catalog_development.dart';
+import 'catalog/catalog_loader.dart';
 import 'catalog_ui/catalog_runtime_state.dart';
 import 'catalog_ui/catalog_loading.dart';
 import 'catalog_ui/catalog_scope.dart';
@@ -65,6 +65,11 @@ Future<LocalStore> openAlkionStore(AlkionProfile profile) => LocalStore.open(
   schema: remoteRecoverySchemaRegistry(),
 );
 final appNavigatorKey = GlobalKey<NavigatorState>();
+
+/// The production catalog loader: the bundled export, checked against the
+/// approved pair.
+Future<CatalogInput> _loadApprovedCatalog() =>
+    loadBundledCatalog(approval: approvedPublicCatalog);
 
 bool shouldConnectSync({required bool syncEnabled, required bool loggedIn}) =>
     false;
@@ -111,7 +116,7 @@ class AlkionRuntime with WidgetsBindingObserver {
     AnimusConnectionController Function(AlkionProfile, int)? connectionFactory,
     LocalStore? preparedStore,
     CatalogBundle? catalogBundle,
-    Future<CatalogDevelopmentInput> Function()? catalogLoader,
+    Future<CatalogInput> Function()? catalogLoader,
     void Function(SettingsService settings)? onCatalogLoading,
     @visibleForTesting Future<void> Function(String phase)? openCheckpoint,
     @visibleForTesting void Function(SessionManager sessions)? onSessions,
@@ -148,14 +153,12 @@ class AlkionRuntime with WidgetsBindingObserver {
       await settings.load();
       await units.load();
       await identity.load();
-      if (catalogBundle == null &&
-          (catalogLoader != null ||
-              const bool.fromEnvironment('ALKION_CATALOG_DEV'))) {
-        onCatalogLoading?.call(settings);
-      }
+      // Every launch loads the bundled public catalog unless a test injects
+      // one; a refused bundle shows the "catalog not included" state.
+      if (catalogBundle == null) onCatalogLoading?.call(settings);
       final catalogInput = catalogBundle == null
-          ? await (catalogLoader ?? loadDevelopmentCatalog)()
-          : CatalogDevelopmentInput(bundle: catalogBundle);
+          ? await (catalogLoader ?? _loadApprovedCatalog)()
+          : CatalogInput(bundle: catalogBundle);
       var catalog = catalogInput.bundle == null
           ? null
           : CatalogRuntimeState(catalogInput.bundle!, store);
@@ -519,7 +522,7 @@ Future<Directory> checkedAlkionSupportRoot({
 Future<void> launchAlkion(
   Directory root, {
   void Function(Widget app) present = runApp,
-  Future<CatalogDevelopmentInput> Function()? catalogLoader,
+  Future<CatalogInput> Function()? catalogLoader,
 }) async {
   GoogleFonts.config.allowRuntimeFetching = false;
   Future<void> relaunch() =>
@@ -677,7 +680,7 @@ Future<void> _launchAlkionRuntime(
   required Future<void> Function() relaunch,
   AnimusConnectionController? connection,
   LocalStore? preparedStore,
-  Future<CatalogDevelopmentInput> Function()? catalogLoader,
+  Future<CatalogInput> Function()? catalogLoader,
 }) async {
   var displayedCatalogLoad = false;
   late final AlkionRuntime runtime;
@@ -903,12 +906,6 @@ class AlkionApp extends StatelessWidget {
         ),
         ListenableProvider<AnimusRecoveryReviewPort?>.value(
           value: runtime.recoveryReview,
-        ),
-        Provider<CatalogDevelopmentInput>.value(
-          value: CatalogDevelopmentInput(
-            bundle: runtime.catalog?.bundle,
-            unavailable: runtime.catalogUnavailable,
-          ),
         ),
         ChangeNotifierProvider<AnimusConnectionController?>.value(
           value: runtime.animus,

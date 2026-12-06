@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:alkion/catalog/catalog.dart';
-import 'package:alkion/catalog/catalog_development.dart';
+import 'package:alkion/catalog/catalog_loader.dart';
 import 'package:alkion/catalog_ui/catalog_picker.dart';
 import 'package:alkion/catalog_ui/catalog_scope.dart';
 import 'package:alkion/data/active_session_draft.dart';
@@ -354,7 +354,7 @@ void main() {
             await runtime.close();
             runtime = await AlkionRuntime.open(
               support,
-              catalogLoader: () async => const CatalogDevelopmentInput(),
+              catalogLoader: () async => const CatalogInput(),
             );
             final day = (await DayTemplateRepository.local(
               runtime.store,

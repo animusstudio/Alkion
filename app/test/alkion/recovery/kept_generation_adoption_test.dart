@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:alkion/catalog_ui/catalog_loading.dart';
 import 'package:alkion/main.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/store/generation_selection.dart';
@@ -257,9 +258,20 @@ void main() {
   });
 
   group('without the proof nothing is adopted and the refusal stands', () {
-    Future<void> expectRefused(FencedProfile f, String category) async {
+    Future<void> expectRefused(
+      FencedProfile f,
+      String category, {
+      bool afterCatalogLoading = true,
+    }) async {
       final before = await f.exact();
-      final failure = (await launch(f)).single as AlkionPreflightApp;
+      final presented = await launch(f);
+      // A refusal inside the runtime open replaces the catalog loading
+      // screen; one before any store opens comes first.
+      expect(presented, [
+        if (afterCatalogLoading) isA<CatalogLoadingApp>(),
+        isA<AlkionPreflightApp>(),
+      ]);
+      final failure = presented.last as AlkionPreflightApp;
       expect(failure.error, _refusal(category));
       expect(await f.exact(), before);
     }
@@ -319,7 +331,7 @@ void main() {
       );
       await f.keepCurrent();
       f.sql("UPDATE profile_state SET write_state='fenced'");
-      await expectRefused(f, 'profile_fenced');
+      await expectRefused(f, 'profile_fenced', afterCatalogLoading: false);
     });
   });
 
