@@ -71,9 +71,7 @@ const _bench = Exercise(
   id: 'bench',
   name: 'Bench',
   slug: 'bench',
-  muscleGroup: 'chest',
   compound: true,
-  plateStepKg: 2.5,
   isTemplate: false,
 );
 
@@ -81,9 +79,7 @@ const _compound = Exercise(
   id: 'squat',
   name: 'Squat',
   slug: 'squat',
-  muscleGroup: 'legs',
   compound: true,
-  plateStepKg: 2.5,
   isTemplate: false,
 );
 
@@ -1209,7 +1205,14 @@ void main() {
         expect(tester.renderObject<RenderFitLabel>(title).ellipsized, isFalse);
         expect(tester.getSize(title).height, greaterThan(50));
         final l = lookupAppLocalizations(Locale(language));
-        expect(find.textContaining(l.muscleChest), findsWidgets);
+        // The sub-label is the prescription alone: no muscle, no separator
+        // in front of it.
+        for (final label in tester.widgetList<FitLabel>(
+          find.byType(FitLabel),
+        )) {
+          expect(label.text?.startsWith('${l.muscleChest} ·'), isNot(isTrue));
+          expect(label.text?.trimLeft().startsWith('·'), isNot(isTrue));
+        }
         expect(
           tester.getSize(find.byKey(const ValueKey('block-menu-ex1'))).height,
           greaterThanOrEqualTo(48),

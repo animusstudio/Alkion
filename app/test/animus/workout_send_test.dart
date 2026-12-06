@@ -765,23 +765,38 @@ Future<Exercise> _defaultV5NativeExercise(
   bool typedDefinition = false,
 }) async {
   final repository = ExerciseRepository.local(store);
-  // These are the ordinary ExerciseEditor's actual default fields. Optional
-  // training defaults and executionDefinition are absent unless explicitly set.
-  final intent = repository.prepareExercise(
-    ExerciseDraft(
-      name: 'T4SyntheticPress',
-      muscleGroup: 'chest',
-      compound: false,
-      plateStepKg: 2.5,
-      executionDefinition: typedDefinition
-          ? CatalogExecutionDefinition(
-              profile: CatalogMeasurementProfileEvidence.forKey(
-                'duration_distance_optional',
-              ),
-              displayLabel: 'T4SyntheticPress',
-            )
-          : null,
-    ),
+  // These are the ordinary ExerciseEditor's default fields at capture time.
+  // Optional training defaults and executionDefinition are absent unless
+  // explicitly set.
+  final draft = ExerciseDraft(
+    name: 'T4SyntheticPress',
+    compound: false,
+    executionDefinition: typedDefinition
+        ? CatalogExecutionDefinition(
+            profile: CatalogMeasurementProfileEvidence.forKey(
+              'duration_distance_optional',
+            ),
+            displayLabel: 'T4SyntheticPress',
+          )
+        : null,
+  );
+  // The writer of the capture-time build also named the inert muscle and
+  // start-weight columns; the current one leaves them NULL. Reproduce that
+  // build's exact action input, so the captured definition bytes still match.
+  final intent = prepareDomain(
+    store,
+    RecordKind.exercise,
+    LocalActionKind.definitionCreate,
+    domainUuid.v4(),
+    0,
+    {
+      'fields': {
+        ...exerciseDraftFields(draft),
+        'muscle_group': 'chest',
+        'base_weight_kg': null,
+        'plate_step_kg': '2.50',
+      },
+    },
   );
   await repository.commitPrepared(intent);
   final exercise = (await repository.byId(intent.action.target.id))!;

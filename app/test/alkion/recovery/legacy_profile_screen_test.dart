@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:alkion/data/workflow_state_quarantine.dart'
+    show workflowQuarantineCategory;
 import 'package:alkion/domain/evidence.dart' show localBytes;
 import 'package:alkion/domain/local_action.dart' show LocalActionKind;
 import 'package:alkion/identity/alkion_identity.dart';
@@ -18,6 +20,7 @@ import 'package:alkion/store/schema.dart' show domainTables;
 import 'package:alkion/ui/alkion_recovery/first_start_screen.dart';
 import 'package:alkion/ui/alkion_recovery/legacy_profile_screen.dart';
 import 'package:alkion/ui/alkion_recovery/recovery_app.dart';
+import 'package:alkion/widgets/kept_data_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -306,8 +309,7 @@ void main() {
       await tester.runAsync(() async {
         // Cut after the fence: the kept generation is fenced, so the
         // abandonment both journals its decision and makes it writable.
-        // No draft or timer: such rows from the fenced generation make the
-        // next runtime open fail as stale_local_state (reported separately).
+        // No draft or timer: the variant below keeps an unreadable one.
         (root, id) = await _pendingOlderRestore(
           temp,
           'chain',
@@ -421,6 +423,118 @@ void main() {
             after.tableDigest('restore_journal'),
           );
           expect(pendingRestoreIds(profileDirectory), isEmpty);
+        });
+      } finally {
+        await tester.pumpWidget(const SizedBox());
+        await tester.runAsync(() async => runtime?.close());
+      }
+    }, timeout: const Timeout(Duration(minutes: 3)));
+
+    testWidgets('with an unreadable draft and timer kept after the fence, '
+        'Continue adopts their stamps, keeps them in reviews with the '
+        'notice and opens the runtime', (tester) async {
+      _useDevice(tester, 'en');
+      late final Directory root;
+      late final String storePath;
+      late final CoveredState after;
+      final presented = <Widget>[];
+      await tester.runAsync(() async {
+        // Store follow-ups spec F2: before kept-generation adoption this
+        // relaunch failed with stale_local_state at the quarantine.
+        late final String id;
+        (root, id) = await _pendingOlderRestore(
+          temp,
+          'chain-workflow',
+          cut: 'restore-fenced',
+        );
+        storePath = p.join(
+          await proof.profileDirectoryOf(root.parent),
+          generationDatabaseName,
+        );
+        await launchAlkion(root, present: presented.add);
+        expect((presented.single as AlkionLegacyProfileApp).restoreIds, [id]);
+        (after, _) = await proof.rawGeneration(storePath, temp);
+      });
+      final notice = presented.single as AlkionLegacyProfileApp;
+      final kept = after.tables['profile_state']!.single['generation'] as int;
+      bool workflowRow(Map<String, Object?> row) =>
+          row['state_key'] == 'active' &&
+          {'draft', 'timer'}.contains(row['state_kind']);
+      final rows = after.tables['local_state']!.where(workflowRow).toList();
+      expect(rows, hasLength(2));
+      for (final row in rows) {
+        expect(row['generation'], kept - 1);
+        expect(row['status'], 'active');
+      }
+
+      await tester.pumpWidget(notice);
+      AlkionRuntime? runtime;
+      try {
+        await tester.runAsync(() async {
+          tester
+              .widget<FilledButton>(find.byKey(const Key('legacy-continue')))
+              .onPressed!();
+          for (var i = 0; i < 600 && presented.length < 2; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 25));
+          }
+        });
+        expect(presented, hasLength(2));
+        expect(presented.last, isA<AlkionApp>());
+        runtime = (presented.last as AlkionApp).runtime;
+        expect(runtime.sessions.hasActive, isFalse);
+        final notices = runtime.workflowNotices.value;
+        expect(keptDataNotice(notices)!.variant, KeptDataNoticeVariant.draft);
+        await tester.runAsync(() async {
+          final opened = await proof.coveredOf(runtime!.store);
+          // Retired in place at the adopted stamp: only generation, status,
+          // revision and time differ; the payload keeps its bytes.
+          final retired = opened.tables['local_state']!
+              .where(workflowRow)
+              .toList();
+          expect(retired, hasLength(2));
+          for (var i = 0; i < rows.length; i++) {
+            final (was, now) = (rows[i], retired[i]);
+            expect(now['state_kind'], was['state_kind']);
+            expect(now['generation'], kept);
+            expect(now['status'], 'quarantined');
+            expect(now['revision'], (was['revision'] as int) + 1);
+            expect(now['payload_bytes'], was['payload_bytes']);
+          }
+          final review = opened.tables['reviews']!.singleWhere(
+            (row) => row['category'] == workflowQuarantineCategory,
+          );
+          expect(notices.single.reviewId, review['review_id']);
+          final evidence =
+              jsonDecode(
+                    utf8.decode(
+                      base64.decode(
+                        (review['evidence_bytes'] as Map)['blob_base64']
+                            as String,
+                      ),
+                    ),
+                  )
+                  as Map;
+          expect(evidence['kind'], 'draft');
+          expect(evidence['reason'], 'draft_unreadable');
+          // The review copies every column, so it records the adopted stamp.
+          expect(
+            [
+              for (final row in evidence['rows'] as List)
+                (row as Map)['generation'],
+            ],
+            [kept, kept],
+          );
+          for (final table in [...domainTables, 'operations']) {
+            expect(
+              opened.tableDigest(table),
+              after.tableDigest(table),
+              reason: table,
+            );
+          }
+          expect(
+            opened.tableDigest('restore_journal'),
+            after.tableDigest('restore_journal'),
+          );
         });
       } finally {
         await tester.pumpWidget(const SizedBox());

@@ -263,6 +263,33 @@ scope and the independent R1-public final review PASS (2026-10-17, reviewer
 `public_final_compliance`, no findings) explicit. This accepts the scoped recovery
 implementation; owner and publication gates remain unchanged.
 
+### Kept-generation adoption (2026-12-05)
+
+Abandoning a restore after the fence, whether by Keep current or by the launch-time
+abandonment of an older build's restore, leaves the kept generation writable at the
+advanced generation. Its `local_state` rows still carry the earlier stamp, and every
+local-state writer refuses a mismatched stamp. Before this fix, an unreadable kept draft
+therefore failed every launch with `stale_local_state`, and with a readable draft every
+autosave, timer, settings and onboarding write failed.
+
+At launch, right after the store opens, `adoptKeptGenerationLocalState` reads first and
+writes only when needed. In one transaction it restamps every `local_state` row below
+the current generation to the current generation. It does so only when:
+
+- the profile is `writable` at the token's generation;
+- `restore_journal` holds an `abandoned` entry whose `from_generation` and `to_generation`
+  both equal that generation.
+
+Only `generation` changes: revision, status, payload bytes and type, and `updated_at`
+stay exact. No row is added. A completed restore restamps its rows the same way. Without
+that proof, rows stay untouched and the existing refusal stands. Adoption never runs
+while a restore is pending, because the opener refuses `restore_interrupted` first.
+`_abandon` itself is unchanged, so the Keep-current retry bridge still compares the
+exact pre-decision bytes. The stamp also repairs profiles that an earlier build left in
+the loop. Animus payloads bound to the earlier generation stay bound to it, and
+notification taps journaled there are still dropped, as after a completed restore.
+Specification: [store follow-ups](../specs/2026-12-05-store-follow-ups.md).
+
 ## Unreadable workout state at launch
 
 Implements the [unreadable workout state spec](../specs/2026-11-08-unreadable-workout-state.md)

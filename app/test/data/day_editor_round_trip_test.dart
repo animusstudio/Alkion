@@ -52,14 +52,9 @@ void main() {
         displayLabel: 'Synthetic compound',
       ),
     );
-    legacyId = await ExerciseRepository.local(db).createExercise(
-      ExerciseDraft(
-        name: 'Legacy row',
-        muscleGroup: 'back',
-        compound: true,
-        plateStepKg: 2.5,
-      ),
-    );
+    legacyId = await ExerciseRepository.local(
+      db,
+    ).createExercise(ExerciseDraft(name: 'Legacy row', compound: true));
   });
   tearDown(() async {
     await db.close();

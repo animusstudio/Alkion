@@ -574,7 +574,7 @@ void main() {
       final f = SyntheticMuscleCatalog();
       configure(f, compound);
       final owned = await select(f.load());
-      expect(owned.exercise.muscleGroup, isEmpty);
+      expect(owned.exercise.rawFields['muscle_group'], isEmpty);
       final persisted = await persist(owned.selection);
       final sets = [...persisted, persisted.first];
       final views = await resolveSavedWorkloads(

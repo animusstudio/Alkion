@@ -551,9 +551,7 @@ Future<void> _expectPrescriptionWrites(LocalStore store) async {
   final exerciseId = await exercises.createExercise(
     ExerciseDraft(
       name: 'Synthetic entry exercise',
-      muscleGroup: 'chest',
       compound: true,
-      plateStepKg: 2.5,
       defaultRepLow: 8,
       defaultRepHigh: 8,
     ),

@@ -22,8 +22,7 @@ void main() {
       'default_rep_high': 8,
     });
     expect(ex.compound, true);
-    expect(ex.plateStepKg, 2.5);
-    expect(ex.baseWeightKg, 72.5);
+    expect(ex.defaultWorkingSets, 4);
     expect(ex.defaultRestSeconds, isNull); // key absent → null
   });
   test('Exercise.fromRow reads default_rest_seconds', () {
@@ -37,10 +36,10 @@ void main() {
     });
     expect(ex.defaultRestSeconds, 120);
   });
-  test('Exercise.fromRow tolerates empty-string / null weights (no throw)', () {
-    // A locally-created exercise with no base weight stores '' (the null
-    // sentinel). double.parse('') throws; one such row used to kill the whole
-    // catalog stream. tryParse must yield null base + default plate step.
+  test('Exercise.fromRow keeps the inert columns as raw fields only', () {
+    // The muscle and start-weight columns are no longer parsed: odd or
+    // missing values neither throw nor change the model, and their stored
+    // bytes stay readable as raw fields.
     final ex = Exercise.fromRow({
       'id': 'x',
       'name': 'Pectoral machine',
@@ -51,8 +50,9 @@ void main() {
       'base_weight_kg': '',
       'plate_step_kg': '',
     });
-    expect(ex.baseWeightKg, isNull);
-    expect(ex.plateStepKg, 2.5);
+    expect(ex.rawFields['base_weight_kg'], '');
+    expect(ex.rawFields['plate_step_kg'], '');
+    expect(ex.rawFields['muscle_group'], 'chest');
     // Also a missing key (null) must not throw.
     final ex2 = Exercise.fromRow({
       'id': 'y',
@@ -60,8 +60,7 @@ void main() {
       'slug': 'm-y',
       'muscle_group': 'chest',
     });
-    expect(ex2.baseWeightKg, isNull);
-    expect(ex2.plateStepKg, 2.5);
+    expect(ex2.name, 'm');
   });
 
   test('LoggedSet.fromRow tolerates empty-string weight (no throw)', () {
