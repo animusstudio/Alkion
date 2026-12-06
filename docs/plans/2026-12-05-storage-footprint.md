@@ -186,6 +186,13 @@ Record each result as `command → result @ SHA`.
     number array (S7). Per-table report in
     [acceptance](../alkion/acceptance.md#storage-footprint-schema-9--2026-12-05).
     No further cut planned; trimming the recovery snapshot is a later option.
+  - Re-measured 2026-12-06 on the year with realistic resistance
+    ([catalog volume plan](2026-12-06-catalog-history-volume.md), `9785a1f3`):
+    snapshot 60,022,784 B, container 10,589,057 B; without the D5 share
+    25,100,288 B vacuumed, about 2.9 MB gzipped. Weighted finishes now carry
+    the reference values a live workout records (+1.2 MB of finish inputs),
+    so the snapshot without D5 is 0.1 MB over the 25 MB target. Owner
+    decision pending.
   - S9a: `ALKION_BACKUP=<that v3 backup> ALKION_OUTPUT=<fresh scratch dir>
     make -C app alkion-verify-backup` in a temporary worktree at `09e4c727` →
     `Verification failed: Alkion store: backup_version_unsupported` (exit 2,

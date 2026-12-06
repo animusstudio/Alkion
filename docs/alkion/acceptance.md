@@ -42,13 +42,22 @@ snapshot a live finish builds (`891eb276`). MB are 10^6 bytes.
 | This build | 58,863,616 B (58.9 MB) | 10,524,707 B (10.5 MB) |
 | D5 share: muscle pins 17,118,148 B and `catalogDefinitionCreate` inputs 17,271,026 B | 34,389,174 B | |
 | This build without the D5 share | 24.5 MB by subtraction; 23.9 MB in a vacuumed scratch copy with those bytes emptied | about 2.8 MB (that copy gzipped) |
+| Year with realistic resistance, 2026-12-06 (`9785a1f3`) | 60,022,784 B (60.0 MB); without the D5 share 25,100,288 B (25.10 MB) in a vacuumed copy | 10,589,057 B (10.6 MB); about 2.9 MB without the D5 share |
 | Target (owner decision, 2026-12-05) | ≤ 25 MB | ≤ 5 MB |
 
 Without the D5 share both targets are met. The snapshot target was 15 MB; the
 owner moved it to 25 MB on 2026-12-05 after this measurement, because what is
 left is each set's three records by design plus the finish recovery, and the
 backup, which is what scales, is about 2.8 MB. A-T1b shrinks the D5 share rather than removing it,
-so S1 is measured again after A-T1b. Of the 23.9 MB left, by page size:
+so S1 is measured again after A-T1b.
+
+The 2026-12-06 year saves its weighted setups with the resistance the app
+derives ([catalog volume plan](../plans/2026-12-06-catalog-history-volume.md)),
+so its weighted finishes now carry the reference values a live workout
+records, adding about 1.2 MB of finish inputs. Without the D5 share the
+snapshot is 25.10 MB, just over the 25 MB target; the backup stays about 2.9 MB.
+
+Of the 23.9 MB left in the 2026-12-05 year, by page size:
 
 - `operations` 9.8 MB. The 182 finish inputs are 8.97 MB, about 49 KB each:
   the recovery snapshot 4.88 MB (26.8 KB each, about 1 KB of it per block

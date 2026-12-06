@@ -175,7 +175,35 @@ Sonnet xhigh)
     reference values a live workout records.
   - Review PASS. Fixes in `68155b35`: count checks tied to the stored setups,
     and a comment corrected.
-- T1: in progress. T3, T4: not started.
+- T1: done. `d2e0e08e` shares `catalogWorkingLoad` between Progress, PRs and
+  volume; `42d4be0e` counts catalog sets in History and the summary, with the
+  evidence resolved over History's read; `dfe98426` pins A1–A5 and the History
+  card, 4-week tile and summary agreement (kg and lb). `de444ddd` passes
+  History's resolver to the unreadable-evidence fallback (a suite guard).
+  - Host timing: History's longest UI-isolate stall over a year went from
+    8–14 ms to 28–48 ms, from decoding the evidence JSON and hex on the UI
+    isolate. Under the 50 ms bound; the device check decides on a follow-up.
+  - Review: PASS, no blocking findings. Fixes in `e6624421`: warm-up evidence
+    is not read, and the rows no longer keep the raw evidence JSON.
+- T4: done. `9785a1f3` adds `ez_bar`, `trap_bar`, `safety_bar`, `axle`,
+  `neutral_grip_bar`, `landmine` and `sled` to `catalogResistanceSource`, with
+  tests. Review: PASS.
+  - The year was regenerated into `.data/mock-training-dataset/2026-12-06/`
+    (the T2 output replaced). Setups: 55 external, 4 bodyweight. Derived
+    results: 4,032 in all, 3,789 supported, 1,077 top sets, 49 PRs. The EZ-bar
+    curl chart has 44 points. The backup verified and restores.
+  - Storage: snapshot 60.0 MB, backup 10.6 MB. Without D5: 25.10 MB (vacuumed)
+    and about 2.9 MB backup, just over the storage plan's S1 bound of 25 MB.
+- T3: not started; it wipes the phone's dev install, so it waits for the
+  owner's go-ahead.
 
-Next: T1 and T4 implementation, then T3; then reconcile with main and publish
-(owner, 2026-12-06).
+Follow-ups:
+- Profile decodes the same evidence again for its own volume.
+- History could decode the evidence on the connection worker if the device
+  shows a stall.
+- Weighted pull-ups and dips (bodyweight plus added load) have no load rule.
+- The generator's load-convention helper could move next to
+  `catalogResistanceSource`.
+- Existing stored setups keep the resistance they were saved with (D5).
+
+Next: T3, then reconcile with main and publish (owner, 2026-12-06).
