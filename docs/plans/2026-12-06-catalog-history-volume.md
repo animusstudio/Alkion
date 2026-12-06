@@ -1,6 +1,6 @@
 # Catalog workouts in History volume, and a realistic synthetic year
 
-Status: Approved by the owner 2026-12-06 (Standard lane). Branch
+Status: **Done** (owner, 2026-12-06; integrated in wave 3). Approved by the owner 2026-12-06 (Standard lane). Branch
 `fix/catalog-history-volume-20261206`, stacked on
 [muscle resolution off the UI isolate](2026-12-05-startup-muscle-resolve.md) and
 delivered after it.
@@ -210,3 +210,6 @@ Follow-ups:
 - Existing stored setups keep the resistance they were saved with (D5).
 
 Next: T3, then reconcile with main and publish (owner, 2026-12-06).
+
+**2026-12-06, wave 3 integration (coordinator):** merged into `feat/cleanup-wave3a-20261206` with the store follow-ups and public catalog part A (merge `a098d39a`; the muscle resolution worker now loads and verifies pin v3 shared parts, fixes `9ee4a7de`..`e65bbdff`, full suite 4731 passed, 16 skipped, 0 failed). The owner closed this session's work as done and replaced the per-plan device checks with one check of the complete wave 3 APK, after public catalog part B.
+T3 (device check) is replaced by the wave 3 complete APK check.

@@ -1,6 +1,6 @@
 # Muscle resolution off the UI isolate
 
-Status: Approved by the owner 2026-12-05 (Standard lane). Done 2026-12-06; delivery waits for the storage footprint branch. Branch
+Status: Approved by the owner 2026-12-05 (Standard lane). Done 2026-12-06; integrated in wave 3. Branch
 `perf/startup-muscle-resolve-20261205`, stacked on the
 [storage footprint](2026-12-05-storage-footprint.md) branch and delivered after it.
 
@@ -135,3 +135,5 @@ review Sonnet xhigh)
   - the `prepareSelection` upgrade path reads every pin on the UI isolate.
 
 Next: delivery after the storage footprint branch.
+
+**2026-12-06, wave 3 integration (coordinator):** merged into `feat/cleanup-wave3a-20261206` with the store follow-ups and public catalog part A (merge `a098d39a`; the muscle resolution worker now loads and verifies pin v3 shared parts, fixes `9ee4a7de`..`e65bbdff`, full suite 4731 passed, 16 skipped, 0 failed). The owner closed this session's work as done and replaced the per-plan device checks with one check of the complete wave 3 APK, after public catalog part B.

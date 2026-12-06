@@ -1,7 +1,7 @@
 # Storage footprint
 
 Date: 2026-12-05, revised the same day after design review and its re-check.
-Status: **Approved** by the owner on 2026-12-05 ("Approved"), including the D5 note on the public catalog bundle plan.
+Status: **Done** (owner, 2026-12-06; integrated in wave 3). **Approved** by the owner on 2026-12-05 ("Approved"), including the D5 note on the public catalog bundle plan.
 Lane: **Full.** Spec: [storage footprint](../specs/2026-12-05-storage-footprint.md)
 (acceptance S1–S11). Parent: [development](../alkion/development.md).
 Branch: `feat/storage-footprint-20261205` on wave 2 integration `09e4c727`.
@@ -290,3 +290,6 @@ Two pre-existing findings, not caused by this plan, became follow-ups:
    The app derives external/reported_mass for weighted equipment, so the
    synthetic year has no top sets, no PRs and no load chart.
 Next: delivery after wave 2 is published.
+
+**2026-12-06, wave 3 integration (coordinator):** merged into `feat/cleanup-wave3a-20261206` with the store follow-ups and public catalog part A (merge `a098d39a`; the muscle resolution worker now loads and verifies pin v3 shared parts, fixes `9ee4a7de`..`e65bbdff`, full suite 4731 passed, 16 skipped, 0 failed). The owner closed this session's work as done and replaced the per-plan device checks with one check of the complete wave 3 APK, after public catalog part B.
+T3's S6 coverage now comes from part A's shared-part tests and the merge's worker tests. The D5 re-measure of S1 needs a synthetic year written with pin v3; the mock generator port moves to public catalog part B.
