@@ -6,6 +6,31 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Public catalog bundle — 2026-12-06
+
+Implements part B of the [public catalog bundle plan](../plans/2026-11-23-public-catalog-bundle.md)
+on branch `feat/public-catalog-bundle-20261206`: wave 3 integration, not yet
+published and not on `main`. Contract and counts: [exercise catalog](exercise-catalog.md);
+licence: [licensing](licensing.md#exercise-catalog-data).
+
+- The approved public catalog is shipped in every build on this branch: 13 files in
+  `app/assets/catalog/` (432 variants in 129 families, with their search terms,
+  browse groups and muscle profiles), pinned to the export digest
+  `a8d847744b53799167da880939018c4f2ad2df300b54b536b540059c19f33e28` and manifest SHA-256
+  `074a1e5117b03b12c34de834c543552e33f3e2e85cf62bd5a9a558e8df5479ed`. Every launch loads
+  it and verifies it against that pair; a refused bundle shows the catalog-unavailable state
+  and local startup continues.
+- The private Dev gate, its environment flags, the staged catalog folder and the staging
+  and Dev build routes are gone; the catalog is no longer limited to private use. Data licence CC BY-SA 4.0 to the extent rights exist, attribution
+  psychonaut0, separate from the software and the artwork. The bundle's data is labelled
+  unreviewed editorial content in its `PROVENANCE.md`.
+- APK size (A7, release route, no private body assets): 314002983 to 314670788 bytes,
+  growth 667805 bytes. The 13 catalog entries are 600161 bytes compressed (4349800 raw);
+  `libapp.so` grows 65536 bytes (about 64 KiB: the reader code and the embedded schemas it
+  now reaches); the rest is ZIP headers and the asset manifest.
+- Earlier sections below name the removed Dev routes as they stood on their dates.
+- UNRUN: the owner phone check of a complete APK before publication.
+
 ## Store follow-ups — 2026-12-05
 
 Implements the [store follow-ups plan](../plans/2026-12-05-store-follow-ups.md) against its

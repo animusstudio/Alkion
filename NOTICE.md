@@ -24,6 +24,16 @@ rights in every file in this repository:
 - The 760 owner exercise illustrations in
   `app/assets/exercise_artwork/images/*.webp` have the separate
   [CC BY-SA 4.0 artwork notice](app/assets/exercise_artwork/NOTICE.md).
+- The exercise catalog data in `app/assets/catalog/` (exercises, search terms,
+  browse groups, muscle profiles and their schemas) is by psychonaut0 and is
+  licensed under **CC BY-SA 4.0** to the extent rights exist in that data. It is
+  separate from this software grant and from the artwork. An application may
+  display or bundle unchanged copies of it, with its notices intact, without that
+  application's code becoming subject to ShareAlike. See the
+  [catalog data notice](app/assets/catalog/NOTICE.md),
+  [provenance](app/assets/catalog/PROVENANCE.md) and
+  [licence text](app/assets/catalog/LICENSE.txt). Much of it is unreviewed
+  editorial content, as the provenance file labels.
 - Workout Guide frames, masters and notices in `app/assets/workout_guide/` retain
   their own licenses and attribution, including Everkinetic/Bryl Lim credits.
   They are kept in source only and are not bundled in the app
@@ -34,8 +44,8 @@ rights in every file in this repository:
 - Bundled fonts retain their accompanying OFL notices. Other third-party
   software, study material and assets retain their own terms and notices.
 - Brand/launcher artwork, names and trademarks, distinct non-software artwork,
-  private body models and external catalog/source content beyond the licensed
-  illustrations are outside this new software/artwork grant; their existing
+  private body models and external source content beyond the licensed
+  illustrations and the bundled catalog data are outside this new software/artwork grant; their existing
   rights and permissions are unchanged. Rights in the licensed illustrations
   continue across copies, media, formats and permitted adaptations. Private
   source files are not supplied; CC BY-SA does not require publishing them.

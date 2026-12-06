@@ -420,8 +420,8 @@ Debug-only `AlkionBody` logs report first-load milliseconds and cumulative
 frame count/draw milliseconds/max draw milliseconds at most once per second
 while drawing, plus state transitions. They contain no workout payload.
 
-For device measurement, the private Dev build can opt in to the same log in
-release mode: `ALKION_BODY_TIMING=1` together with `ALKION_PRIVATE_CATALOG_DEV=1`
+For device measurement, the local release test APK can opt in to the same log in
+release mode: `ALKION_BODY_TIMING=1` together with `ALKION_LOCAL_RELEASE_TEST=1`
 sets `BuildConfig.BODY_TIMING`. Every other build keeps it off. Status reports
 then carry an aggregate summary, recomputed at most once per second from
 fixed rings: frames and display messages in the window (`tFrames`, `tMsgs`),
