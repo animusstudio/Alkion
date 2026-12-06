@@ -84,6 +84,11 @@ flutter:
     - assets/exercise_artwork/images/
     - assets/icon/alkion-foreground-1024.png
     - assets/icon/entry/
+    # The approved public catalog export (CC BY-SA 4.0 data), byte-exact from
+    # tool/import_public_catalog.py. The manifest lists the schema copies and
+    # the reader refuses a listed file that is absent, so they ship too.
+    - assets/catalog/
+    - assets/catalog/schemas/
     # The private *.dev.json projection is included only by the guarded private
     # Dev catalog build. A normal Flutter build must never glob this directory.
     - assets/catalog_trial/README.md

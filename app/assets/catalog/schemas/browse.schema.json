@@ -1,0 +1,302 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:alkion:public-catalog-browse:schema:1",
+  "title": "Alkion public browse classification v1",
+  "description": "The existing alkion-catalog-browse shape (en, it, de, es), closed. projection_sha256 binds the public catalog file bytes; source_sha256 binds the source catalog the projection was made from, recorded in the manifest source_artifacts.",
+  "$ref": "#/$defs/browse",
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "catalog_revision": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "classification_revision": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$"
+    },
+    "group_key": {
+      "enum": [
+        "chest",
+        "back",
+        "shoulders",
+        "biceps",
+        "triceps",
+        "forearms",
+        "quads",
+        "hamstrings",
+        "glutes",
+        "calves",
+        "core",
+        "adductors",
+        "abductors",
+        "mobility",
+        "conditioning",
+        "whole_body"
+      ]
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "[^\\s]"
+    },
+    "group_names": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "en": {
+          "$ref": "#/$defs/label"
+        },
+        "it": {
+          "$ref": "#/$defs/label"
+        },
+        "de": {
+          "$ref": "#/$defs/label"
+        },
+        "es": {
+          "$ref": "#/$defs/label"
+        }
+      },
+      "required": [
+        "en",
+        "it",
+        "de",
+        "es"
+      ]
+    },
+    "group_synonyms": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "en": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/label"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "it": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/label"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "de": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/label"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "es": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/label"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "en",
+        "it",
+        "de",
+        "es"
+      ]
+    },
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/group_key"
+        },
+        "kind": {
+          "enum": [
+            "muscle",
+            "activity"
+          ]
+        },
+        "names": {
+          "$ref": "#/$defs/group_names"
+        },
+        "synonyms": {
+          "$ref": "#/$defs/group_synonyms"
+        }
+      },
+      "required": [
+        "key",
+        "kind",
+        "names",
+        "synonyms"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "muscle"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "key": {
+                "enum": [
+                  "chest",
+                  "back",
+                  "shoulders",
+                  "biceps",
+                  "triceps",
+                  "forearms",
+                  "quads",
+                  "hamstrings",
+                  "glutes",
+                  "calves",
+                  "core",
+                  "adductors",
+                  "abductors"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "activity"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "key": {
+                "enum": [
+                  "mobility",
+                  "conditioning",
+                  "whole_body"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "variant": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "variant_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "variant_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "status": {
+          "enum": [
+            "reviewed",
+            "unresolved"
+          ]
+        },
+        "target_groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/group_key"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "secondary_groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/group_key"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "activity_groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/group_key"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "variant_id",
+        "variant_revision",
+        "status",
+        "target_groups",
+        "secondary_groups",
+        "activity_groups"
+      ]
+    },
+    "browse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "const": "alkion-catalog-browse"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "classification_revision": {
+          "$ref": "#/$defs/classification_revision"
+        },
+        "source_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "catalog_revision": {
+          "$ref": "#/$defs/catalog_revision"
+        },
+        "projection_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/group"
+          },
+          "minItems": 1
+        },
+        "variants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/variant"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "format",
+        "schema_version",
+        "classification_revision",
+        "source_sha256",
+        "catalog_revision",
+        "projection_sha256",
+        "groups",
+        "variants"
+      ]
+    }
+  }
+}
