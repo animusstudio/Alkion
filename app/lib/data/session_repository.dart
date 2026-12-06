@@ -427,7 +427,11 @@ class SessionRepository {
       } on Object {
         // Unreadable or unresolved evidence: the set counts as unknown, not
         // by the sets columns a catalog set leaves null.
-        return LoggedSet.fromRow({...set, 'weight_kg': null, 'reps': null});
+        return LoggedSet.fromRow({
+          ...set,
+          'weight_kg': null,
+          'reps': null,
+        }, catalog: catalog);
       }
     }
 
