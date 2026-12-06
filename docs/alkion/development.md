@@ -124,21 +124,20 @@ historical evidence.
 2026-10-21 · [Local profile and workout completion](../plans/2026-10-20-local-profile-workflows.md) · Done.
 Focused checks and the normal APK are recorded in [acceptance](acceptance.md#profile-import-removal-2026-10-21).
 
-## Combined private catalog and optional connection build
+## Catalog and optional connection build
 
-Use the existing routes when an explicitly configured Dev APK needs both features.
-Stage the reviewed catalog/browse inputs with `make -C app stage-catalog-dev`,
-include `ALKION_CATALOG_DEV: true` alongside the public connection values in the
-explicit `ANIMUS_CONFIG` JSON, and run `build-apk-animus` with
-`ALKION_PRIVATE_CATALOG_DEV=1`. Select `ANIMUS_TARGET_PLATFORM=android-arm64` or
-`android-x64`, an existing disposable `ANDROID_USER_HOME`, and the existing
-`ANIMUS_LOOPBACK_HTTP` opt-in only for a local debug API. Then run the existing
-catalog APK verifier with `--development --build-mode debug` against that exact
-APK, staged mirror and current generated JNI directory. Keep the current private
-body-assets opt-in and verification when those assets are required. No extra
-build route or catalog redistribution grant is introduced. The isolated
-body-preview build still cannot enable Animus; this combination is restricted to
-the ordinary Dev debug target.
+The exercise catalog is bundled in every build ([catalog](exercise-catalog.md)), so
+no catalog step or flag exists. When an explicitly configured APK also needs the
+optional connection, put the public connection values in an explicit
+`ANIMUS_CONFIG` JSON and run `build-apk-animus`. Select
+`ANIMUS_TARGET_PLATFORM=android-arm64` or `android-x64`, an existing disposable
+`ANDROID_USER_HOME`, and the existing `ANIMUS_LOOPBACK_HTTP` opt-in only for a
+local debug API. Then check the packaged catalog against the approved bundle with
+`make -C app verify-catalog-apk CATALOG_APK=app/build/app/outputs/flutter-apk/app-dev-debug.apk`.
+`build-apk` and `build-apk-local-test-release` run that verifier themselves; the
+connection route does not. Keep the current private body-assets opt-in and
+verification when those assets are required. No extra build route is introduced.
+The isolated body-preview build still cannot enable Animus.
 
 ## Current standalone development
 
@@ -161,10 +160,11 @@ migration plan writes catalog-native data and starts from git history. The only
 export is the history export ([exports](exports.md)).
 
 The disposable catalog trial (its isolated APK, entry point and in-memory
-workout path) is removed since 2026-11-08. The exercise catalog runs only in the
-normal app, from the private Dev build: stage once with
-`make -C app stage-catalog`, then build with `make -C app build-catalog-dev`
-([catalog staging](exercise-catalog.md), [app README](../../app/README.md)).
+workout path) was removed on 2026-11-08. Since the public catalog bundle, the
+exercise catalog is read from `app/assets/catalog/` in every build with no staging
+step; import a newly approved export with `make -C app import-catalog
+CATALOG_EXPORT=<folder>` ([catalog](exercise-catalog.md),
+[app README](../../app/README.md)).
 
 Since 2026-11-08, History and Progress show no `reps-compat/1` compatibility
 caption; the derivation, its numbers and its exports are unchanged. When exact
@@ -172,8 +172,8 @@ alarms are not allowed, rest notifications fall back to inexact scheduling
 without a separate "may be delayed" notice. Since 2026-11-11 the rest
 notification's +30s and Skip rest act in the background through a durable
 intent journal that the app applies at its next drain
-([notification actions](recovery.md#notification-actions)); the private Dev
-release APK accepts `ALKION_NOTIFICATION_TRACE=1` for `alkion-notif` logcat
+([notification actions](recovery.md#notification-actions)); the local release
+test APK accepts `ALKION_NOTIFICATION_TRACE=1` for `alkion-notif` logcat
 markers. Every ARB key must be used by app
 code in all four locales (`test/l10n/unused_keys_test.dart`).
 

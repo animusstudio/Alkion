@@ -65,6 +65,37 @@ are outside this grant. The manifest's digests record identity and extraction;
 technical review does not establish anatomical correctness, coaching or medical
 evidence.
 
+## Exercise catalog data
+
+The exercise catalog bundled in every build lives in `app/assets/catalog/`: the
+catalog, browse, muscle and muscle-scope data files and their schemas, listed
+with SHA-256 digests in its `manifest.json`. The licensor and attribution name is
+**psychonaut0**, matching the artwork. The data is licensed **Creative Commons
+Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)** to the extent rights
+exist in it. This grant is separate from the AGPL-3.0-only software and from the
+artwork grant above; it adds nothing to either.
+
+The data notice adds one permission: an application may display or bundle
+unchanged copies of the data, with its notices intact, without that application's
+code becoming subject to ShareAlike. The application's software licence and the
+data licence stay separate. Shared adaptations of the data follow the CC BY-SA
+ShareAlike terms. The example credit in the notice is "Alkion exercise catalog -
+psychonaut0 (2026), CC BY-SA 4.0. Unmodified." The notice's wording governs; this
+guide does not add to it.
+
+Some search terms are product or brand names, kept only as search vocabulary; the
+names remain their owners', with no affiliation or endorsement. The data comes
+without warranty (section 5 of the licence text). Much of it is editorial content
+drafted with AI agent assistance and not yet accepted in a row-by-row human
+review; the provenance file counts it per class, and the data can be wrong. No
+legal review was obtained.
+
+Read the [data notice](../../app/assets/catalog/NOTICE.md),
+[provenance](../../app/assets/catalog/PROVENANCE.md) and
+[licence text](../../app/assets/catalog/LICENSE.txt) shipped with the data. They
+travel with it. See [the catalog page](exercise-catalog.md) for the contents and
+the import route.
+
 ## Separate material and rights
 
 | Material | Terms and boundary |
@@ -74,10 +105,10 @@ evidence.
 | Fonts in `app/assets/google_fonts/`, `docs/assets/brand/fonts/` and study folders | Their accompanying OFL notices remain in force, including for font material used in brand assets. |
 | Dependencies and third-party study material | Their own licenses/notices remain in force, including the [retained MakeHuman notice](../design/body-3d-study/assets/MakeHuman-LICENSE.md). The root grant does not relicense them. |
 | Brand/launcher artwork, names, logos and trademarks | Outside the new AGPL/software and owner-exercise CC grants. Existing permissions are unchanged; no trademark or endorsement permission is added. |
-| Distinct non-software artwork, private body models, external catalog inputs and other private content beyond the licensed illustrations | Outside these new grants. Rights in the licensed illustrations continue as described above. Existing source terms and staging/publication boundaries for distinct material remain; inclusion in a build or local access does not supply missing rights. |
+| Distinct non-software artwork, private body models, external source inputs and other private content beyond the licensed illustrations and the bundled catalog data | Outside these new grants. Rights in the licensed illustrations continue as described above. Existing source terms and staging/publication boundaries for distinct material remain; inclusion in a build or local access does not supply missing rights. |
 
 Keep [NOTICE.md](../../NOTICE.md), the applicable license texts, the owner-artwork
-notice, all third-party notices and required attribution available with source
+and catalog-data notices, all third-party notices and required attribution available with source
 redistribution. If distributing binaries or media separately, satisfy the
 applicable licenses in that medium, including source and attribution duties;
 the presence of source notices alone does not complete every distribution duty.
