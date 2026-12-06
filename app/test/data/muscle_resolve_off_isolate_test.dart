@@ -271,41 +271,66 @@ void main() {
   });
 
   group('a cached resolution does no pin work', () {
-    test('the same v2 selections decode no pin a second time', () async {
-      final store = await openStore('cached-v2');
-      try {
-        final fixture = yearCatalog(variants: 3, sharedBytes: 0);
-        final bundle = fixture.load();
-        final selections = await selectYear(store, bundle, variants: 3);
-        Future<Map<String, Map<String, Object?>>> resolve(
-          List<CatalogSelectionEvidence> group,
-        ) async => describeAll(
-          await CatalogExecutionRepository.local(store).resolveMuscles(
-            group,
-            currentBundle: bundle,
-            currentAssessment: true,
-          ),
-        );
-        var before = debugResolvedMusclePinDecodes;
-        final first = await resolve(selections.take(2).toList());
-        expect(debugResolvedMusclePinDecodes - before, 2);
-        before = debugResolvedMusclePinDecodes;
-        final mixed = await resolve(selections);
-        expect(
-          debugResolvedMusclePinDecodes - before,
-          1,
-          reason: 'only the uncached selection is read',
-        );
-        before = debugResolvedMusclePinDecodes;
-        final cached = await resolve(selections);
-        expect(debugResolvedMusclePinDecodes - before, 0);
-        expect(cached, mixed);
-        expect({for (final key in first.keys) key: mixed[key]}, first);
-        expect(cached.values.every((r) => r['available'] == true), isTrue);
-      } finally {
-        await store.close();
-      }
-    });
+    for (final version in [2, 3]) {
+      test(
+        'the same v$version selections decode no pin a second time',
+        () async {
+          final store = await openStore('cached-v$version');
+          try {
+            final fixture = yearCatalog(variants: 3, sharedBytes: 0);
+            final bundle = fixture.load();
+            var selections = await selectYear(store, bundle, variants: 3);
+            if (version == 2) {
+              // Version 2 pins as earlier builds stored them, shared parts
+              // inline: what a restored year holds.
+              selections = [
+                for (final (i, selection) in selections.indexed)
+                  await substitute(store, selection, 40, {
+                    'musclePinDigest': await insertV2Pin(
+                      store,
+                      bundle.muscleProfileFor(yearVariantId(i))!,
+                    ),
+                  }),
+              ];
+            }
+            Future<Map<String, Map<String, Object?>>> resolve(
+              List<CatalogSelectionEvidence> group,
+            ) async => describeAll(
+              await CatalogExecutionRepository.local(store).resolveMuscles(
+                group,
+                currentBundle: bundle,
+                currentAssessment: true,
+              ),
+            );
+            var before = debugResolvedMusclePinDecodes;
+            final first = await resolve(selections.take(2).toList());
+            expect(debugResolvedMusclePinDecodes - before, 2);
+            before = debugResolvedMusclePinDecodes;
+            final mixed = await resolve(selections);
+            expect(
+              debugResolvedMusclePinDecodes - before,
+              1,
+              reason: 'only the uncached selection is read',
+            );
+            before = debugResolvedMusclePinDecodes;
+            final cached = await resolve(selections);
+            expect(debugResolvedMusclePinDecodes - before, 0);
+            final recorded = await CatalogExecutionRepository.local(
+              store,
+            ).resolveMuscles(selections);
+            expect(debugResolvedMusclePinDecodes - before, 0);
+            expect(recorded.values.map((r) => r.profile!.version).toSet(), {
+              version,
+            });
+            expect(cached, mixed);
+            expect({for (final key in first.keys) key: mixed[key]}, first);
+            expect(cached.values.every((r) => r['available'] == true), isTrue);
+          } finally {
+            await store.close();
+          }
+        },
+      );
+    }
 
     test('a cached v3 year call checks each distinct shared part once and '
         're-hashes none a worker verified', () async {
@@ -960,6 +985,25 @@ Future<void> insertPin(
       '2026-12-05T00:00:00Z',
     ]),
   );
+}
+
+/// Stores [profile] as an earlier build's version 2 pin (shared parts
+/// inline, no `sharedParts`) and returns its digest.
+Future<String> insertV2Pin(
+  LocalStore store,
+  CatalogMuscleProfile profile,
+) async {
+  final pin = inlineMuscleSnapshot(profile)
+    ..['version'] = 2
+    ..remove('sharedParts');
+  final bytes = localBytes(pin);
+  await insertPin(
+    store,
+    catalogMusclePinNamespace,
+    'alkion-muscle-pin/2',
+    bytes,
+  );
+  return sha256.convert(bytes).toString();
 }
 
 /// Records [base] with [changes] as new immutable context and binding
