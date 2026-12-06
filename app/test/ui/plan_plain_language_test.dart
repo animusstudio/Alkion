@@ -55,6 +55,18 @@ Future<void> _tapText(WidgetTester tester, Finder host, String text) async {
   await settleReal(tester, ticks: 4);
 }
 
+/// Pumps real time until [done] holds, up to [maxTicks] ticks, so a real
+/// SQLite write in the worker isolate can finish on a slow machine.
+Future<void> _settleUntil(
+  WidgetTester tester,
+  bool Function() done, {
+  int maxTicks = 100,
+}) async {
+  for (var i = 0; i < maxTicks && !done(); i++) {
+    await settleReal(tester, ticks: 1);
+  }
+}
+
 Future<void> _tapKey(WidgetTester tester, Finder host, Key key) async {
   await scrollIntoView(tester, host, find.byKey(key));
   await tester.ensureVisible(find.byKey(key));
@@ -224,6 +236,7 @@ void main() {
       expect(closed, 0);
 
       await _tapText(tester, editor, l.plainWorkoutTryAgain);
+      await _settleUntil(tester, () => closed == 1);
       expect(closed, 1);
       expect(fault.actions, hasLength(2));
       expect(fault.actions[1].operationId, fault.actions[0].operationId);
@@ -272,6 +285,7 @@ void main() {
       );
 
       await _tapText(tester, host, l.plainWorkoutTryAgain);
+      await _settleUntil(tester, () => closed == 1);
       expect(closed, 1);
       final saved = (await tester.runAsync(
         () => ExerciseRepository.local(h.database).byId('ex3'),
@@ -331,6 +345,10 @@ void main() {
       expect(find.text(l.plainWorkoutOff), findsNothing);
       await tester.tap(find.text(l.plainWorkoutTryAgain));
       await settleReal(tester, ticks: 12);
+      await _settleUntil(
+        tester,
+        () => find.text(l.plainWorkoutSaveFailed).evaluate().isEmpty,
+      );
       expect(fault.actions, hasLength(2));
       expect(fault.actions[1].operationId, fault.actions[0].operationId);
       expect(find.text(l.plainWorkoutSaveFailed), findsNothing);

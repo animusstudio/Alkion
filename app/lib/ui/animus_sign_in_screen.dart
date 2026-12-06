@@ -12,6 +12,7 @@ import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import '../theme/workout_canvas.dart';
 import '../widgets/busy_row.dart';
+import '../widgets/pending_input.dart';
 import 'animus_sign_in.dart';
 
 /// The code screen submits on its own at this many digits.
@@ -102,82 +103,87 @@ class _AnimusSignInScreenRouteState extends State<AnimusSignInScreenRoute> {
         // The same quiet margin material as the other full-screen routes.
         body: WorkoutCanvas(
           child: SafeArea(
-            child: AutofillGroup(
-              onDisposeAction: AutofillContextAction.cancel,
-              child: ListenableBuilder(
-                listenable: _session,
-                builder: (context, _) {
-                  final session = _session;
-                  final end = session.end;
-                  final credentials =
-                      end == null &&
-                      session.screen == AnimusSignInScreen.credentials;
-                  final code =
-                      end == null && session.screen == AnimusSignInScreen.code;
-                  return SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      AppSpacing.sm,
-                      AppSpacing.lg,
-                      AppSpacing.lg,
-                    ),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 560),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: TextButton.icon(
-                                key: const Key('animus-sign-in-back'),
-                                onPressed: widget.actions.back,
-                                icon: const AlkionIcon(AlkionGlyph.back),
-                                label: Text(l.commonBack),
+            // A password manager's picker and the authenticator app both
+            // change the lifecycle state; the field must stay connected.
+            child: KeepFocusAcrossLifecycle(
+              child: AutofillGroup(
+                onDisposeAction: AutofillContextAction.cancel,
+                child: ListenableBuilder(
+                  listenable: _session,
+                  builder: (context, _) {
+                    final session = _session;
+                    final end = session.end;
+                    final credentials =
+                        end == null &&
+                        session.screen == AnimusSignInScreen.credentials;
+                    final code =
+                        end == null &&
+                        session.screen == AnimusSignInScreen.code;
+                    return SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.lg,
+                        AppSpacing.sm,
+                        AppSpacing.lg,
+                        AppSpacing.lg,
+                      ),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 560),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: TextButton.icon(
+                                  key: const Key('animus-sign-in-back'),
+                                  onPressed: widget.actions.back,
+                                  icon: const AlkionIcon(AlkionGlyph.back),
+                                  label: Text(l.commonBack),
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: AppSpacing.lg),
-                            // Mounted on every screen so the autofill group
-                            // keeps both fields; focus never reaches it hidden.
-                            Offstage(
-                              offstage: !credentials,
-                              child: ExcludeFocus(
-                                excluding: !credentials,
-                                child: _CredentialsStep(
+                              const SizedBox(height: AppSpacing.lg),
+                              // Mounted on every screen so the autofill group
+                              // keeps both fields; focus never reaches it hidden.
+                              Offstage(
+                                offstage: !credentials,
+                                child: ExcludeFocus(
+                                  excluding: !credentials,
+                                  child: _CredentialsStep(
+                                    session: session,
+                                    actions: widget.actions,
+                                    usernameFocus: _usernameFocus,
+                                    passwordFocus: _passwordFocus,
+                                  ),
+                                ),
+                              ),
+                              if (code)
+                                _CodeStep(
                                   session: session,
                                   actions: widget.actions,
-                                  usernameFocus: _usernameFocus,
-                                  passwordFocus: _passwordFocus,
+                                  focus: _codeFocus,
                                 ),
-                              ),
-                            ),
-                            if (code)
-                              _CodeStep(
-                                session: session,
-                                actions: widget.actions,
-                                focus: _codeFocus,
-                              ),
-                            if (end != null)
-                              _EndStep(end: end, actions: widget.actions),
-                            if (end == null) ...[
-                              if (session.busy)
-                                BusyRow(
-                                  l.animusSignInRunning,
-                                  key: const Key('animus-sign-in-progress'),
-                                ),
-                              if (session.windowEndsAt case final endsAt?)
-                                AnimusSignInCountdown(
-                                  key: const Key('animus-sign-in-countdown'),
-                                  endsAt: endsAt,
-                                  now: widget.now,
-                                ),
+                              if (end != null)
+                                _EndStep(end: end, actions: widget.actions),
+                              if (end == null) ...[
+                                if (session.busy)
+                                  BusyRow(
+                                    l.animusSignInRunning,
+                                    key: const Key('animus-sign-in-progress'),
+                                  ),
+                                if (session.windowEndsAt case final endsAt?)
+                                  AnimusSignInCountdown(
+                                    key: const Key('animus-sign-in-countdown'),
+                                    endsAt: endsAt,
+                                    now: widget.now,
+                                  ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -393,6 +399,7 @@ class _CodeStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final busy = session.busy;
+    final checking = session.checkingCode != null;
     return ListenableBuilder(
       listenable: session.code,
       builder: (context, _) => Column(
@@ -422,7 +429,14 @@ class _CodeStep extends StatelessWidget {
                 enableSuggestions: false,
                 enableIMEPersonalizedLearning: false,
                 style: WorkoutType.mono(size: 20, color: context.tokens.text),
-                decoration: InputDecoration(labelText: l.animusSignInCode),
+                decoration: InputDecoration(
+                  labelText: l.animusSignInCode,
+                  // The submitted digits, while they are checked.
+                  hint: checking ? _CheckingCode(session) : null,
+                  floatingLabelBehavior: checking
+                      ? FloatingLabelBehavior.always
+                      : null,
+                ),
                 onChanged: (value) {
                   if (value.length == animusSignInCodeLength) {
                     actions.submitCode();
@@ -445,6 +459,22 @@ class _CodeStep extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The code being checked, in the place of the field's text. Takes the
+/// session, not the digits, so this widget's own diagnostics never show them;
+/// the [Text] it builds still holds them while the code is checked, so a
+/// debug tree dump taken in those seconds can.
+class _CheckingCode extends StatelessWidget {
+  const _CheckingCode(this.session);
+  final AnimusSignInSession session;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    session.checkingCode ?? '',
+    key: const Key('animus-sign-in-code-checking'),
+    style: WorkoutType.mono(size: 20, color: context.tokens.dim),
+  );
 }
 
 class _EndStep extends StatelessWidget {
