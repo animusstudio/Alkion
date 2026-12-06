@@ -1,0 +1,133 @@
+# Catalog workouts in History volume, and a realistic synthetic year
+
+Status: Proposed 2026-12-06 (Standard lane). Branch
+`fix/catalog-history-volume-20261206`, stacked on
+[muscle resolution off the UI isolate](2026-12-05-startup-muscle-resolve.md) and
+delivered after it.
+
+## Outcome
+
+Found during the storage footprint device check on the restored synthetic year:
+
+1. **Catalog workouts never show weights in History or in the workout
+   summary.** Every one says "No weights to count", and volume is "—".
+   - History (`SessionRepository.watchSessionStats` → `historyVolumeOf`), its
+     last-4-weeks tile and the summary (`CompatibilityCoverage.sets`) count a
+     set only from the `sets.weight_kg`/`reps` columns.
+   - Catalog sets leave those null by design. The load lives in the catalog
+     set evidence (`reported_load`, `repetitions`).
+   - Progress and PRs already read the evidence through
+     `catalogLoadObservations`, so History and Progress disagree.
+2. **The synthetic year has no top sets, no PRs and no load chart.**
+   - The generator (`app/tool/mock_training_dataset_test.dart`) saves every
+     setup with `resistanceSource`/`loadConvention` "unknown".
+   - The app derives `external`/`reported_mass` for weighted equipment through
+     `catalogResistanceSource` in `catalog_runtime_state.dart`.
+   - So every derived result has `supported: 0`, Progress says "Load
+     progression isn't available" and no PR is ever found. The year does not
+     test those screens.
+
+## Decisions
+
+- **D1 One load rule.**
+  - A catalog working set counts toward volume exactly when Progress and PRs
+    would count it:
+    - the selection supports load progression (`load_reps`, `external`,
+      `reported_mass`);
+    - `reported_load` has an exact kg value;
+    - `repetitions` is a valid positive integer.
+  - Contribution: exact load × reps.
+  - Any other catalog set (bodyweight, assistance, band, unknown, invalid
+    values) counts in the total and never as zero, the way an unknown legacy
+    set is treated today.
+  - Warm-ups never count.
+  - Legacy sets keep their current rule unchanged.
+- **D2 Same numbers everywhere.** The History card, the last-4-weeks tile and
+  the workout summary use the same per-set rule and give the same totals for a
+  session. The last-4-weeks tile already sums the session values.
+- **D3 Evidence through the resolver.**
+  - History resolves version 2 set evidence through `CatalogSetResolver` over
+    its read, as the rest of the app does since the storage work.
+  - No stored bytes, schema or derived results change. Volume is a read-time
+    computation.
+- **D4 The generator mirrors the app.**
+  - Setups get their resistance source and load convention from the same
+    `catalogResistanceSource` rule the app uses, never a hard-coded value.
+  - The year is regenerated into a new dated folder under the private
+    `.data/mock-training-dataset/`. The 2026-12-05 output stays.
+- Non-goals:
+  - changing how PRs or top sets are derived;
+  - unit conversion rules;
+  - Today's weekly muscle-set volume, which counts sets, not tonnage;
+  - any migration.
+
+## Acceptance
+
+- A1 A finished catalog workout with weighted-equipment sets shows a History
+  volume equal to Σ load × reps over its working sets, with full coverage.
+  Warm-ups are excluded.
+- A2 Sets that are bodyweight, assistance, band, unknown-resistance or have
+  invalid values count in the "Based on K of N" total. They are never added as
+  zero, and a workout with only such sets still reads "No weights to count".
+- A3 For the same session, the History card, the last-4-weeks tile and the
+  workout summary agree on volume and coverage.
+- A4 Version 1 (embedded selection) and version 2 (selection reference)
+  evidence of the same sets give identical results.
+- A5 Legacy (non-catalog) sets and mixed legacy/catalog workouts keep the
+  current behaviour. Existing History, summary and coverage tests stay green.
+- A6 The regenerated year stores external/reported_mass for weighted
+  equipment and the derived resistance for the rest. Its derived results
+  include supported top sets and PRs, and the Progress exercise chart has
+  points.
+  - The generator's storage report is rerun.
+  - The S1 figures in the storage plan are updated if they move.
+- A7 Device: the regenerated year restored on the owner's phone shows
+  - History volume on its catalog workouts;
+  - PRs in History and Progress;
+  - a load chart for a barbell exercise;
+
+  with no visible stall when History opens.
+
+## Tasks
+
+**T1 History and summary volume from catalog evidence** (implement Opus xhigh,
+review Sonnet xhigh)
+- Owned files:
+  - `app/lib/data/models.dart`: the per-set load rule shared by
+    `historyVolumeOf` and `CompatibilityCoverage.sets`; reuse
+    `catalogLoadObservations`' rule rather than restating it.
+  - `app/lib/data/session_repository.dart`: `watchSessionStats` includes the
+    catalog evidence and resolves it.
+  - The summary's set source, only if it lacks evidence.
+  - Tests next to the existing History, summary and coverage tests.
+- Checks:
+  - the focused tests;
+  - `make -C app analyze`;
+  - `make -C app test TEST=--concurrency=2`;
+  - `make -C app alkion-store-recovery` with the workflow cases.
+- Host timing: the longest UI-isolate stall while History's stats stream
+  resolves a year, before → after. If it exceeds about 50 ms, report it rather
+  than optimising inside this task.
+
+**T2 Realistic resistance in the synthetic year** (implement Opus xhigh,
+review Sonnet xhigh)
+- Owned files:
+  - `app/tool/mock_training_dataset_test.dart`;
+  - a focused generator test if one exists or is cheap.
+- Regenerate into `.data/mock-training-dataset/<date>/` with the README
+  updated.
+- Rerun the storage report and record the figures here.
+- Checks: the generator run itself, `make -C app analyze`, and the A6
+  assertions read from the generated snapshot.
+
+**T3 Device check** (coordinator)
+- Build the private dev APK at the final commit.
+- Install it in place.
+- Restore the regenerated year on a fresh install (the restore path on the
+  current build), then run A7 over adb with screen recording.
+
+## Task state
+
+- T1, T2, T3: not started.
+
+Next: owner approval.
