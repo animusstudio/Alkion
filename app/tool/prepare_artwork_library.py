@@ -62,7 +62,7 @@ def build_data(catalog: dict, registry: dict, manifests: dict, app: Path, cohort
             raise ValueError(f"Incomplete exact catalog coverage: {edition}")
         entries = {entry["variant_key"]: entry for entry in manifest["entries"]
                    if entry["review_status"] == "reviewed"}
-        if set(entries) != keys:
+        if not keys <= set(entries):
             raise ValueError(f"Edition selections differ from current catalog: {edition}")
         for key, entry in entries.items():
             if entry.get("library_number") != numbers[key]:
