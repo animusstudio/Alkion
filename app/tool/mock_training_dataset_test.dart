@@ -1,24 +1,29 @@
-// Private synthetic dataset generator, not part of the test suite: it runs
-// only when MOCK_DATASET_OUT names a fresh output directory.
+// Synthetic dataset generator, not part of the test suite: it runs only when
+// MOCK_DATASET_OUT names a fresh output directory.
 //
 // It writes one pseudorealistic year of training into a disposable profile by
 // driving the app's own repositories (catalog selection, day templates, the
 // workflow draft and the catalog workout finish, with the recovery snapshot a
 // live workout's finish carries), then publishes a manual
-// `.alkionbackup` with the app's own backup writer and verifies it as
-// restorable. A JSON mirror of the generated plan is written beside it.
+// `.alkionbackup` with the app's own backup writer, verifies it as
+// restorable, restores it into a second disposable profile and resolves every
+// selection's muscle pin there. A JSON mirror of the generated plan is
+// written beside it.
 //
 //   MOCK_DATASET_OUT=/abs/fresh/dir \
-//   MOCK_DATASET_CATALOG=/abs/path/to/app/assets/catalog_trial \
 //   make -C app test TEST=tool/mock_training_dataset_test.dart
 //
-// The catalog must be the staged private development catalog the target APK
-// was built with: selections pin its digest. The output is private test data.
+// The catalog is the bundled public catalog every build ships
+// (`assets/catalog/`), loaded as startup loads it: `loadBundledCatalog` with
+// the approved pair. Selections pin its digest and record
+// `alkion-muscle-pin/3` pins, so the backup restores on any build that ships
+// the same export. The output is synthetic test data; never commit it.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:alkion/catalog/catalog.dart';
+import 'package:alkion/catalog/catalog_loader.dart';
 import 'package:alkion/catalog_ui/catalog_runtime_state.dart'
     show catalogResistanceSource;
 import 'package:alkion/data/bodyweight_repository.dart';
@@ -33,9 +38,11 @@ import 'package:alkion/data/progress_repository.dart';
 import 'package:alkion/data/session_repository.dart' show SessionRepository;
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
+import 'package:alkion/domain/evidence.dart' show localBytes;
 import 'package:alkion/domain/local_action.dart' show OperationDependency;
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/recovery/backup.dart';
+import 'package:alkion/recovery/restore.dart';
 import 'package:alkion/session/active_session_controller.dart'
     show
         BlockState,
@@ -77,14 +84,19 @@ class Lift {
   final bool addLoad, barbell;
 }
 
+// Every key is a variant of the bundled public catalog. It has no flat
+// barbell or two-dumbbell bench press, barbell curl or plain dumbbell hammer
+// curl, so the year benches on the Smith machine (machine chest press on a
+// busy day), presses dumbbells from the floor in the hotel, and curls a cable
+// straight bar and alternating hammer curls instead.
 const _lifts = [
   Lift('back_squat', 118, 2.5, gain: 0.14, barbell: true),
   Lift('front_squat', 92, 2.5, gain: 0.12, barbell: true),
-  Lift('barbell_bench_press', 94, 2.5, gain: 0.11, barbell: true),
   Lift('incline_barbell_press', 80, 2.5, gain: 0.11, barbell: true),
-  Lift('smith_flat_press', 88, 2.5, gain: 0.11),
+  Lift('smith_flat_press', 94, 2.5, gain: 0.11),
+  Lift('machine_flat_press', 92, 5, gain: 0.12),
   Lift('incline_dumbbell_press', 33, 2, gain: 0.12),
-  Lift('dumbbell_bench_press', 37, 2, gain: 0.12),
+  Lift('dumbbell_floor_press', 35, 2, gain: 0.12),
   Lift('conventional_deadlift', 152, 2.5, gain: 0.13, barbell: true),
   Lift('barbell_rdl', 118, 2.5, gain: 0.13, barbell: true),
   Lift('dumbbell_rdl', 40, 2, gain: 0.1),
@@ -127,9 +139,9 @@ const _lifts = [
   Lift('ez_skull_crusher', 40, 2.5, gain: 0.12),
   Lift('ez_overhead_extension', 40, 2.5, gain: 0.13),
   Lift('ez_bar_curl', 46, 2.5, gain: 0.12),
-  Lift('barbell_curl', 50, 2.5, gain: 0.12, barbell: true),
+  Lift('cable_straight_bar_curl', 46, 2.5, gain: 0.12),
   Lift('incline_dumbbell_curl', 16, 2, gain: 0.12),
-  Lift('dumbbell_hammer_curl', 20, 2, gain: 0.12),
+  Lift('alternating_dumbbell_hammer_curl', 20, 2, gain: 0.12),
   Lift('standing_dumbbell_curl', 18, 2, gain: 0.12),
   Lift('bayesian_cable_curl', 14, 1.25, gain: 0.14),
   Lift('cable_crunch', 62, 2.5, gain: 0.12),
@@ -140,7 +152,7 @@ final _liftByKey = {for (final l in _lifts) l.key: l};
 
 /// Occasional on-the-day swaps (equipment busy, joint niggle).
 const _substitutes = {
-  'barbell_bench_press': 'smith_flat_press',
+  'smith_flat_press': 'machine_flat_press',
   'back_squat': 'hack_squat',
   'wide_grip_pulldown': 'machine_pulldown',
   'cable_row_triangle': 'machine_supported_row',
@@ -195,7 +207,7 @@ const _phases = [
     [
       Day('Full body A', 'legs, chest, back', 1, [
         S('back_squat', 3, 5, 8, 2, wu: 2),
-        S('barbell_bench_press', 3, 6, 10, 2, wu: 2),
+        S('smith_flat_press', 3, 6, 10, 2, wu: 2),
         S('barbell_row', 3, 8, 12, 2, wu: 1),
         S('standing_dumbbell_lateral_raise', 2, 12, 15, 1),
         S('rope_pushdown', 2, 10, 15, 1),
@@ -220,7 +232,7 @@ const _phases = [
     '2026-04-26',
     [
       Day('Upper A', 'chest, back, arms', 1, [
-        S('barbell_bench_press', 4, 5, 8, 2, wu: 2),
+        S('smith_flat_press', 4, 5, 8, 2, wu: 2),
         S('barbell_row', 4, 6, 10, 2, wu: 1),
         S('seated_dumbbell_press', 3, 8, 12, 2),
         S('wide_grip_pulldown', 3, 8, 12, 2),
@@ -264,7 +276,7 @@ const _phases = [
     '2026-08-02',
     [
       Day('Push', 'chest, shoulders, triceps', 1, [
-        S('barbell_bench_press', 4, 6, 10, 2, wu: 2),
+        S('smith_flat_press', 4, 6, 10, 2, wu: 2),
         S('incline_dumbbell_press', 3, 8, 12, 2),
         S('machine_shoulder_press', 3, 8, 12, 2),
         S('cable_fly_mid', 3, 12, 15, 1),
@@ -278,7 +290,7 @@ const _phases = [
         S('cable_row_wide', 3, 10, 12, 2),
         S('machine_reverse_fly', 3, 12, 20, 1),
         S('ez_bar_curl', 3, 8, 12, 1),
-        S('dumbbell_hammer_curl', 3, 10, 12, 1),
+        S('alternating_dumbbell_hammer_curl', 3, 10, 12, 1),
         S('machine_shrug', 2, 10, 15, 1),
       ]),
       Day('Legs', 'quads, glutes, hamstrings', 3, [
@@ -308,12 +320,12 @@ const _phases = [
         S('smith_calf_raise', 4, 8, 12, 1),
       ]),
       Day('Upper heavy', 'bench focus', 2, [
-        S('barbell_bench_press', 5, 3, 5, 2, wu: 3),
+        S('smith_flat_press', 5, 3, 5, 2, wu: 3),
         S('pull_up', 4, 4, 6, 2),
         S('seated_barbell_press', 3, 5, 8, 2, wu: 1),
         S('chest_supported_dumbbell_row', 3, 8, 10, 2),
         S('parallel_bar_dip', 3, 6, 10, 2),
-        S('barbell_curl', 3, 6, 10, 1),
+        S('cable_straight_bar_curl', 3, 6, 10, 1),
       ]),
       Day('Lower volume', 'deadlift focus', 4, [
         S('conventional_deadlift', 4, 3, 5, 2, wu: 4),
@@ -341,7 +353,7 @@ const _phases = [
 
 /// Off-plan dumbbell sessions in a hotel gym during the summer holiday.
 const _hotel = [
-  S('dumbbell_bench_press', 3, 10, 15, 2),
+  S('dumbbell_floor_press', 3, 10, 15, 2),
   S('goblet_squat', 3, 12, 15, 2),
   S('dumbbell_row', 3, 10, 12, 2),
   S('dumbbell_rdl', 3, 10, 12, 2),
@@ -580,6 +592,8 @@ GenBlock simulateBlock(
 // ── Generator ────────────────────────────────────────────────────────────────
 
 void main() {
+  // The asset read of loadBundledCatalog needs the binding.
+  TestWidgetsFlutterBinding.ensureInitialized();
   final out = Platform.environment['MOCK_DATASET_OUT'];
   test(
     'generate one synthetic training year as a restorable backup',
@@ -589,10 +603,7 @@ void main() {
         fail('MOCK_DATASET_OUT must be a fresh empty directory: $out');
       }
       outDir.createSync(recursive: true);
-      final catalogDir =
-          Platform.environment['MOCK_DATASET_CATALOG'] ??
-          'assets/catalog_trial';
-      await _generate(outDir, Directory(catalogDir));
+      await _generate(outDir);
     },
     skip: out == null ? 'set MOCK_DATASET_OUT to generate' : false,
     timeout: const Timeout(Duration(minutes: 30)),
@@ -611,35 +622,31 @@ String _id(String key) =>
 String _loadConvention(String source) =>
     source == 'external' ? 'reported_mass' : 'unknown';
 
-Future<void> _generate(Directory outDir, Directory catalogDir) async {
-  final catalogBytes = await File(
-    '${catalogDir.path}/catalog.dev.json',
-  ).readAsBytes();
-  // The same verified construction as loadDevelopmentCatalog, unswallowed.
-  List<int> read(String name) =>
-      File('${catalogDir.path}/$name').readAsBytesSync();
+Future<void> _generate(Directory outDir) async {
+  // Exactly the startup load: every bundled asset, verified off the UI
+  // isolate against the approved pair. A refusal fails the run.
+  final input = await loadBundledCatalog(approval: approvedPublicCatalog);
+  final bundle = input.bundle;
+  if (bundle == null) fail('the bundled public catalog did not load');
   final manifest =
-      jsonDecode(utf8.decode(read('manifest.dev.json')))
+      jsonDecode(File('${publicCatalogAssets}manifest.json').readAsStringSync())
           as Map<String, dynamic>;
-  final browse = manifest['browse'];
-  final v4 = manifest['schema_version'] == 4;
-  final bundle = CatalogBundle.fromBytes(
-    muscleBundleBytes: v4 ? read('muscles.dev.json') : null,
-    trustedScopeRegistryBytes: v4 ? read('muscle-scopes.dev.json') : null,
-    catalogBytes,
-    expectedSha256: manifest['projection_sha256'] as String,
-    browseBytes: browse is Map ? read('browse.dev.json') : null,
-    browseSha256: browse is Map && browse['projection_sha256'] is String
-        ? browse['projection_sha256'] as String
-        : null,
-    browseRevision: browse is Map && browse['classification_revision'] is String
-        ? browse['classification_revision'] as String
-        : null,
-    sourceSha256: manifest['source_sha256'] is String
-        ? manifest['source_sha256'] as String
-        : null,
-  );
+  final listed = {
+    for (final row in manifest['files'] as List)
+      (row as Map)['path'] as String: row['sha256'] as String,
+  };
+  expect(bundle.isPublic, isTrue);
+  expect(bundle.digest, listed['catalog.json']);
   expect(bundle.catalogRevision, manifest['catalog_revision']);
+  final catalog = <String, Object?>{
+    'source': 'bundled public catalog (app/assets/catalog)',
+    'export_digest': approvedPublicCatalog.exportDigest,
+    'manifest_sha256': approvedPublicCatalog.manifestSha256,
+    'catalog_revision': bundle.catalogRevision,
+    'catalog_json_sha256': bundle.digest,
+    'muscles_json_sha256': listed['muscles.json'],
+    'muscle_pin_schema': catalogMusclePinSchema,
+  };
   final variantByKey = {for (final v in bundle.variants.values) v.key: v};
   for (final key in _liftByKey.keys) {
     if (variantByKey[key]?.measurementProfileKey != 'load_reps') {
@@ -657,19 +664,60 @@ Future<void> _generate(Directory outDir, Directory catalogDir) async {
     schema: remoteRecoverySchemaRegistry(),
   );
   try {
-    await _populate(db, bundle, variantByKey, outDir, catalogBytes);
+    await _populate(db, bundle, variantByKey, outDir, catalog);
+    final pins = await _checkMusclePins(db, bundle);
     final receipt = await createBackup(db, outDir);
     final verified = await verifyBackupFile(
       File(receipt.path),
       schema: db.schema,
       restorableOnly: true,
     );
+    // Restore the backup into a second, empty disposable support root, as
+    // Restore backup on a fresh install does, and resolve every selection's
+    // pin from the restored store alone.
+    final restoreRoot = Directory(
+      '${work.path}/restored/dev.animusstudio.alkion.dev',
+    );
+    // The support folder's parent exists on a device; the restore prepares
+    // beside the support root.
+    restoreRoot.parent.createSync();
+    final restoreWork = Directory('${work.path}/restore-work')..createSync();
+    await RestoreService(
+      restoreRoot,
+      workDirectory: restoreWork,
+    ).restore(File(receipt.path));
+    final restoredProfile = (await AlkionProfile.existing(
+      supportRoot: restoreRoot,
+    ))!;
+    expect(restoredProfile.profileId, verified.profileId);
+    final restored = await LocalStore.open(
+      profile: restoredProfile,
+      expectedProfileId: restoredProfile.profileId,
+      schema: remoteRecoverySchemaRegistry(),
+    );
+    final Map<String, Object?> restoredPins;
+    try {
+      restoredPins = await _checkMusclePins(restored, bundle);
+    } finally {
+      await restored.close();
+    }
+    expect(restoredPins, pins);
     final summary = File('${outDir.path}/mock-training-year.summary.json');
     final s = jsonDecode(await summary.readAsString()) as Map<String, Object?>;
+    s['muscle_pins'] = pins;
     s['backup'] = {
       'file': receipt.path.split('/').last,
+      'backup_id': receipt.path
+          .split('/')
+          .last
+          .replaceFirst(RegExp(r'\.alkionbackup$'), ''),
+      'profile_id': verified.profileId,
+      'created_at': verified.createdAt,
+      'schema_user_version': verified.userVersion,
       'container_sha256': verified.containerSha256,
+      'container_bytes': File(receipt.path).lengthSync(),
       'restorable_in_app': true,
+      'restored_and_pins_resolved': true,
     };
     await summary.writeAsString(const JsonEncoder.withIndent('  ').convert(s));
     // ignore: avoid_print
@@ -684,6 +732,72 @@ Future<void> _generate(Directory outDir, Directory catalogDir) async {
     await db.close();
     await work.delete(recursive: true);
   }
+}
+
+/// Every stored selection in [db] binds the shipped `catalog.json` bytes and
+/// a version 3 muscle pin (shared parts in `catalog_pins`) that resolves, from
+/// the store alone, to the profile [bundle] builds for its variant, and the
+/// current assessment of [bundle] accepts it. Returns the pin counts.
+Future<Map<String, Object?>> _checkMusclePins(
+  LocalStore db,
+  CatalogBundle bundle,
+) async {
+  final setups = await ProgressExerciseHistory.local(
+    db,
+  ).watchSetups().first.timeout(const Duration(seconds: 30));
+  final selections = [for (final s in setups) s.selection];
+  expect(selections, isNotEmpty);
+  final repo = CatalogExecutionRepository.local(db);
+  final recorded = await repo.resolveMuscles(selections);
+  final current = await repo.resolveMuscles(
+    selections,
+    currentBundle: bundle,
+    currentAssessment: true,
+  );
+  final coverage = <String, int>{};
+  for (final selection in selections) {
+    final expected = bundle.muscleProfileFor(selection.variantId!)!;
+    expect(selection.bundleDigest, bundle.digest);
+    expect(selection.musclePinNamespace, catalogMusclePinNamespace);
+    expect(
+      selection.musclePinDigest,
+      sha256.convert(localBytes(expected.toJson())).toString(),
+    );
+    final pin = recorded[selection.muscleResolutionKey]!;
+    expect(pin.available, isTrue, reason: pin.reason);
+    expect(pin.profile!.version, 3);
+    expect(pin.profile!.toJson(), expected.toJson());
+    final now = current[selection.muscleResolutionKey]!;
+    expect(now.reason, isNull);
+    expect(now.available, isTrue);
+    await db.readTransaction((tx) => validateCatalogSelection(tx, selection));
+    coverage[expected.coverage] = (coverage[expected.coverage] ?? 0) + 1;
+  }
+  final rows = await db.getAll(
+    'SELECT namespace, schema_version, COUNT(*) AS n FROM catalog_pins '
+    'GROUP BY namespace, schema_version ORDER BY namespace, schema_version',
+  );
+  final byNamespace = <String, Map<String, int>>{
+    for (final row in rows) row['namespace'] as String: {},
+  };
+  for (final row in rows) {
+    byNamespace[row['namespace']]![row['schema_version'] as String] =
+        row['n'] as int;
+  }
+  expect(byNamespace[catalogMusclePinNamespace], {
+    catalogMusclePinSchema: {
+      for (final s in selections) s.musclePinDigest,
+    }.length,
+  });
+  expect(byNamespace[catalogMuscleSharedNamespace]?.keys, [
+    catalogMuscleSharedSchema,
+  ]);
+  return {
+    'selections': selections.length,
+    'distinct_pins': {for (final s in selections) s.musclePinDigest}.length,
+    'coverage_by_selection': coverage,
+    'catalog_pins': byNamespace,
+  };
 }
 
 bool _fixedWidth(String type) =>
@@ -822,7 +936,7 @@ Future<void> _populate(
   CatalogBundle bundle,
   Map<String, CatalogVariant> variantByKey,
   Directory outDir,
-  List<int> catalogBytes,
+  Map<String, Object?> catalog,
 ) async {
   final sim = Sim();
   final executions = CatalogExecutionRepository.local(db);
@@ -891,12 +1005,8 @@ Future<void> _populate(
     'synthetic': true,
     'note':
         'Synthetic test data only. Generated through the app repositories '
-        'against the staged private development catalog.',
-    'catalog': {
-      'catalog_revision': bundle.catalogRevision,
-      'catalog_dev_json_sha256': sha256.convert(catalogBytes).toString(),
-      'bundle_digest': bundle.digest,
-    },
+        'against the bundled public catalog.',
+    'catalog': catalog,
     'range': {'first': isoDay(_first), 'last': isoDay(_last)},
     'targets': _targets,
     'gaps': [
@@ -1496,7 +1606,7 @@ Future<void> _populate(
       'e1rm_kg_first_vs_last_6_weeks': {
         for (final k in [
           'back_squat',
-          'barbell_bench_press',
+          'smith_flat_press',
           'barbell_rdl',
           'conventional_deadlift',
           'barbell_row',
