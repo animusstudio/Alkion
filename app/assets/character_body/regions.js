@@ -2,15 +2,32 @@
 // Source frame: height 2, +Y superior, +Z anterior, before pose/fullness.
 // These bounded superficial fields are original geometry definitions. They
 // never inspect exercise art, anatomical names or workout relationships.
-export const surfaceProjectionRevision='alkion-surface-3';
+export const surfaceProjectionRevision='alkion-surface-4';
 export const surfaceRegions=Object.freeze([null,'chest','back','shoulders','quads','hamstrings','calves','biceps','triceps','glutes','core','forearms','adductors','abductors']);
 export const regionProjectionGLSL=`
+ // A stable body-space grain: fixed to the surface, never to the screen, so
+ // a rim does not shimmer while the figure turns.
+ #ifdef GL_FRAGMENT_PRECISION_HIGH
+ highp float zoneGrain(highp vec3 p){highp vec3 q=floor(p*150.0);return fract(sin(dot(q,vec3(12.9898,78.233,37.719)))*43758.5453);}
+ #else
+ float zoneGrain(vec3 p){vec3 q=floor(p*150.0);return fract(dot(q,vec3(.7548777,.5698403,.4142136)));}
+ #endif
+ // Rounded fields: d<1 inside, 1 on the outline. The outline dissolves over
+ // a band of ±rim, so a zone reads as an area, never a cut-out shape.
+ float zoneShape(vec2 q){vec2 a=pow(abs(q),vec2(2.4));return pow(a.x+a.y,1.0/2.4);}
+ bool inZone(float d,vec3 p,float rim){return d<1.0+rim*(2.0*zoneGrain(p)-1.0);}
  float projectRegion(vec3 p,float original){
   float x=abs(p.x);
-  // Posterior pelvis: exclude spine/cleft, anterior hip and proximal thighs.
-  if(p.y>-.10&&p.y<.17&&x>.025&&x<.205&&p.z<-.035)return 9.0/255.0;
-  // Abdominal wall and lateral obliques, below the chest, above the groin.
-  if(p.y>.10&&p.y<.405&&x<(.145+.10*(p.y-.10))&&p.z>.005)return 10.0/255.0;
+  // Posterior pelvis: one rounded lobe per side, clear of the cleft, the
+  // lower back, the lateral hip and the proximal thighs.
+  float glute=max(zoneShape(vec2((x-.104)/.098,(p.y-.035)/(p.y<.035?.115:.12))),
+   max(1.0+(.016-x)/.025,1.0+(p.z+.04)/.05));
+  if(inZone(glute,p,.16))return 9.0/255.0;
+  // Abdominal wall and lateral obliques, below the chest, above the groin:
+  // a shield that narrows toward the groin and rounds at both ends.
+  float core=max(zoneShape(vec2(x/(.112+.05*smoothstep(.08,.36,p.y)),(p.y-.255)/.155)),
+   1.0+(.012-p.z)/.05);
+  if(inZone(core,p,.14))return 10.0/255.0;
   // Both lower arms, between elbow and wrist; hands and upper arms excluded.
   if(p.y>.035&&p.y<.305&&x>.335&&x<.515)return 11.0/255.0;
   // The hip fields below claim only surface the source masks leave unpainted,
