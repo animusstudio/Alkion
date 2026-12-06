@@ -16,9 +16,7 @@ const _ex = Exercise(
   id: 'lp',
   name: 'Leg press',
   slug: 'lp',
-  muscleGroup: 'quads',
   compound: true,
-  plateStepKg: 2.5,
   isTemplate: false,
 );
 

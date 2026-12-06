@@ -132,7 +132,7 @@ expectedSchemaDigest)`. IDs must be contiguous, at most 8:
 | 5 | Catalog integration | Catalog bindings, tracking contexts and typed execution evidence |
 | 6 | Animus recovery | Server attachment G, immutable operation O, durable API intents, archives, finite stages and response evidence |
 | 7 | Animus attachment release | Capped, deduplicated released-attachment archive and a transient release lease; the attachment, intent and evidence retain triggers admit deletion only under that lease, of a ready, never-archived attachment and its settled intents, and never of a 2xx response on a non-discovery path |
-| 8 | Legacy store removal | Drops the three `reps_compat1_*` views. The legacy columns (`exercises.muscle_group`, `base_weight_kg`, `plate_step_kg` and the like) stay in the tables, inert: never read, written empty or null. A guard rechecks the legacy predicate and compares per-table digests (excluding `schema_migrations`) inside the migration transaction |
+| 8 | Legacy store removal | Drops the three `reps_compat1_*` views. The legacy columns (`exercises.muscle_group`, `base_weight_kg`, `plate_step_kg` and the like) stay in the tables. No model field reads them, and new exercise rows leave them `NULL` (catalog rows write `muscle_group=''`). Only the export and the Animus translation read them directly (2026-12-05, [store follow-ups](../specs/2026-12-05-store-follow-ups.md)). A guard rechecks the legacy predicate and compares per-table digests (excluding `schema_migrations`) inside the migration transaction |
 
 Pass the same registry to `LocalStore.open(..., schema: registry)` on every open.
 Each appended migration supplies a independently verified resulting sqlite_master

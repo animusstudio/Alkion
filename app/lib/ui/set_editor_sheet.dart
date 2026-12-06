@@ -554,9 +554,8 @@ class _SetEditorSheetState extends State<SetEditorSheet> {
   }
 
   /// Appends a new working set, seeded from the last working set (or the
-  /// heaviest existing set, or the exercise's start weight in an empty
-  /// block) with no RIR, so the user usually only needs minor tweaks, then
-  /// opens its card.
+  /// heaviest existing set, or 0 in an empty block) with no RIR, so the user
+  /// usually only needs minor tweaks, then opens its card.
   Future<void> _addSet() async {
     if (_adding) {
       // An add is owed or queued: retry it, never add a second one.
@@ -579,7 +578,7 @@ class _SetEditorSheetState extends State<SetEditorSheet> {
     final double w =
         last?.weightKg ??
         (_sets.isEmpty
-            ? widget.exercise.baseWeightKg ?? 0.0
+            ? 0.0
             : _sets.map((s) => s.weightKg).reduce((a, b) => a >= b ? a : b));
     final int r = last?.reps ?? (widget.exercise.defaultRepLow ?? 8);
     final weightKnown = last?.weightKnown ?? true,

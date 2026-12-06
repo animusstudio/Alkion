@@ -27,15 +27,8 @@ FinishedSession fin({
       ),
 );
 
-Exercise ex(String id) => Exercise(
-  id: id,
-  name: id,
-  slug: id,
-  muscleGroup: 'chest',
-  compound: true,
-  plateStepKg: 2.5,
-  isTemplate: false,
-);
+Exercise ex(String id) =>
+    Exercise(id: id, name: id, slug: id, compound: true, isTemplate: false);
 
 BlockState block(String exId, List<SetState> warm, List<SetState> work) =>
     BlockState(

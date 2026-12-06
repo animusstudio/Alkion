@@ -271,7 +271,8 @@ Future<void> openActiveSession(
 /// double tap), its snapshot is no longer resumable, or the session is gone.
 ///
 /// Writes nothing to the database: the finished rows are replaced only when
-/// the resumed workout is finished again (see `replaceSession`).
+/// the resumed workout is finished again, by the workout-replace action that
+/// `WorkoutRepository.prepareFinish` prepares for a non-zero base revision.
 Future<ActiveSessionController?> prepareResume(
   SessionManager manager,
   String sessionId, {

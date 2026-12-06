@@ -210,9 +210,7 @@ void main() {
       id: 'synthetic-resume',
       name: 'Synthetic press',
       slug: 'synthetic-resume',
-      muscleGroup: 'chest',
       compound: true,
-      plateStepKg: 2.5,
       isTemplate: false,
     );
     final controller = ActiveSessionController()

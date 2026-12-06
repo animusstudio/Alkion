@@ -52,14 +52,13 @@ String localizedMuscle(BuildContext context, String key) {
   }
 }
 
-// ── Exercise-level `muscle_group` display ────────────────────────────────────
-// Kept only for the screens that still show an exercise's stored
-// `muscle_group` (the old exercise sheet, the exercise editor's muscle chips
-// and the library's grouping). Delete with their last caller; nothing here is
-// muscle attribution.
+// ── English fallback labels ──────────────────────────────────────────────────
+// The fallback [localizedMuscle] uses for a key without an ARB string. No
+// screen reads or shows an exercise's stored `muscle_group` column, and
+// nothing here is muscle attribution.
 
-/// English labels of the eight original `muscle_group` values, in their
-/// display order.
+/// English labels of the eight original muscle group keys, in their display
+/// order.
 const Map<String, String> kMuscleLabels = {
   'chest': 'Chest',
   'back': 'Back',

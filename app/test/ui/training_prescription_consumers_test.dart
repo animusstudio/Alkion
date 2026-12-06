@@ -208,9 +208,7 @@ void main() {
             two,
             ExerciseDraft(
                 name: stored.name,
-                muscleGroup: stored.muscleGroup,
                 compound: stored.compound,
-                plateStepKg: stored.plateStepKg,
                 defaultRirLow: 0,
                 defaultRirHigh: 0,
                 defaultRepLow: 6,

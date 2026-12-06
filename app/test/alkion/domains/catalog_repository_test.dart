@@ -48,9 +48,7 @@ void main() {
       final before = (await repo.byId('source-like'))!;
       final edit = ExerciseDraft(
         name: 'Renamed',
-        muscleGroup: before.muscleGroup,
         compound: before.compound,
-        plateStepKg: before.plateStepKg,
         localRevision: before.localRevision,
         rawFields: before.rawFields,
         changedFields: {'name'},
