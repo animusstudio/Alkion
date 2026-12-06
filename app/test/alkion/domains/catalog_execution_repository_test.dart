@@ -39,6 +39,8 @@ void main() {
     schema: catalogExecutionSchemaRegistry(),
   );
   setUp(() async {
+    // The verified shared-part cache is process-wide; start every test cold.
+    resetCatalogSharedPartCache();
     root = await Directory.systemTemp.createTemp('alkion-catalog-domain-');
     profile = await AlkionProfile.open(
       supportRoot: Directory('${root.path}/source/dev.animusstudio.alkion.dev'),
@@ -1001,10 +1003,16 @@ void main() {
       );
       await store.close();
       store = await open();
+      // Resolve on the cold path: the stored rows alone must reproduce the pin.
+      resetCatalogSharedPartCache();
       final resolved = (await CatalogExecutionRepository.local(
         store,
       ).resolveMuscles([selected])).values.single;
       expect(resolved.available, isTrue);
+      expect(
+        sha256.convert(localBytes(resolved.profile!.toJson())).toString(),
+        PublicCatalogFixture.neutralCurlPinDigest,
+      );
       expect(
         resolved.profile!.toJson(),
         catalog.muscleProfileFor(variant.id)!.toJson(),
