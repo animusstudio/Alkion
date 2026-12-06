@@ -4,8 +4,10 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location(
     'public_catalog_importer', Path(__file__).with_name('import_public_catalog.py'))
@@ -369,6 +371,171 @@ class ImportPublicCatalogTest(unittest.TestCase):
         with self.assertRaises(importer.SchemaError):
             importer.JsonSchema({'type': 'string', 'patternProperties': {}})
 
+    # ---- swap with rollback ----------------------------------------------
+
+    def installed_old(self):
+        old = synthetic_bundle()
+        write(old, self.source)
+        importer.import_bundle(self.source, self.destination, pair(old))
+        new = synthetic_bundle(lambda o: o['catalog']['aliases'][0].update(text='newer curl'))
+        return old, new
+
+    def failing_second_rename(self, error):
+        real = os.rename
+        calls = []
+
+        def rename(src, dst):
+            calls.append((Path(src).name, Path(dst).name))
+            if len(calls) == 2:
+                raise error
+            return real(src, dst)
+        return mock.patch.object(importer.os, 'rename', side_effect=rename), calls
+
+    def test_failed_second_rename_rolls_back(self):
+        old, new = self.installed_old()
+        patch, calls = self.failing_second_rename(OSError('synthetic rename failure'))
+        with patch, self.assertRaisesRegex(OSError, 'synthetic rename failure'):
+            importer.install(new, self.destination, pair(new))
+        self.assertEqual(calls[1][1], 'catalog')
+        self.assertEqual(importer.read_bundle(self.destination), old)
+        self.assertEqual([p.name for p in (self.root / 'assets').iterdir()], ['catalog'])
+
+    def test_interrupt_between_renames_rolls_back(self):
+        old, new = self.installed_old()
+        patch, _ = self.failing_second_rename(KeyboardInterrupt())
+        with patch, self.assertRaises(KeyboardInterrupt):
+            importer.install(new, self.destination, pair(new))
+        self.assertEqual(importer.read_bundle(self.destination), old)
+        self.assertEqual([p.name for p in (self.root / 'assets').iterdir()], ['catalog'])
+
+    def test_failed_retired_cleanup_only_warns(self):
+        _, new = self.installed_old()
+        real = shutil.rmtree
+
+        def rmtree(path, ignore_errors=False):
+            if '.replaced-' not in Path(path).name:
+                real(path, ignore_errors=ignore_errors)
+        err = io.StringIO()
+        with mock.patch.object(importer.shutil, 'rmtree', side_effect=rmtree), contextlib.redirect_stderr(err):
+            importer.install(new, self.destination, pair(new))
+        self.assertEqual(importer.read_bundle(self.destination), new)
+        self.assertIn('could not remove', err.getvalue())
+        left = sorted(p.name for p in (self.root / 'assets').iterdir())
+        self.assertTrue(len(left) == 2 and left[0].startswith('.catalog.replaced-') and left[1] == 'catalog', left)
+
+    def test_install_takes_exactly_the_export_files(self):
+        files = synthetic_bundle()
+        cases = {'missing': {k: v for k, v in files.items() if k != 'NOTICE.md'},
+                 'extra': {**files, 'notes.txt': b'x'},
+                 'traversal': {**{k: v for k, v in files.items() if k != 'NOTICE.md'}, '../NOTICE.md': b'x'}}
+        for label, changed in cases.items():
+            with self.subTest(label):
+                with self.assertRaisesRegex(importer.ImportRefused, 'exactly the export files'):
+                    importer.install(changed, self.destination, pair(files))
+                self.assertEqual(list((self.root / 'assets').iterdir()), [])
+        with self.assertRaisesRegex(importer.ImportRefused, 'unsafe bundle path or content'):
+            importer.install({**files, 'NOTICE.md': 'text'}, self.destination, pair(files))
+        self.assertEqual(list((self.root / 'assets').iterdir()), [])
+
+    def test_symlinked_destination_is_refused(self):
+        files = synthetic_bundle()
+        write(files, self.source)
+        elsewhere = self.root / 'elsewhere'
+        elsewhere.mkdir()
+        self.destination.symlink_to(elsewhere, target_is_directory=True)
+        with self.assertRaisesRegex(importer.ImportRefused, 'destination is a symlink'):
+            importer.import_bundle(self.source, self.destination, pair(files))
+        self.assertTrue(self.destination.is_symlink())
+        self.assertEqual(list(elsewhere.iterdir()), [])
+        self.assertEqual([p.name for p in (self.root / 'assets').iterdir()], ['catalog'])
+
+    # ---- layout and manifest ---------------------------------------------
+
+    def test_unexpected_folder_is_refused(self):
+        files = synthetic_bundle()
+        write(files, self.source)
+        (self.source / 'extra').mkdir()
+        with self.assertRaisesRegex(importer.ImportRefused, 'unexpected folder in bundle: extra'):
+            importer.import_bundle(self.source, self.destination, pair(files))
+        (self.source / 'extra').rmdir()
+        (self.source / 'schemas' / 'nested').mkdir()
+        with self.assertRaisesRegex(importer.ImportRefused, 'unexpected folder in bundle: schemas/nested'):
+            importer.import_bundle(self.source, self.destination, pair(files))
+        self.assertFalse(self.destination.exists())
+
+    def test_symlink_under_schemas_is_refused(self):
+        files = synthetic_bundle()
+        write(files, self.source)
+        target = self.source / 'schemas' / 'catalog.schema.json'
+        outside = self.root / 'catalog.schema.json'
+        outside.write_bytes(files['schemas/catalog.schema.json'])
+        target.unlink()
+        target.symlink_to(outside)
+        with self.assertRaisesRegex(importer.ImportRefused, 'symlink in bundle: schemas/catalog.schema.json'):
+            importer.import_bundle(self.source, self.destination, pair(files))
+        self.assertFalse(self.destination.exists())
+
+    def test_unknown_manifest_version_is_refused(self):
+        files = synthetic_bundle()
+        manifest = json.loads(files['manifest.json'])
+        for label, change in {'version 2': {'schema_version': 2}, 'version 1.0': {'schema_version': 1.0},
+                              'version true': {'schema_version': True},
+                              'other format': {'format': 'alkion-public-catalog-manifest-v2'}}.items():
+            with self.subTest(label):
+                changed = {**files, 'manifest.json': importer.encode({**manifest, **change})}
+                self.refused(changed, 'unknown manifest format or version', approval=pair(changed))
+
+    # ---- hostile input ---------------------------------------------------
+
+    def test_unpaired_surrogate_and_deep_nesting_are_refused_cleanly(self):
+        cases = {'surrogate value': (b'{"format":"\\ud800"}\n', 'unpaired surrogate'),
+                 'surrogate key': (b'{"\\udfff":1}\n', 'unpaired surrogate'),
+                 'deep array': (b'[' * 200000 + b']' * 200000, 'nested too deeply'),
+                 'deep object': (b'{"a":' * 200000 + b'1' + b'}' * 200000, 'nested too deeply')}
+        for label, (data, expected) in cases.items():
+            with self.subTest(label):
+                with self.assertRaisesRegex(importer.ImportRefused, expected):
+                    importer.decode(data, 'manifest.json')
+                files = {**synthetic_bundle(), 'manifest.json': data}
+                self.refused(files, expected, approval=('0' * 64, '0' * 64))
+
+    def test_float_is_not_the_integer_const(self):
+        files = synthetic_bundle(lambda o: o['catalog'].update(schema_version=1.0))
+        self.refused(files, 'catalog.json /schema_version: expected 1')
+        schema = importer.JsonSchema({'const': 1})
+        self.assertEqual(schema.errors(1), [])
+        self.assertTrue(schema.errors(1.0))
+        self.assertTrue(schema.errors(True))
+
+    def test_forbidden_key_scan_does_not_depend_on_the_schema(self):
+        cases = {'drop-list key': ('reasoning_chain', "catalog.json: forbidden key 'reasoning_chain' at /families/0"),
+                 'percent key': ('emg_percent', "catalog.json: forbidden key 'emg_percent' at /families/0")}
+        loose = json.loads(json.dumps(SCHEMAS))
+        loose['catalog.schema.json']['$defs']['family']['additionalProperties'] = True
+        for label, (key, expected) in cases.items():
+            with self.subTest(label):
+                files = synthetic_bundle(lambda o: o['catalog']['families'][0].update({key: 'x'}))
+                errors = importer.bundle_errors(files, expected_export_digest=pair(files)[0],
+                                                expected_manifest_sha256=pair(files)[1], schemas=loose)
+                self.assertIn(expected, errors)
+
+    def test_source_url_screens(self):
+        cases = {'user info': ('https://user:pw@synthetic.invalid/curl', 'user info in source url'),
+                 'fragment': ('https://synthetic.invalid/curl#part', 'fragment in source url'),
+                 'token query': ('https://synthetic.invalid/curl?access_token=abc', 'credential or tracking'),
+                 'tracking query': ('https://synthetic.invalid/curl?utm_source=x', 'credential or tracking'),
+                 'signed query': ('https://synthetic.invalid/curl?X-Amz-Signature=x', 'credential or tracking'),
+                 'bad port': ('https://synthetic.invalid:99999/curl', 'malformed source url')}
+        for label, (url, expected) in cases.items():
+            with self.subTest(label):
+                self.refused(synthetic_bundle(lambda o: o['muscles']['sources'][0].update(url=url)), expected)
+        plain = synthetic_bundle(lambda o: o['muscles']['sources'][0].update(
+            url='https://synthetic.invalid/curl?id=10.1371/x&type=printable'))
+        write(plain, self.source)
+        importer.import_bundle(self.source, self.destination, pair(plain))
+
+    # ---- command line ----------------------------------------------------
+
     def test_command_line_requires_the_pair(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
             importer.main(['--verify', '--destination', str(self.destination)])
@@ -381,6 +548,43 @@ class ImportPublicCatalogTest(unittest.TestCase):
             code = importer.main(['--source', str(self.source), '--destination', str(self.destination),
                                   '--expect-export-digest', export, '--expect-manifest-sha256', manifest])
         self.assertEqual((code, json.loads(out.getvalue())['status']), (0, 'PASS'))
+
+    def test_command_line_failure_exits_1_with_json(self):
+        files = synthetic_bundle()
+        write(files, self.source)
+        export, _ = pair(files)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = importer.main(['--source', str(self.source), '--destination', str(self.destination),
+                                  '--expect-export-digest', export, '--expect-manifest-sha256', '0' * 64])
+        result = json.loads(out.getvalue())
+        self.assertEqual((code, result['status']), (1, 'FAIL'))
+        self.assertTrue(any('is not the approved' in e for e in result['errors']), result)
+        self.assertFalse(self.destination.exists())
+        out = io.StringIO()
+        (self.source / 'manifest.json').write_bytes(b'[' * 200000 + b']' * 200000)
+        with contextlib.redirect_stdout(out):
+            code = importer.main(['--verify', '--destination', str(self.source),
+                                  '--expect-export-digest', export, '--expect-manifest-sha256', '0' * 64])
+        self.assertEqual((code, json.loads(out.getvalue())['status']), (1, 'FAIL'))
+
+    def test_one_byte_change_to_a_copy_of_the_committed_bundle_is_refused(self):
+        approved = (APPROVED_EXPORT_DIGEST, APPROVED_MANIFEST_SHA256)
+        copy = self.root / 'committed-copy'
+        shutil.copytree(importer.DEFAULT_DESTINATION, copy)
+        original = importer.read_bundle(copy)
+        self.assertEqual(set(original), importer.BUNDLE_FILES)
+        importer.verify(copy, approved)
+        for path in sorted(original):
+            with self.subTest(path=path):
+                data = bytearray(original[path])
+                data[len(data) // 2] ^= 0x01
+                (copy / path).write_bytes(bytes(data))
+                try:
+                    with self.assertRaises(importer.ImportRefused):
+                        importer.verify(copy, approved)
+                finally:
+                    (copy / path).write_bytes(original[path])
 
     def test_committed_bundle_verifies_against_the_approved_pair(self):
         committed = importer.DEFAULT_DESTINATION
