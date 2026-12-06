@@ -55,6 +55,21 @@ Found during the storage footprint device check on the restored synthetic year:
     `catalogResistanceSource` rule the app uses, never a hard-coded value.
   - The year is regenerated into a new dated folder under the private
     `.data/mock-training-dataset/`. The 2026-12-05 output stays.
+- **D5 Plate-loaded bars count as weighted** (owner, 2026-12-06, "publish with
+  the current batch").
+  - `catalogResistanceSource` derives `external` for the loaded-bar equipment
+    the staged catalog uses: `ez_bar`, `trap_bar`, `safety_bar`, `axle`,
+    `neutral_grip_bar` and `landmine`.
+  - `sled` also derives `external`. It gains load progression only where its
+    measurement profile is `load_reps`, which `supportsLoadProgression`
+    already requires.
+  - Weighted pull-ups and dips (bodyweight plus added load) and other
+    implements stay as they are: sandbag, medicine ball, atlas stone, yoke and
+    tire.
+  - Explicit `resistance_source` facets in the catalog still win.
+  - Existing stored setups keep the resistance they were saved with. The rule
+    applies to setups created from now on, the same as any catalog setup
+    decision.
 - Non-goals:
   - changing how PRs or top sets are derived;
   - unit conversion rules;
@@ -81,6 +96,10 @@ Found during the storage footprint device check on the restored synthetic year:
   points.
   - The generator's storage report is rerun.
   - The S1 figures in the storage plan are updated if they move.
+- A8 A new setup for an EZ-bar, trap-bar, safety-bar, axle, neutral-grip-bar,
+  landmine or sled variant derives `external`/`reported_mass`. Bodyweight,
+  band, assistance and explicit facets are unchanged. In the regenerated
+  year, the EZ-bar exercises have top sets, PRs and a load chart.
 - A7 Device: the regenerated year restored on the owner's phone shows
   - History volume on its catalog workouts;
   - PRs in History and Progress;
@@ -120,6 +139,21 @@ review Sonnet xhigh)
 - Checks: the generator run itself, `make -C app analyze`, and the A6
   assertions read from the generated snapshot.
 
+**T4 Plate-loaded bars as weighted equipment** (implement Opus xhigh, review
+Sonnet xhigh)
+- Owned files:
+  - `app/lib/catalog_ui/catalog_runtime_state.dart`: the equipment list in
+    `catalogResistanceSource`;
+  - its tests;
+  - any doc that lists the weighted equipment.
+- Regenerate the synthetic year into the 2026-12-06 folder: the generator
+  follows the app's function. Update its README and the storage figures.
+- Checks:
+  - the focused tests;
+  - `make -C app analyze`;
+  - `make -C app test TEST=--concurrency=2`;
+  - the generator run with its checks.
+
 **T3 Device check** (coordinator)
 - Build the private dev APK at the final commit.
 - Install it in place.
@@ -128,6 +162,20 @@ review Sonnet xhigh)
 
 ## Task state
 
-- T1, T2, T3: not started.
+- T2: done. `195791d8` derives each setup's resistance through the app's
+  `catalogResistanceSource`; the year was regenerated into
+  `.data/mock-training-dataset/2026-12-06/`.
+  - Setups: 52 external, 4 bodyweight, 3 unknown (EZ-bar).
+  - Derived results: 4,032 in all, 3,607 supported, 1,003 top sets, 47 PRs.
+    Every external setup has chart points.
+  - Training content is identical to 2026-12-05.
+  - The backup verified, schema 9, container v3.
+  - Storage: snapshot 59.9 MB, backup 10.6 MB. Without D5: 25.01 MB (vacuumed)
+    and about 2.8 MB backup. It grew because weighted finishes now carry the
+    reference values a live workout records.
+  - Review PASS. Fixes in `68155b35`: count checks tied to the stored setups,
+    and a comment corrected.
+- T1: in progress. T3, T4: not started.
 
-Next: T1 and T2 implementation.
+Next: T1 and T4 implementation, then T3; then reconcile with main and publish
+(owner, 2026-12-06).
