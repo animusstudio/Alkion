@@ -604,9 +604,10 @@ String _id(String key) =>
     _uuid.v5(Namespace.url.value, 'alkion-mock-training-year:$_seed:$key');
 
 /// The load convention CatalogRuntimeState.materialize pairs with a derived
-/// resistance [source]. The app writes it inline beside its
-/// catalogResistanceSource call; the generator checks every stored setup
-/// against both before it writes the year.
+/// resistance [source], restated because the app writes it inline beside its
+/// catalogResistanceSource call. The generator checks every stored setup's
+/// resistance against the app's function; the convention check below only
+/// confirms this restatement was applied.
 String _loadConvention(String source) =>
     source == 'external' ? 'reported_mass' : 'unknown';
 
@@ -1397,6 +1398,20 @@ Future<void> _populate(
   final derivedCounts = {
     for (final e in derived.entries) e.key: (e.value as num?)?.toInt() ?? 0,
   };
+  // Independent of the derivations: the sets whose stored setup supports
+  // load progression (load_reps, external, reported_mass).
+  final supportedSets =
+      (await db.get(
+            "SELECT COUNT(*) AS n FROM sets s JOIN exercise_tracking_contexts c "
+            "ON c.profile_id=s.profile_id AND c.id=s.tracking_context_id "
+            "WHERE s.deleted=0 "
+            "AND json_extract(CAST(c.execution_bytes AS TEXT),'\$.resistanceSource')='external' "
+            "AND json_extract(CAST(c.execution_bytes AS TEXT),'\$.loadConvention')='reported_mass' "
+            "AND json_extract(CAST(c.execution_bytes AS TEXT),'\$.profile.key')='load_reps'",
+          ))['n']
+          as int;
+  expect(derivedCounts['n'], setCount);
+  expect(derivedCounts['supported'], supportedSets);
   expect(derivedCounts['supported'], greaterThan(0));
   expect(derivedCounts['top_sets'], greaterThan(0));
   expect(derivedCounts['prs'], greaterThan(0));
