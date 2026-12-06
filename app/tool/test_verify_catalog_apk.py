@@ -45,7 +45,11 @@ class CatalogApkTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix='catalog-apk-synthetic-')
         self.root = Path(self.temp.name)
         self.apk = self.root / 'synthetic.apk'
-        self.generated = self.root / 'generated-jni'
+        # The real release layout: intermediates/flutter/devRelease/jniLibs.
+        self.intermediates = self.root / 'intermediates'
+        self.generated = self.intermediates / 'flutter/devRelease/jniLibs'
+        self.ndk = self.root / 'synthetic-ndk'
+        self.transformed = {}
         self.bundle = bundles.synthetic_bundle()
         self.pair = bundles.pair(self.bundle)
         self.catalog = bundles.write(self.bundle, self.root / 'catalog')
@@ -57,17 +61,34 @@ class CatalogApkTest(unittest.TestCase):
         return {verifier.CATALOG_PREFIX + path: data for path, data in self.bundle.items()}
 
     def fixture(self, platform='android-arm64'):
+        """A release APK whose libraries match every current build layer."""
         target, abi, machine = verifier.TARGETS[platform]
         entries = {verifier.MANIFEST: json.dumps(synthetic_manifest(target)).encode(),
-                   **self.catalog_entries()}
-        for library in verifier.REQUIRED_LIBRARIES:
-            data = synthetic_elf(machine, f'synthetic-current-{library}'.encode())
-            entries[f'lib/{abi}/{library}'] = data
-            if library in verifier.SQLITE_LOADERS.values():
-                output = self.generated / abi / library
-                output.parent.mkdir(parents=True, exist_ok=True)
-                output.write_bytes(data)
+                   **self.catalog_entries(),
+                   f'lib/{abi}/libflutter.so': synthetic_elf(machine, b'synthetic-flutter')}
+        for library in (*verifier.SQLITE_LOADERS.values(), 'libapp.so'):
+            data = synthetic_elf(machine, f'current-unstripped-{library}'.encode())
+            output = synthetic_elf(machine, f'independently-stripped-{library}'.encode())
+            source = (self.generated.parent / abi / 'app.so' if library == 'libapp.so'
+                      else self.generated.parent / 'native_assets/jniLibs/lib' / abi / library)
+            for path, content in (
+                    (source, data), (self.generated / abi / library, data),
+                    (self.intermediates / 'merged_jni_libs/devRelease/'
+                     'mergeDevReleaseJniLibFolders/out' / abi / library, data),
+                    (self.intermediates / 'merged_native_libs/devRelease/'
+                     'mergeDevReleaseNativeLibs/out/lib' / abi / library, data),
+                    (self.intermediates / 'stripped_native_libs/devRelease/'
+                     'stripDevReleaseDebugSymbols/out/lib' / abi / library, output)):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+            entries[f'lib/{abi}/{library}'] = output
+            self.transformed[source] = hashlib.sha256(output).hexdigest()
         return entries
+
+    def strip(self):
+        # The pinned NDK strip itself is covered by the _stripped_hash tests below.
+        return mock.patch.object(verifier, '_stripped_hash',
+                                 side_effect=lambda source, *_: self.transformed[source])
 
     def write(self, entries):
         with ZipFile(self.apk, 'w') as archive:
@@ -75,19 +96,23 @@ class CatalogApkTest(unittest.TestCase):
                 archive.writestr(name, data)
 
     def verify(self, platform='android-arm64'):
-        return verifier.verify(self.apk, platform, self.generated, self.pair, self.catalog)
+        with self.strip():
+            return verifier.verify(self.apk, platform, self.generated, self.pair, self.catalog,
+                                   ndk_dir=self.ndk)
 
     def test_accepts_both_selected_abis_and_unrelated_foreign_abi_plugins(self):
         for platform, (_, abi, machine) in verifier.TARGETS.items():
             with self.subTest(platform=platform):
                 entries = self.fixture(platform)
-                # Debug APKs legitimately retain other-ABI plugin outputs.
+                # APKs may legitimately retain other-ABI plugin outputs.
                 entries['lib/armeabi-v7a/libsynthetic_plugin.so'] = b'synthetic-plugin'
                 self.write(entries)
                 receipt = self.verify(platform)
                 self.assertEqual(receipt['abi'], abi)
                 self.assertEqual(receipt['elf_machine'], machine)
                 self.assertEqual(set(receipt['sha256']), set(verifier.REQUIRED_LIBRARIES))
+                self.assertEqual(set(receipt['code_chain']['libraries']),
+                                 {*verifier.SQLITE_LOADERS.values(), 'libapp.so'})
 
     def test_rejects_observed_arm_manifest_with_only_x64_sqlite_payloads(self):
         entries = self.fixture()
@@ -104,7 +129,7 @@ class CatalogApkTest(unittest.TestCase):
                 entries = self.fixture()
                 entries[f'lib/arm64-v8a/{library}'] = synthetic_elf(183, b'synthetic-old-library')
                 self.write(entries)
-                with self.assertRaisesRegex(ValueError, 'Stale packaged library'):
+                with self.assertRaisesRegex(ValueError, 'Stale stripped/packaged library'):
                     self.verify()
 
     def test_rejects_wrong_machine_in_any_selected_library(self):
@@ -191,10 +216,11 @@ class CatalogApkTest(unittest.TestCase):
         entries = self.fixture()
         entries['lib/arm64-v8a/libsqlite3.so'] = synthetic_elf(183, b'synthetic-old')
         self.write(entries)
-        status, stdout, stderr = self.cli('--platform', 'android-arm64',
-                                          '--generated-jni-dir', str(self.generated))
+        with self.strip():
+            status, stdout, stderr = self.cli('--platform', 'android-arm64', '--generated-jni-dir',
+                                              str(self.generated), '--ndk-dir', str(self.ndk))
         self.assertEqual((status, stdout), (1, ''))
-        self.assertIn('Stale packaged library', stderr)
+        self.assertIn('Stale stripped/packaged library', stderr)
 
     def test_rejects_missing_or_wrong_machine_current_generated_library(self):
         library = 'libsqlite3.so'
@@ -206,7 +232,7 @@ class CatalogApkTest(unittest.TestCase):
                     current.unlink()
                 else:
                     current.write_bytes(data)
-                with self.assertRaisesRegex(ValueError, 'Missing current|Wrong ELF machine'):
+                with self.assertRaisesRegex(ValueError, 'Missing or redirected|Wrong ELF machine'):
                     self.verify()
 
     def test_cli_requires_the_pair_and_native_inputs_unless_catalog_only(self):
@@ -219,6 +245,13 @@ class CatalogApkTest(unittest.TestCase):
                 ['--apk', str(self.apk), '--expect-export-digest', self.pair[0],
                  '--expect-manifest-sha256', self.pair[1], '--platform', 'android-arm64'],
                 ['--apk', str(self.apk), '--expect-export-digest', self.pair[0],
+                 '--expect-manifest-sha256', self.pair[1], '--platform', 'android-arm64',
+                 '--generated-jni-dir', str(self.generated)],
+                ['--apk', str(self.apk), '--expect-export-digest', self.pair[0],
+                 '--expect-manifest-sha256', self.pair[1], '--platform', 'android-arm64',
+                 '--generated-jni-dir', str(self.generated), '--ndk-dir', str(self.ndk),
+                 '--build-mode', 'debug'],
+                ['--apk', str(self.apk), '--expect-export-digest', self.pair[0],
                  '--expect-manifest-sha256', self.pair[1], '--catalog-only',
                  '--platform', 'android-arm64']):
             with self.subTest(arguments=arguments), redirect_stderr(io.StringIO()):
@@ -228,9 +261,9 @@ class CatalogApkTest(unittest.TestCase):
 
     def test_cli_prints_the_receipt_of_a_verified_apk(self):
         self.write(self.fixture())
-        for arguments in (['--catalog-only'], ['--platform', 'android-arm64',
-                                               '--generated-jni-dir', str(self.generated)]):
-            with self.subTest(arguments=arguments):
+        for arguments in (['--catalog-only'], ['--platform', 'android-arm64', '--generated-jni-dir',
+                                               str(self.generated), '--ndk-dir', str(self.ndk)]):
+            with self.subTest(arguments=arguments), self.strip():
                 status, stdout, stderr = self.cli(*arguments)
                 self.assertEqual((status, stderr), (0, ''))
                 receipt = json.loads(stdout)
@@ -302,72 +335,21 @@ class CatalogApkTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Source catalog bundle refused'):
             verifier.verify_catalog_only(self.apk, self.pair, self.catalog)
 
-    def code_fixture(self, mode='debug'):
+    def test_release_binds_current_aot_and_independent_strip_transform(self):
         entries = self.fixture()
-        variant = 'devDebug' if mode == 'debug' else 'devRelease'
-        capital = 'DevDebug' if mode == 'debug' else 'DevRelease'
-        intermediates = self.root / 'intermediates'
-        libraries = [*verifier.SQLITE_LOADERS.values()]
-        if mode == 'release':
-            libraries.append('libapp.so')
-        transformed = {}
-        for library in libraries:
-            data = synthetic_elf(183, ('current-unstripped-' + library).encode())
-            generated = self.generated / 'arm64-v8a' / library
-            generated.parent.mkdir(parents=True, exist_ok=True)
-            generated.write_bytes(data)
-            source = (self.generated.parent / 'arm64-v8a/app.so' if library == 'libapp.so'
-                      else self.generated.parent / 'native_assets/jniLibs/lib/arm64-v8a' / library)
-            source.parent.mkdir(parents=True, exist_ok=True)
-            source.write_bytes(data)
-            for directory in (
-                    intermediates / 'merged_jni_libs' / variant /
-                    f'merge{capital}JniLibFolders/out/arm64-v8a',
-                    intermediates / 'merged_native_libs' / variant /
-                    f'merge{capital}NativeLibs/out/lib/arm64-v8a'):
-                directory.mkdir(parents=True, exist_ok=True)
-                (directory / library).write_bytes(data)
-            output = (synthetic_elf(183, ('independently-stripped-' + library).encode())
-                      if mode == 'release' else data)
-            directory = (intermediates / 'stripped_native_libs' / variant /
-                         f'strip{capital}DebugSymbols/out/lib/arm64-v8a')
-            directory.mkdir(parents=True, exist_ok=True)
-            (directory / library).write_bytes(output)
-            entries['lib/arm64-v8a/' + library] = output
-            transformed['app.so' if library == 'libapp.so' else library] = hashlib.sha256(output).hexdigest()
-        if mode == 'debug':
-            for name in verifier.DEBUG_CODE:
-                data = ('current-code-' + name).encode()
-                for directory in (self.generated.parent / 'flutter_assets',
-                                  intermediates / 'assets/devDebug/mergeDevDebugAssets/flutter_assets'):
-                    directory.mkdir(parents=True, exist_ok=True)
-                    (directory / name).write_bytes(data)
-                entries['assets/flutter_assets/' + name] = data
         self.write(entries)
-        return entries, intermediates, transformed
+        self.assertIn('libapp.so', self.verify()['code_chain']['libraries'])
+        upstream = self.generated.parent / 'arm64-v8a/app.so'
+        upstream.write_bytes(synthetic_elf(183, b'fresh-aot-but-stale-jni'))
+        with self.assertRaisesRegex(ValueError, 'upstream/generated/merged'):
+            self.verify()
 
-    def verify_code(self, intermediates, mode='debug'):
-        return verifier.verify(self.apk, 'android-arm64', self.generated, self.pair, self.catalog,
-                               build_mode=mode, intermediates_dir=intermediates)
-
-    def test_debug_dev_binds_all_jit_code_and_native_merge_layers(self):
-        entries, intermediates, _ = self.code_fixture()
-        receipt = self.verify_code(intermediates)
-        self.assertEqual(set(receipt['code_chain']['debug_code_sha256']), set(verifier.DEBUG_CODE))
-        entries['assets/flutter_assets/kernel_blob.bin'] = b'stale-code'
-        self.write(entries)
-        with self.assertRaisesRegex(ValueError, 'debug code asset'):
-            self.verify_code(intermediates)
-
-    def test_release_dev_binds_current_aot_and_independent_strip_transform(self):
-        _, intermediates, transformed = self.code_fixture('release')
-        with mock.patch.object(verifier, '_stripped_hash', side_effect=lambda source, *_: transformed[source.name]):
-            receipt = self.verify_code(intermediates, 'release')
-            self.assertIn('libapp.so', receipt['code_chain']['libraries'])
-            upstream = self.generated.parent / 'arm64-v8a/app.so'
-            upstream.write_bytes(synthetic_elf(183, b'fresh-aot-but-stale-jni'))
-            with self.assertRaisesRegex(ValueError, 'upstream/generated/merged'):
-                self.verify_code(intermediates, 'release')
+    def test_rejects_debug_code_assets_in_a_release_apk(self):
+        for name in verifier.DEBUG_CODE:
+            with self.subTest(name=name):
+                self.write({**self.fixture(), 'assets/flutter_assets/' + name: b'synthetic-jit'})
+                with self.assertRaisesRegex(ValueError, 'Unexpected debug code'):
+                    self.verify()
 
     def test_rejects_stale_each_merge_layer_and_stripped_aot(self):
         for layer, suffix in (
@@ -375,15 +357,14 @@ class CatalogApkTest(unittest.TestCase):
                 ('merged_native_libs', 'mergeDevReleaseNativeLibs/out/lib/arm64-v8a'),
                 ('stripped_native_libs', 'stripDevReleaseDebugSymbols/out/lib/arm64-v8a')):
             with self.subTest(layer=layer):
-                _, intermediates, transformed = self.code_fixture('release')
-                (intermediates / layer / 'devRelease' / suffix / 'libapp.so').write_bytes(
+                self.write(self.fixture())
+                (self.intermediates / layer / 'devRelease' / suffix / 'libapp.so').write_bytes(
                     synthetic_elf(183, b'stale-aot'))
-                with mock.patch.object(verifier, '_stripped_hash', side_effect=lambda source, *_: transformed[source.name]):
-                    with self.assertRaisesRegex(ValueError, 'Stale'):
-                        self.verify_code(intermediates, 'release')
+                with self.assertRaisesRegex(ValueError, 'Stale'):
+                    self.verify()
 
     def test_rejects_missing_or_foreign_machine_aot(self):
-        entries, intermediates, transformed = self.code_fixture('release')
+        entries = self.fixture()
         for data in (None, synthetic_elf(62)):
             changed = dict(entries)
             member = 'lib/arm64-v8a/libapp.so'
@@ -392,9 +373,8 @@ class CatalogApkTest(unittest.TestCase):
             else:
                 changed[member] = data
             self.write(changed)
-            with mock.patch.object(verifier, '_stripped_hash', side_effect=lambda source, *_: transformed[source.name]):
-                with self.assertRaisesRegex(ValueError, 'Missing selected-ABI|Wrong ELF machine'):
-                    self.verify_code(intermediates, 'release')
+            with self.assertRaisesRegex(ValueError, 'Missing selected-ABI|Wrong ELF machine'):
+                self.verify()
 
     def test_strip_requires_explicit_pinned_ndk_before_invoking_tool(self):
         source = self.root / 'synthetic.so'
