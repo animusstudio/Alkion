@@ -83,8 +83,15 @@ Matches D5 of the storage footprint plan (2026-12-05, not yet merged). The catal
 | Task | Scope | State |
 | --- | --- | --- |
 | 1 (A-T1 + A-T1b) | Public catalog, muscle and scope readers; pin v3 write and read; synthetic public fixtures. One task: both change the same reader and an intermediate state would label v3 content as v2. | Done. `f0758c41`, `12d6e4c2`; review PASS-WITH-FINDINGS (4 minor); fixes `efdbdbd9`, re-check PASS. `make -C app test TEST=--concurrency=2` → 4483 passed, 16 skipped @ `efdbdbd9`. Pin frozen: golden `neutral_curl` digest `8aeff84992da0c6fc77058473dcde83396ebab3b2056d14531017eab5445570a`. |
-| 2 (A-T2) | Manifest reader and lineage check | Implemented, awaiting review: head `f9fa1c53` (`491e4565` feat, `f9fa1c53` tests). At `f9fa1c53`: `make -C app analyze` no issues; `make -C app format` 0 changed; focused `test/catalog` 91 passed; full suite `--concurrency=2` 4483 passed, 16 skipped. On top of the task 1 fixes (`efdbdbd9`): analyze no issues, focused `test/catalog` 91 passed. |
-| 3 (A-T3) | Synthetic bundle test matrix | Not started |
+| 2 (A-T2) | Manifest reader and lineage check | Done. `491e4565`, `f9fa1c53`; review PASS-WITH-FINDINGS; fixes `1836fef4` (unreached rows and unused vocabulary refused, as in the Animus verifier), `f412041b`; re-check PASS-WITH-FINDINGS, test gaps closed in `2c2d0a29`. |
+| 3 (A-T3) | Synthetic bundle test matrix | Done. `76818148`; review PASS-WITH-FINDINGS, gaps closed in `fb5788b7`. `make -C app test TEST=--concurrency=2` → 4546 passed, 16 skipped @ `76818148`. |
+
+Notes for part B from the part A reviews: `readPublicCatalogBundle` checks structure, lineage and
+reachability, not free text, so only the approval pair pins content: B-T2 always passes the approved pair.
+B-T1/B-T4 assert that `LICENSE.txt`, `NOTICE.md` and `PROVENANCE.md` are present (the reader allows them to be
+absent), keep the free-text screens importer-side, and measure load time on the real bundle (each data file
+is decoded more than once). The listed-path allowlist is the T4 export set; a new export file needs a loader
+change. `tool/stage_catalog.py` and `tool/catalog_muscle_contract.py` still describe the private v2 format.
 
 Baseline re-located on `98ab1889` (wave 2 removed the legacy store; the cited loader checks still exist
 there). Between part A and part B a staged private v2 catalog no longer loads in a Dev build: it shows the
