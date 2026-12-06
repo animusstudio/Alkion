@@ -227,15 +227,15 @@ void main() {
         expect({
           for (final p in profiles) p.scopeDefinition!['id'],
         }, hasLength(counts['scopes']));
-        // Profiles pin only the claims and sources they cite; every cited
-        // claim and source is one the manifest counts.
+        // Profiles pin only the claims and sources they cite, and the reader
+        // refuses unreached rows, so together they pin every counted row.
         final pins = [for (final p in profiles) p.toJson()];
         expect(
           {
             for (final pin in pins)
               for (final c in pin['claims'] as List) c['id'],
           }.length,
-          lessThanOrEqualTo(counts['claims']!),
+          counts['claims'],
         );
         expect(
           {
@@ -633,7 +633,14 @@ void main() {
       // assessment
       for (final (key, value) in <(String, Object)>[
         ('researcher_id', 'synthetic-researcher'),
+        ('reconciler_id', 'synthetic-reconciler'),
+        ('reconciliation', {'status': 'pending'}),
         ('search_log', <dynamic>[]),
+        ('setup', <String, dynamic>{}),
+        ('dispositions', <dynamic>[]),
+        ('unresolved', <dynamic>[]),
+        ('contradictions', <dynamic>[]),
+        ('omitted_claims', <dynamic>[]),
         ('closure_rationale', 'Synthetic closure.'),
       ])
         (
@@ -666,7 +673,7 @@ void main() {
     ];
 
     test('the matrix covers every listed drop', () {
-      expect(cases, hasLength(27));
+      expect(cases, hasLength(34));
     });
 
     for (final (i, (path, key, edit)) in cases.indexed) {
