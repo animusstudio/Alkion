@@ -15,18 +15,26 @@ Before anything is written, the importer checks:
 - the schemas: each shipped copy equals the schema the app embeds
   (lib/catalog/muscle_schema.dart), and every data file validates against it,
   so any key outside the public allowlist is refused;
+- keys: no known private-only key and no key naming a percentage anywhere in
+  a data file, whatever the schema says;
 - free text: no URL, host or e-mail outside a source url, no UUID, long
   hexadecimal run or row-ID-like string in names, labels, titles, notes or
   actions, no percentage or EMG figure in muscle and scope text, no quoted
   passage in notes, no control characters and no scope rationale or
-  exclusions;
+  exclusions; source urls carry no user info, fragment or credential-like
+  query parameter;
 - lineage and muscle admission rules: the manifest against the files, the
-  catalog's internal references and the checks of catalog_muscle_contract.py
-  that apply to the public format.
+  catalog's internal references and the muscle admission checks, ported from
+  the former private contract check, that apply to the public format.
+Malformed input (invalid UTF-8 or JSON, unpaired surrogates, nesting too deep
+to check) is refused like any other failed check.
 
-The destination is written into a temporary sibling folder, verified again
-from disk and then renamed into place; only that folder is replaced, and an
-existing destination holding anything other than export files is refused.
+The destination is written into a temporary sibling folder and verified again
+from disk. It then replaces the destination by rename with rollback: the old
+folder is renamed aside, the new one renamed into place, and if that second
+rename fails or is interrupted the old folder is renamed back. Only that folder
+is replaced, and an existing destination holding anything other than export
+files is refused. Removing the set-aside old folder afterwards is best effort.
 The known-identifier leak scan is not done here: it runs in the coordination
 repository with its private list. The importer reads only local files.
 
@@ -106,10 +114,35 @@ CONTROL = re.compile('[\x00-\x1f\x7f-\x9f\u2028\u2029]')
 PERCENT = re.compile(r'[0-9]\s*%|%\s*(?:MVC|1RM)|\b[0-9]+(?:\.[0-9]+)?\s*[µu]V\b', re.I)
 QUOTED = re.compile(r'"[^"\n]+"|“[^”\n]+”|‘[^’\n]+’|«[^»\n]+»|„[^“”\n]+[“”]'
                     r"|(?<![A-Za-z0-9])'[^'\n]+'(?![A-Za-z0-9])")
+# Known private-only field names, ported from the coordination repository's
+# export screen (contract C1 drop list). The closed schemas already refuse
+# them; this is a second, schema-independent scan of every data file. A key
+# containing "percent" is refused too.
+FORBIDDEN_KEYS = frozenset('''
+locator establishes setup_comparison rationale reasoning_chain limitations confidence_criteria
+coverage_note change_rationale human_review reconciliation setup search_log searched_on dispositions
+closure_rationale unresolved contradictions omitted_claims next_evidence_needed profile_history
+previous_profile evidence_ids source_artifact_sha256 baseline_catalog_sha256 researcher_id
+reconciler_id reviewer_id attestation_id declared_by actors legacy_evidence legacy_source_refs
+legacy_muscle_profiles muscle_profiles source_refs evidence source_ref_ids source_record_id
+review_status mapping_status snapshot source_rights_declaration phase
+'''.split())
+# Query parameter names that carry credentials, sessions or tracking; a
+# citation url needs none of them (the approved sources use plain ids).
+URL_SECRET_WORDS = frozenset('''
+token secret password passwd pwd auth authorization session sessionid sid sig signature key apikey
+credential credentials jwt otp code ticket fbclid gclid
+'''.split())
+URL_SECRET_PREFIXES = ('utm_', 'x-amz-', 'x-goog-')
 
 
 class ImportRefused(Exception):
     """The bundle or destination is refused; the message says why."""
+
+
+def _is_int(value):
+    """An integer as the app's Dart reader requires (`is int`): not a bool, not 1.0."""
+    return type(value) is int
 
 
 # ---- canonical bytes and digests -------------------------------------------
@@ -152,9 +185,19 @@ def decode(data, name):
     def constant(text):
         raise ImportRefused(f'{name}: non-JSON constant {text}')
     try:
-        return json.loads(data.decode('utf-8'), object_pairs_hook=pairs, parse_constant=constant)
+        value = json.loads(data.decode('utf-8'), object_pairs_hook=pairs, parse_constant=constant)
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise ImportRefused(f'{name}: invalid JSON ({error})') from None
+    except RecursionError:
+        raise ImportRefused(f'{name}: JSON nested too deeply') from None
+    try:
+        # Every later check hashes canonical bytes: refuse here what cannot be encoded.
+        canonical(value)
+    except UnicodeEncodeError:
+        raise ImportRefused(f'{name}: string with an unpaired surrogate') from None
+    except RecursionError:
+        raise ImportRefused(f'{name}: JSON nested too deeply') from None
+    return value
 
 
 def execution_snapshot(variant):
@@ -292,7 +335,8 @@ class JsonSchema:
     def _same(a, b):
         if isinstance(a, (dict, list)) or isinstance(b, (dict, list)):
             return canonical(a) == canonical(b)
-        return a == b and isinstance(a, bool) == isinstance(b, bool)
+        # Same value and same JSON type: 1.0 is not the integer 1, as in the Dart reader.
+        return a == b and type(a) is type(b)
 
     def _accepts(self, value, node):
         out = []
@@ -360,7 +404,8 @@ class JsonSchema:
 
     @staticmethod
     def _format(name, value):
-        """date and date-time as catalog_muscle_contract.py and the app read them."""
+        """date and date-time as the app reads them (a four-digit year, real
+        calendar day, UTC `Z` time)."""
         def valid_date(text):
             if not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', text):
                 return False
@@ -437,6 +482,43 @@ def _walk_strings(value, path=''):
         yield path, value
 
 
+def _walk_keys(value, path=''):
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield path or '/', key
+            yield from _walk_keys(item, f'{path}/{key}')
+    elif isinstance(value, list):
+        for i, item in enumerate(value):
+            yield from _walk_keys(item, f'{path}/{i}')
+
+
+def key_errors(name, value):
+    """Known private-only keys, or keys naming a percentage, anywhere in a data
+    file (scope rationale and exclusions have their own message)."""
+    skip = set(SCOPE_TEXT_KEYS) if name == SCOPES_FILE else set()
+    return [f'{name}: forbidden key {key!r} at {path}' for path, key in _walk_keys(value)
+            if (key in FORBIDDEN_KEYS and key not in skip) or 'percent' in key.lower()]
+
+
+def url_errors(name, path, text):
+    """A citation url carries no user info, fragment or credential-like query."""
+    try:
+        parts = urlsplit(text)
+        parts.port  # noqa: B018 - raises ValueError on a malformed port
+    except ValueError:
+        return [f'{name}: malformed source url at {path}']
+    errors = []
+    if '@' in parts.netloc:
+        errors.append(f'{name}: user info in source url at {path}')
+    if parts.fragment or text.endswith('#'):
+        errors.append(f'{name}: fragment in source url at {path}')
+    names = [item.split('=', 1)[0] for item in re.split('[&;]', parts.query) if item]
+    if any(n.lower().startswith(URL_SECRET_PREFIXES) or set(re.split('[^a-z0-9]+', n.lower())) & URL_SECRET_WORDS
+           for n in names):
+        errors.append(f'{name}: credential or tracking query parameter in source url at {path}')
+    return errors
+
+
 def text_errors(name, value):
     """Importer-side free-text screens (contract C1 part A note)."""
     errors = []
@@ -448,7 +530,9 @@ def text_errors(name, value):
     for path, text in _walk_strings(value):
         if CONTROL.search(text):
             errors.append(f'{name}: control character at {path}')
-        if not (url_fields and url_fields.fullmatch(path)) and URL.search(text):
+        if url_fields and url_fields.fullmatch(path):
+            errors += url_errors(name, path, text)
+        elif URL.search(text):
             errors.append(f'{name}: URL or e-mail address outside a source url at {path}')
         if text_fields.fullmatch(path):
             for pattern, what in ((HOST, 'host name'), (UUID, 'UUID'), (HEX_RUN, 'digest-like hex run'),
@@ -576,9 +660,10 @@ def catalog_errors(catalog, browse):
 
 
 def muscle_errors(catalog, muscles, scopes):
-    """The catalog_muscle_contract.py admission rules that apply to the public
-    format. Dropped with the private fields: claim urls, reasoning chains,
-    confidence criteria, dispositions, closure, reconciliation and searches."""
+    """The muscle admission rules, ported from the former private contract
+    check, that apply to the public format. Dropped with the private fields:
+    claim urls, reasoning chains, confidence criteria, dispositions, closure,
+    reconciliation and searches."""
     errors = []
 
     def require(ok, message):
@@ -710,8 +795,8 @@ def bundle_errors(files, *, expected_export_digest, expected_manifest_sha256, sc
         manifest = decode(raw, MANIFEST_FILE)
     except ImportRefused as error:
         return [str(error)]
-    if not isinstance(manifest, dict) or (manifest.get('format'), manifest.get('schema_version')) != (
-            MANIFEST_FORMAT, MANIFEST_VERSION) or isinstance(manifest.get('schema_version'), bool):
+    if (not isinstance(manifest, dict) or manifest.get('format') != MANIFEST_FORMAT
+            or not _is_int(manifest.get('schema_version')) or manifest['schema_version'] != MANIFEST_VERSION):
         return ['unknown manifest format or version']
     if encode(manifest) != raw:
         errors.append('manifest.json is not canonical JSON')
@@ -760,6 +845,7 @@ def bundle_errors(files, *, expected_export_digest, expected_manifest_sha256, sc
             continue
         if encode(value) != files[name]:
             errors.append(f'{name}: not canonical JSON')
+        errors += key_errors(name, value)
         shape = validators[schema_name].errors(value)
         errors += [f'{name} {e}' for e in shape]
         if not shape:
@@ -783,8 +869,13 @@ def report(files):
 def verify(directory, pair, *, schemas=None):
     """Read and check `directory`; returns its files or raises ImportRefused."""
     files = read_bundle(directory)
-    errors = bundle_errors(files, expected_export_digest=pair[0], expected_manifest_sha256=pair[1],
-                           schemas=schemas)
+    try:
+        errors = bundle_errors(files, expected_export_digest=pair[0], expected_manifest_sha256=pair[1],
+                               schemas=schemas)
+    except RecursionError:
+        raise ImportRefused('bundle nested too deeply to check') from None
+    except UnicodeError:
+        raise ImportRefused('bundle holds text that cannot be encoded as UTF-8') from None
     if errors:
         raise ImportRefused('; '.join(errors[:50]))
     return files
@@ -797,9 +888,43 @@ def _overlaps(a, b):
     return a == b or a.is_relative_to(b) or b.is_relative_to(a)
 
 
+def _warn(message):
+    print(f'import_public_catalog: warning: {message}', file=sys.stderr)
+
+
+def _discard(folder):
+    """Best-effort removal of a set-aside folder; a failure only warns."""
+    shutil.rmtree(folder, ignore_errors=True)
+    if os.path.lexists(folder):
+        _warn(f'could not remove {folder}; delete it by hand')
+
+
+def _roll_back(destination, retired):
+    """Undo an unfinished swap: if the destination was renamed aside and the
+    new folder is not in its place, rename the old folder back."""
+    if retired is None or not os.path.lexists(retired):
+        return
+    if os.path.lexists(destination):
+        # The swap never started (retired is the empty placeholder) or completed.
+        _discard(retired)
+        return
+    try:
+        os.rename(retired, destination)
+    except OSError as error:
+        _warn(f'could not restore the previous {destination.name} ({error}); it is kept at {retired}')
+
+
 def install(files, destination, pair, *, schemas=None):
     """Write `files` into a temporary sibling of `destination`, verify it from
-    disk and rename it into place, replacing only `destination`."""
+    disk and swap it into place by rename with rollback, replacing only
+    `destination`."""
+    if not isinstance(files, dict) or set(files) != BUNDLE_FILES:
+        raise ImportRefused('install takes exactly the export files')
+    for path, data in files.items():
+        parts = path.split('/')
+        if (not isinstance(data, bytes) or path.startswith('/') or '\\' in path
+                or any(part in ('', '.', '..') for part in parts)):
+            raise ImportRefused(f'unsafe bundle path or content: {path!r}')
     destination = Path(destination)
     parent = destination.parent
     if destination.is_symlink():
@@ -813,6 +938,7 @@ def install(files, destination, pair, *, schemas=None):
         if stray:
             raise ImportRefused(f'destination holds files outside the export: {", ".join(stray)}')
     staging = Path(tempfile.mkdtemp(prefix=f'.{destination.name}.import-', dir=parent))
+    retired = None
     try:
         os.chmod(staging, 0o755)
         for path in sorted(files):
@@ -829,17 +955,14 @@ def install(files, destination, pair, *, schemas=None):
         if destination.exists():
             retired = Path(tempfile.mkdtemp(prefix=f'.{destination.name}.replaced-', dir=parent))
             os.rename(destination, retired)
-            try:
-                os.rename(staging, destination)
-            except OSError:
-                os.rename(retired, destination)
-                raise
-            shutil.rmtree(retired)
-        else:
-            os.rename(staging, destination)
+        os.rename(staging, destination)
     except BaseException:
+        # Also on KeyboardInterrupt: never leave the destination missing.
+        _roll_back(destination, retired)
         shutil.rmtree(staging, ignore_errors=True)
         raise
+    if retired is not None:
+        _discard(retired)
     return destination
 
 
