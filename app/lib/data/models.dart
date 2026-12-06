@@ -539,6 +539,27 @@ class LoggedSet {
   }
 }
 
+/// The exact load (kg) and reps a catalog working set counts with: the one
+/// rule Progress, PRs and volume share. It counts only when its selection
+/// supports load progression (`load_reps`, `external`, `reported_mass`),
+/// `reported_load` has an exact kg value and `repetitions` is a valid
+/// positive integer. Any other set (bodyweight, assistance, band or unknown
+/// resistance, a missing or invalid value) is null: unknown, never zero.
+/// Whether the set is a warm-up is for the caller to decide.
+({ExactDecimal load, int reps})? catalogWorkingLoad(
+  CatalogSetEvidence evidence,
+) {
+  if (!evidence.selection.supportsLoadProgression) return null;
+  final load = evidence.metrics['reported_load']?.loadKg;
+  final repetition = evidence.metrics['repetitions'];
+  final reps = repetition?.state == ValueState.valid
+      ? int.tryParse(repetition!.raw as String)
+      : null;
+  return load != null && reps != null && reps > 0
+      ? (load: load, reps: reps)
+      : null;
+}
+
 /// Coverage of the sets' numeric `weight_kg`/`reps` fields. The old formatter
 /// may display zero; only [knownSubtotal] describes values supported by
 /// evidence.

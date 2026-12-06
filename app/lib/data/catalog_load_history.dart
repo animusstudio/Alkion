@@ -2,7 +2,7 @@ import '../domain/catalog_execution.dart';
 import '../domain/evidence.dart';
 import '../store/local_store.dart';
 import 'catalog_execution_repository.dart' show catalogSetResolver;
-import 'models.dart' show hasQualifiedCalendarDay;
+import 'models.dart' show catalogWorkingLoad, hasQualifiedCalendarDay;
 
 /// The stored catalog PR flag of set `s` in its session `se`'s current
 /// revision, read from that set's existing `catalog-workout:` derived result
@@ -98,8 +98,9 @@ final class CatalogLoadObservation {
 }
 
 /// The supported load observations of [rows] in [selection]'s exact
-/// context. [catalog] decodes the rows' evidence; resolve it over [rows]
-/// first. Unreadable evidence throws.
+/// context: the working sets [catalogWorkingLoad] counts. [catalog] decodes
+/// the rows' evidence; resolve it over [rows] first. Unreadable evidence
+/// throws.
 List<CatalogLoadObservation> catalogLoadObservations(
   List<Map<String, dynamic>> rows,
   CatalogSelectionEvidence selection, {
@@ -118,13 +119,11 @@ List<CatalogLoadObservation> catalogLoadObservations(
     )) {
       continue;
     }
-    final load = evidence.metrics['reported_load']?.loadKg;
-    final repetition = evidence.metrics['repetitions'];
-    final reps = repetition?.state == ValueState.valid
-        ? int.tryParse(repetition!.raw as String)
-        : null;
-    if (load != null && reps != null && reps > 0) {
-      values.add(CatalogLoadObservation(row, evidence, load, reps));
+    final counted = catalogWorkingLoad(evidence);
+    if (counted != null) {
+      values.add(
+        CatalogLoadObservation(row, evidence, counted.load, counted.reps),
+      );
     }
   }
   return values;
