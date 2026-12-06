@@ -17,6 +17,11 @@ spec = importlib.util.spec_from_file_location(
     'catalog_apk_verifier', Path(__file__).with_name('verify_catalog_apk.py'))
 verifier = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(verifier)
+# Synthetic public bundles come from the importer tests, never from the export.
+spec = importlib.util.spec_from_file_location(
+    'public_catalog_importer_test', Path(__file__).with_name('test_import_public_catalog.py'))
+bundles = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bundles)
 
 
 def synthetic_elf(machine, suffix=b'synthetic-current-library'):
@@ -41,13 +46,20 @@ class CatalogApkTest(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.apk = self.root / 'synthetic.apk'
         self.generated = self.root / 'generated-jni'
+        self.bundle = bundles.synthetic_bundle()
+        self.pair = bundles.pair(self.bundle)
+        self.catalog = bundles.write(self.bundle, self.root / 'catalog')
 
     def tearDown(self):
         self.temp.cleanup()
 
+    def catalog_entries(self):
+        return {verifier.CATALOG_PREFIX + path: data for path, data in self.bundle.items()}
+
     def fixture(self, platform='android-arm64'):
         target, abi, machine = verifier.TARGETS[platform]
-        entries = {verifier.MANIFEST: json.dumps(synthetic_manifest(target)).encode()}
+        entries = {verifier.MANIFEST: json.dumps(synthetic_manifest(target)).encode(),
+                   **self.catalog_entries()}
         for library in verifier.REQUIRED_LIBRARIES:
             data = synthetic_elf(machine, f'synthetic-current-{library}'.encode())
             entries[f'lib/{abi}/{library}'] = data
@@ -63,7 +75,7 @@ class CatalogApkTest(unittest.TestCase):
                 archive.writestr(name, data)
 
     def verify(self, platform='android-arm64'):
-        return verifier.verify(self.apk, platform, self.generated)
+        return verifier.verify(self.apk, platform, self.generated, self.pair, self.catalog)
 
     def test_accepts_both_selected_abis_and_unrelated_foreign_abi_plugins(self):
         for platform, (_, abi, machine) in verifier.TARGETS.items():
@@ -167,18 +179,22 @@ class CatalogApkTest(unittest.TestCase):
                 with self.assertRaises((ValueError, UnicodeError)):
                     self.verify()
 
-    def test_cli_returns_failure_before_an_invalid_artifact_can_be_named(self):
-        entries, assets = self.catalog_fixture()
-        entries['lib/arm64-v8a/libsqlite3.so'] = synthetic_elf(183, b'synthetic-old')
-        self.write(entries)
+    def cli(self, *arguments):
         stdout, stderr = io.StringIO(), io.StringIO()
         with redirect_stdout(stdout), redirect_stderr(stderr):
-            status = verifier.main(['--apk', str(self.apk), '--platform', 'android-arm64',
-                                    '--generated-jni-dir', str(self.generated),
-                                    '--catalog-assets-dir', str(assets)])
-        self.assertEqual(status, 1)
-        self.assertEqual(stdout.getvalue(), '')
-        self.assertIn('Stale packaged library', stderr.getvalue())
+            status = verifier.main(['--apk', str(self.apk), '--expect-export-digest', self.pair[0],
+                                    '--expect-manifest-sha256', self.pair[1],
+                                    '--catalog-dir', str(self.catalog), *arguments])
+        return status, stdout.getvalue(), stderr.getvalue()
+
+    def test_cli_returns_failure_before_an_invalid_artifact_can_be_named(self):
+        entries = self.fixture()
+        entries['lib/arm64-v8a/libsqlite3.so'] = synthetic_elf(183, b'synthetic-old')
+        self.write(entries)
+        status, stdout, stderr = self.cli('--platform', 'android-arm64',
+                                          '--generated-jni-dir', str(self.generated))
+        self.assertEqual((status, stdout), (1, ''))
+        self.assertIn('Stale packaged library', stderr)
 
     def test_rejects_missing_or_wrong_machine_current_generated_library(self):
         library = 'libsqlite3.so'
@@ -193,87 +209,101 @@ class CatalogApkTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'Missing current|Wrong ELF machine'):
                     self.verify()
 
-    def test_cli_requires_explicit_catalog_assets_for_full_apk_qualification(self):
-        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
-            verifier.main(['--apk', str(self.apk), '--platform', 'android-arm64',
-                           '--generated-jni-dir', str(self.generated)])
-        self.assertEqual(error.exception.code, 2)
+    def test_cli_requires_the_pair_and_native_inputs_unless_catalog_only(self):
+        self.write(self.fixture())
+        for arguments in (
+                ['--apk', str(self.apk), '--platform', 'android-arm64',
+                 '--generated-jni-dir', str(self.generated)],
+                ['--apk', str(self.apk), '--expect-export-digest', self.pair[0],
+                 '--expect-manifest-sha256', 'A' * 64, '--catalog-only'],
+                ['--apk', str(self.apk), '--expect-export-digest', self.pair[0],
+                 '--expect-manifest-sha256', self.pair[1], '--platform', 'android-arm64'],
+                ['--apk', str(self.apk), '--expect-export-digest', self.pair[0],
+                 '--expect-manifest-sha256', self.pair[1], '--catalog-only',
+                 '--platform', 'android-arm64']):
+            with self.subTest(arguments=arguments), redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    verifier.main(arguments)
+                self.assertEqual(error.exception.code, 2)
 
-    def catalog_fixture(self, browse=True, development=False):
-        from test_stage_catalog import stager, synthetic_catalog, synthetic_browse
-        catalog = synthetic_catalog()
-        source_digest = stager.sha256(stager.encode(catalog))
-        projected = stager.encode(stager.project(catalog))
-        projection_digest = stager.sha256(projected)
-        files = {stager.CATALOG_NAME: projected}
-        metadata = None
-        if browse:
-            source_browse = synthetic_browse(catalog, source_digest)
-            projected_browse = stager.encode(stager.project_browse(
-                source_browse, catalog, source_digest, projection_digest))
-            metadata = {'source_sha256': stager.sha256(stager.encode(source_browse)),
-                        'projection_sha256': stager.sha256(projected_browse),
-                        'classification_revision': source_browse['classification_revision']}
-            files[stager.BROWSE_NAME] = projected_browse
-        files[stager.MANIFEST_NAME] = stager.encode(stager.manifest_for(
-            catalog, source_digest, projection_digest, metadata, development=development))
-        assets = self.root / 'catalog-assets'
-        prefix = 'flutter_assets/assets/catalog_trial/'
-        directory = assets / prefix
-        directory.mkdir(parents=True, exist_ok=True)
-        entries = self.fixture()
-        for name, data in files.items():
-            (directory / name).write_bytes(data)
-            entries['assets/' + prefix + name] = data
-        return entries, assets
+    def test_cli_prints_the_receipt_of_a_verified_apk(self):
+        self.write(self.fixture())
+        for arguments in (['--catalog-only'], ['--platform', 'android-arm64',
+                                               '--generated-jni-dir', str(self.generated)]):
+            with self.subTest(arguments=arguments):
+                status, stdout, stderr = self.cli(*arguments)
+                self.assertEqual((status, stderr), (0, ''))
+                receipt = json.loads(stdout)
+                self.assertEqual(receipt['catalog']['manifest_sha256'], self.pair[1])
+                self.assertEqual(set(receipt['catalog']['files']), set(self.bundle))
 
-    def test_catalog_assets_bind_exact_packaged_bytes_with_old_and_browse_manifests(self):
-        for browse in [True, False]:
-            with self.subTest(browse=browse):
-                # Separate root inventories for old and new bundles.
-                if (self.root / 'catalog-assets').exists():
-                    import shutil
-                    shutil.rmtree(self.root / 'catalog-assets')
-                entries, assets = self.catalog_fixture(browse)
-                entries['assets/flutter_assets/assets/catalog_trial/README.md'] = b'Public notice'
+    def test_every_apk_carries_the_exact_public_catalog(self):
+        self.write(self.fixture())
+        receipt = self.verify()['catalog']
+        self.assertEqual((receipt['export_digest'], receipt['manifest_sha256']), self.pair)
+        self.assertEqual(set(receipt['files']), bundles.importer.BUNDLE_FILES)
+        self.assertEqual(receipt['size'], sum(len(data) for data in self.bundle.values()))
+        # Any build mode or flavor: the catalog check alone.
+        self.write({**self.catalog_entries(), 'assets/flutter_assets/assets/icon/a.png': b'icon'})
+        self.assertEqual(verifier.verify_catalog_only(self.apk, self.pair, self.catalog)['catalog'],
+                         receipt)
+
+    def test_rejects_missing_changed_or_extra_packaged_catalog_files(self):
+        base = self.fixture()
+        prefix = verifier.CATALOG_PREFIX
+        cases = {}
+        for path in self.bundle:
+            missing = dict(base)
+            del missing[prefix + path]
+            changed = dict(base)
+            changed[prefix + path] = base[prefix + path] + b' '
+            cases[f'missing {path}'] = (missing, 'inventory differs')
+            cases[f'changed {path}'] = (changed, 'differs from the approved bundle')
+        for extra in ('review.json', 'catalog.dev.json', 'schemas/review.schema.json',
+                      'private/catalog.json'):
+            cases[f'extra {extra}'] = ({**base, prefix + extra: b'{}'}, 'inventory differs')
+        for name, (entries, message) in cases.items():
+            with self.subTest(name):
                 self.write(entries)
-                receipt = verifier.verify(self.apk, 'android-arm64', self.generated, assets)
-                self.assertEqual(len(receipt['catalog_assets_sha256']), 3 if browse else 2)
+                with self.assertRaisesRegex(ValueError, message):
+                    self.verify()
+                with self.assertRaisesRegex(ValueError, message):
+                    verifier.verify_catalog_only(self.apk, self.pair, self.catalog)
 
-    def test_rejects_staged_asset_parent_symlink_before_reading(self):
-        entries, assets = self.catalog_fixture()
-        self.write(entries)
-        link = self.root / 'synthetic-root-link'
-        link.symlink_to(self.root, target_is_directory=True)
-        with self.assertRaisesRegex(ValueError, 'Redirected staged catalog assets'):
-            verifier.verify(self.apk, 'android-arm64', self.generated, link / assets.name)
+    def test_rejects_source_or_private_catalog_data_outside_the_bundle(self):
+        for member in ('assets/flutter_assets/assets/catalog_staged/catalog.json',
+                       'assets/flutter_assets/assets/catalog_staged/README.md',
+                       'assets/flutter_assets/assets/catalog.json',
+                       'assets/flutter_assets/assets/exercise_artwork/browse.dev.json',
+                       'assets/catalog-source/muscles.json',
+                       'assets/manifest.dev.json'):
+            with self.subTest(member=member):
+                self.write({**self.fixture(), member: b'synthetic-private'})
+                with self.assertRaisesRegex(ValueError, 'Other catalog data'):
+                    self.verify()
+                with self.assertRaisesRegex(ValueError, 'Other catalog data'):
+                    verifier.verify_catalog_only(self.apk, self.pair, self.catalog)
 
-    def test_rejects_staged_manifest_symlink_before_reading_redirected_bytes(self):
-        entries, assets = self.catalog_fixture()
-        self.write(entries)
-        target = self.root / 'synthetic-redirected-manifest.json'
-        target.write_bytes(b'not-json-must-not-be-decoded')
-        manifest = assets / 'flutter_assets/assets/catalog_trial/manifest.dev.json'
-        manifest.unlink()
-        manifest.symlink_to(target)
-        with self.assertRaisesRegex(ValueError, 'Redirected staged catalog assets'):
-            verifier.verify(self.apk, 'android-arm64', self.generated, assets)
-
-    def test_rejects_missing_changed_or_extra_packaged_private_assets(self):
-        base, assets = self.catalog_fixture()
-        key = 'assets/flutter_assets/assets/catalog_trial/browse.dev.json'
-        cases = [dict(base), dict(base), dict(base)]
-        del cases[0][key]
-        cases[1][key] += b' '
-        cases[2]['assets/flutter_assets/assets/catalog_trial/private-review.json'] = b'{}'
-        for entries in cases:
-            with self.subTest(entries=len(entries)):
-                self.write(entries)
-                with self.assertRaisesRegex(ValueError, 'catalog asset'):
-                    verifier.verify(self.apk, 'android-arm64', self.generated, assets)
+    def test_source_bundle_must_be_the_approved_pair_without_redirects(self):
+        self.write(self.fixture())
+        for pair in ((self.pair[0], 'e' * 64), ('e' * 64, self.pair[1])):
+            with self.subTest(pair=pair):
+                with self.assertRaisesRegex(ValueError, 'Source catalog bundle refused'):
+                    verifier.verify_catalog_only(self.apk, pair, self.catalog)
+        link = self.root / 'redirected-catalog'
+        link.symlink_to(self.catalog, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, 'Source catalog bundle refused'):
+            verifier.verify_catalog_only(self.apk, self.pair, link)
+        notice = self.catalog / 'NOTICE.md'
+        target = self.root / 'redirected-notice.md'
+        target.write_bytes(notice.read_bytes())
+        notice.unlink()
+        notice.symlink_to(target)
+        with self.assertRaisesRegex(ValueError, 'Source catalog bundle refused'):
+            verifier.verify_catalog_only(self.apk, self.pair, self.catalog)
 
     def code_fixture(self, mode='debug'):
-        entries, assets = self.catalog_fixture(development=True)
+        entries = self.fixture()
         variant = 'devDebug' if mode == 'debug' else 'devRelease'
         capital = 'DevDebug' if mode == 'debug' else 'DevRelease'
         intermediates = self.root / 'intermediates'
@@ -314,30 +344,30 @@ class CatalogApkTest(unittest.TestCase):
                     (directory / name).write_bytes(data)
                 entries['assets/flutter_assets/' + name] = data
         self.write(entries)
-        return entries, assets, intermediates, transformed
+        return entries, intermediates, transformed
 
-    def verify_code(self, assets, intermediates, mode='debug'):
-        return verifier.verify(self.apk, 'android-arm64', self.generated, assets,
-                               development=True, build_mode=mode, intermediates_dir=intermediates)
+    def verify_code(self, intermediates, mode='debug'):
+        return verifier.verify(self.apk, 'android-arm64', self.generated, self.pair, self.catalog,
+                               build_mode=mode, intermediates_dir=intermediates)
 
     def test_debug_dev_binds_all_jit_code_and_native_merge_layers(self):
-        entries, assets, intermediates, _ = self.code_fixture()
-        receipt = self.verify_code(assets, intermediates)
+        entries, intermediates, _ = self.code_fixture()
+        receipt = self.verify_code(intermediates)
         self.assertEqual(set(receipt['code_chain']['debug_code_sha256']), set(verifier.DEBUG_CODE))
         entries['assets/flutter_assets/kernel_blob.bin'] = b'stale-code'
         self.write(entries)
         with self.assertRaisesRegex(ValueError, 'debug code asset'):
-            self.verify_code(assets, intermediates)
+            self.verify_code(intermediates)
 
     def test_release_dev_binds_current_aot_and_independent_strip_transform(self):
-        _, assets, intermediates, transformed = self.code_fixture('release')
+        _, intermediates, transformed = self.code_fixture('release')
         with mock.patch.object(verifier, '_stripped_hash', side_effect=lambda source, *_: transformed[source.name]):
-            receipt = self.verify_code(assets, intermediates, 'release')
+            receipt = self.verify_code(intermediates, 'release')
             self.assertIn('libapp.so', receipt['code_chain']['libraries'])
             upstream = self.generated.parent / 'arm64-v8a/app.so'
             upstream.write_bytes(synthetic_elf(183, b'fresh-aot-but-stale-jni'))
             with self.assertRaisesRegex(ValueError, 'upstream/generated/merged'):
-                self.verify_code(assets, intermediates, 'release')
+                self.verify_code(intermediates, 'release')
 
     def test_rejects_stale_each_merge_layer_and_stripped_aot(self):
         for layer, suffix in (
@@ -345,18 +375,15 @@ class CatalogApkTest(unittest.TestCase):
                 ('merged_native_libs', 'mergeDevReleaseNativeLibs/out/lib/arm64-v8a'),
                 ('stripped_native_libs', 'stripDevReleaseDebugSymbols/out/lib/arm64-v8a')):
             with self.subTest(layer=layer):
-                if (self.root / 'catalog-assets').exists():
-                    import shutil
-                    shutil.rmtree(self.root / 'catalog-assets')
-                _, assets, intermediates, transformed = self.code_fixture('release')
+                _, intermediates, transformed = self.code_fixture('release')
                 (intermediates / layer / 'devRelease' / suffix / 'libapp.so').write_bytes(
                     synthetic_elf(183, b'stale-aot'))
                 with mock.patch.object(verifier, '_stripped_hash', side_effect=lambda source, *_: transformed[source.name]):
                     with self.assertRaisesRegex(ValueError, 'Stale'):
-                        self.verify_code(assets, intermediates, 'release')
+                        self.verify_code(intermediates, 'release')
 
     def test_rejects_missing_or_foreign_machine_aot(self):
-        entries, assets, intermediates, transformed = self.code_fixture('release')
+        entries, intermediates, transformed = self.code_fixture('release')
         for data in (None, synthetic_elf(62)):
             changed = dict(entries)
             member = 'lib/arm64-v8a/libapp.so'
@@ -367,28 +394,7 @@ class CatalogApkTest(unittest.TestCase):
             self.write(changed)
             with mock.patch.object(verifier, '_stripped_hash', side_effect=lambda source, *_: transformed[source.name]):
                 with self.assertRaisesRegex(ValueError, 'Missing selected-ABI|Wrong ELF machine'):
-                    self.verify_code(assets, intermediates, 'release')
-
-    def test_dev_requires_schema3_and_explicit_code_mode(self):
-        _, assets = self.catalog_fixture()
-        with ZipFile(self.apk, 'w'):
-            pass
-        entries = self.fixture()
-        self.write(entries)
-        with self.assertRaisesRegex(ValueError, 'explicit build mode'):
-            verifier.verify(self.apk, 'android-arm64', self.generated, development=True)
-        with ZipFile(self.apk) as archive:
-            with self.assertRaisesRegex(ValueError, 'Invalid catalog APK manifest'):
-                verifier._verify_catalog_assets(archive, {}, assets, development=True)
-
-    def test_public_no_input_inventory_rejects_any_private_payload(self):
-        prefix = 'assets/flutter_assets/assets/catalog_trial/'
-        self.write({prefix + 'README.md': b'public notice', 'assets/icon.png': b'public'})
-        self.assertEqual(verifier.verify_public_catalog_assets(self.apk), {'private_catalog_assets': 'absent'})
-        for name in ('catalog.dev.json', 'manifest.dev.json', 'browse.dev.json', 'review.json'):
-            self.write({prefix + name: b'private-synthetic'})
-            with self.assertRaisesRegex(ValueError, 'public/no-input'):
-                verifier.verify_public_catalog_assets(self.apk)
+                    self.verify_code(intermediates, 'release')
 
     def test_strip_requires_explicit_pinned_ndk_before_invoking_tool(self):
         source = self.root / 'synthetic.so'

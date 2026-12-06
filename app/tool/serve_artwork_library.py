@@ -2,6 +2,7 @@
 """Serve the public review library on loopback and persist an explicit regen queue.
 
 Usage: python3 app/tool/serve_artwork_library.py --queue /path/to/queue.json --port 8766
+       [--catalog /path/to/catalog.json]   (default: the bundled public catalog)
 No queue path is accepted through HTTP. No image generation is performed.
 """
 from __future__ import annotations
@@ -217,11 +218,11 @@ class Handler(SimpleHTTPRequestHandler):
             return self.respond(409, {"error": str(error)})
 
 
-def create_server(queue: Path, port: int) -> ThreadingHTTPServer:
+def create_server(queue: Path, port: int, catalog: Path = library.CATALOG) -> ThreadingHTTPServer:
     read = lambda path: json.loads(path.read_text(encoding="utf-8"))
     assets = library.APP / "assets"
     registry = read(assets / "exercise_artwork/library-numbers.json")
-    data = library.build_data(read(assets / "catalog_trial/catalog.dev.json"), registry,
+    data = library.build_data(read(catalog), registry,
                               {edition: read(assets / "exercise_artwork" / name) for edition, name in
                                (("male", "manifest.json"), ("female", "female-manifest.json"))}, library.APP,
                               read(library.ROOT / "tools/artwork-library/latest-regeneration.json"))
@@ -241,8 +242,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--queue", type=Path, required=True)
     parser.add_argument("--port", type=int, default=8766)
+    parser.add_argument("--catalog", type=Path, default=library.CATALOG)
     args = parser.parse_args()
-    server = create_server(args.queue, args.port)
+    server = create_server(args.queue, args.port, args.catalog)
     print(f"Artwork library: http://127.0.0.1:{server.server_port}/tools/artwork-library/", flush=True)
     try:
         server.serve_forever()

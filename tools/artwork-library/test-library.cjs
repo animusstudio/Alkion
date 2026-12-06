@@ -19,7 +19,7 @@ const {pathToFileURL} = require('node:url');
     for (const name of ['index.html', 'library.css', 'library.js']) {
       await fs.copyFile(path.join(source, name), path.join(gallery, name));
     }
-    const catalog = JSON.parse(await fs.readFile(path.join(root, 'app/assets/catalog_trial/catalog.dev.json'), 'utf8'));
+    const catalog = JSON.parse(await fs.readFile(path.join(root, 'app/assets/catalog/catalog.json'), 'utf8'));
     const manifests = JSON.parse(await fs.readFile(path.join(root, 'app/assets/exercise_artwork/manifest.json'), 'utf8'));
     const numbers = new Map(manifests.entries.map(entry => [entry.variant_key, entry.library_number || entry.illustration]));
     const images = new Map(manifests.entries.map(entry => [entry.variant_key, entry.asset]));

@@ -89,6 +89,3 @@ flutter:
     # the reader refuses a listed file that is absent, so they ship too.
     - assets/catalog/
     - assets/catalog/schemas/
-    # The private *.dev.json projection is included only by the guarded private
-    # Dev catalog build. A normal Flutter build must never glob this directory.
-    - assets/catalog_trial/README.md
