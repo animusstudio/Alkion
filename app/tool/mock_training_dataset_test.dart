@@ -19,6 +19,8 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:alkion/catalog/catalog.dart';
+import 'package:alkion/catalog_ui/catalog_runtime_state.dart'
+    show catalogResistanceSource;
 import 'package:alkion/data/bodyweight_repository.dart';
 import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/day_template_repository.dart';
@@ -27,6 +29,7 @@ import 'package:alkion/data/models.dart';
 import 'package:alkion/data/muscle_target_repository.dart';
 import 'package:alkion/data/muscles.dart';
 import 'package:alkion/data/progress_exercise_history.dart';
+import 'package:alkion/data/progress_repository.dart';
 import 'package:alkion/data/session_repository.dart' show SessionRepository;
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
@@ -600,6 +603,13 @@ final _uuid = const Uuid();
 String _id(String key) =>
     _uuid.v5(Namespace.url.value, 'alkion-mock-training-year:$_seed:$key');
 
+/// The load convention CatalogRuntimeState.materialize pairs with a derived
+/// resistance [source]. The app writes it inline beside its
+/// catalogResistanceSource call; the generator checks every stored setup
+/// against both before it writes the year.
+String _loadConvention(String source) =>
+    source == 'external' ? 'reported_mass' : 'unknown';
+
 Future<void> _generate(Directory outDir, Directory catalogDir) async {
   final catalogBytes = await File(
     '${catalogDir.path}/catalog.dev.json',
@@ -827,14 +837,21 @@ Future<void> _populate(
     final cacheKey = setup == null ? key : '$key@$setup';
     final hit = owned[cacheKey];
     if (hit != null) return hit;
+    final variant = variantByKey[key]!;
+    // The resistance the app's catalog picker derives for this variant
+    // (CatalogRuntimeState.materialize). A named setup copies it from the
+    // standard selection (prepareNewContext).
+    final source = catalogResistanceSource(variant);
     final standard =
         owned[key] ??
         await executions.commitPrepared(
           await executions.prepareSelection(
             bundle: bundle,
-            variantId: variantByKey[key]!.id,
-            displayLabel: variantByKey[key]!.names['en']!,
+            variantId: variant.id,
+            displayLabel: variant.names['en']!,
             labelPolicy: CatalogIndex.labelPolicy,
+            resistanceSource: source,
+            loadConvention: _loadConvention(source),
           ),
         );
     owned[key] = standard;
@@ -1344,6 +1361,47 @@ Future<void> _populate(
   expect(setups.length, owned.length);
   expect(setups.every((s) => s.loggedDays > 0), isTrue);
 
+  // Every stored setup carries the resistance the app derives for its
+  // variant, so weighted lifts get top sets, PRs and a Progress load chart.
+  final keyByVariant = {for (final v in variantByKey.values) v.id: v.key};
+  final resistanceByExercise = <String, String>{};
+  final resistanceCounts = <String, int>{};
+  final chartPoints = <String, int>{};
+  for (final setup in setups) {
+    final selection = setup.selection;
+    final source = catalogResistanceSource(
+      bundle.variants[selection.variantId],
+    );
+    expect(selection.resistanceSource, source);
+    expect(selection.loadConvention, _loadConvention(source));
+    final mode = '${selection.resistanceSource}/${selection.loadConvention}';
+    resistanceByExercise[keyByVariant[selection.variantId]!] = mode;
+    resistanceCounts[mode] = (resistanceCounts[mode] ?? 0) + 1;
+    final points = await ProgressRepository.local(db)
+        .watchCatalogSeriesFor(selection)
+        .first
+        .timeout(const Duration(seconds: 30));
+    final label = selection.contextLabel.isEmpty
+        ? keyByVariant[selection.variantId]!
+        : '${keyByVariant[selection.variantId]}@${selection.contextLabel}';
+    chartPoints[label] = points.length;
+    expect(points.isNotEmpty, selection.supportsLoadProgression, reason: label);
+  }
+  final derived = await db.get(
+    "SELECT COUNT(*) AS n, "
+    "SUM(json_extract(CAST(coverage_bytes AS TEXT),'\$.supported')) AS supported, "
+    "SUM(json_extract(CAST(result_bytes AS TEXT),'\$.is_top_set')) AS top_sets, "
+    "SUM(json_extract(CAST(result_bytes AS TEXT),'\$.is_pr')) AS prs "
+    "FROM derived_results WHERE profile_version='catalog-load/1'",
+  );
+  final derivedCounts = {
+    for (final e in derived.entries) e.key: (e.value as num?)?.toInt() ?? 0,
+  };
+  expect(derivedCounts['supported'], greaterThan(0));
+  expect(derivedCounts['top_sets'], greaterThan(0));
+  expect(derivedCounts['prs'], greaterThan(0));
+  expect(chartPoints['back_squat'], greaterThan(0));
+
   json['phases'] = phasesJson;
   json['sessions'] = sessionsJson;
   json['bodyweight'] = bodyweightJson;
@@ -1411,6 +1469,15 @@ Future<void> _populate(
           .expand((s) => s['exercises'] as List)
           .where((e) => (e as Map).containsKey('substituted_for'))
           .length,
+      'setups_by_resistance': resistanceCounts,
+      'resistance_by_exercise': {
+        for (final k in resistanceByExercise.keys.toList()..sort())
+          k: resistanceByExercise[k],
+      },
+      'catalog_derived_results': derivedCounts,
+      'progress_chart_points': {
+        for (final k in chartPoints.keys.toList()..sort()) k: chartPoints[k],
+      },
       'e1rm_kg_first_vs_last_6_weeks': {
         for (final k in [
           'back_squat',
