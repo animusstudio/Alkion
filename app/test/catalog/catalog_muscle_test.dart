@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/catalog/catalog.dart';
-import 'package:alkion/catalog/catalog_development.dart';
 import 'muscle_fixture.dart';
 
 Map<String, dynamic> _profile(SyntheticMuscleCatalog f) =>
@@ -364,54 +363,4 @@ void main() {
       (f) => (f.catalog['measurement_profiles'] as List).single['phase'] = 'x',
     ]);
   });
-
-  test(
-    'a development v4 manifest no longer loads the private catalog',
-    () async {
-      final f = SyntheticMuscleCatalog(), bundle = f.load();
-      final manifest = <String, dynamic>{
-        'format': 'alkion-catalog-development-manifest',
-        'schema_version': 4,
-        'private_development_only': true,
-        'redistribution_cleared': false,
-        'media_included': false,
-        'projection_sha256': bundle.digest,
-        'catalog_revision': bundle.catalogRevision,
-        'search_revision': bundle.searchRevision,
-        'muscle_bundle': {
-          'namespace': f.bundle['namespace'],
-          'revision': f.bundle['revision'],
-          'source_sha256': catalogHash(utf8.decode(f.bundleBytes)),
-        },
-        'scope_registry': {
-          'revision': f.scopes['revision'],
-          'source_sha256': catalogHash(utf8.decode(f.scopeBytes)),
-          'canonical_sha256': catalogHash(catalogCanonicalJson(f.scopes)),
-        },
-      };
-      Future<CatalogDevelopmentInput> load() => loadDevelopmentCatalog(
-        enabled: true,
-        isAndroid: true,
-        nativeIdentity: () async => {
-          'applicationId': 'dev.animusstudio.alkion.dev',
-          'flavor': 'dev',
-          'displayName': 'Alkion Dev',
-          'privateCatalogDev': true,
-        },
-        loadBytes: (path) async {
-          if (path.endsWith('manifest.dev.json')) {
-            return utf8.encode(jsonEncode(manifest));
-          }
-          if (path.endsWith('catalog.dev.json')) return f.catalogBytes;
-          if (path.endsWith('muscles.dev.json')) return f.bundleBytes;
-          if (path.endsWith('muscle-scopes.dev.json')) return f.scopeBytes;
-          throw const FormatException('Synthetic asset absent');
-        },
-      );
-      expect((await load()).unavailable, isTrue);
-      // A schema 3 manifest admits only the legacy catalog, never a public one.
-      manifest['schema_version'] = 3;
-      expect((await load()).unavailable, isTrue);
-    },
-  );
 }

@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
 
-import 'package:alkion/catalog/catalog_development.dart';
+import 'package:alkion/catalog/catalog_loader.dart';
 import 'package:alkion/catalog_ui/catalog_loading.dart';
 import 'package:alkion/files/document_access.dart';
 import 'package:alkion/identity/alkion_identity.dart';
@@ -105,7 +105,7 @@ void main() {
         );
         late Directory temp, root;
         final presented = <Widget>[];
-        final pending = Completer<CatalogDevelopmentInput>();
+        final pending = Completer<CatalogInput>();
         await tester.runAsync(() async {
           temp = await Directory.systemTemp.createTemp(
             'alkion-start-load-failure-',
@@ -189,8 +189,9 @@ void main() {
     );
   }
   testWidgets(
-    'local choice opens the empty shell directly; without the catalog the '
-    'Exercises tab shows the not-included state and creates nothing',
+    'local choice opens the empty shell; without the catalog (injected: every '
+    'build bundles it) the Exercises tab shows the not-included state and '
+    'creates nothing',
     (tester) async {
       late Directory temp, root;
       final presented = <Widget>[];
@@ -198,7 +199,11 @@ void main() {
       await tester.runAsync(() async {
         temp = await Directory.systemTemp.createTemp('alkion-first-start-');
         root = Directory('${temp.path}/${AlkionIdentity.applicationId}');
-        await launchAlkion(root, present: presented.add);
+        await launchAlkion(
+          root,
+          present: presented.add,
+          catalogLoader: () async => const CatalogInput(),
+        );
       });
       try {
         expect(presented.single, isA<AlkionFirstStartApp>());
@@ -213,7 +218,12 @@ void main() {
             .onPressed!;
         await tester.runAsync(() async {
           action();
-          for (var i = 0; i < 100 && presented.length < 2; i++) {
+          for (
+            var i = 0;
+            i < 300 &&
+                (presented.length < 2 || presented.last is CatalogLoadingApp);
+            i++
+          ) {
             await Future<void>.delayed(const Duration(milliseconds: 10));
           }
         });
@@ -426,12 +436,19 @@ void main() {
         expect(File('${root.path}/local-profile.json').existsSync(), isFalse);
         await tester.tap(find.text('Restore').last);
         await tester.runAsync(() async {
-          for (var i = 0; i < 200 && presented.isEmpty; i++) {
+          for (
+            var i = 0;
+            i < 500 &&
+                (presented.isEmpty || presented.last is CatalogLoadingApp);
+            i++
+          ) {
             await Future<void>.delayed(const Duration(milliseconds: 10));
           }
         });
-        expect(presented.single, isA<AlkionApp>());
-        final runtime = (presented.single as AlkionApp).runtime;
+        // The relaunch loads the bundled catalog behind its loading screen.
+        expect(presented, [isA<CatalogLoadingApp>(), isA<AlkionApp>()]);
+        final runtime = (presented.last as AlkionApp).runtime;
+        expect(runtime.catalog, isNotNull);
         expect(runtime.store.profileId, backup.verified.profileId);
         final profile = await tester.runAsync(
           () => AlkionProfile.existing(supportRoot: root),
@@ -439,7 +456,7 @@ void main() {
         expect(profile!.installationId, isNot(backup.verified.installationId));
         expect(documents.opens, 1);
         expect(runtime.identity.onboardingComplete, isFalse);
-        await mountReal(tester, presented.single);
+        await mountReal(tester, presented.last);
         expect(find.byType(AppShell), findsOneWidget);
         expect(find.byType(FirstStartScreen), findsNothing);
         await tester.runAsync(() async {
@@ -496,10 +513,11 @@ void main() {
           await launchAlkion(root, present: presented.add);
         });
         try {
-          expect(presented.single, isA<AlkionApp>());
-          runtime = (presented.single as AlkionApp).runtime;
+          // No first start: the loading screen, then the app.
+          expect(presented, [isA<CatalogLoadingApp>(), isA<AlkionApp>()]);
+          runtime = (presented.last as AlkionApp).runtime;
           expect(runtime.identity.onboardingComplete, completed);
-          await mountReal(tester, presented.single);
+          await mountReal(tester, presented.last);
           expect(find.byType(AppShell), findsOneWidget);
           expect(find.byType(FirstStartScreen), findsNothing);
           await tester.runAsync(() async {
