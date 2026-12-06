@@ -513,8 +513,10 @@ def url_errors(name, path, text):
     if parts.fragment or text.endswith('#'):
         errors.append(f'{name}: fragment in source url at {path}')
     names = [item.split('=', 1)[0] for item in re.split('[&;]', parts.query) if item]
-    if any(n.lower().startswith(URL_SECRET_PREFIXES) or set(re.split('[^a-z0-9]+', n.lower())) & URL_SECRET_WORDS
-           for n in names):
+    def words(n):
+        # Split camelCase too, so accessToken and apiKey match like access_token.
+        return set(re.split('[^a-z0-9]+', re.sub('([a-z0-9])([A-Z])', r'\1_\2', n).lower()))
+    if any(n.lower().startswith(URL_SECRET_PREFIXES) or words(n) & URL_SECRET_WORDS for n in names):
         errors.append(f'{name}: credential or tracking query parameter in source url at {path}')
     return errors
 
