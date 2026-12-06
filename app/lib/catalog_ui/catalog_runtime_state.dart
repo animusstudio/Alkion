@@ -474,6 +474,9 @@ String catalogResistanceSource(CatalogVariant? variant) {
     return 'assistance';
   }
   if (variant.equipmentKind == 'bodyweight') return 'bodyweight';
+  // Plate-loaded bars and the sled take a reported external mass. A sled has
+  // load progression only where its profile is `load_reps`; other implements
+  // (sandbag, medicine ball, atlas stone, yoke, tire) stay unknown.
   if (const {
     'barbell',
     'dumbbell',
@@ -484,6 +487,13 @@ String catalogResistanceSource(CatalogVariant? variant) {
     'weight_stack',
     'smith_machine',
     'free_weight',
+    'ez_bar',
+    'trap_bar',
+    'safety_bar',
+    'axle',
+    'neutral_grip_bar',
+    'landmine',
+    'sled',
   }.contains(variant.equipmentKind)) {
     return 'external';
   }
