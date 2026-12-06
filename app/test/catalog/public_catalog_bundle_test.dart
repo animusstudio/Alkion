@@ -790,5 +790,62 @@ void main() {
       expect(bundle.equipmentKinds, contains('kettlebell'));
       expect(bundle.facetVocabulary['grip'], contains('pronated'));
     });
+
+    // Each selector group and each label table counts as use on its own.
+    Map<String, dynamic> label(Map<String, dynamic> f, String id, Map sel) => {
+      'id': id,
+      'locale': 'en',
+      'text': id,
+      'target': {'kind': 'family', 'id': (f['families'] as List).first['id']},
+      'selector': sel,
+    };
+
+    test('a facet value named only by a positive selector group is used', () {
+      const collectionId = '0d0d0d0d-0d0d-4d0d-8d0d-0d0d0d0d0d0d';
+      final bundle = _read(
+        _edited((f) {
+          (f.catalog['facet_vocabulary']['grip'] as List).add('pronated');
+          (f.catalog['collections'] as List).add({
+            'id': collectionId,
+            'key': 'synthetic_positive_facets',
+            'names': {'en': 'Synthetic facets', 'it': 'Facette sintetiche'},
+            'selector': {
+              'facets': {
+                'grip': ['neutral', 'pronated'],
+              },
+            },
+          });
+        }),
+      ).bundle;
+      expect(bundle.facetVocabulary['grip'], contains('pronated'));
+    });
+
+    test('vocabulary named only by a scoped term is used', () {
+      final bundle = _read(
+        _edited((f) {
+          (f.catalog['equipment_kinds'] as List).add('kettlebell');
+          (f.catalog['scoped_terms'] as List).add(
+            label(f.catalog, 'synthetic-scoped-vocabulary', {
+              'equipment_kinds': ['dumbbell', 'kettlebell'],
+            }),
+          );
+        }),
+      ).bundle;
+      expect(bundle.equipmentKinds, contains('kettlebell'));
+    });
+
+    test('vocabulary named only by an abbreviation is used', () {
+      final bundle = _read(
+        _edited((f) {
+          (f.catalog['equipment_kinds'] as List).add('kettlebell');
+          (f.catalog['abbreviations'] as List).add(
+            label(f.catalog, 'synthetic-abbreviation-vocabulary', {
+              'equipment_kinds': ['dumbbell', 'kettlebell'],
+            }),
+          );
+        }),
+      ).bundle;
+      expect(bundle.equipmentKinds, contains('kettlebell'));
+    });
   });
 }
