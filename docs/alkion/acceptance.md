@@ -56,6 +56,7 @@ derives ([catalog volume plan](../plans/2026-12-06-catalog-history-volume.md)),
 so its weighted finishes now carry the reference values a live workout
 records, adding about 1.2 MB of finish inputs. Without the D5 share the
 snapshot is 25.10 MB, just over the 25 MB target; the backup stays about 2.9 MB.
+The owner counts S1 as met (2026-12-06).
 
 Of the 23.9 MB left in the 2026-12-05 year, by page size:
 

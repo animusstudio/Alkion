@@ -185,6 +185,9 @@ Sonnet xhigh)
     isolate. Under the 50 ms bound; the device check decides on a follow-up.
   - Review: PASS, no blocking findings. Fixes in `e6624421`: warm-up evidence
     is not read, and the rows no longer keep the raw evidence JSON.
+    Re-check: PASS.
+  - `make -C app analyze` → clean. `make -C app test TEST=--concurrency=2` →
+    4575 passed, 16 skipped, 0 failed @ `e6624421`.
 - T4: done. `9785a1f3` adds `ez_bar`, `trap_bar`, `safety_bar`, `axle`,
   `neutral_grip_bar`, `landmine` and `sled` to `catalogResistanceSource`, with
   tests. Review: PASS.
@@ -194,8 +197,8 @@ Sonnet xhigh)
     curl chart has 44 points. The backup verified and restores.
   - Storage: snapshot 60.0 MB, backup 10.6 MB. Without D5: 25.10 MB (vacuumed)
     and about 2.9 MB backup, just over the storage plan's S1 bound of 25 MB.
-- T3: not started; it wipes the phone's dev install, so it waits for the
-  owner's go-ahead.
+    The owner counts S1 as met (2026-12-06).
+- T3: in progress (owner go-ahead to wipe and restore, 2026-12-06).
 
 Follow-ups:
 - Profile decodes the same evidence again for its own volume.

@@ -191,8 +191,9 @@ Record each result as `command → result @ SHA`.
     snapshot 60,022,784 B, container 10,589,057 B; without the D5 share
     25,100,288 B vacuumed, about 2.9 MB gzipped. Weighted finishes now carry
     the reference values a live workout records (+1.2 MB of finish inputs),
-    so the snapshot without D5 is 0.1 MB over the 25 MB target. Owner
-    decision pending.
+    so the snapshot without D5 is 0.1 MB over the 25 MB target. The owner
+    counts S1 as met (2026-12-06): the growth is realistic data, and A-T1b
+    shrinks the D5 share.
   - S9a: `ALKION_BACKUP=<that v3 backup> ALKION_OUTPUT=<fresh scratch dir>
     make -C app alkion-verify-backup` in a temporary worktree at `09e4c727` →
     `Verification failed: Alkion store: backup_version_unsupported` (exit 2,
