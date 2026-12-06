@@ -165,13 +165,18 @@ reject missing/extra keys and any protocol version other than 5. The glyph atlas
 neutral row plus one row per region (14 rows).
 
 `regions.js` defines the independently versioned installed projection
-`alkion-surface-3`. Its original source-coordinate fields select the posterior
+`alkion-surface-4`. Its original source-coordinate fields select the posterior
 pelvis, abdominal wall, lower arms, medial proximal thigh and lateral hip before
 male fullness or female posing. The shader receives those coordinates
 separately from the posed surface. Source positions, normals, topology, UVs,
 binary hashes and the original eight-region PNG masks remain unchanged.
 
-Fields are tested in order. Glutes, core and forearms come first and keep their
+Fields are tested in order. Glutes, core and forearms come first. Since
+`alkion-surface-4` the glute and core fields are rounded zones rather than
+boxes: one lobe per side of the posterior pelvis, clear of the cleft, and a
+shield over the abdominal wall that narrows toward the groin. Each outline
+dissolves over a narrow rim through a fixed grain in source coordinates, so the
+rim stays put on the surface while the figure turns. Forearms keep their
 `alkion-surface-2` pixels exactly. Every painted mask region then keeps its own
 pixel, so quads keep the anterior thigh and hamstrings the posterior thigh. Only
 then do the two hip fields claim surface the masks leave unpainted:
