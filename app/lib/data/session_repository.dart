@@ -394,12 +394,14 @@ class SessionRepository {
   });
 
   /// [watchSessionStats]' query. `catalog_set_bytes` is each session's
-  /// stored set evidence as a JSON object of set id to hex bytes; without
+  /// stored set evidence as a JSON object of set id to hex bytes, warm-ups
+  /// (an integer `is_warmup` other than 0) left out because volume never
+  /// counts them; without
   /// [catalogEvidence] (a store without the column) it is empty.
   static String _sessionStatsSql({required bool catalogEvidence}) =>
       '''SELECT se.id, se.revision, se.date, se.split_label, se.duration_min, CASE WHEN se.created_at IS NULL OR se.created_at='' OR EXISTS(SELECT 1 FROM sessions other WHERE other.profile_id=se.profile_id AND other.deleted=0 AND other.id!=se.id AND other.date=se.date AND (other.created_at IS NULL OR other.created_at=se.created_at)) THEN 1 ELSE 0 END AS order_uncertain,
                   json_group_array(json_object('id',s.id,'exercise_id',s.exercise_id,'set_number',s.set_number,'weight_kg',s.weight_kg,'reps',s.reps,'rir',s.rir,'is_warmup',s.is_warmup)) AS coverage_sets,
-                  ${catalogEvidence ? 'json_group_object(s.id, hex(s.catalog_set_bytes)) FILTER (WHERE s.catalog_set_bytes IS NOT NULL)' : "'{}'"} AS catalog_set_bytes,
+                  ${catalogEvidence ? "json_group_object(s.id, hex(s.catalog_set_bytes)) FILTER (WHERE s.catalog_set_bytes IS NOT NULL AND NOT (typeof(s.is_warmup) = 'integer' AND s.is_warmup != 0))" : "'{}'"} AS catalog_set_bytes,
                   COUNT(DISTINCT s.exercise_id) AS ex_count,
                   COUNT(DISTINCT CASE WHEN $catalogPrSql = 1 THEN $prUnitSql END) AS pr_count,
                   COALESCE(SUM(CASE WHEN s.is_warmup = 0 THEN CAST(s.weight_kg AS REAL) * s.reps ELSE 0 END), 0) AS tonnage
@@ -440,7 +442,9 @@ class SessionRepository {
         .where((s) => s['id'] != null)
         .map((s) => logged(Map<String, dynamic>.from(s)))
         .toList();
-    final row = HistorySessionRow.fromRow(r);
+    // The evidence JSON is read above; the row's raw fields leave it out so
+    // a year of History does not keep every set's bytes twice.
+    final row = HistorySessionRow.fromRow({...r}..remove('catalog_set_bytes'));
     return HistorySessionRow(
       id: row.id,
       localRevision: row.localRevision,
