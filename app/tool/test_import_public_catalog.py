@@ -524,6 +524,8 @@ class ImportPublicCatalogTest(unittest.TestCase):
                  'fragment': ('https://synthetic.invalid/curl#part', 'fragment in source url'),
                  'token query': ('https://synthetic.invalid/curl?access_token=abc', 'credential or tracking'),
                  'tracking query': ('https://synthetic.invalid/curl?utm_source=x', 'credential or tracking'),
+                 'camel token query': ('https://synthetic.invalid/curl?accessToken=abc', 'credential or tracking'),
+                 'camel key query': ('https://synthetic.invalid/curl?apiKey=abc', 'credential or tracking'),
                  'signed query': ('https://synthetic.invalid/curl?X-Amz-Signature=x', 'credential or tracking'),
                  'bad port': ('https://synthetic.invalid:99999/curl', 'malformed source url')}
         for label, (url, expected) in cases.items():
