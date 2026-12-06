@@ -973,6 +973,198 @@ void main() {
     },
   );
 
+  group('verified shared muscle parts', () {
+    setUp(resetCatalogSharedPartCache);
+
+    test('are checked once and reused across reads and finishes', () async {
+      final repo = CatalogExecutionRepository.local(store);
+      final f = PublicCatalogFixture(), catalog = f.load();
+      Future<CatalogSelectionEvidence> commit(String key) async =>
+          (await repo.commitPrepared(
+            await repo.prepareSelection(
+              bundle: catalog,
+              variantId: f.variantId(key),
+              displayLabel: 'Synthetic $key',
+            ),
+          )).selection;
+      final curl = await commit('neutral_curl');
+      // Commit validates the new selection: four parts, each checked once.
+      expect(catalogSharedPartChecks, 4);
+      final first = (await repo.resolveMuscles([curl])).values.single;
+      for (var i = 0; i < 5; i++) {
+        await store.readTransaction((tx) => validateCatalogSelection(tx, curl));
+        expect(
+          (await repo.resolveMuscles([curl])).values.single.available,
+          isTrue,
+        );
+      }
+      // A second definition in the same scope names the same four parts.
+      final preacher = await commit('preacher_neutral_curl');
+      await finish('verified-parts', [
+        for (final selection in [curl, curl, preacher, curl])
+          metrics(selection),
+      ]);
+      expect(catalogSharedPartChecks, 4);
+      // The press adds its own scope part only.
+      await commit('standing_press');
+      expect(catalogSharedPartChecks, 5);
+      // Every resolution hands out the one frozen part.
+      final again = (await repo.resolveMuscles([curl])).values.single;
+      for (final key in catalogMuscleSharedParts) {
+        final part = again.profile!.sharedPart(key)!;
+        expect(identical(part, first.profile!.sharedPart(key)), isTrue);
+        expect(() => part['synthetic'] = 1, throwsUnsupportedError);
+      }
+      expect(again.profile!.toJson(), first.profile!.toJson());
+    });
+
+    test(
+      'still refuse a corrupt row once warm, in this and another profile',
+      () async {
+        final f = PublicCatalogFixture(), catalog = f.load();
+        Future<PreparedCatalogSelection> prepare(LocalStore s, String key) =>
+            CatalogExecutionRepository.local(s).prepareSelection(
+              bundle: catalog,
+              variantId: f.variantId(key),
+              displayLabel: 'Synthetic $key',
+            );
+        Future<CatalogSelectionEvidence> commit(
+          LocalStore s,
+          String key,
+        ) async => (await CatalogExecutionRepository.local(
+          s,
+        ).commitPrepared(await prepare(s, key))).selection;
+        Future<String?> reason(
+          LocalStore s,
+          CatalogSelectionEvidence sel,
+        ) async => (await CatalogExecutionRepository.local(
+          s,
+        ).resolveMuscles([sel])).values.single.reason;
+        final digests = catalog
+            .muscleProfileFor(f.variantId('neutral_curl'))!
+            .sharedPartDigests!;
+        final anatomy = digests['anatomy']!;
+        final press = catalog
+            .muscleProfileFor(f.variantId('standing_press'))!
+            .sharedPartDigests!['scopeDefinition']!;
+        Future<List<int>> stored(LocalStore s, String digest) async =>
+            (await s.getOptional(
+                  'SELECT raw_bytes FROM catalog_pins WHERE namespace=? AND pin_id=?',
+                  [catalogMuscleSharedNamespace, digest],
+                ))!['raw_bytes']
+                as List<int>;
+
+        /// Simulates storage corruption under an immutable row: the app can
+        /// never change it, so the update trigger is dropped first.
+        Future<void> corrupt(
+          LocalStore s,
+          String digest,
+          List<int> bytes,
+        ) => s.writeTransaction((tx) async {
+          await tx.execute(
+            'DROP TRIGGER IF EXISTS catalog_pins_update_immutable',
+          );
+          await tx.execute(
+            'UPDATE catalog_pins SET raw_bytes=? WHERE namespace=? AND pin_id=?',
+            [Uint8List.fromList(bytes), catalogMuscleSharedNamespace, digest],
+          );
+        });
+
+        final curl = await commit(store, 'neutral_curl');
+        await commit(store, 'standing_press');
+        expect(await reason(store, curl), isNull);
+        expect(catalogSharedPartChecks, 5);
+        final original = await stored(store, anatomy);
+        // Same length, one byte changed, still a valid anatomy part.
+        final text = utf8.decode(original);
+        final tampered = utf8.encode(
+          text.replaceFirst(
+            'Synthetic elbow flexors',
+            'Synthetic elbow flexorz',
+          ),
+        );
+        expect(tampered, hasLength(original.length));
+        expect(tampered, isNot(original));
+
+        // A second profile reuses the warm parts while its rows are intact.
+        final otherProfile = await AlkionProfile.open(
+          supportRoot: Directory(
+            '${root.path}/second/dev.animusstudio.alkion.dev',
+          ),
+        );
+        final second = await LocalStore.open(
+          profile: otherProfile,
+          expectedProfileId: otherProfile.profileId,
+          schema: catalogExecutionSchemaRegistry(),
+        );
+        addTearDown(second.close);
+        expect(second.profileId, isNot(store.profileId));
+        final otherCurl = await commit(second, 'neutral_curl');
+        expect(await reason(second, otherCurl), isNull);
+        expect(catalogSharedPartChecks, 5);
+        // Its own drifted copy of the warm press scope is refused on prepare.
+        await second.writeTransaction(
+          (tx) =>
+              tx.execute('INSERT INTO catalog_pins VALUES(?,?,?,?,?,?,?,?)', [
+                second.profileId,
+                catalogMuscleSharedNamespace,
+                press,
+                press,
+                catalogMuscleSharedSchema,
+                localBytes({
+                  ...catalog
+                      .muscleProfileFor(f.variantId('standing_press'))!
+                      .sharedPart('scopeDefinition')!,
+                  'revision': 9,
+                }),
+                localBytes({'part': 'scopeDefinition'}),
+                '2026-12-05T00:00:00Z',
+              ]),
+        );
+        await expectLater(
+          prepare(second, 'standing_press'),
+          refusedAs('catalog_pin_part_corrupt'),
+        );
+        // Its warm anatomy row drifts: read, validation and prepare refuse.
+        await corrupt(second, anatomy, tampered);
+        expect(await reason(second, otherCurl), 'corrupt_pin');
+        await expectLater(
+          second.readTransaction(
+            (tx) => validateCatalogSelection(tx, otherCurl),
+          ),
+          refusedAs('catalog_corrupt_pin'),
+        );
+        await expectLater(
+          prepare(second, 'preacher_neutral_curl'),
+          refusedAs('catalog_pin_part_corrupt'),
+        );
+        // The first profile's intact rows still resolve from the cache.
+        expect(await reason(store, curl), isNull);
+        expect(catalogSharedPartChecks, 5);
+
+        // The same profile's warm row drifts: every path refuses it.
+        await corrupt(store, anatomy, tampered);
+        expect(await reason(store, curl), 'corrupt_pin');
+        await expectLater(
+          store.readTransaction((tx) => validateCatalogSelection(tx, curl)),
+          refusedAs('catalog_corrupt_pin'),
+        );
+        await expectLater(
+          prepare(store, 'preacher_neutral_curl'),
+          refusedAs('catalog_pin_part_corrupt'),
+        );
+        await expectLater(
+          finish('corrupt-part', [metrics(curl)]),
+          refusedAs('catalog_corrupt_pin'),
+        );
+        // Restoring the verified bytes resolves again without a new check.
+        await corrupt(store, anatomy, original);
+        expect(await reason(store, curl), isNull);
+        expect(catalogSharedPartChecks, 5);
+      },
+    );
+  });
+
   test(
     'pin resolution is profile/namespace scoped and missing legacy pins stay explicit',
     () async {
