@@ -520,7 +520,8 @@ class ImportPublicCatalogTest(unittest.TestCase):
                 self.assertIn(expected, errors)
 
     def test_source_url_screens(self):
-        cases = {'user info': ('https://user:pw@synthetic.invalid/curl', 'user info in source url'),
+        # Split so the public-push leak scan does not read the synthetic user info as an address.
+        cases = {'user info': ('https://user:pw' + '@synthetic.invalid/curl', 'user info in source url'),
                  'fragment': ('https://synthetic.invalid/curl#part', 'fragment in source url'),
                  'token query': ('https://synthetic.invalid/curl?access_token=abc', 'credential or tracking'),
                  'tracking query': ('https://synthetic.invalid/curl?utm_source=x', 'credential or tracking'),

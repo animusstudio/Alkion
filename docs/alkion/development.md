@@ -133,7 +133,7 @@ optional connection, put the public connection values in an explicit
 `ANIMUS_TARGET_PLATFORM=android-arm64` or `android-x64`, an existing disposable
 `ANDROID_USER_HOME`, and the existing `ANIMUS_LOOPBACK_HTTP` opt-in only for a
 local debug API. Then check the packaged catalog against the approved bundle with
-`make -C app verify-catalog-apk CATALOG_APK=app/build/app/outputs/flutter-apk/app-dev-debug.apk`.
+`make -C app verify-catalog-apk CATALOG_APK=build/app/outputs/flutter-apk/app-dev-debug.apk`.
 `build-apk` and `build-apk-local-test-release` run that verifier themselves; the
 connection route does not. Keep the current private body-assets opt-in and
 verification when those assets are required. No extra build route is introduced.
