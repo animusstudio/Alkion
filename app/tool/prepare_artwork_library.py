@@ -16,6 +16,8 @@ import prepare_exercise_artwork as artwork
 APP = Path(__file__).resolve().parents[1]
 ROOT = APP.parent
 DATA_FORMAT = "alkion-artwork-library-v1"
+# The bundled public catalog; pass --catalog for another explicit catalog file.
+CATALOG = APP / "assets/catalog/catalog.json"
 
 
 def validate_cohort(cohort: dict, items: list) -> dict:
@@ -100,7 +102,7 @@ def javascript(data: dict) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--catalog", type=Path, default=APP / "assets/catalog_trial/catalog.dev.json")
+    parser.add_argument("--catalog", type=Path, default=CATALOG)
     parser.add_argument("--male-manifest", type=Path, default=APP / "assets/exercise_artwork/manifest.json")
     parser.add_argument("--female-manifest", type=Path, default=APP / "assets/exercise_artwork/female-manifest.json")
     parser.add_argument("--registry", type=Path, default=APP / "assets/exercise_artwork/library-numbers.json")

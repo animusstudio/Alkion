@@ -1,14 +1,22 @@
 #!/usr/bin/env python3
-"""Verify the selected native ABI and fresh SQLite payloads of a catalog APK.
+"""Verify the bundled public catalog and the native payloads of an Alkion APK.
+
+Every APK must carry the approved public catalog byte-identical to
+app/assets/catalog/ (checked first with the importer and the approval pair)
+and no other catalog data: no other catalog folder or file and no *.dev.json
+anywhere. --catalog-only stops there; otherwise the selected native ABI and
+fresh SQLite (and, in release mode, AOT) payloads are verified too.
 
 This reads explicitly supplied build artifacts only, without extracting the APK
-or invoking Android tools. Other ABI plugin libraries may legitimately coexist.
+or invoking Android tools other than the pinned NDK llvm-strip in release mode.
+Other ABI plugin libraries may legitimately coexist.
 """
 import argparse
 import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -29,6 +37,9 @@ SQLITE_LOADERS = {
 REQUIRED_LIBRARIES = ('libflutter.so', *SQLITE_LOADERS.values())
 PINNED_NDK = '28.2.13676358'  # Flutter 3.44.0's pinned default.
 DEBUG_CODE = ('kernel_blob.bin', 'isolate_snapshot_data', 'vm_snapshot_data')
+CATALOG_DIR = Path(__file__).resolve().parents[1] / 'assets' / 'catalog'
+CATALOG_PREFIX = 'assets/flutter_assets/assets/catalog/'
+SHA256 = re.compile(r'[0-9a-f]{64}')
 
 
 def _object_pairs(pairs):
@@ -83,80 +94,67 @@ def _elf_hash(stream, machine, label):
     return digest.hexdigest()
 
 
-def _verify_catalog_assets(archive, entries, assets_dir, *, development=False):
-    """Bind the packaged private inventory to explicitly selected staged bytes."""
+def _importer():
     spec = importlib.util.spec_from_file_location(
-        'catalog_stager', Path(__file__).with_name('stage_catalog.py'))
-    stager = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(stager)
-    root = Path(assets_dir)
-    if root.is_symlink() or not root.is_dir():
-        raise ValueError('Missing or redirected staged catalog assets')
-    prefix = 'flutter_assets/assets/catalog_trial/'
-    directory = root / prefix
-    for path in (directory, *directory.parents):
-        if path.is_symlink():
-            raise ValueError('Redirected staged catalog assets')
-    if any(path.is_symlink() for path in root.rglob('*')):
-        raise ValueError('Redirected staged catalog assets')
-    manifest_path = directory / stager.MANIFEST_NAME
-    manifest = stager.decode(manifest_path.read_bytes())
-    names = {stager.CATALOG_NAME, stager.MANIFEST_NAME}
-    metadata = manifest.get('browse')
-    if metadata is not None:
-        names.add(stager.BROWSE_NAME)
-    if manifest.get('muscle_bundle') is not None:
-        names.update((stager.MUSCLE_NAME, stager.SCOPE_NAME))
-    allowed = {directory / name for name in names}
-    if any(p.is_symlink() or (p.is_file() and p not in allowed) for p in root.rglob('*')):
-        raise ValueError('Unexpected staged catalog asset inventory')
-    data = {name: (directory / name).read_bytes() for name in names}
-    catalog = stager.project(stager.decode(data[stager.CATALOG_NAME]))
-    catalog_digest = stager.sha256(data[stager.CATALOG_NAME])
-    if stager.encode(catalog) != data[stager.CATALOG_NAME]:
-        raise ValueError('Unadmitted catalog APK projection')
-    if metadata is not None:
-        if (not isinstance(metadata, dict) or
-                set(metadata) != {'source_sha256', 'projection_sha256', 'classification_revision'} or
-                not isinstance(metadata.get('source_sha256'), str) or
-                not stager.re.fullmatch(r'[0-9a-f]{64}', metadata['source_sha256'])):
-            raise ValueError('Invalid browse APK manifest')
-        browse = stager.project_browse(stager.decode(data[stager.BROWSE_NAME]), catalog,
-                                      manifest.get('source_sha256'), catalog_digest)
-        if (stager.encode(browse) != data[stager.BROWSE_NAME] or
-                stager.sha256(data[stager.BROWSE_NAME]) != metadata.get('projection_sha256') or
-                browse['classification_revision'] != metadata.get('classification_revision')):
-            raise ValueError('Browse APK manifest mismatch')
-    muscle, scopes = (stager.muscle_manifest(catalog, data) if catalog['schema_version'] == 2 else (None, None))
-    source_digest = manifest.get('source_sha256')
-    if (not isinstance(source_digest, str) or not stager.re.fullmatch(r'[0-9a-f]{64}', source_digest) or
-            manifest != stager.manifest_for(catalog, source_digest, catalog_digest, metadata,
-                                           development=development, muscle=muscle, scopes=scopes)):
-        raise ValueError('Invalid catalog APK manifest')
-    packaged = {name for name in entries if name.startswith('assets/' + prefix) and
-                not entries[name].is_dir()}
-    # The ordinary pubspec's public README may coexist with the private mirror.
-    packaged.discard('assets/' + prefix + 'README.md')
-    if packaged != {'assets/' + prefix + name for name in names}:
-        raise ValueError('Unexpected packaged catalog asset inventory')
-    for name, expected in data.items():
-        member = 'assets/' + prefix + name
-        if entries[member].file_size != len(expected) or archive.read(entries[member]) != expected:
-            raise ValueError('Packaged catalog asset differs from staged bytes')
-    return {name: stager.sha256(value) for name, value in data.items()}
+        'public_catalog_importer', Path(__file__).with_name('import_public_catalog.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
-def verify_public_catalog_assets(apk):
-    """A no-input/public APK may contain only the public catalog notice."""
-    with ZipFile(apk) as archive:
-        names = [entry.filename for entry in archive.infolist()]
-        if len(names) != len(set(names)):
+def _apk_entries(archive):
+    entries = {}
+    for entry in archive.infolist():
+        if entry.filename in entries:
             raise ValueError('Duplicate APK ZIP member')
-        prefix = 'assets/flutter_assets/assets/catalog_trial/'
-        if any(name.startswith(prefix) and not name.endswith('/') and
-               name != prefix + 'README.md' for name in names):
-            raise ValueError('Private catalog assets in a public/no-input APK')
-    return {'private_catalog_assets': 'absent'}
+        entries[entry.filename] = entry
+    return entries
+
+
+def _other_catalog_data(name):
+    """A member outside the public bundle that looks like catalog data: a
+    *.dev.json file, or any file or folder whose name starts with `catalog`
+    (such as an older staged catalog folder)."""
+    return name.endswith('.dev.json') or any(part.startswith('catalog')
+                                             for part in name.split('/'))
+
+
+def _verify_catalog(archive, entries, catalog_dir, pair):
+    """Bind the packaged catalog to the approved bundle in `catalog_dir`."""
+    importer = _importer()
+    try:
+        files = importer.verify(catalog_dir, pair)
+    except importer.ImportRefused as error:
+        raise ValueError(f'Source catalog bundle refused: {error}') from None
+    if set(files) != importer.BUNDLE_FILES:
+        raise ValueError('Source catalog bundle is not the export file set')
+    members = {name for name in entries if not name.endswith('/')}
+    packaged = {name for name in members if name.startswith(CATALOG_PREFIX)}
+    expected = {CATALOG_PREFIX + path for path in files}
+    if packaged != expected:
+        missing = sorted(expected - packaged)
+        extra = sorted(packaged - expected)
+        raise ValueError(f'Packaged catalog inventory differs: missing {missing}, extra {extra}')
+    other = sorted(name for name in members - expected if _other_catalog_data(name))
+    if other:
+        raise ValueError(f'Other catalog data in the APK: {other}')
+    receipt = {}
+    for path, data in sorted(files.items()):
+        entry = entries[CATALOG_PREFIX + path]
+        if entry.file_size != len(data) or archive.read(entry) != data:
+            raise ValueError(f'Packaged catalog file differs from the approved bundle: {path}')
+        receipt[path] = {'sha256': hashlib.sha256(data).hexdigest(), 'size': len(data),
+                         'compressed_size': entry.compress_size}
+    return {'export_digest': pair[0], 'manifest_sha256': pair[1], 'files': receipt,
+            'size': sum(item['size'] for item in receipt.values()),
+            'compressed_size': sum(item['compressed_size'] for item in receipt.values())}
+
+
+def verify_catalog_only(apk, pair, catalog_dir=CATALOG_DIR):
+    """Any APK (debug or release, either flavor): the public catalog alone."""
+    with ZipFile(apk) as archive:
+        entries = _apk_entries(archive)
+        return {'catalog': _verify_catalog(archive, entries, catalog_dir, pair)}
 
 
 def _regular_file(path):
@@ -250,27 +248,20 @@ def _verify_code_chain(archive, entries, generated_jni, platform, build_mode,
     return {'build_mode': build_mode, 'libraries': receipt, 'debug_code_sha256': code}
 
 
-def verify(apk, platform, generated_jni_dir, catalog_assets_dir=None, *, development=False,
+def verify(apk, platform, generated_jni_dir, pair, catalog_dir=CATALOG_DIR, *,
            build_mode=None, intermediates_dir=None, ndk_dir=None):
-    """Return verified selected-ABI library digests, or fail closed."""
+    """Return the verified catalog and selected-ABI library digests, or fail closed."""
     if platform not in TARGETS:
         raise ValueError('Unsupported Android platform')
     target, abi, machine = TARGETS[platform]
     apk = Path(apk)
     generated_jni_dir = Path(generated_jni_dir)
     with ZipFile(apk) as archive:
-        entries = {}
-        for entry in archive.infolist():
-            if entry.filename in entries:
-                raise ValueError('Duplicate APK ZIP member')
-            entries[entry.filename] = entry
+        entries = _apk_entries(archive)
         if MANIFEST not in entries:
             raise ValueError('Missing NativeAssetsManifest.json')
         _verify_manifest(archive, entries[MANIFEST], target)
-        catalog_assets = None
-        if catalog_assets_dir is not None:
-            catalog_assets = _verify_catalog_assets(archive, entries, catalog_assets_dir,
-                                                    development=development)
+        catalog = _verify_catalog(archive, entries, catalog_dir, pair)
         digests = {}
         for library in REQUIRED_LIBRARIES:
             member = f'lib/{abi}/{library}'
@@ -287,44 +278,51 @@ def verify(apk, platform, generated_jni_dir, catalog_assets_dir=None, *, develop
             if current != digests[library]:
                 raise ValueError(f'Stale packaged library differs from generated JNI: {library}')
         code_chain = None
-        if development and build_mode is None:
-            raise ValueError('Development APK verification requires an explicit build mode')
         if build_mode is not None:
             code_chain = _verify_code_chain(archive, entries, generated_jni_dir, platform,
                                            build_mode, intermediates_dir, ndk_dir)
     receipt = {'platform': platform, 'abi': abi, 'elf_machine': machine,
-               'sha256': digests}
-    if catalog_assets is not None:
-        receipt['catalog_assets_sha256'] = catalog_assets
+               'sha256': digests, 'catalog': catalog}
     if code_chain is not None:
         receipt['code_chain'] = code_chain
     return receipt
 
 
+def _digest_argument(value):
+    if not SHA256.fullmatch(value):
+        raise argparse.ArgumentTypeError('expected 64 lowercase hexadecimal characters')
+    return value
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--apk', type=Path, required=True)
+    parser.add_argument('--expect-export-digest', required=True, type=_digest_argument,
+                        help='approved manifest export_digest')
+    parser.add_argument('--expect-manifest-sha256', required=True, type=_digest_argument,
+                        help='approved SHA-256 of manifest.json')
+    parser.add_argument('--catalog-dir', type=Path, default=CATALOG_DIR,
+                        help='approved bundle folder (default: app/assets/catalog)')
+    parser.add_argument('--catalog-only', action='store_true',
+                        help='verify only the packaged catalog (any build mode or flavor)')
     parser.add_argument('--platform', choices=TARGETS)
     parser.add_argument('--generated-jni-dir', type=Path)
-    parser.add_argument('--catalog-assets-dir', type=Path)
-    parser.add_argument('--development', action='store_true')
-    parser.add_argument('--public-catalog-assets-only', action='store_true')
     parser.add_argument('--build-mode', choices=('debug', 'release'))
     parser.add_argument('--intermediates-dir', type=Path)
     parser.add_argument('--ndk-dir', type=Path)
     args = parser.parse_args(argv)
-    if not args.public_catalog_assets_only and not all((args.platform, args.generated_jni_dir,
-                                                       args.catalog_assets_dir)):
-        parser.error('Explicit platform, generated JNI and catalog assets are required')
-    if args.public_catalog_assets_only and any((args.platform, args.generated_jni_dir,
-            args.catalog_assets_dir, args.development, args.build_mode, args.intermediates_dir,
-            args.ndk_dir)):
-        parser.error('Public asset verification accepts only the explicit APK')
+    native = (args.platform, args.generated_jni_dir, args.build_mode, args.intermediates_dir,
+              args.ndk_dir)
+    if args.catalog_only and any(native):
+        parser.error('--catalog-only accepts only the APK, the approval pair and the catalog folder')
+    if not args.catalog_only and not all((args.platform, args.generated_jni_dir)):
+        parser.error('Explicit platform and generated JNI are required (or --catalog-only)')
+    pair = (args.expect_export_digest, args.expect_manifest_sha256)
     try:
-        receipt = (verify_public_catalog_assets(args.apk) if args.public_catalog_assets_only else
-                   verify(args.apk, args.platform, args.generated_jni_dir, args.catalog_assets_dir,
-                          development=args.development, build_mode=args.build_mode,
-                          intermediates_dir=args.intermediates_dir, ndk_dir=args.ndk_dir))
+        receipt = (verify_catalog_only(args.apk, pair, args.catalog_dir) if args.catalog_only else
+                   verify(args.apk, args.platform, args.generated_jni_dir, pair, args.catalog_dir,
+                          build_mode=args.build_mode, intermediates_dir=args.intermediates_dir,
+                          ndk_dir=args.ndk_dir))
     except (OSError, ValueError, BadZipFile, RuntimeError, subprocess.CalledProcessError) as error:
         print(f'Catalog APK verification failed: {error}', file=sys.stderr)
         return 1

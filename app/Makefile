@@ -51,15 +51,25 @@ build:
 	$(FLUTTER) build linux --no-pub
 build-apk:
 	@case "$(ALKION_FLAVOR)" in dev|supported) ;; *) echo 'ALKION_FLAVOR must be dev or supported.' >&2; exit 2 ;; esac
+	$(MAKE) verify-catalog-bundle
 	$(FLUTTER) build apk --debug --no-pub --flavor "$(ALKION_FLAVOR)"
+	python3 tool/verify_catalog_apk.py --apk "build/app/outputs/flutter-apk/app-$(ALKION_FLAVOR)-debug.apk" $(CATALOG_APPROVED_PAIR) --catalog-only
 build-apk-dev:
 	$(MAKE) build-apk ALKION_FLAVOR=dev
 build-apk-supported:
 	$(MAKE) build-apk ALKION_FLAVOR=supported
+# Release-mode ARM64 Dev APK signed with the disposable debug certificate only.
+# ALKION_PRIVATE_BODY_ASSETS=1 adds the verified staged body models and
+# ALKION_NOTIFICATION_TRACE=1 the notification trace. ANDROID_NDK_DIR is the
+# Flutter-pinned NDK the APK verifier strips with.
 build-apk-local-test-release:
 	@test "$${ALKION_LOCAL_RELEASE_TEST}" = 1 || (echo 'Set ALKION_LOCAL_RELEASE_TEST=1 for a private release-mode test APK.' >&2; exit 2)
-	@test -n "$${ANDROID_USER_HOME}" || (echo 'Set ANDROID_USER_HOME to the existing disposable debug-key directory.' >&2; exit 2)
-	$(FLUTTER) build apk --release --no-pub --flavor dev --target-platform android-arm64
+	@test -n "$${ANDROID_USER_HOME}" && test -f "$${ANDROID_USER_HOME}/debug.keystore" || (echo 'Set ANDROID_USER_HOME to the existing disposable debug-key directory.' >&2; exit 2)
+	@test -n "$${ANDROID_NDK_DIR}" || (echo 'Set ANDROID_NDK_DIR to the explicit Flutter-pinned NDK 28.2.13676358 directory.' >&2; exit 2)
+	$(MAKE) verify-catalog-bundle
+	@if test "$${ALKION_PRIVATE_BODY_ASSETS}" = 1; then $(MAKE) verify-character-body; fi
+	$(FLUTTER) build apk --release --no-pub --flavor dev --target-platform android-arm64$(if $(filter 1,$(ALKION_NOTIFICATION_TRACE)), --dart-define=ALKION_NOTIFICATION_TRACE=true)
+	python3 tool/verify_catalog_apk.py --apk build/app/outputs/flutter-apk/app-dev-release.apk $(CATALOG_APPROVED_PAIR) --platform android-arm64 --generated-jni-dir build/app/intermediates/flutter/devRelease/jniLibs --build-mode release --ndk-dir "$${ANDROID_NDK_DIR}"
 # Implicit app/device/scaffold actions and retired capture/release routes
 # remain unavailable; use explicit build and qualification routes above.
 run run-android build-apk-release build-capture-apk-release capture-integration capture-recovery capture-go-compat install doctor devices scaffold-linux scaffold-android clean:
@@ -144,54 +154,22 @@ brand-entry-frames:
 
 # Approved public catalog export in assets/catalog/ (CC BY-SA 4.0 data). The
 # pair is the owner's approval; a different export needs a new approval first.
+# lib/catalog/catalog_loader.dart and tool/test_import_public_catalog.py repeat
+# it; test/catalog/catalog_loader_test.dart keeps the three equal.
 override CATALOG_APPROVED_EXPORT_DIGEST := a8d847744b53799167da880939018c4f2ad2df300b54b536b540059c19f33e28
 override CATALOG_APPROVED_MANIFEST_SHA256 := 074a1e5117b03b12c34de834c543552e33f3e2e85cf62bd5a9a558e8df5479ed
-.PHONY: import-catalog verify-catalog-bundle test-catalog-import
+override CATALOG_APPROVED_PAIR := --expect-export-digest $(CATALOG_APPROVED_EXPORT_DIGEST) --expect-manifest-sha256 $(CATALOG_APPROVED_MANIFEST_SHA256)
+.PHONY: import-catalog verify-catalog-bundle test-catalog-import verify-catalog-apk test-catalog-apk
 import-catalog:
 	@test -n "$${CATALOG_EXPORT}" || (echo 'Set explicit CATALOG_EXPORT to the approved export folder (absolute path).' >&2; exit 2)
-	python3 tool/import_public_catalog.py --source "$${CATALOG_EXPORT}" --expect-export-digest $(CATALOG_APPROVED_EXPORT_DIGEST) --expect-manifest-sha256 $(CATALOG_APPROVED_MANIFEST_SHA256)
+	python3 tool/import_public_catalog.py --source "$${CATALOG_EXPORT}" $(CATALOG_APPROVED_PAIR)
 verify-catalog-bundle:
-	python3 tool/import_public_catalog.py --verify --expect-export-digest $(CATALOG_APPROVED_EXPORT_DIGEST) --expect-manifest-sha256 $(CATALOG_APPROVED_MANIFEST_SHA256)
+	python3 tool/import_public_catalog.py --verify $(CATALOG_APPROVED_PAIR)
 test-catalog-import:
 	python3 -m unittest discover -s tool -p test_import_public_catalog.py
-
-# Private candidate input is never an ordinary Flutter asset or default build.
-.PHONY: stage-catalog verify-catalog test-catalog-staging test-catalog-apk
-stage-catalog:
-	@test -n "$${CATALOG_INPUT}" && test -n "$${CATALOG_SHA256}" || (echo 'Set explicit CATALOG_INPUT and reviewed CATALOG_SHA256.' >&2; exit 2)
-	python3 tool/stage_catalog.py --input "$${CATALOG_INPUT}" --expected-sha256 "$${CATALOG_SHA256}" --browse-input "$${CATALOG_BROWSE_INPUT:-}" --browse-sha256 "$${CATALOG_BROWSE_SHA256:-}"
-verify-catalog:
-	python3 tool/stage_catalog.py --verify
-test-catalog-staging:
-	python3 -m unittest discover -s tool -p test_stage_catalog.py
+# Any built APK: its packaged catalog is exactly the approved bundle.
+verify-catalog-apk:
+	@test -n "$(CATALOG_APK)" || (echo 'Set CATALOG_APK to an explicit built APK.' >&2; exit 2)
+	python3 tool/verify_catalog_apk.py --apk "$(CATALOG_APK)" $(CATALOG_APPROVED_PAIR) --catalog-only
 test-catalog-apk:
 	python3 -m unittest discover -s tool -p test_verify_catalog_apk.py
-
-# Explicit private normal-Dev route. Uses the existing Dev identity and signer;
-# staged inputs/mirror stay untouched and normal profile startup remains main.dart.
-.PHONY: stage-catalog-dev verify-catalog-dev build-catalog-dev build-catalog-dev-local-test-release verify-no-catalog-apk
-CATALOG_DEV_TARGET_PLATFORM ?= android-arm64
-stage-catalog-dev:
-	python3 tool/stage_catalog.py --stage-dev
-verify-catalog-dev:
-	python3 tool/stage_catalog.py --verify-dev
-build-catalog-dev:
-	@test -n "$${ANDROID_USER_HOME}" && test -f "$${ANDROID_USER_HOME}/debug.keystore" || (echo 'Set the existing explicit disposable Android debug signer directory.' >&2; exit 2)
-	@case "$(CATALOG_DEV_TARGET_PLATFORM)" in android-arm64|android-x64) ;; *) echo 'CATALOG_DEV_TARGET_PLATFORM must be android-arm64 or android-x64.' >&2; exit 2 ;; esac
-	$(MAKE) stage-catalog-dev
-	@if test "$${ALKION_PRIVATE_BODY_ASSETS}" = 1; then $(MAKE) verify-character-body; fi
-	ALKION_PRIVATE_CATALOG_DEV=1 $(FLUTTER) build apk --debug --no-pub --flavor dev --target-platform "$(CATALOG_DEV_TARGET_PLATFORM)" --target lib/main.dart --dart-define=ALKION_CATALOG_DEV=true
-	python3 tool/verify_catalog_apk.py --apk build/app/outputs/flutter-apk/app-dev-debug.apk --platform "$(CATALOG_DEV_TARGET_PLATFORM)" --generated-jni-dir build/app/intermediates/flutter/devDebug/jniLibs --catalog-assets-dir build/private-catalog-dev/assets --development --build-mode debug
-	cp -- build/app/outputs/flutter-apk/app-dev-debug.apk build/app/outputs/flutter-apk/alkion-catalog-dev-$(CATALOG_DEV_TARGET_PLATFORM)-debug.apk
-build-catalog-dev-local-test-release:
-	@test "$${ALKION_LOCAL_RELEASE_TEST}" = 1 || (echo 'Set ALKION_LOCAL_RELEASE_TEST=1 for the existing private Dev release-mode test route.' >&2; exit 2)
-	@test -n "$${ANDROID_USER_HOME}" && test -f "$${ANDROID_USER_HOME}/debug.keystore" || (echo 'Set the existing explicit disposable Android debug signer directory.' >&2; exit 2)
-	@test -n "$${CATALOG_DEV_NDK}" || (echo 'Set CATALOG_DEV_NDK to the explicit Flutter-pinned NDK 28.2.13676358 directory.' >&2; exit 2)
-	$(MAKE) stage-catalog-dev
-	@if test "$${ALKION_PRIVATE_BODY_ASSETS}" = 1; then $(MAKE) verify-character-body; fi
-	ALKION_PRIVATE_CATALOG_DEV=1 $(FLUTTER) build apk --release --no-pub --flavor dev --target-platform android-arm64 --target lib/main.dart --dart-define=ALKION_CATALOG_DEV=true$(if $(filter 1,$(ALKION_NOTIFICATION_TRACE)), --dart-define=ALKION_NOTIFICATION_TRACE=true)
-	python3 tool/verify_catalog_apk.py --apk build/app/outputs/flutter-apk/app-dev-release.apk --platform android-arm64 --generated-jni-dir build/app/intermediates/flutter/devRelease/jniLibs --catalog-assets-dir build/private-catalog-dev/assets --development --build-mode release --ndk-dir "$${CATALOG_DEV_NDK}"
-	cp -- build/app/outputs/flutter-apk/app-dev-release.apk build/app/outputs/flutter-apk/alkion-catalog-dev-android-arm64-release.apk
-verify-no-catalog-apk:
-	@test -n "$(CATALOG_PUBLIC_APK)" || (echo 'Set CATALOG_PUBLIC_APK to an explicit no-input APK.' >&2; exit 2)
-	python3 tool/verify_catalog_apk.py --apk "$(CATALOG_PUBLIC_APK)" --public-catalog-assets-only
