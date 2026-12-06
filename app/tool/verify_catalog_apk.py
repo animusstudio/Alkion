@@ -4,11 +4,12 @@
 Every APK must carry the approved public catalog byte-identical to
 app/assets/catalog/ (checked first with the importer and the approval pair)
 and no other catalog data: no other catalog folder or file and no *.dev.json
-anywhere. --catalog-only stops there; otherwise the selected native ABI and
-fresh SQLite (and, in release mode, AOT) payloads are verified too.
+anywhere. --catalog-only stops there and suits any build mode or flavor;
+otherwise the APK must be the local release test (devRelease) build, and its
+selected native ABI, fresh SQLite and AOT payloads are verified too.
 
 This reads explicitly supplied build artifacts only, without extracting the APK
-or invoking Android tools other than the pinned NDK llvm-strip in release mode.
+or invoking Android tools other than the pinned NDK llvm-strip.
 Other ABI plugin libraries may legitimately coexist.
 """
 import argparse
@@ -190,40 +191,31 @@ def _stripped_hash(source, machine, ndk_dir):
         return _file_elf_hash(output, machine)
 
 
-def _verify_code_chain(archive, entries, generated_jni, platform, build_mode,
+def _verify_code_chain(archive, entries, generated_jni, platform,
                        intermediates_dir=None, ndk_dir=None):
-    if build_mode not in ('debug', 'release'):
-        raise ValueError('Unsupported catalog APK build mode')
+    """Bind each packaged release library to the current build and its strip."""
     _, abi, machine = TARGETS[platform]
     generated_jni = Path(generated_jni)
-    variant = 'devDebug' if build_mode == 'debug' else 'devRelease'
-    capital = 'DevDebug' if build_mode == 'debug' else 'DevRelease'
     intermediates = (Path(intermediates_dir) if intermediates_dir is not None
                      else generated_jni.parents[2])
-    libraries = [*SQLITE_LOADERS.values()]
-    if build_mode == 'release':
-        libraries.append('libapp.so')
-    elif any(name.startswith('lib/') and name.endswith('/libapp.so') for name in entries):
-        raise ValueError('Unexpected AOT library in a debug catalog APK')
     receipt = {}
-    for library in libraries:
+    for library in (*SQLITE_LOADERS.values(), 'libapp.so'):
         source = (generated_jni.parent / abi / 'app.so' if library == 'libapp.so'
                   else generated_jni.parent / 'native_assets/jniLibs/lib' / abi / library)
         upstream = _file_elf_hash(source, machine)
         generated = _file_elf_hash(generated_jni / abi / library, machine)
         merged_jni = _file_elf_hash(
-            intermediates / 'merged_jni_libs' / variant /
-            f'merge{capital}JniLibFolders/out' / abi / library, machine)
+            intermediates / 'merged_jni_libs/devRelease/mergeDevReleaseJniLibFolders/out' /
+            abi / library, machine)
         merged_native = _file_elf_hash(
-            intermediates / 'merged_native_libs' / variant /
-            f'merge{capital}NativeLibs/out/lib' / abi / library, machine)
+            intermediates / 'merged_native_libs/devRelease/mergeDevReleaseNativeLibs/out/lib' /
+            abi / library, machine)
         if len({upstream, generated, merged_jni, merged_native}) != 1:
             raise ValueError(f'Stale upstream/generated/merged JNI library: {library}')
-        transformed = (_stripped_hash(source, machine, ndk_dir)
-                       if build_mode == 'release' else generated)
+        transformed = _stripped_hash(source, machine, ndk_dir)
         stripped = _file_elf_hash(
-            intermediates / 'stripped_native_libs' / variant /
-            f'strip{capital}DebugSymbols/out/lib' / abi / library, machine)
+            intermediates / 'stripped_native_libs/devRelease/stripDevReleaseDebugSymbols/out/lib' /
+            abi / library, machine)
         member = f'lib/{abi}/{library}'
         if member not in entries:
             raise ValueError(f'Missing selected-ABI library: {library}')
@@ -232,31 +224,18 @@ def _verify_code_chain(archive, entries, generated_jni, platform, build_mode,
         if transformed != stripped or stripped != packaged:
             raise ValueError(f'Stale stripped/packaged library: {library}')
         receipt[library] = {'upstream_sha256': upstream, 'packaged_sha256': packaged}
-    code = {}
-    if build_mode == 'debug':
-        generated_assets = generated_jni.parent / 'flutter_assets'
-        merged_assets = intermediates / 'assets' / variant / f'merge{capital}Assets/flutter_assets'
-        for name in DEBUG_CODE:
-            source = _regular_file(generated_assets / name).read_bytes()
-            merged = _regular_file(merged_assets / name).read_bytes()
-            member = 'assets/flutter_assets/' + name
-            if member not in entries or archive.read(entries[member]) != source or merged != source:
-                raise ValueError(f'Stale or missing debug code asset: {name}')
-            code[name] = hashlib.sha256(source).hexdigest()
-    elif any('assets/flutter_assets/' + name in entries for name in DEBUG_CODE):
+    if any('assets/flutter_assets/' + name in entries for name in DEBUG_CODE):
         raise ValueError('Unexpected debug code assets in a release catalog APK')
-    return {'build_mode': build_mode, 'libraries': receipt, 'debug_code_sha256': code}
+    return {'libraries': receipt}
 
 
 def verify(apk, platform, generated_jni_dir, pair, catalog_dir=CATALOG_DIR, *,
-           build_mode=None, intermediates_dir=None, ndk_dir=None):
-    """Return the verified catalog and selected-ABI library digests, or fail closed."""
+           intermediates_dir=None, ndk_dir=None):
+    """Return the verified catalog and release native chain digests, or fail closed."""
     if platform not in TARGETS:
         raise ValueError('Unsupported Android platform')
     target, abi, machine = TARGETS[platform]
-    apk = Path(apk)
-    generated_jni_dir = Path(generated_jni_dir)
-    with ZipFile(apk) as archive:
+    with ZipFile(Path(apk)) as archive:
         entries = _apk_entries(archive)
         if MANIFEST not in entries:
             raise ValueError('Missing NativeAssetsManifest.json')
@@ -269,23 +248,10 @@ def verify(apk, platform, generated_jni_dir, pair, catalog_dir=CATALOG_DIR, *,
                 raise ValueError(f'Missing selected-ABI library: {library}')
             with archive.open(entries[member]) as stream:
                 digests[library] = _elf_hash(stream, machine, f'APK {library}')
-        for library in (() if build_mode == 'release' else SQLITE_LOADERS.values()):
-            generated = generated_jni_dir / abi / library
-            if not generated.is_file() or generated.is_symlink():
-                raise ValueError(f'Missing current generated library: {library}')
-            with generated.open('rb') as stream:
-                current = _elf_hash(stream, machine, f'generated {library}')
-            if current != digests[library]:
-                raise ValueError(f'Stale packaged library differs from generated JNI: {library}')
-        code_chain = None
-        if build_mode is not None:
-            code_chain = _verify_code_chain(archive, entries, generated_jni_dir, platform,
-                                           build_mode, intermediates_dir, ndk_dir)
-    receipt = {'platform': platform, 'abi': abi, 'elf_machine': machine,
-               'sha256': digests, 'catalog': catalog}
-    if code_chain is not None:
-        receipt['code_chain'] = code_chain
-    return receipt
+        code_chain = _verify_code_chain(archive, entries, generated_jni_dir, platform,
+                                        intermediates_dir, ndk_dir)
+    return {'platform': platform, 'abi': abi, 'elf_machine': machine,
+            'sha256': digests, 'catalog': catalog, 'code_chain': code_chain}
 
 
 def _digest_argument(value):
@@ -307,22 +273,20 @@ def main(argv=None):
                         help='verify only the packaged catalog (any build mode or flavor)')
     parser.add_argument('--platform', choices=TARGETS)
     parser.add_argument('--generated-jni-dir', type=Path)
-    parser.add_argument('--build-mode', choices=('debug', 'release'))
     parser.add_argument('--intermediates-dir', type=Path)
     parser.add_argument('--ndk-dir', type=Path)
     args = parser.parse_args(argv)
-    native = (args.platform, args.generated_jni_dir, args.build_mode, args.intermediates_dir,
-              args.ndk_dir)
+    native = (args.platform, args.generated_jni_dir, args.intermediates_dir, args.ndk_dir)
     if args.catalog_only and any(native):
         parser.error('--catalog-only accepts only the APK, the approval pair and the catalog folder')
-    if not args.catalog_only and not all((args.platform, args.generated_jni_dir)):
-        parser.error('Explicit platform and generated JNI are required (or --catalog-only)')
+    if not args.catalog_only and not all((args.platform, args.generated_jni_dir, args.ndk_dir)):
+        parser.error('Explicit platform, generated JNI and pinned NDK are required '
+                     '(or --catalog-only)')
     pair = (args.expect_export_digest, args.expect_manifest_sha256)
     try:
         receipt = (verify_catalog_only(args.apk, pair, args.catalog_dir) if args.catalog_only else
                    verify(args.apk, args.platform, args.generated_jni_dir, pair, args.catalog_dir,
-                          build_mode=args.build_mode, intermediates_dir=args.intermediates_dir,
-                          ndk_dir=args.ndk_dir))
+                          intermediates_dir=args.intermediates_dir, ndk_dir=args.ndk_dir))
     except (OSError, ValueError, BadZipFile, RuntimeError, subprocess.CalledProcessError) as error:
         print(f'Catalog APK verification failed: {error}', file=sys.stderr)
         return 1
