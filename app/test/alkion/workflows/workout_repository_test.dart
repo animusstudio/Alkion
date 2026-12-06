@@ -7,8 +7,6 @@ import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
 
-import 'package:alkion/domain/catalog_execution.dart';
-
 import '../../support/catalog_rows.dart';
 
 void main() {
@@ -98,9 +96,10 @@ void main() {
         // The exact typed load lives in the catalog set evidence.
         final set = await store.get('SELECT * FROM sets');
         expect(
-          CatalogSetEvidence.fromJson(
-            decodeCatalogBytes(set['catalog_set_bytes'] as Object),
-          ).metrics['reported_load']!.raw,
+          (await storedCatalogSet(
+            store,
+            set['catalog_set_bytes'] as Object,
+          )).metrics['reported_load']!.raw,
           '80.12500000000000000100',
         );
         expect((await store.get('SELECT * FROM sets'))['rir'], 9);

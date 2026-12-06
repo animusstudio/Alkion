@@ -16,6 +16,7 @@ import 'package:alkion/session/notification_envelope.dart';
 import 'package:alkion/session/notification_journal.dart';
 import 'package:alkion/store/generation_selection.dart';
 import 'package:alkion/store/local_store.dart';
+import 'package:alkion/store/schema.dart' show currentSchemaVersion;
 import 'package:alkion/ui/alkion_recovery/first_start_screen.dart';
 import 'package:alkion/ui/alkion_recovery/legacy_profile_screen.dart';
 import 'package:crypto/crypto.dart';
@@ -187,7 +188,10 @@ void main() {
       expect(profile.installationId, isNot(old.installationId));
       final store = await openAlkionStore(profile);
       try {
-        expect((await store.get('PRAGMA user_version')).values.single, 8);
+        expect(
+          (await store.get('PRAGMA user_version')).values.single,
+          currentSchemaVersion,
+        );
       } finally {
         await store.close();
       }

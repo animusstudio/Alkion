@@ -8,6 +8,7 @@ import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/active_session_screen.dart';
 import 'package:alkion/session/session_summary_screen.dart';
 import '../support/app_fonts.dart';
+import '../support/catalog_rows.dart' show storedCatalogSet;
 import '../support/screen_harness.dart' show setPhone;
 import '../alkion/acceptance/acceptance_support.dart'
     show act, mountReal, realSettle, settleUntil, settleWhile, startWorkout;
@@ -396,9 +397,10 @@ void main() {
             'SELECT * FROM sets',
           )).single;
           expect(stored['id'], set.id);
-          final metrics = CatalogSetEvidence.fromJson(
-            decodeCatalogBytes(stored['catalog_set_bytes'] as Object),
-          ).metrics;
+          final metrics = (await storedCatalogSet(
+            runtime!.store,
+            stored['catalog_set_bytes'] as Object,
+          )).metrics;
           expect(double.parse('${metrics['reported_load']!.raw}'), 20);
           expect(metrics['repetitions']!.raw, '5');
           final operations = await runtime!.store.getAll(

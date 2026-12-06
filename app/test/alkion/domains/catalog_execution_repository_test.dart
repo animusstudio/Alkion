@@ -27,6 +27,7 @@ import '../../catalog/catalog_fixture.dart';
 import '../../catalog/muscle_fixture.dart';
 import '../../catalog/public_catalog_bundle_fixture.dart';
 import '../../catalog/public_catalog_fixture.dart';
+import '../../support/catalog_rows.dart' show storedCatalogSet;
 import 'prepared_intent_retry_test.dart' show FaultDatabase;
 
 void main() {
@@ -268,9 +269,10 @@ void main() {
           [restored.profileId, 'synthetic-v2-muscle-workout'],
         );
         expect(
-          CatalogSetEvidence.fromJson(
-            decodeCatalogBytes(rows.single['catalog_set_bytes']!),
-          ).selection.musclePinDigest,
+          (await storedCatalogSet(
+            restored,
+            rows.single['catalog_set_bytes']!,
+          )).selection.musclePinDigest,
           fresh.selection.musclePinDigest,
         );
       } finally {
@@ -1312,30 +1314,103 @@ void main() {
     },
   );
   for (final after in [false, true]) {
-    test(
-      'materialization retains exact intent after ${after ? 'lost result' : 'true COMMIT failure'}',
-      () async {
+    for (final muscles in [false, true]) {
+      test('materialization retains exact intent and pins after '
+          '${after ? 'lost result' : 'true COMMIT failure'}'
+          '${muscles ? ', with a muscle pin' : ''}', () async {
         final fault = FaultDatabase(
               store,
               beforeCommit: !after,
               afterCommit: after,
             ),
             repo = CatalogExecutionRepository.local(fault);
-        final catalog = bundle();
+        final catalog = muscles ? SyntheticMuscleCatalog().load() : bundle();
         final prepared = await repo.prepareSelection(
           bundle: catalog,
-          variantId: catalog.variants.values.first.id,
+          variantId: muscles
+              ? SyntheticMuscleCatalog.variantId
+              : catalog.variants.values.first.id,
           displayLabel: 'Synthetic',
         );
+        // The pins this definition carries, exactly: its execution pin
+        // and any muscle pin, each once, as the intent holds them (S5).
+        final intent = prepared.intent!, input = intent.input;
+        final selection = prepared.selection;
+        expect(input.containsKey('muscle_pin'), muscles);
+        final execution = localBytes(input['pin']);
+        final expectedPins =
+            [
+              (
+                '${selection.catalogNamespace}:execution',
+                sha256.convert(execution).toString(),
+                'alkion-execution-pin/1',
+                base64Encode(execution),
+                base64Encode(
+                  localBytes({'bundle_digest': selection.bundleDigest}),
+                ),
+              ),
+              if (muscles) ...[
+                (
+                  selection.musclePinNamespace!,
+                  selection.musclePinDigest!,
+                  catalogMusclePinSchema,
+                  base64Encode(localBytes(input['muscle_pin'])),
+                  base64Encode(
+                    localBytes({
+                      'source_bundle_sha256':
+                          (input['muscle_pin'] as Map)['sourceBundleSha256'],
+                    }),
+                  ),
+                ),
+                // A fresh profile holds no shared part, so each goes inline.
+                for (final MapEntry(:key, :value)
+                    in ((input['muscle_pin'] as Map)['sharedParts'] as Map)
+                        .entries)
+                  (
+                    catalogMuscleSharedNamespace,
+                    value as String,
+                    catalogMuscleSharedSchema,
+                    base64Encode(
+                      localBytes((input['muscle_shared'] as Map)[value]),
+                    ),
+                    base64Encode(localBytes({'part': key})),
+                  ),
+              ],
+            ]..sort(
+              (a, b) =>
+                  a.$1 == b.$1 ? a.$2.compareTo(b.$2) : a.$1.compareTo(b.$1),
+            );
+        Future<List<Object>> pins() async => [
+          for (final row in await store.getAll(
+            'SELECT * FROM catalog_pins ORDER BY namespace,pin_id',
+          )) ...[
+            row['profile_id'] == store.profileId &&
+                row['pin_id'] == row['digest'] &&
+                row['created_at'] == intent.createdAt,
+            (
+              row['namespace'] as String,
+              row['pin_id'] as String,
+              row['schema_version'] as String,
+              base64Encode((row['raw_bytes'] as List).cast<int>()),
+              base64Encode((row['ancestry_bytes'] as List).cast<int>()),
+            ),
+          ],
+        ];
+        final exact = [
+          for (final pin in expectedPins) ...[true, pin],
+        ];
+        expect(await pins(), isEmpty);
         await expectLater(repo.commitPrepared(prepared), throwsA(anything));
+        expect(await pins(), after ? exact : isEmpty);
         await repo.commitPrepared(prepared);
         expect(fault.actions.map((a) => a.hash).toSet(), {
           prepared.intent!.action.hash,
         });
         expect(await store.getAll('SELECT * FROM exercises'), hasLength(1));
         expect(await store.getAll('SELECT * FROM operations'), hasLength(1));
-      },
-    );
+        expect(await pins(), exact);
+      });
+    }
   }
   test(
     'all eight profiles finish/history/backup/export preserve exact quantities and NULL compatibility',
@@ -1374,7 +1449,7 @@ void main() {
       expect(jsonEncode(shared), contains('12.340000000000001'));
       final destination = await Directory('${root.path}/backups').create();
       final backup = await createBackup(store, destination);
-      expect(backup.verified.manifest['version'], 2);
+      expect(backup.verified.manifest['version'], backupVersion);
       expect(
         backup.verified.facts.state.tables['exercise_tracking_contexts'],
         hasLength(8),
@@ -1966,9 +2041,7 @@ void main() {
         expect(await store.getAll('SELECT * FROM operations'), hasLength(2));
         final row = await store.get('SELECT * FROM sets');
         expect(
-          CatalogSetEvidence.fromJson(
-            decodeCatalogBytes(row['catalog_set_bytes']!),
-          ).toJson(),
+          (await storedCatalogSet(store, row['catalog_set_bytes']!)).toJson(),
           metrics(owned.selection).toJson(),
         );
         final states = await store.getAll(

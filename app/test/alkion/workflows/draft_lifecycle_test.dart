@@ -1,7 +1,7 @@
-import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/data/finished_session_store.dart';
-import '../../../tool/alkion_store_recovery.dart' show workflowDraft;
+import '../../../tool/alkion_store_recovery.dart'
+    show inventorySetResolver, workflowDraft;
 import 'resume_history_test.dart' show archiveOwned, checkpoint, seed;
 import 'dart:async';
 import 'dart:convert';
@@ -11,6 +11,8 @@ import 'package:alkion/data/active_session_draft.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_writer.dart';
+import 'package:alkion/domain/catalog_execution.dart'
+    show CatalogSelectionEvidence;
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/session/active_session_controller.dart';
@@ -49,6 +51,7 @@ class MissingDependencyFinish extends WorkoutRepository {
     required String draftId,
     String? operationId,
     List<OperationDependency> dependencies = const [],
+    Iterable<CatalogSelectionEvidence> recoverySelections = const [],
   }) => super.prepareFinish(
     write: write,
     baseRevision: baseRevision,
@@ -58,6 +61,7 @@ class MissingDependencyFinish extends WorkoutRepository {
     draftRevision: draftRevision,
     draftId: draftId,
     operationId: operationId,
+    recoverySelections: recoverySelections,
     dependencies: [
       ...dependencies,
       OperationDependency(
@@ -288,14 +292,13 @@ void main() {
         expect(base64Encode(intent.action.bytes), bytes);
         expect(controller.hasSession, isFalse);
         expect(
-          CatalogSetEvidence.fromJson(
-            decodeCatalogBytes(
-              (await store.get(
-                    "SELECT * FROM sets WHERE id='done'",
-                  ))['catalog_set_bytes']
-                  as Object,
-            ),
-          ).metrics['reported_load']!.raw,
+          (await storedCatalogSet(
+            store,
+            (await store.get(
+                  "SELECT * FROM sets WHERE id='done'",
+                ))['catalog_set_bytes']
+                as Object,
+          )).metrics['reported_load']!.raw,
           '80.125000000000000100',
         );
         expect((await store.getAll('SELECT * FROM sessions')).length, 1);
@@ -646,14 +649,15 @@ void main() {
           });
           // The exact typed load lives in the catalog set evidence.
           expect(
-            CatalogSetEvidence.fromJson(
-              decodeCatalogBytes(
-                (expected['sets'] as List).singleWhere(
-                      (s) => s['id'] == 'workflow-set',
-                    )['catalog_set_bytes']
-                    as Object,
-              ),
-            ).metrics['reported_load']!.raw,
+            inventorySetResolver(expected)
+                .decode(
+                  (expected['sets'] as List).singleWhere(
+                        (s) => s['id'] == 'workflow-set',
+                      )['catalog_set_bytes']
+                      as Object,
+                )
+                .metrics['reported_load']!
+                .raw,
             '80.12500000000000000100',
           );
           expect((expected['operations'] as List), hasLength(1));

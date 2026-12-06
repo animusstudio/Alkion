@@ -360,8 +360,11 @@ typedef LiveSet = ({BlockState block, SetState set});
         .where(
           (s) =>
               s.done &&
-              s.catalog?.selection.compatibilityKey ==
-                  selection.compatibilityKey,
+              s.catalog != null &&
+              sameCatalogCompatibilityKey(
+                s.catalog!.selection.compatibilityKey,
+                selection.compatibilityKey,
+              ),
         )
         .fold<double>(0, (best, set) {
           final exact = set.catalog?.metrics['reported_load']?.loadKg;
@@ -471,25 +474,52 @@ class SetState {
     originalWeight ??= weightKg.toString();
   }
 
-  Map<String, dynamic> toJson() => {
+  /// The keys of [rawFields] a set reads, through [repsAvailable] and
+  /// [rawUntouched]. A finish's recovery snapshot keeps only these.
+  static const _readRawFields = {'reps', 'rir', 'is_warmup'};
+
+  /// The self-contained form an active draft keeps: its evidence embeds its
+  /// selection ([CatalogSetEvidence.toJson]).
+  Map<String, dynamic> toJson() => _toJson(recovery: false);
+
+  /// The form a finish's recovery snapshot carries (storage footprint D3,
+  /// D4): its evidence as version 2, naming its selection by digest, which
+  /// the finish carries once under `selections`. Of [rawFields], only the
+  /// keys a set reads; a resumed set's stored row, `*_bytes` columns
+  /// included, is never copied.
+  Map<String, dynamic> toRecoveryJson() => _toJson(recovery: true);
+
+  Map<String, dynamic> _toJson({required bool recovery}) => {
     'id': id,
     'weightKg': weightKg,
     'originalWeight': persistedWeight,
     'weightUnavailable': weightUnavailable,
     'weightTouched': weightTouched,
     'localRevision': localRevision,
-    'rawFields': rawFields,
+    'rawFields': recovery
+        ? {
+            for (final MapEntry(:key, :value) in rawFields.entries)
+              if (_readRawFields.contains(key)) key: value,
+          }
+        : rawFields,
     'repsTouched': repsTouched,
     'rirTouched': rirTouched,
     'reps': reps,
     'rir': rir,
     'isWarmup': isWarmup,
     'done': done,
-    if (catalog != null) 'catalog': catalog!.toJson(),
+    if (catalog != null)
+      'catalog': recovery ? catalog!.toStoredJson() : catalog!.toJson(),
     'catalogTouched': catalogTouched,
   };
 
-  factory SetState.fromJson(Map<String, dynamic> json) {
+  /// Reads [toJson] and [toRecoveryJson]. Version 2 evidence resolves
+  /// through [selections], the selections its draft carries; without them
+  /// only evidence that embeds its selection decodes.
+  factory SetState.fromJson(
+    Map<String, dynamic> json, [
+    CatalogSetResolver? selections,
+  ]) {
     _draftFields(json, {
       'id',
       'weightKg',
@@ -524,7 +554,11 @@ class SetState {
       done: json['done'] as bool,
       catalog: json['catalog'] == null
           ? null
-          : CatalogSetEvidence.fromJson(
+          : selections == null
+          ? CatalogSetEvidence.fromJson(
+              Map<String, dynamic>.from(json['catalog'] as Map),
+            )
+          : selections.fromJson(
               Map<String, dynamic>.from(json['catalog'] as Map),
             ),
       catalogTouched: json['catalogTouched'] == true,
@@ -591,12 +625,21 @@ class BlockState {
   /// All sets in display order: warm-ups first, then working.
   List<SetState> get allSets => [...warmupSets, ...workingSets];
 
-  Map<String, dynamic> toJson() => {
+  /// The self-contained form an active draft keeps.
+  Map<String, dynamic> toJson() => _toJson(recovery: false);
+
+  /// The form a finish's recovery snapshot carries: the selection as its
+  /// digest, and each set as [SetState.toRecoveryJson].
+  Map<String, dynamic> toRecoveryJson() => _toJson(recovery: true);
+
+  Map<String, dynamic> _toJson({required bool recovery}) => {
     'blockId': blockId,
     'originSlotId': originSlotId,
     'originSlotRevision': originSlotRevision,
     if (catalogSelection != null)
-      'catalogSelection': catalogSelection!.toJson(),
+      'catalogSelection': recovery
+          ? catalogSelection!.digest
+          : catalogSelection!.toJson(),
     'targetRepRange': targetRepRange == null
         ? null
         : {'low': targetRepRange!.low, 'high': targetRepRange!.high},
@@ -652,8 +695,14 @@ class BlockState {
     'resolvedRirHigh': resolved.rirHigh,
     'resolvedRirState': resolved.rirState.name,
     'resolvedRirPolicy': resolved.rirPolicy,
-    'warmupSets': warmupSets.map((s) => s.toJson()).toList(),
-    'workingSets': workingSets.map((s) => s.toJson()).toList(),
+    'warmupSets': [
+      for (final set in warmupSets)
+        recovery ? set.toRecoveryJson() : set.toJson(),
+    ],
+    'workingSets': [
+      for (final set in workingSets)
+        recovery ? set.toRecoveryJson() : set.toJson(),
+    ],
     'expanded': expanded,
     'bestKg': bestKg,
     'lastTopWeight': lastTop?.weight,
@@ -662,7 +711,13 @@ class BlockState {
     'lastTopUnavailable': lastTopUnavailable,
   };
 
-  factory BlockState.fromJson(Map<String, dynamic> json) {
+  /// Reads [toJson] and [toRecoveryJson]. A selection named by digest, and
+  /// version 2 set evidence, resolve through [selections], the selections
+  /// its draft carries.
+  factory BlockState.fromJson(
+    Map<String, dynamic> json, [
+    CatalogSetResolver? selections,
+  ]) {
     _draftFields(json, {
       'blockId',
       'originSlotId',
@@ -819,11 +874,14 @@ class BlockState {
       targetRepRange: targetRepRange,
       originSlotId: json['originSlotId'] as String?,
       originSlotRevision: json['originSlotRevision'] as int?,
-      catalogSelection: json['catalogSelection'] == null
-          ? null
-          : CatalogSelectionEvidence.fromJson(
-              Map<String, dynamic>.from(json['catalogSelection'] as Map),
-            ),
+      catalogSelection: switch (json['catalogSelection']) {
+        null => null,
+        final String digest =>
+          (selections ?? CatalogSetResolver.preResolved()).selection(digest),
+        final raw => CatalogSelectionEvidence.fromJson(
+          Map<String, dynamic>.from(raw as Map),
+        ),
+      },
       catalogBaselines: (json['catalogBaselines'] as Map? ?? {}).map(
         (key, value) => MapEntry(
           key as String,
@@ -862,10 +920,10 @@ class BlockState {
       exercise: exercise,
       resolved: resolved,
       warmupSets: (json['warmupSets'] as List)
-          .map((e) => SetState.fromJson(e as Map<String, dynamic>))
+          .map((e) => SetState.fromJson(e as Map<String, dynamic>, selections))
           .toList(),
       workingSets: (json['workingSets'] as List)
-          .map((e) => SetState.fromJson(e as Map<String, dynamic>))
+          .map((e) => SetState.fromJson(e as Map<String, dynamic>, selections))
           .toList(),
       expanded: json['expanded'] as bool? ?? true,
       bestKg: (json['bestKg'] as num?)?.toDouble(),
@@ -880,6 +938,49 @@ class BlockState {
     }
     return block;
   }
+}
+
+/// A draft block that holds catalog state, which only a versioned draft
+/// may carry.
+bool _catalogBlockJson(Object? block) =>
+    block is Map &&
+    (block.keys.any(
+          const {
+            'blockId',
+            'originSlotId',
+            'originSlotRevision',
+            'catalogSelection',
+            'catalogBaselines',
+            'catalogDependencies',
+            'catalogLastMetrics',
+            'catalogLastSets',
+          }.contains,
+        ) ||
+        [block['warmupSets'], block['workingSets']].any(
+          (sets) =>
+              sets is List &&
+              sets.any(
+                (set) =>
+                    set is Map &&
+                    set.keys.any(const {'catalog', 'catalogTouched'}.contains),
+              ),
+        ));
+
+/// A draft's `selections`: each canonical selection under its digest. A
+/// selection that is not the one its key names makes the draft unreadable.
+CatalogSetResolver _draftSelections(Object? raw) {
+  if (raw is! Map) throw const FormatException('Invalid draft selections');
+  final selections = <String, CatalogSelectionEvidence>{};
+  for (final MapEntry(:key, :value) in raw.entries) {
+    final selection = CatalogSelectionEvidence.fromJson(
+      catalogEvidenceObject(value),
+    );
+    if (key is! String || selection.digest != key) {
+      throw const FormatException('Catalog selection digest mismatch');
+    }
+    selections[key] = selection;
+  }
+  return CatalogSetResolver.preResolved(selections);
 }
 
 CatalogLastSet _lastSetFromJson(Object? raw) {
@@ -948,14 +1049,40 @@ class SessionDraft {
     this.rirPromptSetId,
   });
 
-  Map<String, dynamic> toJson() => {
+  /// The self-contained form `draft/active` keeps: every set's evidence
+  /// embeds its selection, so a resumed draft needs no store.
+  Map<String, dynamic> toJson() => _toJson(recovery: false);
+
+  /// The draft as a finish's recovery snapshot carries it (storage footprint
+  /// D3, D4): each block's selection as its digest and each set's evidence
+  /// as version 2, every one of them among [recoverySelections], which the
+  /// finish carries once under `selections`. No set copies its stored row.
+  /// The finish stores it with those selections under `selections`
+  /// ([finishedRecoveryPayload]), which [SessionDraft.fromJson] reads.
+  Map<String, dynamic> toRecoveryJson() => _toJson(recovery: true);
+
+  /// Each selection [toRecoveryJson] names, by digest.
+  Map<String, CatalogSelectionEvidence> get recoverySelections => {
+    for (final block in blocks) ...{
+      if (block.catalogSelection case final selection?)
+        selection.digest: selection,
+      for (final set in block.allSets)
+        if (set.catalog case final evidence?)
+          evidence.selection.digest: evidence.selection,
+    },
+  };
+
+  Map<String, dynamic> _toJson({required bool recovery}) => {
     'format': 'alkion-session-draft',
     'version': 2,
     'templateId': templateId,
     'name': name,
     'focus': focus,
     'startedAt': startedAt.toIso8601String(),
-    'blocks': blocks.map((b) => b.toJson()).toList(),
+    'blocks': [
+      for (final block in blocks)
+        recovery ? block.toRecoveryJson() : block.toJson(),
+    ],
     'sessionId': sessionId,
     'sessionDate': sessionDate,
     'sessionDateEvidence': sessionDateEvidence,
@@ -969,10 +1096,14 @@ class SessionDraft {
     'rirPromptSetId': rirPromptSetId,
   };
 
+  /// Reads [toJson], and a recovery snapshot's draft: [toRecoveryJson]
+  /// beside the `selections` it names, each canonical selection under its
+  /// digest.
   factory SessionDraft.fromJson(Map<String, dynamic> json) {
     _draftFields(json, {
       'format',
       'version',
+      'selections',
       'templateId',
       'name',
       'focus',
@@ -997,44 +1128,23 @@ class SessionDraft {
     }
     if (!versioned) {
       final blocks = json['blocks'];
-      if (blocks is List &&
-          blocks.any(
-            (block) =>
-                block is Map &&
-                (block.keys.any(
-                      const {
-                        'blockId',
-                        'originSlotId',
-                        'originSlotRevision',
-                        'catalogSelection',
-                        'catalogBaselines',
-                        'catalogDependencies',
-                        'catalogLastMetrics',
-                        'catalogLastSets',
-                      }.contains,
-                    ) ||
-                    [block['warmupSets'], block['workingSets']].any(
-                      (sets) =>
-                          sets is List &&
-                          sets.any(
-                            (set) =>
-                                set is Map &&
-                                set.keys.any(
-                                  const {'catalog', 'catalogTouched'}.contains,
-                                ),
-                          ),
-                    )),
-          )) {
+      if (json.containsKey('selections') ||
+          blocks is List && blocks.any(_catalogBlockJson)) {
         throw const FormatException('Catalog draft requires a version');
       }
     }
+    final selections = json.containsKey('selections')
+        ? _draftSelections(json['selections'])
+        : null;
     return SessionDraft(
       templateId: json['templateId'] as String?,
       name: json['name'] as String,
       focus: json['focus'] as String,
       startedAt: DateTime.parse(json['startedAt'] as String),
       blocks: (json['blocks'] as List)
-          .map((e) => BlockState.fromJson(e as Map<String, dynamic>))
+          .map(
+            (e) => BlockState.fromJson(e as Map<String, dynamic>, selections),
+          )
           .toList(),
       // Absent in drafts written by older builds → a fresh workout.
       sessionId: json['sessionId'] as String?,
@@ -2008,7 +2118,14 @@ class ActiveSessionController extends ChangeNotifier {
     if (finishPending) throw const StoreException('finish_retry_required');
     final key = selection.compatibilityKey;
     final index = (isWarmup ? block.warmupSets : block.workingSets)
-        .where((set) => set.catalog?.selection.compatibilityKey == key)
+        .where(
+          (set) =>
+              set.catalog != null &&
+              sameCatalogCompatibilityKey(
+                set.catalog!.selection.compatibilityKey,
+                key,
+              ),
+        )
         .length;
     final added = SetState(
       id: uuid.v4(),
@@ -2300,8 +2417,11 @@ class ActiveSessionController extends ChangeNotifier {
     if (!allowRepeat &&
         current.blocks.any(
           (b) =>
-              b.catalogSelection?.compatibilityKey ==
-              selection.compatibilityKey,
+              b.catalogSelection != null &&
+              sameCatalogCompatibilityKey(
+                b.catalogSelection!.compatibilityKey,
+                selection.compatibilityKey,
+              ),
         )) {
       return;
     }
@@ -2461,19 +2581,37 @@ class ActiveSessionController extends ChangeNotifier {
     if (store == null || store.database == null) {
       throw const StoreException('local_store_required');
     }
+    // The snapshot names its selections by digest; the finish carries each
+    // once (storage footprint D3, D4). What the finish stores is decoded
+    // back, so the adopted snapshot is exactly the one a later launch reads.
     final recovery = FinishedSession(
       sessionId: sessionId,
       sessionDate: dateIso,
       finishedAt: now,
       elapsedSeconds: elapsedAtFinish.inSeconds,
       draft: d,
+    ).toJson()..['draft'] = d.toRecoveryJson();
+    final recoverySelections = d.recoverySelections;
+    _pendingRecovery = FinishedSession.fromJson(
+      jsonDecode(
+            utf8.decode(
+              localBytes(
+                finishedRecoveryPayload(recovery, {
+                  for (final MapEntry(:key, :value)
+                      in recoverySelections.entries)
+                    key: value.toJson(),
+                }),
+              ),
+            ),
+          )
+          as Map<String, dynamic>,
     );
-    _pendingRecovery = recovery;
     _pendingFinish = repository.prepareFinish(
       write: write,
       baseRevision: d.localRevision ?? 0,
       setBases: d.setBases,
-      recovery: recovery.toJson(),
+      recovery: recovery,
+      recoverySelections: recoverySelections.values,
       draftRevision: store.pending == null
           ? store.persistedRevision
           : store.pending!.expectedRevision + 1,

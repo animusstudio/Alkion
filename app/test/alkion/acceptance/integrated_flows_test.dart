@@ -1,5 +1,4 @@
 import 'package:alkion/domain/evidence.dart';
-import 'package:alkion/domain/catalog_execution.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -27,6 +26,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/app_fonts.dart';
+import '../../support/catalog_rows.dart' show storedCatalogSet;
 import '../domains/local_screen_harness.dart' show seedDay, seedExercise;
 import 'acceptance_support.dart';
 
@@ -346,14 +346,12 @@ void main() {
           setIds = [for (final s in sets) s['id'] as String];
           expect(setIds.toSet().containsAll(loggedIds), isTrue);
           expect(sets.first['exercise_id'], movedExercise);
-          expect(
-            sets.map(
-              (s) => double.tryParse(
-                '${CatalogSetEvidence.fromJson(decodeCatalogBytes(s['catalog_set_bytes'] as Object)).metrics['reported_load']!.raw}',
+          expect([
+            for (final s in sets)
+              double.tryParse(
+                '${(await storedCatalogSet(store, s['catalog_set_bytes'] as Object)).metrics['reported_load']!.raw}',
               ),
-            ),
-            contains(editedKg),
-          );
+          ], contains(editedKg));
           final finish = await _rows(
             store,
             "SELECT * FROM operations WHERE action='catalogWorkoutFinish' AND target_id=?",

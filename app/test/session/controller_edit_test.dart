@@ -344,8 +344,8 @@ void main() {
       c.focusSet(prefilled.workingSets.first);
       expect(c.logLiveSet()?.set, same(prefilled.workingSets.first));
       expect(
-        prefilled.workingSets.first.catalog!.bytes,
-        typedSet.catalog!.bytes,
+        prefilled.workingSets.first.catalog!.storedBytes,
+        typedSet.catalog!.storedBytes,
       );
       c.dispose();
     });

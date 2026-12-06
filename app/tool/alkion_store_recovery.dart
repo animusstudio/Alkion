@@ -214,6 +214,25 @@ Map<String, Object?> workflowDraft({
   return {'format': 'alkion-session-draft', 'version': 2, ...draft};
 }
 
+/// The workflow draft as a finish's recovery snapshot carries it
+/// (`SessionDraft.toRecoveryJson`): its selection by digest and its sets'
+/// evidence as version 2, over the selection the finish carries.
+Map<String, Object?> workflowRecoveryDraft({bool resumed = false}) {
+  final draft = workflowDraft(resumed: resumed, catalog: true);
+  final block = (draft['blocks'] as List).single as Map<String, Object?>;
+  block['catalogSelection'] = workflowSelection.digest;
+  for (final set in [
+    ...block['warmupSets'] as List,
+    ...block['workingSets'] as List,
+  ].cast<Map<String, Object?>>()) {
+    set['catalog'] = workflowSetEvidence(
+      set['originalWeight'] as String,
+      set['reps'] as int,
+    ).toStoredJson();
+  }
+  return draft;
+}
+
 Map<String, Object?> _workflowDraft({
   required bool resumed,
   required int reps,
@@ -331,8 +350,9 @@ PreparedDomainAction workflowFinishIntent(
     'sessionDate': '2026-10-13',
     'finishedAt': fixedInstant.text,
     'elapsedSeconds': 300,
-    'draft': workflowDraft(resumed: replace, catalog: true),
+    'draft': workflowRecoveryDraft(resumed: replace),
   },
+  recoverySelections: [workflowSelection],
   draftRevision: replace ? 3 : 1,
   draftId: 'workflow-draft',
   operationId: operationId,
@@ -556,20 +576,16 @@ Future<LocalAction> recoveryAction(String name, LocalStore store) async {
     ).action;
   }
   if (name == 'workflow-history-edit') {
-    return SessionRepository.local(store).prepareHistoryEdit(
-      'workflow-workout',
-      1,
-      {
-        'mode': 'edit',
-        'catalog_contract': 1,
-        'set': {
-          'id': 'workflow-set',
-          'base': 1,
-          'catalog': workflowSetEvidence('80.12500000000000000100', 6).toJson(),
-        },
-      },
-      operationId: 'workflow-action',
-    ).action;
+    return SessionRepository.local(store)
+        .prepareCatalogSetEdit(
+          sessionId: 'workflow-workout',
+          workoutRevision: 1,
+          setId: 'workflow-set',
+          setRevision: 1,
+          evidence: workflowSetEvidence('80.12500000000000000100', 6),
+          operationId: 'workflow-action',
+        )
+        .action;
   }
   switch (name) {
     case 'domain-plan-clone':
@@ -726,9 +742,9 @@ void validateRecoveryCase(
           'Workout revision boundary',
         );
         final set = sets.singleWhere((r) => r['id'] == 'workflow-set');
-        final metrics = CatalogSetEvidence.fromJson(
-          decodeCatalogBytes(set['catalog_set_bytes'] as Object),
-        ).metrics;
+        final metrics = inventorySetResolver(
+          state,
+        ).decode(set['catalog_set_bytes'] as Object).metrics;
         require(
           metrics['reported_load']!.raw == '80.12500000000000000100' &&
               set['rir'] == 9,
@@ -783,6 +799,29 @@ void validateRecoveryCase(
             value['sessionId'] == 'workflow-workout' &&
                 (value['draft'] as Map)['draftId'] == 'workflow-draft',
             'Recovery identity split',
+          );
+          // Stored with the one selection it names, so it reads without a
+          // store; its sets name it by digest.
+          final stored = value['draft'] as Map;
+          final block = (stored['blocks'] as List).single as Map;
+          require(
+            block['catalogSelection'] == workflowSelection.digest &&
+                [
+                  ...block['warmupSets'] as List,
+                  ...block['workingSets'] as List,
+                ].every(
+                  (set) =>
+                      (set as Map)['catalog'] is Map &&
+                      (set['catalog'] as Map)['selectionDigest'] ==
+                          workflowSelection.digest,
+                ) &&
+                base64Encode(localBytes(stored['selections'])) ==
+                    base64Encode(
+                      localBytes({
+                        workflowSelection.digest: workflowSelection.toJson(),
+                      }),
+                    ),
+            'Recovery snapshot selection unresolved',
           );
         }
       }
@@ -1203,6 +1242,19 @@ Future<Map<String, Object?>> checkpointReuseCase(
   }
   return report;
 }
+
+/// A resolver of the set evidence in an [inventory] state: the selections
+/// its trusted selection pins hold (storage footprint D1, D6).
+CatalogSetResolver inventorySetResolver(Map<String, Object?> state) =>
+    CatalogSetResolver.preResolved({
+      for (final row in (state['catalog_pins'] as List).cast<Map>())
+        if (row['namespace'] == catalogSelectionPinNamespace &&
+            sha256.convert((row['raw_bytes'] as List).cast<int>()).toString() ==
+                row['pin_id'])
+          row['pin_id'] as String: CatalogSelectionEvidence.fromJson(
+            decodeCatalogBytes(row['raw_bytes'] as Object),
+          ),
+    });
 
 bool invariant(Map<String, Object?> state) {
   final records = state['exercises'] as List;

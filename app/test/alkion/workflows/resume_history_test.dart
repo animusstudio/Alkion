@@ -1,5 +1,5 @@
-import 'package:alkion/domain/catalog_execution.dart';
 import 'dart:typed_data';
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/data/finished_session_store.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_writer.dart';
@@ -106,8 +106,16 @@ void main() {
       );
       Future<LocalStore> reopen(AlkionProfile p) =>
           LocalStore.open(profile: p, expectedProfileId: p.profileId);
-      Map<String, Object?> evidence(String reps) =>
-          syntheticSetEvidence('e', '80.125000000000000100', reps).toJson();
+      // Submitted as set evidence version 2, beside the selection it names
+      // (storage footprint D3, D4).
+      Map<String, Object?> evidence(String reps) => syntheticSetEvidence(
+        'e',
+        '80.125000000000000100',
+        reps,
+      ).toStoredJson();
+      final selections = catalogIntentSelections([
+        syntheticSetEvidence('e', '80.125000000000000100', '5'),
+      ]);
       Object? rawReps(LoggedSet set) =>
           set.catalog?.metrics['repetitions']?.raw;
       try {
@@ -139,6 +147,7 @@ void main() {
         final observed = (await editor.setsForSession('w')).single;
         final input = <String, Object?>{
           'mode': 'edit',
+          'selections': selections,
           'set': {
             'id': observed.id,
             'base': observed.localRevision,
@@ -160,6 +169,7 @@ void main() {
             'mode': 'edit',
             // A fresh repository has observed no catalog set to infer it.
             'catalog_contract': 1,
+            'selections': selections,
             'set': {'id': 's', 'base': 1, 'catalog': evidence('7')},
           },
           operationId: 'newer-edit',
@@ -185,12 +195,11 @@ void main() {
         expect(base64Encode(stale.action.bytes), original);
         expect(await store.inventory(), before);
         expect(
-          CatalogSetEvidence.fromJson(
-            decodeCatalogBytes(
-              (await store.get('SELECT * FROM sets'))['catalog_set_bytes']
-                  as Object,
-            ),
-          ).metrics['reported_load']!.raw,
+          (await storedCatalogSet(
+            store,
+            (await store.get('SELECT * FROM sets'))['catalog_set_bytes']
+                as Object,
+          )).metrics['reported_load']!.raw,
           '80.125000000000000100',
         );
         expect((await store.get('SELECT * FROM sets'))['rir'], 9);
@@ -201,6 +210,7 @@ void main() {
           editor.commitPrepared(
             editor.prepareHistoryEdit('w', 3, {
               'mode': 'edit',
+              'selections': selections,
               'set': {'id': 's', 'base': 2, 'catalog': evidence('8')},
             }),
           ),
