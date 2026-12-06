@@ -53,8 +53,8 @@ Found during the storage footprint device check on the restored synthetic year:
 - **D4 The generator mirrors the app.**
   - Setups get their resistance source and load convention from the same
     `catalogResistanceSource` rule the app uses, never a hard-coded value.
-  - The year is regenerated into a new dated folder under the private
-    `.data/mock-training-dataset/`. The 2026-12-05 output stays.
+  - The year is regenerated into a new dated private output folder
+    (`MOCK_DATASET_OUT`). The 2026-12-05 output stays.
 - **D5 Plate-loaded bars count as weighted** (owner, 2026-12-06, "publish with
   the current batch").
   - `catalogResistanceSource` derives `external` for the loaded-bar equipment
@@ -133,7 +133,7 @@ review Sonnet xhigh)
 - Owned files:
   - `app/tool/mock_training_dataset_test.dart`;
   - a focused generator test if one exists or is cheap.
-- Regenerate into `.data/mock-training-dataset/<date>/` with the README
+- Regenerate into a new dated private output folder with its README
   updated.
 - Rerun the storage report and record the figures here.
 - Checks: the generator run itself, `make -C app analyze`, and the A6
@@ -163,8 +163,8 @@ Sonnet xhigh)
 ## Task state
 
 - T2: done. `195791d8` derives each setup's resistance through the app's
-  `catalogResistanceSource`; the year was regenerated into
-  `.data/mock-training-dataset/2026-12-06/`.
+  `catalogResistanceSource`; the year was regenerated into the 2026-12-06
+  output folder.
   - Setups: 52 external, 4 bodyweight, 3 unknown (EZ-bar).
   - Derived results: 4,032 in all, 3,607 supported, 1,003 top sets, 47 PRs.
     Every external setup has chart points.
@@ -191,8 +191,8 @@ Sonnet xhigh)
 - T4: done. `9785a1f3` adds `ez_bar`, `trap_bar`, `safety_bar`, `axle`,
   `neutral_grip_bar`, `landmine` and `sled` to `catalogResistanceSource`, with
   tests. Review: PASS.
-  - The year was regenerated into `.data/mock-training-dataset/2026-12-06/`
-    (the T2 output replaced). Setups: 55 external, 4 bodyweight. Derived
+  - The year was regenerated into the 2026-12-06 output folder (the T2
+    output replaced). Setups: 55 external, 4 bodyweight. Derived
     results: 4,032 in all, 3,789 supported, 1,077 top sets, 49 PRs. The EZ-bar
     curl chart has 44 points. The backup verified and restores.
   - Storage: snapshot 60.0 MB, backup 10.6 MB. Without D5: 25.10 MB (vacuumed)
