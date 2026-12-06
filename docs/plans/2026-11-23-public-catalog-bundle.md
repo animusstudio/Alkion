@@ -114,7 +114,7 @@ one the 2026-11-29 leak scan passed with 0 hits (Animus approval package), so th
 
 | Task | Scope | State |
 | --- | --- | --- |
-| B-T1 | Importer and the 13 approved files in `app/assets/catalog/` | In progress |
+| B-T1 | Importer and the 13 approved files in `app/assets/catalog/` | Implemented, awaiting review. `7d7c6d29` (importer, tests, `make -C app import-catalog`, `verify-catalog-bundle`, `test-catalog-import`), `51662d1a` (export imported byte-exact; `pubspec.yaml` declares `assets/catalog/` and `assets/catalog/schemas/`, since the manifest lists the schema copies and the reader refuses a listed file that is absent). Importer tests 20 passed; `verify-catalog-bundle` PASS with the approved pair. |
 | B-T2 | Remove the Dev gate and private-catalog routes; loader takes the approval pair | Pending |
 | B-T3 | Notices and docs | Pending |
 | B-T4 | Real-bundle tests, load time; mock-year generator on the bundled catalog | Pending |
