@@ -210,6 +210,16 @@ Map<String, dynamic> _checkedPart(dynamic part, String digest) {
   return frozen;
 }
 
+/// A deeply frozen copy of a decoded shared [part], registered as its own
+/// checked copy, so [CatalogMuscleProfile.fromPin] neither copies nor hashes
+/// it again. `fromPin` still compares the recorded hash with the digest its
+/// pin names on every use.
+Map<String, dynamic> catalogFrozenSharedPart(Map<String, dynamic> part) {
+  final frozen = catalogFrozen(part) as Map<String, dynamic>;
+  _checkedParts[frozen] = (frozen, catalogHash(catalogCanonicalJson(frozen)));
+  return frozen;
+}
+
 /// Strength roles never apply to stretch, mobility or conditioning participation.
 enum CatalogMuscleKind {
   strength,

@@ -1,6 +1,8 @@
 import 'dart:collection';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:uuid/uuid.dart';
 
 import '../catalog/catalog.dart';
@@ -117,6 +119,79 @@ void _checkStoredV2Profile(Map<String, dynamic> pin) {
   }
 }
 
+/// Shared muscle parts that passed [validateCatalogMuscleSharedPart], frozen,
+/// with a private copy of the bytes that hashed to their digest, keyed by
+/// part key and digest, for this isolate. Shared rows are immutable and
+/// content-addressed, so a part checked once is not decoded, checked or
+/// frozen again. Every read still requires its own intact row: the row must
+/// name the digest and schema and hold exactly the verified bytes, which
+/// therefore hash to the digest. Only successes are held; the least recently
+/// used part goes beyond the limit, which covers several catalog revisions of
+/// four parts each.
+final _verifiedSharedParts =
+    <(String, String), (Uint8List, Map<String, dynamic>)>{};
+const _verifiedSharedPartLimit = 16;
+
+/// How many shared parts were decoded and checked since the last
+/// [resetCatalogSharedPartCache].
+@visibleForTesting
+int get catalogSharedPartChecks => _sharedPartChecks;
+int _sharedPartChecks = 0;
+
+/// Empties the verified shared-part cache and its check count.
+@visibleForTesting
+void resetCatalogSharedPartCache() {
+  _verifiedSharedParts.clear();
+  _sharedPartChecks = 0;
+}
+
+bool _sameBytes(List<int> a, Uint8List b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < b.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// The verified part [key] stored as [row] under [digest], or null when the
+/// row is not intact or the part fails its schema.
+Map<String, dynamic>? _verifiedSharedPart(
+  String key,
+  String digest,
+  Map<String, dynamic> row,
+) {
+  final cacheKey = (key, digest);
+  final cached = _verifiedSharedParts.remove(cacheKey);
+  final bytes = row['raw_bytes'];
+  if (cached != null) {
+    _verifiedSharedParts[cacheKey] = cached;
+    if (row['pin_id'] == digest &&
+        row['digest'] == digest &&
+        row['schema_version'] == catalogMuscleSharedSchema &&
+        bytes is List<int> &&
+        _sameBytes(bytes, cached.$1)) {
+      return cached.$2;
+    }
+  }
+  // Any other row is hashed and checked as if nothing were cached.
+  if (!_sharedPartIntact(row, digest)) return null;
+  final raw = bytes as List<int>;
+  _sharedPartChecks++;
+  final Map<String, dynamic> part;
+  try {
+    final fields = decodeCatalogBytes(raw);
+    validateCatalogMuscleSharedPart(key, fields);
+    part = catalogFrozenSharedPart(fields);
+  } on Object {
+    return null;
+  }
+  _verifiedSharedParts[cacheKey] = (Uint8List.fromList(raw), part);
+  if (_verifiedSharedParts.length > _verifiedSharedPartLimit) {
+    _verifiedSharedParts.remove(_verifiedSharedParts.keys.first);
+  }
+  return part;
+}
+
 final class _CatalogDecodedPin {
   _CatalogDecodedPin(this.hash, this.fields);
   final String hash;
@@ -124,8 +199,9 @@ final class _CatalogDecodedPin {
   CatalogMuscleProfile? profile;
 }
 
-/// One read's pin rows. Decoded pins and checked shared parts are cached, so
-/// each row and each shared part is decoded and checked once per read.
+/// One read's pin rows. Decoded pins and shared parts are cached, so each row
+/// is decoded once per read; a shared part checked by any earlier read is
+/// reused ([_verifiedSharedParts]) once its row here is intact.
 final class _CatalogMusclePinRead {
   _CatalogMusclePinRead(List<Map<String, dynamic>> rows) {
     _add(rows);
@@ -167,26 +243,14 @@ final class _CatalogMusclePinRead {
     }
   }
 
-  /// The shared part [key] stored under [digest], or null when its row is
-  /// missing, its bytes do not hash to [digest] or it fails its schema.
+  /// The frozen shared part [key] stored under [digest], or null when its
+  /// row is missing, its bytes do not hash to [digest] or it fails its
+  /// schema.
   Map<String, dynamic>? shared(String key, String digest) =>
       _shared.putIfAbsent((key, digest), () {
         final rows = _ids[(catalogMuscleSharedNamespace, digest)];
         if (rows == null || rows.length != 1) return null;
-        final row = rows.single;
-        final decoded = decode(row);
-        if (decoded == null ||
-            row['schema_version'] != catalogMuscleSharedSchema ||
-            row['digest'] != digest ||
-            decoded.hash != digest) {
-          return null;
-        }
-        try {
-          validateCatalogMuscleSharedPart(key, decoded.fields);
-        } on Object {
-          return null;
-        }
-        return decoded.fields;
+        return _verifiedSharedPart(key, digest, rows.single);
       });
 
   List<Map<String, dynamic>> matching(CatalogSelectionEvidence selection) =>
