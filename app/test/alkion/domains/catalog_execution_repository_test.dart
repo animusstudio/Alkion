@@ -1040,9 +1040,15 @@ void main() {
             ),
           )).selection;
       final curl = await commit('neutral_curl');
+      // [catalogSharedPartChecks] counts this isolate's checks: commit,
+      // validation and finish. Resolution runs on the store's connection
+      // workers, counted by [debugResolvedSharedPartChecks].
       // Commit validates the new selection: four parts, each checked once.
       expect(catalogSharedPartChecks, 4);
+      final worker = debugResolvedSharedPartChecks;
       final first = (await repo.resolveMuscles([curl])).values.single;
+      // A fresh store's worker checks the four parts once.
+      expect(debugResolvedSharedPartChecks - worker, 4);
       for (var i = 0; i < 5; i++) {
         await store.readTransaction((tx) => validateCatalogSelection(tx, curl));
         expect(
@@ -1068,6 +1074,10 @@ void main() {
         expect(() => part['synthetic'] = 1, throwsUnsupportedError);
       }
       expect(again.profile!.toJson(), first.profile!.toJson());
+      // Every later resolution reused the worker's verified parts. Only the
+      // store's other reader connection, had it served a call, checked
+      // them, once.
+      expect(debugResolvedSharedPartChecks - worker, lessThanOrEqualTo(8));
     });
 
     test(
@@ -1122,6 +1132,10 @@ void main() {
           );
         });
 
+        // [catalogSharedPartChecks] counts this isolate's checks on the
+        // commit, prepare and validation paths; resolution runs on each
+        // store's connection workers, whose reuse the off-isolate muscle
+        // resolution tests cover.
         final curl = await commit(store, 'neutral_curl');
         await commit(store, 'standing_press');
         expect(await reason(store, curl), isNull);
@@ -1138,7 +1152,8 @@ void main() {
         expect(tampered, hasLength(original.length));
         expect(tampered, isNot(original));
 
-        // A second profile reuses the warm parts while its rows are intact.
+        // A second profile's commit reuses this isolate's warm parts while
+        // its rows are intact.
         final otherProfile = await AlkionProfile.open(
           supportRoot: Directory(
             '${root.path}/second/dev.animusstudio.alkion.dev',
@@ -1190,7 +1205,8 @@ void main() {
           prepare(second, 'preacher_neutral_curl'),
           refusedAs('catalog_pin_part_corrupt'),
         );
-        // The first profile's intact rows still resolve from the cache.
+        // The first profile's intact rows still resolve, and this isolate
+        // checked nothing new.
         expect(await reason(store, curl), isNull);
         expect(catalogSharedPartChecks, 5);
 
@@ -1209,7 +1225,7 @@ void main() {
           finish('corrupt-part', [metrics(curl)]),
           refusedAs('catalog_corrupt_pin'),
         );
-        // Restoring the verified bytes resolves again without a new check.
+        // Restoring the verified bytes resolves again, with no new check here.
         await corrupt(store, anatomy, original);
         expect(await reason(store, curl), isNull);
         expect(catalogSharedPartChecks, 5);
