@@ -24,7 +24,8 @@ licence: [licensing](licensing.md#exercise-catalog-data).
   and Dev build routes are gone; the catalog is no longer limited to private use. Data licence CC BY-SA 4.0 to the extent rights exist, attribution
   psychonaut0, separate from the software and the artwork. The bundle's data is labelled
   unreviewed editorial content in its `PROVENANCE.md`.
-- APK size (A7, release route, no private body assets): 314002983 to 314670788 bytes,
+- APK size (A7, release route, no private body assets, measured at `c0019051`; later
+  commits change only a few Dart lines): 314002983 to 314670788 bytes,
   growth 667805 bytes. The 13 catalog entries are 600161 bytes compressed (4349800 raw);
   `libapp.so` grows 65536 bytes (about 64 KiB: the reader code and the embedded schemas it
   now reaches); the rest is ZIP headers and the asset manifest.
