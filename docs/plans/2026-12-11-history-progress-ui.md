@@ -1,6 +1,6 @@
 # History and Progress UI, and one press, stat and box language
 
-Status: **Proposed** 2026-12-11 (Standard lane), awaiting the owner's approval. Branch
+Status: **Approved** by the owner 2026-12-11 (Standard lane), as proposed. Branch
 `feat/history-progress-ui-20261211`. `lib/` and `test/` paths are relative to `app/`.
 
 ## Outcome
@@ -175,4 +175,4 @@ Exercise pickers; the Profile band.
 
 Nothing implemented. T1 to T7 are not started.
 
-Next: the owner approves or amends the decisions; then T1.
+Next: T1.
