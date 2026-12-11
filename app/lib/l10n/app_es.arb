@@ -272,7 +272,7 @@
   "progressMusclesInfo": "Cómo se cuentan las series",
   "progressMusclesInfoSourceLead": "Origen.",
   "progressMusclesInfoRolesLead": "Funciones.",
-  "progressMusclesInfoRoles": "Principal cuenta cada serie en las zonas que trabaja como músculo principal. Todas añade los músculos secundarios y estabilizadores. El calentamiento nunca cuenta.",
+  "progressMusclesInfoRoles": "Principal cuenta cada serie en las zonas que trabaja como músculo principal. Todas añade los músculos secundarios y estabilizadores. Las series de calentamiento nunca cuentan.",
   "progressMusclesInfoOverlapLead": "Solapamiento.",
   "progressMusclesInfoShadingLead": "Color.",
   "progressMusclesInfoCoverageLead": "Cobertura.",

@@ -272,7 +272,7 @@
   "progressMusclesInfo": "Come si contano le serie",
   "progressMusclesInfoSourceLead": "Origine.",
   "progressMusclesInfoRolesLead": "Ruoli.",
-  "progressMusclesInfoRoles": "Principale conta ogni serie per le zone che allena come muscolo principale. Tutti aggiunge i muscoli secondari e stabilizzatori. Il riscaldamento non conta mai.",
+  "progressMusclesInfoRoles": "Principale conta ogni serie per le zone che allena come muscolo principale. Tutti aggiunge i muscoli secondari e stabilizzatori. Le serie di riscaldamento non contano mai.",
   "progressMusclesInfoOverlapLead": "Sovrapposizione.",
   "progressMusclesInfoShadingLead": "Colore.",
   "progressMusclesInfoCoverageLead": "Copertura.",
