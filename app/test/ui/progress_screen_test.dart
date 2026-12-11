@@ -562,6 +562,121 @@ void main() {
     await f.close(tester);
   });
 
+  testWidgets('tapping the chosen period again retries a failed read: the '
+      'snapshots, then the PR weeks alone', (tester) async {
+    final f = ProgressCatalogFixture();
+    await f.open(tester);
+    setPhone(tester, width: 412, height: 1600);
+    final windows = <ProgressWindow>[], prWindows = <ProgressWindow>[];
+    await tester.pumpWidget(
+      f.wrap(
+        ProgressScreen(
+          now: _now,
+          watchSnapshots: (w) {
+            windows.add(w);
+            // The default read fails as the store's watch does.
+            if (windows.length == 1) {
+              return Stream.multi(
+                (c) => c
+                  ..add(ProgressSetsSnapshot.unavailable(w))
+                  ..close(),
+              );
+            }
+            return _steady(
+              ProgressSetsSnapshot.ready(
+                window: w,
+                rows: [musclesRow('p1', '2026-11-16')],
+              ),
+            );
+          },
+          watchPrWeeks: (w) {
+            prWindows.add(w);
+            // The first two PR reads fail.
+            if (prWindows.length <= 2) {
+              return Stream.multi(
+                (c) => c.addError(const StoreException('profile_in_use')),
+              );
+            }
+            return Stream.multi(
+              (c) => c.add(
+                ProgressPrWeeks(window: w, counts: const {'2026-11-16': 1}),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await settleReal(tester, ticks: 10);
+    expect(
+      find.byKey(const Key('progress-overview-unavailable')),
+      findsOneWidget,
+    );
+    expect(
+      _isSelected(tester, find.byKey(ProgressPeriodTabs.optionKey(12))),
+      isTrue,
+    );
+    Finder prTile(String text) => find.descendant(
+      of: find.byKey(const ValueKey('progress-overview-tile-prs')),
+      matching: find.text(text),
+    );
+
+    // 12 again: the snapshots are read again (and the PR weeks with them).
+    await _period(tester, 'overview', 12);
+    expect(windows, hasLength(2));
+    expect(_overviewWeeks(tester), 12);
+    expect(prWindows, hasLength(2));
+    expect(prTile('—'), findsOneWidget);
+
+    // 12 again: only the failed PR weeks are read again.
+    await _period(tester, 'overview', 12);
+    expect(windows, hasLength(2));
+    expect(prWindows, hasLength(3));
+    expect(prTile('1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await f.close(tester);
+  });
+
+  testWidgets('tapping the chosen period again in a healthy state reads '
+      'nothing and keeps the selected week', (tester) async {
+    final f = ProgressCatalogFixture();
+    await f.open(tester);
+    setPhone(tester, width: 412, height: 1600);
+    final windows = <ProgressWindow>[], prWindows = <ProgressWindow>[];
+    await tester.pumpWidget(
+      f.wrap(
+        ProgressScreen(
+          now: _now,
+          watchSnapshots: (w) {
+            windows.add(w);
+            return _steady(
+              ProgressSetsSnapshot.ready(
+                window: w,
+                rows: [musclesRow('p1', '2026-11-16')],
+              ),
+            );
+          },
+          watchPrWeeks: (w) {
+            prWindows.add(w);
+            return _noPrs(w);
+          },
+        ),
+      ),
+    );
+    await settleReal(tester, ticks: 10);
+    await tester.tap(
+      find.byKey(const ValueKey('progress-overview-week-5')),
+      warnIfMissed: false,
+    );
+    await settleReal(tester, ticks: 3);
+    expect(tester.widget<DotColumns>(find.byType(DotColumns)).selected, 5);
+    await _period(tester, 'overview', 12);
+    expect(windows, hasLength(1));
+    expect(prWindows, hasLength(1));
+    expect(tester.widget<DotColumns>(find.byType(DotColumns)).selected, 5);
+    expect(tester.takeException(), isNull);
+    await f.close(tester);
+  });
+
   testWidgets('nothing is built or read until Progress is first shown, and '
       'a later week moves the window when it is shown again', (tester) async {
     final f = ProgressCatalogFixture();

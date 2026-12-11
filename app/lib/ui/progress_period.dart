@@ -10,7 +10,8 @@ import '../widgets/text_tabs.dart';
 /// "Weeks", one per [progressPeriods] entry, each spoken as "{n} weeks".
 ///
 /// The period belongs to the Progress screen, which shares it between the
-/// sections: [weeks] is the chosen period and [onChanged] reports a new one.
+/// sections: [weeks] is the chosen period and [onChanged] reports a new one,
+/// and the chosen one again when it is tapped again.
 /// Place it straight in the section's content column.
 class ProgressPeriodTabs extends StatelessWidget {
   const ProgressPeriodTabs({
@@ -41,6 +42,8 @@ class ProgressPeriodTabs extends StatelessWidget {
       ],
       selected: weeks,
       onSelected: onChanged,
+      // The screen retries a failed read on it; otherwise it changes nothing.
+      onReselected: onChanged,
     );
   }
 }
