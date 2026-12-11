@@ -59,6 +59,9 @@ class _BodyStyleSettings extends SettingsService {
     _style = value;
     notifyListeners();
   }
+
+  /// Any other setting changing.
+  void touchOther() => notifyListeners();
 }
 
 void main() {
@@ -478,6 +481,89 @@ void main() {
       tester.getSize(find.byKey(const Key('slot-thumbnail-neutral'))),
       small,
     );
+    await tester.pumpWidget(const SizedBox());
+    state.dispose();
+  });
+
+  testWidgets('only a body style change rebuilds a thumbnail', (tester) async {
+    final settings = _BodyStyleSettings();
+    addTearDown(settings.dispose);
+    final state = artState();
+    state.exercises['owned-bench'] = CatalogChoice.variant(
+      syntheticArtworkVariantId,
+    );
+    await tester.pumpWidget(
+      wrapL10n(
+        Center(
+          child: ChangeNotifierProvider<SettingsService>.value(
+            value: settings,
+            child: CatalogScope(
+              state: state,
+              child: const SlotThumbnail(exerciseId: 'owned-bench'),
+            ),
+          ),
+        ),
+      ),
+    );
+    final art = find.byType(CatalogArtworkThumbnail);
+    final before = tester.widget<CatalogArtworkThumbnail>(art);
+    settings.touchOther();
+    await tester.pump();
+    // A rebuild would create a new thumbnail widget.
+    expect(tester.widget<CatalogArtworkThumbnail>(art), same(before));
+    await settings.setBodyStyle('female');
+    await tester.pump();
+    final after = tester.widget<CatalogArtworkThumbnail>(art);
+    expect(after, isNot(same(before)));
+    expect(after.artwork.asset, contains('/female/'));
+    await tester.pumpWidget(const SizedBox());
+    state.dispose();
+  });
+
+  test('thumbnail decode width follows size and pixel ratio, capped', () {
+    // The default list thumbnail keeps its 192 px cap.
+    expect(artworkThumbnailCacheWidth(52, 2), 104);
+    expect(artworkThumbnailCacheWidth(52, 3), 156);
+    expect(artworkThumbnailCacheWidth(52, 4), 192);
+    expect(artworkThumbnailCacheWidth(44, 3), 132);
+    // A larger thumbnail (the Exercise header) is not upscaled.
+    expect(artworkThumbnailCacheWidth(76, 3), 228);
+    expect(artworkThumbnailCacheWidth(76, 3.5), 266);
+    expect(artworkThumbnailCacheWidth(76, 4), 304);
+    expect(artworkThumbnailCacheWidth(76, 6), 384);
+  });
+
+  testWidgets('a large thumbnail decodes at its physical width', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 3.5;
+    addTearDown(tester.view.reset);
+    final state = artState();
+    state.exercises['owned-bench'] = CatalogChoice.variant(
+      syntheticArtworkVariantId,
+    );
+    int decodeWidth() =>
+        (tester.widget<Image>(find.byType(Image)).image as ResizeImage).width!;
+    for (final (size, expected) in const [
+      (Size(52, 56), 182),
+      (Size(76, 82), 266),
+    ]) {
+      await tester.pumpWidget(
+        wrapL10n(
+          Center(
+            child: CatalogScope(
+              state: state,
+              child: SlotThumbnail(
+                exerciseId: 'owned-bench',
+                width: size.width,
+                height: size.height,
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(decodeWidth(), expected, reason: '$size');
+    }
     await tester.pumpWidget(const SizedBox());
     state.dispose();
   });

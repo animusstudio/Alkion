@@ -238,6 +238,108 @@ void main() {
     expect(_painter(tester).selected, 6);
   });
 
+  testWidgets('a scrub past either edge clamps to the end columns', (
+    tester,
+  ) async {
+    _phone(tester, 412, 1);
+    final log = <int>[];
+    await tester.pumpWidget(
+      _app(_Host(values: List<num?>.filled(12, 4), initial: 5, log: log)),
+    );
+    final chart = tester.getRect(find.byType(DotColumns));
+    final start = tester.getCenter(find.byKey(const ValueKey('dot-column-6')));
+    final gesture = await tester.startGesture(start);
+    for (final x in [start.dx - 60, chart.left + 2, chart.left - 40, 0.0]) {
+      await gesture.moveTo(Offset(x, start.dy));
+      await tester.pump();
+    }
+    expect(log.last, 0);
+    for (final x in [chart.center.dx, chart.right - 2, chart.right + 40]) {
+      await gesture.moveTo(Offset(x, start.dy));
+      await tester.pump();
+    }
+    await gesture.up();
+    await tester.pump();
+    expect(log.last, 11);
+    expect(log.where((i) => i < 0 || i > 11), isEmpty);
+    expect(_painter(tester).selected, 11);
+  });
+
+  testWidgets('a vertical drag on the chart scrolls the page, not the chart', (
+    tester,
+  ) async {
+    _phone(tester, 412, 1);
+    final log = <int>[];
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: _theme,
+        home: Scaffold(
+          body: ListView(
+            controller: controller,
+            padding: const EdgeInsets.all(16),
+            children: [
+              const SizedBox(height: 300),
+              _Host(values: List<num?>.filled(12, 4), initial: 0, log: log),
+              const SizedBox(height: 1500),
+            ],
+          ),
+        ),
+      ),
+    );
+    final from = tester.getCenter(find.byKey(const ValueKey('dot-column-4')));
+    await tester.dragFrom(from, const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(controller.offset, greaterThan(100));
+    expect(log, isEmpty);
+    expect(_painter(tester).selected, 0);
+  });
+
+  testWidgets('columns run left to right under a right-to-left language', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    _phone(tester, 412, 1);
+    final log = <int>[];
+    await tester.pumpWidget(
+      _app(
+        Directionality(
+          textDirection: TextDirection.rtl,
+          child: _Host(values: const [1, 2, 3, 4], initial: 3, log: log),
+        ),
+      ),
+    );
+    final chart = tester.getRect(find.byType(DotColumns));
+    final first = tester.getRect(find.byKey(const ValueKey('dot-column-0')));
+    final last = tester.getRect(find.byKey(const ValueKey('dot-column-3')));
+    expect(first.left, chart.left, reason: 'oldest column on the left');
+    expect(last.right, chart.right);
+    expect(
+      first.center,
+      chart.topLeft + DotColumns.columnCenter(chart.size, 4, 0),
+    );
+    // A tap on the left selects the first (oldest) column, as painted.
+    await tester.tapAt(Offset(chart.left + 4, chart.center.dy));
+    await tester.pump();
+    expect(log, [0]);
+    // A rightward scrub moves to later columns.
+    final gesture = await tester.startGesture(first.center);
+    await gesture.moveTo(Offset(first.center.dx + 40, first.center.dy));
+    await tester.pump();
+    await gesture.moveTo(last.center);
+    await tester.pump();
+    await gesture.up();
+    expect(log.last, 3);
+    // Increase still moves to the next (later) column.
+    final node = tester.getSemantics(find.byType(DotColumns));
+    expect(node.value, 'Week 4: 4');
+    node.owner!.performAction(node.id, SemanticsAction.decrease);
+    await tester.pump();
+    expect(_painter(tester).selected, 2);
+    semantics.dispose();
+  });
+
   testWidgets('assistive technology gets one adjustable control', (
     tester,
   ) async {

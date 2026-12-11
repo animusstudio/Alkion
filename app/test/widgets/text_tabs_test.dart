@@ -128,29 +128,110 @@ void main() {
     }
   }
 
-  testWidgets('labels line up with the page edge; the row bleeds for targets', (
+  testWidgets('labels line up with the page edges; targets stay inside', (
     tester,
   ) async {
     _phone(tester, 412, 1);
     await tester.pumpWidget(_app(_metricTabs()));
     await tester.pumpAndSettle();
-    final column = tester.getTopLeft(find.byType(Column).last).dx;
-    expect(tester.getTopLeft(find.text('TOP SET')).dx, column);
-    expect(
-      tester.getTopLeft(find.byKey(_option('top'))).dx,
-      column - TextTabs.bleed,
-    );
-    // The trailing text ends on the page edge, on the options' line.
+    final page = tester.getRect(find.byType(TextTabs<String>));
+    expect(page.left, 16);
+    expect(page.right, 412 - 16);
+    // The first label sits on the leading edge, its target inside the bounds.
+    expect(tester.getTopLeft(find.text('TOP SET')).dx, page.left);
+    final first = tester.getRect(find.byKey(_option('top')));
+    expect(first.left, page.left);
+    expect(first.width, greaterThanOrEqualTo(48));
+    for (final id in const ['e1rm', 'volume', 'reps']) {
+      final rect = tester.getRect(find.byKey(_option(id)));
+      expect(rect.left, greaterThanOrEqualTo(page.left), reason: id);
+      expect(rect.right, lessThanOrEqualTo(page.right), reason: id);
+    }
+    // The trailing text ends on the trailing edge, on the options' line.
     final trailing = tester.getRect(find.text('23 workouts'));
-    expect(trailing.right, closeTo(412 - 16, .5));
+    expect(trailing.right, closeTo(page.right, .5));
     expect(
       trailing.center.dy,
       closeTo(tester.getCenter(find.text('TOP SET')).dy, 1),
     );
 
+    // A caption sits flush with the leading edge; options follow it.
     await tester.pumpWidget(_app(const _Weeks()));
     await tester.pumpAndSettle();
-    expect(tester.getTopLeft(find.text('WEEKS')).dx, column);
+    expect(tester.getTopLeft(find.text('WEEKS')).dx, page.left);
+    expect(
+      tester.getTopLeft(find.byKey(_option('4'))).dx,
+      greaterThan(tester.getTopRight(find.text('WEEKS')).dx),
+    );
+  });
+
+  testWidgets('a tap just inside either edge of the end options selects them', (
+    tester,
+  ) async {
+    _phone(tester, 412, 1);
+    for (final withCaption in [false, true]) {
+      final log = <int>[];
+      var selected = 26;
+      await tester.pumpWidget(
+        _app(
+          StatefulBuilder(
+            builder: (context, setState) => TextTabs<int>(
+              caption: withCaption ? 'Weeks' : null,
+              options: [
+                for (final w in const [4, 12, 26, 52])
+                  TextTab(value: w, label: '$w', key: _option('$w')),
+              ],
+              selected: selected,
+              onSelected: (w) {
+                log.add(w);
+                setState(() => selected = w);
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // Each end option, at each of its edges; alternating so every tap is a
+      // change.
+      for (final (id, leftEdge) in const [
+        (4, true),
+        (52, false),
+        (4, false),
+        (52, true),
+      ]) {
+        final rect = tester.getRect(find.byKey(_option('$id')));
+        await tester.tapAt(
+          leftEdge
+              ? rect.centerLeft + const Offset(1, 0)
+              : rect.centerRight - const Offset(1, 0),
+        );
+        await tester.pumpAndSettle();
+        expect(log.last, id, reason: 'caption $withCaption, option $id');
+      }
+      expect(log, [4, 52, 4, 52]);
+      // The first option's leading edge is the widget's own leading edge.
+      if (!withCaption) {
+        expect(
+          tester.getRect(find.byKey(_option('4'))).left,
+          tester.getRect(find.byType(TextTabs<int>)).left,
+        );
+      }
+    }
+  });
+
+  testWidgets('tabs lay out under unbounded width', (tester) async {
+    _phone(tester, 412, 1);
+    await tester.pumpWidget(
+      _app(
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: _metricTabs(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('23 workouts'), findsOneWidget);
   });
 
   testWidgets('the selected option is text with the only underline', (
@@ -242,6 +323,14 @@ void main() {
           hasTapAction: true,
         ),
       );
+      // A spoken label keeps the option focusable for keyboard and switch use.
+      for (final id in const ['4', '12']) {
+        expect(
+          tester.getSemantics(find.byKey(_option(id))),
+          isSemantics(isFocusable: true),
+          reason: id,
+        );
+      }
       // The caption names the group instead of being read on its own.
       expect(find.bySemanticsLabel('Weeks'), findsOneWidget);
       expect(find.bySemanticsLabel('WEEKS'), findsNothing);
@@ -258,7 +347,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester.getSemantics(find.byKey(_option('volume'))),
-        isSemantics(label: 'VOLUME', isButton: true, isSelected: false),
+        isSemantics(
+          label: 'VOLUME',
+          isButton: true,
+          isSelected: false,
+          isFocusable: true,
+          hasTapAction: true,
+        ),
       );
       expect(find.bySemanticsLabel('Metric'), findsOneWidget);
       semantics.dispose();

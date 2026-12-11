@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show OverflowBoxFit;
 
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
@@ -42,10 +41,13 @@ enum TextTabStyle {
 /// An optional leading [caption] and trailing [trailing] text frame the
 /// options. The selected option is in `text` with a 1 dp underline under its
 /// label; the others are `dim`. Every option is at least 48 × 48 dp and uses
-/// the theme's press state. The row bleeds [bleed] dp past both edges so the
-/// first and last labels line up with the page while their targets stay
-/// whole. Options that do not fit wrap onto another line; a label is never
-/// split inside a word.
+/// the theme's press state, and every target lies inside the widget's bounds.
+/// The leading edge carries text, not padding: a caption sits flush with it,
+/// and without a caption the first option's label does (its target still
+/// reaches 48 dp, inward). Trailing text ends flush with the trailing edge.
+/// So a caller places the tabs in the page's content column, with no negative
+/// margin, and the labels line up with the page. Options that do not fit
+/// wrap onto another line; a label is never split inside a word.
 class TextTabs<T> extends StatelessWidget {
   const TextTabs({
     super.key,
@@ -74,9 +76,12 @@ class TextTabs<T> extends StatelessWidget {
   /// The group's spoken name; defaults to [caption].
   final String? semanticsLabel;
 
-  /// Horizontal space each side of a label inside its target, and how far the
-  /// row reaches past each edge.
+  /// Horizontal space each side of a label inside its target (none on the
+  /// leading side of a first option without a caption).
   static const double bleed = 10;
+
+  /// Space between the last option and inline trailing text.
+  static const double trailingGap = 12;
 
   /// Space between the caption's text and the first option's target.
   static const double captionGap = 6;
@@ -111,9 +116,9 @@ class TextTabs<T> extends StatelessWidget {
         ConstrainedBox(
           constraints: const BoxConstraints(minHeight: minTarget),
           child: Padding(
-            padding: const EdgeInsets.only(left: bleed, right: captionGap),
+            padding: const EdgeInsetsDirectional.only(end: captionGap),
             child: Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               widthFactor: 1,
               heightFactor: 1,
               // The group already carries the caption as its name.
@@ -127,12 +132,13 @@ class TextTabs<T> extends StatelessWidget {
             ),
           ),
         ),
-      for (final option in options)
+      for (final (i, option) in options.indexed)
         _TextTabOption<T>(
           key: option.key,
           option: option,
           text: _label(option.label),
           style: style,
+          flushStart: i == 0 && caption == null,
           isSelected: option.value == selected,
           onTap: () {
             if (option.value != selected) onSelected(option.value);
@@ -145,42 +151,45 @@ class TextTabs<T> extends StatelessWidget {
       label: semanticsLabel ?? caption,
       child: LayoutBuilder(
         builder: (context, box) {
-          final width = box.maxWidth + 2 * bleed;
-          Widget row = Wrap(
+          final width = box.maxWidth;
+          final row = Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             children: tabs,
           );
-          if (trailing != null) {
-            final trailingText = Padding(
-              padding: const EdgeInsets.symmetric(horizontal: bleed),
-              child: FitLabel(
-                trailing,
-                maxLines: 2,
-                style: WorkoutType.mono(size: 12, color: t.dim),
-              ),
+          if (trailing == null) return row;
+          final trailingText = FitLabel(
+            trailing,
+            maxLines: 2,
+            style: WorkoutType.mono(size: 12, color: t.dim),
+          );
+          final inline =
+              _tabsWidth(context, t) +
+                  trailingGap +
+                  _textWidth(context, trailing, WorkoutType.mono(size: 12)) <=
+              width;
+          if (inline) {
+            return Row(
+              children: [
+                row,
+                // Unbounded width (a horizontal scroller) has no end to push to.
+                if (width.isFinite)
+                  const Spacer()
+                else
+                  const SizedBox(width: trailingGap),
+                trailingText,
+              ],
             );
-            final inline =
-                _tabsWidth(context, t) + _trailingWidth(context, trailing) <=
-                width;
-            row = inline
-                ? Row(children: [row, const Spacer(), trailingText])
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      row,
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 24),
-                        child: trailingText,
-                      ),
-                    ],
-                  );
           }
-          return OverflowBox(
-            minWidth: width,
-            maxWidth: width,
-            fit: OverflowBoxFit.deferToChild,
-            child: row,
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              row,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 24),
+                child: trailingText,
+              ),
+            ],
           );
         },
       ),
@@ -205,25 +214,19 @@ class TextTabs<T> extends StatelessWidget {
     final caption = this.caption;
     if (caption != null) {
       sum +=
-          bleed +
           captionGap +
           _textWidth(context, caption.toUpperCase(), captionStyle(t.dim));
     }
-    for (final option in options) {
+    for (final (i, option) in options.indexed) {
+      final padding = i == 0 && caption == null ? bleed : 2 * bleed;
       sum += math.max(
         minTarget,
-        2 * bleed +
+        padding +
             _textWidth(context, _label(option.label), labelStyle(style, t.dim)),
       );
     }
     return sum;
   }
-
-  double _trailingWidth(BuildContext context, String trailing) =>
-      2 * bleed +
-      _textWidth(context, trailing, WorkoutType.mono(size: 12)) +
-      // Keep a little air between the last option and the trailing text.
-      12;
 }
 
 class _TextTabOption<T> extends StatelessWidget {
@@ -232,6 +235,7 @@ class _TextTabOption<T> extends StatelessWidget {
     required this.option,
     required this.text,
     required this.style,
+    required this.flushStart,
     required this.isSelected,
     required this.onTap,
   });
@@ -239,6 +243,10 @@ class _TextTabOption<T> extends StatelessWidget {
   final TextTab<T> option;
   final String text;
   final TextTabStyle style;
+
+  /// The label sits on the target's leading edge (the row's first option
+  /// without a caption), so it lines up with the page.
+  final bool flushStart;
   final bool isSelected;
   final VoidCallback onTap;
 
@@ -248,11 +256,17 @@ class _TextTabOption<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final label = FitLabel(
-      text,
-      maxLines: 2,
-      textAlign: TextAlign.center,
-      style: TextTabs.labelStyle(style, isSelected ? t.text : t.dim),
+    final semanticsLabel = option.semanticsLabel;
+    // With a spoken label only the visible text leaves the semantics tree;
+    // the InkWell's tap and focus stay on the option's node.
+    final label = ExcludeSemantics(
+      excluding: semanticsLabel != null,
+      child: FitLabel(
+        text,
+        maxLines: 2,
+        textAlign: flushStart ? TextAlign.start : TextAlign.center,
+        style: TextTabs.labelStyle(style, isSelected ? t.text : t.dim),
+      ),
     );
     // The underline is drawn inside the label box, so every option keeps the
     // same height whether or not it is selected.
@@ -276,9 +290,7 @@ class _TextTabOption<T> extends StatelessWidget {
       button: true,
       selected: isSelected,
       inMutuallyExclusiveGroup: true,
-      label: option.semanticsLabel,
-      excludeSemantics: option.semanticsLabel != null,
-      onTap: option.semanticsLabel != null ? onTap : null,
+      label: semanticsLabel,
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(
@@ -287,13 +299,20 @@ class _TextTabOption<T> extends StatelessWidget {
             minHeight: TextTabs.minTarget,
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              TextTabs.bleed,
+            padding: EdgeInsetsDirectional.fromSTEB(
+              flushStart ? 0 : TextTabs.bleed,
               6 + underlineGap + 1,
               TextTabs.bleed,
               6,
             ),
-            child: Align(widthFactor: 1, heightFactor: 1, child: underlined),
+            child: Align(
+              alignment: flushStart
+                  ? AlignmentDirectional.centerStart
+                  : Alignment.center,
+              widthFactor: 1,
+              heightFactor: 1,
+              child: underlined,
+            ),
           ),
         ),
       ),
