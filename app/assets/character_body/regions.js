@@ -19,7 +19,9 @@ export const regionProjectionGLSL=`
  // Painted regions: the mask is read at a UV displaced by the grain within
  // ±.0103 (±.02 body units at the atlas' ~2100 texels per unit), so each
  // painted outline dissolves like a zone rim. A displaced read that leaves the
- // mesh's UV islands keeps the undisplaced id, so seams never speckle a region.
+ // mesh's UV islands keeps the undisplaced id, so the empty atlas between
+ // islands never speckles a region. The guard does not tell islands apart: it
+ // relies on the installed atlas keeping its islands more than ±.0103 apart.
  float softMask(sampler2D masks,sampler2D islands,vec2 uv,vec3 p,float original){
   vec2 q=uv+.0103*(2.0*vec2(zoneGrain(p.yzx),zoneGrain(p.zxy))-1.0);
   return texture2D(islands,q).a>.5?texture2D(masks,q).r:original;
