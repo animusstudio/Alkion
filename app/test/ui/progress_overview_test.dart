@@ -290,6 +290,30 @@ void main() {
       );
     });
 
+    testWidgets('PRs that could not be read are named in the readout; none '
+        'and still loading leave them out', (tester) async {
+      final prs = StreamController<ProgressPrWeeks>.broadcast();
+      addTearDown(prs.close);
+      await _pump(
+        tester,
+        _source(Stream.value(_ready(_twoWeeks())), prs: prs.stream),
+      );
+      const known = 'Week of 23 Nov | 2 workouts · 3 working sets';
+      expect(_readout(tester), known, reason: 'loading');
+      prs.add(_prs({'2026-11-02': 1}));
+      await tester.pump();
+      await tester.pump();
+      expect(_readout(tester), known, reason: 'no PRs this week');
+      prs.addError(StateError('synthetic'));
+      await tester.pump();
+      await tester.pump();
+      expect(_readout(tester), '$known · PRs unavailable');
+      expect(
+        _columns(tester).semanticsValue!(11).replaceAll(_nbsp, ' '),
+        'Week of 23 Nov: 2 workouts · 3 working sets · PRs unavailable',
+      );
+    });
+
     testWidgets('assistive technology gets one adjustable control that '
         'speaks each week', (tester) async {
       final semantics = tester.ensureSemantics();
@@ -647,6 +671,36 @@ void main() {
       // Never more weeks than the snapshot holds.
       await pump(52, 52);
       expect(_columns(tester).values, hasLength(26));
+    });
+
+    testWidgets('a period chosen in the other section clears the selected '
+        'week, so it does not come back when the period widens again', (
+      tester,
+    ) async {
+      final source = _source(Stream.value(_ready(_twoWeeks())));
+      Future<void> pump(int weeks) async {
+        await tester.pumpWidget(
+          _app(
+            ProgressOverviewSection(
+              source: source,
+              weeks: weeks,
+              shownWeeks: weeks,
+              onWeeksChanged: (_) {},
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      await pump(12);
+      await _tapWeek(tester, 5);
+      expect(_readout(tester), 'Week of 12 Oct | No workouts');
+      // Muscles chooses 4 weeks, then 12 again.
+      await pump(4);
+      await pump(12);
+      expect(_columns(tester).selected, 11);
+      expect(_readout(tester), startsWith('Week of 23 Nov'));
     });
   });
 

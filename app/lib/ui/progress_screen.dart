@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -55,9 +56,14 @@ enum ProgressSection { overview, muscles, exercise, bodyweight }
 /// later needs no new read. The streams are created when Overview or Muscles
 /// is first shown and created again (rebuilding both sections over them)
 /// when:
-/// - Overview or Muscles is shown after the last snapshot was unavailable or
-///   the stream ended, so a store that recovers is read again;
+/// - Overview or Muscles is shown, or a period is chosen, after the last
+///   snapshot was unavailable or the stream ended, so a store that recovers
+///   is read again. The window is then the chosen period's, at least
+///   [progressReadWeeks]: after a failed wider read, a shorter period gets
+///   back the data shown before it;
 /// - the tab becomes visible in a later week than the window's newest week.
+///
+/// At the same moments a failed PR-weeks read alone is read again.
 class ProgressScreen extends StatefulWidget {
   const ProgressScreen({
     super.key,
@@ -181,13 +187,51 @@ class _ProgressScreenState extends State<ProgressScreen>
     final moved =
         returning &&
         ProgressWindow.ending(_clock()).lastWeek != _window!.lastWeek;
-    if (moved || (_readsSnapshots(_section) && _failed(shared))) _connect();
+    final reads = _readsSnapshots(_section);
+    if (reads && _failed(shared)) {
+      _retry();
+    } else if (moved) {
+      _connect();
+    } else if (reads && _prsFailed) {
+      _retryPrs();
+    }
   }
 
-  static bool _failed(SharedLatest<ProgressSetsSnapshot> shared) =>
-      shared.ended ||
-      shared.errored ||
-      shared.latest?.availability == WorkloadAvailability.unavailable;
+  /// The shared read ended, errored or reported the store unavailable: only
+  /// a new read shows anything else.
+  static bool _failed(SharedLatest<Object> shared) {
+    final latest = shared.latest;
+    return shared.ended ||
+        shared.errored ||
+        (latest is ProgressSetsSnapshot &&
+            latest.availability == WorkloadAvailability.unavailable);
+  }
+
+  bool get _prsFailed {
+    final prWeeks = _prWeeks;
+    return prWeeks != null && _failed(prWeeks);
+  }
+
+  /// Reads again after a failed read: the chosen period's window, and the
+  /// default [progressReadWeeks] window for a period it holds, so a failed
+  /// wider read gives back the data shown before it.
+  void _retry() {
+    _readWeeks = math.max(progressReadWeeks, _weeks);
+    _connect();
+  }
+
+  /// A new PR-weeks read over the current window, after the last one failed;
+  /// the snapshots stay as they are.
+  void _retryPrs() {
+    final window = _window!;
+    final prWeeks = SharedLatest(_readPrWeeks(window));
+    _prWeeks = prWeeks;
+    _overview = ProgressOverviewSource(
+      window: window,
+      snapshots: _snapshots!.stream,
+      prWeeks: prWeeks.stream,
+    );
+  }
 
   Stream<ProgressSetsSnapshot> _readSnapshots(ProgressWindow window) =>
       widget.watchSnapshots?.call(window) ??
@@ -273,10 +317,18 @@ class _ProgressScreenState extends State<ProgressScreen>
     widening?.cancel();
   }
 
+  /// A period choice. After a failed read the choice is also the retry: the
+  /// snapshots (see [_retry]) or the PR weeks are read again.
   void _choosePeriod(int weeks) {
     if (weeks == _weeks) return;
     setState(() {
       _weeks = weeks;
+      final shared = _snapshots;
+      if (shared != null && _failed(shared)) {
+        _retry();
+        return;
+      }
+      if (_prsFailed) _retryPrs();
       if (weeks > _readWeeks) {
         _readWeeks = weeks;
         _widen();

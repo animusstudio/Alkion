@@ -47,7 +47,8 @@ class ProgressPeriodTabs extends StatelessWidget {
 
 /// The Progress header's scope line for the newest [weeks] weeks of
 /// [window]: "Last 12 weeks · 21 Sep – 13 Dec", from the first week's
-/// Monday to the newest week's Sunday.
+/// Monday to the newest week's Sunday. A range across New Year names both
+/// years: "Last 52 weeks · 15 Dec 2025 – 13 Dec 2026".
 String progressPeriodScope(
   AppLocalizations l,
   ProgressWindow window,
@@ -59,8 +60,11 @@ String progressPeriodScope(
   final sunday = isoDate(
     DateTime.utc(parts[0], parts[1], parts[2]).add(const Duration(days: 6)),
   );
-  // A date never breaks across lines.
+  // Both dates name their year when the range crosses New Year. A date never
+  // breaks across lines.
+  final years = first.substring(0, 4) != sunday.substring(0, 4);
   String date(String day) =>
-      fmtDate(day, l.localeName).replaceAll(' ', '\u00A0');
+      (years ? fmtDateYear(day, l.localeName) : fmtDate(day, l.localeName))
+          .replaceAll(' ', '\u00A0');
   return l.progressScopePeriod(weeks, date(first), date(sunday));
 }
