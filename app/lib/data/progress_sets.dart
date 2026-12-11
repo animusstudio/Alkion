@@ -21,8 +21,11 @@ import 're_listenable.dart';
 // aggregate. Sets without catalog evidence are never read, so they can never
 // become progress rows. Bucketing lives in `progress_weeks.dart`.
 
-/// The longest Progress period, and the default window to read once.
-const progressMaxWeeks = 26;
+/// The longest Progress period: the widest window ever read.
+const progressMaxWeeks = 52;
+
+/// The window Progress reads until a period longer than it is chosen.
+const progressReadWeeks = 26;
 
 /// Which muscle profile a saved set is counted with.
 ///
@@ -76,13 +79,20 @@ final class ProgressWindow {
   /// week boundary, so the window does not move while a screen is open.
   factory ProgressWindow.ending(
     DateTime today, {
-    int weeks = progressMaxWeeks,
+    int weeks = progressReadWeeks,
   }) {
     if (weeks < 1) throw ArgumentError.value(weeks, 'weeks');
     final current = progressWeekStart(
       isoDate(DateTime(today.year, today.month, today.day)),
     );
     return ProgressWindow._(progressAddWeeks(current, 1 - weeks), weeks);
+  }
+
+  /// The [weeks] weeks ending with this window's newest week, so a wider
+  /// read never moves the week the screen ends on.
+  ProgressWindow widened(int weeks) {
+    if (weeks < 1) throw ArgumentError.value(weeks, 'weeks');
+    return ProgressWindow._(progressAddWeeks(lastWeek, 1 - weeks), weeks);
   }
 
   /// Monday of the oldest week, `yyyy-MM-dd`.

@@ -9,6 +9,9 @@ import '../domain/evidence.dart';
 import '../domain/catalog_execution.dart';
 import 'catalog_execution_repository.dart' show catalogSetResolverFor;
 import 'catalog_load_history.dart';
+import 'models.dart' show hasQualifiedCalendarDay;
+import 'progress_sets.dart' show ProgressWindow, progressWeekStart;
+import 'progress_weeks.dart' show ProgressPrWeeks;
 
 // Qualification for the pinned SQLite calendar projection. Equality rejects
 // SQLite rollover normalization; the original date text stays in its record.
@@ -141,6 +144,41 @@ class StatsRepository {
           .map((rs) => rs.first['n'] as int? ?? 0),
     );
   }
+
+  /// Live PRs per ISO week of [window], for Progress's Overview: one bounded
+  /// read of the window's sessions on a qualified calendar day. A workout
+  /// counts each PR unit ([prUnitSql]: the exercise and its catalog setup)
+  /// once when any of its sets is a stored catalog PR ([catalogPrSql]), as
+  /// History counts a workout's PRs; the weeks sum their workouts.
+  /// Re-listenable; create it once, never in `build`.
+  Stream<ProgressPrWeeks> watchPrWeeks(ProgressWindow window) => reListenable(
+    () => db
+        .watch(
+          progressPrWeeksSql,
+          parameters: [db.profileId, window.firstWeek, window.endExclusive],
+        )
+        .map((rows) {
+          final counts = <String, int>{};
+          for (final row in rows) {
+            final date = row['date'];
+            // The SQL qualification and the Dart one agree; never throw.
+            if (date is! String || !hasQualifiedCalendarDay(date)) continue;
+            final week = progressWeekStart(date);
+            counts[week] = (counts[week] ?? 0) + (row['n'] as int);
+          }
+          return ProgressPrWeeks(window: window, counts: counts);
+        }),
+  );
+
+  /// [watchPrWeeks]' read, one row per workout with a PR. Parameters:
+  /// profile id, first week, exclusive end. Uses the session date index.
+  @visibleForTesting
+  static const progressPrWeeksSql =
+      'SELECT se.date AS date, COUNT(DISTINCT $prUnitSql) AS n '
+      'FROM sessions se JOIN sets s ON s.profile_id=se.profile_id AND s.session_id=se.id '
+      'WHERE se.profile_id=? AND se.deleted=0 AND se.date>=? AND se.date<? '
+      'AND $_qualifiedStatsDay AND s.deleted=0 AND $catalogPrSql = 1 '
+      'GROUP BY se.id';
 
   /// One-shot lookup of the exercise trained in the most recent working set,
   /// for Progress's default target. Not a watch — call once on open.

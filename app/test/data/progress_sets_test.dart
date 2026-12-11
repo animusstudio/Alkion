@@ -248,6 +248,20 @@ void main() {
     expect(weekly.weeks.map((w) => w.workingSets), [1, 0, 0, 1]);
   });
 
+  test('the default read is 26 weeks; a widened read reaches 52 weeks '
+      'back and ends in the same week', () async {
+    final read = ProgressWindow.ending(DateTime(2026, 11, 23));
+    final wide = read.widened(progressMaxWeeks);
+    expect(read.firstWeek, '2026-06-01');
+    expect(wide.firstWeek, '2025-12-01');
+    await finish('year-first', '2025-12-01', [(id: 'y-1', warmup: false)]);
+    await finish('before-year', '2025-11-30', [(id: 'y-0', warmup: false)]);
+    await finish('half-year', '2026-06-01', [(id: 'h-1', warmup: false)]);
+    final repo = ProgressSetsRepository.local(db);
+    expect((await repo.load(read)).rows.map((r) => r.setId), ['h-1']);
+    expect((await repo.load(wide)).rows.map((r) => r.setId), ['y-1', 'h-1']);
+  });
+
   test('a non-token watch error emits unavailable and closes', () async {
     final failing = _FailingWatchDatabase(db);
     final emitted = await ProgressSetsRepository.local(
