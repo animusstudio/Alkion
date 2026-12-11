@@ -1,8 +1,13 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:alkion/catalog/catalog.dart';
+import 'package:alkion/data/body_workload.dart';
+import 'package:alkion/data/catalog_execution_repository.dart';
+import 'package:alkion/data/progress_sets.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/theme/typography.dart';
+import 'package:alkion/ui/progress_muscles.dart';
 import 'package:alkion/ui/progress_period.dart';
 import 'package:alkion/ui/progress_screen.dart';
 import 'package:flutter/material.dart';
@@ -10,6 +15,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../catalog/muscle_fixture.dart';
+import '../data/catalog_body_workload_test.dart' show configure;
+import '../data/progress_period_bins_test.dart'
+    show musclesRow, musclesSelection;
 import '../support/app_fonts.dart';
 import '../support/screen_harness.dart';
 import 'progress_exercise_fixture.dart';
@@ -36,6 +45,8 @@ typedef _Shot = ({
   double height,
   double textScale,
   Locale locale,
+  Future<void> Function(WidgetTester tester)? then,
+  bool muscles,
 });
 
 final List<_Shot> _shots = [
@@ -47,6 +58,8 @@ final List<_Shot> _shots = [
     height: 1500,
     textScale: 1,
     locale: const Locale('en'),
+    then: null,
+    muscles: false,
   ),
   (
     name: 'overview-52w-412',
@@ -56,6 +69,8 @@ final List<_Shot> _shots = [
     height: 1500,
     textScale: 1,
     locale: const Locale('en'),
+    then: null,
+    muscles: false,
   ),
   (
     name: 'overview-12w-320-2x-de',
@@ -65,8 +80,152 @@ final List<_Shot> _shots = [
     height: 2400,
     textScale: 2,
     locale: const Locale('de'),
+    then: null,
+    muscles: false,
+  ),
+  (
+    name: 'muscles-12w-412',
+    section: ProgressSection.muscles,
+    weeks: 12,
+    width: 412,
+    height: 1500,
+    textScale: 1,
+    locale: const Locale('en'),
+    then: null,
+    muscles: true,
+  ),
+  (
+    name: 'muscles-12w-412-region-open',
+    section: ProgressSection.muscles,
+    weeks: 12,
+    width: 412,
+    height: 915,
+    textScale: 1,
+    locale: const Locale('en'),
+    then: _openThirdRegion,
+    muscles: true,
+  ),
+  (
+    name: 'muscles-12w-320-2x-de',
+    section: ProgressSection.muscles,
+    weeks: 12,
+    width: 320,
+    height: 2400,
+    textScale: 2,
+    locale: const Locale('de'),
+    then: null,
+    muscles: true,
   ),
 ];
+
+/// The fixture catalog maps no muscle to a body region, so the Muscles shots
+/// read a synthetic year of region-mapped sets instead (the Overview shots
+/// keep the store). Profiles: name → (primary regions, secondary regions).
+const _muscleProfiles = {
+  'press': (['chest', 'triceps'], ['shoulders']),
+  'row': (['back'], ['biceps', 'forearms']),
+  'squat': (['quads', 'glutes'], ['hamstrings', 'adductors', 'core']),
+  'hinge': (['hamstrings', 'glutes'], ['back', 'forearms']),
+  'overhead': (['shoulders'], ['triceps', 'core']),
+  'curl': (['biceps'], ['forearms']),
+  'raise': (['calves'], <String>[]),
+  'abduction': (['abductors'], ['glutes']),
+};
+
+CatalogMuscleProfile _profileOf((List<String>, List<String>) regions) {
+  final fixture = SyntheticMuscleCatalog();
+  configure(fixture, [
+    (
+      node: 'primary',
+      kind: 'strength',
+      role: 'primary',
+      regions: regions.$1,
+      parent: null,
+    ),
+    if (regions.$2.isNotEmpty)
+      (
+        node: 'secondary',
+        kind: 'strength',
+        role: 'secondary',
+        regions: regions.$2,
+        parent: null,
+      ),
+  ]);
+  return fixture.load().muscleProfileFor(SyntheticMuscleCatalog.variantId)!;
+}
+
+final Map<String, CatalogMuscleResolution> _muscleResolutions = {
+  for (final entry in _muscleProfiles.entries)
+    musclesSelection(entry.key).muscleResolutionKey: CatalogMuscleResolution(
+      profile: _profileOf(entry.value),
+    ),
+  musclesSelection('unknown').muscleResolutionKey:
+      const CatalogMuscleResolution(reason: 'missing_pin'),
+};
+
+/// Three or four workouts most weeks over [window], two weeks off, and a
+/// few sets without a muscle profile.
+Stream<ProgressSetsSnapshot> _musclesYear(ProgressWindow window) {
+  final contexts = [..._muscleProfiles.keys, 'unknown'];
+  final rows = <ProgressSetRow>[];
+  final weeks = window.lastWeeks(window.weekCount);
+  for (final (w, start) in weeks.indexed) {
+    if (w % 17 == 8) continue;
+    final monday = DateTime.parse(start);
+    final workouts = 3 + (w % 4 == 1 ? 1 : 0);
+    for (var k = 0; k < workouts; k++) {
+      final day = monday.add(Duration(days: k * 2));
+      final date =
+          '${day.year}-${day.month.toString().padLeft(2, '0')}-'
+          '${day.day.toString().padLeft(2, '0')}';
+      if (date.compareTo('2026-12-10') > 0) continue;
+      for (var e = 0; e < 3; e++) {
+        final context = contexts[(w + k * 3 + e * 2) % contexts.length];
+        final sets = 2 + (w * 7 + k * 5 + e * 3) % 3;
+        for (var n = 0; n < sets; n++) {
+          rows.add(
+            musclesRow(
+              'set-$w-$k-$e-$n',
+              date,
+              context: context,
+              session: 'workout-$w-$k',
+            ),
+          );
+        }
+      }
+    }
+  }
+  final snapshot = ProgressSetsSnapshot.ready(
+    window: window,
+    rows: rows,
+    recorded: _muscleResolutions,
+  );
+  return Stream.multi((controller) => controller.add(snapshot));
+}
+
+/// Opens the third region of the Muscles list and scrolls the list up to
+/// the figure's toggles, as a phone shows it.
+Future<void> _openThirdRegion(WidgetTester tester) async {
+  final rows = [
+    for (final region in WorkloadMuscle.values)
+      find.byKey(ProgressMusclesSection.regionKey(region)),
+  ]..sort((a, b) => tester.getTopLeft(a).dy.compareTo(tester.getTopLeft(b).dy));
+  await tester.ensureVisible(rows[2]);
+  await settleReal(tester, ticks: 5);
+  await tester.tap(rows[2]);
+  await settleReal(tester, ticks: 10);
+  final scroll = find.ancestor(
+    of: find.byType(ProgressMusclesSection),
+    matching: find.byType(Scrollable),
+  );
+  final position = tester.state<ScrollableState>(scroll.first).position;
+  final roles = tester.getTopLeft(
+    find.byKey(const Key('progress-muscles-roles')),
+  );
+  final top = tester.getTopLeft(scroll.first).dy;
+  position.jumpTo(position.pixels + roles.dy - top - 24);
+  await settleReal(tester, ticks: 10);
+}
 
 Future<void> _loadCaptureFonts() async {
   await preloadAppFonts();
@@ -146,7 +305,13 @@ void main() {
           RepaintBoundary(
             key: _captureKey,
             child: f.wrap(
-              ProgressScreen(now: _now, bodySurface: SurfaceProbe().build),
+              ProgressScreen(
+                // Each shot starts on a fresh screen with its own reads.
+                key: ValueKey(shot.name),
+                now: _now,
+                bodySurface: SurfaceProbe().build,
+                watchSnapshots: shot.muscles ? _musclesYear : null,
+              ),
               locale: shot.locale,
             ),
           ),
@@ -160,9 +325,17 @@ void main() {
         }
         final weeks = shot.weeks;
         if (weeks != null) {
-          await tester.tap(find.byKey(ProgressPeriodTabs.optionKey(weeks)));
+          await tester.tap(
+            find.descendant(
+              of: find.byKey(
+                ValueKey('progress-section-body-${shot.section.name}'),
+              ),
+              matching: find.byKey(ProgressPeriodTabs.optionKey(weeks)),
+            ),
+          );
           await settleReal(tester, ticks: 30);
         }
+        await shot.then?.call(tester);
         expect(tester.takeException(), isNull);
         final boundary = tester.renderObject<RenderRepaintBoundary>(
           find.byKey(_captureKey),
