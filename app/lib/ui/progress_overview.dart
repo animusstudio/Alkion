@@ -94,8 +94,38 @@ class _ProgressOverviewSectionState extends State<ProgressOverviewSection> {
   ProgressOverviewSource? _own;
   late int _weeks = widget.weeks;
 
-  /// The selected week's start, or null for the newest week.
+  /// The selected week's start, or null for the newest week. Cleared when
+  /// the shown period changes, whichever section chose it.
   String? _selectedWeek;
+  int? _selectedIn;
+
+  // The last summary and figures, kept while their inputs are the same
+  // objects, so a rebuild (each drag tick on the chart) does not count again.
+  ProgressSetsSnapshot? _summaryOf;
+  int? _summaryWeeks;
+  ProgressWeeklySummary? _summary;
+  ProgressPrWeeks? _figuresPrs;
+  ProgressOverviewFigures? _figures;
+
+  ProgressWeeklySummary _summaryFor(ProgressSetsSnapshot snapshot, int weeks) {
+    if (!identical(snapshot, _summaryOf) || weeks != _summaryWeeks) {
+      _summaryOf = snapshot;
+      _summaryWeeks = weeks;
+      _summary = progressWeeklySummary(snapshot, weeks: weeks);
+      _figures = null;
+    }
+    return _summary!;
+  }
+
+  ProgressOverviewFigures _figuresFor(
+    ProgressWeeklySummary summary,
+    ProgressPrWeeks? prs,
+  ) {
+    final figures = _figures;
+    if (figures != null && identical(prs, _figuresPrs)) return figures;
+    _figuresPrs = prs;
+    return _figures = progressOverviewFigures(summary, prs: prs);
+  }
 
   ProgressOverviewSource get _source =>
       widget.source ??
@@ -137,10 +167,12 @@ class _ProgressOverviewSectionState extends State<ProgressOverviewSection> {
                 snap.data?.window ?? source.window,
               )
             : snap.requireData;
-        final summary = progressWeeklySummary(
-          snapshot,
-          weeks: _shown(snapshot),
-        );
+        final shown = _shown(snapshot);
+        if (shown != _selectedIn) {
+          _selectedIn = shown;
+          _selectedWeek = null;
+        }
+        final summary = _summaryFor(snapshot, shown);
         return StreamBuilder<ProgressPrWeeks>(
           stream: source.prWeeks,
           builder: (context, prs) => _content(context, summary, prs),
@@ -186,9 +218,9 @@ class _ProgressOverviewSectionState extends State<ProgressOverviewSection> {
       ]);
     } else {
       final prWeeks = prs.hasError ? null : prs.data;
-      final figures = progressOverviewFigures(summary, prs: prWeeks);
+      final figures = _figuresFor(summary, prWeeks);
       children.addAll([
-        ..._chart(context, summary, prWeeks),
+        ..._chart(context, summary, prWeeks, prsFailed: prs.hasError),
         const SizedBox(height: 14),
         _tiles(
           context,
@@ -224,8 +256,9 @@ class _ProgressOverviewSectionState extends State<ProgressOverviewSection> {
   List<Widget> _chart(
     BuildContext context,
     ProgressWeeklySummary summary,
-    ProgressPrWeeks? prs,
-  ) {
+    ProgressPrWeeks? prs, {
+    required bool prsFailed,
+  }) {
     final l = AppLocalizations.of(context);
     final tokens = context.tokens;
     final locale = l.localeName;
@@ -240,12 +273,16 @@ class _ProgressOverviewSectionState extends State<ProgressOverviewSection> {
     String detail(ProgressWeek week) {
       if (!week.hasSessions) return l.progressOverviewNoWorkouts;
       final prCount = prsKnown ? prs.of(week.weekStart) : 0;
-      // A count never breaks from its noun.
+      // A count never breaks from its noun. PRs are left out at zero and
+      // while they load; a failed PR read says so rather than look like none.
       return [
-        l.progressOverviewWorkouts(week.sessions),
-        l.progressOverviewWorkingSets(week.workingSets),
-        if (prCount > 0) l.progressOverviewPrs(prCount),
-      ].map((part) => part.replaceFirst(' ', '\u00A0')).join(' · ');
+            l.progressOverviewWorkouts(week.sessions),
+            l.progressOverviewWorkingSets(week.workingSets),
+            if (prCount > 0) l.progressOverviewPrs(prCount),
+          ]
+          .map((part) => part.replaceFirst(' ', '\u00A0'))
+          .followedBy([if (prsFailed) l.progressOverviewPrsUnavailable])
+          .join(' · ');
     }
 
     String weekOf(ProgressWeek week) =>

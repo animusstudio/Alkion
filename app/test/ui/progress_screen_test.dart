@@ -436,7 +436,8 @@ void main() {
     wide.add(ready(windows.last));
     await settleReal(tester, ticks: 5);
     expect(_overviewWeeks(tester), 52);
-    expect(_scope(tester), 'Last 52 weeks · 1 Dec – 29 Nov');
+    // Across New Year both dates name their year.
+    expect(_scope(tester), 'Last 52 weeks · 1 Dec 2025 – 29 Nov 2026');
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('progress-overview-tile-workouts')),
@@ -468,30 +469,36 @@ void main() {
     await f.close(tester);
   });
 
-  testWidgets('a failed wider read shows the unavailable state (A5)', (
+  testWidgets('a failed wider read shows the unavailable state; the next '
+      'period choice reads again, the shorter one over the default read (A5)', (
     tester,
   ) async {
     final f = ProgressCatalogFixture();
     await f.open(tester);
     setPhone(tester, width: 412);
-    final wide = StreamController<ProgressSetsSnapshot>.broadcast();
-    addTearDown(wide.close);
-    late ProgressWindow wider;
+    final windows = <ProgressWindow>[];
+    ProgressSetsSnapshot ready(ProgressWindow w) => ProgressSetsSnapshot.ready(
+      window: w,
+      rows: [musclesRow('p1', '2026-11-16')],
+    );
     await tester.pumpWidget(
       f.wrap(
         ProgressScreen(
           now: _now,
           watchSnapshots: (w) {
-            if (w.weekCount != progressMaxWeeks) {
-              return _steady(
-                ProgressSetsSnapshot.ready(
-                  window: w,
-                  rows: [musclesRow('p1', '2026-11-16')],
-                ),
-              );
-            }
-            wider = w;
-            return wide.stream;
+            windows.add(w);
+            // The first wider read fails as the store's watch does
+            // (unavailable, then the stream ends); any later one arrives.
+            final firstWide =
+                w.weekCount == progressMaxWeeks &&
+                windows.where((r) => r.weekCount == progressMaxWeeks).length ==
+                    1;
+            if (!firstWide) return _steady(ready(w));
+            return Stream.multi(
+              (c) => c
+                ..add(ProgressSetsSnapshot.unavailable(w))
+                ..close(),
+            );
           },
           watchPrWeeks: _noPrs,
         ),
@@ -499,15 +506,75 @@ void main() {
     );
     await settleReal(tester, ticks: 10);
     await _period(tester, 'overview', 52);
-    expect(_overviewWeeks(tester), 12);
-    wide.add(ProgressSetsSnapshot.unavailable(wider));
-    await settleReal(tester, ticks: 5);
     expect(
       find.byKey(const Key('progress-overview-unavailable')),
       findsOneWidget,
     );
     expect(find.byType(DotColumns), findsNothing);
     expect(_scope(tester), startsWith('Last 52 weeks'));
+
+    // 12 weeks: the tap is the retry, over the default read the user had.
+    await _period(tester, 'overview', 12);
+    expect(windows.map((w) => w.weekCount), [26, 52, 26]);
+    expect(
+      find.byKey(const Key('progress-overview-unavailable')),
+      findsNothing,
+    );
+    expect(_overviewWeeks(tester), 12);
+    expect(_scope(tester), startsWith('Last 12 weeks'));
+
+    // 52 again reads again, and this time it arrives.
+    await _period(tester, 'overview', 52);
+    expect(windows.map((w) => w.weekCount), [26, 52, 26, 52]);
+    expect(_overviewWeeks(tester), 52);
+    expect(_scope(tester), startsWith('Last 52 weeks'));
+    expect(tester.takeException(), isNull);
+    await f.close(tester);
+  });
+
+  testWidgets('a failed PR read is read again on the next period choice', (
+    tester,
+  ) async {
+    final f = ProgressCatalogFixture();
+    await f.open(tester);
+    setPhone(tester, width: 412, height: 1600);
+    final prWindows = <ProgressWindow>[];
+    await tester.pumpWidget(
+      f.wrap(
+        ProgressScreen(
+          now: _now,
+          watchSnapshots: (w) => _steady(
+            ProgressSetsSnapshot.ready(
+              window: w,
+              rows: [musclesRow('p1', '2026-11-16')],
+            ),
+          ),
+          watchPrWeeks: (w) {
+            prWindows.add(w);
+            if (prWindows.length == 1) {
+              return Stream.multi(
+                (c) => c.addError(const StoreException('profile_in_use')),
+              );
+            }
+            return Stream.multi(
+              (c) => c.add(
+                ProgressPrWeeks(window: w, counts: const {'2026-11-16': 1}),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await settleReal(tester, ticks: 10);
+    Finder prTile(String text) => find.descendant(
+      of: find.byKey(const ValueKey('progress-overview-tile-prs')),
+      matching: find.text(text),
+    );
+    expect(prTile('—'), findsOneWidget);
+    await _period(tester, 'overview', 4);
+    expect(prWindows, hasLength(2));
+    expect(prWindows.last, prWindows.first, reason: 'the same window');
+    expect(prTile('1'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await f.close(tester);
   });
@@ -828,6 +895,15 @@ void main() {
             where,
           );
         }
+        // The longest scope line: 52 weeks across New Year names both years.
+        await _show(tester, ProgressSection.overview);
+        await _period(tester, 'overview', 52);
+        await settleReal(tester, ticks: 10);
+        expect(_scope(tester), contains('2025'));
+        final header = find.byKey(const Key('progress-header'));
+        final where = 'Progress 52 weeks $name';
+        expectNoSplitWords(tester, within: header, where: where);
+        expect(tester.getSize(header).height, lessThan(130), reason: where);
         await f.close(tester);
       });
     }
