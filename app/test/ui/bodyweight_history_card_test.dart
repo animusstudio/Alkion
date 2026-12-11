@@ -372,10 +372,8 @@ void main() {
 
   group('bodyweightMonthBaseline', () {
     final now = DateTime(2026, 10, 30, 18, 45);
-    ({String date, double value, int reps, bool isPr}) rec(
-      String date,
-      double value,
-    ) => (date: date, value: value, reps: 0, isPr: false);
+    LineChartPoint rec(String date, double value) =>
+        (date: date, value: value, reps: 0);
 
     test('is the earliest entry in the window other than the current one', () {
       final series = [

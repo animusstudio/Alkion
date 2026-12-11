@@ -468,12 +468,7 @@ class _LiftView extends StatelessWidget {
     final chartSeries = [
       for (var i = 0; i < rawSeries.length; i++)
         if (seriesValues[i] case final v?)
-          (
-            date: rawSeries[i].date,
-            value: v,
-            reps: rawSeries[i].topReps,
-            isPr: metric.pr && rawSeries[i].isPr,
-          ),
+          (date: rawSeries[i].date, value: v, reps: rawSeries[i].topReps),
     ];
 
     return _ProgressExerciseFrame(

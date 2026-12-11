@@ -78,8 +78,8 @@ void main() {
       ]);
       await _pump(tester, f);
       expect(tester.widget<LineChart>(find.byType(LineChart)).series, [
-        (date: '2026-01-08', value: 100.0, reps: 5, isPr: false),
-        (date: '2026-01-15', value: 102.5, reps: 5, isPr: false),
+        (date: '2026-01-08', value: 100.0, reps: 5),
+        (date: '2026-01-15', value: 102.5, reps: 5),
       ]);
       expect(_statValue(tester, _l.progressStatCurrent), '102.5');
       expect(_statValue(tester, _l.progressStatBest), '102.5');
