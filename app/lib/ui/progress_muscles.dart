@@ -108,6 +108,9 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
     for (final region in WorkloadMuscle.values) region: GlobalKey(),
   };
 
+  /// The open trend, measured when a tap closes it above the tapped row.
+  final _trendKey = GlobalKey();
+
   // The summary costs most; it depends on the snapshot and the period only,
   // so a role change or a week pick reuses it. The view adds the role.
   ProgressSetsSnapshot? _summarized;
@@ -136,8 +139,10 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
     if (widget.weeks != oldWidget.weeks) _weeks = widget.weeks;
   }
 
+  /// A period tap. Only another period changes what is shown; a tap on the
+  /// chosen one still reaches the screen, which retries a failed read.
   void _choose(int weeks) {
-    setState(() => _weeks = weeks);
+    if (weeks != _weeks) setState(() => _weeks = weeks);
     widget.onWeeksChanged?.call(weeks);
   }
 
@@ -167,29 +172,39 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
   }
 
   /// Opens [region], or closes it when it is the open one, keeping its row
-  /// where it is on screen.
+  /// where it is on screen from the first frame.
+  ///
+  /// Only the open trend closing above the tapped row moves that row (the
+  /// tapped row's own trend opens below it), so the height about to go is
+  /// measured now and the scroll offset moves by it together with the state
+  /// change: the next frame draws both. Clamped to the scroll range.
   void _toggle(WorkloadMuscle region, WorkloadMuscle? open) {
-    final before = _rowTop(region);
+    var closing = 0.0;
+    if (open != null && open != region) {
+      final openTop = _rowTop(open), tappedTop = _rowTop(region);
+      final trend = _trendKey.currentContext?.findRenderObject();
+      if (openTop != null &&
+          tappedTop != null &&
+          openTop < tappedTop &&
+          trend is RenderBox &&
+          trend.hasSize) {
+        closing = trend.size.height;
+      }
+    }
     setState(() {
       _regionChosen = true;
       _region = region == open ? null : region;
       _week = null;
     });
-    if (before == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final after = _rowTop(region);
-      final position = Scrollable.maybeOf(context)?.position;
-      if (after == null || position == null || !position.hasPixels) return;
-      final shift = after - before;
-      if (shift.abs() < .5) return;
+    final position = Scrollable.maybeOf(context)?.position;
+    if (closing > 0 && position != null && position.hasPixels) {
       position.jumpTo(
-        (position.pixels + shift).clamp(
+        (position.pixels - closing).clamp(
           position.minScrollExtent,
           position.maxScrollExtent,
         ),
       );
-    });
+    }
   }
 
   double? _rowTop(WorkloadMuscle region) {
@@ -318,7 +333,9 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
           ),
         ),
         const SizedBox(height: 4),
-        ?unattributedLine,
+        // The line keeps its slot when it is not shown, so a role or period
+        // change that adds or removes it remounts nothing below it.
+        unattributedLine ?? const SizedBox.shrink(),
         const SizedBox(height: 8),
         ..._regions(context, view, window, weeks),
       ]);
@@ -353,6 +370,7 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
         largest: largest,
         open: open,
         rowKeys: _rowKeys,
+        trendKey: _trendKey,
         onTap: (region) => _toggle(region, open),
         trend: open == null ? null : _trend(context, view, window, weeks, open),
       ),
@@ -496,23 +514,10 @@ class _MusclesInfoSheet extends StatelessWidget {
     final unattributed = unattributedSets;
     Widget paragraph(String key, String lead, String body) => Padding(
       padding: const EdgeInsets.only(top: 14),
-      child: FitLabel.rich(
-        TextSpan(
-          children: [
-            TextSpan(
-              text: '$lead ',
-              style: WorkoutType.body(
-                size: 14,
-                weight: FontWeight.w500,
-                color: t.text,
-              ),
-            ),
-            TextSpan(text: body),
-          ],
-        ),
+      child: _InfoParagraph(
         key: Key('progress-muscles-info-$key'),
-        maxLines: 14,
-        style: WorkoutType.body(size: 14, color: t.dim),
+        lead: lead,
+        body: body,
       ),
     );
     return ConstrainedBox(
@@ -585,6 +590,65 @@ class _MusclesInfoSheet extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// One paragraph of the sheet: a bold lead word, then the text, wrapped
+/// freely (the sheet scrolls). A word never splits: when the widest word is
+/// wider than the line at the user's text size, the whole paragraph shrinks
+/// just enough for it to fit.
+class _InfoParagraph extends StatelessWidget {
+  const _InfoParagraph({super.key, required this.lead, required this.body});
+
+  final String lead, body;
+
+  static const double _size = 14;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final ambient = MediaQuery.textScalerOf(context);
+    final leadStyle = WorkoutType.body(
+      size: _size,
+      weight: FontWeight.w500,
+      color: t.text,
+    );
+    final bodyStyle = WorkoutType.body(size: _size, color: t.dim);
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Lines break at spaces only; a no-break space joins its words.
+        var widest = 0.0;
+        for (final word in '$lead $body'.split(RegExp('[ \t\n]+'))) {
+          if (word.isEmpty) continue;
+          final painter = TextPainter(
+            text: TextSpan(
+              text: word,
+              style: DefaultTextStyle.of(context).style.merge(leadStyle),
+            ),
+            textDirection: Directionality.of(context),
+            textScaler: ambient,
+            maxLines: 1,
+          )..layout();
+          widest = math.max(widest, painter.width);
+          painter.dispose();
+        }
+        final scaler = widest <= box.maxWidth
+            ? ambient
+            : TextScaler.linear(
+                ambient.scale(_size) / _size * (box.maxWidth / widest) * .98,
+              );
+        return Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(text: '$lead ', style: leadStyle),
+              TextSpan(text: body),
+            ],
+          ),
+          style: bodyStyle,
+          textScaler: scaler,
+        );
+      },
     );
   }
 }
@@ -695,6 +759,7 @@ class _RegionRows extends StatelessWidget {
     required this.largest,
     required this.open,
     required this.rowKeys,
+    required this.trendKey,
     required this.onTap,
     required this.trend,
   });
@@ -704,6 +769,7 @@ class _RegionRows extends StatelessWidget {
   final int largest;
   final WorkloadMuscle? open;
   final Map<WorkloadMuscle, GlobalKey> rowKeys;
+  final GlobalKey trendKey;
   final ValueChanged<WorkloadMuscle> onTap;
   final Widget? trend;
 
@@ -774,7 +840,8 @@ class _RegionRows extends StatelessWidget {
                   onTap: () => onTap(region),
                 ),
               ),
-              if (region == open) ?trend,
+              if (region == open && trend != null)
+                KeyedSubtree(key: trendKey, child: trend!),
               _inset(const _Hairline()),
             ],
           ],
