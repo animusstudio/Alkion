@@ -207,7 +207,7 @@
   "historyPrCount": "{count, plural, =1{1 PR} other{{count} PR}}",
   "historySetPr": "PR",
   "historyWeekOf": "SEMANA DEL {date}",
-  "historyExerciseCountShort": "{count, plural, =1{1 ejercicio} other{{count} ejercicios}}",
+  "historyExerciseCountShort": "{count, plural, =1{1\u00a0ejercicio} other{{count}\u00a0ejercicios}}",
   "historyEditSets": "Editar series",
   "historyDeleteSessionTitle": "¿Eliminar el entrenamiento?",
   "historyDeleteSessionMessage": "Elimina definitivamente el entrenamiento y todas sus series. No se puede deshacer.",
@@ -959,10 +959,10 @@
   "plainHistoryDiscardTitle": "¿Descartar los cambios sin guardar?",
   "plainHistoryDiscardSets": "{count, plural, =1{1 serie aún no está guardada.} other{{count} series aún no están guardadas.}}",
   "plainHistoryResumeFailed": "No se pudo reanudar este entrenamiento.",
-  "plainHistoryKnownSets": "Basado en {known} de {total} series",
+  "historyKnownSetsShort": "{total, plural, =1{{known} de 1\u00a0serie} other{{known} de {total}\u00a0series}}",
   "plainHistoryEntries": "Entradas",
   "plainHistoryUndatedEntries": "{count, plural, =1{1 entrada sin fecha no cuenta en las estadísticas.} other{{count} entradas sin fecha no cuentan en las estadísticas.}}",
-  "plainHistoryDurationMinutes": "{minutes} min",
+  "plainHistoryDurationMinutes": "{minutes}\u00a0min",
   "plainWorkoutClearFilters": "Quitar filtros",
   "@plainWorkoutClearFilters": {
     "description": "Clears every catalog picker filter at once."

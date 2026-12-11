@@ -435,7 +435,7 @@
       }
     }
   },
-  "historyExerciseCountShort": "{count, plural, =1{1 exercise} other{{count} exercises}}",
+  "historyExerciseCountShort": "{count, plural, =1{1\u00a0exercise} other{{count}\u00a0exercises}}",
   "@historyExerciseCountShort": {
     "placeholders": {
       "count": {
@@ -2045,9 +2045,9 @@
   "@plainHistoryResumeFailed": {
     "description": "Start of the resume-failure message; callers append the shared error mapping message."
   },
-  "plainHistoryKnownSets": "Based on {known} of {total} sets",
-  "@plainHistoryKnownSets": {
-    "description": "History caption when only some sets have a usable weight.",
+  "historyKnownSetsShort": "{total, plural, =1{{known} of 1\u00a0set} other{{known} of {total}\u00a0sets}}",
+  "@historyKnownSetsShort": {
+    "description": "Under History's Volume figure when only some sets have a usable weight: known of total.",
     "placeholders": {
       "known": {
         "type": "int"
@@ -2070,7 +2070,7 @@
       }
     }
   },
-  "plainHistoryDurationMinutes": "{minutes} min",
+  "plainHistoryDurationMinutes": "{minutes}\u00a0min",
   "@plainHistoryDurationMinutes": {
     "description": "Workout duration on a History card.",
     "placeholders": {

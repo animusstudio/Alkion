@@ -208,7 +208,7 @@ void main() {
       });
 
       testWidgets('exercise counts are words with plurals; the coverage line '
-          'reads "Based on N of M sets" and sits with Volume, not the row', (
+          'reads "N of M sets" and sits with Volume, not the row', (
         tester,
       ) async {
         final repo = _Repository();
@@ -225,8 +225,8 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(find.text(l.plainHistoryKnownSets(1, 2)), findsNothing);
-        expect(historyCoverageLine(l, volume), l.plainHistoryKnownSets(1, 2));
+        expect(find.text(l.historyKnownSetsShort(1, 2)), findsNothing);
+        expect(historyCoverageLine(l, volume), l.historyKnownSetsShort(1, 2));
         await tester.pumpWidget(
           _card(repo, locale, session: _row(exercises: 3)),
         );
@@ -234,13 +234,25 @@ void main() {
           find.textContaining(l.historyExerciseCountShort(3)),
           findsOneWidget,
         );
+        // A count stays with its noun: the no-break space.
         final words = {
-          'en': ('1 exercise', '3 exercises', 'Based on 1 of 2 sets'),
-          'it': ('1 esercizio', '3 esercizi', 'Basato su 1 serie di 2'),
+          'en': (
+            '1\u00a0exercise',
+            '3\u00a0exercises',
+            '1 of 2\u00a0sets',
+            '1 of 1\u00a0set',
+          ),
+          'it': (
+            '1\u00a0esercizio',
+            '3\u00a0esercizi',
+            '1 di 2\u00a0serie',
+            '1 di 1\u00a0serie',
+          ),
         }[code]!;
         expect(l.historyExerciseCountShort(1), words.$1);
         expect(l.historyExerciseCountShort(3), words.$2);
-        expect(l.plainHistoryKnownSets(1, 2), words.$3);
+        expect(l.historyKnownSetsShort(1, 2), words.$3);
+        expect(l.historyKnownSetsShort(1, 1), words.$4);
       });
 
       testWidgets('an undated workout reads "No date", never its raw date', (
