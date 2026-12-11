@@ -387,12 +387,21 @@ class _ProgressScreenState extends State<ProgressScreen>
         ProgressSection.bodyweight => l.progressSectionBodyweight,
       };
 
-  /// Overview and Muscles do not scroll by themselves.
-  Widget _scrolling(BuildContext context, Widget child) =>
-      SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(16, 8, 16, bottomNavInset(context)),
-        child: child,
-      );
+  /// Overview and Muscles do not scroll by themselves. Muscles insets its
+  /// own content ([horizontal] 0), so its rows reach the screen edges.
+  Widget _scrolling(
+    BuildContext context,
+    Widget child, {
+    double horizontal = 16,
+  }) => SingleChildScrollView(
+    padding: EdgeInsets.fromLTRB(
+      horizontal,
+      8,
+      horizontal,
+      bottomNavInset(context),
+    ),
+    child: child,
+  );
 
   Widget _child(BuildContext context, ProgressSection section) {
     if (!_built.contains(section)) return const SizedBox.shrink();
@@ -419,6 +428,7 @@ class _ProgressScreenState extends State<ProgressScreen>
           visible: widget.visible && _section == ProgressSection.muscles,
           bodySurface: widget.bodySurface,
         ),
+        horizontal: 0,
       ),
       ProgressSection.exercise => ProgressExerciseSection(
         key: ValueKey('progress-exercise-$_exerciseGeneration'),

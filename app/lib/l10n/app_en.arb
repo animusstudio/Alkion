@@ -606,19 +606,9 @@
   "progressStat12wkDelta": "12wk Δ",
   "progressMusclesTitle": "Sets per muscle",
   "progressMusclesSource": "Counted from the catalog muscle profile saved with each set. Today's weekly volume uses exercise groups, so its numbers can differ.",
-  "progressMusclesPeriodLabel": "Period",
-  "progressMusclesPeriod": "{weeks} weeks",
-  "@progressMusclesPeriod": {
-    "placeholders": {
-      "weeks": {
-        "type": "int"
-      }
-    }
-  },
   "progressMusclesRoleLabel": "Muscle role",
   "progressMusclesRolePrimary": "Primary",
-  "progressMusclesRoleAny": "All roles",
-  "progressMusclesRoleHint": "All roles adds secondary and stabilizer sets. Warm-ups never count.",
+  "progressMusclesRoleAny": "All",
   "progressMusclesLoading": "Loading muscle counts…",
   "progressMusclesUnavailable": "Muscle counts could not be read.",
   "progressMusclesEmpty": "No workouts logged yet. Muscle counts appear after your first workout.",
@@ -631,18 +621,33 @@
     }
   },
   "progressMusclesNoAttributed": "No set in this period is attributed to a muscle region in this view.",
-  "progressMusclesCoverage": "{count, plural, =0{Muscle coverage is partial. Every set in this period is attributed to a muscle in this view.} =1{Muscle coverage is partial. 1 set in this period is not attributed to a muscle in this view.} other{Muscle coverage is partial. {count} sets in this period are not attributed to a muscle in this view.}}",
-  "@progressMusclesCoverage": {
+  "progressMusclesBodyView": "Body view",
+  "progressMusclesInfo": "How sets are counted",
+  "progressMusclesInfoSourceLead": "Source.",
+  "progressMusclesInfoRolesLead": "Roles.",
+  "progressMusclesInfoRoles": "Primary counts each set for the regions it works as a primary muscle. All adds secondary and stabilizer muscles. Warm-ups never count.",
+  "progressMusclesInfoOverlapLead": "Overlap.",
+  "progressMusclesInfoShadingLead": "Shading.",
+  "progressMusclesInfoCoverageLead": "Coverage.",
+  "progressMusclesInfoCoverage": "Partial. Sets without a muscle profile are not attributed, and neither are sets that work no region in this view (a stretch, or under Primary a set with no primary muscle).",
+  "progressMusclesInfoUnattributed": "{count, plural, =1{1\u00a0set in this period is not attributed in this view.} other{{count}\u00a0sets in this period are not attributed in this view.}}",
+  "@progressMusclesInfoUnattributed": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "progressMusclesRegionLabel": "Region",
-  "progressMusclesSharedNote": "A set that works several regions counts in each one, so region counts are never added up.",
-  "progressMusclesRegionChip": "{count, plural, =1{{region}, 1 set} other{{region}, {count} sets}}",
-  "@progressMusclesRegionChip": {
+  "progressMusclesUnattributed": "{count, plural, =1{1\u00a0set not attributed} other{{count}\u00a0sets not attributed}}",
+  "@progressMusclesUnattributed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "progressMusclesRegionSets": "{count, plural, =1{{region}, 1 set} other{{region}, {count} sets}}",
+  "@progressMusclesRegionSets": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -652,33 +657,22 @@
       }
     }
   },
-  "progressMusclesRegionPeriod": "{count, plural, =1{{region}: 1 set in {weeks} weeks} other{{region}: {count} sets in {weeks} weeks}}",
-  "@progressMusclesRegionPeriod": {
+  "progressMusclesRegionWeek": "{count, plural, =1{{region} · week of {date} · 1\u00a0set} other{{region} · week of {date} · {count}\u00a0sets}}",
+  "@progressMusclesRegionWeek": {
     "placeholders": {
       "count": {
         "type": "int"
       },
       "region": {
         "type": "String"
-      },
-      "weeks": {
-        "type": "int"
-      }
-    }
-  },
-  "progressMusclesChartCaption": "Working sets per week",
-  "progressMusclesWeekBar": "{count, plural, =1{Week of {date}: 1 set} other{Week of {date}: {count} sets}}",
-  "@progressMusclesWeekBar": {
-    "placeholders": {
-      "count": {
-        "type": "int"
       },
       "date": {
         "type": "String"
       }
     }
   },
-  "progressHeatmapTitle": "Body heatmap",
+  "progressMusclesSharedNote": "A set that works several regions counts in each one, so region counts are never added up.",
+  "progressMusclesChartCaption": "Working sets per week",
   "progressHeatmapLegendNote": "Shading shows working-set counts in the last {weeks} weeks, not muscle activation.",
   "@progressHeatmapLegendNote": {
     "placeholders": {

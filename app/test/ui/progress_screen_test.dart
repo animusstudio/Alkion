@@ -108,14 +108,15 @@ String _scope(WidgetTester tester) => tester
 int _overviewWeeks(WidgetTester tester) =>
     tester.widget<DotColumns>(find.byType(DotColumns)).values.length;
 
+/// The period option of [weeks] in [owner]'s section: both sections use
+/// the same period row and keys.
+Finder _periodOption(String owner, int weeks) => find.descendant(
+  of: find.byKey(ValueKey('progress-section-body-$owner')),
+  matching: find.byKey(ProgressPeriodTabs.optionKey(weeks)),
+);
+
 Future<void> _period(WidgetTester tester, String owner, int weeks) async {
-  await tester.tap(
-    find.byKey(
-      owner == 'overview'
-          ? ProgressPeriodTabs.optionKey(weeks)
-          : ValueKey('progress-muscles-period-$weeks'),
-    ),
-  );
+  await tester.tap(_periodOption(owner, weeks));
   await settleReal(tester, ticks: 5);
 }
 
@@ -282,7 +283,7 @@ void main() {
     expect(selectedWeek(), weekBefore, reason: 'the chosen week is kept');
 
     await _show(tester, ProgressSection.muscles);
-    final period4 = find.byKey(const ValueKey('progress-muscles-period-4'));
+    final period4 = _periodOption('muscles', 4);
     await tester.tap(period4);
     await settleReal(tester, ticks: 5);
     expect(_isSelected(tester, period4), isTrue);
@@ -290,10 +291,7 @@ void main() {
     // The period is shared: Overview shows 4 weeks too.
     await _show(tester, ProgressSection.overview);
     expect(_musclesVisible(tester), isFalse);
-    expect(
-      _isSelected(tester, find.byKey(ProgressPeriodTabs.optionKey(4))),
-      isTrue,
-    );
+    expect(_isSelected(tester, _periodOption('overview', 4)), isTrue);
     await _show(tester, ProgressSection.exercise);
     expect(_musclesVisible(tester), isFalse);
     await _show(tester, ProgressSection.bodyweight);
@@ -399,23 +397,17 @@ void main() {
     expect(windows.map((w) => w.weekCount), [progressReadWeeks]);
     expect(prWindows, windows);
     expect(_overviewWeeks(tester), 12);
-    expect(
-      _isSelected(tester, find.byKey(ProgressPeriodTabs.optionKey(12))),
-      isTrue,
-    );
+    expect(_isSelected(tester, _periodOption('overview', 12)), isTrue);
 
     // Overview to Muscles, and back: one period, no new read.
     await _period(tester, 'overview', 26);
     expect(_overviewWeeks(tester), 26);
     await _show(tester, ProgressSection.muscles);
-    final muscles26 = find.byKey(const ValueKey('progress-muscles-period-26'));
+    final muscles26 = _periodOption('muscles', 26);
     expect(_isSelected(tester, muscles26), isTrue);
     await _period(tester, 'muscles', 4);
     await _show(tester, ProgressSection.overview);
-    expect(
-      _isSelected(tester, find.byKey(ProgressPeriodTabs.optionKey(4))),
-      isTrue,
-    );
+    expect(_isSelected(tester, _periodOption('overview', 4)), isTrue);
     expect(_overviewWeeks(tester), 4);
     expect(windows, hasLength(1));
 
@@ -425,10 +417,7 @@ void main() {
     expect(windows.map((w) => w.weekCount), [26, 52]);
     expect(windows.last.lastWeek, windows.first.lastWeek);
     expect(prWindows, windows);
-    expect(
-      _isSelected(tester, find.byKey(ProgressPeriodTabs.optionKey(52))),
-      isTrue,
-    );
+    expect(_isSelected(tester, _periodOption('overview', 52)), isTrue);
     expect(_overviewWeeks(tester), 4);
     expect(find.byKey(const Key('progress-overview-loading')), findsNothing);
     expect(_scope(tester), startsWith('Last 4 weeks'));
@@ -448,15 +437,9 @@ void main() {
     );
     // Muscles follows, over the same read.
     await _show(tester, ProgressSection.muscles);
+    expect(_isSelected(tester, _periodOption('muscles', 52)), isTrue);
     expect(
-      _isSelected(
-        tester,
-        find.byKey(const ValueKey('progress-muscles-period-52')),
-      ),
-      isTrue,
-    );
-    expect(
-      find.byKey(const ValueKey('progress-muscles-bar-51')),
+      find.byKey(const ValueKey('progress-muscles-week-51')),
       findsOneWidget,
     );
 
@@ -750,7 +733,14 @@ void main() {
     await _show(tester, ProgressSection.muscles);
     expect(db.watches, 3);
     expect(find.byKey(const Key('progress-muscles-unavailable')), findsNothing);
-    expect(find.byKey(const Key('progress-muscles-coverage')), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w.key == const Key('progress-muscles-regions') ||
+            w.key == const Key('progress-muscles-no-attributed'),
+      ),
+      findsOneWidget,
+    );
 
     // Overview shares the recovered stream: no further read.
     await _show(tester, ProgressSection.overview);
