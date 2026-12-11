@@ -187,18 +187,128 @@ TextStyle chartLabelStyle(Color color) =>
 TextStyle chartChipStyle(Color color) =>
     WorkoutType.mono(size: 12, color: color);
 
-/// A progression line chart ported from `ui.jsx` `LineChart`.
+/// One point of a [LineChart]: an ISO date, its value in display units and
+/// the reps the value chip may show.
+typedef LineChartPoint = ({String date, double value, int reps});
+
+/// Pitch of the dithered fill's grid (dp), fixed whatever the chart's size.
+const double lineChartFillPitch = 6;
+
+/// Side of one fill dot (dp).
+const double lineChartFillDot = 2.5;
+
+/// Clear space kept between the line and the nearest fill dot (dp).
+const double lineChartFillClearance = 4;
+
+/// Densest share of fill cells, just under the line.
+const double lineChartFillDensity = .7;
+
+/// Alpha of the fill dots over the accent.
+const double lineChartFillAlpha = .42;
+
+/// Side of a point marker (dp), and of the newest point's marker.
+const double lineChartMarker = 4;
+const double lineChartLastMarker = 7;
+
+// Ordered (Bayer) 4 × 4 dither thresholds, 0..15.
+const _bayer = [
+  [0, 8, 2, 10],
+  [12, 4, 14, 6],
+  [3, 11, 1, 9],
+  [15, 7, 13, 5],
+];
+
+/// The centres of the dithered fill's dots under [line] (points in canvas
+/// coordinates, left to right) inside [plot].
 ///
-/// Renders a [CustomPaint] with a data line, PR markers,
-/// month x-labels, and a value label on a chip beside the last point. Falls back
-/// to an empty [SizedBox] when `series.length < 2`.
+/// The dots sit on a fixed [lineChartFillPitch] grid anchored at the plot's
+/// top-left. A cell is filled only when its whole dot lies below the line by
+/// at least [lineChartFillClearance] everywhere across the dot's width (so
+/// none touches a steep segment), within the line's x extent and above the
+/// plot's bottom. Below that, an ordered 4 × 4 threshold keeps a share of
+/// cells that is [lineChartFillDensity] just under the line and thins to
+/// none at [fade] below it. Cells right of [revealX] are left out (the
+/// mount draw-in).
+@visibleForTesting
+List<Offset> lineChartFillCells(
+  List<Offset> line,
+  Rect plot, {
+  required double fade,
+  double revealX = double.infinity,
+}) {
+  if (line.length < 2 || fade <= 0) return const [];
+  const half = lineChartFillDot / 2;
+  const reach = half + lineChartFillClearance;
+  final first = line.first.dx, last = line.last.dx;
+
+  // The lowest (largest y) the line reaches at [x]: where two points share
+  // an x the line is vertical there and its lower end counts.
+  double? lineYAt(double x) {
+    double? y;
+    for (var i = 0; i < line.length - 1; i++) {
+      final a = line[i], b = line[i + 1];
+      final lo = math.min(a.dx, b.dx), hi = math.max(a.dx, b.dx);
+      if (x < lo || x > hi) continue;
+      final double at;
+      if (hi - lo < 1e-9) {
+        at = math.max(a.dy, b.dy);
+      } else {
+        at = a.dy + (b.dy - a.dy) * (x - a.dx) / (b.dx - a.dx);
+      }
+      y = y == null ? at : math.max(y, at);
+    }
+    return y;
+  }
+
+  // The lowest the line reaches across [from, to]: a polyline's extremes on
+  // an interval are at its ends or at a vertex inside it.
+  double lowestOver(double from, double to) {
+    var y = double.negativeInfinity;
+    for (final x in [from.clamp(first, last), to.clamp(first, last)]) {
+      final at = lineYAt(x);
+      if (at != null) y = math.max(y, at);
+    }
+    for (final p in line) {
+      if (p.dx >= from && p.dx <= to) y = math.max(y, p.dy);
+    }
+    return y;
+  }
+
+  final cells = <Offset>[];
+  for (var col = 0; ; col++) {
+    final x = plot.left + lineChartFillPitch * col + lineChartFillPitch / 2;
+    if (x + half > plot.right) break;
+    if (x - half < first || x + half > last || x > revealX) continue;
+    final top = lowestOver(x - reach, x + reach) + lineChartFillClearance;
+    for (var row = 0; ; row++) {
+      final y = plot.top + lineChartFillPitch * row + lineChartFillPitch / 2;
+      if (y + half > plot.bottom) break;
+      if (y - half < top) continue;
+      final depth = y - half - top;
+      final density = lineChartFillDensity * (1 - depth / fade);
+      if (density <= 0) break;
+      if ((_bayer[row % 4][col % 4] + .5) / 16 < density) {
+        cells.add(Offset(x, y));
+      }
+    }
+  }
+  return cells;
+}
+
+/// A progression line chart.
+///
+/// Renders a [CustomPaint] with gridlines and their values, the data line, a
+/// dithered fill under it (see [lineChartFillCells]), small square point
+/// markers, month x-labels, and a value label on a chip beside the newest
+/// point. The chart carries no PR marks. Falls back to an empty [SizedBox]
+/// when `series.length < 2`.
 ///
 /// Series values are already in display units — callers convert — and the
 /// last point's value chip reads through [formatValue], the formatter the
-/// caller's cards use.
-/// Each record includes a [date] (ISO-8601 date string, e.g. '2024-03-15')
-/// used to space the x-axis by calendar time (not entry index) and to derive
-/// month boundary x-labels, mirroring `ui.jsx` `s.date`.
+/// caller's figures use. Each point's [LineChartPoint.date] (ISO-8601, e.g.
+/// '2024-03-15') spaces the x-axis by calendar time (not entry index) and
+/// places the month labels. The chart sits on the page: the chip and the
+/// newest marker's outline use the page background.
 class LineChart extends StatelessWidget {
   const LineChart({
     super.key,
@@ -209,13 +319,13 @@ class LineChart extends StatelessWidget {
     required this.formatValue,
   });
 
-  final List<({String date, double value, int reps, bool isPr})> series;
+  final List<LineChartPoint> series;
   final double height;
   final String unit;
   final bool showReps;
 
   /// Formats the last point's value for its chip, so the chip reads exactly
-  /// like the screen's cards (Progress's `_fmtVal`, `fmtBodyweight`).
+  /// like the screen's figures (Progress's `_fmtVal`, `fmtBodyweight`).
   final String Function(double) formatValue;
 
   @override
@@ -236,7 +346,7 @@ class LineChart extends StatelessWidget {
               showReps: showReps,
               formatValue: formatValue,
               accent: tokens.accentText,
-              bg: tokens.surface,
+              bg: tokens.bg,
               grid: tokens.grid,
               textScaler: MediaQuery.textScalerOf(context),
               faint: tokens.faint,
@@ -270,7 +380,7 @@ class _LineChartPainter extends CustomPainter {
     this.progress = 1.0,
   }) : super(repaint: PaintingBinding.instance.systemFonts);
 
-  final List<({String date, double value, int reps, bool isPr})> series;
+  final List<LineChartPoint> series;
   final String unit;
   final bool showReps;
   final String Function(double) formatValue;
@@ -285,8 +395,8 @@ class _LineChartPainter extends CustomPainter {
   final String localeName;
 
   /// One-shot mount progress 0→1. Axes/grid/labels render fully from t=0;
-  /// only the data line, area fill, and point dots draw in. At 1.0 the render
-  /// is identical to a static chart.
+  /// only the data line, its fill and the point markers draw in. At 1.0 the
+  /// render is identical to a static chart.
   final double progress;
 
   // Padding constants (ported from ui.jsx pad object)
@@ -348,10 +458,35 @@ class _LineChartPainter extends CustomPainter {
       );
     }
 
+    final points = [
+      for (var i = 0; i < n; i++) Offset(xAt(i), yAt(series[i].value)),
+    ];
+
+    // ── dithered fill under the line: one path, one draw ──────────────────
+    final fill = Path();
+    for (final c in lineChartFillCells(
+      points,
+      Rect.fromLTWH(padL, padT, iw, ih),
+      fade: math.max(36.0, ih * .6),
+      revealX: progress >= 1 ? double.infinity : padL + iw * progress,
+    )) {
+      fill.addRect(
+        Rect.fromCenter(
+          center: c,
+          width: lineChartFillDot,
+          height: lineChartFillDot,
+        ),
+      );
+    }
+    canvas.drawPath(
+      fill,
+      Paint()..color = accent.withValues(alpha: accent.a * lineChartFillAlpha),
+    );
+
     // ── polyline — accent stroke w2.4 round ───────────────────────────────────
-    final linePath = Path()..moveTo(xAt(0), yAt(series[0].value));
+    final linePath = Path()..moveTo(points[0].dx, points[0].dy);
     for (var i = 1; i < n; i++) {
-      linePath.lineTo(xAt(i), yAt(series[i].value));
+      linePath.lineTo(points[i].dx, points[i].dy);
     }
     final linePaint = Paint()
       ..color = accent
@@ -365,29 +500,19 @@ class _LineChartPainter extends CustomPainter {
       canvas.drawPath(m.extractPath(0, m.length * progress), linePaint);
     }
 
-    // ── per-point dots (skip last — handled separately) ───────────────────────
+    // ── point markers: small accent squares (the newest is drawn last) ──────
+    final markerPaint = Paint()..color = accent;
     for (var i = 0; i < n - 1; i++) {
-      // Reveal each dot once the stroke has reached its x-fraction.
+      // Reveal each marker once the stroke has reached its x-fraction.
       if (fractions[i] > progress) continue;
-
-      final cx = xAt(i);
-      final cy = yAt(series[i].value);
-
-      if (series[i].isPr) {
-        // PR: r4.5 accent fill + bg-color halo stroke w2
-        canvas.drawCircle(Offset(cx, cy), 4.5, Paint()..color = accent);
-        canvas.drawCircle(
-          Offset(cx, cy),
-          4.5,
-          Paint()
-            ..color = bg
-            ..strokeWidth = 2
-            ..style = PaintingStyle.stroke,
-        );
-      } else {
-        // Mid dot: r2.2 accent@0.55
-        canvas.drawCircle(Offset(cx, cy), 2.2, Paint()..color = accent);
-      }
+      canvas.drawRect(
+        Rect.fromCenter(
+          center: points[i],
+          width: lineChartMarker,
+          height: lineChartMarker,
+        ),
+        markerPaint,
+      );
     }
 
     // ── month x-labels ────────────────────────────────────────────────────────
@@ -418,20 +543,22 @@ class _LineChartPainter extends CustomPainter {
       previousMonthBounds = bounds;
     }
 
-    // ── last point: r9 accent@0.16 halo + r4.5 dot + floating value label ─────
+    // ── newest point: a larger square with a background outline ──────────
     // The endpoint sits at x-fraction 1.0, so only reveal it once the stroke
-    // has fully arrived (avoids the dot + label floating ahead of the line).
+    // has fully arrived (avoids the marker + label floating ahead of the line).
     if (progress < 1.0) return;
 
     final last = series[n - 1];
-    final lastX = xAt(n - 1);
-    final lastY = yAt(last.value);
-
-    // r4.5 accent dot + bg-color halo stroke w2
-    canvas.drawCircle(Offset(lastX, lastY), 4.5, Paint()..color = accent);
-    canvas.drawCircle(
-      Offset(lastX, lastY),
-      4.5,
+    final lastX = points[n - 1].dx;
+    final lastY = points[n - 1].dy;
+    final lastRect = Rect.fromCenter(
+      center: points[n - 1],
+      width: lineChartLastMarker,
+      height: lineChartLastMarker,
+    );
+    canvas.drawRect(lastRect, markerPaint);
+    canvas.drawRect(
+      lastRect,
       Paint()
         ..color = bg
         ..strokeWidth = 2
@@ -448,8 +575,8 @@ class _LineChartPainter extends CustomPainter {
       tp.width + chipPad.horizontal,
       tp.height + chipPad.vertical,
     );
-    final prevX = xAt(n - 2);
-    final prevY = yAt(series[n - 2].value);
+    final prevX = points[n - 2].dx;
+    final prevY = points[n - 2].dy;
     final origin = valueLabelOrigin(
       point: Offset(lastX, lastY),
       label: chipSize,

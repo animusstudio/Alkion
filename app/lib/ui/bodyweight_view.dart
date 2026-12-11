@@ -78,7 +78,6 @@ class _BodyweightViewState extends State<BodyweightView> {
                 date: e.date,
                 value: UnitService.fromKg(e.weightKg!, unitService.unit),
                 reps: 0,
-                isPr: false,
               ),
             )
             .toList();
@@ -267,7 +266,7 @@ class _BwStatRow extends StatelessWidget {
     this.now,
   });
 
-  final List<({String date, double value, int reps, bool isPr})> series;
+  final List<LineChartPoint> series;
   final String unit;
   final BodyweightGoal goal;
   final bool currentAvailable;
@@ -345,8 +344,8 @@ class _BwStatRow extends StatelessWidget {
 /// current one (`series.last`). Null when there is none, so the change reads
 /// "—" instead of reaching outside the window. [now] defaults to
 /// [DateTime.now].
-({String date, double value, int reps, bool isPr})? bodyweightMonthBaseline(
-  List<({String date, double value, int reps, bool isPr})> series, {
+LineChartPoint? bodyweightMonthBaseline(
+  List<LineChartPoint> series, {
   DateTime? now,
 }) {
   final clock = now ?? DateTime.now();
