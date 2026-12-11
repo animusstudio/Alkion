@@ -169,10 +169,25 @@ Exercise pickers; the Profile band.
 | Workout summary | Filled stat tiles with a bottom line | Shared band | Follow-up |
 | Controls | The boxed segment is written three times; section headings come in five near-identical styles | One segment widget, one section label | Follow-up |
 | Shapes | Stadium toggles and chips beside 8-radius controls | One shape for small toggles | Follow-up |
+| Press | Action-sheet rows and a few cards are plain gesture rows with no pressed state | Give them the shared press state | Follow-up |
 | Comments | Widgets still cite the retired design spec | Remove with each widget's next change | Follow-up |
 
 ## Task state
 
-Nothing implemented. T1 to T7 are not started.
+Baseline at `a17cbbff`: `make -C app analyze` → clean; `make -C app test TEST=--concurrency=2` → 4751
+passed, 16 skipped, 0 failed.
 
-Next: T1.
+| Task | State | Commits | Review |
+| --- | --- | --- | --- |
+| T1 Press feedback | Done | `4b11872e`, fix `d2bc1bd9` | FINDINGS, none a regression; fixed; re-check PASS |
+| T2 Shared pieces | Done | `eff0af47`..`0934bc4d`, fix `e2587cb3` | PASS with five minors; fixed |
+| T3 to T7 | Not started | | |
+
+- T1: the helper is `lib/theme/press_feedback.dart`. A1 holds for every control that shows a pressed
+  state. Two limits are accepted: a selected catalog chip shows no highlight (its fill is the text
+  colour, and its state change is the feedback), and rows built on plain gesture detectors never had a
+  pressed state and still have none (review table, follow-up).
+- T2 also owns `lib/catalog_ui/{catalog_artwork_edition,catalog_media_widgets}.dart` and the two
+  edition call sites: one shared lookup and a size on the thumbnail.
+
+Next: T3.
