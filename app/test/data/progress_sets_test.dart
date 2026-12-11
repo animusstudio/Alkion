@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:alkion/data/body_workload.dart';
 import 'package:alkion/data/catalog_execution_repository.dart';
@@ -12,6 +14,7 @@ import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/store/schema.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/common.dart' show CommonDatabase;
 
 import '../catalog/muscle_fixture.dart';
 import 'catalog_body_workload_test.dart' show GatedReadDatabase, configure;
@@ -313,6 +316,135 @@ void main() {
     },
   );
 
+  group('the read in runs of progressRowsPerTurn rows', () {
+    // Nine workouts of 32 sets (every fifth a warm-up): more than two runs.
+    const dates = [
+      '2026-11-02',
+      '2026-11-04',
+      '2026-11-06',
+      '2026-11-09',
+      '2026-11-11',
+      '2026-11-13',
+      '2026-11-16',
+      '2026-11-18',
+      '2026-11-20',
+    ];
+    Future<void> seedMany() async {
+      for (final (n, date) in dates.indexed) {
+        await finish('many-$n', date, [
+          for (var i = 0; i < 32; i++) (id: 'many-$n-$i', warmup: i % 5 == 0),
+        ]);
+      }
+    }
+
+    Future<List<Map<String, dynamic>>> rawRows() => db.getAll(progressSetsSql, [
+      db.profileId,
+      window.firstWeek,
+      window.endExclusive,
+    ]);
+
+    Future<CatalogSetResolver> resolved(List<Map<String, dynamic>> raw) async {
+      final catalog = catalogSetResolverFor(db);
+      await catalog.resolve(raw.map((row) => row['catalog_set_bytes']));
+      return catalog;
+    }
+
+    List<Object> rowsOf(List<ProgressSetRow> rows) => [
+      for (final r in rows)
+        (r.setId, r.day, r.sessionId, r.exerciseId, r.muscleKey, r.setupKey),
+    ];
+    List<Object> excludedOf(List<ProgressExcludedSet> excluded) => [
+      for (final e in excluded) (e.setId, e.day, e.sessionId, e.reason),
+    ];
+
+    test('load and watch give the rows and exclusions of one pass over all '
+        'rows, in the same order', () async {
+      await seedMany();
+      // Evidence that does not decode, in the third run.
+      List<Map<String, dynamic>> unreadable(List<Map<String, dynamic>> raw) => [
+        for (final (i, row) in raw.indexed)
+          i == 2 * progressRowsPerTurn + 3
+              ? {
+                  ...row,
+                  'catalog_set_bytes': Uint8List.fromList(const [0x7b]),
+                }
+              : row,
+      ];
+      final raw = unreadable(await rawRows());
+      expect(raw.length, greaterThanOrEqualTo(2 * progressRowsPerTurn + 1));
+      final once = parseProgressSetRows(raw, catalog: await resolved(raw));
+      expect(once.excluded.map((e) => e.reason).toSet(), {
+        ProgressExclusion.warmup,
+        ProgressExclusion.unreadableEvidence,
+      });
+      final repo = ProgressSetsRepository.local(_RowsDatabase(db, unreadable));
+      for (final (name, snapshot) in [
+        ('load', await repo.load(window)),
+        ('watch', await repo.watch(window).first),
+      ]) {
+        expect(snapshot.isReady, isTrue, reason: name);
+        expect(rowsOf(snapshot.rows), rowsOf(once.rows), reason: name);
+        expect(
+          excludedOf(snapshot.excluded),
+          excludedOf(once.excluded),
+          reason: name,
+        );
+      }
+    });
+
+    test('a row past the first run that breaks the parse fails the read as '
+        'one pass does; nothing partial is emitted', () async {
+      await seedMany();
+      List<Map<String, dynamic>> broken(List<Map<String, dynamic>> raw) {
+        final at = raw.indexWhere(
+          (row) => row['is_warmup'] == 0,
+          progressRowsPerTurn + 1,
+        );
+        return [
+          for (final (i, row) in raw.indexed)
+            i == at ? {...row, 'exercise_id': 42} : row,
+        ];
+      }
+
+      final raw = broken(await rawRows());
+      final catalog = await resolved(raw);
+      expect(
+        () => parseProgressSetRows(raw, catalog: catalog),
+        throwsA(isA<TypeError>()),
+      );
+      final repo = ProgressSetsRepository.local(_RowsDatabase(db, broken));
+      await expectLater(repo.load(window), throwsA(isA<TypeError>()));
+      final emitted = await repo
+          .watch(window)
+          .toList()
+          .timeout(const Duration(seconds: 5));
+      expect(emitted, hasLength(1));
+      expect(emitted.single.availability, WorkloadAvailability.unavailable);
+      expect(emitted.single.rows, isEmpty);
+    });
+
+    test('the event loop gets a turn after each run of rows, in the resolve '
+        'and the parse of load and watch', () async {
+      await seedMany();
+      for (final name in ['load', 'watch']) {
+        final probe = _TurnProbe();
+        final repo = ProgressSetsRepository.local(
+          _RowsDatabase(db, probe.wrap),
+        );
+        final snapshot = name == 'load'
+            ? await repo.load(window)
+            : await repo.watch(window).first;
+        expect(
+          snapshot.rows.length + snapshot.excluded.length,
+          dates.length * 32,
+          reason: name,
+        );
+        expect(probe.resolvedBeforeTurn, progressRowsPerTurn, reason: name);
+        expect(probe.parsedBeforeTurn, progressRowsPerTurn, reason: name);
+      }
+    });
+  });
+
   test(
     'a store token change makes the read unavailable, never empty',
     () async {
@@ -368,4 +500,94 @@ class _FailingWatchDatabase extends _TokenDatabase {
     String sql, {
     List<Object?> parameters = const [],
   }) => Stream.error(StateError('synthetic watch failure'));
+}
+
+/// Delegates to a real store, passing the rows of [progressSetsSql] (from a
+/// watch or a read transaction) through [rows].
+class _RowsDatabase extends _TokenDatabase {
+  _RowsDatabase(super.delegate, this.rows);
+  final List<Map<String, dynamic>> Function(List<Map<String, dynamic>>) rows;
+  @override
+  Stream<List<Map<String, dynamic>>> watch(
+    String sql, {
+    List<Object?> parameters = const [],
+  }) {
+    final source = delegate.watch(sql, parameters: parameters);
+    return sql == progressSetsSql ? source.map(rows) : source;
+  }
+
+  @override
+  Future<T> readTransaction<T>(
+    Future<T> Function(LocalRead tx) callback, {
+    StoreToken? expected,
+  }) => delegate.readTransaction(
+    (tx) => callback(_RowsRead(tx, rows)),
+    expected: expected,
+  );
+}
+
+class _RowsRead implements LocalRead {
+  _RowsRead(this.delegate, this.rows);
+  final LocalRead delegate;
+  final List<Map<String, dynamic>> Function(List<Map<String, dynamic>>) rows;
+  @override
+  StoreToken get token => delegate.token;
+  @override
+  String get profileId => delegate.profileId;
+  @override
+  Future<List<Map<String, dynamic>>> getAll(
+    String sql, [
+    List<Object?> parameters = const [],
+  ]) async {
+    final result = await delegate.getAll(sql, parameters);
+    return sql == progressSetsSql ? rows(result) : result;
+  }
+
+  @override
+  Future<Map<String, dynamic>> get(
+    String sql, [
+    List<Object?> parameters = const [],
+  ]) => delegate.get(sql, parameters);
+  @override
+  Future<Map<String, dynamic>?> getOptional(
+    String sql, [
+    List<Object?> parameters = const [],
+  ]) => delegate.getOptional(sql, parameters);
+  @override
+  Future<R> computeWithDatabase<R>(
+    Future<R> Function(CommonDatabase db) compute,
+  ) => delegate.computeWithDatabase(compute);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Counts reads of each row's evidence (the resolve pass reads it first) and
+/// of its id (only the parse reads it). At the first read of each it
+/// schedules a zero-duration timer, which records how many rows that pass
+/// had read when the event loop next took a turn.
+final class _TurnProbe {
+  var _bytes = 0, _ids = 0;
+  int? resolvedBeforeTurn, parsedBeforeTurn;
+
+  List<Map<String, dynamic>> wrap(List<Map<String, dynamic>> raw) => [
+    for (final row in raw) _ProbedRow(row, this),
+  ];
+
+  void _read(Object? key) {
+    if (key == 'catalog_set_bytes' && _bytes++ == 0) {
+      Timer.run(() => resolvedBeforeTurn ??= _bytes);
+    } else if (key == 'id' && _ids++ == 0) {
+      Timer.run(() => parsedBeforeTurn ??= _ids);
+    }
+  }
+}
+
+final class _ProbedRow extends MapView<String, dynamic> {
+  _ProbedRow(super.map, this._probe);
+  final _TurnProbe _probe;
+  @override
+  dynamic operator [](Object? key) {
+    _probe._read(key);
+    return super[key];
+  }
 }
