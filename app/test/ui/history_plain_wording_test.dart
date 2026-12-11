@@ -208,23 +208,32 @@ void main() {
       });
 
       testWidgets('exercise counts are words with plurals; the coverage line '
-          'reads "Based on N of M sets"', (tester) async {
+          'reads "Based on N of M sets" and sits with Volume, not the row', (
+        tester,
+      ) async {
         final repo = _Repository();
+        final volume = historyVolumeOf([_stored('80'), _stored('x')]);
         await tester.pumpWidget(
-          _card(
-            repo,
-            locale,
-            session: _row(
-              volume: historyVolumeOf([_stored('80'), _stored('x')]),
-            ),
-          ),
+          _card(repo, locale, session: _row(volume: volume)),
         );
-        expect(find.text(l.historyExerciseCountShort(1)), findsOneWidget);
-        expect(find.text(l.plainHistoryKnownSets(1, 2)), findsOneWidget);
+        expect(
+          find.text(
+            [
+              l.historyExerciseCountShort(1),
+              l.plainHistoryDurationMinutes(40),
+            ].join(historyMetaSeparator),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(l.plainHistoryKnownSets(1, 2)), findsNothing);
+        expect(historyCoverageLine(l, volume), l.plainHistoryKnownSets(1, 2));
         await tester.pumpWidget(
           _card(repo, locale, session: _row(exercises: 3)),
         );
-        expect(find.text(l.historyExerciseCountShort(3)), findsOneWidget);
+        expect(
+          find.textContaining(l.historyExerciseCountShort(3)),
+          findsOneWidget,
+        );
         final words = {
           'en': ('1 exercise', '3 exercises', 'Based on 1 of 2 sets'),
           'it': ('1 esercizio', '3 esercizi', 'Basato su 1 serie di 2'),

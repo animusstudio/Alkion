@@ -227,7 +227,7 @@ Finder summaryValue(AppLocalizations l, String label, String value) =>
     find.descendant(
       of: find
           .ancestor(
-            of: find.text(l.historySummarySuffix(label)),
+            of: find.text(label.toUpperCase()),
             matching: find.byType(Column),
           )
           .first,
@@ -614,12 +614,27 @@ void main() {
         holds(tester, 'tile $locale');
         // Every new label wraps or shrinks whole; none hides the count.
         expectWhole(tester, l.alkionVolumeOutOfRange('kg'));
+        // Coverage sits under the Volume figure, never on a workout row.
+        expectWhole(tester, l.plainHistoryKnownSets(5, 11));
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('history-summary-2')),
+            matching: find.text(l.plainHistoryKnownSets(5, 11)),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(SessionCard),
+            matching: find.text(l.plainHistoryKnownSets(5, 11)),
+          ),
+          findsNothing,
+        );
         await scrollIntoView(
           tester,
           find.byType(HistoryScreen),
           find.byType(SessionCard),
         );
-        expectWhole(tester, l.plainHistoryKnownSets(5, 11), cardHeader: true);
         await expandFirstCard(tester);
         await scrollIntoView(
           tester,
