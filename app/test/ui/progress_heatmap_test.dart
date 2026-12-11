@@ -28,6 +28,7 @@ import 'progress_muscles_test.dart'
         pumpMuscles,
         regionCount,
         tapKey,
+        tapWeek,
         textOf;
 
 ProgressSetsSnapshot _mixed() => musclesSnapshot(
@@ -215,13 +216,18 @@ void main() {
       final shownBuilds = probe.builds;
       expect(shownBuilds, greaterThan(0));
 
-      // A role change or a region tap does not mount the body again.
+      // A role change, a region tap or a week pick does not mount the body
+      // again.
+      final body = tester.element(find.byKey(const Key('stub-body')));
       await chooseRole(tester, ProgressRoleFilter.any);
       await tapKey(
         tester,
         ProgressMusclesSection.regionKey(WorkloadMuscle.back),
       );
-      expect(find.byKey(const Key('stub-body')), findsOneWidget);
+      expect(tester.element(find.byKey(const Key('stub-body'))), same(body));
+      await tapWeek(tester, 3);
+      await tapWeek(tester, 10);
+      expect(tester.element(find.byKey(const Key('stub-body'))), same(body));
 
       visible.value = false;
       await tester.pump();

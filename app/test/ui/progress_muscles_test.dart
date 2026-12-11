@@ -12,6 +12,8 @@ import 'package:alkion/ui/progress_muscles.dart';
 import 'package:alkion/ui/progress_period.dart';
 import 'package:alkion/widgets/dot_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -583,6 +585,93 @@ void main() {
       expect(openRegion(tester), isNull);
     });
 
+    testWidgets('a role change that removes the unattributed line keeps '
+        'the open trend mounted and does not fade it in again', (tester) async {
+      await pumpMuscles(
+        tester,
+        musclesSnapshot([
+          musclesRow('p1', '2026-11-23'),
+          musclesRow('p2', '2026-11-16'),
+          musclesRow('s1', '2026-11-23', context: 'assist'),
+        ]),
+      );
+      await tapRegion(tester, WorkloadMuscle.triceps);
+      // The fade starts on the frame that mounts the trend; let it finish.
+      await tester.pump(const Duration(milliseconds: 400));
+      final trend = find.byKey(
+        const ValueKey('progress-muscles-trend-triceps'),
+      );
+      double fade() => tester
+          .widget<Opacity>(
+            find.descendant(of: trend, matching: find.byType(Opacity)),
+          )
+          .opacity;
+      expect(fade(), 1);
+      final state = tester.state(trend);
+      final rows = tester.element(
+        find.byKey(const Key('progress-muscles-regions')),
+      );
+      expect(
+        find.byKey(const Key('progress-muscles-unattributed')),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('progress-muscles-role-any')),
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('progress-muscles-role-any')));
+      await tester.pump();
+      // Every set is attributed under All: the line goes.
+      expect(
+        find.byKey(const Key('progress-muscles-unattributed')),
+        findsNothing,
+      );
+      expect(openRegion(tester), WorkloadMuscle.triceps);
+      expect(tester.state(trend), same(state));
+      expect(
+        tester.element(find.byKey(const Key('progress-muscles-regions'))),
+        same(rows),
+      );
+      expect(fade(), 1, reason: 'no new fade');
+      await tester.pump();
+      expect(fade(), 1, reason: 'no new fade');
+      // And back: the line returns, the trend stays.
+      await chooseRole(tester, ProgressRoleFilter.primary);
+      expect(
+        find.byKey(const Key('progress-muscles-unattributed')),
+        findsOneWidget,
+      );
+      expect(tester.state(trend), same(state));
+      expect(fade(), 1, reason: 'no new fade');
+    });
+
+    testWidgets('a tap on the chosen period changes nothing but still '
+        'reaches the screen', (tester) async {
+      final calls = <int>[];
+      final snapshot = mixed();
+      await tester.pumpWidget(
+        musclesApp(
+          ProgressMusclesSection(
+            window: musclesWindow,
+            snapshots: Stream.value(snapshot),
+            weeks: 4,
+            shownWeeks: 4,
+            onWeeksChanged: calls.add,
+            visible: true,
+            bodySurface: SurfaceProbe().build,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tapWeek(tester, 2);
+      expect(selectedWeek(tester), 'Chest · week of 16 Nov · 1 set');
+      await choosePeriod(tester, 4);
+      expect(calls, [4], reason: 'the screen hears the tap (it may retry)');
+      expect(selectedWeek(tester), 'Chest · week of 16 Nov · 1 set');
+      expect(openRegion(tester), WorkloadMuscle.chest);
+    });
+
     testWidgets('a chosen region stays open across period and role changes, '
         'wherever it ranks', (tester) async {
       await pumpMuscles(tester, rowHeavy());
@@ -599,36 +688,86 @@ void main() {
       expect(trendWeeks(tester), 52);
     });
 
-    testWidgets('opening a row below an open one keeps the tapped row in '
-        'place', (tester) async {
+    testWidgets('the tapped row stays in place from the first frame after '
+        'the tap, in both directions and at the end of the scroll range', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(412, 700);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await pumpMuscles(tester, mixed());
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: find.byKey(const Key('muscles-scroll')),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position;
+      Finder row(WorkloadMuscle region) =>
+          find.byKey(ProgressMusclesSection.regionKey(region));
+      // An offset change after a frame was drawn shows that frame at the old
+      // offset and moves the content a frame later: a visible jump.
+      final lateMoves = <SchedulerPhase>[];
+      void watch() {
+        final phase = SchedulerBinding.instance.schedulerPhase;
+        if (phase == SchedulerPhase.postFrameCallbacks ||
+            phase == SchedulerPhase.persistentCallbacks) {
+          lateMoves.add(phase);
+        }
+      }
+
+      position.addListener(watch);
+      addTearDown(() => position.removeListener(watch));
+
+      /// Taps [region] and checks its row after one frame and after the
+      /// frames that follow: same place, and the offset set once.
+      Future<void> tapStill(
+        WorkloadMuscle region,
+        WorkloadMuscle? opens,
+      ) async {
+        final before = tester.getTopLeft(row(region)).dy;
+        await tester.tap(row(region));
+        await tester.pump();
+        expect(
+          lateMoves,
+          isEmpty,
+          reason: '$region: the offset moved after a frame',
+        );
+        expect(
+          tester.getTopLeft(row(region)).dy,
+          moreOrLessEquals(before, epsilon: .5),
+          reason: '$region after one frame',
+        );
+        final settled = position.pixels;
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(position.pixels, settled, reason: '$region offset moved again');
+        expect(
+          tester.getTopLeft(row(region)).dy,
+          moreOrLessEquals(before, epsilon: .5),
+          reason: '$region after the frames that follow',
+        );
+        expect(openRegion(tester), opens);
+      }
+
+      // Below the open chest: chest's trend closes above the tapped row.
       expect(openRegion(tester), WorkloadMuscle.chest);
-      final calves = find.byKey(
-        ProgressMusclesSection.regionKey(WorkloadMuscle.calves),
-      );
-      await tester.ensureVisible(calves);
+      await tester.ensureVisible(row(WorkloadMuscle.calves));
       await tester.pump();
-      final before = tester.getTopLeft(calves).dy;
-      await tester.tap(calves);
+      await tapStill(WorkloadMuscle.calves, WorkloadMuscle.calves);
+      // Above the open calves: the closing trend is below; nothing moves.
+      await tapStill(WorkloadMuscle.back, WorkloadMuscle.back);
+      // Closing the open row.
+      await tapStill(WorkloadMuscle.back, null);
+      // The last row at the end of the scroll range, with a trend above.
+      await tapStill(WorkloadMuscle.chest, WorkloadMuscle.chest);
+      position.jumpTo(position.maxScrollExtent);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
-      expect(openRegion(tester), WorkloadMuscle.calves);
-      expect(
-        tester.getTopLeft(calves).dy,
-        moreOrLessEquals(before, epsilon: 1),
-      );
-      // And closing it again leaves it there too.
-      await tester.tap(calves);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
-      expect(openRegion(tester), isNull);
-      expect(
-        tester.getTopLeft(calves).dy,
-        moreOrLessEquals(before, epsilon: 1),
-      );
+      final last = shownOrder(tester).last;
+      expect(position.pixels, position.maxScrollExtent);
+      await tapStill(last, last);
     });
 
     testWidgets('the trend follows the period: 4, 12, 26 and 52 weeks, the '
@@ -937,6 +1076,38 @@ void main() {
               tester,
               within: find.byKey(const Key('progress-muscles-info-sheet')),
               where: 'sheet $state ${describeCondition(c)}',
+            );
+            // Every paragraph is shown whole: no line cap, no ellipsis, and
+            // the sheet scrolls to its last one.
+            const parts = ['source', 'roles', 'overlap', 'shading', 'coverage'];
+            for (final part in parts) {
+              final paragraph = tester.renderObject<RenderParagraph>(
+                find.descendant(
+                  of: find.byKey(Key('progress-muscles-info-$part')),
+                  matching: find.byType(RichText),
+                ),
+              );
+              expect(paragraph.maxLines, isNull, reason: part);
+              expect(paragraph.overflow, TextOverflow.clip, reason: part);
+              expect(paragraph.didExceedMaxLines, isFalse, reason: part);
+            }
+            final sheet = find.byKey(const Key('progress-muscles-info-sheet'));
+            await tester.drag(sheet, const Offset(0, -20000));
+            await tester.pumpAndSettle();
+            final viewport = tester.getRect(sheet);
+            final coverage = tester.getRect(
+              find.byKey(const Key('progress-muscles-info-coverage')),
+            );
+            final scroll = tester
+                .state<ScrollableState>(
+                  find.descendant(of: sheet, matching: find.byType(Scrollable)),
+                )
+                .position;
+            expect(scroll.pixels, scroll.maxScrollExtent);
+            expect(
+              coverage.bottom,
+              inInclusiveRange(viewport.top, viewport.bottom + .5),
+              reason: 'the last paragraph ends inside the sheet',
             );
           }
         });
