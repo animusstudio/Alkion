@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/press_feedback.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import 'fit_label.dart';
@@ -340,6 +341,9 @@ class PrimaryBtn extends StatelessWidget {
       side: secondary
           ? WidgetStatePropertyAll(BorderSide(color: tokens.lineStrong))
           : null,
+      // The stock overlay is onAction at 10%, invisible on the quiet fill. The
+      // primary fill is the text colour, so its stock overlay stays.
+      overlayColor: secondary ? pressOverlay(tokens) : null,
       textStyle: WidgetStatePropertyAll(
         WorkoutType.body(size: 16, weight: FontWeight.w500),
       ),

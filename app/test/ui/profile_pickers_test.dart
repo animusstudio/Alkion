@@ -263,6 +263,52 @@ void main() {
   );
 
   for (final brightness in Brightness.values) {
+    testWidgets('a pressed accent swatch paints the neutral highlight in '
+        '${brightness.name}', (tester) async {
+      await harness.open(tester);
+      setPhone(tester, width: 412);
+      final theme = buildTheme(brightness, accents[1]);
+      final tokens = theme.extension<WorkoutTokens>()!;
+      await tester.pumpWidget(
+        harness.wrap(
+          Theme(
+            data: theme,
+            child: ProfileScreen(onClose: () {}),
+          ),
+        ),
+      );
+      await settleReal(tester);
+      final swatch = find.byKey(const ValueKey('profile-accent-3'));
+      await scrollIntoView(tester, find.byType(ProfileScreen), swatch);
+      final overlay = tester.widget<IconButton>(swatch).style!.overlayColor!;
+      expect(
+        overlay.resolve({WidgetState.pressed}),
+        tokens.text.withValues(alpha: .075),
+      );
+      expect(
+        overlay.resolve({WidgetState.focused}),
+        tokens.focus.withValues(alpha: .16),
+      );
+      final material = Material.of(
+        tester.element(
+          find.descendant(of: swatch, matching: find.byType(InkWell)),
+        ),
+      );
+      final gesture = await tester.startGesture(tester.getCenter(swatch));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        material,
+        paints..rect(color: tokens.text.withValues(alpha: .075)),
+      );
+      await gesture.cancel();
+      await tester.pump();
+      await harness.unmount(tester);
+    });
+  }
+
+  for (final brightness in Brightness.values) {
     testWidgets(
       'all six accent choices remain usable and persisted at 320dp 2x in ${brightness.name}',
       (tester) async {
