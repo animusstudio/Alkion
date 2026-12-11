@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -34,6 +36,13 @@ import 'progress_segments.dart';
 /// (e.g. the Overview's) is passed with its [window]; it must be
 /// re-listenable, as [ProgressSetsRepository.watch] is.
 ///
+/// The period is the Progress screen's, shared with the Overview: [weeks] is
+/// the chosen one (the period control shows it), [shownWeeks] the one the
+/// content shows (it lags [weeks] only while a wider read loads), and
+/// [onWeeksChanged] reports a new choice. Without [onWeeksChanged] the
+/// section keeps its own period. Content never shows more weeks than the
+/// snapshot it draws holds.
+///
 /// [visible] must be true only while this section is on screen: the Progress
 /// tab is the shell's current tab AND Muscles is the selected section. While
 /// false the native body is unmounted (see [ProgressHeatmap]).
@@ -42,6 +51,9 @@ class ProgressMusclesSection extends StatefulWidget {
     super.key,
     this.window,
     this.snapshots,
+    this.weeks = progressDefaultWeeks,
+    this.shownWeeks,
+    this.onWeeksChanged,
     required this.visible,
     this.bodySurface,
   }) : assert(
@@ -51,6 +63,9 @@ class ProgressMusclesSection extends StatefulWidget {
 
   final ProgressWindow? window;
   final Stream<ProgressSetsSnapshot>? snapshots;
+  final int weeks;
+  final int? shownWeeks;
+  final ValueChanged<int>? onWeeksChanged;
   final bool visible;
 
   /// Replaces the native body (tests).
@@ -63,7 +78,7 @@ class ProgressMusclesSection extends StatefulWidget {
 class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
   late final ProgressWindow _window;
   late final Stream<ProgressSetsSnapshot> _snapshots;
-  int _weeks = progressDefaultWeeks;
+  late int _weeks = widget.weeks;
   ProgressRoleFilter _role = ProgressRoleFilter.primary;
 
   /// The region the user chose; null follows the busiest region.
@@ -90,12 +105,32 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
     }
   }
 
+  @override
+  void didUpdateWidget(ProgressMusclesSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.weeks != oldWidget.weeks) _weeks = widget.weeks;
+  }
+
+  void _choose(int weeks) {
+    setState(() {
+      _weeks = weeks;
+      _week = null;
+    });
+    widget.onWeeksChanged?.call(weeks);
+  }
+
+  /// The weeks the content shows for [snapshot].
+  int _shown(ProgressSetsSnapshot snapshot) => math.min(
+    widget.onWeeksChanged == null ? _weeks : widget.shownWeeks ?? widget.weeks,
+    snapshot.window.weekCount,
+  );
+
   /// The summary does not depend on the role, so a role switch reuses it.
-  ProgressMuscleSummary _summaryFor(ProgressSetsSnapshot snapshot) {
-    if (!identical(snapshot, _summarized) || _summarizedWeeks != _weeks) {
+  ProgressMuscleSummary _summaryFor(ProgressSetsSnapshot snapshot, int weeks) {
+    if (!identical(snapshot, _summarized) || _summarizedWeeks != weeks) {
       _summarized = snapshot;
-      _summarizedWeeks = _weeks;
-      _summary = progressMuscleSummary(snapshot, weeks: _weeks);
+      _summarizedWeeks = weeks;
+      _summary = progressMuscleSummary(snapshot, weeks: weeks);
     }
     return _summary!;
   }
@@ -107,20 +142,26 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
       initialData: ProgressSetsSnapshot.loading(_window),
       builder: (context, snap) {
         final snapshot = snap.hasError
-            ? ProgressSetsSnapshot.unavailable(_window)
+            ? ProgressSetsSnapshot.unavailable(snap.data?.window ?? _window)
             : snap.requireData;
+        final weeks = _shown(snapshot);
         final view = progressMusclesView(
           snapshot,
-          weeks: _weeks,
+          weeks: weeks,
           role: _role,
-          summary: _summaryFor(snapshot),
+          summary: _summaryFor(snapshot, weeks),
         );
-        return _content(context, view);
+        return _content(context, view, snapshot.window, weeks);
       },
     );
   }
 
-  Widget _content(BuildContext context, ProgressMusclesView view) {
+  Widget _content(
+    BuildContext context,
+    ProgressMusclesView view,
+    ProgressWindow window,
+    int weeks,
+  ) {
     final l = AppLocalizations.of(context), t = context.tokens;
     final dim = WorkoutType.body(size: 12, color: t.dim);
     final children = <Widget>[
@@ -142,10 +183,7 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
               key: ValueKey('progress-muscles-period-$weeks'),
               label: l.progressMusclesPeriod(weeks),
               selected: weeks == _weeks,
-              onTap: () => setState(() {
-                _weeks = weeks;
-                _week = null;
-              }),
+              onTap: () => _choose(weeks),
             ),
         ],
       ),
@@ -198,7 +236,7 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
       children.add(
         state(
           'progress-muscles-period-empty',
-          l.progressMusclesPeriodEmpty(_weeks),
+          l.progressMusclesPeriodEmpty(weeks),
         ),
       );
     } else {
@@ -213,7 +251,7 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
         if (!view.hasAttributedSets)
           state('progress-muscles-no-attributed', l.progressMusclesNoAttributed)
         else
-          ..._attributed(context, view),
+          ..._attributed(context, view, window, weeks),
       ]);
     }
     return Column(
@@ -224,7 +262,12 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
     );
   }
 
-  List<Widget> _attributed(BuildContext context, ProgressMusclesView view) {
+  List<Widget> _attributed(
+    BuildContext context,
+    ProgressMusclesView view,
+    ProgressWindow window,
+    int weeks,
+  ) {
     final l = AppLocalizations.of(context), t = context.tokens;
     final counts = view.periodCounts;
     var busiest = WorkloadMuscle.values.first;
@@ -233,7 +276,7 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
     }
     final region = _region ?? busiest;
     final weekly = view.weeklyCounts(region);
-    final starts = _window.lastWeeks(_weeks);
+    final starts = window.lastWeeks(weeks);
     var selected = starts.length - 1;
     if (_week != null) {
       final i = starts.indexOf(_week!);
@@ -248,7 +291,7 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
       const SizedBox(height: 12),
       ProgressHeatmap(
         counts: counts,
-        weeks: _weeks,
+        weeks: weeks,
         visible: widget.visible,
         surface: widget.bodySurface,
       ),
@@ -272,7 +315,7 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
       ),
       const SizedBox(height: 24),
       FitLabel(
-        l.progressMusclesRegionPeriod(counts[region]!, name, _weeks),
+        l.progressMusclesRegionPeriod(counts[region]!, name, weeks),
         key: const Key('progress-muscles-region-period'),
         maxLines: 3,
         style: WorkoutType.body(

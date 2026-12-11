@@ -161,11 +161,11 @@ void main() {
       );
     });
 
-    testWidgets('the period switches between 4, 12 and 26 weeks', (
+    testWidgets('the period switches between 4, 12, 26 and 52 weeks', (
       tester,
     ) async {
       await pumpMuscles(tester, mixed());
-      final expected = {4: 3, 12: 4, 26: 5};
+      final expected = {4: 3, 12: 4, 26: 5, 52: 5};
       for (final weeks in progressPeriods) {
         await tapKey(tester, ValueKey('progress-muscles-period-$weeks'));
         expect(barCount(), weeks);
@@ -356,7 +356,7 @@ void main() {
         for (final context in const ['press', 'row', 'unknown'])
           musclesRow(
             '$context-$w',
-            progressAddWeeks(musclesWindow.firstWeek, w),
+            progressAddWeeks(musclesWindow.lastWeeks(26).first, w),
             context: context,
           ),
     ];

@@ -453,17 +453,81 @@
   "historyResumeWorkout": "Resume workout",
   "historyResumeBlockedTitle": "Workout in progress",
   "historyResumeBlockedMessage": "Finish or discard your current workout before resuming another.",
-  "progressOverviewWeeksTitle": "Last {count} weeks",
-  "@progressOverviewWeeksTitle": {
+  "progressOverviewChartCaption": "Working sets per week",
+  "progressTitle": "Progress",
+  "progressScopePeriod": "Last {weeks} weeks · {from} – {to}",
+  "@progressScopePeriod": {
+    "placeholders": {
+      "weeks": {
+        "type": "int"
+      },
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "progressScopeAllTime": "All time",
+  "progressPeriodCaption": "Weeks",
+  "progressPeriodWeeks": "{weeks} weeks",
+  "@progressPeriodWeeks": {
+    "placeholders": {
+      "weeks": {
+        "type": "int"
+      }
+    }
+  },
+  "progressOverviewChartMax": "max {value}",
+  "@progressOverviewChartMax": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "progressOverviewWorkouts": "{count, plural, =1{1 workout} other{{count} workouts}}",
+  "@progressOverviewWorkouts": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "progressOverviewChartCaption": "Working sets per week",
-  "progressOverviewSessions": "{count, plural, =1{1 session} other{{count} sessions}}",
-  "@progressOverviewSessions": {
+  "progressOverviewPrs": "{count, plural, =1{1 PR} other{{count} PRs}}",
+  "@progressOverviewPrs": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "progressOverviewNoWorkouts": "No workouts",
+  "progressOverviewTileWorkouts": "Workouts",
+  "progressOverviewTileWorkingSets": "Working sets",
+  "progressOverviewTileActiveWeeks": "Active weeks",
+  "progressOverviewTilePrs": "PRs",
+  "progressOverviewTileExercises": "Exercises",
+  "progressOverviewTileBusiestWeek": "Busiest week",
+  "progressOverviewPerWeek": "{value} per week",
+  "@progressOverviewPerWeek": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "progressOverviewPerWorkout": "{value} per workout",
+  "@progressOverviewPerWorkout": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "progressOverviewSetsUnit": "{count, plural, =1{set} other{sets}}",
+  "@progressOverviewSetsUnit": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -478,7 +542,6 @@
       }
     }
   },
-  "progressOverviewNoSessions": "No sessions",
   "progressOverviewWeekOf": "Week of {date}",
   "@progressOverviewWeekOf": {
     "placeholders": {
@@ -487,7 +550,7 @@
       }
     }
   },
-  "progressOverviewEmptyTitle": "No sessions in the last {count} weeks",
+  "progressOverviewEmptyTitle": "No workouts in the last {count} weeks",
   "@progressOverviewEmptyTitle": {
     "placeholders": {
       "count": {
@@ -495,8 +558,8 @@
       }
     }
   },
-  "progressOverviewEmptyBody": "Finish a workout and its sessions, sets and PRs appear here.",
-  "progressOverviewUnqualified": "{count, plural, =1{1 session without a valid date is not counted.} other{{count} sessions without a valid date are not counted.}}",
+  "progressOverviewEmptyBody": "Finish a workout and its sets and PRs appear here.",
+  "progressOverviewUnqualified": "{count, plural, =1{1 workout without a valid date is not counted.} other{{count} workouts without a valid date are not counted.}}",
   "@progressOverviewUnqualified": {
     "placeholders": {
       "count": {
@@ -506,19 +569,8 @@
   },
   "progressOverviewLoading": "Loading training weeks…",
   "progressOverviewUnavailable": "Training weeks unavailable. They could not be loaded.",
-  "progressOverviewRecentPrs": "Recent PRs",
-  "progressOverviewNoPrs": "No PRs in the last {count} weeks",
-  "@progressOverviewNoPrs": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "progressOverviewPrsLoading": "Loading recent PRs…",
-  "progressOverviewPrsUnavailable": "Recent PRs unavailable. They could not be loaded.",
+  "progressOverviewPrsUnavailable": "PRs unavailable",
   "progressOverviewAddedSetup": "Added setup",
-  "progressOverviewSetupUnidentified": "Setup not identified",
   "progressMetricTopSet": "Top set",
   "progressMetricEst1rm": "Est. 1RM",
   "progressMetricVolume": "Volume",
