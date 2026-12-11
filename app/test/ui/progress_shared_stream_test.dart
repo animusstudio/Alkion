@@ -143,4 +143,60 @@ void main() {
     expect(shared.errored, isFalse);
     await sub.cancel();
   });
+
+  test('replace swaps the upstream under the same listeners and keeps the '
+      'latest value until the new one sends', () async {
+    final narrow = _Source(), wide = _Source();
+    final shared = SharedLatest(narrow.stream);
+    final seen = <int>[];
+    final sub = shared.stream.listen(seen.add);
+    narrow.current.add(26);
+    await pumpEventQueue();
+
+    shared.replace(wide.stream);
+    await pumpEventQueue();
+    expect(narrow.cancels, 1, reason: 'the old read is cancelled');
+    expect(wide.listens, 1, reason: 'the new read starts at once');
+    expect(shared.latest, 26, reason: 'kept until the new read sends');
+    // A listener joining now still gets what is on screen.
+    final joined = <int>[];
+    final joining = shared.stream.listen(joined.add);
+    await pumpEventQueue();
+    expect(joined, [26]);
+    expect(wide.listens, 1, reason: 'still one shared upstream');
+
+    wide.current.add(52);
+    await pumpEventQueue();
+    expect(seen, [26, 52]);
+    expect(joined, [26, 52]);
+    expect(shared.latest, 52);
+    await sub.cancel();
+    await joining.cancel();
+    expect(wide.cancels, 1);
+  });
+
+  test('replace without listeners starts the new upstream with the next '
+      'one, and clears an error', () async {
+    final first = _Source(), second = _Source();
+    final shared = SharedLatest(first.stream);
+    final errors = <Object>[];
+    final sub = shared.stream.listen((_) {}, onError: errors.add);
+    first.current.addError(StateError('read failed'));
+    await pumpEventQueue();
+    expect(shared.errored, isTrue);
+    await sub.cancel();
+
+    shared.replace(second.stream);
+    expect(shared.errored, isFalse);
+    expect(second.listens, 0, reason: 'nothing listens yet');
+    final again = <int>[];
+    final next = shared.stream.listen(again.add);
+    await pumpEventQueue();
+    expect(second.listens, 1);
+    expect(first.listens, 1, reason: 'the old source is not read again');
+    second.current.add(7);
+    await pumpEventQueue();
+    expect(again, [7]);
+    await next.cancel();
+  });
 }

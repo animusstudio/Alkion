@@ -1,144 +1,89 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../data/body_workload.dart' show WorkloadAvailability;
-import '../data/catalog_execution_repository.dart';
-import '../data/progress_exercise_history.dart';
 import '../data/progress_sets.dart';
 import '../data/progress_weeks.dart';
 import '../data/stats_repository.dart';
-import '../domain/catalog_execution.dart';
 import '../l10n/app_localizations.dart';
 import '../store/local_store.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../theme/typography.dart';
-import '../units/unit_service.dart';
+import '../units/unit_format.dart';
 import '../util/dates.dart';
+import '../widgets/dot_chart.dart';
 import '../widgets/fit_label.dart';
-import '../widgets/section_label.dart';
-import '../widgets/week_columns.dart';
-import 'progress_exercise_picker.dart' show progressSetupLabel;
-import 'today_stat_tiles.dart' show TodayRecentPr;
-
-/// How many recent PRs the Overview reads before keeping the catalog-backed
-/// ones inside its weeks.
-const _prReadLimit = 20;
-
-/// How many PR rows the Overview lists.
-const _prShowLimit = 5;
+import '../widgets/stat_band.dart';
+import 'progress_period.dart';
 
 /// Where the Overview's data comes from. Create it once (it holds the
-/// streams) and keep it for the section's lifetime.
+/// streams) and keep it for the section's lifetime; the Progress screen
+/// passes a new source over the same streams when its read widens.
 final class ProgressOverviewSource {
-  /// Explicit streams, e.g. a snapshot stream shared with another Progress
-  /// section over the same [window], or synthetic streams in tests.
-  /// [snapshots] must be re-listenable (as [ProgressSetsRepository.watch] and
-  /// [StatsRepository.watchRecentPrs] are). [setups] numbers added setups
-  /// for the PR rows; without it they read "Added setup".
+  /// Explicit streams, e.g. streams shared with another Progress section, or
+  /// synthetic streams in tests. Both must be re-listenable (as
+  /// [ProgressSetsRepository.watch] and [StatsRepository.watchPrWeeks] are).
   ProgressOverviewSource({
     required this.window,
     required this.snapshots,
-    required this.recentPrs,
-    required this.isDefaultSetup,
-    this.setups = const Stream.empty(),
+    required this.prWeeks,
   });
 
-  /// The local store's streams: one [ProgressSetsRepository.watch] over
-  /// [window] (default: the 26 weeks ending in [now]'s week) unless
-  /// [snapshots] is given, the existing recent-PR stream and the catalog
-  /// setups ([ProgressExerciseHistory.watchSetups]).
+  /// The local store's streams over [window] (default: the
+  /// [progressReadWeeks] weeks ending in [now]'s week): one
+  /// [ProgressSetsRepository.watch] unless [snapshots] is given, and one
+  /// [StatsRepository.watchPrWeeks] unless [prWeeks] is given.
   factory ProgressOverviewSource.local(
     LocalDatabase db, {
     required DateTime now,
     ProgressWindow? window,
     Stream<ProgressSetsSnapshot>? snapshots,
+    Stream<ProgressPrWeeks>? prWeeks,
   }) {
     final w = window ?? ProgressWindow.ending(now);
-    final catalog = CatalogExecutionRepository.local(db);
     return ProgressOverviewSource(
       window: w,
       snapshots: snapshots ?? ProgressSetsRepository.local(db).watch(w),
-      recentPrs: StatsRepository.local(db).watchRecentPrs(limit: _prReadLimit),
-      isDefaultSetup: catalog.isDefaultContext,
-      setups: ProgressExerciseHistory.local(db).watchSetups(),
+      prWeeks: prWeeks ?? StatsRepository.local(db).watchPrWeeks(w),
     );
   }
 
-  /// At least [progressDefaultWeeks] weeks, ending with the current week.
+  /// The window read; the snapshots report their own.
   final ProgressWindow window;
   final Stream<ProgressSetsSnapshot> snapshots;
-  final Stream<List<TodayRecentPr>> recentPrs;
-
-  /// Whether a selection is its exercise's standard (default) setup.
-  final bool Function(CatalogSelectionEvidence selection) isDefaultSetup;
-
-  /// Every live catalog setup, for [progressSetupNumbers]. Re-listenable.
-  final Stream<List<ProgressSetupHistory>> setups;
+  final Stream<ProgressPrWeeks> prWeeks;
 }
 
-/// One recent PR the Overview can name: the set's own catalog selection.
-@visibleForTesting
-typedef ProgressOverviewPr = ({
-  TodayRecentPr pr,
-
-  /// The recorded selection, or null when the PR's exercise had several
-  /// setups that day and the PR cannot be tied to one.
-  CatalogSelectionEvidence? selection,
-
-  /// The exercise name recorded in the set evidence.
-  String name,
-});
-
-/// The recent PRs that are inside [weekStarts] and backed by catalog set
-/// evidence in [snapshot], newest first, at most [limit].
+/// Progress's Overview: the period row, working sets per week as dot
+/// columns with a readout of the chosen week, and six figures for the period
+/// (D7, D8, A5 to A7).
 ///
-/// The PR stream reports exercise and day only, so a PR is matched to the
-/// snapshot's progress rows of that exercise on that day. A PR with no such
-/// row has no catalog evidence and is left out (A9). When those rows carry
-/// one setup, the PR names it; several setups leave the setup unidentified.
-@visibleForTesting
-List<ProgressOverviewPr> progressOverviewPrs(
-  ProgressSetsSnapshot snapshot,
-  List<TodayRecentPr> prs, {
-  required List<String> weekStarts,
-  int limit = _prShowLimit,
-}) {
-  if (!snapshot.isReady || weekStarts.isEmpty) return const [];
-  final first = weekStarts.first;
-  final end = progressAddWeeks(weekStarts.last, 1);
-  final byDay = <String, Map<String, CatalogSelectionEvidence>>{};
-  for (final row in snapshot.rows) {
-    if (row.day.compareTo(first) < 0) continue;
-    (byDay['${row.exerciseId}\u0000${row.day}'] ??= {})[row.contextId] ??=
-        row.selection;
-  }
-  final out = <ProgressOverviewPr>[];
-  for (final pr in prs) {
-    if (out.length >= limit) break;
-    if (pr.date.compareTo(first) < 0 || pr.date.compareTo(end) >= 0) continue;
-    final setups = byDay['${pr.exerciseId}\u0000${pr.date}'];
-    if (setups == null || setups.isEmpty) continue;
-    out.add((
-      pr: pr,
-      selection: setups.length == 1 ? setups.values.single : null,
-      name: setups.values.first.displayLabel,
-    ));
-  }
-  return out;
-}
-
-/// Progress's Overview: sessions and working sets per week for the last
-/// [progressDefaultWeeks] weeks, and the recent PRs in those weeks with the
-/// setup each belongs to (A2, A9).
+/// The period is the Progress screen's: [weeks] is the chosen one, which the
+/// period row shows, and [shownWeeks] the one the content shows. They differ
+/// only while a wider read loads, so what is on screen stays there.
+/// [onWeeksChanged] reports a new choice; without it the section keeps its
+/// own period (standalone use). Content never shows more weeks than the
+/// snapshot it draws holds.
 ///
 /// Not scrollable itself: mount it inside the Progress scroll view. With no
 /// [source] it reads the [LocalDatabase] from the context once, at mount,
 /// with one mount-time `DateTime.now()` for the window.
 class ProgressOverviewSection extends StatefulWidget {
-  const ProgressOverviewSection({super.key, this.source});
+  const ProgressOverviewSection({
+    super.key,
+    this.source,
+    this.weeks = progressDefaultWeeks,
+    this.shownWeeks,
+    this.onWeeksChanged,
+  });
 
   final ProgressOverviewSource? source;
+  final int weeks;
+  final int? shownWeeks;
+  final ValueChanged<int>? onWeeksChanged;
 
   @override
   State<ProgressOverviewSection> createState() =>
@@ -146,50 +91,73 @@ class ProgressOverviewSection extends StatefulWidget {
 }
 
 class _ProgressOverviewSectionState extends State<ProgressOverviewSection> {
-  late final ProgressOverviewSource _source;
+  ProgressOverviewSource? _own;
+  late int _weeks = widget.weeks;
 
   /// The selected week's start, or null for the newest week.
   String? _selectedWeek;
 
+  ProgressOverviewSource get _source =>
+      widget.source ??
+      (_own ??= ProgressOverviewSource.local(
+        context.read<LocalDatabase>(),
+        now: DateTime.now(),
+      ));
+
   @override
-  void initState() {
-    super.initState();
-    _source =
-        widget.source ??
-        ProgressOverviewSource.local(
-          context.read<LocalDatabase>(),
-          now: DateTime.now(),
-        );
+  void didUpdateWidget(ProgressOverviewSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.weeks != oldWidget.weeks) _weeks = widget.weeks;
+  }
+
+  void _choose(int weeks) {
+    setState(() {
+      _weeks = weeks;
+      _selectedWeek = null;
+    });
+    widget.onWeeksChanged?.call(weeks);
+  }
+
+  int _shown(ProgressSetsSnapshot snapshot) {
+    final wanted = widget.onWeeksChanged == null
+        ? _weeks
+        : widget.shownWeeks ?? widget.weeks;
+    return math.min(wanted, snapshot.window.weekCount);
   }
 
   @override
   Widget build(BuildContext context) {
+    final source = _source;
     return StreamBuilder<ProgressSetsSnapshot>(
-      stream: _source.snapshots,
-      initialData: ProgressSetsSnapshot.loading(_source.window),
+      stream: source.snapshots,
+      initialData: ProgressSetsSnapshot.loading(source.window),
       builder: (context, snap) {
         final snapshot = snap.hasError
-            ? ProgressSetsSnapshot.unavailable(_source.window)
+            ? ProgressSetsSnapshot.unavailable(
+                snap.data?.window ?? source.window,
+              )
             : snap.requireData;
         final summary = progressWeeklySummary(
           snapshot,
-          weeks: progressDefaultWeeks,
+          weeks: _shown(snapshot),
         );
-        return _content(context, snapshot, summary);
+        return StreamBuilder<ProgressPrWeeks>(
+          stream: source.prWeeks,
+          builder: (context, prs) => _content(context, summary, prs),
+        );
       },
     );
   }
 
   Widget _content(
     BuildContext context,
-    ProgressSetsSnapshot snapshot,
     ProgressWeeklySummary summary,
+    AsyncSnapshot<ProgressPrWeeks> prs,
   ) {
     final l = AppLocalizations.of(context);
     final tokens = context.tokens;
     final children = <Widget>[
-      SectionLabel(label: l.progressOverviewWeeksTitle(progressDefaultWeeks)),
-      const SizedBox(height: 12),
+      ProgressPeriodTabs(weeks: _weeks, onChanged: _choose),
     ];
     if (!summary.isReady) {
       final loading = summary.availability == WorkloadAvailability.loading;
@@ -207,35 +175,34 @@ class _ProgressOverviewSectionState extends State<ProgressOverviewSection> {
       );
     } else if (!summary.hasSessions) {
       children.addAll([
-        _EmptyOverview(key: const Key('progress-overview-empty')),
+        _EmptyOverview(
+          key: const Key('progress-overview-empty'),
+          weeks: summary.weeks.length,
+        ),
         if (summary.unqualifiedSessions > 0) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: 4),
           _UnqualifiedLine(count: summary.unqualifiedSessions),
         ],
       ]);
     } else {
-      children.addAll(_weeks(context, summary));
+      final prWeeks = prs.hasError ? null : prs.data;
+      final figures = progressOverviewFigures(summary, prs: prWeeks);
       children.addAll([
-        const SizedBox(height: 28),
-        SectionLabel(label: l.progressOverviewRecentPrs),
-        const SizedBox(height: 4),
-        StreamBuilder<List<TodayRecentPr>>(
-          stream: _source.recentPrs,
-          builder: (context, prSnap) =>
-              StreamBuilder<List<ProgressSetupHistory>>(
-                stream: _source.setups,
-                builder: (context, setups) => _prs(
-                  context,
-                  snapshot,
-                  summary,
-                  prSnap,
-                  progressSetupNumbers(
-                    setups.data ?? const [],
-                    isDefaultContext: _source.isDefaultSetup,
-                  ),
-                ),
-              ),
+        ..._chart(context, summary, prWeeks),
+        const SizedBox(height: 14),
+        _tiles(
+          context,
+          figures,
+          prsState: prs.hasError
+              ? _PrsState.unavailable
+              : figures.prs == null
+              ? _PrsState.loading
+              : _PrsState.ready,
         ),
+        if (summary.unqualifiedSessions > 0) ...[
+          const SizedBox(height: 12),
+          _UnqualifiedLine(count: summary.unqualifiedSessions),
+        ],
       ]);
     }
     return AnimatedSize(
@@ -245,6 +212,7 @@ class _ProgressOverviewSectionState extends State<ProgressOverviewSection> {
       child: DefaultTextStyle.merge(
         style: WorkoutType.body(size: 14, color: tokens.text),
         child: Column(
+          key: const Key('progress-overview'),
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: children,
@@ -253,54 +221,90 @@ class _ProgressOverviewSectionState extends State<ProgressOverviewSection> {
     );
   }
 
-  List<Widget> _weeks(BuildContext context, ProgressWeeklySummary summary) {
+  List<Widget> _chart(
+    BuildContext context,
+    ProgressWeeklySummary summary,
+    ProgressPrWeeks? prs,
+  ) {
     final l = AppLocalizations.of(context);
     final tokens = context.tokens;
-    final locale = Localizations.localeOf(context).toLanguageTag();
+    final locale = l.localeName;
     final weeks = summary.weeks;
+    final starts = [for (final w in weeks) w.weekStart];
+    final prsKnown = prs != null && prs.covers(starts);
     var selected = weeks.length - 1;
     if (_selectedWeek != null) {
-      final i = weeks.indexWhere((w) => w.weekStart == _selectedWeek);
+      final i = starts.indexOf(_selectedWeek!);
       if (i >= 0) selected = i;
     }
-    String detail(ProgressWeek week) => week.hasSessions
-        ? '${l.progressOverviewSessions(week.sessions)} · '
-              '${l.progressOverviewWorkingSets(week.workingSets)}'
-        : l.progressOverviewNoSessions;
+    String detail(ProgressWeek week) {
+      if (!week.hasSessions) return l.progressOverviewNoWorkouts;
+      final prCount = prsKnown ? prs.of(week.weekStart) : 0;
+      // A count never breaks from its noun.
+      return [
+        l.progressOverviewWorkouts(week.sessions),
+        l.progressOverviewWorkingSets(week.workingSets),
+        if (prCount > 0) l.progressOverviewPrs(prCount),
+      ].map((part) => part.replaceFirst(' ', '\u00A0')).join(' · ');
+    }
+
     String weekOf(ProgressWeek week) =>
         l.progressOverviewWeekOf(fmtDate(week.weekStart, locale));
-    final totalSessions = weeks.fold<int>(0, (n, w) => n + w.sessions);
-    final totalSets = weeks.fold<int>(0, (n, w) => n + w.workingSets);
+    final largest = weeks.fold<int>(0, (m, w) => math.max(m, w.workingSets));
     final week = weeks[selected];
+    final axis = WorkoutType.mono(size: 12, color: tokens.dim);
     return [
-      FitLabel(
-        '${l.progressOverviewSessions(totalSessions)} · '
-        '${l.progressOverviewWorkingSets(totalSets)}',
-        key: const Key('progress-overview-totals'),
-        maxLines: 2,
-        style: WorkoutType.mono(size: 14, color: tokens.text),
+      const SizedBox(height: 18),
+      ExcludeSemantics(
+        child: Row(
+          key: const Key('progress-overview-chart-head'),
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: FitLabel(
+                l.progressOverviewChartCaption.toUpperCase(),
+                maxLines: 2,
+                style: StatBand.labelStyle(tokens),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              l.progressOverviewChartMax(fmtCount(largest.toDouble())),
+              key: const Key('progress-overview-chart-max'),
+              style: axis,
+            ),
+          ],
+        ),
       ),
-      const SizedBox(height: 16),
-      FitLabel(
-        l.progressOverviewChartCaption,
-        maxLines: 2,
-        style: WorkoutType.body(size: 12, color: tokens.dim),
+      const SizedBox(height: 10),
+      DotColumns(
+        key: const Key('progress-overview-weeks'),
+        values: [for (final w in weeks) w.hasSessions ? w.workingSets : null],
+        semanticsLabel: l.progressOverviewChartCaption,
+        semanticsValue: (i) => '${weekOf(weeks[i])}: ${detail(weeks[i])}',
+        selected: selected,
+        onSelected: (i) => setState(() => _selectedWeek = starts[i]),
+        columnKey: (i) => ValueKey('progress-overview-week-$i'),
       ),
       const SizedBox(height: 8),
-      WeekColumns(
-        key: const Key('progress-overview-weeks'),
-        weeks: [
-          for (final w in weeks)
-            WeekColumn(
-              weekStart: w.weekStart,
-              value: w.hasSessions ? w.workingSets : null,
-              semanticsLabel: '${weekOf(w)}: ${detail(w)}',
+      ExcludeSemantics(
+        child: Row(
+          children: [
+            Expanded(
+              child: FitLabel(fmtDate(starts.first, locale), style: axis),
             ),
-        ],
-        selected: selected,
-        onSelected: (i) => setState(() => _selectedWeek = weeks[i].weekStart),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FitLabel(
+                fmtDate(starts.last, locale),
+                textAlign: TextAlign.end,
+                style: axis,
+              ),
+            ),
+          ],
+        ),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 16),
       Semantics(
         container: true,
         liveRegion: true,
@@ -312,7 +316,7 @@ class _ProgressOverviewSectionState extends State<ProgressOverviewSection> {
               weekOf(week),
               maxLines: 2,
               style: WorkoutType.body(
-                size: 14,
+                size: 15,
                 weight: FontWeight.w500,
                 color: tokens.text,
               ),
@@ -320,81 +324,84 @@ class _ProgressOverviewSectionState extends State<ProgressOverviewSection> {
             const SizedBox(height: 2),
             FitLabel(
               detail(week),
-              maxLines: 2,
-              style: WorkoutType.mono(
-                size: 13,
-                color: week.hasSessions ? tokens.text : tokens.dim,
-              ),
+              maxLines: 3,
+              style: WorkoutType.mono(size: 12.5, color: tokens.dim),
             ),
           ],
         ),
       ),
-      if (summary.unqualifiedSessions > 0) ...[
-        const SizedBox(height: 12),
-        _UnqualifiedLine(count: summary.unqualifiedSessions),
-      ],
     ];
   }
 
-  Widget _prs(
+  Widget _tiles(
     BuildContext context,
-    ProgressSetsSnapshot snapshot,
-    ProgressWeeklySummary summary,
-    AsyncSnapshot<List<TodayRecentPr>> prSnap,
-    Map<String, int> setupNumbers,
-  ) {
+    ProgressOverviewFigures figures, {
+    required _PrsState prsState,
+  }) {
     final l = AppLocalizations.of(context);
-    if (prSnap.hasError) {
-      return _StateLine(
-        key: const Key('progress-overview-prs-unavailable'),
-        text: l.progressOverviewPrsUnavailable,
-      );
-    }
-    if (!prSnap.hasData) {
-      return _StateLine(
-        key: const Key('progress-overview-prs-loading'),
-        text: '—',
-        semanticsLabel: l.progressOverviewPrsLoading,
-      );
-    }
-    final prs = progressOverviewPrs(
-      snapshot,
-      prSnap.requireData,
-      weekStarts: [for (final w in summary.weeks) w.weekStart],
-    );
-    if (prs.isEmpty) {
-      return _StateLine(
-        key: const Key('progress-overview-no-prs'),
-        text: l.progressOverviewNoPrs(progressDefaultWeeks),
-      );
-    }
-    return Column(
-      key: const Key('progress-overview-prs'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (i, pr) in prs.indexed)
-          _PrRow(
-            key: ValueKey('progress-overview-pr-$i'),
-            pr: pr,
-            setup: _setupLabel(l, pr.selection, setupNumbers),
+    final locale = l.localeName;
+    String count(int n) => fmtCount(n.toDouble());
+    final perWorkout = figures.setsPerWorkout;
+    final perWeek = figures.workoutsPerWeek;
+    final busiest = figures.busiest;
+    final prs = figures.prs;
+    return StatBand(
+      key: const Key('progress-overview-tiles'),
+      columns: 2,
+      cells: [
+        StatCell(
+          key: const ValueKey('progress-overview-tile-workouts'),
+          label: l.progressOverviewTileWorkouts,
+          value: count(figures.workouts),
+          detail: l.progressOverviewPerWeek(perWeek ?? '—'),
+        ),
+        StatCell(
+          key: const ValueKey('progress-overview-tile-sets'),
+          label: l.progressOverviewTileWorkingSets,
+          value: count(figures.workingSets),
+          detail: l.progressOverviewPerWorkout(
+            perWorkout == null ? '—' : count(perWorkout),
           ),
+        ),
+        StatCell(
+          key: const ValueKey('progress-overview-tile-active'),
+          label: l.progressOverviewTileActiveWeeks,
+          value: count(figures.activeWeeks),
+          unit: '/ ${figures.weeks}',
+        ),
+        StatCell(
+          key: const ValueKey('progress-overview-tile-prs'),
+          label: l.progressOverviewTilePrs,
+          value: prs == null ? '—' : count(prs),
+          semanticsLabel: switch (prsState) {
+            _PrsState.ready => null,
+            _PrsState.loading => l.todayStatLoading,
+            _PrsState.unavailable => l.progressOverviewPrsUnavailable,
+          },
+        ),
+        StatCell(
+          key: const ValueKey('progress-overview-tile-exercises'),
+          label: l.progressOverviewTileExercises,
+          value: count(figures.exercises),
+        ),
+        StatCell(
+          key: const ValueKey('progress-overview-tile-busiest'),
+          label: l.progressOverviewTileBusiestWeek,
+          value: busiest == null ? '—' : count(busiest.workingSets),
+          unit: busiest == null
+              ? null
+              : l.progressOverviewSetsUnit(busiest.workingSets),
+          detail: busiest == null ? null : fmtDate(busiest.weekStart, locale),
+          semanticsLabel: busiest == null
+              ? l.progressOverviewWorkingSets(0)
+              : null,
+        ),
       ],
     );
   }
-
-  String _setupLabel(
-    AppLocalizations l,
-    CatalogSelectionEvidence? selection,
-    Map<String, int> numbers,
-  ) => selection == null
-      ? l.progressOverviewSetupUnidentified
-      : progressSetupLabel(
-          l,
-          selection,
-          isDefault: _source.isDefaultSetup(selection),
-          number: numbers[selection.contextId],
-        );
 }
+
+enum _PrsState { loading, ready, unavailable }
 
 class _StateLine extends StatelessWidget {
   const _StateLine({super.key, required this.text, this.semanticsLabel});
@@ -440,7 +447,8 @@ class _UnqualifiedLine extends StatelessWidget {
 }
 
 class _EmptyOverview extends StatelessWidget {
-  const _EmptyOverview({super.key});
+  const _EmptyOverview({super.key, required this.weeks});
+  final int weeks;
 
   @override
   Widget build(BuildContext context) {
@@ -452,7 +460,7 @@ class _EmptyOverview extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           FitLabel(
-            l.progressOverviewEmptyTitle(progressDefaultWeeks),
+            l.progressOverviewEmptyTitle(weeks),
             maxLines: 4,
             style: WorkoutType.body(
               size: 16,
@@ -465,85 +473,6 @@ class _EmptyOverview extends StatelessWidget {
             l.progressOverviewEmptyBody,
             maxLines: 6,
             style: WorkoutType.body(size: 13, color: tokens.dim),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PrRow extends StatelessWidget {
-  const _PrRow({super.key, required this.pr, required this.setup});
-
-  final ProgressOverviewPr pr;
-  final String setup;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final units = context.watch<UnitService>();
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    final record = pr.pr;
-    return Container(
-      constraints: const BoxConstraints(minHeight: 48),
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: tokens.line)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                FitLabel(
-                  pr.name,
-                  maxLines: 2,
-                  style: WorkoutType.body(
-                    size: 16,
-                    weight: FontWeight.w500,
-                    color: tokens.text,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                FitLabel(
-                  '$setup · ${fmtDate(record.date, locale, weekday: true)}',
-                  maxLines: 2,
-                  style: WorkoutType.body(size: 12, color: tokens.dim),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Flexible(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: record.weight == null
-                          ? '—'
-                          : units.fmtWt(record.weight!),
-                      style: WorkoutType.mono(size: 16, color: tokens.text),
-                    ),
-                    if (record.weight != null)
-                      TextSpan(
-                        text: units.uLabel,
-                        style: WorkoutType.mono(size: 12, color: tokens.dim),
-                      ),
-                    TextSpan(
-                      text: record.reps == null ? ' ×—' : ' ×${record.reps}',
-                      style: WorkoutType.mono(size: 14, color: tokens.dim),
-                    ),
-                  ],
-                ),
-                maxLines: 1,
-                softWrap: false,
-              ),
-            ),
           ),
         ],
       ),

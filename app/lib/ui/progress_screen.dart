@@ -5,15 +5,21 @@ import 'package:provider/provider.dart';
 
 import '../data/body_workload.dart' show WorkloadAvailability;
 import '../data/progress_sets.dart';
+import '../data/progress_weeks.dart';
+import '../data/stats_repository.dart';
 import '../l10n/app_localizations.dart';
 import '../store/local_store.dart';
+import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../theme/tokens.dart';
+import '../theme/typography.dart';
+import '../widgets/fit_label.dart';
 import 'bodyweight_view.dart';
 import 'progress_exercise.dart';
 import 'progress_heatmap.dart' show ProgressBodySurfaceBuilder;
 import 'progress_muscles.dart';
 import 'progress_overview.dart';
+import 'progress_period.dart';
 import 'progress_segments.dart';
 
 /// The sentinel value used to represent the Bodyweight target.
@@ -22,8 +28,9 @@ const String bwId = '__bodyweight__';
 /// Progress's sections, in switcher order. Overview is the default.
 enum ProgressSection { overview, muscles, exercise, bodyweight }
 
-/// Progress tab: one switcher over the Overview, Muscles, Exercise and
-/// Bodyweight sections (A1).
+/// Progress tab: a title, a line naming the scope on screen (the period and
+/// its dates for Overview and Muscles, all time for Exercise and Bodyweight)
+/// and one switcher over the four sections (A4).
 ///
 /// Opens on Overview. An [initialTarget] (a row on Today) opens on its
 /// section instead: [bwId] opens Bodyweight, anything else is an exercise id
@@ -39,9 +46,15 @@ enum ProgressSection { overview, muscles, exercise, bodyweight }
 /// and scroll choices, while another section is shown. The Muscles body is
 /// mounted only while [visible] is true AND Muscles is shown.
 ///
-/// Overview and Muscles share one snapshot stream over one window. It is
-/// created when one of them is first shown and created again (rebuilding both
-/// sections over it) when:
+/// Overview and Muscles share one period (4, 12, 26 or 52 weeks, default 12,
+/// kept while the screen lives, never stored) and one snapshot stream over
+/// one window, with the Overview's PR weeks over the same window. The window
+/// is [progressReadWeeks] weeks until 52 is chosen; that replaces the shared
+/// reads with one [progressMaxWeeks]-week read under the same streams, so
+/// both sections keep what they show until it arrives. A shorter period
+/// later needs no new read. The streams are created when Overview or Muscles
+/// is first shown and created again (rebuilding both sections over them)
+/// when:
 /// - Overview or Muscles is shown after the last snapshot was unavailable or
 ///   the stream ended, so a store that recovers is read again;
 /// - the tab becomes visible in a later week than the window's newest week.
@@ -55,6 +68,7 @@ class ProgressScreen extends StatefulWidget {
     this.clock,
     this.bodySurface,
     this.watchSnapshots,
+    this.watchPrWeeks,
   }) : assert(now == null || clock == null, 'Pass now or clock, not both');
 
   final String? initialTarget;
@@ -79,6 +93,11 @@ class ProgressScreen extends StatefulWidget {
   @visibleForTesting
   final Stream<ProgressSetsSnapshot> Function(ProgressWindow window)?
   watchSnapshots;
+
+  /// Replaces the local [StatsRepository.watchPrWeeks] behind the Overview
+  /// (tests). Called once per window; the result must be re-listenable.
+  @visibleForTesting
+  final Stream<ProgressPrWeeks> Function(ProgressWindow window)? watchPrWeeks;
 
   @override
   State<ProgressScreen> createState() => _ProgressScreenState();
@@ -106,12 +125,28 @@ class _ProgressScreenState extends State<ProgressScreen>
   late final AnimationController _fade;
 
   // Shared by Overview and Muscles; null until one of them is first shown.
-  // [_connect] replaces all three together and bumps [_snapshotGeneration],
-  // which keys both sections so they subscribe to the new stream.
+  // [_connect] replaces them together and bumps [_snapshotGeneration], which
+  // keys both sections so they subscribe to the new streams. [_widen] keeps
+  // the streams and replaces what they read.
   ProgressWindow? _window;
   SharedLatest<ProgressSetsSnapshot>? _snapshots;
+  SharedLatest<ProgressPrWeeks>? _prWeeks;
   ProgressOverviewSource? _overview;
   int _snapshotGeneration = 0;
+
+  /// The chosen period, which the period rows show.
+  int _weeks = progressDefaultWeeks;
+
+  /// The period the sections and the scope line show: [_weeks] once the
+  /// read holding it has arrived, the previous period until then.
+  int _shownWeeks = progressDefaultWeeks;
+
+  /// Weeks every new read covers: [progressReadWeeks] until a longer period
+  /// is chosen.
+  int _readWeeks = progressReadWeeks;
+
+  /// Waits for the wider read while [_shownWeeks] lags [_weeks].
+  StreamSubscription<ProgressSetsSnapshot>? _widening;
 
   DateTime _clock() => widget.now ?? widget.clock?.call() ?? DateTime.now();
 
@@ -154,24 +189,100 @@ class _ProgressScreenState extends State<ProgressScreen>
       shared.errored ||
       shared.latest?.availability == WorkloadAvailability.unavailable;
 
-  /// A new window, one new upstream watch and a new Overview source over it.
-  void _connect() {
-    final now = _clock();
-    final window = ProgressWindow.ending(now);
-    final db = context.read<LocalDatabase>();
-    final shared = SharedLatest(
+  Stream<ProgressSetsSnapshot> _readSnapshots(ProgressWindow window) =>
       widget.watchSnapshots?.call(window) ??
-          ProgressSetsRepository.local(db).watch(window),
-    );
+      ProgressSetsRepository.local(context.read<LocalDatabase>()).watch(window);
+
+  Stream<ProgressPrWeeks> _readPrWeeks(ProgressWindow window) =>
+      widget.watchPrWeeks?.call(window) ??
+      StatsRepository.local(context.read<LocalDatabase>()).watchPrWeeks(window);
+
+  /// A new window, new upstream watches and a new Overview source over them.
+  void _connect() {
+    final window = ProgressWindow.ending(_clock(), weeks: _readWeeks);
+    final shared = SharedLatest(_readSnapshots(window));
+    final prWeeks = SharedLatest(_readPrWeeks(window));
     _window = window;
     _snapshots = shared;
-    _overview = ProgressOverviewSource.local(
-      db,
-      now: now,
+    _prWeeks = prWeeks;
+    _overview = ProgressOverviewSource(
       window: window,
       snapshots: shared.stream,
+      prWeeks: prWeeks.stream,
     );
     _snapshotGeneration++;
+    _stopWidening();
+    _shownWeeks = _weeks;
+  }
+
+  /// One [_readWeeks]-week read under the same streams, ending in the same
+  /// week, so the sections keep what they show until it arrives.
+  void _widen() {
+    final shared = _snapshots;
+    if (shared == null) return;
+    if (_failed(shared)) {
+      _connect();
+      return;
+    }
+    final window = _window!.widened(_readWeeks);
+    _window = window;
+    shared.replace(_readSnapshots(window));
+    _prWeeks!.replace(_readPrWeeks(window));
+    _overview = ProgressOverviewSource(
+      window: window,
+      snapshots: shared.stream,
+      prWeeks: _prWeeks!.stream,
+    );
+  }
+
+  /// Weeks the snapshot on screen holds; none yet counts as the window's.
+  int get _arrivedWeeks =>
+      _snapshots?.latest?.window.weekCount ?? _window?.weekCount ?? _readWeeks;
+
+  /// Shows [_weeks] once a read holding it has arrived; until then keeps the
+  /// shown period and waits for it.
+  void _settleShown() {
+    if (_weeks <= _arrivedWeeks) {
+      _shownWeeks = _weeks;
+      _stopWidening();
+      return;
+    }
+    _widening ??= _snapshots?.stream.listen(
+      (_) => _arrived(),
+      onError: (Object _) => _arrived(failed: true),
+      onDone: () => _arrived(failed: true),
+    );
+  }
+
+  void _arrived({bool failed = false}) {
+    if (!mounted) return;
+    setState(() {
+      if (failed) {
+        // The sections show the failed read's state at the chosen period.
+        _shownWeeks = _weeks;
+        _stopWidening();
+      } else {
+        _settleShown();
+      }
+    });
+  }
+
+  void _stopWidening() {
+    final widening = _widening;
+    _widening = null;
+    widening?.cancel();
+  }
+
+  void _choosePeriod(int weeks) {
+    if (weeks == _weeks) return;
+    setState(() {
+      _weeks = weeks;
+      if (weeks > _readWeeks) {
+        _readWeeks = weeks;
+        _widen();
+      }
+      _settleShown();
+    });
   }
 
   @override
@@ -192,6 +303,7 @@ class _ProgressScreenState extends State<ProgressScreen>
 
   @override
   void dispose() {
+    _stopWidening();
     _fade.dispose();
     super.dispose();
   }
@@ -238,6 +350,9 @@ class _ProgressScreenState extends State<ProgressScreen>
         ProgressOverviewSection(
           key: ValueKey('progress-overview-$_snapshotGeneration'),
           source: _overview,
+          weeks: _weeks,
+          shownWeeks: _shownWeeks,
+          onWeeksChanged: _choosePeriod,
         ),
       ),
       ProgressSection.muscles => _scrolling(
@@ -246,6 +361,9 @@ class _ProgressScreenState extends State<ProgressScreen>
           key: ValueKey('progress-muscles-$_snapshotGeneration'),
           window: _window,
           snapshots: _snapshots?.stream,
+          weeks: _weeks,
+          shownWeeks: _shownWeeks,
+          onWeeksChanged: _choosePeriod,
           visible: widget.visible && _section == ProgressSection.muscles,
           bodySurface: widget.bodySurface,
         ),
@@ -260,15 +378,32 @@ class _ProgressScreenState extends State<ProgressScreen>
     };
   }
 
+  /// The scope line: the period shown and its dates, or all time.
+  String _scope(AppLocalizations l) {
+    final window = _window;
+    if (!_readsSnapshots(_section)) return l.progressScopeAllTime;
+    if (window == null) return l.progressPeriodWeeks(_shownWeeks);
+    return progressPeriodScope(l, window, _shownWeeks);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final t = context.tokens;
     final top = MediaQuery.paddingOf(context).top;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: EdgeInsets.fromLTRB(16, top + 8, 16, 8),
+          padding: EdgeInsets.fromLTRB(16, top + 12, 16, 0),
+          child: _ProgressHeader(
+            title: l.progressTitle,
+            scope: _scope(l),
+            tokens: t,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
           child: ProgressSegments(
             key: const Key('progress-sections'),
             label: l.progressSectionsLabel,
@@ -309,6 +444,57 @@ class _ProgressScreenState extends State<ProgressScreen>
   }
 }
 
+/// The page title and the scope line under it. Both stay above the scrolling
+/// content, so their text scale is capped (the title is already large): at
+/// large text the header leaves most of a small screen to the content.
+class _ProgressHeader extends StatelessWidget {
+  const _ProgressHeader({
+    required this.title,
+    required this.scope,
+    required this.tokens,
+  });
+
+  final String title, scope;
+  final WorkoutTokens tokens;
+
+  /// The largest text scale the 28 sp title follows.
+  static const double titleMaxScale = 1.3;
+
+  /// The largest text scale the 14 sp scope line follows.
+  static const double scopeMaxScale = 1.6;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      key: const Key('progress-header'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        MediaQuery.withClampedTextScaling(
+          maxScaleFactor: titleMaxScale,
+          child: Semantics(
+            header: true,
+            child: FitLabel(
+              title,
+              key: const Key('progress-title'),
+              style: WorkoutType.display(size: 28, color: tokens.text),
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        MediaQuery.withClampedTextScaling(
+          maxScaleFactor: scopeMaxScale,
+          child: FitLabel(
+            scope,
+            key: const Key('progress-scope'),
+            maxLines: 2,
+            style: WorkoutType.body(size: 14, color: tokens.dim),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// One upstream subscription shared by every listener of [stream], with the
 /// latest value replayed to a new one.
 ///
@@ -322,7 +508,7 @@ class _ProgressScreenState extends State<ProgressScreen>
 final class SharedLatest<T extends Object> {
   SharedLatest(this._source);
 
-  final Stream<T> _source;
+  Stream<T> _source;
   final _listeners = <MultiStreamController<T>>{};
   StreamSubscription<T>? _upstream;
   T? _latest;
@@ -339,6 +525,20 @@ final class SharedLatest<T extends Object> {
 
   /// The upstream's last event was an error.
   bool get errored => _errored;
+
+  /// Reads [source] instead from now on. A running upstream is cancelled and
+  /// [source] started in its place; listeners stay subscribed and [latest]
+  /// is kept (and replayed) until [source] sends its first value. Without
+  /// listeners, [source] starts with the next one.
+  void replace(Stream<T> source) {
+    _source = source;
+    _ended = false;
+    _errored = false;
+    final running = _upstream;
+    if (running == null) return;
+    _upstream = _start();
+    unawaited(running.cancel());
+  }
 
   void _listen(MultiStreamController<T> controller) {
     final cached = _latest;
