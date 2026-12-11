@@ -9,6 +9,7 @@ import 'package:alkion/widgets/line_chart.dart';
 import 'package:alkion/widgets/sparkline.dart';
 
 import '../support/screen_harness.dart';
+import '../alkion/workflows/history_extreme_shell_test.dart' show historyVolume;
 
 const _lb = <String, Object>{'unit': 'lb'};
 
@@ -66,7 +67,7 @@ void main() {
         find.byType(SessionCard),
         where: 'History lb',
       );
-      expect(find.text('13k lb'), findsOneWidget);
+      expect(historyVolume('13k lb'), findsOneWidget);
       expect(find.text('13.0k'), findsNothing);
       await harness.unmount(tester);
     });
@@ -93,7 +94,7 @@ void main() {
         find.byType(SessionCard),
         where: 'History kg',
       );
-      expect(find.text('5.9t'), findsOneWidget);
+      expect(historyVolume('5.9t'), findsOneWidget);
       await harness.unmount(tester);
     });
 
@@ -106,8 +107,8 @@ void main() {
         harness.wrap(const Scaffold(body: HistoryScreen())),
       );
       await settleReal(tester);
-      expect(find.text('0kg'), findsOneWidget);
-      expect(find.text('0.0t'), findsNothing);
+      expect(historyVolume('0kg'), findsOneWidget);
+      expect(historyVolume('0.0t'), findsNothing);
       await harness.unmount(tester);
     });
   });

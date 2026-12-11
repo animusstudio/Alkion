@@ -13,6 +13,7 @@ import 'package:alkion/ui/history_screen.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/util/dates.dart';
 import 'package:alkion/widgets/fit_label.dart';
+import 'package:alkion/widgets/stat_band.dart';
 
 import '../support/app_fonts.dart';
 import '../support/l10n_harness.dart';
@@ -21,7 +22,7 @@ import '../support/pump_until.dart';
 import '../support/screen_harness.dart';
 import '../support/stored_rows.dart';
 import '../alkion/workflows/history_extreme_shell_test.dart'
-    show daysBefore, expectWhole, exportBytes, setRow;
+    show daysBefore, expectWhole, exportBytes, historyVolume, setRow;
 
 class _NoSets implements SessionRepository {
   @override
@@ -300,14 +301,16 @@ void main() {
 
               // Legible: nothing ellipsized, no value shrunk below 18 sp (row)
               // or 16 sp (stacked).
+              // RichText, not Text: a value with a spoken label sits inside
+              // a Semantics render object.
               final texts = find.descendant(
                 of: band,
-                matching: find.byType(Text),
+                matching: find.byType(RichText),
               );
               expect(texts, findsWidgets);
               for (final element in texts.evaluate()) {
                 final paragraph = element.renderObject! as RenderParagraph;
-                final data = (element.widget as Text).data;
+                final data = (element.widget as RichText).text.toPlainText();
                 expect(
                   paragraph.didExceedMaxLines,
                   isFalse,
@@ -431,7 +434,7 @@ void main() {
         // Under the Volume figure only, never on the row.
         expect(volumeDetail(l.alkionVolumeNoEvidence), findsOneWidget);
         expect(find.text(l.alkionVolumeNoEvidence), findsOneWidget);
-        expect(find.text(l.plainHistoryKnownSets(0, 2)), findsNothing);
+        expect(find.text(l.historyKnownSetsShort(0, 2)), findsNothing);
         expectWhole(tester, l.alkionVolumeNoEvidence);
         expectLayoutHolds(tester, 'none $locale');
         semantics.dispose();
@@ -448,11 +451,11 @@ void main() {
             setRow('b', 's', '9999oops', number: 2, reps: 5),
           ],
         );
-        expect(find.text('400kg'), findsOneWidget);
-        expect(volumeDetail(l.plainHistoryKnownSets(1, 2)), findsOneWidget);
-        expect(find.text(l.plainHistoryKnownSets(1, 2)), findsOneWidget);
+        expect(historyVolume('400kg'), findsOneWidget);
+        expect(volumeDetail(l.historyKnownSetsShort(1, 2)), findsOneWidget);
+        expect(find.text(l.historyKnownSetsShort(1, 2)), findsOneWidget);
         expect(find.text(l.alkionVolumeNoEvidence), findsNothing);
-        expectWhole(tester, l.plainHistoryKnownSets(1, 2));
+        expectWhole(tester, l.historyKnownSetsShort(1, 2));
         expectLayoutHolds(tester, 'partial $locale');
         await harness.unmount(tester);
       });
@@ -461,7 +464,7 @@ void main() {
         tester,
       ) async {
         await mount(tester, locale, sets: [setRow('a', 's', '80', reps: 5)]);
-        expect(find.text('400kg'), findsOneWidget);
+        expect(historyVolume('400kg'), findsOneWidget);
         expect(
           find.descendant(
             of: find.byKey(const ValueKey('history-summary-2')),
@@ -471,7 +474,7 @@ void main() {
           reason: 'the label only, no detail',
         );
         expect(find.text(l.alkionVolumeNoEvidence), findsNothing);
-        expect(find.text(l.plainHistoryKnownSets(1, 1)), findsNothing);
+        expect(find.text(l.historyKnownSetsShort(1, 1)), findsNothing);
         await harness.unmount(tester);
       });
 
@@ -531,13 +534,13 @@ void main() {
       testWidgets('an empty window shows 0kg and 0lb, unexplained, in '
           '$locale', (tester) async {
         await mount(tester, locale, sets: [setRow('w', 's', '60', warmup: 1)]);
-        expect(find.text('0kg'), findsOneWidget);
+        expect(historyVolume('0kg'), findsOneWidget);
         expect(volumeDash(l), findsNothing);
         expect(find.text(l.alkionVolumeNoEvidence), findsNothing);
         expect(find.textContaining(RegExp(r'\d/\d')), findsNothing);
         harness.units.setUnit(Unit.lb);
         await settleReal(tester, ticks: 5);
-        expect(find.text('0lb'), findsOneWidget);
+        expect(historyVolume('0lb'), findsOneWidget);
         expect(volumeDash(l), findsNothing);
         expectLayoutHolds(tester, 'empty $locale');
         await harness.unmount(tester);
@@ -567,8 +570,99 @@ void main() {
       for (final zero in ['0', '0kg']) {
         expect(find.text(zero), findsNothing, reason: zero);
       }
+      // The header's count is unread too: empty, never "0 workouts".
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('history-sessions-logged')))
+            .data,
+        isEmpty,
+      );
+      expect(find.text(l.historySessionsLogged(0)), findsNothing);
       expect(find.text(l.historyEmpty), findsNothing);
       expect(find.text(l.alkionVolumeNoEvidence), findsNothing);
+      expect(
+        find.byKey(const ValueKey('history-summary-unavailable')),
+        findsNothing,
+      );
+      semantics.dispose();
+      await harness.unmount(tester);
+    });
+
+    testWidgets('a failed read shows and speaks every figure as not loaded, '
+        'never loading or zero', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final l = lookupAppLocalizations(const Locale('en'));
+      await harness.open(tester);
+      setPhone(tester, width: 412);
+      await tester.pumpWidget(
+        harness.wrap(
+          Scaffold(
+            body: HistoryScreen(
+              sessions: Stream<List<HistorySessionRow>>.error(
+                StateError('synthetic read failure'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await settleReal(tester, ticks: 5);
+      for (var i = 0; i < 3; i++) {
+        final cell = find.byKey(ValueKey('history-summary-$i'));
+        expect(
+          find.descendant(of: cell, matching: find.text('—')),
+          findsOneWidget,
+        );
+        final spoken = tester.getSemantics(cell).label;
+        expect(spoken, contains(l.plainTodayCouldntLoad));
+        expect(spoken, isNot(contains(l.todayStatLoading)));
+        expect(spoken, isNot(contains('—')));
+      }
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('history-summary-unavailable')),
+          matching: find.text(l.plainTodayCouldntLoad),
+        ),
+        findsOneWidget,
+      );
+      for (final zero in ['0', '0kg']) {
+        expect(find.text(zero), findsNothing, reason: zero);
+      }
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('history-sessions-logged')))
+            .data,
+        isEmpty,
+      );
+      expect(find.text(l.historyEmpty), findsNothing);
+      expect(find.text(l.alkionVolumeNoEvidence), findsNothing);
+      expect(find.textContaining('synthetic read failure'), findsNothing);
+      expectLayoutHolds(tester, 'failed read');
+      semantics.dispose();
+      await harness.unmount(tester);
+    });
+
+    testWidgets('the volume number and its unit are set apart, spoken whole', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await harness.open(tester);
+      setPhone(tester, width: 412);
+      await tester.pumpWidget(
+        harness.wrap(const Scaffold(body: HistoryScreen())),
+      );
+      await pumpUntilFound(tester, find.byType(SessionCard));
+      await settleReal(tester, ticks: 5);
+      final cell = find.byKey(const ValueKey('history-summary-2'));
+      final number = tester.widget<Text>(historyVolume('5.9t'));
+      expect(number.data, '5.9');
+      final tokens = tester.element(cell).tokens;
+      expect(number.style?.fontSize, StatBand.valueStyle(tokens).fontSize);
+      final unit = tester.widget<Text>(
+        find.descendant(of: cell, matching: find.text('t')),
+      );
+      expect(unit.style?.fontSize, StatBand.unitStyle(tokens).fontSize);
+      expect(unit.style?.color, tokens.dim);
+      expect(tester.getSemantics(cell).label, contains('5.9t'));
       semantics.dispose();
       await harness.unmount(tester);
     });

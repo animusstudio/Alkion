@@ -80,6 +80,26 @@ void main() {
     });
   });
 
+  group('fmtVolumeParts', () {
+    test('splits fmtVolume\'s own string into number and unit', () {
+      for (final (kg, unit, value, suffix) in [
+        (0.0, Unit.kg, '0', 'kg'),
+        (850.0, Unit.kg, '850', 'kg'),
+        (1482.5, Unit.kg, '1.5', 't'),
+        (9950.0, Unit.kg, '10', 't'),
+        (385.6, Unit.lb, '850', 'lb'),
+        (1482.5, Unit.lb, '3.3', 'k lb'),
+        (5879.0, Unit.lb, '13', 'k lb'),
+        (-9007199254740991.0, Unit.kg, '-9007199254740991', 'kg'),
+      ]) {
+        final parts = fmtVolumeParts(kg, unit);
+        expect((parts.value, parts.unit), (value, suffix), reason: '$kg');
+        // Joined as the formatter joins them: nothing between.
+        expect('${parts.value}${parts.unit}', fmtVolume(kg, unit));
+      }
+    });
+  });
+
   group('fmtBodyweight', () {
     test('whole number returns bare integer', () {
       expect(fmtBodyweight(80), '80');

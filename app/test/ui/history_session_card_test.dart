@@ -1,5 +1,6 @@
 import 'package:alkion/store/local_store.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:alkion/data/history_numeric_evidence.dart';
@@ -283,7 +284,7 @@ void main() {
     await tester.pumpWidget(card(FakeSessionRepository([logged(100)])));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('40 min'), findsOneWidget);
+    expect(find.textContaining('40\u00a0min'), findsOneWidget);
     expect(find.textContaining('40m'), findsNothing);
   });
 
@@ -311,10 +312,74 @@ void main() {
       // The name alone; its focus opens the meta line.
       expect(find.text('Upper A'), findsOneWidget);
       expect(
-        find.text(['Push', '3 exercises', '40 min'].join(historyMetaSeparator)),
+        find.text(
+          [
+            'Push',
+            '3\u00a0exercises',
+            '40\u00a0min',
+          ].join(historyMetaSeparator),
+        ),
         findsOneWidget,
       );
       expect(historyMetaSeparator, '\u00a0· ');
+    });
+
+    testWidgets('a count stays with its noun when the meta line wraps '
+        '(320 dp, 2.0x, de)', (tester) async {
+      tester.view.physicalSize = const Size(640, 1800);
+      tester.view.devicePixelRatio = 2;
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final de = lookupAppLocalizations(const Locale('de'));
+      await tester.pumpWidget(
+        wrapL10n(
+          SingleChildScrollView(
+            child: SessionCard(
+              session: HistorySessionRow(
+                localRevision: 1,
+                id: 'S',
+                date: '2026-09-23',
+                splitLabel: 'Oberkörper · Brust und Schultern',
+                durationMin: 57,
+                exerciseCount: 1,
+                prCount: 2,
+                tonnageKg: 500,
+              ),
+              catalogMap: catalog,
+              sessionRepo: FakeSessionRepository([]),
+              units: UnitService(),
+            ),
+          ),
+          locale: const Locale('de'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final meta = [
+        'Brust und Schultern',
+        de.historyExerciseCountShort(1),
+        de.plainHistoryDurationMinutes(57),
+      ].join(historyMetaSeparator);
+      expect(de.historyExerciseCountShort(1), '1\u00a0Übung');
+      expect(de.plainHistoryDurationMinutes(57), '57\u00a0Min.');
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: find.text(meta), matching: find.byType(RichText)),
+      );
+      double lineOf(int offset) => paragraph
+          .getOffsetForCaret(TextPosition(offset: offset), Rect.zero)
+          .dy;
+      expect(
+        lineOf(meta.length - 1),
+        greaterThan(lineOf(0)),
+        reason: 'the line must wrap for this to prove anything',
+      );
+      // Every no-break space keeps both of its neighbours on one line.
+      for (var i = 0; i < meta.length; i++) {
+        if (meta[i] != '\u00a0') continue;
+        expect(lineOf(i - 1), lineOf(i + 1), reason: 'split at $i of "$meta"');
+      }
+      expect(tester.takeException(), isNull);
+      expectNoSplitWords(tester, within: find.byType(SessionCard));
     });
 
     testWidgets('the meta line skips the parts a workout lacks', (
@@ -327,13 +392,15 @@ void main() {
         ),
       );
       expect(find.text('Upper A'), findsOneWidget);
-      expect(find.text('3 exercises'), findsOneWidget);
+      expect(find.text('3\u00a0exercises'), findsOneWidget);
       await tester.pumpWidget(
         card(FakeSessionRepository([]), session: row(label: null)),
       );
       expect(find.text('—'), findsOneWidget);
       expect(
-        find.text(['3 exercises', '40 min'].join(historyMetaSeparator)),
+        find.text(
+          ['3\u00a0exercises', '40\u00a0min'].join(historyMetaSeparator),
+        ),
         findsOneWidget,
       );
     });
@@ -389,8 +456,8 @@ void main() {
         expect(find.textContaining(localizedDaysAgo(l, today)), findsNothing);
         for (final coverage in [
           l.alkionVolumeNoEvidence,
-          l.plainHistoryKnownSets(0, 1),
-          l.plainHistoryKnownSets(1, 2),
+          l.historyKnownSetsShort(0, 1),
+          l.historyKnownSetsShort(1, 2),
         ]) {
           expect(find.textContaining(coverage), findsNothing);
         }
@@ -662,7 +729,7 @@ void main() {
       // Partial: the known count.
       (
         [storedSet(List.filled(400, '9').join()), storedSet('x')],
-        l.plainHistoryKnownSets(1, 2),
+        l.historyKnownSetsShort(1, 2),
       ),
       // Full or empty: no line.
       ([storedSet('80')], null),

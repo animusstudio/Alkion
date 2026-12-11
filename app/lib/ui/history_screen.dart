@@ -14,6 +14,7 @@ import '../theme/alkion_icon.dart';
 import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
+import '../units/unit_format.dart';
 import '../units/unit_service.dart';
 import '../data/finished_session_store.dart';
 import '../session/resume.dart';
@@ -109,6 +110,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               lastFinished,
               catalogLoaded: catalogSnap.hasData,
               sessionsLoaded: sessionSnap.hasData,
+              sessionsFailed: sessionSnap.hasError,
             );
           },
         );
@@ -177,6 +179,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     FinishedSession? lastFinished, {
     bool catalogLoaded = true,
     bool sessionsLoaded = true,
+    bool sessionsFailed = false,
   }) {
     // Capture the app-scoped owner before an owed delete can outlive this view.
     final manager = context.read<SessionManager>();
@@ -203,12 +206,24 @@ class _HistoryScreenState extends State<HistoryScreen> {
         bottomNavInset(context),
       ),
       children: [
-        inset(_Header(sessionCount: sessions.length, tokens: tokens)),
+        // An unread count is never shown as zero.
+        inset(
+          _Header(
+            sessionCount: sessionsLoaded && !sessionsFailed
+                ? sessions.length
+                : null,
+            tokens: tokens,
+          ),
+        ),
         inset(
           _Summary(
             window: recent,
             units: units,
-            loading: !sessionsLoaded,
+            state: sessionsFailed
+                ? _SummaryState.failed
+                : sessionsLoaded
+                ? _SummaryState.read
+                : _SummaryState.loading,
             tokens: tokens,
           ),
           top: 26,
@@ -225,7 +240,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
             top: 8,
           ),
         // Empty state
-        if (sessionsLoaded && sessions.isEmpty)
+        if (sessionsLoaded && !sessionsFailed && sessions.isEmpty)
           inset(
             Center(
               child: Text(
@@ -337,7 +352,9 @@ double? historyDisplayLoadKg(LoggedSet set, Unit unit) =>
 class _Header extends StatelessWidget {
   const _Header({required this.sessionCount, required this.tokens});
 
-  final int sessionCount;
+  /// Null until the workouts are read (or when they cannot be): the line
+  /// stays empty rather than reading as zero.
+  final int? sessionCount;
   final WorkoutTokens tokens;
 
   @override
@@ -352,7 +369,11 @@ class _Header extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          l.historySessionsLogged(sessionCount),
+          switch (sessionCount) {
+            final count? => l.historySessionsLogged(count),
+            null => '',
+          },
+          key: const ValueKey('history-sessions-logged'),
           style: WorkoutType.body(size: 14, color: tokens.dim),
         ),
       ],
@@ -362,6 +383,19 @@ class _Header extends StatelessWidget {
 
 // ── 4-week summary ────────────────────────────────────────────────────────────
 
+/// Whether the summary's workouts are read.
+enum _SummaryState {
+  /// Not yet: every figure is a `—` spoken as loading.
+  loading,
+
+  /// The read failed: every figure is a `—` spoken, and shown, as not
+  /// loaded.
+  failed,
+
+  /// Read: the figures.
+  read,
+}
+
 /// The four-week summary: its period named once, then one [StatBand] with
 /// workouts, PRs and volume. Volume shows exact evidence only, never the
 /// legacy tonnage, a clamp or a zero for unknown sets; its detail line names
@@ -370,15 +404,13 @@ class _Summary extends StatelessWidget {
   const _Summary({
     required this.window,
     required this.units,
-    required this.loading,
+    required this.state,
     required this.tokens,
   });
 
   final List<HistorySessionRow> window;
   final UnitService units;
-
-  /// True until the workouts are read: every figure is a spoken `—`.
-  final bool loading;
+  final _SummaryState state;
   final WorkoutTokens tokens;
 
   @override
@@ -400,12 +432,24 @@ class _Summary extends StatelessWidget {
             volume.state == HistoryVolumeState.partial) &&
         volumeKg == null;
 
+    final read = state == _SummaryState.read;
+    // Spoken instead of an unread figure's `—`.
+    final unread = switch (state) {
+      _SummaryState.loading => l.todayStatLoading,
+      _SummaryState.failed => l.plainTodayCouldntLoad,
+      _SummaryState.read => null,
+    };
+    // The number in the value style, its unit small and dim; spoken whole.
+    final volumeParts = volumeKg == null
+        ? null
+        : fmtVolumeParts(volumeKg, units.unit);
+
     StatCell count(int i, String label, int value) => StatCell(
       key: ValueKey('history-summary-$i'),
       label: label,
-      value: loading ? '—' : '$value',
-      semanticsLabel: loading ? l.todayStatLoading : null,
-      countTo: loading ? null : value,
+      value: read ? '$value' : '—',
+      semanticsLabel: unread,
+      countTo: read ? value : null,
     );
 
     return Column(
@@ -425,17 +469,27 @@ class _Summary extends StatelessWidget {
             StatCell(
               key: const ValueKey('history-summary-2'),
               label: l.historySummaryVolume,
-              value: loading || volumeKg == null ? '—' : units.fmtVol(volumeKg),
-              semanticsLabel: loading
-                  ? l.todayStatLoading
-                  : volumeKg == null
-                  ? l.alkionVolumeUnavailableLabel
-                  : null,
-              detail: loading ? null : historyCoverageLine(l, volume),
+              value: read ? volumeParts?.value ?? '—' : '—',
+              unit: read ? volumeParts?.unit : null,
+              semanticsLabel:
+                  unread ??
+                  (volumeKg == null
+                      ? l.alkionVolumeUnavailableLabel
+                      : units.fmtVol(volumeKg)),
+              detail: read ? historyCoverageLine(l, volume) : null,
             ),
           ],
         ),
-        if (!loading && outOfRange) ...[
+        if (state == _SummaryState.failed) ...[
+          const SizedBox(height: 8),
+          FitLabel(
+            l.plainTodayCouldntLoad,
+            key: const ValueKey('history-summary-unavailable'),
+            maxLines: 2,
+            style: WorkoutType.body(size: 12, color: tokens.dim),
+          ),
+        ],
+        if (read && outOfRange) ...[
           const SizedBox(height: 8),
           FitLabel(
             l.alkionVolumeOutOfRange(units.uLabel),
@@ -448,15 +502,15 @@ class _Summary extends StatelessWidget {
   }
 }
 
-/// History's coverage line for [evidence]: a partial count names its known
-/// sets; no known evidence, or none at all, says so; full or empty evidence
-/// needs no line.
+/// History's coverage line for [evidence], shown under the Volume figure: a
+/// partial count names its known sets in short ("9 of 14 sets"); no known
+/// evidence, or none at all, says so; full or empty evidence needs no line.
 String? historyCoverageLine(
   AppLocalizations l,
   HistoryVolumeEvidence? evidence,
 ) => switch (evidence?.state) {
   null || HistoryVolumeState.none => l.alkionVolumeNoEvidence,
-  HistoryVolumeState.partial => l.plainHistoryKnownSets(
+  HistoryVolumeState.partial => l.historyKnownSetsShort(
     evidence!.known,
     evidence.total,
   ),

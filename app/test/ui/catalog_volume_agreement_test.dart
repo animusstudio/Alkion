@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/pump_until.dart';
 import '../support/screen_harness.dart';
+import '../alkion/workflows/history_extreme_shell_test.dart' show historyVolume;
 
 // Catalog workouts in History volume, A2 and A3 as shown: for the same
 // catalog workouts, the History cards, the 4-week tile and each workout's
@@ -148,18 +149,18 @@ void main() {
       await pumpUntilFound(tester, find.byType(SessionCard));
       await settleReal(tester, ticks: 5);
       // The tile: both workouts, 2 of 5 working sets known, under Volume.
-      expect(find.text(volume), findsOneWidget);
+      expect(historyVolume(volume), findsOneWidget);
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('history-summary-2')),
-          matching: find.text(l.plainHistoryKnownSets(2, 5)),
+          matching: find.text(l.historyKnownSetsShort(2, 5)),
         ),
         findsOneWidget,
       );
       // The rows show no coverage; their evidence still reads as each
       // workout's summary does: the weighted one 2 of 4, the other none.
       for (final text in [
-        l.plainHistoryKnownSets(2, 4),
+        l.historyKnownSetsShort(2, 4),
         l.alkionVolumeNoEvidence,
       ]) {
         expect(
@@ -177,7 +178,7 @@ void main() {
           card.session.id: historyCoverageLine(l, card.session.volumeEvidence),
       };
       expect(rows, {
-        _weighted: l.plainHistoryKnownSets(2, 4),
+        _weighted: l.historyKnownSetsShort(2, 4),
         _unweighted: l.alkionVolumeNoEvidence,
       });
 
