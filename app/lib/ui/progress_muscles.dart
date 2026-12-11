@@ -9,35 +9,40 @@ import '../data/progress_sets.dart';
 import '../data/progress_weeks.dart';
 import '../l10n/app_localizations.dart';
 import '../store/local_store.dart';
+import '../theme/alkion_icon.dart';
 import '../theme/app_theme.dart';
-import '../theme/tokens.dart';
 import '../theme/motion.dart';
 import '../theme/typography.dart';
 import '../util/dates.dart';
+import '../widgets/dot_chart.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/section_label.dart';
-import '../widgets/text_motion.dart';
 import 'body_figure.dart' show workloadRegionLabel;
 import 'progress_heatmap.dart';
-import 'progress_segments.dart';
+import 'progress_period.dart';
 
-/// Progress's Muscles section (A3, A4, A5, A9): weekly working sets for a
-/// chosen body region over 4, 12 or 26 weeks, and a body heatmap of the same
-/// period's counts.
+/// Progress's Muscles section (A8, A9): data first. The period row, a header
+/// with an info button, the body coloured by the period's set counts with a
+/// Primary/All toggle on the figure, the legend, the count of sets not
+/// attributed (when any), and all 13 regions ranked by their set count, each
+/// opening its weekly trend in place.
 ///
-/// Counts come from the muscle profile recorded with each set (D1), primary
-/// role by default with an "all roles" toggle (D2). A region count is the
-/// number of distinct sets touching it; counts overlap across regions and
-/// no total across regions is shown.
+/// Counts come from the muscle profile recorded with each set, primary role
+/// by default with an "all roles" choice. A region count is the number of
+/// distinct sets touching it; counts overlap across regions and no total
+/// across regions is shown. How sets are counted is in a sheet
+/// ([showProgressMusclesInfo]), not on the page.
 ///
-/// Not scrollable itself: mount it inside the Progress scroll view. With no
+/// Not scrollable itself: mount it inside the Progress scroll view, with no
+/// horizontal padding: the region rows reach the screen edges for their
+/// press highlight, and the section insets everything else by 16 dp. With no
 /// [snapshots] it reads the [LocalDatabase] from the context once, at mount,
 /// with one mount-time `DateTime.now()` for the window. A shared stream
 /// (e.g. the Overview's) is passed with its [window]; it must be
 /// re-listenable, as [ProgressSetsRepository.watch] is.
 ///
 /// The period is the Progress screen's, shared with the Overview: [weeks] is
-/// the chosen one (the period control shows it), [shownWeeks] the one the
+/// the chosen one (the period row shows it), [shownWeeks] the one the
 /// content shows (it lags [weeks] only while a wider read loads), and
 /// [onWeeksChanged] reports a new choice. Without [onWeeksChanged] the
 /// section keeps its own period. Content never shows more weeks than the
@@ -71,6 +76,10 @@ class ProgressMusclesSection extends StatefulWidget {
   /// Replaces the native body (tests).
   final ProgressBodySurfaceBuilder? bodySurface;
 
+  /// The key of [region]'s row, for tests.
+  static Key regionKey(WorkloadMuscle region) =>
+      ValueKey('progress-muscles-region-${region.name}');
+
   @override
   State<ProgressMusclesSection> createState() => _ProgressMusclesSectionState();
 }
@@ -81,15 +90,31 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
   late int _weeks = widget.weeks;
   ProgressRoleFilter _role = ProgressRoleFilter.primary;
 
-  /// The region the user chose; null follows the busiest region.
+  /// Whether the user chose which region is open; until then the busiest
+  /// region of the view is.
+  bool _regionChosen = false;
+
+  /// The region the user opened; null with [_regionChosen] is none open.
   WorkloadMuscle? _region;
 
-  /// The week whose exact count is shown under the chart; null is the newest.
+  /// The week whose exact count is shown under the trend; null is the
+  /// newest. Cleared when the region or the shown period changes.
   String? _week;
+  int? _weekIn;
 
+  /// Each region row's place, to keep the tapped row still on screen while
+  /// another row opens or closes above it.
+  final _rowKeys = {
+    for (final region in WorkloadMuscle.values) region: GlobalKey(),
+  };
+
+  // The summary costs most; it depends on the snapshot and the period only,
+  // so a role change or a week pick reuses it. The view adds the role.
   ProgressSetsSnapshot? _summarized;
   int? _summarizedWeeks;
   ProgressMuscleSummary? _summary;
+  ProgressMusclesView? _view;
+  ProgressRoleFilter? _viewRole;
 
   @override
   void initState() {
@@ -112,10 +137,7 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
   }
 
   void _choose(int weeks) {
-    setState(() {
-      _weeks = weeks;
-      _week = null;
-    });
+    setState(() => _weeks = weeks);
     widget.onWeeksChanged?.call(weeks);
   }
 
@@ -125,15 +147,62 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
     snapshot.window.weekCount,
   );
 
-  /// The summary does not depend on the role, so a role switch reuses it.
-  ProgressMuscleSummary _summaryFor(ProgressSetsSnapshot snapshot, int weeks) {
+  ProgressMusclesView _viewFor(ProgressSetsSnapshot snapshot, int weeks) {
     if (!identical(snapshot, _summarized) || _summarizedWeeks != weeks) {
       _summarized = snapshot;
       _summarizedWeeks = weeks;
       _summary = progressMuscleSummary(snapshot, weeks: weeks);
+      _view = null;
     }
-    return _summary!;
+    if (_view == null || _viewRole != _role) {
+      _viewRole = _role;
+      _view = progressMusclesView(
+        snapshot,
+        weeks: weeks,
+        role: _role,
+        summary: _summary,
+      );
+    }
+    return _view!;
   }
+
+  /// Opens [region], or closes it when it is the open one, keeping its row
+  /// where it is on screen.
+  void _toggle(WorkloadMuscle region, WorkloadMuscle? open) {
+    final before = _rowTop(region);
+    setState(() {
+      _regionChosen = true;
+      _region = region == open ? null : region;
+      _week = null;
+    });
+    if (before == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final after = _rowTop(region);
+      final position = Scrollable.maybeOf(context)?.position;
+      if (after == null || position == null || !position.hasPixels) return;
+      final shift = after - before;
+      if (shift.abs() < .5) return;
+      position.jumpTo(
+        (position.pixels + shift).clamp(
+          position.minScrollExtent,
+          position.maxScrollExtent,
+        ),
+      );
+    });
+  }
+
+  double? _rowTop(WorkloadMuscle region) {
+    final box = _rowKeys[region]!.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || !box.attached) return null;
+    return box.localToGlobal(Offset.zero).dy;
+  }
+
+  void _openInfo(int weeks, int? unattributed) => showProgressMusclesInfo(
+    context,
+    weeks: weeks,
+    unattributedSets: unattributed,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -145,12 +214,11 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
             ? ProgressSetsSnapshot.unavailable(snap.data?.window ?? _window)
             : snap.requireData;
         final weeks = _shown(snapshot);
-        final view = progressMusclesView(
-          snapshot,
-          weeks: weeks,
-          role: _role,
-          summary: _summaryFor(snapshot, weeks),
-        );
+        if (weeks != _weekIn) {
+          _weekIn = weeks;
+          _week = null;
+        }
+        final view = _viewFor(snapshot, weeks);
         return _content(context, view, snapshot.window, weeks);
       },
     );
@@ -163,60 +231,51 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
     int weeks,
   ) {
     final l = AppLocalizations.of(context), t = context.tokens;
-    final dim = WorkoutType.body(size: 12, color: t.dim);
+    final ready = view.isReady && view.hasAnyRows && view.eligibleSets > 0;
+    final unattributed = ready ? view.unattributedSets : null;
     final children = <Widget>[
-      SectionLabel(label: l.progressMusclesTitle),
+      _inset(ProgressPeriodTabs(weeks: _weeks, onChanged: _choose)),
       const SizedBox(height: 8),
-      FitLabel(
-        l.progressMusclesSource,
-        key: const Key('progress-muscles-source'),
-        maxLines: 6,
-        style: dim,
+      // The info button's icon ends on the content edge.
+      Padding(
+        padding: const EdgeInsetsDirectional.only(start: 16, end: 2),
+        child: SectionLabel(
+          label: l.progressMusclesTitle,
+          action: IconButton(
+            key: const Key('progress-muscles-info'),
+            tooltip: l.progressMusclesInfo,
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            onPressed: () => _openInfo(weeks, unattributed),
+            icon: AlkionIcon(AlkionGlyph.info, size: 20, color: t.dim),
+          ),
+        ),
       ),
-      const SizedBox(height: 16),
-      ProgressSegments(
-        key: const Key('progress-muscles-periods'),
-        label: l.progressMusclesPeriodLabel,
-        options: [
-          for (final weeks in progressPeriods)
-            (
-              key: ValueKey('progress-muscles-period-$weeks'),
-              label: l.progressMusclesPeriod(weeks),
-              selected: weeks == _weeks,
-              onTap: () => _choose(weeks),
-            ),
-        ],
-      ),
-      const SizedBox(height: 8),
-      ProgressSegments(
-        key: const Key('progress-muscles-roles'),
-        label: l.progressMusclesRoleLabel,
-        options: [
-          for (final role in ProgressRoleFilter.values)
-            (
-              key: ValueKey('progress-muscles-role-${role.name}'),
-              label: role == ProgressRoleFilter.primary
-                  ? l.progressMusclesRolePrimary
-                  : l.progressMusclesRoleAny,
-              selected: role == _role,
-              onTap: () => setState(() => _role = role),
-            ),
-        ],
-      ),
-      const SizedBox(height: 8),
-      FitLabel(l.progressMusclesRoleHint, maxLines: 4, style: dim),
-      const SizedBox(height: 16),
     ];
-    Widget state(String key, String text, {String? semantics}) => Semantics(
-      label: semantics,
-      excludeSemantics: semantics != null,
-      child: FitLabel(
-        text,
-        key: Key(key),
-        maxLines: 4,
-        style: WorkoutType.body(size: 14, color: t.dim),
+    Widget state(String key, String text, {String? semantics}) => _inset(
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Semantics(
+          label: semantics,
+          excludeSemantics: semantics != null,
+          child: FitLabel(
+            text,
+            key: Key(key),
+            maxLines: 4,
+            style: WorkoutType.body(size: 14, color: t.dim),
+          ),
+        ),
       ),
     );
+    final role = _RoleToggle(
+      role: _role,
+      onChanged: (role) => setState(() => _role = role),
+    );
+    final unattributedLine = unattributed != null && unattributed > 0
+        ? _UnattributedLine(
+            count: unattributed,
+            onTap: () => _openInfo(weeks, unattributed),
+          )
+        : null;
     if (!view.isReady) {
       children.add(
         view.availability == WorkloadAvailability.loading
@@ -239,42 +298,76 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
           l.progressMusclesPeriodEmpty(weeks),
         ),
       );
+    } else if (!view.hasAttributedSets) {
+      // The role can still change what is shown: its toggle stays.
+      children.addAll([
+        _inset(ProgressFigureControls(trailing: role)),
+        state('progress-muscles-no-attributed', l.progressMusclesNoAttributed),
+        ?unattributedLine,
+      ]);
     } else {
       children.addAll([
-        FitLabel(
-          l.progressMusclesCoverage(view.unattributedSets),
-          key: const Key('progress-muscles-coverage'),
-          maxLines: 6,
-          style: WorkoutType.body(size: 14, color: t.text),
+        const SizedBox(height: 4),
+        _inset(
+          ProgressHeatmap(
+            counts: view.periodCounts,
+            weeks: weeks,
+            visible: widget.visible,
+            surface: widget.bodySurface,
+            trailing: role,
+          ),
         ),
-        const SizedBox(height: 16),
-        if (!view.hasAttributedSets)
-          state('progress-muscles-no-attributed', l.progressMusclesNoAttributed)
-        else
-          ..._attributed(context, view, window, weeks),
+        const SizedBox(height: 4),
+        ?unattributedLine,
+        const SizedBox(height: 8),
+        ..._regions(context, view, window, weeks),
       ]);
     }
-    return Column(
-      key: const Key('progress-muscles'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: children,
+    return Material(
+      type: MaterialType.transparency,
+      child: Column(
+        key: const Key('progress-muscles'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: children,
+      ),
     );
   }
 
-  List<Widget> _attributed(
+  List<Widget> _regions(
     BuildContext context,
     ProgressMusclesView view,
     ProgressWindow window,
     int weeks,
   ) {
-    final l = AppLocalizations.of(context), t = context.tokens;
     final counts = view.periodCounts;
-    var busiest = WorkloadMuscle.values.first;
-    for (final region in WorkloadMuscle.values) {
-      if (counts[region]! > counts[busiest]!) busiest = region;
-    }
-    final region = _region ?? busiest;
+    final ranked = progressMusclesRanked(counts);
+    final open = _regionChosen ? _region : ranked.first;
+    final largest = counts[ranked.first]!;
+    return [
+      _inset(const _Hairline()),
+      _RegionRows(
+        key: const Key('progress-muscles-regions'),
+        ranked: ranked,
+        counts: counts,
+        largest: largest,
+        open: open,
+        rowKeys: _rowKeys,
+        onTap: (region) => _toggle(region, open),
+        trend: open == null ? null : _trend(context, view, window, weeks, open),
+      ),
+    ];
+  }
+
+  Widget _trend(
+    BuildContext context,
+    ProgressMusclesView view,
+    ProgressWindow window,
+    int weeks,
+    WorkloadMuscle region,
+  ) {
+    final l = AppLocalizations.of(context), t = context.tokens;
+    final locale = l.localeName;
     final weekly = view.weeklyCounts(region);
     final starts = window.lastWeeks(weeks);
     var selected = starts.length - 1;
@@ -282,170 +375,293 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
       final i = starts.indexOf(_week!);
       if (i >= 0) selected = i;
     }
-    final locale = l.localeName;
-    String bar(int i) =>
-        l.progressMusclesWeekBar(weekly[i], fmtDate(starts[i], locale));
     final name = workloadRegionLabel(context, region);
-    return [
-      SectionLabel(label: l.progressHeatmapTitle),
-      const SizedBox(height: 12),
-      ProgressHeatmap(
-        counts: counts,
-        weeks: weeks,
-        visible: widget.visible,
-        surface: widget.bodySurface,
-      ),
-      const SizedBox(height: 24),
-      SectionLabel(label: l.progressMusclesRegionLabel),
-      const SizedBox(height: 12),
-      _RegionChooser(
-        counts: counts,
-        selected: region,
-        onSelected: (r) => setState(() {
-          _region = r;
-          _week = null;
-        }),
-      ),
-      const SizedBox(height: 8),
-      FitLabel(
-        l.progressMusclesSharedNote,
-        key: const Key('progress-muscles-shared-note'),
-        maxLines: 4,
-        style: WorkoutType.body(size: 12, color: t.dim),
-      ),
-      const SizedBox(height: 24),
-      FitLabel(
-        l.progressMusclesRegionPeriod(counts[region]!, name, weeks),
-        key: const Key('progress-muscles-region-period'),
-        maxLines: 3,
-        style: WorkoutType.body(
-          size: 16,
-          weight: FontWeight.w500,
-          color: t.text,
+    String line(int i) => l.progressMusclesRegionWeek(
+      weekly[i],
+      name,
+      fmtDate(starts[i], locale).replaceAll(' ', '\u00A0'),
+    );
+    final axis = WorkoutType.mono(size: 12, color: t.dim);
+    return TweenAnimationBuilder<double>(
+      // A new region fades in once; a week pick does not replay it.
+      key: ValueKey('progress-muscles-trend-${region.name}'),
+      tween: Tween(begin: 0, end: 1),
+      duration: Motion.of(context, Motion.base),
+      curve: Motion.curve,
+      builder: (context, opacity, child) =>
+          Opacity(opacity: opacity, child: child),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DotColumns(
+              key: const Key('progress-muscles-trend'),
+              values: weekly,
+              height: _trendHeight,
+              semanticsLabel: l.progressMusclesChartCaption,
+              semanticsValue: line,
+              selected: selected,
+              onSelected: (i) => setState(() => _week = starts[i]),
+              columnKey: (i) => ValueKey('progress-muscles-week-$i'),
+            ),
+            const SizedBox(height: 8),
+            ExcludeSemantics(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: FitLabel(fmtDate(starts.first, locale), style: axis),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FitLabel(
+                      fmtDate(starts.last, locale),
+                      textAlign: TextAlign.end,
+                      style: axis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Semantics(
+              container: true,
+              liveRegion: true,
+              child: FitLabel(
+                line(selected),
+                key: const Key('progress-muscles-selected-week'),
+                maxLines: 3,
+                style: WorkoutType.mono(size: 12.5, color: t.dim),
+              ),
+            ),
+          ],
         ),
       ),
-      const SizedBox(height: 4),
-      FitLabel(
-        l.progressMusclesChartCaption,
-        maxLines: 2,
-        style: WorkoutType.body(size: 12, color: t.dim),
-      ),
-      const SizedBox(height: 8),
-      _WeekBars(
-        key: const Key('progress-muscles-chart'),
-        counts: weekly,
-        labels: [for (var i = 0; i < weekly.length; i++) bar(i)],
-        firstLabel: fmtDate(starts.first, locale),
-        lastLabel: fmtDate(starts.last, locale),
-        selected: selected,
-        onSelected: (i) => setState(() => _week = starts[i]),
-      ),
-      const SizedBox(height: 8),
-      Semantics(
-        container: true,
-        liveRegion: true,
-        child: FitLabel(
-          bar(selected),
-          key: const Key('progress-muscles-selected-week'),
-          maxLines: 2,
-          style: WorkoutType.mono(size: 14, color: t.text),
-        ),
-      ),
-    ];
+    );
   }
 }
 
-/// The 13 regions, each with its own period count (A5: shared sets count in
-/// every region they touch; no total is offered).
-class _RegionChooser extends StatelessWidget {
-  const _RegionChooser({
-    required this.counts,
-    required this.selected,
-    required this.onSelected,
+/// Height of a region's weekly trend.
+const double _trendHeight = 54;
+
+Widget _inset(Widget child) =>
+    Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: child);
+
+/// The 13 regions ranked by [counts], highest first; ties keep the
+/// [WorkloadMuscle] order. Every region is listed, zeros included.
+List<WorkloadMuscle> progressMusclesRanked(Map<WorkloadMuscle, int> counts) {
+  final ranked = [...WorkloadMuscle.values];
+  ranked.sort((a, b) {
+    final byCount = (counts[b] ?? 0).compareTo(counts[a] ?? 0);
+    return byCount != 0 ? byCount : a.index.compareTo(b.index);
   });
-  final Map<WorkloadMuscle, int> counts;
-  final WorkloadMuscle selected;
-  final ValueChanged<WorkloadMuscle> onSelected;
+  return ranked;
+}
+
+/// Opens "How sets are counted": where the counts come from, what Primary
+/// and All count, why region counts are never added up, what the shading
+/// shows over [weeks] weeks, and that coverage is partial, with the
+/// [unattributedSets] of the view when above zero (null when not known).
+Future<void> showProgressMusclesInfo(
+  BuildContext context, {
+  required int weeks,
+  int? unattributedSets,
+}) {
+  final tokens = context.tokens;
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: tokens.surface,
+    barrierColor: tokens.overlay,
+    sheetAnimationStyle: AnimationStyle(
+      duration: Motion.of(context, Motion.base),
+      reverseDuration: Motion.of(context, Motion.fast),
+    ),
+    builder: (_) =>
+        _MusclesInfoSheet(weeks: weeks, unattributedSets: unattributedSets),
+  );
+}
+
+class _MusclesInfoSheet extends StatelessWidget {
+  const _MusclesInfoSheet({required this.weeks, this.unattributedSets});
+
+  final int weeks;
+  final int? unattributedSets;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context), t = context.tokens;
-    return LayoutBuilder(
-      builder: (context, box) => Wrap(
-        key: const Key('progress-muscles-regions'),
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final region in WorkloadMuscle.values)
-            _regionChip(context, l, t, region, box.maxWidth),
-        ],
+    final unattributed = unattributedSets;
+    Widget paragraph(String key, String lead, String body) => Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: FitLabel.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: '$lead ',
+              style: WorkoutType.body(
+                size: 14,
+                weight: FontWeight.w500,
+                color: t.text,
+              ),
+            ),
+            TextSpan(text: body),
+          ],
+        ),
+        key: Key('progress-muscles-info-$key'),
+        maxLines: 14,
+        style: WorkoutType.body(size: 14, color: t.dim),
+      ),
+    );
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * .9,
+      ),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          key: const Key('progress-muscles-info-sheet'),
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: FitLabel(
+                        l.progressMusclesInfo,
+                        maxLines: 3,
+                        style: WorkoutType.display(size: 22, color: t.text),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    tooltip: l.commonDone,
+                    onPressed: () => Navigator.pop(context),
+                    icon: const AlkionIcon(AlkionGlyph.close),
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                  ),
+                ],
+              ),
+              paragraph(
+                'source',
+                l.progressMusclesInfoSourceLead,
+                l.progressMusclesSource,
+              ),
+              paragraph(
+                'roles',
+                l.progressMusclesInfoRolesLead,
+                l.progressMusclesInfoRoles,
+              ),
+              paragraph(
+                'overlap',
+                l.progressMusclesInfoOverlapLead,
+                l.progressMusclesSharedNote,
+              ),
+              paragraph(
+                'shading',
+                l.progressMusclesInfoShadingLead,
+                l.progressHeatmapLegendNote(weeks),
+              ),
+              paragraph(
+                'coverage',
+                l.progressMusclesInfoCoverageLead,
+                [
+                  l.progressMusclesInfoCoverage,
+                  if (unattributed != null && unattributed > 0)
+                    l.progressMusclesInfoUnattributed(unattributed),
+                ].join(' '),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
+}
 
-  Widget _regionChip(
-    BuildContext context,
-    AppLocalizations l,
-    WorkoutTokens t,
-    WorkloadMuscle region,
-    double maxWidth,
-  ) {
-    final isSelected = region == selected;
-    final name = workloadRegionLabel(context, region);
-    final count = counts[region] ?? 0;
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: maxWidth),
-      child: GlitchTap(
-        enabled: !isSelected,
-        child: Semantics(
-          button: true,
-          selected: isSelected,
-          label: l.progressMusclesRegionChip(count, name),
-          excludeSemantics: true,
-          child: Material(
-            key: ValueKey('progress-muscles-region-${region.name}'),
-            color: isSelected ? t.surface2 : t.sunken,
-            shape: StadiumBorder(
-              side: BorderSide(color: isSelected ? t.accentText : t.line),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => onSelected(region),
-              focusColor: t.focus.withValues(alpha: .16),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: GlitchLabel(
-                          name,
-                          fit: true,
-                          maxLines: 2,
-                          style: WorkoutType.body(
-                            size: 14,
-                            weight: FontWeight.w500,
-                            color: isSelected ? t.text : t.dim,
-                          ),
+/// Primary and All, on the figure. Primary is the default.
+class _RoleToggle extends StatelessWidget {
+  const _RoleToggle({required this.role, required this.onChanged});
+
+  final ProgressRoleFilter role;
+  final ValueChanged<ProgressRoleFilter> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return ProgressPillToggle<ProgressRoleFilter>(
+      key: const Key('progress-muscles-roles'),
+      label: l.progressMusclesRoleLabel,
+      options: [
+        for (final option in ProgressRoleFilter.values)
+          ProgressPillOption(
+            key: ValueKey('progress-muscles-role-${option.name}'),
+            value: option,
+            label: option == ProgressRoleFilter.primary
+                ? l.progressMusclesRolePrimary
+                : l.progressMusclesRoleAny,
+          ),
+      ],
+      selected: role,
+      onSelected: onChanged,
+    );
+  }
+}
+
+/// "{n} sets not attributed" with a small info glyph; opens the sheet.
+class _UnattributedLine extends StatelessWidget {
+  const _UnattributedLine({required this.count, required this.onTap});
+
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context), t = context.tokens;
+    final text = l.progressMusclesUnattributed(count);
+    return Semantics(
+      container: true,
+      button: true,
+      label: text,
+      child: InkWell(
+        key: const Key('progress-muscles-unattributed'),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: ExcludeSemantics(
+              // The glyph follows the last word, also when the text wraps.
+              // (FitLabel cannot measure an inline glyph; the line has only
+              // short words.)
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: text),
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.only(start: 8),
+                        child: AlkionIcon(
+                          AlkionGlyph.info,
+                          size: 15,
+                          color: t.dim,
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '$count',
-                        key: ValueKey('progress-muscles-count-${region.name}'),
-                        style: WorkoutType.mono(
-                          size: 14,
-                          color: isSelected ? t.accentText : t.text,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
+                style: WorkoutType.mono(size: 12.5, color: t.dim),
               ),
             ),
           ),
@@ -455,104 +671,219 @@ class _RegionChooser extends StatelessWidget {
   }
 }
 
-/// Weekly set counts of one region as bars, oldest first, scaled to the
-/// period's busiest week. A tap selects a week for its exact count.
-class _WeekBars extends StatelessWidget {
-  const _WeekBars({
-    super.key,
-    required this.counts,
-    required this.labels,
-    required this.firstLabel,
-    required this.lastLabel,
-    required this.selected,
-    required this.onSelected,
-  });
-  final List<int> counts;
-  final List<String> labels;
-  final String firstLabel, lastLabel;
-  final int selected;
-  final ValueChanged<int> onSelected;
+/// A 1 dp `line` rule across its parent's width.
+class _Hairline extends StatelessWidget {
+  const _Hairline();
 
-  static const double _height = 88;
+  @override
+  Widget build(BuildContext context) =>
+      SizedBox(height: 1, child: ColoredBox(color: context.tokens.line));
+}
+
+/// The ranked region rows, each between hairlines, the [open] one followed
+/// by its [trend].
+///
+/// Name, dot bar and count share a line while the widest name and count
+/// leave the bar room; otherwise every row puts its bar on a line of its own
+/// under the name and count, so a long name or large text never squeezes the
+/// bar out or splits a word.
+class _RegionRows extends StatelessWidget {
+  const _RegionRows({
+    super.key,
+    required this.ranked,
+    required this.counts,
+    required this.largest,
+    required this.open,
+    required this.rowKeys,
+    required this.onTap,
+    required this.trend,
+  });
+
+  final List<WorkloadMuscle> ranked;
+  final Map<WorkloadMuscle, int> counts;
+  final int largest;
+  final WorkloadMuscle? open;
+  final Map<WorkloadMuscle, GlobalKey> rowKeys;
+  final ValueChanged<WorkloadMuscle> onTap;
+  final Widget? trend;
+
+  static const double _gap = 16;
+
+  /// The narrowest bar worth a line shared with the name.
+  static const double _minBar = 60;
+
+  /// The widest share of the row the name column may take on a shared line.
+  static const double _maxNameShare = .45;
+
+  static TextStyle nameStyle(Color color) =>
+      WorkoutType.body(size: 15, color: color);
+
+  static TextStyle countStyle(Color color) =>
+      WorkoutType.mono(size: 14, color: color);
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final duration = Motion.of(context, Motion.base);
-    final max = counts.fold<int>(0, (m, c) => c > m ? c : m);
-    final gap = counts.length > 12 ? 1.0 : 2.0;
-    Widget column(int i) {
-      final isSelected = i == selected;
-      final value = counts[i];
-      final height = max == 0 || value == 0
-          ? 0.0
-          : (2 + (_height - 2) * value / max).clamp(2.0, _height);
-      return Expanded(
-        child: Semantics(
-          button: true,
-          selected: isSelected,
-          label: labels[i],
-          excludeSemantics: true,
-          child: GestureDetector(
-            key: ValueKey('progress-muscles-bar-$i'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => onSelected(i),
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: gap),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.end,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AnimatedContainer(
-                    duration: duration,
-                    curve: Motion.curve,
-                    height: height,
-                    decoration: BoxDecoration(
-                      color: isSelected ? t.accent : t.lineStrong,
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Container(height: 2, color: isSelected ? t.accent : t.line),
-                ],
+    final names = {
+      for (final region in ranked) region: workloadRegionLabel(context, region),
+    };
+    return LayoutBuilder(
+      builder: (context, box) {
+        final inner = box.maxWidth - 32;
+        double widest(Iterable<String> texts, TextStyle style) {
+          var w = 0.0;
+          for (final text in texts) {
+            final painter = TextPainter(
+              text: TextSpan(
+                text: text,
+                style: DefaultTextStyle.of(context).style.merge(style),
               ),
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+              maxLines: 1,
+            )..layout();
+            w = math.max(w, painter.width);
+            painter.dispose();
+          }
+          return w.ceilToDouble();
+        }
+
+        final nameWidth = widest(names.values, nameStyle(t.text));
+        final countWidth = widest([
+          for (final region in ranked) '${counts[region] ?? 0}',
+        ], countStyle(t.text));
+        final inline =
+            nameWidth <= inner * _maxNameShare &&
+            inner - nameWidth - countWidth - 2 * _gap >= _minBar;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final region in ranked) ...[
+              KeyedSubtree(
+                key: rowKeys[region],
+                child: _RegionRow(
+                  key: ProgressMusclesSection.regionKey(region),
+                  region: region,
+                  name: names[region]!,
+                  count: counts[region] ?? 0,
+                  largest: largest,
+                  isOpen: region == open,
+                  nameWidth: inline ? nameWidth : null,
+                  countWidth: countWidth,
+                  onTap: () => onTap(region),
+                ),
+              ),
+              if (region == open) ?trend,
+              _inset(const _Hairline()),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _RegionRow extends StatelessWidget {
+  const _RegionRow({
+    super.key,
+    required this.region,
+    required this.name,
+    required this.count,
+    required this.largest,
+    required this.isOpen,
+    required this.nameWidth,
+    required this.countWidth,
+    required this.onTap,
+  });
+
+  final WorkloadMuscle region;
+  final String name;
+  final int count, largest;
+  final bool isOpen;
+
+  /// The name column on a shared line; null puts the bar on its own line.
+  final double? nameWidth;
+  final double countWidth;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context), t = context.tokens;
+    final color = isOpen ? t.text : t.dim;
+    final bar = DotBar(value: count, max: largest, emphasis: isOpen);
+    final countText = SizedBox(
+      width: countWidth,
+      child: Text(
+        '$count',
+        key: ValueKey('progress-muscles-count-${region.name}'),
+        maxLines: 1,
+        softWrap: false,
+        textAlign: TextAlign.end,
+        style: _RegionRows.countStyle(color),
+      ),
+    );
+    final nameWidth = this.nameWidth;
+    final Widget content;
+    if (nameWidth != null) {
+      content = Row(
+        children: [
+          SizedBox(
+            width: nameWidth,
+            child: FitLabel(
+              name,
+              maxLines: 1,
+              style: _RegionRows.nameStyle(color),
+            ),
+          ),
+          const SizedBox(width: _RegionRows._gap),
+          Expanded(child: bar),
+          const SizedBox(width: _RegionRows._gap),
+          countText,
+        ],
+      );
+    } else {
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: FitLabel(
+                  name,
+                  maxLines: 2,
+                  style: _RegionRows.nameStyle(color),
+                ),
+              ),
+              const SizedBox(width: _RegionRows._gap),
+              countText,
+            ],
+          ),
+          const SizedBox(height: 8),
+          bar,
+        ],
+      );
+    }
+    return Semantics(
+      container: true,
+      button: true,
+      expanded: isOpen,
+      label: l.progressMusclesRegionSets(count, name),
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              heightFactor: 1,
+              child: ExcludeSemantics(child: content),
             ),
           ),
         ),
-      );
-    }
-
-    final axis = WorkoutType.mono(size: 11, color: t.dim);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          height: _height + 6,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [for (var i = 0; i < counts.length; i++) column(i)],
-          ),
-        ),
-        const SizedBox(height: 6),
-        ExcludeSemantics(
-          child: Row(
-            children: [
-              Expanded(child: FitLabel(firstLabel, style: axis)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FitLabel(
-                  lastLabel,
-                  textAlign: TextAlign.end,
-                  style: axis,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
