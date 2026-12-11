@@ -3,31 +3,39 @@ import '../store/local_store.dart';
 import 'models.dart' show hasQualifiedCalendarDay;
 import 're_listenable.dart';
 
-/// One catalog setup (an exact tracking context) as Progress's Exercise
-/// section lists and defaults it.
+/// One catalog setup (an exact tracking context: a variation on one machine)
+/// as Progress's Exercise section lists and defaults it.
 ///
-/// [loggedDays] counts the distinct qualified session days with at least one
-/// working (not warm-up, not deleted) catalog set in this exact context;
-/// [lastDate] and [lastCreatedAt] name the most recent of them. Sessions
-/// without a qualified calendar day are never counted. [createdAt] is when
-/// the tracking context itself was created (its first stored revision), the
-/// stable order [progressSetupNumbers] numbers added setups by.
+/// [days] are the distinct qualified session days, ascending, with at least
+/// one working (not warm-up, not deleted) catalog set in this exact context;
+/// [loggedDays] counts them, and [lastDate] and [lastCreatedAt] name the most
+/// recent. Sessions without a qualified calendar day are never counted.
+/// [createdAt] is when the tracking context itself was created (its first
+/// stored revision), the stable order [progressSetupNumbers] numbers added
+/// machines by.
 final class ProgressSetupHistory {
   const ProgressSetupHistory({
     required this.selection,
-    this.loggedDays = 0,
+    this.days = const [],
     this.lastDate,
     this.lastCreatedAt,
     this.createdAt,
   });
 
   final CatalogSelectionEvidence selection;
-  final int loggedDays;
+
+  /// Distinct qualified days, ascending; one per day, however many workouts.
+  final List<String> days;
   final String? lastDate;
   final String? lastCreatedAt;
   final String? createdAt;
 
-  bool get hasData => loggedDays > 0;
+  /// The workouts Progress counts for this variation and machine: its
+  /// distinct logged days. The selector, the variation picker and the log
+  /// header all read this one number.
+  int get loggedDays => days.length;
+
+  bool get hasData => days.isNotEmpty;
   String get contextId => selection.contextId;
 
   /// Whether this setup was trained more recently than [other]: the later
@@ -50,6 +58,20 @@ ProgressSetupHistory? lastTrainedSetup(Iterable<ProgressSetupHistory> setups) {
     if (last == null || setup.trainedAfter(last)) last = setup;
   }
   return last;
+}
+
+/// The logged days of several setups (one exercise's variations and
+/// machines) taken together: a day on which two of them were trained counts
+/// once. [days] is how many distinct days, [lastDate] the latest of them.
+({int days, String? lastDate}) progressLoggedDays(
+  Iterable<ProgressSetupHistory> setups,
+) {
+  final all = <String>{for (final setup in setups) ...setup.days};
+  String? last;
+  for (final day in all) {
+    if (last == null || day.compareTo(last) > 0) last = day;
+  }
+  return (days: all.length, lastDate: last);
 }
 
 /// The number Progress shows for each added (non-default) setup, keyed by
@@ -185,7 +207,7 @@ List<ProgressSetupHistory> parseProgressSetupRows(
         }
         return ProgressSetupHistory(
           selection: selections[id]!,
-          loggedDays: logged.length,
+          days: [for (final day in logged) day.date]..sort(),
           lastDate: last?.date,
           lastCreatedAt: last?.createdAt,
           createdAt: created[id],

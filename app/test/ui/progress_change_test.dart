@@ -100,7 +100,7 @@ void main() {
             profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
             displayLabel: 'Synthetic $id',
           ),
-          loggedDays: date == null ? 0 : 1,
+          days: [?date],
           lastDate: date,
           lastCreatedAt: at,
         );
