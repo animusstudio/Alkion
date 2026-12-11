@@ -54,7 +54,7 @@ DotLit dotLitRows(num? value, num max, int rows) {
 /// Widget tests tap column `i` through its hit slot, keyed by [columnKey]
 /// (default `ValueKey('dot-column-$i')`): `tester.tap(find.byKey(key))` lands
 /// in the middle of the slot. [columnCenter] gives the same point from the
-/// chart's size.
+/// chart's size. Columns run left to right whatever the text direction.
 class DotColumns extends StatelessWidget {
   const DotColumns({
     super.key,
@@ -191,7 +191,12 @@ class DotColumns extends StatelessWidget {
       onIncrease: canMove && next < count ? () => onSelected(next) : null,
       onDecrease: canMove && previous >= 0 ? () => onSelected(previous) : null,
       child: ExcludeSemantics(
-        child: SizedBox(height: chartHeight, child: chart),
+        // Time runs oldest to newest left to right in every locale: the hit
+        // slots stay in the painter's order under a right-to-left language.
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(height: chartHeight, child: chart),
+        ),
       ),
     );
   }
@@ -271,7 +276,8 @@ class DotColumnsPainter extends CustomPainter {
 /// A horizontal dot bar for ranked lists: two rows of dots across the width,
 /// lit in proportion to [value] / [max], at least one column for a value above
 /// zero. [emphasis] lights it in the accent. Decorative: the row's text
-/// carries the number.
+/// carries the number. It fills from the left whatever the text direction,
+/// like [DotColumns].
 class DotBar extends StatelessWidget {
   const DotBar({
     super.key,
