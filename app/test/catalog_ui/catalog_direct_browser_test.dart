@@ -783,9 +783,7 @@ void main() {
         final intent = repo.prepareExercise(
           ExerciseDraft(
             name: 'Shared synthetic name',
-            muscleGroup: '',
             compound: false,
-            plateStepKg: 2.5,
             defaultWarmupSets: 0,
             defaultWorkingSets: 1,
             defaultRepLow: 8,

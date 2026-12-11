@@ -137,9 +137,7 @@ void main() {
     id: 'e',
     name: 'Bench',
     slug: 'bench',
-    muscleGroup: 'chest',
     compound: false,
-    plateStepKg: 2.5,
     isTemplate: false,
   );
   test(
@@ -236,9 +234,7 @@ void main() {
       id: 'e',
       name: 'Bench',
       slug: 'bench',
-      muscleGroup: 'chest',
       compound: false,
-      plateStepKg: 2.5,
       isTemplate: false,
       defaultRepLow: 5,
       defaultRepHigh: 5,
@@ -270,10 +266,7 @@ void main() {
           'ex3',
           ExerciseDraft(
             name: old.name,
-            muscleGroup: old.muscleGroup,
             compound: old.compound,
-            plateStepKg: old.plateStepKg,
-            baseWeightKg: 20,
             defaultRepLow: 8,
             defaultRepHigh: 12,
             defaultWarmupSets: 0,
@@ -307,7 +300,7 @@ void main() {
       expect(saved.defaultRirLow, isNull);
       expect(saved.defaultWarmupSets, 0);
       expect(saved.defaultWorkingSets, 3);
-      expect(saved.baseWeightKg, 20);
+      expect(saved.rawFields['base_weight_kg'], '20.00');
       await h.unmount(tester);
     },
   );

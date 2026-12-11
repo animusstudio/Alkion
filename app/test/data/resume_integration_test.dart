@@ -330,9 +330,7 @@ void main() {
       id: 'bench',
       name: 'Bench',
       slug: 'bench',
-      muscleGroup: 'chest',
       compound: true,
-      plateStepKg: 2.5,
       isTemplate: false,
     );
 
@@ -435,9 +433,7 @@ void main() {
           id: 'gone1',
           name: 'Ghost',
           slug: 'ghost',
-          muscleGroup: 'chest',
           compound: false,
-          plateStepKg: 2.5,
           isTemplate: false,
         );
         final planned = BlockState(
@@ -506,10 +502,7 @@ void main() {
       id: id,
       name: name,
       slug: '$name-$id',
-      muscleGroup: 'chest',
       compound: true,
-      baseWeightKg: 60,
-      plateStepKg: 2.5,
       isTemplate: false,
     );
 

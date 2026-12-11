@@ -118,9 +118,7 @@ BlockState _block({bool catalog = false}) {
     id: 'e1',
     name: 'Bench',
     slug: 'bench',
-    muscleGroup: 'chest',
     compound: true,
-    plateStepKg: 2.5,
     defaultRestSeconds: 150,
     isTemplate: false,
   );

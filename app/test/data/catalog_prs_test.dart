@@ -203,7 +203,12 @@ void main() {
           catalogMap: {catalogExercise.id: catalogExercise},
           sessionRepo: _Sets([
             for (final s in catalogPrSets)
-              LoggedSet.fromRow({...s.rawFields, 'catalog_pr': 0}),
+              LoggedSet.fromRow(
+                {...s.rawFields, 'catalog_pr': 0},
+                catalog: CatalogSetResolver.preResolved({
+                  s.catalog!.selection.digest: s.catalog!.selection,
+                }),
+              ),
           ]),
           units: UnitService(),
         ),

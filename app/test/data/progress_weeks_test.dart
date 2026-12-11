@@ -4,6 +4,7 @@ import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/progress_sets.dart';
 import 'package:alkion/data/progress_weeks.dart';
 import 'package:alkion/domain/catalog_execution.dart';
+import 'package:alkion/domain/evidence.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../catalog/muscle_fixture.dart';
@@ -67,10 +68,12 @@ Map<String, dynamic> raw(
   'date': date,
   'catalog_set_bytes': catalog
       ? bytes ??
-            CatalogSetEvidence(
-              selection: selection('press-context'),
-              metrics: const {},
-            ).bytes
+            localBytes(
+              CatalogSetEvidence(
+                selection: selection('press-context'),
+                metrics: const {},
+              ).toJson(),
+            )
       : null,
 };
 

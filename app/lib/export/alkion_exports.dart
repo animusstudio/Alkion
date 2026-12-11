@@ -1,8 +1,8 @@
 import 'dart:typed_data';
 
+import '../data/catalog_execution_repository.dart' show catalogSetResolver;
 import '../data/models.dart' show hasQualifiedCalendarDay;
 import '../domain/evidence.dart';
-import '../domain/catalog_execution.dart';
 import '../store/local_store.dart';
 import 'exact_json.dart';
 
@@ -60,6 +60,9 @@ Future<Map<String, Object?>?> buildHistoryExport(
       'SELECT * FROM sets WHERE profile_id=? AND deleted=0 AND session_id=? ORDER BY id',
       [tx.profileId, s['id']],
     );
+    // One resolver per session, so decoded sets are not held for the range.
+    final catalog = catalogSetResolver(tx);
+    await catalog.resolve(sets.map((row) => row['catalog_set_bytes']));
     final qualified = sets.every((r) => r['set_number'] is int);
     // Equal ordinals are tied: the order is a deterministic id tie-break, not
     // recovered fact, so the session is flagged order_uncertain.
@@ -87,14 +90,12 @@ Future<Map<String, Object?>?> buildHistoryExport(
     String? previousKey;
     var segment = -1;
     for (final r in sorted) {
-      final catalog = r['catalog_set_bytes'] == null
+      final evidence = r['catalog_set_bytes'] == null
           ? null
-          : CatalogSetEvidence.fromJson(
-              decodeCatalogBytes(r['catalog_set_bytes']!),
-            );
-      final baseKey = catalog == null
+          : catalog.decode(r['catalog_set_bytes']!);
+      final baseKey = evidence == null
           ? '${r['block_id'] ?? r['exercise_id']}:${r['exercise_id']}'
-          : '${r['block_id']}:${catalog.selection.compatibilityKey}';
+          : '${r['block_id']}:${evidence.selection.compatibilityKey}';
       if (baseKey != previousKey) {
         segment++;
         previousKey = baseKey;
@@ -117,9 +118,9 @@ Future<Map<String, Object?>?> buildHistoryExport(
                 exercises[e.value.first['exercise_id']]?['muscle_group'],
             if (e.value.first['catalog_set_bytes'] != null)
               'execution': () {
-                final selection = CatalogSetEvidence.fromJson(
-                  decodeCatalogBytes(e.value.first['catalog_set_bytes']!),
-                ).selection;
+                final selection = catalog
+                    .decode(e.value.first['catalog_set_bytes']!)
+                    .selection;
                 return {
                   'label': selection.displayLabel,
                   'setup': selection.contextLabel,
@@ -136,20 +137,18 @@ Future<Map<String, Object?>?> buildHistoryExport(
               for (final r in e.value)
                 () {
                   final w = DecimalEvidence.fromRow(r, 'weight_kg');
-                  final catalog = r['catalog_set_bytes'] == null
+                  final evidence = r['catalog_set_bytes'] == null
                       ? null
-                      : CatalogSetEvidence.fromJson(
-                          decodeCatalogBytes(r['catalog_set_bytes']!),
-                        );
+                      : catalog.decode(r['catalog_set_bytes']!);
                   final validLoad = w.state == ValueState.valid;
-                  if (catalog == null && !validLoad) unknownLoads++;
+                  if (evidence == null && !validLoad) unknownLoads++;
                   return <String, Object?>{
-                    if (catalog != null)
+                    if (evidence != null)
                       'measurements': {
-                        for (final metric in catalog.metrics.entries)
+                        for (final metric in evidence.metrics.entries)
                           metric.key: metric.value.toJson(),
                       },
-                    if (catalog == null) ...{
+                    if (evidence == null) ...{
                       'weight_kg': {
                         'value': validLoad ? w.raw : null,
                         'state': w.state.name,

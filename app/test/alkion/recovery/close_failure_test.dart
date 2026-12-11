@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:alkion/catalog_ui/catalog_loading.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/local_action.dart';
@@ -80,7 +81,14 @@ void main() {
     );
     await tester.runAsync(() async {
       button.onPressed!();
-      for (var i = 0; i < 200 && presented.length == count; i++) {
+      // A relaunch shows the catalog loading screen until the bundled
+      // catalog is loaded.
+      for (
+        var i = 0;
+        i < 500 &&
+            (presented.length == count || presented.last is CatalogLoadingApp);
+        i++
+      ) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
     });

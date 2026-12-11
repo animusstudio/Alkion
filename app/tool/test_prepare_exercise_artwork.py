@@ -43,6 +43,27 @@ class ArtworkPreparationTest(unittest.TestCase):
         self.assertFalse(receipt["complete"])
         self.assertEqual(receipt["unresolved_variant_keys"], ["synthetic_press"])
 
+    def test_art_outside_catalog_is_accepted_but_catalog_variants_still_need_art(self):
+        extra = self.app / "assets/exercise_artwork/images/synthetic_row.webp"
+        Image.new("RGB", (32, 48), "black").save(extra, lossless=True)
+        self.manifest["entries"].append(dict(
+            copy.deepcopy(self.entry), variant_key="synthetic_row", variant_revision=1,
+            equipment_kind="cable", facets={},
+            asset="assets/exercise_artwork/images/synthetic_row.webp", sha256=tool.digest(extra)))
+        receipt = tool.validate(self.manifest, self.app, self.catalog)
+        self.assertTrue(receipt["complete"])
+        self.assertEqual((receipt["catalog_variants"], receipt["reviewed"]), (1, 2))
+        self.assertEqual(receipt["unresolved_variant_keys"], [])
+        catalog = copy.deepcopy(self.catalog)
+        catalog["variants"].append({"key": "synthetic_curl", "revision": 1,
+                                    "equipment_kind": "dumbbell", "facets": {}})
+        receipt = tool.validate(self.manifest, self.app, catalog)
+        self.assertFalse(receipt["complete"])
+        self.assertEqual(receipt["unresolved_variant_keys"], ["synthetic_curl"])
+        self.manifest["entries"][0]["variant_revision"] = 3
+        with self.assertRaisesRegex(ValueError, "identity mismatch: synthetic_press"):
+            tool.validate(self.manifest, self.app, self.catalog)
+
     def test_identity_changes_fail_closed(self):
         for field, value in (("variant_revision", 3), ("equipment_kind", "dumbbell"),
                              ("facets", {}), ("facets", {"angle": "incline"}),

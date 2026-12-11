@@ -6,6 +6,155 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Wave 3 complete APK device check — 2026-12-11
+
+One owner-authorized phone check replaced the per-plan device checks of the store follow-ups,
+storage footprint, startup muscle resolution, catalog History volume and public catalog plans.
+Build `feat/cleanup-wave3a-20261206` @ `1f698e73`, local release test APK, Android 17 phone,
+fresh install, the synthetic public-catalog mock year restored. Driven over adb; timings from
+screen recordings.
+
+- PASS (20 of 22): first use with no Dev gate; restore of the 3.4 MB year in about 10 s with
+  no ANR; three cold launches with a 2.4–2.7 s loading screen (was 3.6–7.5 s) and no visible
+  freeze (longest still 107–148 ms on Today's first frame, the rest of the reveal ≤ 101 ms);
+  weekly muscle volume and the rounded core and glute zones; Plan, History and Progress open
+  with stills of 18–74 ms; public catalog search, Explore, images and details; catalog
+  workouts counted in History volume (a new workout's summary equals Σ load × reps of its
+  working sets, warm-up excluded, and the 4-week tile moved by the same amount); PRs, top
+  sets, a barbell load chart and the 44-session EZ-bar curl chart; the PR row gone from the
+  exercise editor; rest notification shown while backgrounded and updated in place by the
+  in-app actions; a 3.4 MB backup saved and verified (container v3, schema 9); relaunch keeps
+  the profile and the new workout. No ANR or crash.
+- FAIL (pre-existing, unchanged since `main`): cancelling the backup save picker still
+  updates "Last backup created", because the app's internal copy is kept.
+- UNRUN: +30s and Skip rest from the notification shade (the shade could not be driven
+  without capturing other apps' notifications).
+- Observed outside the checklist, none introduced by wave 3: a deleted custom exercise stays
+  listed in the exercise library; contradictory Muscles coverage text; a mislabelled
+  Equipment heading and empty load/repetition labels on the exercise detail sheet;
+  duplicated equipment in some picker accessibility labels; a 12-week change shown for an
+  exercise with no recent sessions; the rest notification keeps its countdown after a
+  backgrounded rest ends. These go to a follow-up plan.
+
+## Public catalog bundle — 2026-12-06
+
+Implements part B of the [public catalog bundle plan](../plans/2026-11-23-public-catalog-bundle.md)
+on branch `feat/public-catalog-bundle-20261206`: wave 3 integration, not yet
+published and not on `main`. Contract and counts: [exercise catalog](exercise-catalog.md);
+licence: [licensing](licensing.md#exercise-catalog-data).
+
+- The approved public catalog is shipped in every build on this branch: 13 files in
+  `app/assets/catalog/` (432 variants in 129 families, with their search terms,
+  browse groups and muscle profiles), pinned to the export digest
+  `a8d847744b53799167da880939018c4f2ad2df300b54b536b540059c19f33e28` and manifest SHA-256
+  `074a1e5117b03b12c34de834c543552e33f3e2e85cf62bd5a9a558e8df5479ed`. Every launch loads
+  it and verifies it against that pair; a refused bundle shows the catalog-unavailable state
+  and local startup continues.
+- The private Dev gate, its environment flags, the staged catalog folder and the staging
+  and Dev build routes are gone; the catalog is no longer limited to private use. Data licence CC BY-SA 4.0 to the extent rights exist, attribution
+  psychonaut0, separate from the software and the artwork. The bundle's data is labelled
+  unreviewed editorial content in its `PROVENANCE.md`.
+- APK size (A7, release route, no private body assets, measured at `c0019051`; later
+  commits change only a few Dart lines): 314002983 to 314670788 bytes,
+  growth 667805 bytes. The 13 catalog entries are 600161 bytes compressed (4349800 raw);
+  `libapp.so` grows 65536 bytes (about 64 KiB: the reader code and the embedded schemas it
+  now reaches); the rest is ZIP headers and the asset manifest.
+- Load time (host, Dart AOT, median of 15): verifying the bundle takes 304 ms, off the UI
+  isolate; building the search index takes 31 ms per locale. Four data files are decoded
+  twice (about 45 ms); not optimised.
+- Synthetic year: the mock-year generator builds from the bundled catalog and writes version 3
+  muscle pins that resolve against it after a restore (182 workouts, backup 3.4 MB).
+- Earlier sections below name the removed Dev routes as they stood on their dates.
+- UNRUN: the owner phone check of a complete APK before publication.
+
+## Store follow-ups — 2026-12-05
+
+Implements the [store follow-ups plan](../plans/2026-12-05-store-follow-ups.md) against its
+[specification](../specs/2026-12-05-store-follow-ups.md) on branch
+`fix/store-followups-20261205`; not yet integrated into `main`. The F, E and L criteria are
+the specification's acceptance list. Review verdicts and host checks are in the plan's task
+state.
+
+- Covered by real-SQLite launch and unit tests:
+  - Kept-generation adoption ends the `stale_local_state` launch loop after an abandoned
+    post-fence restore (F1–F9). See [recovery](recovery.md#kept-generation-adoption-2026-12-05).
+  - The inert exercise fields, `watchPrTopSets` and the empty Personal record row are
+    deleted; migrated column values stay byte-exact (E1–E6).
+  - Catalog slots with out-of-range set counts are refused at start, with nothing written
+    (L1).
+- Not covered: the writer refusals and the 13 skipped send tests stay with the catalog
+  workout send plan.
+- UNRUN: the device check with a synthetic profile, an abandoned restore and a draft (plan
+  owner gate 3).
+
+## Storage footprint (schema 9) — 2026-12-05
+
+Implements the [storage footprint plan](../plans/2026-12-05-storage-footprint.md)
+against its [specification](../specs/2026-12-05-storage-footprint.md) on
+branch `feat/storage-footprint-20261205` (base `09e4c727`); not integrated
+into `main`. Contracts: [storage](storage.md#compact-catalog-set-evidence-schema-9)
+and [backup](backup.md). Status of S1–S11 at `1414c3cf`; test counts and
+commands are in the plan's task state.
+
+| Criterion | Status | Evidence |
+| --- | --- | --- |
+| S1 footprint | Met without the D5 share (target revised by the owner); re-measured after A-T1b | Below |
+| S2 read equivalence | Met | `test/data/storage_equivalence_test.dart` S2 group, against the frozen schema-8 fixture in `test/fixtures/storage_schema8/` (T2, review PASS) |
+| S3 mixed profiles | Met | Same file, S3 group: restored v1 rows keep their bytes, an edit writes every set as v2, a dropped set's tombstone keeps its own form (`67975987`), PR count in a mixed session (`f73611d4`) |
+| S4 integrity | Met | `test/data/catalog_set_v2_write_test.dart` S4 group |
+| S5 atomic replay | Met | Same file, S5 group |
+| S6 shared muscle parts | **Waits on A-T1b** | Plan task T3, after [public catalog bundle](../plans/2026-11-23-public-catalog-bundle.md) A-T1b |
+| S7 no set-evidence byte arrays | Met | Same file, S7 tests, including the finish recovery snapshot (`9f7396ab`); the regenerated year below holds no number array in its 182 finish inputs or 4,032 `workoutSet` payloads, and all 4,032 recovery sets are v2 |
+| S8 backup v3 | Met at `701cdeef` | `test/alkion/recovery/backup_container_v3_test.dart`; the accepted residual (crafted padding before the member) is in [backup](backup.md#receiving-verification), the open ratio cap (T4 review F3) in the plan |
+| S9a older verifier | Met | The host verifier in a worktree at `09e4c727`, given the regenerated version 3 backup, failed with `backup_version_unsupported` |
+| S9b, S9c older registry | Met | `test/alkion/recovery/older_build_refusal_test.dart` (registry cut at schema 8): `backup_newer_schema` in containers 2 and 3, `newer_schema_preserved` on open, nothing staged or changed |
+| S10 isolation | Met | `catalog_set_v2_write_test.dart` S10 group |
+| S11 send unchanged | Met | `app/lib/animus/`, `workout_send_test.dart` and `app/test/fixtures/animus_workout_upload/` unchanged since `09e4c727`; they pass in the full suite and `tests/test_animus_workout_upload_fixtures.py` |
+
+**S1 measurement.** The synthetic year (182 workouts, 4,032 sets, 57 catalog
+exercises), regenerated at `1414c3cf` against the staged private catalog by
+`tool/mock_training_dataset_test.dart`. Each finish now carries the recovery
+snapshot a live finish builds (`891eb276`). MB are 10^6 bytes.
+
+| | Snapshot | Backup (v3) |
+| --- | ---: | ---: |
+| Baseline `09e4c727` | about 93 MB | about 93 MB |
+| T2 `e4595625` (constant recovery marker) | 53.9 MB | 9.9 MB |
+| This build | 58,863,616 B (58.9 MB) | 10,524,707 B (10.5 MB) |
+| D5 share: muscle pins 17,118,148 B and `catalogDefinitionCreate` inputs 17,271,026 B | 34,389,174 B | |
+| This build without the D5 share | 24.5 MB by subtraction; 23.9 MB in a vacuumed scratch copy with those bytes emptied | about 2.8 MB (that copy gzipped) |
+| Year with realistic resistance, 2026-12-06 (`9785a1f3`) | 60,022,784 B (60.0 MB); without the D5 share 25,100,288 B (25.10 MB) in a vacuumed copy | 10,589,057 B (10.6 MB); about 2.9 MB without the D5 share |
+| Target (owner decision, 2026-12-05) | ≤ 25 MB | ≤ 5 MB |
+
+Without the D5 share both targets are met. The snapshot target was 15 MB; the
+owner moved it to 25 MB on 2026-12-05 after this measurement, because what is
+left is each set's three records by design plus the finish recovery, and the
+backup, which is what scales, is about 2.8 MB. A-T1b shrinks the D5 share rather than removing it,
+so S1 is measured again after A-T1b.
+
+The 2026-12-06 year saves its weighted setups with the resistance the app
+derives ([catalog volume plan](../plans/2026-12-06-catalog-history-volume.md)),
+so its weighted finishes now carry the reference values a live workout
+records, adding about 1.2 MB of finish inputs. Without the D5 share the
+snapshot is 25.10 MB, just over the 25 MB target; the backup stays about 2.9 MB.
+The owner counts S1 as met (2026-12-06).
+
+Of the 23.9 MB left in the 2026-12-05 year, by page size:
+
+- `operations` 9.8 MB. The 182 finish inputs are 8.97 MB, about 49 KB each:
+  the recovery snapshot 4.88 MB (26.8 KB each, about 1 KB of it per block
+  for the last session's sets), the set objects 2.55 MB, and `selections`
+  1.30 MB.
+- `record_revisions` 5.2 MB, of which `workoutSet` payloads 3.03 MB.
+- `sets` 2.8 MB (`catalog_set_bytes` 1.03 MB) and `derived_results` 2.4 MB.
+- Indexes about 2.4 MB.
+
+No further cut is planned. Trimming the recovery snapshot (the last
+session's sets, the per-set digest) remains an option for a later plan.
+
+Not yet run: the final review of the integrated range and the owner device
+check (plan task T5 notes).
+
 ## Legacy UI removal T2: transfer, mapping and exports — 2026-11-24
 
 Implements T2 of the approved [legacy UI removal plan](../plans/2026-11-23-legacy-ui-removal.md).

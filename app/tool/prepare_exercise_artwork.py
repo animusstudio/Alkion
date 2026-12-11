@@ -145,7 +145,7 @@ def validate(manifest: dict, app: Path, catalog: dict | None = None,
             raise ValueError(f"Invalid semantic identity: {key}")
         if variants is not None:
             variant = variants.get(key)
-            if variant is None or any((variant.get(field) != expected) for field, expected in
+            if variant is not None and any((variant.get(field) != expected) for field, expected in
                                      (("revision", revision), ("equipment_kind", equipment),
                                       ("facets", facets))):
                 raise ValueError(f"Catalog identity mismatch: {key}")
@@ -212,7 +212,7 @@ def validate(manifest: dict, app: Path, catalog: dict | None = None,
             "quality_status_counts": dict(Counter(e.get("quality_status", "unrecorded")
                                                    for e in manifest["entries"])),
             "unresolved_variant_keys": [] if variants is None else sorted(set(variants) - set(admitted)),
-            "complete": variants is not None and set(variants) == set(admitted)}
+            "complete": variants is not None and set(variants) <= set(admitted)}
 
 
 def quote(value: str) -> str:

@@ -1,9 +1,6 @@
 import java.io.File
 import java.net.URI
-import java.nio.file.Files
-import java.security.MessageDigest
 import java.util.Base64
-import groovy.json.JsonSlurper
 
 plugins {
     id("com.android.application")
@@ -83,97 +80,9 @@ if (animusPrivateHttp || privateHttpDart) {
 // A one-off synthetic device artifact, never a product flavor or release identity.
 val isolatedBodyPreview =
     providers.environmentVariable("ALKION_ISOLATED_BODY_PREVIEW").orNull == "1"
-val privateCatalogDev =
-    providers.environmentVariable("ALKION_PRIVATE_CATALOG_DEV").orNull == "1"
-val catalogDevDefined = providers.gradleProperty("dart-defines").orNull
-    ?.split(",")?.any {
-        runCatching { String(Base64.getDecoder().decode(it), Charsets.UTF_8) }
-            .getOrNull() == "ALKION_CATALOG_DEV=true"
-    } == true
-require(catalogDevDefined == privateCatalogDev) {
-    "Private Dev catalog requires matching native and Dart opt-ins"
-}
-val privateCatalogAssets = file("../../build/private-catalog-dev/assets")
-val catalogDevTarget = file("../../lib/main.dart").canonicalFile
-val configuredTarget = providers.gradleProperty("target").orNull?.let {
-    val candidate = File(it)
-    (if (candidate.isAbsolute) candidate else File(file("../.."), it)).canonicalFile
-}
 require(!animusEnabled || (!isolatedBodyPreview &&
     providers.environmentVariable("ALKION_BODY_PREVIEW_OFFLINE").orNull != "1")) {
     "An offline preview cannot enable an Animus connection"
-}
-require(!privateCatalogDev || !isolatedBodyPreview) {
-    "Normal Dev catalog cannot use an isolated preview"
-}
-if (privateCatalogDev) {
-    val requestedTasks = gradle.startParameter.taskNames
-    val onlyDebugApk = requestedTasks.size == 1 && requestedTasks.single() in
-        setOf("assembleDevDebug", ":app:assembleDevDebug")
-    val onlyLocalReleaseApk = requestedTasks.size == 1 && requestedTasks.single() in
-        setOf("assembleDevRelease", ":app:assembleDevRelease") && localReleaseTest
-    val signerHome = providers.environmentVariable("ANDROID_USER_HOME").orNull
-    require(
-        (onlyDebugApk || onlyLocalReleaseApk) && configuredTarget == catalogDevTarget &&
-            (!animusEnabled || onlyDebugApk) &&
-            providers.environmentVariable("ALKION_BODY_PREVIEW_OFFLINE").orNull != "1" &&
-            !signerHome.isNullOrBlank() && File(signerHome, "debug.keystore").isFile
-    ) {
-        "Private catalog requires its exact Dev target/task, compatible assets " +
-            "and an existing explicit disposable debug signer"
-    }
-    require(privateCatalogAssets.isDirectory &&
-        generateSequence(privateCatalogAssets) { it.parentFile }
-            .none { Files.isSymbolicLink(it.toPath()) } &&
-        privateCatalogAssets.walkTopDown().none { Files.isSymbolicLink(it.toPath()) }
-    ) { "Stage the private catalog assets without redirected paths first" }
-    val manifest = JsonSlurper().parse(
-        File(privateCatalogAssets, "flutter_assets/assets/catalog_trial/manifest.dev.json")
-    ) as? Map<*, *>
-    val browseMetadata = manifest?.get("browse") as? Map<*, *>
-    // Schema 4 (Dev only) adds the versioned muscle bundle and its trusted scope registry.
-    val muscleMetadata = manifest?.get("muscle_bundle") as? Map<*, *>
-    val scopeMetadata = manifest?.get("scope_registry") as? Map<*, *>
-    val muscleSchema = manifest?.get("schema_version") == 4 &&
-        muscleMetadata != null && scopeMetadata != null
-    val stagedDigest = { name: String ->
-        MessageDigest.getInstance("SHA-256").digest(
-            File(privateCatalogAssets, "flutter_assets/assets/catalog_trial/$name").readBytes()
-        ).joinToString("") { "%02x".format(it.toInt() and 0xff) }
-    }
-    val relativeFiles = setOf(
-        "flutter_assets/assets/catalog_trial/catalog.dev.json",
-        "flutter_assets/assets/catalog_trial/manifest.dev.json",
-    ) + (if (manifest?.get("schema_version") in setOf(2, 3, 4) && browseMetadata != null)
-        setOf("flutter_assets/assets/catalog_trial/browse.dev.json") else emptySet()) +
-        if (muscleSchema) setOf(
-            "flutter_assets/assets/catalog_trial/muscles.dev.json",
-            "flutter_assets/assets/catalog_trial/muscle-scopes.dev.json",
-        ) else emptySet()
-    require(privateCatalogAssets.walkTopDown().filter { it.isFile }
-            .map { it.relativeTo(privateCatalogAssets).invariantSeparatorsPath }.toSet() == relativeFiles
-    ) { "Stage and verify the exact private catalog assets first" }
-    val payload = File(privateCatalogAssets, "flutter_assets/assets/catalog_trial/catalog.dev.json")
-    val payloadDigest = MessageDigest.getInstance("SHA-256").digest(payload.readBytes())
-        .joinToString("") { "%02x".format(it.toInt() and 0xff) }
-    // The staged input manifest's private_trial_only key must never ship.
-    val admittedScope = manifest != null &&
-        manifest["format"] == "alkion-catalog-development-manifest" &&
-        (manifest["schema_version"] == 3 || muscleSchema) &&
-        manifest["private_development_only"] == true &&
-        !manifest.containsKey("private_trial_only")
-    require(manifest != null && admittedScope &&
-        manifest["redistribution_cleared"] == false && manifest["media_included"] == false &&
-        manifest["projection_sha256"] == payloadDigest
-    ) { "Private catalog admission manifest or projection digest is invalid" }
-    require((manifest["schema_version"] in setOf(1, 3, 4) && browseMetadata == null) ||
-        (manifest["schema_version"] in setOf(2, 3, 4) && browseMetadata != null &&
-            browseMetadata["projection_sha256"] == stagedDigest("browse.dev.json"))
-    ) { "Private catalog browse admission digest is invalid" }
-    require(!muscleSchema || (
-        muscleMetadata?.get("source_sha256") == stagedDigest("muscles.dev.json") &&
-            scopeMetadata?.get("source_sha256") == stagedDigest("muscle-scopes.dev.json"))
-    ) { "Private catalog muscle admission digest is invalid" }
 }
 if (isolatedBodyPreview) {
     val requestedTasks = gradle.startParameter.taskNames
@@ -238,10 +147,10 @@ android {
         versionName = flutter.versionName
         manifestPlaceholders["oidcRedirectScheme"] = "dev.animusstudio.alkion"
         manifestPlaceholders["alkionAnimusEnabled"] = animusEnabled.toString()
-        buildConfigField("boolean", "PRIVATE_CATALOG_DEV", privateCatalogDev.toString())
         // Aggregate body timing log (stage times, frame and message counts
-        // only): honored only for the private Dev build, off by default.
-        buildConfigField("boolean", "BODY_TIMING", (privateCatalogDev &&
+        // only) in release mode: honored only for the opt-in local release
+        // test APK, off by default. Debug builds always log it.
+        buildConfigField("boolean", "BODY_TIMING", (localReleaseTest &&
             providers.environmentVariable("ALKION_BODY_TIMING").orNull == "1").toString())
         manifestPlaceholders["alkionNetworkSecurityConfig"] = when {
             animusPrivateHttp -> "@xml/animus_private_http_network_security_config"
@@ -261,19 +170,6 @@ android {
     }
     if (providers.environmentVariable("ALKION_BODY_PREVIEW_OFFLINE").orNull == "1") {
         sourceSets.getByName("debug").manifest.srcFile("src/bodyPreview/AndroidManifest.xml")
-    }
-    if (privateCatalogDev) {
-        if (!animusEnabled) {
-            sourceSets.getByName("debug").manifest.srcFile("src/privateCatalog/AndroidManifest.xml")
-        }
-        sourceSets.getByName("main").assets.srcDir(privateCatalogAssets)
-        // Exact JNI hash admission compares the generated and packaged bytes.
-        if (!localReleaseTest) {
-            packaging.jniLibs.keepDebugSymbols.addAll(setOf(
-                "**/libsqlite3.so",
-                "**/libsqlite3_connection_pool.so",
-            ))
-        }
     }
     // Generated private inputs are included only by explicit local build opt-in.
     // Default/public builds contain the generic runtime and truthful absent-art UI.

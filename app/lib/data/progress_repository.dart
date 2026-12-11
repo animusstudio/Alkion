@@ -3,6 +3,7 @@ import '../store/local_store.dart';
 import 'models.dart';
 import '../domain/evidence.dart';
 import '../domain/catalog_execution.dart';
+import 'catalog_execution_repository.dart' show catalogSetResolverFor;
 import 'catalog_load_history.dart';
 import 're_listenable.dart';
 
@@ -15,14 +16,17 @@ class ProgressRepository {
 
   Stream<List<ProgressPoint>> watchCatalogSeriesFor(
     CatalogSelectionEvidence selection,
-  ) => reListenable(
-    () => db
+  ) => reListenable(() {
+    final token = db.token;
+    return db
         .watch(
           'SELECT s.*,se.date,se.created_at AS session_created_at FROM sets s JOIN sessions se ON se.id=s.session_id AND se.profile_id=s.profile_id WHERE s.profile_id=? AND s.tracking_context_id=? AND s.deleted=0 AND se.deleted=0 ORDER BY se.date,se.created_at,se.id,s.set_number,s.id',
           parameters: [db.profileId, selection.contextId],
         )
-        .map((rows) {
+        .asyncMap((rows) async {
           if (!selection.supportsLoadProgression) return <ProgressPoint>[];
+          final catalog = catalogSetResolverFor(db, expected: token);
+          await catalog.resolve(rows.map((row) => row['catalog_set_bytes']));
           final groups = <String, List<Map<String, dynamic>>>{};
           for (final row in rows) {
             if (!hasQualifiedCalendarDay(
@@ -35,7 +39,11 @@ class ProgressRepository {
           final points = <ProgressPoint>[];
           ExactDecimal? previousBest;
           for (final rows in groups.values) {
-            final values = catalogLoadObservations(rows, selection);
+            final values = catalogLoadObservations(
+              rows,
+              selection,
+              catalog: catalog,
+            );
             if (values.isEmpty) continue;
             final top = values.reduce(
               (a, b) => compareCatalogLoad(a, b) >= 0 ? a : b,
@@ -71,6 +79,6 @@ class ProgressRepository {
             );
           }
           return points;
-        }),
-  );
+        });
+  });
 }

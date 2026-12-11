@@ -2,15 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/session/active_session_controller.dart';
 
-Exercise _ex(String id) => Exercise(
-  id: id,
-  name: id,
-  slug: id,
-  muscleGroup: 'chest',
-  compound: true,
-  plateStepKg: 2.5,
-  isTemplate: false,
-);
+Exercise _ex(String id) =>
+    Exercise(id: id, name: id, slug: id, compound: true, isTemplate: false);
 
 SetState _s(
   String id, {

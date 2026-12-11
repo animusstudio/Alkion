@@ -15,9 +15,7 @@ const exercise = Exercise(
   id: 'synthetic',
   name: 'Synthetic curl',
   slug: 'synthetic',
-  muscleGroup: 'biceps',
   compound: false,
-  plateStepKg: 1,
   isTemplate: false,
 );
 

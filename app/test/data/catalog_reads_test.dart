@@ -137,9 +137,5 @@ void main() {
     expect(await sessions.bestTopSet(exercise.id), isNull);
     final last = await sessions.lastTopSetEvidence(exercise.id);
     expect((last.value, last.unavailable), (null, false));
-    expect(
-      await ExerciseRepository.local(store).watchPrTopSets().first,
-      isEmpty,
-    );
   });
 }

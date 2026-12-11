@@ -15,6 +15,7 @@ import 'animus/workout_send.dart';
 import 'animus/recovery_review.dart';
 import 'data/active_session_draft.dart';
 import 'data/finished_session_store.dart';
+import 'data/local_state_adoption.dart';
 import 'data/session_writer.dart';
 import 'data/workflow_state_quarantine.dart';
 import 'data/exercise_repository.dart' show DomainRecovery;
@@ -51,7 +52,7 @@ import 'widgets/pending_input.dart';
 import 'widgets/storage_recovery_banner.dart';
 import 'widgets/w_toast.dart';
 import 'catalog/catalog.dart';
-import 'catalog/catalog_development.dart';
+import 'catalog/catalog_loader.dart';
 import 'catalog_ui/catalog_runtime_state.dart';
 import 'catalog_ui/catalog_loading.dart';
 import 'catalog_ui/catalog_scope.dart';
@@ -64,6 +65,11 @@ Future<LocalStore> openAlkionStore(AlkionProfile profile) => LocalStore.open(
   schema: remoteRecoverySchemaRegistry(),
 );
 final appNavigatorKey = GlobalKey<NavigatorState>();
+
+/// The production catalog loader: the bundled export, checked against the
+/// approved pair.
+Future<CatalogInput> _loadApprovedCatalog() =>
+    loadBundledCatalog(approval: approvedPublicCatalog);
 
 bool shouldConnectSync({required bool syncEnabled, required bool loggedIn}) =>
     false;
@@ -79,7 +85,6 @@ class AlkionRuntime with WidgetsBindingObserver {
     this.sessions,
     this.animus,
     this.catalog,
-    this.catalogUnavailable,
   ) {
     workoutSender = AnimusWorkoutSender(
       database: store,
@@ -103,14 +108,13 @@ class AlkionRuntime with WidgetsBindingObserver {
   late final AnimusWorkoutSender workoutSender;
   late final AnimusRecoveryReview recoveryReview;
   final CatalogRuntimeState? catalog;
-  final bool catalogUnavailable;
   static Future<AlkionRuntime> open(
     Directory supportRoot, {
     WorkoutNotification? notifications,
     AnimusConnectionController Function(AlkionProfile, int)? connectionFactory,
     LocalStore? preparedStore,
     CatalogBundle? catalogBundle,
-    Future<CatalogDevelopmentInput> Function()? catalogLoader,
+    Future<CatalogInput> Function()? catalogLoader,
     void Function(SettingsService settings)? onCatalogLoading,
     @visibleForTesting Future<void> Function(String phase)? openCheckpoint,
     @visibleForTesting void Function(SessionManager sessions)? onSessions,
@@ -137,30 +141,30 @@ class AlkionRuntime with WidgetsBindingObserver {
     final store = preparedStore ?? await openAlkionStore(profile);
     SessionManager? opening;
     try {
+      // Before anything reads or writes local state: a generation kept by
+      // Keep current after a fence adopts its rows' stamps (spec D1), so
+      // they are neither refused as stale nor left unwritable.
+      await adoptKeptGenerationLocalState(store, checkpoint: openCheckpoint);
       final settings = SettingsService.local(store),
           units = UnitService.local(store),
           identity = IdentityService.local(store);
       await settings.load();
       await units.load();
       await identity.load();
-      if (catalogBundle == null &&
-          (catalogLoader != null ||
-              const bool.fromEnvironment('ALKION_CATALOG_DEV'))) {
-        onCatalogLoading?.call(settings);
-      }
+      // Every launch loads the bundled public catalog unless a test injects
+      // one; a refused bundle shows the "catalog not included" state.
+      if (catalogBundle == null) onCatalogLoading?.call(settings);
       final catalogInput = catalogBundle == null
-          ? await (catalogLoader ?? loadDevelopmentCatalog)()
-          : CatalogDevelopmentInput(bundle: catalogBundle);
+          ? await (catalogLoader ?? _loadApprovedCatalog)()
+          : CatalogInput(bundle: catalogBundle);
       var catalog = catalogInput.bundle == null
           ? null
           : CatalogRuntimeState(catalogInput.bundle!, store);
-      var catalogUnavailable = catalogInput.unavailable;
       try {
         await catalog?.initialize();
       } on Object {
         catalog?.dispose();
         catalog = null;
-        catalogUnavailable = true;
       }
       // Before any controller, autosave or notification owns the rows: copy
       // unreadable saved workout state into reviews and retire it, so it can
@@ -203,7 +207,6 @@ class AlkionRuntime with WidgetsBindingObserver {
               database: () => store,
             ))(profile, store.token.generation),
         catalog,
-        catalogUnavailable,
       );
       sessions
         ..onPersistenceError = runtime._reportPersistenceFailure
@@ -514,7 +517,7 @@ Future<Directory> checkedAlkionSupportRoot({
 Future<void> launchAlkion(
   Directory root, {
   void Function(Widget app) present = runApp,
-  Future<CatalogDevelopmentInput> Function()? catalogLoader,
+  Future<CatalogInput> Function()? catalogLoader,
 }) async {
   GoogleFonts.config.allowRuntimeFetching = false;
   Future<void> relaunch() =>
@@ -672,7 +675,7 @@ Future<void> _launchAlkionRuntime(
   required Future<void> Function() relaunch,
   AnimusConnectionController? connection,
   LocalStore? preparedStore,
-  Future<CatalogDevelopmentInput> Function()? catalogLoader,
+  Future<CatalogInput> Function()? catalogLoader,
 }) async {
   var displayedCatalogLoad = false;
   late final AlkionRuntime runtime;
@@ -898,12 +901,6 @@ class AlkionApp extends StatelessWidget {
         ),
         ListenableProvider<AnimusRecoveryReviewPort?>.value(
           value: runtime.recoveryReview,
-        ),
-        Provider<CatalogDevelopmentInput>.value(
-          value: CatalogDevelopmentInput(
-            bundle: runtime.catalog?.bundle,
-            unavailable: runtime.catalogUnavailable,
-          ),
         ),
         ChangeNotifierProvider<AnimusConnectionController?>.value(
           value: runtime.animus,

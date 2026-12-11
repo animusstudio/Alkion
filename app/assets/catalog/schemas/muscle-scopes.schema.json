@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:alkion:public-muscle-scope-registry:schema:1",
+  "title": "Alkion public muscle scope registry v1",
+  "description": "Closed allowlist (contract C1). No declaring agent ids. rationale and exclusions are optional and ship only after the public free-text screen.",
+  "$ref": "#/$defs/scope_registry",
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$"
+    },
+    "key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+      "format": "date-time"
+    },
+    "kind": {
+      "enum": [
+        "strength",
+        "stretch_target",
+        "mobility_target",
+        "conditioning_participation"
+      ]
+    },
+    "role": {
+      "anyOf": [
+        {
+          "enum": [
+            "primary",
+            "secondary",
+            "stabilizer"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "action": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[a-z][a-z0-9_ /-]*$"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "cell": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "anatomy_node_id": {
+          "$ref": "#/$defs/key"
+        },
+        "kind": {
+          "$ref": "#/$defs/kind"
+        },
+        "role": {
+          "$ref": "#/$defs/role"
+        },
+        "action": {
+          "$ref": "#/$defs/action"
+        }
+      },
+      "required": [
+        "id",
+        "anatomy_node_id",
+        "kind",
+        "role",
+        "action"
+      ]
+    },
+    "execution_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "variant_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "variant_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "execution_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "variant_id",
+        "variant_revision",
+        "execution_sha256"
+      ]
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "anatomy_revision": {
+          "$ref": "#/$defs/id"
+        },
+        "declared_on": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "applicable_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/action"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "cells": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cell"
+          },
+          "minItems": 1
+        },
+        "execution_bindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/execution_binding"
+          },
+          "minItems": 1
+        },
+        "rationale": {
+          "$ref": "#/$defs/text"
+        },
+        "exclusions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "id",
+        "revision",
+        "anatomy_revision",
+        "declared_on",
+        "applicable_actions",
+        "cells",
+        "execution_bindings"
+      ]
+    },
+    "scope_registry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "const": "alkion-public-muscle-scope-registry"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "revision": {
+          "$ref": "#/$defs/id"
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/scope"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "format",
+        "schema_version",
+        "revision",
+        "scopes"
+      ]
+    }
+  }
+}

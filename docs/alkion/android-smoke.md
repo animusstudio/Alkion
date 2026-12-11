@@ -35,7 +35,8 @@ neither. Record the source revision, APK, Android version and observed results.
   with Alkion in the foreground, backgrounded and swiped from recents. Each tap
   changes the notification in place without opening the app; after the
   swiped-away taps, opening Alkion shows the rest they produced. For timing,
-  build the private Dev release APK with `ALKION_NOTIFICATION_TRACE=1` and read
+  build the local release test APK (`make -C app build-apk-local-test-release`)
+  with `ALKION_NOTIFICATION_TRACE=1` and read
   only `alkion-notif` markers and Alkion's own notification events from logcat
   (never clear the log buffer). The 2026-11-11 run and its unrun states are in
   [acceptance](acceptance.md#f2-background-notification-actions--2026-11-11).

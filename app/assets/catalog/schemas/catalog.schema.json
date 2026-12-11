@@ -1,0 +1,2953 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:alkion:public-exercise-catalog:schema:1",
+  "title": "Alkion public exercise catalog projection v1",
+  "description": "Closed allowlist (contract C1). No source references, evidence, legacy muscle profiles, review state or capture data. Cross-references and lineage need executable verification.",
+  "$ref": "#/$defs/catalog",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "label_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^[a-z][a-z0-9_-]*$"
+    },
+    "revision": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "positive_revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "muscle_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$"
+    },
+    "names": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "en": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "it": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "en",
+        "it"
+      ]
+    },
+    "equipment_kind": {
+      "enum": [
+        "band",
+        "barbell",
+        "cable",
+        "dumbbell",
+        "ez_bar",
+        "machine",
+        "neutral_grip_bar",
+        "smith_machine",
+        "ab_wheel",
+        "bicycle",
+        "bodyweight",
+        "cardio_machine",
+        "jump_rope",
+        "kettlebell",
+        "landmine",
+        "none",
+        "plate",
+        "safety_bar",
+        "sled",
+        "trap_bar",
+        "dowel",
+        "medicine_ball",
+        "wrist_roller",
+        "battle_rope",
+        "hand_gripper",
+        "tire",
+        "yoke",
+        "sandbag",
+        "axle",
+        "atlas_stone"
+      ]
+    },
+    "facets": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "angle": {
+          "enum": [
+            "decline",
+            "flat",
+            "incline"
+          ]
+        },
+        "attachment": {
+          "enum": [
+            "ankle_cuff",
+            "cuff",
+            "rope",
+            "single_handle",
+            "single_handle_pair",
+            "straight_bar",
+            "triangle_handle",
+            "v_bar",
+            "wide_bar"
+          ]
+        },
+        "curl_path": {
+          "enum": [
+            "cross_body",
+            "drag"
+          ]
+        },
+        "grip": {
+          "enum": [
+            "neutral",
+            "pronated",
+            "rotating",
+            "semi_supinated",
+            "supinated",
+            "phase_rotating",
+            "pinch"
+          ]
+        },
+        "grip_width": {
+          "enum": [
+            "close",
+            "wide",
+            "snatch"
+          ]
+        },
+        "laterality": {
+          "enum": [
+            "unilateral"
+          ]
+        },
+        "position": {
+          "enum": [
+            "bent_over",
+            "kneeling",
+            "prone",
+            "seated",
+            "side_lying",
+            "standing",
+            "supine",
+            "pike",
+            "inverted",
+            "quadruped",
+            "half_kneeling",
+            "lying",
+            "supine_facing",
+            "deep_squat",
+            "high_plank",
+            "recumbent"
+          ]
+        },
+        "support": {
+          "enum": [
+            "ankle_anchor",
+            "back_extension_bench",
+            "backrest",
+            "box",
+            "captains_chair",
+            "chest_pad",
+            "decline_bench",
+            "flat_bench",
+            "floor",
+            "hanging_bar",
+            "incline_bench",
+            "inner_thigh",
+            "integrated_preacher_pad",
+            "leg_press",
+            "parallel_bars",
+            "preacher_bench",
+            "rear_foot_bench",
+            "sliders",
+            "upper_back_bench",
+            "hands_elevated",
+            "feet_elevated",
+            "rings",
+            "wall",
+            "rack_pins",
+            "heel_wedge",
+            "hand_support",
+            "standing_platform",
+            "fixed_bar",
+            "suspension_trainer",
+            "strap",
+            "stability_ball",
+            "glute_ham_developer",
+            "bench_behind_body",
+            "chair",
+            "dumbbell_handles",
+            "smith_bar",
+            "climbing_rope",
+            "forearm_surface",
+            "medicine_ball",
+            "stairs",
+            "front_foot_platform",
+            "roller",
+            "half_ball",
+            "rear_foot_suspension",
+            "walking_poles"
+          ]
+        },
+        "arm_path": {
+          "enum": [
+            "overhead",
+            "behind_body",
+            "upper_arm_elevated"
+          ]
+        },
+        "arm_position": {
+          "enum": [
+            "straight"
+          ]
+        },
+        "bar_position": {
+          "enum": [
+            "back",
+            "front",
+            "goblet",
+            "elbow_crook",
+            "overhead",
+            "behind_body"
+          ]
+        },
+        "cable_path": {
+          "enum": [
+            "high_to_low",
+            "low_to_high",
+            "mid"
+          ]
+        },
+        "carry_position": {
+          "enum": [
+            "farmer",
+            "rack",
+            "suitcase",
+            "overhead",
+            "shoulder_yoke",
+            "elbow_crook",
+            "bear_hug"
+          ]
+        },
+        "knee_position": {
+          "enum": [
+            "bent",
+            "straight",
+            "nearly_straight"
+          ]
+        },
+        "lift_type": {
+          "enum": [
+            "clean",
+            "clean_and_jerk",
+            "snatch",
+            "clean_pull",
+            "snatch_pull",
+            "jerk",
+            "snatch_balance"
+          ]
+        },
+        "load_attachment": {
+          "enum": [
+            "belt"
+          ]
+        },
+        "load_mode": {
+          "enum": [
+            "added",
+            "assistance",
+            "band_assistance",
+            "band_resistance",
+            "jump_assistance"
+          ]
+        },
+        "machine_path": {
+          "enum": [
+            "hack",
+            "horizontal",
+            "pendulum",
+            "sled",
+            "vertical"
+          ]
+        },
+        "pull_path": {
+          "enum": [
+            "high",
+            "behind_neck",
+            "rear_delt"
+          ]
+        },
+        "range": {
+          "enum": [
+            "from_rack",
+            "from_floor",
+            "to_bar",
+            "wall_limited",
+            "board_limited",
+            "overhead",
+            "pin_limited"
+          ]
+        },
+        "sled_action": {
+          "enum": [
+            "pull",
+            "push"
+          ]
+        },
+        "stance": {
+          "enum": [
+            "conventional",
+            "sumo",
+            "wide",
+            "kickstand"
+          ]
+        },
+        "step_direction": {
+          "enum": [
+            "forward",
+            "lateral",
+            "reverse",
+            "walking",
+            "cross_back"
+          ]
+        },
+        "trunk_action": {
+          "enum": [
+            "pelvic_curl",
+            "upper_body_curl",
+            "rotation"
+          ]
+        },
+        "wrist_action": {
+          "enum": [
+            "extension",
+            "flexion"
+          ]
+        },
+        "contraction": {
+          "enum": [
+            "eccentric_only",
+            "isometric"
+          ]
+        },
+        "squat_style": {
+          "enum": [
+            "pistol",
+            "sissy",
+            "cossack"
+          ]
+        },
+        "burpee_style": {
+          "enum": [
+            "push_up_jump",
+            "step_back"
+          ]
+        },
+        "hip_setup": {
+          "enum": [
+            "ninety_ninety",
+            "figure_four",
+            "butterfly",
+            "knee_to_chest",
+            "pigeon"
+          ]
+        },
+        "alternation": {
+          "enum": [
+            "alternating"
+          ]
+        },
+        "plank_action": {
+          "enum": [
+            "body_saw",
+            "jumping_feet_apart",
+            "forearm_to_hand",
+            "hip_lower_raise"
+          ]
+        },
+        "hip_action": {
+          "enum": [
+            "internal_rotation",
+            "circumduction",
+            "open_close_rotation"
+          ]
+        },
+        "rope_action": {
+          "enum": [
+            "alternating_waves",
+            "simultaneous_slam"
+          ]
+        },
+        "ergometer_action": {
+          "enum": [
+            "double_pole",
+            "hand_crank",
+            "hand_foot_cycle",
+            "alternating_pole"
+          ]
+        },
+        "forearm_action": {
+          "enum": [
+            "pronation",
+            "supination"
+          ]
+        },
+        "trunk_position": {
+          "enum": [
+            "bent_over"
+          ]
+        },
+        "row_start": {
+          "enum": [
+            "from_floor"
+          ]
+        },
+        "press_action": {
+          "enum": [
+            "squeeze_forward",
+            "bent_press"
+          ]
+        },
+        "elbow_path": {
+          "enum": [
+            "lateral",
+            "forward_outward"
+          ]
+        },
+        "press_start": {
+          "enum": [
+            "behind_neck",
+            "front_rack"
+          ]
+        },
+        "landing": {
+          "enum": [
+            "unilateral",
+            "bilateral"
+          ]
+        },
+        "jump_action": {
+          "enum": [
+            "drop",
+            "knee_tuck",
+            "squat",
+            "split_switch",
+            "drop_rebound",
+            "pogo_rebound"
+          ]
+        },
+        "hand_action": {
+          "enum": [
+            "finger_flexion"
+          ]
+        },
+        "pull_style": {
+          "enum": [
+            "strict",
+            "kipping"
+          ]
+        },
+        "contact": {
+          "enum": [
+            "chest_to_bar"
+          ]
+        },
+        "rope_passes": {
+          "enum": [
+            "double"
+          ]
+        },
+        "transfer_path": {
+          "enum": [
+            "around_legs",
+            "around_waist"
+          ]
+        },
+        "cable_height": {
+          "enum": [
+            "eye_level"
+          ]
+        },
+        "rotation_path": {
+          "enum": [
+            "leg_sweep",
+            "shoulder_rotation_only"
+          ]
+        },
+        "load_destination": {
+          "enum": [
+            "platform",
+            "shoulder"
+          ]
+        },
+        "band_anchor": {
+          "enum": [
+            "external_front"
+          ]
+        },
+        "hold_action": {
+          "enum": [
+            "rocking"
+          ]
+        },
+        "throw_path": {
+          "enum": [
+            "rotational",
+            "chest_forward",
+            "overhead_forward",
+            "overhead_backward"
+          ]
+        },
+        "jump_direction": {
+          "enum": [
+            "lateral",
+            "vertical"
+          ]
+        },
+        "pause_position": {
+          "enum": [
+            "above_chest"
+          ]
+        },
+        "push_up_style": {
+          "enum": [
+            "plyometric",
+            "typewriter",
+            "hand_release"
+          ]
+        },
+        "lift_start": {
+          "enum": [
+            "floor",
+            "hang",
+            "tall_pull_under",
+            "blocks"
+          ]
+        },
+        "catch_depth": {
+          "enum": [
+            "power",
+            "squat"
+          ]
+        },
+        "catch_stance": {
+          "enum": [
+            "parallel",
+            "split"
+          ]
+        },
+        "implement_count": {
+          "enum": [
+            "two",
+            "one"
+          ]
+        },
+        "pull_action": {
+          "enum": [
+            "hip_driven"
+          ]
+        },
+        "leg_position": {
+          "enum": [
+            "l_hold"
+          ]
+        },
+        "travel_direction": {
+          "enum": [
+            "backward",
+            "lateral"
+          ]
+        },
+        "running_path": {
+          "enum": [
+            "shuttle"
+          ]
+        },
+        "raise_plane": {
+          "enum": [
+            "scapular"
+          ]
+        },
+        "suspension_contact": {
+          "enum": [
+            "hands",
+            "feet",
+            "heels"
+          ]
+        },
+        "press_sequence": {
+          "enum": [
+            "pull_rotate_overhead"
+          ]
+        },
+        "arm_laterality": {
+          "enum": [
+            "unilateral"
+          ]
+        },
+        "upper_arm_position": {
+          "enum": [
+            "horizontal"
+          ]
+        },
+        "elbow_position": {
+          "enum": [
+            "bent"
+          ]
+        },
+        "leg_support": {
+          "enum": [
+            "extended_off_floor"
+          ]
+        },
+        "implement_orientation": {
+          "enum": [
+            "bottoms_up"
+          ]
+        },
+        "body_orientation": {
+          "enum": [
+            "face_up_horizontal",
+            "face_down_horizontal"
+          ]
+        },
+        "body_shape": {
+          "enum": [
+            "straight"
+          ]
+        },
+        "swim_stroke": {
+          "enum": [
+            "front_crawl",
+            "backstroke",
+            "breaststroke",
+            "butterfly"
+          ]
+        }
+      },
+      "required": []
+    },
+    "facet_vocabulary": {
+      "type": "object",
+      "description": "Pruned: only the dimensions and values a public variant uses or a collection or label selector names, so a dimension may be absent. Same value enums as catalog v2.",
+      "additionalProperties": false,
+      "properties": {
+        "angle": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "decline",
+              "flat",
+              "incline"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "attachment": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "ankle_cuff",
+              "cuff",
+              "rope",
+              "single_handle",
+              "single_handle_pair",
+              "straight_bar",
+              "triangle_handle",
+              "v_bar",
+              "wide_bar"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "curl_path": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "cross_body",
+              "drag"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "grip": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "neutral",
+              "pronated",
+              "rotating",
+              "semi_supinated",
+              "supinated",
+              "phase_rotating",
+              "pinch"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "grip_width": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "close",
+              "wide",
+              "snatch"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "laterality": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "unilateral"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "bent_over",
+              "kneeling",
+              "prone",
+              "seated",
+              "side_lying",
+              "standing",
+              "supine",
+              "pike",
+              "inverted",
+              "quadruped",
+              "half_kneeling",
+              "lying",
+              "supine_facing",
+              "deep_squat",
+              "high_plank",
+              "recumbent"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "support": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "ankle_anchor",
+              "back_extension_bench",
+              "backrest",
+              "box",
+              "captains_chair",
+              "chest_pad",
+              "decline_bench",
+              "flat_bench",
+              "floor",
+              "hanging_bar",
+              "incline_bench",
+              "inner_thigh",
+              "integrated_preacher_pad",
+              "leg_press",
+              "parallel_bars",
+              "preacher_bench",
+              "rear_foot_bench",
+              "sliders",
+              "upper_back_bench",
+              "hands_elevated",
+              "feet_elevated",
+              "rings",
+              "wall",
+              "rack_pins",
+              "heel_wedge",
+              "hand_support",
+              "standing_platform",
+              "fixed_bar",
+              "suspension_trainer",
+              "strap",
+              "stability_ball",
+              "glute_ham_developer",
+              "bench_behind_body",
+              "chair",
+              "dumbbell_handles",
+              "smith_bar",
+              "climbing_rope",
+              "forearm_surface",
+              "medicine_ball",
+              "stairs",
+              "front_foot_platform",
+              "roller",
+              "half_ball",
+              "rear_foot_suspension",
+              "walking_poles"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "arm_path": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "overhead",
+              "behind_body",
+              "upper_arm_elevated"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "arm_position": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "straight"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "bar_position": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "back",
+              "front",
+              "goblet",
+              "elbow_crook",
+              "overhead",
+              "behind_body"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "cable_path": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "high_to_low",
+              "low_to_high",
+              "mid"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "carry_position": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "farmer",
+              "rack",
+              "suitcase",
+              "overhead",
+              "shoulder_yoke",
+              "elbow_crook",
+              "bear_hug"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "knee_position": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "bent",
+              "straight",
+              "nearly_straight"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "lift_type": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "clean",
+              "clean_and_jerk",
+              "snatch",
+              "clean_pull",
+              "snatch_pull",
+              "jerk",
+              "snatch_balance"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "load_attachment": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "belt"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "load_mode": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "added",
+              "assistance",
+              "band_assistance",
+              "band_resistance",
+              "jump_assistance"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "machine_path": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "hack",
+              "horizontal",
+              "pendulum",
+              "sled",
+              "vertical"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "pull_path": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "high",
+              "behind_neck",
+              "rear_delt"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "range": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "from_rack",
+              "from_floor",
+              "to_bar",
+              "wall_limited",
+              "board_limited",
+              "overhead",
+              "pin_limited"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "sled_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "pull",
+              "push"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "stance": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "conventional",
+              "sumo",
+              "wide",
+              "kickstand"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "step_direction": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "forward",
+              "lateral",
+              "reverse",
+              "walking",
+              "cross_back"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "trunk_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "pelvic_curl",
+              "upper_body_curl",
+              "rotation"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "wrist_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "extension",
+              "flexion"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "contraction": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "eccentric_only",
+              "isometric"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "squat_style": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "pistol",
+              "sissy",
+              "cossack"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "burpee_style": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "push_up_jump",
+              "step_back"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "hip_setup": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "ninety_ninety",
+              "figure_four",
+              "butterfly",
+              "knee_to_chest",
+              "pigeon"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "alternation": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "alternating"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "plank_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "body_saw",
+              "jumping_feet_apart",
+              "forearm_to_hand",
+              "hip_lower_raise"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "hip_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "internal_rotation",
+              "circumduction",
+              "open_close_rotation"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "rope_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "alternating_waves",
+              "simultaneous_slam"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "ergometer_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "double_pole",
+              "hand_crank",
+              "hand_foot_cycle",
+              "alternating_pole"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "forearm_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "pronation",
+              "supination"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "trunk_position": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "bent_over"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "row_start": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "from_floor"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "press_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "squeeze_forward",
+              "bent_press"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "elbow_path": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "lateral",
+              "forward_outward"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "press_start": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "behind_neck",
+              "front_rack"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "landing": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "unilateral",
+              "bilateral"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "jump_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "drop",
+              "knee_tuck",
+              "squat",
+              "split_switch",
+              "drop_rebound",
+              "pogo_rebound"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "hand_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "finger_flexion"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "pull_style": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "strict",
+              "kipping"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "contact": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "chest_to_bar"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "rope_passes": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "double"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "transfer_path": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "around_legs",
+              "around_waist"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "cable_height": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "eye_level"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "rotation_path": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "leg_sweep",
+              "shoulder_rotation_only"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "load_destination": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "platform",
+              "shoulder"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "band_anchor": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "external_front"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "hold_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "rocking"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "throw_path": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "rotational",
+              "chest_forward",
+              "overhead_forward",
+              "overhead_backward"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "jump_direction": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "lateral",
+              "vertical"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "pause_position": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "above_chest"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "push_up_style": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "plyometric",
+              "typewriter",
+              "hand_release"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "lift_start": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "floor",
+              "hang",
+              "tall_pull_under",
+              "blocks"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "catch_depth": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "power",
+              "squat"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "catch_stance": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "parallel",
+              "split"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "implement_count": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "two",
+              "one"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "pull_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "hip_driven"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "leg_position": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "l_hold"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "travel_direction": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "backward",
+              "lateral"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "running_path": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "shuttle"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "raise_plane": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "scapular"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "suspension_contact": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "hands",
+              "feet",
+              "heels"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "press_sequence": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "pull_rotate_overhead"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "arm_laterality": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "unilateral"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "upper_arm_position": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "horizontal"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "elbow_position": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "bent"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "leg_support": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "extended_off_floor"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "implement_orientation": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "bottoms_up"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "body_orientation": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "face_up_horizontal",
+              "face_down_horizontal"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "body_shape": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "straight"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "swim_stroke": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "front_crawl",
+              "backstroke",
+              "breaststroke",
+              "butterfly"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      }
+    },
+    "measurement_profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "enum": [
+            "load_reps",
+            "distance_duration",
+            "distance_duration_load",
+            "duration_distance_optional",
+            "duration_load_optional",
+            "duration_reps_optional",
+            "reps_distance_optional",
+            "reps_duration_optional_load"
+          ]
+        },
+        "load_policy": {
+          "enum": [
+            "as_entered"
+          ]
+        },
+        "repetition_policy": {
+          "enum": [
+            "as_entered"
+          ]
+        },
+        "convention_policy": {
+          "enum": [
+            "optional_explicit_or_unknown"
+          ]
+        },
+        "bar_plate_accounting_required": {
+          "const": false
+        },
+        "required_metrics": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "reported_load",
+              "repetitions",
+              "duration",
+              "distance"
+            ]
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "optional_metrics": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "reported_load",
+              "repetitions",
+              "duration",
+              "distance"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "progression_policy": {
+          "enum": [
+            "load_reps_only",
+            "unsupported"
+          ]
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "key",
+        "load_policy",
+        "repetition_policy",
+        "convention_policy",
+        "bar_plate_accounting_required",
+        "required_metrics",
+        "optional_metrics",
+        "progression_policy",
+        "notes"
+      ]
+    },
+    "selector_facets": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "angle": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "decline",
+              "flat",
+              "incline"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "attachment": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "ankle_cuff",
+              "cuff",
+              "rope",
+              "single_handle",
+              "single_handle_pair",
+              "straight_bar",
+              "triangle_handle",
+              "v_bar",
+              "wide_bar"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "curl_path": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "cross_body",
+              "drag"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "grip": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "neutral",
+              "pronated",
+              "rotating",
+              "semi_supinated",
+              "supinated",
+              "phase_rotating",
+              "pinch"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "grip_width": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "close",
+              "wide",
+              "snatch"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "laterality": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "unilateral"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "bent_over",
+              "kneeling",
+              "prone",
+              "seated",
+              "side_lying",
+              "standing",
+              "supine",
+              "pike",
+              "inverted",
+              "quadruped",
+              "half_kneeling",
+              "lying",
+              "supine_facing",
+              "deep_squat",
+              "high_plank",
+              "recumbent"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "support": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "ankle_anchor",
+              "back_extension_bench",
+              "backrest",
+              "box",
+              "captains_chair",
+              "chest_pad",
+              "decline_bench",
+              "flat_bench",
+              "floor",
+              "hanging_bar",
+              "incline_bench",
+              "inner_thigh",
+              "integrated_preacher_pad",
+              "leg_press",
+              "parallel_bars",
+              "preacher_bench",
+              "rear_foot_bench",
+              "sliders",
+              "upper_back_bench",
+              "hands_elevated",
+              "feet_elevated",
+              "rings",
+              "wall",
+              "rack_pins",
+              "heel_wedge",
+              "hand_support",
+              "standing_platform",
+              "fixed_bar",
+              "suspension_trainer",
+              "strap",
+              "stability_ball",
+              "glute_ham_developer",
+              "bench_behind_body",
+              "chair",
+              "dumbbell_handles",
+              "smith_bar",
+              "climbing_rope",
+              "forearm_surface",
+              "medicine_ball",
+              "stairs",
+              "front_foot_platform",
+              "roller",
+              "half_ball",
+              "rear_foot_suspension",
+              "walking_poles"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "arm_path": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "overhead",
+              "behind_body",
+              "upper_arm_elevated"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "arm_position": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "straight"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "bar_position": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "back",
+              "front",
+              "goblet",
+              "elbow_crook",
+              "overhead",
+              "behind_body"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "cable_path": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "high_to_low",
+              "low_to_high",
+              "mid"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "carry_position": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "farmer",
+              "rack",
+              "suitcase",
+              "overhead",
+              "shoulder_yoke",
+              "elbow_crook",
+              "bear_hug"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "knee_position": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "bent",
+              "straight",
+              "nearly_straight"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "lift_type": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "clean",
+              "clean_and_jerk",
+              "snatch",
+              "clean_pull",
+              "snatch_pull",
+              "jerk",
+              "snatch_balance"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "load_attachment": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "belt"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "load_mode": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "added",
+              "assistance",
+              "band_assistance",
+              "band_resistance",
+              "jump_assistance"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "machine_path": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "hack",
+              "horizontal",
+              "pendulum",
+              "sled",
+              "vertical"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "pull_path": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "high",
+              "behind_neck",
+              "rear_delt"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "range": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "from_rack",
+              "from_floor",
+              "to_bar",
+              "wall_limited",
+              "board_limited",
+              "overhead",
+              "pin_limited"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "sled_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "pull",
+              "push"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "stance": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "conventional",
+              "sumo",
+              "wide",
+              "kickstand"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "step_direction": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "forward",
+              "lateral",
+              "reverse",
+              "walking",
+              "cross_back"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "trunk_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "pelvic_curl",
+              "upper_body_curl",
+              "rotation"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "wrist_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "extension",
+              "flexion"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "contraction": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "eccentric_only",
+              "isometric"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "squat_style": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "pistol",
+              "sissy",
+              "cossack"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "burpee_style": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "push_up_jump",
+              "step_back"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "hip_setup": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "ninety_ninety",
+              "figure_four",
+              "butterfly",
+              "knee_to_chest",
+              "pigeon"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "alternation": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "alternating"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "plank_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "body_saw",
+              "jumping_feet_apart",
+              "forearm_to_hand",
+              "hip_lower_raise"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "hip_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "internal_rotation",
+              "circumduction",
+              "open_close_rotation"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "rope_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "alternating_waves",
+              "simultaneous_slam"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "ergometer_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "double_pole",
+              "hand_crank",
+              "hand_foot_cycle",
+              "alternating_pole"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "forearm_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "pronation",
+              "supination"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "trunk_position": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "bent_over"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "row_start": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "from_floor"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "press_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "squeeze_forward",
+              "bent_press"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "elbow_path": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "lateral",
+              "forward_outward"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "press_start": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "behind_neck",
+              "front_rack"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "landing": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "unilateral",
+              "bilateral"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "jump_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "drop",
+              "knee_tuck",
+              "squat",
+              "split_switch",
+              "drop_rebound",
+              "pogo_rebound"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "hand_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "finger_flexion"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "pull_style": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "strict",
+              "kipping"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "contact": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "chest_to_bar"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "rope_passes": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "double"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "transfer_path": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "around_legs",
+              "around_waist"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "cable_height": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "eye_level"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "rotation_path": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "leg_sweep",
+              "shoulder_rotation_only"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "load_destination": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "platform",
+              "shoulder"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "band_anchor": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "external_front"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "hold_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "rocking"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "throw_path": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "rotational",
+              "chest_forward",
+              "overhead_forward",
+              "overhead_backward"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "jump_direction": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "lateral",
+              "vertical"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "pause_position": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "above_chest"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "push_up_style": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "plyometric",
+              "typewriter",
+              "hand_release"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "lift_start": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "floor",
+              "hang",
+              "tall_pull_under",
+              "blocks"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "catch_depth": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "power",
+              "squat"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "catch_stance": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "parallel",
+              "split"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "implement_count": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "two",
+              "one"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "pull_action": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "hip_driven"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "leg_position": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "l_hold"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "travel_direction": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "backward",
+              "lateral"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "running_path": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "shuttle"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "raise_plane": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "scapular"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "suspension_contact": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "hands",
+              "feet",
+              "heels"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "press_sequence": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "pull_rotate_overhead"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "arm_laterality": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "unilateral"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "upper_arm_position": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "horizontal"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "elbow_position": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "bent"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "leg_support": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "extended_off_floor"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "implement_orientation": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "bottoms_up"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "body_orientation": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "face_up_horizontal",
+              "face_down_horizontal"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "body_shape": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "straight"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "swim_stroke": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "front_crawl",
+              "backstroke",
+              "breaststroke",
+              "butterfly"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [],
+      "minProperties": 1
+    },
+    "selector": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "family_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/uuid"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "equipment_kinds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/equipment_kind"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "facets": {
+          "$ref": "#/$defs/selector_facets"
+        },
+        "excluded_facets": {
+          "$ref": "#/$defs/selector_facets"
+        }
+      },
+      "required": [],
+      "minProperties": 1
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "family",
+            "variant",
+            "collection"
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/uuid"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ]
+    },
+    "label": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/label_id"
+        },
+        "locale": {
+          "enum": [
+            "en",
+            "it"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "selector": {
+          "$ref": "#/$defs/selector"
+        },
+        "qualifier": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "locale",
+        "text",
+        "target"
+      ]
+    },
+    "family": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "names": {
+          "$ref": "#/$defs/names"
+        }
+      },
+      "required": [
+        "id",
+        "key",
+        "names"
+      ]
+    },
+    "variant": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "family_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "revision": {
+          "$ref": "#/$defs/positive_revision"
+        },
+        "names": {
+          "$ref": "#/$defs/names"
+        },
+        "equipment_kind": {
+          "$ref": "#/$defs/equipment_kind"
+        },
+        "facets": {
+          "$ref": "#/$defs/facets"
+        },
+        "measurement_profile": {
+          "enum": [
+            "load_reps",
+            "distance_duration",
+            "distance_duration_load",
+            "duration_distance_optional",
+            "duration_load_optional",
+            "duration_reps_optional",
+            "reps_distance_optional",
+            "reps_duration_optional_load"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "key",
+        "family_id",
+        "revision",
+        "names",
+        "equipment_kind",
+        "facets",
+        "measurement_profile"
+      ]
+    },
+    "collection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "names": {
+          "$ref": "#/$defs/names"
+        },
+        "selector": {
+          "$ref": "#/$defs/selector"
+        }
+      },
+      "required": [
+        "id",
+        "key",
+        "names",
+        "selector"
+      ]
+    },
+    "anatomy_node": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/key"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/key"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "enum": [
+            "group",
+            "muscle",
+            "muscle_region"
+          ]
+        },
+        "names": {
+          "$ref": "#/$defs/names"
+        }
+      },
+      "required": [
+        "id",
+        "parent_id",
+        "kind",
+        "names"
+      ]
+    },
+    "muscle_bundle_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "namespace": {
+          "const": "alkion.exercise-catalog"
+        },
+        "revision": {
+          "$ref": "#/$defs/muscle_id"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "namespace",
+        "revision",
+        "sha256"
+      ]
+    },
+    "catalog": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "const": "alkion-public-exercise-catalog"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "catalog_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "search_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "anatomy_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "equipment_kinds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/equipment_kind"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "facet_vocabulary": {
+          "$ref": "#/$defs/facet_vocabulary"
+        },
+        "measurement_profiles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/measurement_profile"
+          },
+          "minItems": 1
+        },
+        "families": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/family"
+          },
+          "minItems": 1
+        },
+        "variants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/variant"
+          },
+          "minItems": 1
+        },
+        "collections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/collection"
+          },
+          "minItems": 0
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/label"
+          },
+          "minItems": 0
+        },
+        "scoped_terms": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/label"
+          },
+          "minItems": 0
+        },
+        "abbreviations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/label"
+          },
+          "minItems": 0
+        },
+        "anatomy_nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/anatomy_node"
+          },
+          "minItems": 0
+        },
+        "muscle_bundle_ref": {
+          "$ref": "#/$defs/muscle_bundle_ref"
+        }
+      },
+      "required": [
+        "format",
+        "schema_version",
+        "catalog_revision",
+        "search_revision",
+        "anatomy_revision",
+        "equipment_kinds",
+        "facet_vocabulary",
+        "measurement_profiles",
+        "families",
+        "variants",
+        "collections",
+        "aliases",
+        "scoped_terms",
+        "abbreviations",
+        "anatomy_nodes",
+        "muscle_bundle_ref"
+      ]
+    }
+  }
+}

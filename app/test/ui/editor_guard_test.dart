@@ -1,8 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/ui/editor_guard.dart';
-import 'package:alkion/units/unit_service.dart';
-import 'package:alkion/util/number_input.dart';
 
 SlotDraft _slot(String exerciseId, {String? itemId}) => SlotDraft(
   itemId: itemId,
@@ -28,15 +26,11 @@ DayDraft _day({String name = 'Push', String? focus = 'Chest'}) => DayDraft(
 ExerciseDraft _exercise({
   String name = 'Bench Press',
   String? equip = 'barbell',
-  double? baseWeightKg = 20,
   int? restSeconds,
 }) => ExerciseDraft(
   name: name,
-  muscleGroup: 'chest',
   equip: equip,
   compound: true,
-  baseWeightKg: baseWeightKg,
-  plateStepKg: 2.5,
   defaultRepLow: 6,
   defaultRepHigh: 10,
   defaultWarmupSets: 1,
@@ -138,43 +132,10 @@ void main() {
       );
     });
 
-    test('a start weight stepped up and back down in lb is not a change', () {
-      for (final kg in const [20.0, 60.0, 102.5]) {
-        for (final plateKg in const [1.0, 1.25, 2.5, 5.0]) {
-          // The editor's lb stepper: display value, plate step in lb, each
-          // step rounded to two decimals; Save converts the result to kg.
-          final s = UnitService.fromKg(plateKg, Unit.lb);
-          final shown = clampRound2(
-            clampRound2(UnitService.fromKg(kg, Unit.lb) + s) - s,
-          );
-          expect(
-            exerciseSnapshot(
-              _exercise(baseWeightKg: UnitService.toKg(shown, Unit.lb)),
-            ),
-            exerciseSnapshot(_exercise(baseWeightKg: kg)),
-            reason: '$kg kg ± a $plateKg kg plate in lb',
-          );
-        }
-      }
-    });
-
-    test('a different start weight is a change, and none stays none', () {
-      expect(
-        exerciseSnapshot(_exercise(baseWeightKg: 22.5)),
-        isNot(exerciseSnapshot(_exercise())),
-      );
-      expect(
-        exerciseSnapshot(_exercise(baseWeightKg: null)).baseWeightKg,
-        isNull,
-      );
-    });
-
     // Every field the exercise saves must reach the snapshot, or a change to
     // it would leave without the discard prompt.
     for (final (field, change) in <(String, void Function(ExerciseDraft))>[
-      ('muscleGroup', (d) => d.muscleGroup = 'back'),
       ('compound', (d) => d.compound = false),
-      ('plateStepKg', (d) => d.plateStepKg = 1.25),
       ('defaultRepLow', (d) => d.defaultRepLow = 5),
       ('defaultRepHigh', (d) => d.defaultRepHigh = 12),
       ('defaultWorkingSets', (d) => d.defaultWorkingSets = 4),

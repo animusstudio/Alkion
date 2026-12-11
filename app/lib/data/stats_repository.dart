@@ -7,6 +7,7 @@ import 're_listenable.dart';
 import 'volume_attribution.dart';
 import '../domain/evidence.dart';
 import '../domain/catalog_execution.dart';
+import 'catalog_execution_repository.dart' show catalogSetResolverFor;
 import 'catalog_load_history.dart';
 
 // Qualification for the pinned SQLite calendar projection. Equality rejects
@@ -19,8 +20,7 @@ const _qualifiedStatsDay =
 /// The stream holds every exercise's sets as [unlabeled], per exercise and
 /// with the catalog variant its catalog binding links to; they count in
 /// [unknownSets] until [attribute] gives them their catalog target groups
-/// and moves them into [groups]. An exercise's stored `muscle_group` is not
-/// attribution evidence.
+/// and moves them into [groups].
 final class WeeklyMuscleVolume {
   WeeklyMuscleVolume({
     required List<({String muscle, int sets})> groups,
@@ -195,8 +195,9 @@ class StatsRepository {
   /// [catalogLoadObservations] does. An unavailable value is null, never 0.
   Stream<List<({String exerciseId, double? weight, int? reps, String date})>>
   watchRecentPrs({int limit = 6}) {
-    return reListenable(
-      () => db
+    return reListenable(() {
+      final token = db.token;
+      return db
           .watch(
             // `s.*` rather than naming `catalog_set_bytes`: a store from
             // before catalog execution has no such column, and its sets are
@@ -209,25 +210,33 @@ class StatsRepository {
             'LIMIT ?',
             parameters: [limit],
           )
-          .map((rs) => rs.map(recentPrFromRow).toList()),
-    );
+          .asyncMap((rs) async {
+            final catalog = catalogSetResolverFor(db, expected: token);
+            await catalog.resolve(rs.map((row) => row['catalog_set_bytes']));
+            return [
+              for (final row in rs) recentPrFromRow(row, catalog: catalog),
+            ];
+          });
+    });
   }
 
   /// One Recent PRs row. A catalog set's load and reps come from its stored
-  /// set bytes; bytes that cannot be decoded make that row's values
-  /// unavailable (null, never 0) without failing the other rows.
+  /// set bytes, decoded by [catalog] (resolved over the read's rows); bytes
+  /// that cannot be decoded or resolved make that row's values unavailable
+  /// (null, never 0) without failing the other rows.
   @visibleForTesting
   static ({String exerciseId, double? weight, int? reps, String date})
-  recentPrFromRow(Map<String, dynamic> row) {
+  recentPrFromRow(Map<String, dynamic> row, {CatalogSetResolver? catalog}) {
     final date = row['date']?.toString() ?? '';
     final exerciseId = row['exercise_id'] as String;
-    if (row['catalog_set_bytes'] != null) {
+    final bytes = row['catalog_set_bytes'];
+    if (bytes != null) {
       double? weight;
       int? reps;
       try {
-        final metrics = CatalogSetEvidence.fromJson(
-          decodeCatalogBytes(row['catalog_set_bytes']!),
-        ).metrics;
+        final metrics = (catalog ?? CatalogSetResolver.preResolved())
+            .decode(bytes)
+            .metrics;
         final load = metrics['reported_load']?.loadKg?.displayDouble;
         weight = load != null && load.isFinite ? load : null;
         final repetition = metrics['repetitions'];
