@@ -1,0 +1,178 @@
+# History and Progress UI, and one press, stat and box language
+
+Status: **Proposed** 2026-12-11 (Standard lane), awaiting the owner's approval. Branch
+`feat/history-progress-ui-20261211`. `lib/` and `test/` paths are relative to `app/`.
+
+## Outcome
+
+History and Progress show what was trained without the reader wading through text and boxes, and the
+app stops mixing two visual languages. Observed on the owner's phone (wave 3 build, synthetic year):
+
+- **History.** Each workout is a bordered card with a date, a relative age, a name, counts and a
+  set-coverage line; the summary says "last 4 weeks" three times. An open workout prints one line per
+  set and leaves the right half of the screen empty.
+- **Press.** Eight buttons tint the press with the accent; every other tap uses the stock ripple.
+- **Progress.** Overview is fixed to 12 weeks, draws solid grey bars and repeats Today's PR list.
+  Muscles opens with four explanatory paragraphs and two rows of boxed switches, then shows one region
+  at a time. Exercise picks from a text-only list and shows one setup with no view of the whole exercise.
+- **Across the app.** Stat rows come in five styles, and lists, charts and stats sit in bordered boxes
+  on some tabs while Plan is flat. The [review](#ui-consistency-review) lists every case.
+
+## Decisions
+
+- **D1 One press state, set in the theme.** No ripple. Pressed and hovered show a neutral highlight;
+  the accent marks keyboard focus only. The eight accent overrides go.
+- **D2 Lines by default.** Lists are hairline rows, groups are a label and spacing, charts and figures
+  sit on the page. A bordered box means a hero the user acts on, the live set, an input or a floating
+  surface. `WCard` leaves History, Progress and Bodyweight.
+- **D3 One stat band:** label on top, value below, optional detail line, hairline rules. History,
+  Progress, Bodyweight and Profile use it now; Today and the workout summary follow later.
+- **D4 History stays one screen with in-place expansion.** A workout row has date, name, one meta line
+  (focus, exercises, duration), the PR count and a chevron. The relative age, per-row coverage text
+  and week-header counts go; coverage sits under the Volume figure, the only volume shown.
+- **D5 An open workout uses the width.** One row per exercise: artwork, name and machine, then the sets
+  flowing across the line in logged order. Stored text is never converted. The unit is written once per
+  exercise only when every set has the same shape and unit; otherwise each set keeps its full text.
+- **D6 Period is 4, 12, 26 or 52 weeks,** shared by Overview and Muscles, default 12, kept while the
+  app runs and not stored. This extends D3 of the [Progress redesign](2026-11-23-progress-redesign.md).
+  The read stays at 26 weeks until 52 is chosen. Exercise and Bodyweight stay all-time.
+- **D7 Dot-matrix charts.** Square dots on a fixed grid, the chosen column in the accent, exact numbers
+  as text below. One widget draws Overview's weeks, the region trend and the region bars. The line
+  chart keeps its line and gains a dithered fill. Charts carry no PR marks.
+- **D8 Overview tiles replace the PR list** (it stays on Today): workouts, working sets, active weeks,
+  PRs, exercises and busiest week for the chosen period. No volume or duration tiles: volume has its
+  own coverage rules and stays out of this plan.
+- **D9 Muscles shows data first.** Source, roles, overlap, partial coverage and bins move behind an
+  info control; the count of unattributed sets stays on the page whenever it is above zero. By owner
+  direction this replaces the redesign's rule that every muscle view states coverage. Primary/All
+  becomes a small toggle on the figure beside Front/Back. All 13 regions are listed by set count;
+  tapping one opens its weekly trend in place.
+- **D10 Exercise has two levels.** A header for the exercise (artwork, primary muscles, workouts logged
+  across its variations), then a variation and machine selector when more than one is logged. Chart,
+  stats and log belong to the selected one; lines are never merged (redesign D4 stands). Both pickers
+  show artwork.
+- **D11 One vocabulary:** workouts, variation, machine, not sessions, variants, setups.
+- **D12 Thumbnails follow the body style setting** wherever they appear. Plan's ignore it today.
+
+Non-goals: the follow-up rows of the [review](#ui-consistency-review); per-workout volume, filters or
+search in History; a period for Exercise or Bodyweight; storing the period; merged lines or bests per
+exercise; schema, stored data, export and Animus send behavior; any new colour, font or token.
+
+## Acceptance
+
+- **A1** Pressing any row, tab or button shows a neutral highlight with no spreading ripple and no
+  accent tint. Keyboard focus still shows the accent.
+- **A2** A History workout is a flat row between hairlines with date, name, one meta line and, when it
+  has PRs, the PR mark and count. The summary names its period once. Coverage appears only with
+  Volume, and an unknown volume is never shown as zero.
+- **A3** A workout opens in place. Each exercise shows artwork (a neutral tile when none), name,
+  machine and every set, wrapped across the width in logged order with PR sets marked. Shown values
+  equal the stored text. Resume, Add exercise and Delete keep 48 dp targets and their confirmations;
+  the send panel is unchanged.
+- **A4** Progress has a title and a line naming the scope on screen: the period and its dates, or all time.
+- **A5** Overview and Muscles share the period: changing it in one changes the other. Content stays on
+  screen while a wider period loads.
+- **A6** Overview draws working sets per week as dot columns; a week without workouts reads as none.
+  Choosing a column shows that week's workouts, working sets and PRs as text. Assistive technology
+  gets one adjustable control. Undated workouts are reported, not counted.
+- **A7** Overview shows the six tiles for the chosen period. No workouts shows the empty state and a
+  failed read shows unavailable; neither shows zeros. PRs follow the rule Today and History use.
+- **A8** Muscles opens on the figure and legend with no explanatory paragraphs; the info control opens
+  the explanation, and unattributed sets, when any, are counted on the page. Primary/All and
+  Front/Back are small toggles on the figure with 48 dp targets; Primary is the default.
+- **A9** All 13 regions are listed by set count for the period and role, each with a dot bar and its
+  count. Tapping one opens its weekly trend with the chosen week's exact count. No total across regions.
+- **A10** Exercise shows the exercise header and, with more than one logged variation or machine, a
+  selector naming the current one; each has its own line, stats and log. The exercise picker lists
+  exercises with artwork, logged ones first by most recent, and search still finds the rest.
+- **A11** In Exercise and Bodyweight the chart, stats and log sit on the page without boxes, and
+  Profile shows its three figures in the shared band. Values, deltas and the unavailable-evidence
+  rules are unchanged.
+- **A12** At 320 and 412 dp, 1.0 and 2.0 text scale, in en, de and it, History, the four Progress
+  sections and Profile neither overflow nor split words. The four locales carry every new string and
+  no unused key remains.
+- **A13** On a synthetic year, choosing 52 weeks keeps the interface responsive (queued UI work runs
+  at least every 100 ms), and opening Progress on the default period reads no more than today. If
+  that needs a schema change or a stored aggregate, stop and re-plan.
+
+## Visual notes
+
+The owner reviewed a mockup board on 2026-12-11; it is kept outside this tree. Metrics that matter:
+
+- Rows bleed to the screen edges for the press highlight; hairlines stay inset at 16 dp.
+- History row: 76 dp minimum, date block 44 dp (mono 20 over mono 12), 1 dp rule, name 15.5, meta 12.5.
+  Open workout: thumbnail 44 × 48, name 14.5, sets mono 12.5 with a 14 dp gap, unit in `dim`.
+- Stat band: label 12 uppercase, value mono 22, unit mono 12 `dim`, detail 12 `dim`, `line` rules.
+  Dot charts: 4 dp dots on a 6 dp pitch, empty cells one step above the background.
+- Period and metric are light text tabs with a 1 dp underline; page sections keep the boxed segments.
+  Pickers use the 52 × 56 thumbnail; the Exercise header uses 76 × 82.
+
+## Tasks
+
+Run in order: the branch and the four ARB files are shared. Each task adds its strings in the four
+locales, removes the keys it orphans (`make -C app get` regenerates; generated files are never
+committed), runs `make -C app analyze` and its focused tests, and commits on the plan branch. Work
+class: standard code (implement Opus `high`, review Sonnet `high`); T1 and T7 are simple (Sonnet `high`).
+
+- **T1 Press feedback (A1).** Owns `lib/theme/app_theme.dart`, the eight accent `overlayColor`
+  overrides in `ui/{history_screen,day_slot_card,split_tab,today_screen,profile_screen}.dart` and a new
+  `test/theme/press_feedback_test.dart`. Checks: the new test, `presentation_focus_test`,
+  `progress_layout_test`, `tap_targets_test`.
+- **T2 Shared pieces (D3, D7, D12).** Owns new `lib/widgets/{stat_band,dot_chart,text_tabs}.dart` with
+  tests, and `lib/ui/slot_summary.dart` with its test. The band stacks on a narrow screen with large
+  text, as History's does today; dot columns select by tap or drag. Checks: the new widget tests at
+  320 and 412 dp and both text scales.
+- **T3 History (A2, A3).** Owns `lib/ui/history_screen.dart`, `lib/catalog_ui/catalog_set_format.dart`
+  (shared-unit runs), `lib/widgets/pressable.dart` (deleted with its test if no caller remains),
+  `test/ui/history_*_test.dart`, the History cases of `presentation_focus_test`,
+  `test/data/catalog_prs_test.dart` and `test/theme/iconoir_visual_proof_test.dart`. Volume and
+  coverage cases are rewritten for the new band, not dropped. Checks: `test/ui/history_*`,
+  `animus_workout_send_test`, `catalog_volume_agreement_test`, `unit_display_test`.
+- **T4 Progress shell, period and Overview (A4 to A7, A13).** Owns `lib/ui/progress_screen.dart`,
+  `lib/ui/progress_overview.dart`, `lib/widgets/week_columns.dart` (removed with its test),
+  `lib/data/{progress_sets,progress_weeks,stats_repository}.dart` (52-week bound, tile figures, PR
+  counts per week), `test/ui/progress_{screen,screen_target,overview,shared_stream}_test.dart`,
+  `test/data/{progress_sets,progress_weeks,stats_repository_integration}_test.dart`, the Progress
+  cases of `test/layout/shell_layout_test.dart` and a new responsiveness test on the bulk synthetic
+  store. Checks: those tests.
+- **T5 Muscles (A8, A9).** Owns `lib/ui/progress_{muscles,heatmap}.dart` and their tests; takes the
+  period from T4. Checks: `progress_muscles_test`, `progress_heatmap_test`.
+- **T6 Exercise and Bodyweight (A10, A11).** Owns `lib/ui/progress_{exercise,exercise_picker}.dart`,
+  `lib/data/progress_exercise_history.dart` (days logged per exercise), `lib/widgets/progress_widgets.dart`,
+  `lib/widgets/line_chart.dart`, `lib/ui/bodyweight_view.dart` and their tests
+  (`progress_{exercise,layout,unavailable,change}_test`, `bodyweight_*_test`, `big_stat_fit_test`,
+  `line_chart_*_test`, `test/data/progress_exercise_history_test.dart`). Checks: those tests.
+- **T7 Profile band and integration (A11, A12).** Owns `_QuickStats` in `lib/ui/profile_screen.dart`,
+  the affected Profile tests, `test/layout/*` for the changed screens, the D1 to D3 rules in
+  `app/AGENTS.md` and the Progress paragraph of `docs/alkion/development.md`. Checks: the full
+  `make -C app test TEST=--concurrency=2`, `make -C app format`, `test/l10n`.
+
+**Owner device check** (host tests render no pixels): a private dev APK over the synthetic year. Press
+feel on every tab including the live workout; the History list and an open workout with many sets;
+periods up to 52 weeks; dot charts at arm's length; the Muscles toggles with the body visible; both
+Exercise pickers; the Profile band.
+
+## UI consistency review
+
+| Area | What is off | Fix | When |
+| --- | --- | --- | --- |
+| Everywhere | Accent press tint on eight buttons, stock ripple elsewhere | One neutral press state | T1 |
+| History | Bordered cards; summary labels repeated in a style of their own | Flat rows, shared band | T3 |
+| Progress | No title; boxed chart, stats and log; three rows of boxed switches; pill chips | Title, flat sections, text tabs, ranked list | T4 to T6 |
+| Bodyweight | The same boxes as Exercise | The same flat pieces | T6 |
+| Profile | Three centred bordered stat cards | Shared band | T7 |
+| Plan | Thumbnails ignore the body style setting that the catalog picker follows | One lookup | T2 |
+| Wording | Sessions, variants and setups in Progress only | One vocabulary | T4 to T6 |
+| Profile | Settings groups and the Animus section are bordered panels with hairlines inside | Label and hairline rows | Follow-up |
+| Today | Weekly volume is a bordered card with pill tracks; stat tiles have no rules | Flat section with dot bars; shared band | Follow-up |
+| Plan | Plan volume is a bordered card while the day view shows the same figure flat; day-editor slots are stacked cards | Flat volume block; review the slots | Follow-up |
+| Workout summary | Filled stat tiles with a bottom line | Shared band | Follow-up |
+| Controls | The boxed segment is written three times; section headings come in five near-identical styles | One segment widget, one section label | Follow-up |
+| Shapes | Stadium toggles and chips beside 8-radius controls | One shape for small toggles | Follow-up |
+| Comments | Widgets still cite the retired design spec | Remove with each widget's next change | Follow-up |
+
+## Task state
+
+Nothing implemented. T1 to T7 are not started.
+
+Next: the owner approves or amends the decisions; then T1.
