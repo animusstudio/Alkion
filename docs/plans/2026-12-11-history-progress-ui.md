@@ -170,6 +170,8 @@ Exercise pickers; the Profile band.
 | Controls | The boxed segment is written three times; section headings come in five near-identical styles | One segment widget, one section label | Follow-up |
 | Shapes | Stadium toggles and chips beside 8-radius controls | One shape for small toggles | Follow-up |
 | Press | Action-sheet rows and a few cards are plain gesture rows with no pressed state | Give them the shared press state | Follow-up |
+| Progress | The title and section switcher stay fixed while other tabs scroll their title; tight on a small screen with the largest text | One scrolling shell | Follow-up |
+| Today | "PRs this week" counts PR sets; History and Progress count one per exercise and machine per workout | One PR rule | Follow-up |
 | Comments | Widgets still cite the retired design spec | Remove with each widget's next change | Follow-up |
 
 ## Task state
@@ -181,7 +183,9 @@ passed, 16 skipped, 0 failed.
 | --- | --- | --- | --- |
 | T1 Press feedback | Done | `4b11872e`, fix `d2bc1bd9` | FINDINGS, none a regression; fixed; re-check PASS |
 | T2 Shared pieces | Done | `eff0af47`..`0934bc4d`, fix `e2587cb3` | PASS with five minors; fixed |
-| T3 to T7 | Not started | | |
+| T3 History | Done | `96a543fa`, `e2e78248`, fix `599e7a2a` | PASS with five minors; fixed; re-check PASS |
+| T4 Progress shell, period, Overview | Fixed, re-check pending | `964f9bbb`..`40dd7d92`, fixes `7558f330`..`61c92c1c` | PASS with minors; fixed |
+| T5 to T7 | Not started | | |
 
 - T1: the helper is `lib/theme/press_feedback.dart`. A1 holds for every control that shows a pressed
   state. Two limits are accepted: a selected catalog chip shows no highlight (its fill is the text
@@ -189,5 +193,14 @@ passed, 16 skipped, 0 failed.
   pressed state and still have none (review table, follow-up).
 - T2 also owns `lib/catalog_ui/{catalog_artwork_edition,catalog_media_widgets}.dart` and the two
   edition call sites: one shared lookup and a size on the thumbnail.
+- T3: `lib/widgets/pressable.dart` is gone. The Volume figure shows its unit small through
+  `fmtVolumeParts` (`lib/units/unit_format.dart`), the two parts of `fmtVolume`'s own output. At
+  `599e7a2a`: `make -C app analyze` → clean; History, units, l10n and layout tests → 470 passed.
+- T4: `964f9bbb` does not build alone; `19fc8f51` restores it. A13 at `61c92c1c` on a synthetic year of
+  2,496 sets: the 52-week read's longest UI stall is 10 to 16 ms (limit 100), because the read now
+  yields every 128 rows; the default period reads 26 weeks. `make -C app analyze` → clean; the Progress
+  set → 321 passed, 1 skipped. Overview counts PRs as History does, one per exercise and machine per
+  workout. Accepted limit: the title and scope line stay above the switcher with their text scale
+  capped; at 320 dp and 2.0 text the fixed top leaves 222 of 640 dp (review table, follow-up).
 
-Next: T3.
+Next: T5.
