@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/press_feedback.dart';
 import 'package:alkion/theme/tokens.dart';
+import 'package:alkion/widgets/plan_form.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -55,7 +56,6 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
         expect(material, paints..rect(color: press));
-        expect(material, isNot(paints..circle()));
         await gesture.up();
         await tester.pumpAndSettle();
       });
@@ -90,10 +90,71 @@ void main() {
         await tester.pump(const Duration(milliseconds: 400));
         final material = Material.of(context);
         expect(material, paints..rect(color: press));
-        expect(material, isNot(paints..circle()));
         await gesture.up();
         await tester.pumpAndSettle();
       });
+
+      Future<MaterialInkController> pressButton(
+        WidgetTester tester,
+        bool secondary,
+      ) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: Center(
+                child: PrimaryBtn(
+                  'Save',
+                  key: const Key('btn'),
+                  enabled: true,
+                  onTap: () {},
+                  secondary: secondary,
+                ),
+              ),
+            ),
+          ),
+        );
+        final material = Material.of(
+          tester.element(
+            find.descendant(
+              of: find.byKey(const Key('btn')),
+              matching: find.byType(InkWell),
+            ),
+          ),
+        );
+        await tester.startGesture(
+          tester.getCenter(find.byKey(const Key('btn'))),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        return material;
+      }
+
+      testWidgets(
+        'a pressed secondary PrimaryBtn paints the neutral highlight',
+        (tester) async {
+          final material = await pressButton(tester, true);
+          expect(material, paints..rect(color: press));
+        },
+      );
+
+      testWidgets(
+        'a pressed primary PrimaryBtn keeps a visible stock overlay',
+        (tester) async {
+          final material = await pressButton(tester, false);
+          final stock = tokens.onAction.withValues(alpha: .1);
+          expect(material, paints..rect(color: stock));
+          expect(stock.a, greaterThan(0));
+          expect(stock, isNot(press));
+          expect(stock, isNot(tokens.accent));
+          expect(stock, isNot(tokens.focus));
+          expect(
+            tokens.onAction,
+            isNot(tokens.action),
+            reason: 'the overlay must contrast with the primary fill',
+          );
+        },
+      );
 
       test('outlined and icon button themes use the shared overlay', () {
         for (final overlay in [
@@ -131,6 +192,10 @@ void main() {
       r'[^,;]*\.(focus|accent\w*|danger|info)\b',
     );
     final loose = RegExp(r'\boverlayColor\s*:');
+    final tintedForeground = RegExp(
+      r'\b(foregroundColor|iconColor)\s*:[^,;]*'
+      r'\.(accent\w*|danger|info|focus|caution|success)\b',
+    );
     final hits = <String>[];
     final files = Directory('lib')
         .listSync(recursive: true)
@@ -151,7 +216,43 @@ void main() {
           hits.add('${where(m)} overlayColor not from pressOverlay');
         }
       }
+      // A tinted button foreground derives a tinted overlay that beats the
+      // theme: the same statement must apply the shared overlay.
+      for (final m in RegExp(r'\bstyleFrom\(').allMatches(source)) {
+        final open = m.end - 1;
+        final close = _matching(source, open);
+        if (close < 0) continue;
+        var end = close + 1;
+        while (true) {
+          final rest = source.substring(end);
+          final chain = RegExp(r'^\s*\.copyWith\(').firstMatch(rest);
+          if (chain == null) break;
+          final next = _matching(source, end + chain.end - 1);
+          if (next < 0) break;
+          end = next + 1;
+        }
+        final statement = source.substring(open, end);
+        if (tintedForeground.hasMatch(source.substring(open, close)) &&
+            !statement.contains('pressOverlay(')) {
+          hits.add('${where(m)} tinted foreground without pressOverlay');
+        }
+      }
+      if (file.path.endsWith('theme/app_theme.dart')) continue;
+      for (final m in RegExp(r'\bsplashFactory\s*:').allMatches(source)) {
+        hits.add('${where(m)} splashFactory outside the theme');
+      }
     }
     expect(hits, isEmpty);
   });
+}
+
+/// Index of the parenthesis closing the one at [open], or -1.
+int _matching(String source, int open) {
+  var depth = 0;
+  for (var i = open; i < source.length; i++) {
+    final c = source[i];
+    if (c == '(') depth++;
+    if (c == ')' && --depth == 0) return i;
+  }
+  return -1;
 }

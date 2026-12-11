@@ -22,6 +22,7 @@ import '../widgets/pending_input.dart';
 import '../theme/app_theme.dart';
 import '../theme/alkion_icon.dart';
 import '../theme/motion.dart';
+import '../theme/press_feedback.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import '../units/unit_service.dart';
@@ -1190,12 +1191,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
               minimumSize: const Size(48, 48),
               fixedSize: const Size(48, 48),
               padding: const EdgeInsets.all(8),
-              focusColor: tokens.focus.withValues(alpha: 0.25),
               side: BorderSide(color: isSelected ? tokens.text : tokens.line),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppRadius.control),
               ),
-            ),
+            ).copyWith(overlayColor: pressOverlay(tokens)),
             icon: Container(
               width: 28,
               height: 28,
