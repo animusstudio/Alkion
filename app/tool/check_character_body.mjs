@@ -17,6 +17,10 @@ assert.equal(regions.length,13);assert.equal(surfaceRegions[12],'adductors');ass
 assert.equal(surfaceProjectionRevision,'alkion-surface-5');
 // Painted ids are read through the island-guarded soft mask, never raw.
 assert.ok(regionProjectionGLSL.includes('float softMask(sampler2D masks,sampler2D islands'));
+{const source=readFileSync(new URL('../assets/character_body/renderer.js',import.meta.url),'utf8');
+ assert.ok(source.includes('projectRegion(sourcePosition,softMask(sourceMasks,sourceIslands,sourceUV,sourcePosition,mask.r))'),'The geometry pass reads ids through softMask');
+ assert.ok(source.includes("gl.uniform1i(gl.getUniformLocation(program,'sourceIslands'),1)"),'Islands sample from unit 1');
+ assert.ok(source.includes('gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.islands);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.texture);'),'The GPU geometry pass rebinds the islands on unit 1 after the composer');}
 // Each code-defined field writes its own atlas row; hip fields yield to painted masks.
 for(const id of [9,10,11,12,13])assert.ok(regionProjectionGLSL.includes(`return ${id}.0/255.0`),`projected row ${id}`);
 assert.ok(regionProjectionGLSL.indexOf('return 11.0/255.0')<regionProjectionGLSL.indexOf('if(original>.5/255.0)return original;'));
