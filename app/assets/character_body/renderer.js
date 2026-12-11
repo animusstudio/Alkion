@@ -203,7 +203,7 @@ export class VolumeRenderer{
   const compile=(type,source)=>{const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(shader));return shader;};
   const vs=compile(gl.VERTEX_SHADER,`
    attribute vec3 position;attribute vec3 normal;attribute vec2 uv;attribute vec3 regionPosition;
-   uniform float yaw;uniform vec2 pitch;uniform float centerY;uniform float aspect;uniform float fit;uniform float depthRange;uniform vec2 pan;
+   uniform float yaw;uniform vec2 pitch;uniform float islandPass;uniform float centerY;uniform float aspect;uniform float fit;uniform float depthRange;uniform vec2 pan;
    varying vec3 viewNormal;varying vec2 sourceUV;varying float sourceDepth;varying vec3 sourcePosition;
    void main(){float c=cos(yaw),s=sin(yaw),pc=pitch.x,ps=pitch.y;vec3 q=vec3(c*position.x+s*position.z,position.y-centerY,-s*position.x+c*position.z);
     // Positive pitch raises the camera: the top leans toward the viewer.
@@ -211,9 +211,9 @@ export class VolumeRenderer{
     vec3 p=vec3(q.x,position.y+(pc-1.0)*q.y-ps*q.z,ps*q.y+pc*q.z);
     vec3 yn=vec3(c*normal.x+s*normal.z,normal.y,-s*normal.x+c*normal.z);
     sourceDepth=.5+p.z/(2.0*depthRange);viewNormal=vec3(yn.x,pc*yn.y-ps*yn.z,ps*yn.y+pc*yn.z);sourceUV=uv;sourcePosition=regionPosition;
-    gl_Position=vec4(p.x*fit/aspect+pan.x,p.y*fit+pan.y,-p.z/depthRange,1.0);}`);
+    gl_Position=islandPass>.5?vec4(uv*2.0-1.0,0.0,1.0):vec4(p.x*fit/aspect+pan.x,p.y*fit+pan.y,-p.z/depthRange,1.0);}`);
   const fs=compile(gl.FRAGMENT_SHADER,`
-   precision mediump float;uniform sampler2D sourceMasks;
+   precision mediump float;uniform sampler2D sourceMasks;uniform sampler2D sourceIslands;
    varying vec3 viewNormal;varying vec2 sourceUV;varying float sourceDepth;varying vec3 sourcePosition;
    ${regionProjectionGLSL}
    void main(){vec3 vn=normalize(viewNormal);
@@ -226,7 +226,7 @@ export class VolumeRenderer{
     // Posed female-source surface and inverse-Jacobian transported normals.
     // The atlas contributes identity only;
     // its original colors and printed muscle abbreviations never enter tone.
-    gl_FragColor=vec4(shade,projectRegion(sourcePosition,mask.r),sourceDepth,1.0);}`);
+    gl_FragColor=vec4(shade,projectRegion(sourcePosition,softMask(sourceMasks,sourceIslands,sourceUV,sourcePosition,mask.r)),sourceDepth,1.0);}`);
   const program=this.program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));
   gl.deleteShader(vs);gl.deleteShader(fs);gl.useProgram(program);this.buffers=[];
@@ -237,6 +237,16 @@ export class VolumeRenderer{
   const index=gl.createBuffer();this.buffers.push(index);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,index);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.indices,gl.STATIC_DRAW);
   this.texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,this.texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,mesh.masks);gl.uniform1i(gl.getUniformLocation(program,'sourceMasks'),0);
+  // Which mask texels lie on the surface: the mesh drawn once in UV space
+  // (alpha 1 where covered). A missing pass leaves alpha 0: crisp ids.
+  const islands=this.islands=gl.createTexture(),islandFBO=gl.createFramebuffer(),islandPass=gl.getUniformLocation(program,'islandPass');
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,islands);for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1024,1024,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.bindTexture(gl.TEXTURE_2D,null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,islandFBO);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,islands,0);
+  gl.viewport(0,0,1024,1024);gl.disable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform1f(islandPass,1);gl.drawElements(gl.TRIANGLES,mesh.indices.length,gl.UNSIGNED_INT,0);gl.uniform1f(islandPass,0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.deleteFramebuffer(islandFBO);
+  gl.bindTexture(gl.TEXTURE_2D,islands);gl.uniform1i(gl.getUniformLocation(program,'sourceIslands'),1);gl.activeTexture(gl.TEXTURE0);
   this.fitLocation=gl.getUniformLocation(program,'fit');this.panLocation=gl.getUniformLocation(program,'pan');
   this.depthLocation=gl.getUniformLocation(program,'depthRange');this.pitchLocation=gl.getUniformLocation(program,'pitch');this.centerLocation=gl.getUniformLocation(program,'centerY');
   this.yawLocation=gl.getUniformLocation(program,'yaw');this.aspectLocation=gl.getUniformLocation(program,'aspect');
@@ -303,7 +313,7 @@ export class VolumeRenderer{
   this.buildAtlas(muscles,theme,selected);const gl=this.gl;gl.useProgram(this.program);gl.uniform1f(this.yawLocation,yaw);
   const pitch=view.pitch??0;if(this.orbitPitch!==pitch){this.orbit=orbitFrame(this.mesh,pitch);this.orbitPitch=pitch;}const orbit=this.orbit;gl.uniform2f(this.pitchLocation,orbit.cos,orbit.sin);gl.uniform1f(this.centerLocation,orbit.centerY);gl.uniform1f(this.depthLocation,orbit.depthRange);const aspect=this.canvas.width/this.canvas.height;gl.uniform1f(this.aspectLocation,aspect);gl.uniform1f(this.fitLocation,(orbit.extent===this.mesh.halfHeight?bodyFit(this.mesh,aspect):Math.min(.96/orbit.extent,.96*aspect/this.mesh.radius))*view.zoom);gl.uniform2f(this.panLocation,view.x*2,-view.y*2);
   const t0=performance.now();
-  if(this.gpu){gl.bindVertexArray(this.geometryVAO);gl.bindFramebuffer(gl.FRAMEBUFFER,this.geometryFBO);gl.viewport(0,0,this.gw,this.gh);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.texture);}
+  if(this.gpu){gl.bindVertexArray(this.geometryVAO);gl.bindFramebuffer(gl.FRAMEBUFFER,this.geometryFBO);gl.viewport(0,0,this.gw,this.gh);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.islands);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.texture);}
   gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.drawElements(gl.TRIANGLES,this.mesh.indices.length,gl.UNSIGNED_INT,0);
   const t1=performance.now();this.drawnFrame++;
   if(this.gpu){
@@ -424,7 +434,7 @@ export class VolumeRenderer{
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,this.cols*this.rows);gl.disable(gl.BLEND);gl.useProgram(this.program);
   const ctx=this.ctx;ctx.clearRect(0,0,this.canvas.width,this.canvas.height);ctx.drawImage(this.surface,0,0);
  }
- dispose(){this.disposed=true;const gl=this.gl;for(const b of this.buffers)gl.deleteBuffer(b);gl.deleteTexture(this.texture);gl.deleteProgram(this.program);
+ dispose(){this.disposed=true;const gl=this.gl;for(const b of this.buffers)gl.deleteBuffer(b);gl.deleteTexture(this.texture);gl.deleteTexture(this.islands);gl.deleteProgram(this.program);
   if(this.gpu){for(const t of [this.geometryTexture,this.cellTexture,this.cellInfoTexture,this.shadeTexture,this.atlasTexture])gl.deleteTexture(t);gl.deleteRenderbuffer(this.depthBuffer);gl.deleteFramebuffer(this.geometryFBO);gl.deleteFramebuffer(this.cellFBO);gl.deleteProgram(this.cellProgram);gl.deleteProgram(this.glyphProgram);gl.deleteVertexArray(this.geometryVAO);gl.deleteVertexArray(this.emptyVAO);gl.deleteBuffer(this.pack);if(this.fence)gl.deleteSync(this.fence);this.fence=null;}
   gl.getExtension('WEBGL_lose_context')?.loseContext();}
 }

@@ -248,7 +248,7 @@ class _BodyFigureState extends State<BodyFigure> {
 }
 
 // Display geometry is independently versioned from every retained semantic map.
-const bodySurfaceProjectionRevision = 'alkion-surface-4';
+const bodySurfaceProjectionRevision = 'alkion-surface-5';
 
 class _WorkloadView {
   const _WorkloadView({this.kind = CatalogMuscleKind.strength});

@@ -165,7 +165,7 @@ reject missing/extra keys and any protocol version other than 5. The glyph atlas
 neutral row plus one row per region (14 rows).
 
 `regions.js` defines the independently versioned installed projection
-`alkion-surface-4`. Its original source-coordinate fields select the posterior
+`alkion-surface-5`. Its original source-coordinate fields select the posterior
 pelvis, abdominal wall, lower arms, medial proximal thigh and lateral hip before
 male fullness or female posing. The shader receives those coordinates
 separately from the posed surface. Source positions, normals, topology, UVs,
@@ -176,10 +176,21 @@ Fields are tested in order. Glutes, core and forearms come first. Since
 boxes: one lobe per side of the posterior pelvis, clear of the cleft, and a
 shield over the abdominal wall that narrows toward the groin. Each outline
 dissolves over a narrow rim through a fixed grain in source coordinates, so the
-rim stays put on the surface while the figure turns. Forearms keep their
-`alkion-surface-2` pixels exactly. Every painted mask region then keeps its own
-pixel, so quads keep the anterior thigh and hamstrings the posterior thigh. Only
-then do the two hip fields claim surface the masks leave unpainted:
+rim stays put on the surface while the figure turns. Since `alkion-surface-5`
+every other region dissolves over the same band (±0.02 source units), so a
+colored group reads as an area rather than a cut-out:
+
+- painted mask regions are read at a UV displaced by that grain. At setup the
+  renderer draws the mesh once in UV space into a 1024² island texture; a
+  displaced read that leaves the islands keeps the undisplaced id, so UV seams
+  never speckle the inside of a region. Without that texture every read keeps
+  its own id, which is the crisp `alkion-surface-4` look;
+- the forearm and both hip boxes test a point displaced by the grain, so their
+  cuts at the elbow, wrist and hip dissolve the same way.
+
+Forearms come before the masks. Every painted mask region then keeps its own
+(displaced) id, so quads keep the anterior thigh and hamstrings the posterior
+thigh. Only then do the two hip fields claim surface the masks leave unpainted:
 
 - abductors: the side of the pelvis from the iliac crest to the greater
   trochanter, behind the abdominal wall and lateral to the gluteal field;
