@@ -54,6 +54,7 @@ class TextTabs<T> extends StatelessWidget {
     required this.options,
     required this.selected,
     required this.onSelected,
+    this.onReselected,
     this.style = TextTabStyle.number,
     this.caption,
     this.trailing,
@@ -65,6 +66,10 @@ class TextTabs<T> extends StatelessWidget {
 
   /// Called with an option's value when a different option is chosen.
   final ValueChanged<T> onSelected;
+
+  /// Called with the selected option's value when it is tapped again (for
+  /// example to retry what it shows); null ignores that tap.
+  final ValueChanged<T>? onReselected;
   final TextTabStyle style;
 
   /// A leading caption such as "WEEKS" (shown uppercase).
@@ -141,7 +146,11 @@ class TextTabs<T> extends StatelessWidget {
           flushStart: i == 0 && caption == null,
           isSelected: option.value == selected,
           onTap: () {
-            if (option.value != selected) onSelected(option.value);
+            if (option.value != selected) {
+              onSelected(option.value);
+            } else {
+              onReselected?.call(option.value);
+            }
           },
         ),
     ];

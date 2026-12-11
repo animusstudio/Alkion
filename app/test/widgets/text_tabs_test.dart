@@ -35,8 +35,9 @@ Widget _app(Widget child) => MaterialApp(
 Key _option(String id) => ValueKey('tab-$id');
 
 class _Weeks extends StatefulWidget {
-  const _Weeks({this.log});
+  const _Weeks({this.log, this.reselected});
   final List<int>? log;
+  final List<int>? reselected;
 
   @override
   State<_Weeks> createState() => _WeeksState();
@@ -63,6 +64,7 @@ class _WeeksState extends State<_Weeks> {
       widget.log?.add(w);
       setState(() => weeks = w);
     },
+    onReselected: widget.reselected?.add,
   );
 }
 
@@ -272,6 +274,21 @@ void main() {
       findsOneWidget,
     );
     expect(tester.widget<Text>(find.text('12')).style!.color, _tokens.dim);
+  });
+
+  testWidgets('the chosen option tapped again reports itself only to '
+      'onReselected', (tester) async {
+    _phone(tester, 412, 1);
+    final log = <int>[], reselected = <int>[];
+    await tester.pumpWidget(_app(_Weeks(log: log, reselected: reselected)));
+    await tester.tap(find.byKey(_option('12')));
+    await tester.pumpAndSettle();
+    expect(log, isEmpty);
+    expect(reselected, [12]);
+    await tester.tap(find.byKey(_option('26')));
+    await tester.pumpAndSettle();
+    expect(log, [26]);
+    expect(reselected, [12]);
   });
 
   testWidgets('a tap chooses another option; the chosen one stays quiet', (

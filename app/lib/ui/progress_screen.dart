@@ -317,14 +317,17 @@ class _ProgressScreenState extends State<ProgressScreen>
     widening?.cancel();
   }
 
-  /// A period choice. After a failed read the choice is also the retry: the
-  /// snapshots (see [_retry]) or the PR weeks are read again.
+  /// A period choice. After a failed read the choice is also the retry, even
+  /// of the period already chosen: the snapshots (see [_retry]) or the PR
+  /// weeks are read again.
   void _choosePeriod(int weeks) {
-    if (weeks == _weeks) return;
+    final shared = _snapshots;
+    final failed = shared != null && _failed(shared);
+    // The chosen period tapped again only retries a failed read.
+    if (weeks == _weeks && !failed && !_prsFailed) return;
     setState(() {
       _weeks = weeks;
-      final shared = _snapshots;
-      if (shared != null && _failed(shared)) {
+      if (failed) {
         _retry();
         return;
       }
