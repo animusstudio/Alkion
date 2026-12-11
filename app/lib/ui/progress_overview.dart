@@ -140,11 +140,15 @@ class _ProgressOverviewSectionState extends State<ProgressOverviewSection> {
     if (widget.weeks != oldWidget.weeks) _weeks = widget.weeks;
   }
 
+  /// A period tap. The selected period tapped again changes nothing here;
+  /// the screen may take it as a retry of a failed read.
   void _choose(int weeks) {
-    setState(() {
-      _weeks = weeks;
-      _selectedWeek = null;
-    });
+    if (weeks != _weeks) {
+      setState(() {
+        _weeks = weeks;
+        _selectedWeek = null;
+      });
+    }
     widget.onWeeksChanged?.call(weeks);
   }
 
@@ -273,15 +277,19 @@ class _ProgressOverviewSectionState extends State<ProgressOverviewSection> {
     String detail(ProgressWeek week) {
       if (!week.hasSessions) return l.progressOverviewNoWorkouts;
       final prCount = prsKnown ? prs.of(week.weekStart) : 0;
-      // A count never breaks from its noun. PRs are left out at zero and
-      // while they load; a failed PR read says so rather than look like none.
+      // A count never breaks from its noun, and the unavailable wording is
+      // one phrase. PRs are left out at zero and while they load; a failed PR
+      // read says so rather than look like none.
       return [
             l.progressOverviewWorkouts(week.sessions),
             l.progressOverviewWorkingSets(week.workingSets),
             if (prCount > 0) l.progressOverviewPrs(prCount),
           ]
           .map((part) => part.replaceFirst(' ', '\u00A0'))
-          .followedBy([if (prsFailed) l.progressOverviewPrsUnavailable])
+          .followedBy([
+            if (prsFailed)
+              l.progressOverviewPrsUnavailable.replaceAll(' ', '\u00A0'),
+          ])
           .join(' · ');
     }
 
