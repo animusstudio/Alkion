@@ -109,6 +109,17 @@ String fmtDate(String iso, String localeName, {bool weekday = false}) {
   return DateFormat(pattern, localeName).format(d);
 }
 
+/// [fmtDate] with the year after it: the same day-month order and month
+/// names in every locale (en `'15 Dec 2025'`, de `'15 Dez. 2025'`), for a
+/// date whose year is not evident, such as a range across New Year.
+String fmtDateYear(String iso, String localeName) {
+  final d = qualifiedCalendarDate(iso);
+  if (d == null) {
+    return _unavailableDate(iso, localeName);
+  }
+  return DateFormat('d MMM y', localeName).format(d);
+}
+
 /// Formats an ISO date string as a localized short month and year
 /// (en `'Mar 2026'`, de `'März 2026'`), or null for a null, empty or
 /// unparseable [iso].
