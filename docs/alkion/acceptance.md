@@ -6,6 +6,36 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Wave 3 complete APK device check — 2026-12-11
+
+One owner-authorized phone check replaced the per-plan device checks of the store follow-ups,
+storage footprint, startup muscle resolution, catalog History volume and public catalog plans.
+Build `feat/cleanup-wave3a-20261206` @ `1f698e73`, local release test APK, Android 17 phone,
+fresh install, the synthetic public-catalog mock year restored. Driven over adb; timings from
+screen recordings.
+
+- PASS (20 of 22): first use with no Dev gate; restore of the 3.4 MB year in about 10 s with
+  no ANR; three cold launches with a 2.4–2.7 s loading screen (was 3.6–7.5 s) and no visible
+  freeze (longest still 107–148 ms on Today's first frame, the rest of the reveal ≤ 101 ms);
+  weekly muscle volume and the rounded core and glute zones; Plan, History and Progress open
+  with stills of 18–74 ms; public catalog search, Explore, images and details; catalog
+  workouts counted in History volume (a new workout's summary equals Σ load × reps of its
+  working sets, warm-up excluded, and the 4-week tile moved by the same amount); PRs, top
+  sets, a barbell load chart and the 44-session EZ-bar curl chart; the PR row gone from the
+  exercise editor; rest notification shown while backgrounded and updated in place by the
+  in-app actions; a 3.4 MB backup saved and verified (container v3, schema 9); relaunch keeps
+  the profile and the new workout. No ANR or crash.
+- FAIL (pre-existing, unchanged since `main`): cancelling the backup save picker still
+  updates "Last backup created", because the app's internal copy is kept.
+- UNRUN: +30s and Skip rest from the notification shade (the shade could not be driven
+  without capturing other apps' notifications).
+- Observed outside the checklist, none introduced by wave 3: a deleted custom exercise stays
+  listed in the exercise library; contradictory Muscles coverage text; a mislabelled
+  Equipment heading and empty load/repetition labels on the exercise detail sheet;
+  duplicated equipment in some picker accessibility labels; a 12-week change shown for an
+  exercise with no recent sessions; the rest notification keeps its countdown after a
+  backgrounded rest ends. These go to a follow-up plan.
+
 ## Public catalog bundle — 2026-12-06
 
 Implements part B of the [public catalog bundle plan](../plans/2026-11-23-public-catalog-bundle.md)
