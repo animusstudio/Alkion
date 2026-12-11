@@ -90,4 +90,5 @@ Test paths are under `app/test`. T1 and T2 own disjoint files and may run in par
 **Next:**
 1. Outgoing-range review and owner approval.
 2. PR delivery and owner-run publication.
-3. The device check (owner gate 3).
+3. The device check (owner gate 3): replaced by the wave 3 complete APK check, PASS on
+   2026-12-11 ([record](../alkion/acceptance.md#wave-3-complete-apk-device-check--2026-12-11)).

@@ -105,6 +105,10 @@ not-included state until part B ships the public bundle.
 (main + store follow-ups + part A + the storage stack) instead of waiting for part A on main (A8). Everything
 publishes together after one owner phone check of a complete APK.*
 
+*Owner phone check of the complete APK @ `1f698e73`: PASS on 2026-12-11, one pre-existing
+backup-status failure and one unrun shade step
+([record](../alkion/acceptance.md#wave-3-complete-apk-device-check--2026-12-11)).*
+
 *Export regenerated 2026-12-06 in Animus from inputs unchanged since `89e67e5`: `export_public.py verify` PASS
 with export digest `a8d847744b53799167da880939018c4f2ad2df300b54b536b540059c19f33e28` and manifest SHA-256
 `074a1e5117b03b12c34de834c543552e33f3e2e85cf62bd5a9a558e8df5479ed`, 13 files. The pair is byte-identical to the
