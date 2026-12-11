@@ -85,6 +85,51 @@ List<CatalogSetRun> _repsRuns(AppLocalizations l, String raw) {
   ];
 }
 
+/// The unit an exercise's sets can share, written once before them, or null
+/// when each set keeps its full text.
+///
+/// [sets] are the runs of each set ([catalogSetRuns]) in logged order. They
+/// share their unit when every set with a valid metric has the same shape
+/// (the same run roles, unit and separator texts, so only the values differ)
+/// and that shape is one unit inside a compound set: a single unit run and
+/// more than one value, as in `50 kg × 6`. Single quantities (`60 s`,
+/// `12 reps`), several units (`18 kg × 12 · 30 s`) and mixed units keep their
+/// full text. Sets with no valid metric (shown as `—`) do not decide.
+String? catalogSharedUnit(List<List<CatalogSetRun>> sets) {
+  List<CatalogSetRun>? shape;
+  for (final runs in sets) {
+    if (runs.isEmpty) continue;
+    final first = shape;
+    if (first == null) {
+      final units = runs.where((r) => r.role == CatalogSetRunRole.unit);
+      final values = runs.where((r) => r.role == CatalogSetRunRole.value);
+      if (units.length != 1 || values.length < 2) return null;
+      shape = runs;
+      continue;
+    }
+    if (runs.length != first.length) return null;
+    for (var i = 0; i < runs.length; i++) {
+      final a = runs[i], b = first[i];
+      if (a.role != b.role) return null;
+      if (a.role != CatalogSetRunRole.value && a.text != b.text) return null;
+    }
+  }
+  return shape
+      ?.singleWhere((r) => r.role == CatalogSetRunRole.unit)
+      .text
+      .trim();
+}
+
+/// [runs] without their unit, for a set shown after its shared unit
+/// ([catalogSharedUnit]): `50 × 6` becomes `50×6`. Values stay as stored.
+List<CatalogSetRun> catalogRunsWithoutUnit(List<CatalogSetRun> runs) => [
+  for (final run in runs)
+    if (run.role == CatalogSetRunRole.separator)
+      (text: run.text.trim(), role: run.role)
+    else if (run.role != CatalogSetRunRole.unit)
+      run,
+];
+
 /// A typed set in its compact plain form: `18 kg × 12`, `45 s`, `200 m`,
 /// `18 kg × 12 · 30 s`, `12 reps`. Empty when no metric is valid.
 String catalogSetCompact(CatalogSetEvidence evidence, AppLocalizations l) =>
