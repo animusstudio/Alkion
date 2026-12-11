@@ -12,6 +12,7 @@ import '../theme/alkion_icon.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
 import '../theme/motion.dart';
+import '../theme/press_feedback.dart';
 import '../theme/typography.dart';
 import '../units/unit_format.dart';
 import '../units/unit_service.dart';
@@ -276,8 +277,7 @@ class _DaySlotCardState extends State<DaySlotCard> {
         padding: const EdgeInsets.symmetric(vertical: 4),
         alignment: Alignment.centerLeft,
         foregroundColor: t.text,
-        overlayColor: t.focus.withValues(alpha: .16),
-      ),
+      ).copyWith(overlayColor: pressOverlay(t)),
       // One node speaks the name, the chips and the expanded state.
       child: Semantics(
         expanded: widget.expanded,

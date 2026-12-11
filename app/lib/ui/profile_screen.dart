@@ -783,7 +783,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             minimumSize: const Size(48, 48),
                             padding: EdgeInsets.zero,
                             alignment: Alignment.centerLeft,
-                            overlayColor: tokens.focus.withValues(alpha: .16),
                           ),
                           onPressed: widget.onClose,
                           child: Semantics(
@@ -1101,7 +1100,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     minimumSize: const Size(48, 48),
                     padding: EdgeInsets.zero,
                     alignment: Alignment.centerLeft,
-                    overlayColor: tokens.focus.withValues(alpha: .16),
                   ),
                   onPressed: () => setState(() => _editingName = true),
                   child: Semantics(

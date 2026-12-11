@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
+import '../theme/press_feedback.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import 'fit_label.dart';
@@ -133,7 +134,7 @@ class _StorageRecoveryBannerState extends State<StorageRecoveryBanner> {
                           size: 14,
                           weight: FontWeight.w500,
                         ),
-                      ),
+                      ).copyWith(overlayColor: pressOverlay(tokens)),
                       onPressed: _retrying ? null : _retry,
                       child: FitLabel(
                         l.alkionRetry,
