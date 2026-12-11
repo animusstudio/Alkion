@@ -417,27 +417,21 @@
   "historySummarySessions": "Workouts",
   "historySummaryPrs": "PRs",
   "historySummaryVolume": "Volume",
-  "historySummarySuffix": "{label} · last 4 weeks",
-  "@historySummarySuffix": {
+  "historySummaryPeriod": "Last 4 weeks",
+  "historyPrCount": "{count, plural, =1{1 PR} other{{count} PRs}}",
+  "@historyPrCount": {
     "placeholders": {
-      "label": {
-        "type": "String"
+      "count": {
+        "type": "int"
       }
     }
   },
+  "historySetPr": "PR",
   "historyWeekOf": "WEEK OF {date}",
   "@historyWeekOf": {
     "placeholders": {
       "date": {
         "type": "String"
-      }
-    }
-  },
-  "historyWeekSessions": "{count, plural, =1{1 workout} other{{count} workouts}}",
-  "@historyWeekSessions": {
-    "placeholders": {
-      "count": {
-        "type": "int"
       }
     }
   },
