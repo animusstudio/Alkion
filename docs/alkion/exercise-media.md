@@ -158,7 +158,7 @@ from prepare_exercise_artwork import reconcile_registry
 
 path = Path("app/assets/exercise_artwork/library-numbers.json")
 previous = json.loads(Path("/tmp/library-numbers.previous.json").read_text())
-catalog = json.loads(Path("app/assets/catalog_trial/catalog.dev.json").read_text())
+catalog = json.loads(Path("app/assets/catalog/catalog.json").read_text())
 updated = reconcile_registry(previous, [v["key"] for v in catalog["variants"]], previous=previous)
 if updated != previous:
     path.write_text(json.dumps(updated, indent=2) + "\n")
@@ -172,11 +172,11 @@ high-water mark:
 
 ```sh
 python3 app/tool/prepare_exercise_artwork.py \
-  --catalog app/assets/catalog_trial/catalog.dev.json \
+  --catalog app/assets/catalog/catalog.json \
   --previous-registry /tmp/library-numbers.previous.json
 python3 app/tool/prepare_exercise_artwork.py \
   --manifest app/assets/exercise_artwork/female-manifest.json \
-  --catalog app/assets/catalog_trial/catalog.dev.json \
+  --catalog app/assets/catalog/catalog.json \
   --previous-registry /tmp/library-numbers.previous.json
 ```
 
@@ -195,8 +195,8 @@ python3 app/tool/prepare_artwork_library.py --write
 python3 app/tool/prepare_artwork_library.py
 ```
 
-The default catalog is the explicitly named
-`app/assets/catalog_trial/catalog.dev.json`; use `--catalog /path/to/catalog.json`
+The default catalog is the bundled public
+`app/assets/catalog/catalog.json`; use `--catalog /path/to/catalog.json`
 for another explicit input. The page data is public metadata only; it contains no
 source-sheet paths. Verification fails on missing or mismatched assets, identities,
 numbers, flags or coverage. The explicit

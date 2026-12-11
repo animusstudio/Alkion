@@ -1,8 +1,8 @@
 import 'package:alkion/domain/evidence.dart';
-import 'package:alkion/domain/catalog_execution.dart';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:alkion/catalog_ui/catalog_loading.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/bodyweight_repository.dart';
 import 'package:alkion/data/exercise_repository.dart';
@@ -27,6 +27,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/app_fonts.dart';
+import '../../support/catalog_rows.dart' show storedCatalogSet;
 import '../domains/local_screen_harness.dart' show seedDay, seedExercise;
 import 'acceptance_support.dart';
 
@@ -346,14 +347,12 @@ void main() {
           setIds = [for (final s in sets) s['id'] as String];
           expect(setIds.toSet().containsAll(loggedIds), isTrue);
           expect(sets.first['exercise_id'], movedExercise);
-          expect(
-            sets.map(
-              (s) => double.tryParse(
-                '${CatalogSetEvidence.fromJson(decodeCatalogBytes(s['catalog_set_bytes'] as Object)).metrics['reported_load']!.raw}',
+          expect([
+            for (final s in sets)
+              double.tryParse(
+                '${(await storedCatalogSet(store, s['catalog_set_bytes'] as Object)).metrics['reported_load']!.raw}',
               ),
-            ),
-            contains(editedKg),
-          );
+          ], contains(editedKg));
           final finish = await _rows(
             store,
             "SELECT * FROM operations WHERE action='catalogWorkoutFinish' AND target_id=?",
@@ -507,7 +506,13 @@ void main() {
           tester,
           () => tester.tap(find.byKey(const Key('restore-reopen'))),
         );
-        await settleWhile(tester, () => presented.length == count);
+        // The relaunch shows the catalog loading screen while it loads the
+        // bundled catalog, then the app.
+        await settleWhile(
+          tester,
+          () =>
+              presented.length == count || presented.last is CatalogLoadingApp,
+        );
         expect(presented.last, isA<AlkionApp>());
         runtime = (presented.last as AlkionApp).runtime;
         await tester.runAsync(() => tester.pumpWidget(presented.last));

@@ -27,15 +27,8 @@ class _Lookups implements SessionRepository {
 
 /// A synthetic exercise; [muscle] is its stored `muscle_group`, which never
 /// decides weekly volume.
-Exercise _ex(String id, {String muscle = ''}) => Exercise(
-  id: id,
-  name: id,
-  slug: id,
-  muscleGroup: muscle,
-  compound: true,
-  plateStepKg: 2.5,
-  isTemplate: false,
-);
+Exercise _ex(String id, {String muscle = ''}) =>
+    Exercise(id: id, name: id, slug: id, compound: true, isTemplate: false);
 
 SetState _set(String id, {bool done = false, bool warmup = false}) => SetState(
   id: id,

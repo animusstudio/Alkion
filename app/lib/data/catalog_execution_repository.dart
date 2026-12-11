@@ -1,6 +1,9 @@
 import 'dart:collection';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
+import 'package:meta/meta.dart';
+import 'package:sqlite3/common.dart' show CommonDatabase;
 import 'package:uuid/uuid.dart';
 
 import '../catalog/catalog.dart';
@@ -69,6 +72,149 @@ CatalogMuscleProfile _legacyMusclePin(
   });
 }
 
+/// Whether [row] stores a shared muscle part intact under [digest].
+bool _sharedPartIntact(Map<String, dynamic> row, String digest) {
+  final bytes = row['raw_bytes'];
+  return row['pin_id'] == digest &&
+      row['digest'] == digest &&
+      row['schema_version'] == catalogMuscleSharedSchema &&
+      bytes is List<int> &&
+      sha256.convert(bytes).toString() == digest;
+}
+
+/// Stored version 2 pins predate the public schema, so their profile is
+/// checked on the fields this reader uses.
+void _checkStoredV2Profile(Map<String, dynamic> pin) {
+  final profile = pin['profile'];
+  bool text(dynamic v) => v is String && v.isNotEmpty;
+  final relationships = profile is Map ? profile['relationships'] : null;
+  if (profile is! Map<String, dynamic> ||
+      !text(profile['id']) ||
+      profile['revision'] is! int ||
+      !const {'unknown', 'partial', 'complete'}.contains(profile['coverage']) ||
+      !const {
+        'unspecified',
+        'bilateral',
+        'left',
+        'right',
+      }.contains(profile['side_scope']) ||
+      relationships is! List ||
+      relationships.isEmpty != (profile['coverage'] == 'unknown') ||
+      !relationships.every(
+        (r) =>
+            r is Map<String, dynamic> &&
+            text(r['anatomy_node_id']) &&
+            catalogMuscleRoleValid(r) &&
+            const {
+              'unassessed',
+              'low',
+              'moderate',
+              'high',
+            }.contains(r['confidence']) &&
+            const {
+              'direct',
+              'biomechanical_inference',
+            }.contains(r['evidence_basis']),
+      )) {
+    throw const FormatException('Invalid stored muscle profile');
+  }
+}
+
+/// Shared muscle parts that passed [validateCatalogMuscleSharedPart], frozen,
+/// with a private copy of the bytes that hashed to their digest, keyed by
+/// part key and digest, for this isolate. Shared rows are immutable and
+/// content-addressed, so a part checked once is not decoded, checked or
+/// frozen again. Every read still requires its own intact row: the row must
+/// name the digest and schema and hold exactly the verified bytes, which
+/// therefore hash to the digest. Only successes are held. The least recently
+/// used parts go once the cache holds more than [_verifiedSharedPartLimit]
+/// parts or [_verifiedSharedPartByteLimit] verified bytes: room for every
+/// part a year of training names (one scope part per execution beside the
+/// three common parts) while memory stays bounded per isolate.
+final _verifiedSharedParts =
+    <(String, String), (Uint8List, Map<String, dynamic>)>{};
+const _verifiedSharedPartLimit = 256;
+const _verifiedSharedPartByteLimit = 12 * 1024 * 1024;
+var _verifiedSharedPartBytes = 0;
+
+/// Holds [part] verified from [bytes] as the most recently used entry, then
+/// evicts the least recently used beyond either limit.
+void _keepVerifiedSharedPart(
+  (String, String) key,
+  (Uint8List, Map<String, dynamic>) part,
+) {
+  final old = _verifiedSharedParts.remove(key);
+  if (old != null) _verifiedSharedPartBytes -= old.$1.length;
+  _verifiedSharedParts[key] = part;
+  _verifiedSharedPartBytes += part.$1.length;
+  while (_verifiedSharedParts.isNotEmpty &&
+      (_verifiedSharedParts.length > _verifiedSharedPartLimit ||
+          _verifiedSharedPartBytes > _verifiedSharedPartByteLimit)) {
+    final evicted = _verifiedSharedParts.remove(
+      _verifiedSharedParts.keys.first,
+    );
+    _verifiedSharedPartBytes -= evicted!.$1.length;
+  }
+}
+
+/// How many shared parts were decoded and checked since the last
+/// [resetCatalogSharedPartCache].
+@visibleForTesting
+int get catalogSharedPartChecks => _sharedPartChecks;
+int _sharedPartChecks = 0;
+
+/// Empties the verified shared-part cache and its check count.
+@visibleForTesting
+void resetCatalogSharedPartCache() {
+  _verifiedSharedParts.clear();
+  _verifiedSharedPartBytes = 0;
+  _sharedPartChecks = 0;
+}
+
+bool _sameBytes(List<int> a, Uint8List b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < b.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// The verified part [key] stored as [row] under [digest], or null when the
+/// row is not intact or the part fails its schema.
+Map<String, dynamic>? _verifiedSharedPart(
+  String key,
+  String digest,
+  Map<String, dynamic> row,
+) {
+  final cacheKey = (key, digest);
+  final cached = _verifiedSharedParts[cacheKey];
+  final bytes = row['raw_bytes'];
+  if (cached != null) {
+    _keepVerifiedSharedPart(cacheKey, cached);
+    if (row['pin_id'] == digest &&
+        row['digest'] == digest &&
+        row['schema_version'] == catalogMuscleSharedSchema &&
+        bytes is List<int> &&
+        _sameBytes(bytes, cached.$1)) {
+      return cached.$2;
+    }
+  }
+  // Any other row is hashed and checked as if nothing were cached.
+  if (!_sharedPartIntact(row, digest)) return null;
+  final raw = bytes as List<int>;
+  _sharedPartChecks++;
+  final Map<String, dynamic> part;
+  try {
+    final fields = decodeCatalogBytes(raw);
+    validateCatalogMuscleSharedPart(key, fields);
+    part = catalogFrozenSharedPart(fields);
+  } on Object {
+    return null;
+  }
+  _keepVerifiedSharedPart(cacheKey, (Uint8List.fromList(raw), part));
+  return part;
+}
+
 final class _CatalogDecodedPin {
   _CatalogDecodedPin(this.hash, this.fields);
   final String hash;
@@ -76,17 +222,100 @@ final class _CatalogDecodedPin {
   CatalogMuscleProfile? profile;
 }
 
+/// [digests] in chunks below SQLite's portable parameter limit.
+List<List<String>> _sharedChunks(Iterable<String> digests) {
+  final all = digests.toList();
+  return [
+    for (var offset = 0; offset < all.length; offset += 250)
+      all.skip(offset).take(250).toList(),
+  ];
+}
+
+/// Reads every `catalog_pins` row of one profile's shared muscle parts named
+/// by the `count` digests that follow the profile id and namespace.
+String _sharedPartsSql(int count) =>
+    'SELECT * FROM catalog_pins WHERE profile_id=? AND namespace=? AND '
+    'pin_id IN (${List.filled(count, '?').join(',')})';
+
+/// One read's pin rows. Decoded pins and shared parts are cached, so each row
+/// is decoded once per read; a shared part checked by any earlier read is
+/// reused ([_verifiedSharedParts]) once its row here is intact.
 final class _CatalogMusclePinRead {
   _CatalogMusclePinRead(List<Map<String, dynamic>> rows) {
-    for (final row in rows) {
-      (_namespaces[row['namespace']] ??= []).add(row);
-      (_ids[(row['namespace'], row['pin_id'])] ??= []).add(row);
-    }
+    _add(rows);
   }
   final _namespaces = <Object?, List<Map<String, dynamic>>>{};
   final _ids = <(Object?, Object?), List<Map<String, dynamic>>>{};
   final _decoded =
       HashMap<Map<String, dynamic>, _CatalogDecodedPin?>.identity();
+  final _shared = <(String, String), Map<String, dynamic>?>{};
+
+  void _add(List<Map<String, dynamic>> rows) {
+    for (final row in rows) {
+      (_namespaces[row['namespace']] ??= []).add(row);
+      (_ids[(row['namespace'], row['pin_id'])] ??= []).add(row);
+    }
+  }
+
+  /// The shared part digests named by the version 3 pins read so far that
+  /// this read does not hold yet, in chunks below SQLite's portable
+  /// parameter limit.
+  List<List<String>> _missingSharedChunks() {
+    final digests = <String>{};
+    for (final row in _namespaces[catalogMusclePinNamespace] ?? const []) {
+      if (row['schema_version'] != catalogMusclePinSchema) continue;
+      final parts = decode(row)?.fields['sharedParts'];
+      if (parts is Map) digests.addAll(parts.values.whereType<String>());
+    }
+    digests.removeWhere(
+      (digest) => _ids.containsKey((catalogMuscleSharedNamespace, digest)),
+    );
+    return _sharedChunks(digests);
+  }
+
+  /// Adds the shared part rows named by the version 3 pins read so far.
+  Future<void> loadShared(LocalRead tx) async {
+    for (final chunk in _missingSharedChunks()) {
+      _add(
+        await tx.getAll(_sharedPartsSql(chunk.length), [
+          tx.profileId,
+          catalogMuscleSharedNamespace,
+          ...chunk,
+        ]),
+      );
+    }
+  }
+
+  /// [loadShared] on a connection worker: [getAll] reads [profileId]'s rows
+  /// synchronously from the worker's connection.
+  void loadSharedFrom(
+    List<Map<String, dynamic>> Function(String sql, List<Object?> parameters)
+    getAll,
+    String profileId,
+  ) {
+    for (final chunk in _missingSharedChunks()) {
+      _add(
+        getAll(_sharedPartsSql(chunk.length), [
+          profileId,
+          catalogMuscleSharedNamespace,
+          ...chunk,
+        ]),
+      );
+    }
+  }
+
+  /// The frozen shared part [key] stored under [digest], or null when its
+  /// row is missing, its bytes do not hash to [digest] or it fails its
+  /// schema.
+  Map<String, dynamic>? shared(String key, String digest) =>
+      _shared.putIfAbsent((key, digest), () {
+        final rows = _ids[(catalogMuscleSharedNamespace, digest)];
+        if (rows == null || rows.length != 1) return null;
+        return _verifiedSharedPart(key, digest, rows.single);
+      });
+
+  /// Rows hashed and decoded so far.
+  int decodes = 0;
 
   List<Map<String, dynamic>> matching(CatalogSelectionEvidence selection) =>
       selection.musclePinDigest == null
@@ -96,6 +325,7 @@ final class _CatalogMusclePinRead {
 
   _CatalogDecodedPin? decode(Map<String, dynamic> row) {
     if (_decoded.containsKey(row)) return _decoded[row];
+    decodes++;
     try {
       final bytes = (row['raw_bytes'] as List).cast<int>();
       return _decoded[row] = _CatalogDecodedPin(
@@ -111,21 +341,19 @@ final class _CatalogMusclePinRead {
 
 CatalogMuscleResolution _resolveRecordedMuscle(
   CatalogSelectionEvidence selection,
-  List<Map<String, dynamic>> rows, {
-  _CatalogMusclePinRead? pinRead,
-}) {
+  _CatalogMusclePinRead pins,
+) {
   if (selection.variantId == null) {
     return const CatalogMuscleResolution(reason: 'unbound');
   }
   final explicit = selection.musclePinDigest != null;
   if (explicit &&
-      (selection.musclePinNamespace != 'alkion.exercise-catalog:muscle' ||
+      (selection.musclePinNamespace != catalogMusclePinNamespace ||
           selection.catalogNamespace != 'alkion-exercises')) {
     return const CatalogMuscleResolution(reason: 'namespace_mismatch');
   }
   final candidates = <String, CatalogMuscleProfile>{};
   var corrupt = false;
-  final pins = pinRead ?? _CatalogMusclePinRead(rows);
   for (final row in pins.matching(selection)) {
     if (row['namespace'] !=
         (explicit
@@ -143,12 +371,15 @@ CatalogMuscleResolution _resolveRecordedMuscle(
       final hash = decoded.hash;
       final pin = decoded.fields;
       if (explicit) {
-        if (row['schema_version'] != 'alkion-muscle-pin/2' ||
+        // Version 3 is written; version 2 rows from earlier builds stay
+        // readable.
+        final v3 = row['schema_version'] == catalogMusclePinSchema;
+        if ((!v3 && row['schema_version'] != 'alkion-muscle-pin/2') ||
             hash != row['digest'] ||
             hash != row['pin_id'] ||
             hash != selection.musclePinDigest ||
             pin['format'] != 'alkion-muscle-pin' ||
-            pin['version'] != 2 ||
+            pin['version'] != (v3 ? 3 : 2) ||
             pin['catalogNamespace'] != selection.catalogNamespace ||
             pin['sourceCatalogSha256'] != selection.bundleDigest ||
             pin['sourceNamespace'] != 'alkion.exercise-catalog' ||
@@ -162,7 +393,26 @@ CatalogMuscleResolution _resolveRecordedMuscle(
           continue;
         }
         if (decoded.profile == null) {
-          validateMuscleSchema(pin['profile'], definition: 'profile');
+          if (v3) {
+            final digests = pin['sharedParts'];
+            final shared = <String, dynamic>{
+              if (digests is Map)
+                for (final e in digests.entries)
+                  if (e.key is String && e.value is String)
+                    e.key as String: pins.shared(
+                      e.key as String,
+                      e.value as String,
+                    ),
+            };
+            if (shared.values.any((part) => part == null)) {
+              corrupt = true;
+              continue;
+            }
+            decoded.profile = CatalogMuscleProfile.fromPin(pin, shared);
+          } else {
+            _checkStoredV2Profile(pin);
+            decoded.profile = CatalogMuscleProfile.fromSnapshot(pin);
+          }
         }
         if ((pin['profile'] as Map)['variant_id'] != selection.variantId ||
             (pin['profile'] as Map)['variant_revision'] !=
@@ -173,8 +423,7 @@ CatalogMuscleResolution _resolveRecordedMuscle(
           corrupt = true;
           continue;
         }
-        candidates[hash] = decoded.profile ??=
-            CatalogMuscleProfile.fromSnapshot(pin);
+        candidates[hash] = decoded.profile!;
       } else {
         if (pin['variantId'] != selection.variantId ||
             pin['variantRevision'] != selection.variantRevision ||
@@ -206,6 +455,162 @@ CatalogMuscleResolution _resolveRecordedMuscle(
     return const CatalogMuscleResolution(reason: 'conflicting_pins');
   }
   return CatalogMuscleResolution(profile: candidates.values.single);
+}
+
+/// The `catalog_pins` namespace of canonical selections that stored set
+/// evidence names by digest (storage footprint D1). Its rows are keyed like
+/// muscle pins: `pin_id` and `digest` are the SHA-256 of `raw_bytes`.
+const catalogSelectionPinNamespace = 'alkion-exercises:selection';
+
+/// Loads the canonical selections stored in [tx]'s profile under [digests]
+/// (the batch behind a [CatalogSetResolver]). Works inside a read or a write
+/// transaction. A row is trusted only when its `pin_id`, its `digest` and
+/// the SHA-256 of its `raw_bytes` agree and the bytes are a selection's
+/// canonical encoding; any other digest is left out, so its evidence reads
+/// as unreadable.
+Future<Map<String, CatalogSelectionEvidence>> loadCatalogSelectionPins(
+  LocalRead tx,
+  Set<String> digests,
+) async {
+  final found = <String, CatalogSelectionEvidence>{};
+  final wanted = digests.toList();
+  // Stay below SQLite's portable parameter limit.
+  for (var offset = 0; offset < wanted.length; offset += 250) {
+    final chunk = wanted.skip(offset).take(250).toList();
+    for (final row in await tx.getAll(
+      'SELECT pin_id,digest,raw_bytes FROM catalog_pins WHERE profile_id=? '
+      'AND namespace=? AND pin_id IN (${List.filled(chunk.length, '?').join(',')})',
+      [tx.profileId, catalogSelectionPinNamespace, ...chunk],
+    )) {
+      try {
+        final bytes = (row['raw_bytes'] as List).cast<int>();
+        final hash = sha256.convert(bytes).toString();
+        if (hash != row['pin_id'] || hash != row['digest']) continue;
+        final selection = CatalogSelectionEvidence.fromJson(
+          decodeCatalogBytes(bytes),
+        );
+        if (selection.digest != hash) continue;
+        found[hash] = selection;
+      } on Object {
+        // Not trusted: the digest stays unresolved.
+      }
+    }
+  }
+  return found;
+}
+
+/// Writes the selection pins a prepared finish, history add or edit carries
+/// (storage footprint D1, D4), in its transaction [tx].
+///
+/// [carried] is the intent's `selections` (digest to canonical selection);
+/// [referenced] the digests its set evidence names, which must be exactly
+/// the carried ones. Each selection must be canonical and hash to its
+/// digest. It is inserted with `INSERT OR IGNORE`, and the stored row is then
+/// checked against its digest, so a pin already held is reused only when it
+/// is intact. Any failure throws a [StoreException], which aborts the whole
+/// transaction: no pin, row or outbox entry is stored.
+Future<void> writeCatalogSelectionPins(
+  LocalTransaction tx,
+  Object? carried,
+  Set<String> referenced, {
+  required String createdAt,
+}) async {
+  if (carried == null && referenced.isEmpty) return;
+  if (carried is! Map) throw const StoreException('catalog_pin_missing');
+  final selections = <String, (Uint8List, CatalogSelectionEvidence)>{};
+  for (final MapEntry(:key, :value) in carried.entries) {
+    final Uint8List bytes;
+    final CatalogSelectionEvidence selection;
+    try {
+      bytes = localBytes(value);
+      selection = CatalogSelectionEvidence.fromJson(
+        catalogEvidenceObject(value),
+      );
+    } on Object {
+      // A wrong-typed field fails a cast, not only a format check.
+      throw const StoreException('malformed_catalog_set');
+    }
+    // Only the canonical encoding is pinned, so one selection has one pin.
+    if (key is! String ||
+        base64Encode(selection.canonicalBytes) != base64Encode(bytes)) {
+      throw const StoreException('malformed_catalog_set');
+    }
+    if (selection.digest != key) {
+      throw const StoreException('catalog_pin_mismatch');
+    }
+    selections[key] = (bytes, selection);
+  }
+  if (referenced.any((digest) => !selections.containsKey(digest))) {
+    throw const StoreException('catalog_pin_missing');
+  }
+  if (selections.keys.any((digest) => !referenced.contains(digest))) {
+    throw const StoreException('malformed_catalog_set');
+  }
+  for (final MapEntry(key: digest, value: (bytes, selection))
+      in selections.entries) {
+    await tx
+        .execute('INSERT OR IGNORE INTO catalog_pins VALUES(?,?,?,?,?,?,?,?)', [
+          tx.profileId,
+          catalogSelectionPinNamespace,
+          digest,
+          digest,
+          'alkion-catalog-selection/${selection.toJson()['version']}',
+          bytes,
+          localBytes(const <String, Object?>{}),
+          createdAt,
+        ]);
+  }
+  final stored = await loadCatalogSelectionPins(tx, selections.keys.toSet());
+  if (stored.length != selections.length) {
+    throw const StoreException('catalog_pin_mismatch');
+  }
+}
+
+/// The [CatalogSetResolver] for evidence read in [tx], a read or a write
+/// transaction: referenced selections load from the same transaction.
+CatalogSetResolver catalogSetResolver(LocalRead tx) =>
+    CatalogSetResolver((digests) => loadCatalogSelectionPins(tx, digests));
+
+/// The [CatalogSetResolver] for evidence read from [db] outside a
+/// transaction, such as a watch's rows. Referenced selections load in one
+/// read transaction that must still see [expected] (default: [db]'s current
+/// token), so a replaced generation never supplies them.
+CatalogSetResolver catalogSetResolverFor(
+  LocalDatabase db, {
+  StoreToken? expected,
+}) {
+  final token = expected ?? db.token;
+  return CatalogSetResolver(
+    (digests) => db.readTransaction(
+      (tx) => loadCatalogSelectionPins(tx, digests),
+      expected: token,
+    ),
+  );
+}
+
+/// The version 2 set evidence an intent submits, as [bytes] (its canonical
+/// encoding), decoded by [catalog] after [writeCatalogSelectionPins] pinned
+/// its selection. Refuses, aborting the transaction, evidence whose
+/// selection is not pinned (`catalog_pin_missing`) and evidence that does
+/// not decode or is not the canonical version 2 form
+/// (`malformed_catalog_set`), so a new write never stores version 1.
+CatalogSetEvidence decodeSubmittedCatalogSet(
+  CatalogSetResolver catalog,
+  Uint8List bytes,
+) {
+  final CatalogSetEvidence evidence;
+  try {
+    evidence = catalog.decode(bytes);
+  } on UnresolvedCatalogSelection {
+    throw const StoreException('catalog_pin_missing');
+  } on Object {
+    // A wrong-typed field fails a cast, not only a format check.
+    throw const StoreException('malformed_catalog_set');
+  }
+  if (base64Encode(evidence.storedBytes) != base64Encode(bytes)) {
+    throw const StoreException('malformed_catalog_set');
+  }
+  return evidence;
 }
 
 final class CatalogOwnedSelection {
@@ -293,13 +698,14 @@ Future<void> validateCatalogSelection(
   final failure = _catalogSelectionHistoryFailure(selection, context, binding);
   if (failure != null) throw StoreException(failure);
   if (selection.musclePinDigest != null) {
-    final resolution = _resolveRecordedMuscle(
-      selection,
+    final pins = _CatalogMusclePinRead(
       await tx.getAll(
         'SELECT * FROM catalog_pins WHERE profile_id=? AND namespace=? AND pin_id=?',
         [tx.profileId, selection.musclePinNamespace, selection.musclePinDigest],
       ),
     );
+    await pins.loadShared(tx);
+    final resolution = _resolveRecordedMuscle(selection, pins);
     if (!resolution.available) {
       throw StoreException('catalog_${resolution.reason}');
     }
@@ -336,13 +742,369 @@ Future<List<OperationDependency>> catalogSelectionDependencies(
   ];
 }
 
+/// The deterministic catalog id of [key] in [profileId]'s store.
+String _catalogId(String profileId, String key) =>
+    const Uuid().v5(Namespace.url.value, 'alkion-catalog:$profileId:$key');
+
+/// A muscle resolution worker failed: its reads or its checks threw, or the
+/// connection worker ended without a result. Callers present it as
+/// unavailable, never as an empty workload.
+const muscleResolutionWorkerFailed = 'muscle_resolution_worker_failed';
+
+/// Test seam: while true, every muscle resolution worker throws on the
+/// connection worker, so a worker failure reaches callers.
+@visibleForTesting
+bool debugFailMuscleResolutionWorker = false;
+
+/// Muscle pins hashed and decoded by [CatalogExecutionRepository.resolveMuscles]
+/// workers for this isolate so far: a cached resolution adds none.
+@visibleForTesting
+int get debugResolvedMusclePinDecodes => _resolvedMusclePinDecodes;
+var _resolvedMusclePinDecodes = 0;
+
+/// Shared muscle parts hashed, decoded and checked by
+/// [CatalogExecutionRepository.resolveMuscles] workers so far, summed over
+/// every connection worker (each keeps its own verified parts). A part a
+/// worker verified before is compared in SQLite and adds none.
+@visibleForTesting
+int get debugResolvedSharedPartChecks => _resolvedSharedPartChecks;
+var _resolvedSharedPartChecks = 0;
+
+/// Distinct shared parts of kept version 3 successes that workers checked
+/// again so far: once per part per call.
+@visibleForTesting
+int get debugRecheckedSharedParts => _recheckedSharedParts;
+var _recheckedSharedParts = 0;
+
+/// How far one selection's recorded resolution got on the worker.
+enum _MuscleStage { foreign, history, recorded }
+
+/// What the connection worker found for one selection: a refusal before its
+/// recorded pin was consulted, or the recorded resolution itself. Everything
+/// here is sendable between isolates.
+final class _RecordedMuscle {
+  const _RecordedMuscle(
+    this.stage,
+    this.resolution, {
+    this.namespace,
+    this.namespaceRows,
+  });
+  final _MuscleStage stage;
+
+  /// The refusal's reason, or the recorded resolution.
+  final CatalogMuscleResolution resolution;
+
+  /// A version 1 selection's execution namespace and how many pins it held
+  /// when resolved. Pins are only ever added, so the same count is the same
+  /// candidate set.
+  final String? namespace;
+  final int? namespaceRows;
+}
+
+/// The worker's answer for one call: per resolution key, and how many pins
+/// it hashed and decoded.
+final class _RecordedMuscles {
+  const _RecordedMuscles(
+    this.selections,
+    this.decodes, {
+    required this.sharedChecks,
+    required this.sharedRechecks,
+  });
+  final Map<String, _RecordedMuscle> selections;
+  final int decodes;
+
+  /// Shared parts hashed, decoded and checked on the worker.
+  final int sharedChecks;
+
+  /// Distinct shared parts of kept version 3 successes checked again.
+  final int sharedRechecks;
+}
+
+/// Successful recorded resolutions of one store generation and profile
+/// (plan D2), by selection resolution key. A recorded success cannot change
+/// within a generation: pins and record revisions are immutable and only
+/// ever added, its explicit pin is one primary key, and a version 1
+/// namespace is rechecked by count. A version 3 success is rechecked against
+/// its stored shared parts on every use (public catalog part A: a drifted
+/// part is refused). Failures are never kept, because a later write can
+/// supply what was missing.
+final class _RecordedMuscleCache {
+  _RecordedMuscleCache(this.profileId, this.generation);
+  final String profileId;
+  final int generation;
+  final entries = <String, _RecordedMuscle>{};
+
+  static final _byDatabase = Expando<_RecordedMuscleCache>(
+    'recorded muscle resolutions',
+  );
+
+  /// [db]'s cache for [token]'s profile and generation; another profile or
+  /// generation starts an empty one.
+  static _RecordedMuscleCache of(LocalDatabase db, StoreToken token) {
+    final cache = _byDatabase[db];
+    if (cache != null &&
+        cache.profileId == token.profileId &&
+        cache.generation == token.generation) {
+      return cache;
+    }
+    return _byDatabase[db] = _RecordedMuscleCache(
+      token.profileId,
+      token.generation,
+    );
+  }
+}
+
+/// Resolves [selections] (by resolution key) recorded in [tx] on its
+/// connection worker (plan D1): their pins and record revisions are read,
+/// hashed, decoded and checked there, so pin bytes never reach the UI
+/// isolate. Top-level, so the worker copy captures only these arguments.
+/// A [StoreException] (the worker's own [muscleResolutionWorkerFailed], or
+/// one from [tx] such as an expired transaction context) is rethrown
+/// unchanged; any other failure of the worker throws
+/// [muscleResolutionWorkerFailed].
+///
+/// [recheck] holds kept version 3 successes (by resolution key) with the
+/// shared part digests they were resolved from: each is answered again only
+/// when one of those parts is no longer stored intact.
+Future<_RecordedMuscles> _recordedMusclesOffUi(
+  LocalRead tx,
+  Map<String, CatalogSelectionEvidence> selections, {
+  Map<String, (CatalogSelectionEvidence, Map<String, String>)> recheck =
+      const {},
+  required bool fail,
+}) async {
+  final profileId = tx.profileId;
+  try {
+    return await tx.computeWithDatabase(
+      (db) async => _recordedMusclesIn(
+        db,
+        profileId,
+        selections,
+        recheck: recheck,
+        fail: fail,
+      ),
+    );
+  } on StoreException {
+    // The worker's own failure, or the transaction's (an expired context):
+    // its category is kept.
+    rethrow;
+  } on Object {
+    // Anything else: the worker ended without a result, or its answer could
+    // not be sent.
+    throw const StoreException(muscleResolutionWorkerFailed);
+  }
+}
+
+/// The worker side of [_recordedMusclesOffUi]: one profile-scoped read
+/// supplies every pin and history revision [selections] use, then each is
+/// checked as [CatalogExecutionRepository.resolveMuscles] always has.
+/// Version 3 pins load and verify their shared parts here too. A [recheck]
+/// entry whose shared parts are all still intact is left out of the answer;
+/// any other is resolved again with [requested].
+_RecordedMuscles _recordedMusclesIn(
+  CommonDatabase db,
+  String profileId,
+  Map<String, CatalogSelectionEvidence> requested, {
+  required Map<String, (CatalogSelectionEvidence, Map<String, String>)> recheck,
+  required bool fail,
+}) {
+  try {
+    if (fail) throw StateError('muscle resolution worker fault');
+    List<Map<String, dynamic>> getAll(String sql, List<Object?> parameters) => [
+      for (final row in db.select(sql, parameters))
+        Map<String, dynamic>.from(row),
+    ];
+    final selections = {...requested};
+    final checksBefore = _sharedPartChecks;
+    var rechecked = 0;
+    if (recheck.isNotEmpty) {
+      // Each distinct part is checked once per call, however many kept
+      // selections name it.
+      final intact = <(String, String), bool>{
+        for (final (_, digests) in recheck.values)
+          for (final MapEntry(:key, :value) in digests.entries)
+            (key, value): false,
+      };
+      rechecked = intact.length;
+      // A part this isolate verified before is compared with its row inside
+      // SQLite, so its bytes are neither read back nor hashed again. The row
+      // is keyed by profile, namespace and digest, so it is the only one.
+      final unverified = <String>{};
+      for (final part in intact.keys) {
+        final cached = _verifiedSharedParts[part];
+        if (cached != null &&
+            db.select(
+              'SELECT 1 FROM catalog_pins WHERE profile_id=? AND namespace=? '
+              'AND pin_id=? AND digest=? AND schema_version=? AND raw_bytes=?',
+              [
+                profileId,
+                catalogMuscleSharedNamespace,
+                part.$2,
+                part.$2,
+                catalogMuscleSharedSchema,
+                cached.$1,
+              ],
+            ).isNotEmpty) {
+          _keepVerifiedSharedPart(part, cached);
+          intact[part] = true;
+        } else {
+          unverified.add(part.$2);
+        }
+      }
+      // Any other part: the same check as a first read. Its row must be the
+      // only one under its digest, hash to the digest and pass its schema.
+      if (unverified.isNotEmpty) {
+        final stored = <Object?, List<Map<String, dynamic>>>{};
+        for (final chunk in _sharedChunks(unverified)) {
+          for (final row in getAll(_sharedPartsSql(chunk.length), [
+            profileId,
+            catalogMuscleSharedNamespace,
+            ...chunk,
+          ])) {
+            (stored[row['pin_id']] ??= []).add(row);
+          }
+        }
+        for (final part in intact.keys.toList()) {
+          if (intact[part]!) continue;
+          final rows = stored[part.$2];
+          intact[part] =
+              rows != null &&
+              rows.length == 1 &&
+              _verifiedSharedPart(part.$1, part.$2, rows.single) != null;
+        }
+      }
+      for (final MapEntry(:key, value: (selection, digests))
+          in recheck.entries) {
+        if (!digests.entries.every((e) => intact[(e.key, e.value)]!)) {
+          selections[key] = selection;
+        }
+      }
+    }
+    final rows = <Map<String, dynamic>>[];
+    final explicitPins = {
+      for (final selection in selections.values)
+        if (selection.musclePinDigest != null)
+          (selection.musclePinNamespace, selection.musclePinDigest),
+    }.toList();
+    for (var offset = 0; offset < explicitPins.length; offset += 250) {
+      final chunk = explicitPins.skip(offset).take(250).toList();
+      rows.addAll(
+        getAll(
+          'SELECT * FROM catalog_pins WHERE profile_id=? AND '
+          '(${List.filled(chunk.length, '(namespace=? AND pin_id=?)').join(' OR ')})',
+          [
+            profileId,
+            for (final ref in chunk) ...[ref.$1, ref.$2],
+          ],
+        ),
+      );
+    }
+    // V1 has no pin pointer; only its execution namespace can supply candidates.
+    final legacyNamespaces = {
+      for (final selection in selections.values)
+        if (selection.musclePinDigest == null && selection.variantId != null)
+          '${selection.catalogNamespace}:execution',
+    };
+    final namespaceRows = <String, int>{};
+    for (final namespace in legacyNamespaces) {
+      final found = getAll(
+        'SELECT * FROM catalog_pins WHERE profile_id=? AND namespace=?',
+        [profileId, namespace],
+      );
+      namespaceRows[namespace] = found.length;
+      rows.addAll(found);
+    }
+    final references = <(String, String, int)>{
+      for (final selection in selections.values) ...[
+        ('trackingContext', selection.contextId, selection.contextRevision),
+        if (selection.bindingId != null)
+          ('catalogBinding', selection.bindingId!, selection.bindingRevision!),
+      ],
+    }.toList();
+    final history = <(String, String, int), Map<String, dynamic>>{};
+    // Stay below SQLite's portable parameter limit while batching exact refs.
+    for (var offset = 0; offset < references.length; offset += 250) {
+      final chunk = references.skip(offset).take(250).toList();
+      for (final row in getAll(
+        'SELECT kind,record_id,revision,payload_bytes,deleted FROM record_revisions '
+        'WHERE profile_id=? AND (${List.filled(chunk.length, '(kind=? AND record_id=? AND revision=?)').join(' OR ')})',
+        [
+          profileId,
+          for (final ref in chunk) ...[ref.$1, ref.$2, ref.$3],
+        ],
+      )) {
+        history[(
+              row['kind'] as String,
+              row['record_id'] as String,
+              row['revision'] as int,
+            )] =
+            row;
+      }
+    }
+    final pins = _CatalogMusclePinRead(rows)..loadSharedFrom(getAll, profileId);
+    _RecordedMuscle resolve(CatalogSelectionEvidence selection) {
+      if (selection.variantId != null &&
+          selection.exerciseId !=
+              _catalogId(
+                profileId,
+                'exercise:${selection.catalogNamespace}:${selection.variantId}',
+              )) {
+        return const _RecordedMuscle(
+          _MuscleStage.foreign,
+          CatalogMuscleResolution(reason: 'foreign_profile_or_namespace'),
+        );
+      }
+      final failure = _catalogSelectionHistoryFailure(
+        selection,
+        history[(
+          'trackingContext',
+          selection.contextId,
+          selection.contextRevision,
+        )],
+        history[(
+          'catalogBinding',
+          selection.bindingId,
+          selection.bindingRevision,
+        )],
+      );
+      if (failure != null) {
+        return _RecordedMuscle(
+          _MuscleStage.history,
+          CatalogMuscleResolution(reason: failure),
+        );
+      }
+      final namespace =
+          selection.musclePinDigest == null && selection.variantId != null
+          ? '${selection.catalogNamespace}:execution'
+          : null;
+      return _RecordedMuscle(
+        _MuscleStage.recorded,
+        _resolveRecordedMuscle(selection, pins),
+        namespace: namespace,
+        namespaceRows: namespaceRows[namespace],
+      );
+    }
+
+    final resolved = {
+      for (final MapEntry(:key, value: selection) in selections.entries)
+        key: resolve(selection),
+    };
+    return _RecordedMuscles(
+      resolved,
+      pins.decodes,
+      sharedChecks: _sharedPartChecks - checksBefore,
+      sharedRechecks: rechecked,
+    );
+  } on Object {
+    // Only a sendable error may leave the worker.
+    throw const StoreException(muscleResolutionWorkerFailed);
+  }
+}
+
 final class CatalogExecutionRepository {
   const CatalogExecutionRepository.local(this.db);
   final LocalDatabase db;
-  String _id(String key) => const Uuid().v5(
-    Namespace.url.value,
-    'alkion-catalog:${db.profileId}:$key',
-  );
+  String _id(String key) => _catalogId(db.profileId, key);
   String defaultContextIdFor(String exerciseId) =>
       _id('context:$exerciseId:default');
   bool isDefaultContext(CatalogSelectionEvidence selection) =>
@@ -364,7 +1126,8 @@ final class CatalogExecutionRepository {
     String? operationId,
   }) async {
     final token = db.token;
-    if (bundle?.schemaVersion == 2 && catalogNamespace != 'alkion-exercises') {
+    final assessed = bundle?.isPublic ?? false;
+    if (assessed && catalogNamespace != 'alkion-exercises') {
       throw const StoreException('catalog_namespace_mismatch');
     }
     final variant = variantId == null ? null : bundle?.variants[variantId];
@@ -423,10 +1186,12 @@ final class CatalogExecutionRepository {
         }
       }
       if (upgradingBinding || upgradingContext) {
-        final pins = await tx.getAll(
-          'SELECT * FROM catalog_pins WHERE profile_id=?',
-          [tx.profileId],
+        final pins = _CatalogMusclePinRead(
+          await tx.getAll('SELECT * FROM catalog_pins WHERE profile_id=?', [
+            tx.profileId,
+          ]),
         );
+        await pins.loadShared(tx);
         // A binding can have several contexts. Use its exact immutable selection,
         // never a label or a current definition as evidence of compatibility.
         CatalogSelectionEvidence? observed = previousSelection;
@@ -452,12 +1217,8 @@ final class CatalogExecutionRepository {
             old.profile!.executionSha256 != current.executionSha256 ||
             (!old.profile!.isLegacy &&
                 !current.isLegacy &&
-                catalogCanonicalJson(
-                      old.profile!.snapshot['measurementDefinition'],
-                    ) !=
-                    catalogCanonicalJson(
-                      current.snapshot['measurementDefinition'],
-                    )) ||
+                catalogCanonicalJson(old.profile!.measurementDefinition) !=
+                    catalogCanonicalJson(current.measurementDefinition)) ||
             catalogCanonicalJson(observed!.profile.toJson()) !=
                 catalogCanonicalJson(metricProfile.toJson())) {
           throw const StoreException('incompatible_catalog_revision');
@@ -478,6 +1239,33 @@ final class CatalogExecutionRepository {
           throw const StoreException('catalog_definition_mismatch');
         }
       }
+      final muscle = assessed ? bundle!.muscleProfileFor(variantId!) : null;
+      if (assessed && muscle == null) {
+        throw const StoreException('catalog_unavailable');
+      }
+      // A shared part goes inline only when this profile does not hold it
+      // yet; execution stores it with the pin. Held rows are immutable, so a
+      // corrupt one could never be replaced: refuse before preparing.
+      final digests = muscle?.sharedPartDigests ?? const <String, String>{};
+      final held = <String>{};
+      if (digests.isNotEmpty) {
+        for (final row in await tx.getAll(
+          'SELECT pin_id,digest,schema_version,raw_bytes FROM catalog_pins '
+          'WHERE profile_id=? AND namespace=? AND '
+          'pin_id IN (${List.filled(digests.length, '?').join(',')})',
+          [tx.profileId, catalogMuscleSharedNamespace, ...digests.values],
+        )) {
+          final digest = row['pin_id'] as String;
+          if (!_sharedPartIntact(row, digest)) {
+            throw const StoreException('catalog_pin_part_corrupt');
+          }
+          held.add(digest);
+        }
+      }
+      final inlineShared = {
+        for (final e in digests.entries)
+          if (!held.contains(e.value)) e.value: muscle!.sharedPart(e.key),
+      };
       final label =
           binding?['stable_label'] as String? ??
           exercise?['name'] as String? ??
@@ -495,19 +1283,11 @@ final class CatalogExecutionRepository {
         variantId: variantId,
         variantRevision: variant?.revision,
         bundleDigest: bundle?.digest,
-        musclePinNamespace: bundle?.schemaVersion == 2
-            ? 'alkion.exercise-catalog:muscle'
-            : null,
-        musclePinDigest: bundle?.schemaVersion == 2
-            ? sha256
-                  .convert(
-                    localBytes(bundle!.muscleProfileFor(variantId!)!.toJson()),
-                  )
-                  .toString()
-            : null,
-        executionSha256: bundle?.schemaVersion == 2
-            ? bundle!.muscleProfileFor(variantId!)!.executionSha256
-            : null,
+        musclePinNamespace: muscle == null ? null : catalogMusclePinNamespace,
+        musclePinDigest: muscle == null
+            ? null
+            : sha256.convert(localBytes(muscle.toJson())).toString(),
+        executionSha256: muscle?.executionSha256,
         catalogNamespace: catalogNamespace,
         // A newer presentation policy never relabels a saved binding/context.
         labelPolicy:
@@ -535,8 +1315,8 @@ final class CatalogExecutionRepository {
         'upgrade_binding': upgradingBinding,
         'binding_base': binding?['revision'],
         'context_base': context?['revision'] ?? 0,
-        if (selection.musclePinDigest != null)
-          'muscle_pin': bundle!.muscleProfileFor(variantId!)!.toJson(),
+        if (muscle != null) 'muscle_pin': muscle.toJson(),
+        if (inlineShared.isNotEmpty) 'muscle_shared': inlineShared,
         if (variant != null)
           'pin': {
             'variantId': variant.id,
@@ -653,7 +1433,10 @@ final class CatalogExecutionRepository {
       );
       if (selection.contextId != intent.action.target.id ||
           selection.contextRevision != intent.action.baseLocalRevision + 1 ||
-          oldSelection.compatibilityKey != selection.compatibilityKey) {
+          !sameCatalogCompatibilityKey(
+            oldSelection.compatibilityKey,
+            selection.compatibilityKey,
+          )) {
         throw const StoreException('catalog_context_mismatch');
       }
       await putDomain(tx, intent.action.target, {
@@ -742,26 +1525,7 @@ final class CatalogExecutionRepository {
       );
     }
     if (input['muscle_pin'] != null) {
-      final bytes = localBytes(input['muscle_pin']);
-      if (sha256.convert(bytes).toString() != selection.musclePinDigest) {
-        throw const StoreException('catalog_pin_mismatch');
-      }
-      await tx.execute(
-        'INSERT OR IGNORE INTO catalog_pins VALUES(?,?,?,?,?,?,?,?)',
-        [
-          tx.profileId,
-          selection.musclePinNamespace,
-          selection.musclePinDigest,
-          selection.musclePinDigest,
-          'alkion-muscle-pin/2',
-          bytes,
-          localBytes({
-            'source_bundle_sha256':
-                (input['muscle_pin'] as Map)['sourceBundleSha256'],
-          }),
-          intent.createdAt,
-        ],
-      );
+      await _storeMusclePin(tx, intent, selection);
     }
     final exercise = await tx.record(
       LocalRef(tx.profileId, RecordKind.exercise, selection.exerciseId),
@@ -789,8 +1553,95 @@ final class CatalogExecutionRepository {
     };
   }
 
+  /// Writes the version 3 pin and the shared parts it carries inline; every
+  /// other shared part must already be held intact, or the pin is refused.
+  Future<void> _storeMusclePin(
+    LocalTransaction tx,
+    PreparedDomainAction intent,
+    CatalogSelectionEvidence selection,
+  ) async {
+    final input = intent.input;
+    final pin = catalogEvidenceObject(input['muscle_pin']);
+    final bytes = localBytes(pin);
+    final parts = pin['sharedParts'];
+    final inline = input['muscle_shared'] == null
+        ? const <String, dynamic>{}
+        : catalogEvidenceObject(input['muscle_shared']);
+    bool valid(void Function() check) {
+      try {
+        check();
+        return true;
+      } on Object {
+        return false;
+      }
+    }
+
+    if (sha256.convert(bytes).toString() != selection.musclePinDigest ||
+        !valid(() => validateCatalogMusclePin(pin)) ||
+        parts is! Map<String, dynamic> ||
+        !inline.keys.every(parts.values.contains)) {
+      throw const StoreException('catalog_pin_mismatch');
+    }
+    for (final MapEntry(:key, :value) in parts.entries) {
+      final digest = value as String, part = inline[digest];
+      if (part != null) {
+        final partBytes = localBytes(part);
+        if (sha256.convert(partBytes).toString() != digest ||
+            part is! Map<String, dynamic> ||
+            !valid(() => validateCatalogMuscleSharedPart(key, part))) {
+          throw const StoreException('catalog_pin_mismatch');
+        }
+        await tx.execute(
+          'INSERT OR IGNORE INTO catalog_pins VALUES(?,?,?,?,?,?,?,?)',
+          [
+            tx.profileId,
+            catalogMuscleSharedNamespace,
+            digest,
+            digest,
+            catalogMuscleSharedSchema,
+            partBytes,
+            localBytes({'part': key}),
+            intent.createdAt,
+          ],
+        );
+      }
+      // An ignored insert keeps an existing row, so every part, inline or
+      // held, must now be stored intact under its digest; inline bytes never
+      // stand in for a stored row.
+      final stored = await tx.getOptional(
+        'SELECT pin_id,digest,schema_version,raw_bytes FROM catalog_pins '
+        'WHERE profile_id=? AND namespace=? AND pin_id=?',
+        [tx.profileId, catalogMuscleSharedNamespace, digest],
+      );
+      if (stored == null) {
+        throw const StoreException('catalog_pin_incomplete');
+      }
+      if (!_sharedPartIntact(stored, digest)) {
+        throw const StoreException('catalog_pin_part_corrupt');
+      }
+    }
+    await tx.execute(
+      'INSERT OR IGNORE INTO catalog_pins VALUES(?,?,?,?,?,?,?,?)',
+      [
+        tx.profileId,
+        selection.musclePinNamespace,
+        selection.musclePinDigest,
+        selection.musclePinDigest,
+        catalogMusclePinSchema,
+        bytes,
+        localBytes({'source_bundle_sha256': pin['sourceBundleSha256']}),
+        intent.createdAt,
+      ],
+    );
+  }
+
   /// One profile-scoped read supplies every pin used by the workout. Current
   /// definitions and their tombstones do not erase immutable historical pins.
+  ///
+  /// The recorded resolution runs on the read transaction's connection
+  /// worker (plan D1), and its successes are kept for this store generation
+  /// and profile (D2); the comparison with [currentBundle] stays here. A
+  /// worker failure throws, so callers present it as unavailable.
   Future<Map<String, CatalogMuscleResolution>> resolveMuscles(
     List<CatalogSelectionEvidence> selections, {
     CatalogBundle? currentBundle,
@@ -801,145 +1652,139 @@ final class CatalogExecutionRepository {
         selection.muscleResolutionKey: selection,
     };
     if (unique.isEmpty) return {};
-    final rows = <Map<String, dynamic>>[];
-    final explicitPins = {
-      for (final selection in unique.values)
-        if (selection.musclePinDigest != null)
-          (selection.musclePinNamespace, selection.musclePinDigest),
-    }.toList();
-    for (var offset = 0; offset < explicitPins.length; offset += 250) {
-      final chunk = explicitPins.skip(offset).take(250).toList();
-      rows.addAll(
-        await tx.getAll(
-          'SELECT * FROM catalog_pins WHERE profile_id=? AND '
-          '(${List.filled(chunk.length, '(namespace=? AND pin_id=?)').join(' OR ')})',
-          [
-            tx.profileId,
-            for (final ref in chunk) ...[ref.$1, ref.$2],
-          ],
-        ),
-      );
-    }
-    // V1 has no pin pointer; only its execution namespace can supply candidates.
-    final legacyNamespaces = {
-      for (final selection in unique.values)
-        if (selection.musclePinDigest == null && selection.variantId != null)
-          '${selection.catalogNamespace}:execution',
-    };
-    for (final namespace in legacyNamespaces) {
-      rows.addAll(
-        await tx.getAll(
-          'SELECT * FROM catalog_pins WHERE profile_id=? AND namespace=?',
-          [tx.profileId, namespace],
-        ),
-      );
-    }
-    final references = <(String, String, int)>{
-      for (final selection in unique.values) ...[
-        ('trackingContext', selection.contextId, selection.contextRevision),
-        if (selection.bindingId != null)
-          ('catalogBinding', selection.bindingId!, selection.bindingRevision!),
-      ],
-    }.toList();
-    final history = <(String, String, int), Map<String, dynamic>>{};
-    // Stay below SQLite's portable parameter limit while batching exact refs.
-    for (var offset = 0; offset < references.length; offset += 250) {
-      final chunk = references.skip(offset).take(250).toList();
-      for (final row in await tx.getAll(
-        'SELECT kind,record_id,revision,payload_bytes,deleted FROM record_revisions '
-        'WHERE profile_id=? AND (${List.filled(chunk.length, '(kind=? AND record_id=? AND revision=?)').join(' OR ')})',
-        [
-          tx.profileId,
-          for (final ref in chunk) ...[ref.$1, ref.$2, ref.$3],
-        ],
-      )) {
-        history[(
-              row['kind'] as String,
-              row['record_id'] as String,
-              row['revision'] as int,
-            )] =
-            row;
-      }
-    }
-    final pins = _CatalogMusclePinRead(rows);
+    final recorded = await _recordedMuscles(tx, unique);
     return {
-      for (final entry in unique.entries)
-        entry.key: (() {
-          final selection = entry.value;
-          if (selection.variantId != null &&
-              selection.exerciseId !=
-                  _id(
-                    'exercise:${selection.catalogNamespace}:${selection.variantId}',
-                  )) {
-            return const CatalogMuscleResolution(
-              reason: 'foreign_profile_or_namespace',
-            );
-          }
-          final failure = _catalogSelectionHistoryFailure(
-            selection,
-            history[(
-              'trackingContext',
-              selection.contextId,
-              selection.contextRevision,
-            )],
-            history[(
-              'catalogBinding',
-              selection.bindingId,
-              selection.bindingRevision,
-            )],
-          );
-          if (failure != null) {
-            return CatalogMuscleResolution(
-              reason: failure,
-              currentAssessment: currentAssessment,
-            );
-          }
-          final recorded = _resolveRecordedMuscle(
-            selection,
-            rows,
-            pinRead: pins,
-          );
-          if (!currentAssessment) return recorded;
-          final current = currentBundle?.muscleProfileFor(
-            selection.variantId ?? '',
-          );
-          if (recorded.profile == null) {
-            return CatalogMuscleResolution(
-              reason: recorded.reason,
-              currentAssessment: true,
-            );
-          }
-          if (current == null) {
-            return CatalogMuscleResolution(
-              recordedProfile: recorded.profile,
-              reason: 'current_unavailable',
-              currentAssessment: true,
-            );
-          }
-          if (selection.catalogNamespace != 'alkion-exercises' ||
-              current.executionSha256 != recorded.profile!.executionSha256 ||
-              (!current.isLegacy &&
-                  !recorded.profile!.isLegacy &&
-                  catalogCanonicalJson(
-                        current.snapshot['measurementDefinition'],
-                      ) !=
-                      catalogCanonicalJson(
-                        recorded.profile!.snapshot['measurementDefinition'],
-                      ))) {
-            return CatalogMuscleResolution(
-              recordedProfile: recorded.profile,
-              reason: 'incompatible_current_execution',
-              currentAssessment: true,
-            );
-          }
-          return CatalogMuscleResolution(
-            profile: current,
-            recordedProfile: recorded.profile,
-            currentAssessment: true,
-          );
-        })(),
+      for (final MapEntry(:key, value: selection) in unique.entries)
+        key: _assessCurrent(
+          selection,
+          recorded[key]!,
+          currentBundle: currentBundle,
+          currentAssessment: currentAssessment,
+        ),
     };
   });
+
+  /// The recorded stage of [unique] in [tx]: this generation's cached
+  /// successes whose evidence is unchanged, and the rest from the worker.
+  Future<Map<String, _RecordedMuscle>> _recordedMuscles(
+    LocalRead tx,
+    Map<String, CatalogSelectionEvidence> unique,
+  ) async {
+    final cache = _RecordedMuscleCache.of(db, tx.token);
+    final found = <String, _RecordedMuscle>{
+      for (final key in unique.keys)
+        if (cache.entries[key] case final hit?) key: hit,
+    };
+    // A version 1 success holds while its namespace gained no pin.
+    final namespaces = {
+      for (final hit in found.values)
+        if (hit.namespace case final namespace?) namespace,
+    }.toList();
+    if (namespaces.isNotEmpty) {
+      final counts = {
+        for (final row in await tx.getAll(
+          'SELECT namespace,COUNT(*) AS n FROM catalog_pins WHERE profile_id=? '
+          'AND namespace IN (${List.filled(namespaces.length, '?').join(',')}) '
+          'GROUP BY namespace',
+          [tx.profileId, ...namespaces],
+        ))
+          row['namespace']: row['n'],
+      };
+      found.removeWhere((key, hit) {
+        final stale =
+            hit.namespace != null && counts[hit.namespace] != hit.namespaceRows;
+        if (stale) cache.entries.remove(key);
+        return stale;
+      });
+    }
+    final missing = {
+      for (final MapEntry(:key, :value) in unique.entries)
+        if (!found.containsKey(key)) key: value,
+    };
+    // A version 3 success also needs its shared parts still intact: the
+    // worker checks them without decoding a pin and answers again for any
+    // that is not, so a drifted part is refused, never served from here.
+    final recheck = {
+      for (final MapEntry(:key, value: hit) in found.entries)
+        if (hit.resolution.profile?.sharedPartDigests case final digests?)
+          key: (unique[key]!, digests),
+    };
+    if (missing.isEmpty && recheck.isEmpty) return found;
+    final resolved = await _recordedMusclesOffUi(
+      tx,
+      missing,
+      recheck: recheck,
+      fail: debugFailMuscleResolutionWorker,
+    );
+    _resolvedMusclePinDecodes += resolved.decodes;
+    _resolvedSharedPartChecks += resolved.sharedChecks;
+    _recheckedSharedParts += resolved.sharedRechecks;
+    for (final MapEntry(:key, :value) in resolved.selections.entries) {
+      found[key] = value;
+      if (value.stage == _MuscleStage.recorded && value.resolution.available) {
+        cache.entries[key] = value;
+      } else {
+        cache.entries.remove(key);
+      }
+    }
+    return found;
+  }
+
+  /// [selection]'s resolution from what [found] recorded, compared with the
+  /// current assessment of [currentBundle] when [currentAssessment] is set.
+  static CatalogMuscleResolution _assessCurrent(
+    CatalogSelectionEvidence selection,
+    _RecordedMuscle found, {
+    required CatalogBundle? currentBundle,
+    required bool currentAssessment,
+  }) {
+    switch (found.stage) {
+      case _MuscleStage.foreign:
+        return found.resolution;
+      case _MuscleStage.history:
+        return CatalogMuscleResolution(
+          reason: found.resolution.reason,
+          currentAssessment: currentAssessment,
+        );
+      case _MuscleStage.recorded:
+        break;
+    }
+    final recorded = found.resolution;
+    if (!currentAssessment) return recorded;
+    final current = currentBundle?.muscleProfileFor(selection.variantId ?? '');
+    if (recorded.profile == null) {
+      return CatalogMuscleResolution(
+        reason: recorded.reason,
+        currentAssessment: true,
+      );
+    }
+    if (current == null) {
+      return CatalogMuscleResolution(
+        recordedProfile: recorded.profile,
+        reason: 'current_unavailable',
+        currentAssessment: true,
+      );
+    }
+    if (selection.catalogNamespace != 'alkion-exercises' ||
+        current.executionSha256 != recorded.profile!.executionSha256 ||
+        (!current.isLegacy &&
+            !recorded.profile!.isLegacy &&
+            catalogCanonicalJson(current.measurementDefinition) !=
+                catalogCanonicalJson(
+                  recorded.profile!.measurementDefinition,
+                ))) {
+      return CatalogMuscleResolution(
+        recordedProfile: recorded.profile,
+        reason: 'incompatible_current_execution',
+        currentAssessment: true,
+      );
+    }
+    return CatalogMuscleResolution(
+      profile: current,
+      recordedProfile: recorded.profile,
+      currentAssessment: true,
+    );
+  }
 
   Future<List<CatalogSelectionEvidence>> selectionsForExercise(
     String id,

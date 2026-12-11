@@ -19,7 +19,7 @@ import 'workout_notification_render.dart';
 /// [notificationPortName] or, with no owner, renders a provisional mirror
 /// folded from the journal, and re-checks the port after rendering.
 
-/// Compiled in only for the private Dev APK (`--dart-define`).
+/// Compiled in only for the local release test APK (`--dart-define`).
 const notificationTraceEnabled = bool.fromEnvironment(
   'ALKION_NOTIFICATION_TRACE',
 );

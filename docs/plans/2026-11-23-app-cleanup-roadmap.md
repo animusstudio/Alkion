@@ -38,6 +38,8 @@ own branch and PR. This page records only the order and which files each plan ow
 | 2 | [Plain language: Today, Profile and History](2026-11-23-plain-language-today-profile-history.md) | Standard | Legacy UI removal |
 | 3 | [Catalog workout send](2026-11-23-catalog-workout-send.md) | Full, cross-repository | Legacy store removal; current LAN follow-ups delivered |
 | 3 | [Public catalog bundle](2026-11-23-public-catalog-bundle.md) | Full (part A loader contract, part B import) | Part A: legacy UI removal; part B: publication approval (G2) |
+| 3 | [Store follow-ups](2026-12-05-store-follow-ups.md) ([spec](../specs/2026-12-05-store-follow-ups.md)) | Full | Legacy store removal |
+| 3 | [Storage footprint](2026-12-05-storage-footprint.md) ([spec](../specs/2026-12-05-storage-footprint.md)) | Full | Wave 2 published; lands before catalog workout send T2 and the Reps one-shot migration |
 
 The catalog rights review and licence choice run first and in parallel, in the private
 coordination repository. Only their outcome comes here.
@@ -108,8 +110,21 @@ A plan edits only the files it owns. Anything else is a request to the owning pl
   - Bodyweight text other than Progress placement.
 - **Catalog workout send:** `animus/` (including the legacy-only `muscle_group` field in `workout_translation.dart`), the three `ui/animus_*.dart` panels (including
   their wording) and `docs/alkion/animus-workout-upload.md`.
+- **Store follow-ups:** the kept-generation adoption beside `data/workflow_state_quarantine.dart`
+  and its one `main.dart` call; deletion of the inert `Exercise`/`ExerciseDraft` fields and
+  `watchPrTopSets` across their readers; the exercise editor's PR row and its keys. It must not
+  edit `animus/` or `catalog/`.
 - **Public catalog bundle:** catalog asset staging, the build flag that gates the
   catalog, catalog loading in `main.dart`, licensing notices for catalog data.
+- **Storage footprint** (after Legacy store removal is published, these files pass to it):
+  - `store/` schema 9;
+  - `session_writer.dart`, plus the set-evidence writes in `session_repository.dart`;
+  - the set-evidence and `compatibilityKey` readers listed in its T1, including
+    `data/models.dart` and `export/alkion_exports.dart`;
+  - `catalog_load_history.dart`, `domain/catalog_execution.dart`;
+  - the backup and restore container (`recovery/backup.dart`, `recovery/restore.dart`,
+    `tool/alkion_verify_backup.dart`).
+  Shared muscle-part storage stays with Public catalog bundle A-T1b.
 
 ## Shared files
 

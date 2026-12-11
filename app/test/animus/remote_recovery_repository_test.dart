@@ -61,9 +61,7 @@ Future<String> localExercise(LocalStore store, String name) async {
   final prepared = repo.prepareExercise(
     ExerciseDraft(
       name: name,
-      muscleGroup: '',
       compound: false,
-      plateStepKg: 2.5,
       executionDefinition: CatalogExecutionDefinition(
         profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
         displayLabel: name,
@@ -937,7 +935,7 @@ void main() {
   );
 
   test(
-    'pending intent/fence and archives round-trip through verified v2 backup with no local or remote reset',
+    'pending intent/fence and archives round-trip through a verified backup with no local or remote reset',
     () async {
       await upgrade();
       final (repo, id) = await attached();
@@ -948,7 +946,7 @@ void main() {
         store,
         await Directory('${root.path}/backup').create(),
       );
-      expect(backup.verified.manifest['version'], 2);
+      expect(backup.verified.manifest['version'], backupVersion);
       await Directory('${root.path}/receiving').create();
       final target = Directory(
         '${root.path}/receiving/dev.animusstudio.alkion.dev',

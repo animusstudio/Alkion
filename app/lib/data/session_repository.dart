@@ -11,6 +11,7 @@ export 'catalog_load_history.dart' show CatalogLastSet, CatalogLoadReference;
 import 'exercise_repository.dart';
 import 'models.dart';
 import 're_listenable.dart';
+import 'session_writer.dart' show putWorkoutSet;
 
 // ── Mutation builders (pure) ──────────────────────────────────────────────────
 //
@@ -156,6 +157,10 @@ class SessionRepository {
 
   SessionRepository.local(this.db);
   final _observedSets = <String, Map<String, dynamic>>{};
+
+  /// The resolver each observed set's evidence was read with, so a
+  /// synchronous prepare decodes it as that read did.
+  final _observedCatalog = <String, CatalogSetResolver>{};
   final _sessionBases = <String, int>{};
   final _pending = <String, PreparedDomainAction>{};
 
@@ -352,48 +357,123 @@ class SessionRepository {
   /// where any set is a stored catalog PR, read from its existing derived
   /// result ([catalogPrSql]; read only). `tonnage` excludes warm-up sets
   /// and is legacy SQL arithmetic, not for display; History volume comes from
-  /// the exact evidence of the same `coverage_sets` rows.
-  Stream<List<HistorySessionRow>> watchSessionStats() => reListenable(
-    () => db
-        .watch(
-          '''SELECT se.id, se.revision, se.date, se.split_label, se.duration_min, CASE WHEN se.created_at IS NULL OR se.created_at='' OR EXISTS(SELECT 1 FROM sessions other WHERE other.profile_id=se.profile_id AND other.deleted=0 AND other.id!=se.id AND other.date=se.date AND (other.created_at IS NULL OR other.created_at=se.created_at)) THEN 1 ELSE 0 END AS order_uncertain,
+  /// the exact evidence of the same `coverage_sets` rows. A catalog set's
+  /// evidence is its stored `catalog_set_bytes`, read beside them and
+  /// resolved over the read in the store generation the stream started in;
+  /// evidence that cannot be decoded or resolved leaves its set unknown,
+  /// never zero.
+  Stream<List<HistorySessionRow>> watchSessionStats() => reListenable(() {
+    final token = db.token;
+    // Every store the app opens has the column; a pre-catalog (schema 4)
+    // fixture store has none, and so no catalog sets.
+    return Stream.fromFuture(
+      db.getOptional(
+        "SELECT 1 FROM pragma_table_info('sets') WHERE name='catalog_set_bytes'",
+      ),
+    ).asyncExpand(
+      (column) => db
+          .watch(_sessionStatsSql(catalogEvidence: column != null))
+          .asyncMap((rs) async {
+            final stored = [
+              for (final r in rs)
+                {
+                  for (final MapEntry(:key, :value)
+                      in (jsonDecode(r['catalog_set_bytes'] as String) as Map)
+                          .entries)
+                    key as String: _hexBytes(value as String),
+                },
+            ];
+            final catalog = catalogSetResolverFor(db, expected: token);
+            await catalog.resolve(stored.expand((bytes) => bytes.values));
+            return [
+              for (final (index, r) in rs.indexed)
+                _historyRow(r, stored[index], catalog),
+            ];
+          }),
+    );
+  });
+
+  /// [watchSessionStats]' query. `catalog_set_bytes` is each session's
+  /// stored set evidence as a JSON object of set id to hex bytes, warm-ups
+  /// (an integer `is_warmup` other than 0) left out because volume never
+  /// counts them; without
+  /// [catalogEvidence] (a store without the column) it is empty.
+  static String _sessionStatsSql({required bool catalogEvidence}) =>
+      '''SELECT se.id, se.revision, se.date, se.split_label, se.duration_min, CASE WHEN se.created_at IS NULL OR se.created_at='' OR EXISTS(SELECT 1 FROM sessions other WHERE other.profile_id=se.profile_id AND other.deleted=0 AND other.id!=se.id AND other.date=se.date AND (other.created_at IS NULL OR other.created_at=se.created_at)) THEN 1 ELSE 0 END AS order_uncertain,
                   json_group_array(json_object('id',s.id,'exercise_id',s.exercise_id,'set_number',s.set_number,'weight_kg',s.weight_kg,'reps',s.reps,'rir',s.rir,'is_warmup',s.is_warmup)) AS coverage_sets,
+                  ${catalogEvidence ? "json_group_object(s.id, hex(s.catalog_set_bytes)) FILTER (WHERE s.catalog_set_bytes IS NOT NULL AND NOT (typeof(s.is_warmup) = 'integer' AND s.is_warmup != 0))" : "'{}'"} AS catalog_set_bytes,
                   COUNT(DISTINCT s.exercise_id) AS ex_count,
                   COUNT(DISTINCT CASE WHEN $catalogPrSql = 1 THEN $prUnitSql END) AS pr_count,
                   COALESCE(SUM(CASE WHEN s.is_warmup = 0 THEN CAST(s.weight_kg AS REAL) * s.reps ELSE 0 END), 0) AS tonnage
              FROM sessions se LEFT JOIN sets s ON s.session_id = se.id AND s.deleted=0 AND s.profile_id=se.profile_id
             WHERE se.deleted=0
             GROUP BY se.id, se.date, se.split_label, se.duration_min
-            ORDER BY se.date DESC, CASE WHEN se.created_at IS NULL OR se.created_at='' THEN 0 ELSE 1 END, se.created_at DESC,se.id DESC''',
-        )
-        .map(
-          (rs) => rs.map((r) {
-            final sets = (jsonDecode(r['coverage_sets'] as String) as List)
-                .cast<Map>()
-                .where((s) => s['id'] != null)
-                .map((s) => LoggedSet.fromRow(Map<String, dynamic>.from(s)))
-                .toList();
-            final coverage = CompatibilityCoverage.sets(sets);
-            final row = HistorySessionRow.fromRow(r);
-            return HistorySessionRow(
-              id: row.id,
-              localRevision: row.localRevision,
-              orderUncertain: row.orderUncertain,
-              date: row.date,
-              dateEvidence: row.dateEvidence,
-              splitLabel: row.splitLabel,
-              durationMin: row.durationMin,
-              durationEvidence: row.durationEvidence,
-              rawFields: row.rawFields,
-              exerciseCount: row.exerciseCount,
-              prCount: row.prCount,
-              tonnageKg: row.tonnageKg,
-              coverage: coverage,
-              volumeEvidence: historyVolumeOf(sets),
-            );
-          }).toList(),
-        ),
-  );
+            ORDER BY se.date DESC, CASE WHEN se.created_at IS NULL OR se.created_at='' THEN 0 ELSE 1 END, se.created_at DESC,se.id DESC''';
+
+  /// One History row: [r] with the volume evidence of its `coverage_sets`,
+  /// each catalog set decoded from [stored] (set id to stored evidence) by
+  /// [catalog], resolved over the read.
+  static HistorySessionRow _historyRow(
+    Map<String, dynamic> r,
+    Map<String, Uint8List> stored,
+    CatalogSetResolver catalog,
+  ) {
+    LoggedSet logged(Map<String, dynamic> set) {
+      final bytes = stored[set['id']];
+      if (bytes == null) return LoggedSet.fromRow(set, catalog: catalog);
+      try {
+        return LoggedSet.fromRow({
+          ...set,
+          'catalog_set_bytes': bytes,
+        }, catalog: catalog);
+      } on Object {
+        // Unreadable or unresolved evidence: the set counts as unknown, not
+        // by the sets columns a catalog set leaves null.
+        return LoggedSet.fromRow({
+          ...set,
+          'weight_kg': null,
+          'reps': null,
+        }, catalog: catalog);
+      }
+    }
+
+    final sets = (jsonDecode(r['coverage_sets'] as String) as List)
+        .cast<Map>()
+        .where((s) => s['id'] != null)
+        .map((s) => logged(Map<String, dynamic>.from(s)))
+        .toList();
+    // The evidence JSON is read above; the row's raw fields leave it out so
+    // a year of History does not keep every set's bytes twice.
+    final row = HistorySessionRow.fromRow({...r}..remove('catalog_set_bytes'));
+    return HistorySessionRow(
+      id: row.id,
+      localRevision: row.localRevision,
+      orderUncertain: row.orderUncertain,
+      date: row.date,
+      dateEvidence: row.dateEvidence,
+      splitLabel: row.splitLabel,
+      durationMin: row.durationMin,
+      durationEvidence: row.durationEvidence,
+      rawFields: row.rawFields,
+      exerciseCount: row.exerciseCount,
+      prCount: row.prCount,
+      tonnageKg: row.tonnageKg,
+      coverage: CompatibilityCoverage.sets(sets),
+      volumeEvidence: historyVolumeOf(sets),
+    );
+  }
+
+  /// The bytes SQLite's `hex()` wrote as [hex].
+  static Uint8List _hexBytes(String hex) {
+    int nibble(int unit) => (unit & 0xf) + (unit >> 6) * 9;
+    final bytes = Uint8List(hex.length ~/ 2);
+    for (var i = 0; i < bytes.length; i++) {
+      bytes[i] =
+          nibble(hex.codeUnitAt(2 * i)) << 4 |
+          nibble(hex.codeUnitAt(2 * i + 1));
+    }
+    return bytes;
+  }
 
   /// A live stream of the most-recent [limit] sessions, newest first.
   Stream<List<SessionSummaryRow>> watchRecentSessions({int limit = 30}) {
@@ -448,13 +528,14 @@ class SessionRepository {
             : (a['id'] as String).compareTo(b['id'] as String);
       });
     }
+    final catalog = catalogSetResolverFor(db);
+    await catalog.resolve(rows.map((row) => row['catalog_set_bytes']));
     for (final row in rows) {
       _observedSets[row['id'] as String] = Map.from(row);
+      _observedCatalog[row['id'] as String] = catalog;
       if (row['catalog_set_bytes'] != null) {
         await preloadCatalogDependencies(
-          CatalogSetEvidence.fromJson(
-            decodeCatalogBytes(row['catalog_set_bytes']!),
-          ).selection,
+          catalog.decode(row['catalog_set_bytes']!).selection,
         );
       }
     }
@@ -462,7 +543,7 @@ class SessionRepository {
     if (session == null) {
       throw const StoreException('deleted_target');
     }
-    return rows.map(LoggedSet.fromRow).toList();
+    return [for (final row in rows) LoggedSet.fromRow(row, catalog: catalog)];
   }
 
   /// See [groupSetsIntoBlocks].
@@ -484,22 +565,20 @@ class SessionRepository {
     Map<String, Object?> input, {
     String? operationId,
     List<OperationDependency> dependencies = const [],
+    CatalogSelectionEvidence? catalogSelection,
   }) {
     final set = input['set'] as Map?;
     final typed =
         input['catalog_contract'] == 1 ||
         _observedSets[set?['id']]?['catalog_set_bytes'] != null;
-    final catalog = set?['catalog'] == null
-        ? null
-        : CatalogSetEvidence.fromJson(catalogEvidenceObject(set!['catalog']));
     final previousCatalog = _observedSets[set?['id']]?['catalog_set_bytes'];
     final selection =
-        catalog?.selection ??
+        catalogSelection ??
         (previousCatalog == null
             ? null
-            : CatalogSetEvidence.fromJson(
-                decodeCatalogBytes(previousCatalog),
-              ).selection);
+            : (_observedCatalog[set?['id']] ?? CatalogSetResolver.preResolved())
+                  .decode(previousCatalog)
+                  .selection);
     return prepareDomain(
       db,
       RecordKind.workout,
@@ -533,10 +612,17 @@ class SessionRepository {
     {
       'catalog_contract': 1,
       'mode': 'edit',
-      'set': {'id': setId, 'base': setRevision, 'catalog': evidence.toJson()},
+      // The evidence as its version 2 object and its selection, once (D3, D4).
+      'selections': catalogIntentSelections([evidence]),
+      'set': {
+        'id': setId,
+        'base': setRevision,
+        'catalog': evidence.toStoredJson(),
+      },
     },
     operationId: operationId,
     dependencies: dependencies,
+    catalogSelection: evidence.selection,
   );
   PreparedDomainAction prepareCatalogSetAdd({
     required String sessionId,
@@ -556,10 +642,11 @@ class SessionRepository {
     {
       'catalog_contract': 1,
       'mode': 'add',
+      'selections': catalogIntentSelections([evidence]),
       'set': {
         'id': setId ?? domainUuid.v4(),
         'base': 0,
-        'catalog': evidence.toJson(),
+        'catalog': evidence.toStoredJson(),
         'block_id': blockId,
         'origin_slot_id': originSlotId,
         'origin_slot_revision': originSlotRevision,
@@ -569,6 +656,7 @@ class SessionRepository {
     },
     operationId: operationId,
     dependencies: dependencies,
+    catalogSelection: evidence.selection,
   );
   PreparedDomainAction prepareDelete(
     String id,
@@ -677,17 +765,37 @@ class SessionRepository {
       final next = previous == null
           ? <String, Object?>{}
           : projectionFields(previous);
-      if (mode != 'delete') {
-        final evidence = CatalogSetEvidence.fromJson(
-          catalogEvidenceObject(change['catalog']),
-        );
+      // The submitted evidence is a version 2 object (D3); the selection it
+      // names is pinned first, in this transaction (D1, D4).
+      final Uint8List? submitted;
+      if (mode == 'delete') {
+        if (change['catalog'] != null) {
+          throw const StoreException('malformed_catalog_set');
+        }
+        submitted = null;
+      } else {
+        final document = change['catalog'];
+        if (document is! Map) {
+          throw const StoreException('malformed_catalog_set');
+        }
+        submitted = localBytes(catalogEvidenceObject(document));
+      }
+      await writeCatalogSelectionPins(
+        tx,
+        input['selections'],
+        submitted == null
+            ? const {}
+            : catalogSetReferences(decodeCatalogBytes(submitted)),
+        createdAt: intent.createdAt,
+      );
+      if (submitted != null) {
+        final catalog = catalogSetResolver(tx);
+        final stored = previous?['catalog_set_bytes'];
+        await catalog.resolve([stored, submitted]);
+        final evidence = decodeSubmittedCatalogSet(catalog, submitted);
         if (!catalogLoggingChangeAllowed(
           evidence,
-          previous: previous?['catalog_set_bytes'] == null
-              ? null
-              : CatalogSetEvidence.fromJson(
-                  decodeCatalogBytes(previous!['catalog_set_bytes']!),
-                ),
+          previous: stored == null ? null : catalog.decode(stored),
         )) {
           throw const StoreException('malformed_catalog_set');
         }
@@ -695,7 +803,7 @@ class SessionRepository {
         next.addAll({
           'exercise_id': evidence.selection.exerciseId,
           'tracking_context_id': evidence.selection.contextId,
-          'catalog_set_bytes': evidence.bytes,
+          'catalog_set_bytes': submitted,
           'weight_kg': null,
           'reps': null,
         });
@@ -722,7 +830,7 @@ class SessionRepository {
         });
       }
       next['updated_at'] = intent.createdAt;
-      final setRevision = await putDomain(
+      final setRevision = await putWorkoutSet(
         tx,
         ref,
         next,
@@ -806,7 +914,7 @@ class SessionRepository {
       }
     }
     // Only the edited set changes; its siblings keep their revisions.
-    final setRevision = await putDomain(
+    final setRevision = await putWorkoutSet(
       tx,
       ref,
       next,
@@ -941,6 +1049,7 @@ class SessionRepository {
       }),
     ).then((_) {
       _observedSets.remove(id);
+      _observedCatalog.remove(id);
     });
   }
 

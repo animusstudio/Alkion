@@ -37,7 +37,10 @@ Deferred, by owner decision on 2026-11-30:
   `baseWeightKg` and `plateStepKg` stay in code and columns until after wave 2
   integration, because other plans still read them. `watchPrTopSets` stays and
   always emits `{}`; `bestTopSet`, `lastTopSetEvidence` and `topSetIndex` stay
-  with catalog-only bodies.
+  with catalog-only bodies. Done on 2026-12-05 by the
+  [store follow-ups](../plans/2026-12-05-store-follow-ups.md): the fields,
+  their evidence companions and `watchPrTopSets` are deleted. The columns stay,
+  and so do the catalog-only top-set readers.
 - Data-layer refusal of non-catalog writes moves to the wave-3 catalog send
   plan.
 - 13 Animus native-send reopen tests are skipped until wave 3 restores

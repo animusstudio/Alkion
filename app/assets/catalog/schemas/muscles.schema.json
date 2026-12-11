@@ -1,0 +1,722 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:alkion:public-muscle-bundle:schema:1",
+  "title": "Alkion public muscle projection v1",
+  "description": "Closed allowlist (contract C1): coverage, roles, anatomy, scope binding, lineage and structured citations only. No free text, actors, search logs, legacy evidence, review rationale or percentages.",
+  "$ref": "#/$defs/bundle",
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$"
+    },
+    "key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "url": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 2000,
+      "format": "uri",
+      "pattern": "^https://[^\\s]+$"
+    },
+    "names": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "en": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "it": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "en",
+        "it"
+      ]
+    },
+    "kind": {
+      "enum": [
+        "strength",
+        "stretch_target",
+        "mobility_target",
+        "conditioning_participation"
+      ]
+    },
+    "role": {
+      "anyOf": [
+        {
+          "enum": [
+            "primary",
+            "secondary",
+            "stabilizer"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "action": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[a-z][a-z0-9_ /-]*$"
+    },
+    "access": {
+      "enum": [
+        "accessible",
+        "blocked",
+        "missing",
+        "error"
+      ]
+    },
+    "scope_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "id",
+        "revision",
+        "sha256"
+      ]
+    },
+    "anatomy_node": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/key"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/key"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "enum": [
+            "group",
+            "muscle",
+            "muscle_region"
+          ]
+        },
+        "names": {
+          "$ref": "#/$defs/names"
+        }
+      },
+      "required": [
+        "id",
+        "parent_id",
+        "kind",
+        "names"
+      ]
+    },
+    "region": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/key"
+        },
+        "names": {
+          "$ref": "#/$defs/names"
+        },
+        "view": {
+          "enum": [
+            "front",
+            "back"
+          ]
+        },
+        "side_scope": {
+          "enum": [
+            "combined",
+            "left",
+            "right"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "names",
+        "view",
+        "side_scope"
+      ]
+    },
+    "mapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "anatomy_node_id": {
+          "$ref": "#/$defs/key"
+        },
+        "render_region_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "anatomy_node_id",
+        "render_region_ids"
+      ]
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "url": {
+          "$ref": "#/$defs/url"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "publisher_id": {
+          "$ref": "#/$defs/id"
+        },
+        "publication_status": {
+          "enum": [
+            "current",
+            "retracted",
+            "withdrawn",
+            "unverified"
+          ]
+        },
+        "source_kind": {
+          "enum": [
+            "official_reference",
+            "research_publication",
+            "anatomy_reference",
+            "equipment_manual"
+          ]
+        },
+        "doi": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^10\\.[0-9]{4,9}/[^\\s]+$"
+        },
+        "year": {
+          "type": "integer",
+          "minimum": 1000
+        }
+      },
+      "required": [
+        "id",
+        "url",
+        "title",
+        "publisher_id",
+        "publication_status",
+        "source_kind"
+      ]
+    },
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "source_id": {
+          "$ref": "#/$defs/id"
+        },
+        "claim_kind": {
+          "enum": [
+            "execution_relationship",
+            "execution_mechanics",
+            "anatomy_action",
+            "scope_exclusion"
+          ]
+        },
+        "variant_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "variant_revision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/revision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "execution_sha256": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "anatomy_node_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/key"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/kind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "role": {
+          "$ref": "#/$defs/role"
+        },
+        "action": {
+          "$ref": "#/$defs/action"
+        },
+        "granularity": {
+          "enum": [
+            "group",
+            "muscle",
+            "muscle_region",
+            "movement_only"
+          ]
+        },
+        "exact_setup_match": {
+          "type": "boolean"
+        },
+        "support_status": {
+          "enum": [
+            "supports",
+            "contradicts",
+            "rejected",
+            "unverified"
+          ]
+        },
+        "access_result": {
+          "$ref": "#/$defs/access"
+        }
+      },
+      "required": [
+        "id",
+        "source_id",
+        "claim_kind",
+        "variant_id",
+        "variant_revision",
+        "execution_sha256",
+        "anatomy_node_id",
+        "kind",
+        "role",
+        "action",
+        "granularity",
+        "exact_setup_match",
+        "support_status",
+        "access_result"
+      ]
+    },
+    "relationship": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "cell_id": {
+          "$ref": "#/$defs/id"
+        },
+        "anatomy_node_id": {
+          "$ref": "#/$defs/key"
+        },
+        "kind": {
+          "$ref": "#/$defs/kind"
+        },
+        "role": {
+          "$ref": "#/$defs/role"
+        },
+        "confidence": {
+          "enum": [
+            "unassessed",
+            "low",
+            "moderate",
+            "high"
+          ]
+        },
+        "evidence_basis": {
+          "enum": [
+            "direct",
+            "biomechanical_inference"
+          ]
+        },
+        "claim_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "cell_id",
+        "anatomy_node_id",
+        "kind",
+        "role",
+        "confidence",
+        "evidence_basis",
+        "claim_ids"
+      ]
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "variant_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "variant_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "execution_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "scope_ref": {
+          "$ref": "#/$defs/scope_ref"
+        },
+        "assessment_id": {
+          "$ref": "#/$defs/id"
+        },
+        "coverage": {
+          "enum": [
+            "unknown",
+            "partial",
+            "complete"
+          ]
+        },
+        "side_scope": {
+          "enum": [
+            "unspecified",
+            "bilateral",
+            "left",
+            "right"
+          ]
+        },
+        "relationships": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relationship"
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "id",
+        "revision",
+        "variant_id",
+        "variant_revision",
+        "execution_sha256",
+        "scope_ref",
+        "assessment_id",
+        "coverage",
+        "side_scope",
+        "relationships"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "coverage": {
+                "const": "unknown"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "relationships": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "coverage": {
+                "enum": [
+                  "partial",
+                  "complete"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "relationships": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assessment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "variant_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "variant_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "execution_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "profile_id": {
+          "$ref": "#/$defs/id"
+        },
+        "profile_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "profile_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "catalog_revision": {
+          "$ref": "#/$defs/id"
+        },
+        "execution_catalog_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "anatomy_revision": {
+          "$ref": "#/$defs/id"
+        },
+        "scope_ref": {
+          "$ref": "#/$defs/scope_ref"
+        },
+        "assessment_status": {
+          "enum": [
+            "pending",
+            "assessed"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "variant_id",
+        "variant_revision",
+        "execution_sha256",
+        "profile_id",
+        "profile_revision",
+        "profile_sha256",
+        "catalog_revision",
+        "execution_catalog_sha256",
+        "anatomy_revision",
+        "scope_ref",
+        "assessment_status"
+      ]
+    },
+    "bundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "const": "alkion-public-muscle-bundle"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "namespace": {
+          "const": "alkion.exercise-catalog"
+        },
+        "revision": {
+          "$ref": "#/$defs/id"
+        },
+        "catalog_binding": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "catalog_namespace": {
+              "const": "alkion-exercises"
+            },
+            "catalog_revision": {
+              "$ref": "#/$defs/id"
+            },
+            "execution_catalog_sha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          },
+          "required": [
+            "catalog_namespace",
+            "catalog_revision",
+            "execution_catalog_sha256"
+          ]
+        },
+        "scope_registry_ref": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "revision": {
+              "$ref": "#/$defs/id"
+            },
+            "sha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          },
+          "required": [
+            "revision",
+            "sha256"
+          ]
+        },
+        "anatomy": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "revision": {
+              "$ref": "#/$defs/id"
+            },
+            "nodes": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/anatomy_node"
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "revision",
+            "nodes"
+          ]
+        },
+        "semantic_map": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "revision": {
+              "$ref": "#/$defs/id"
+            },
+            "regions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/region"
+              },
+              "minItems": 0
+            },
+            "mappings": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/mapping"
+              },
+              "minItems": 0
+            }
+          },
+          "required": [
+            "revision",
+            "regions",
+            "mappings"
+          ]
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/source"
+          },
+          "minItems": 0
+        },
+        "claims": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/claim"
+          },
+          "minItems": 0
+        },
+        "profiles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/profile"
+          },
+          "minItems": 1
+        },
+        "assessments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/assessment"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "format",
+        "schema_version",
+        "namespace",
+        "revision",
+        "catalog_binding",
+        "scope_registry_ref",
+        "anatomy",
+        "semantic_map",
+        "sources",
+        "claims",
+        "profiles",
+        "assessments"
+      ]
+    }
+  }
+}

@@ -74,6 +74,11 @@ Future<Map<String, Object?>> verifyReceivedBackup({
         'length': staged.length,
         'format': verified.manifest['format'],
         'version': verified.manifest['version'],
+        // Versions 1 and 2 hold the snapshot uncompressed.
+        'compression': verified.manifest['version'] == 3
+            ? backupCompression
+            : 'none',
+        'snapshot_bytes': verified.databaseBytes.length,
       },
       'tool': verified.manifest['tool'],
       'created_at': verified.createdAt,

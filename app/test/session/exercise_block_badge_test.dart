@@ -25,9 +25,7 @@ void main() {
       id: 'e1',
       name: 'Bench Press',
       slug: 'bench',
-      muscleGroup: 'chest',
       compound: true,
-      plateStepKg: 2.5,
       isTemplate: false,
     );
     SetState s(String id, bool done) => SetState(
@@ -103,9 +101,7 @@ void main() {
         id: 'e1',
         name: 'Bench Press',
         slug: 'bench',
-        muscleGroup: 'chest',
         compound: true,
-        plateStepKg: 2.5,
         isTemplate: false,
       );
       SetState s(String id, bool done) => SetState(

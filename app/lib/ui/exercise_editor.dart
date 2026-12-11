@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -11,7 +10,6 @@ import '../theme/app_theme.dart';
 import '../theme/alkion_icon.dart';
 import '../theme/typography.dart';
 import '../theme/tokens.dart';
-import '../units/unit_service.dart';
 import '../widgets/delete_button.dart';
 import '../widgets/plan_form.dart';
 import '../widgets/prescription_controls.dart';
@@ -74,10 +72,6 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
   // Per-exercise rest in seconds. Null inherits; zero remains a saved value.
   int? _restSeconds;
 
-  // PR (kg, 0 = no PR); refresh independently of the editable draft.
-  double _prKg = 0;
-  StreamSubscription<Map<String, double>>? _prSubscription;
-
   bool _saving = false;
 
   // From the delete confirm until the delete lands: leaving then loses
@@ -106,9 +100,6 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
     _equipCtrl = TextEditingController();
     widget.guard?.isDirty = _isDirty;
     _loadData();
-    _prSubscription = _repo.watchPrTopSets().listen((map) {
-      if (mounted) setState(() => _prKg = map[widget.id] ?? 0);
-    });
   }
 
   @override
@@ -119,14 +110,13 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
 
   @override
   void dispose() {
-    _prSubscription?.cancel();
     _nameCtrl.dispose();
     _equipCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _loadData() async {
-    // Load editable fields once; best loads refresh on their own watch.
+    // Load editable fields once.
     final ex = await _repo.byId(widget.id);
     if (!mounted) return;
 
@@ -170,11 +160,6 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
   ExerciseDraft _currentDraft() {
     final draft = ExerciseDraft(
       name: _nameCtrl.text.trim(),
-      // The editor has no muscle choice or start-weight model. These draft
-      // fields hold the same placeholders on every draft, so they never
-      // appear among the changed fields and Save never writes them.
-      muscleGroup: '',
-      plateStepKg: 0,
       equip: _equipCtrl.text.trim().isEmpty ? null : _equipCtrl.text.trim(),
       compound: _compound,
       defaultRepLow: _repLow,
@@ -512,8 +497,6 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
 
   Widget _buildLoaded(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final units = context.watch<UnitService>();
-
     final tokens = context.tokens;
 
     final canSave = _nameCtrl.text.trim().isNotEmpty;
@@ -613,87 +596,6 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
                         ),
                       ],
                     ),
-                  ),
-                ),
-
-                // ── Stats (read-only) ──────────────────────────────────────────────
-                PlanSection(
-                  l.exerciseEditorStats,
-                  hint: l.exerciseEditorStatsHint,
-                ),
-
-                // PR card
-                Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 13,
-                  ),
-                  decoration: BoxDecoration(
-                    color: tokens.surface,
-                    border: Border.all(color: tokens.line),
-                    borderRadius: BorderRadius.circular(AppRadius.panel),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: tokens.surface3,
-                          borderRadius: BorderRadius.circular(
-                            AppRadius.control,
-                          ),
-                        ),
-                        alignment: Alignment.center,
-                        child: AlkionIcon(
-                          AlkionGlyph.energy,
-                          size: 18,
-                          color: tokens.accentText,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            FitLabel(
-                              l.exerciseEditorPr,
-                              maxLines: 2,
-                              style: WorkoutType.body(
-                                size: 14,
-                                weight: FontWeight.w500,
-                                color: tokens.text,
-                              ),
-                            ),
-                            const SizedBox(height: 1),
-                            FitLabel(
-                              l.exerciseEditorPrHint,
-                              maxLines: 3,
-                              style: WorkoutType.body(
-                                size: 12,
-                                color: tokens.faint,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            _prKg > 0
-                                ? '${units.fmtWt(_prKg)}${units.uLabel}'
-                                : '–',
-                            style: WorkoutType.mono(
-                              size: 15,
-                              weight: FontWeight.w400,
-                              color: _prKg > 0 ? tokens.text : tokens.faint,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
                   ),
                 ),
 

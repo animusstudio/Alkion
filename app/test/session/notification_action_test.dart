@@ -107,9 +107,7 @@ void main() {
         id: 'synthetic',
         name: 'Synthetic',
         slug: 'synthetic',
-        muscleGroup: 'legs',
         compound: true,
-        plateStepKg: 2.5,
         isTemplate: false,
       );
       c.seedForTest(
@@ -841,9 +839,7 @@ void main() {
           id: 'synthetic-bench',
           name: 'Bench',
           slug: 'bench',
-          muscleGroup: 'chest',
           compound: true,
-          plateStepKg: 2.5,
           isTemplate: false,
           defaultRestSeconds: 90,
         );

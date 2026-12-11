@@ -1,5 +1,10 @@
 # Alkion development and qualified driver handoff
 
+2026-12-06 · [Catalog workouts in History volume](../plans/2026-12-06-catalog-history-volume.md) · Approved.
+2026-12-05 · [Muscle resolution off the UI isolate](../plans/2026-12-05-startup-muscle-resolve.md) · Done.
+2026-12-05 · [Storage footprint](../plans/2026-12-05-storage-footprint.md) · Approved.
+2026-12-05 · [Storage footprint specification](../specs/2026-12-05-storage-footprint.md) · Approved.
+
 2026-11-23 · [App cleanup roadmap](../plans/2026-11-23-app-cleanup-roadmap.md) · Approved.
 2026-11-23 · [Legacy UI and code removal](../plans/2026-11-23-legacy-ui-removal.md) · Done.
 2026-11-23 · [Legacy store removal](../plans/2026-11-23-legacy-store-removal.md) · Approved; implemented on its branch, not yet integrated.
@@ -119,21 +124,20 @@ historical evidence.
 2026-10-21 · [Local profile and workout completion](../plans/2026-10-20-local-profile-workflows.md) · Done.
 Focused checks and the normal APK are recorded in [acceptance](acceptance.md#profile-import-removal-2026-10-21).
 
-## Combined private catalog and optional connection build
+## Catalog and optional connection build
 
-Use the existing routes when an explicitly configured Dev APK needs both features.
-Stage the reviewed catalog/browse inputs with `make -C app stage-catalog-dev`,
-include `ALKION_CATALOG_DEV: true` alongside the public connection values in the
-explicit `ANIMUS_CONFIG` JSON, and run `build-apk-animus` with
-`ALKION_PRIVATE_CATALOG_DEV=1`. Select `ANIMUS_TARGET_PLATFORM=android-arm64` or
-`android-x64`, an existing disposable `ANDROID_USER_HOME`, and the existing
-`ANIMUS_LOOPBACK_HTTP` opt-in only for a local debug API. Then run the existing
-catalog APK verifier with `--development --build-mode debug` against that exact
-APK, staged mirror and current generated JNI directory. Keep the current private
-body-assets opt-in and verification when those assets are required. No extra
-build route or catalog redistribution grant is introduced. The isolated
-body-preview build still cannot enable Animus; this combination is restricted to
-the ordinary Dev debug target.
+The exercise catalog is bundled in every build ([catalog](exercise-catalog.md)), so
+no catalog step or flag exists. When an explicitly configured APK also needs the
+optional connection, put the public connection values in an explicit
+`ANIMUS_CONFIG` JSON and run `build-apk-animus`. Select
+`ANIMUS_TARGET_PLATFORM=android-arm64` or `android-x64`, an existing disposable
+`ANDROID_USER_HOME`, and the existing `ANIMUS_LOOPBACK_HTTP` opt-in only for a
+local debug API. Then check the packaged catalog against the approved bundle with
+`make -C app verify-catalog-apk CATALOG_APK=build/app/outputs/flutter-apk/app-dev-debug.apk`.
+`build-apk` and `build-apk-local-test-release` run that verifier themselves; the
+connection route does not. Keep the current private body-assets opt-in and
+verification when those assets are required. No extra build route is introduced.
+The isolated body-preview build still cannot enable Animus.
 
 ## Current standalone development
 
@@ -156,10 +160,11 @@ migration plan writes catalog-native data and starts from git history. The only
 export is the history export ([exports](exports.md)).
 
 The disposable catalog trial (its isolated APK, entry point and in-memory
-workout path) is removed since 2026-11-08. The exercise catalog runs only in the
-normal app, from the private Dev build: stage once with
-`make -C app stage-catalog`, then build with `make -C app build-catalog-dev`
-([catalog staging](exercise-catalog.md), [app README](../../app/README.md)).
+workout path) was removed on 2026-11-08. Since the public catalog bundle, the
+exercise catalog is read from `app/assets/catalog/` in every build with no staging
+step; import a newly approved export with `make -C app import-catalog
+CATALOG_EXPORT=<folder>` ([catalog](exercise-catalog.md),
+[app README](../../app/README.md)).
 
 Since 2026-11-08, History and Progress show no `reps-compat/1` compatibility
 caption; the derivation, its numbers and its exports are unchanged. When exact
@@ -167,8 +172,8 @@ alarms are not allowed, rest notifications fall back to inexact scheduling
 without a separate "may be delayed" notice. Since 2026-11-11 the rest
 notification's +30s and Skip rest act in the background through a durable
 intent journal that the app applies at its next drain
-([notification actions](recovery.md#notification-actions)); the private Dev
-release APK accepts `ALKION_NOTIFICATION_TRACE=1` for `alkion-notif` logcat
+([notification actions](recovery.md#notification-actions)); the local release
+test APK accepts `ALKION_NOTIFICATION_TRACE=1` for `alkion-notif` logcat
 markers. Every ARB key must be used by app
 code in all four locales (`test/l10n/unused_keys_test.dart`).
 
@@ -189,7 +194,7 @@ ordinary tests, local recovery proofs and native-boundary tests remain. Use the
 [manual APK checklist](android-smoke.md) for a small device check.
 The dated handoff below records earlier states and limits, not current setup.
 
-Since the legacy store removal (schema 8) no command changed. `make -C app alkion-verify-backup ALKION_BACKUP=<file> ALKION_OUTPUT=<fresh dir>` still verifies backups of versions 1 to 8 and now prints `in_app_restore`; the app restores only version 8 or newer ([backup](backup.md#version-floor)). Real-SQLite tests for the gate, migration 8, Start new and backups sit under `app/test/` with the existing store and recovery suites (`make -C app test TEST="--concurrency=2 test/alkion/recovery/"`).
+Since the legacy store removal (schema 8) no command changed. `make -C app alkion-verify-backup ALKION_BACKUP=<file> ALKION_OUTPUT=<fresh dir>` verifies backups of schema versions 1 to 9 (containers 1 to 3) and prints `in_app_restore`; the app restores only version 8 or newer ([backup](backup.md#version-floor)). Real-SQLite tests for the gate, migration 8, Start new and backups sit under `app/test/` with the existing store and recovery suites (`make -C app test TEST="--concurrency=2 test/alkion/recovery/"`).
 
 T1 author evidence on 2026-10-13; T1 was independently accepted as a bounded task on 2026-10-13. Status: [integrated acceptance](acceptance.md). Normal launch now opens the integrated account-free app over the selected store generation; the preflight widget remains only as the startup-failure screen, and it opens no application paths, preferences, credentials, database, notifications, capture plugin, network or updates. The sections below keep the T1 driver handoff as recorded, including its statements about the checkout as it was then. The source is now developed before 1.0 on `main` of this public repository.
 

@@ -802,9 +802,7 @@ SessionDraft longDraft() {
     id: id,
     name: name,
     slug: id,
-    muscleGroup: 'chest',
     compound: compound,
-    plateStepKg: 2.5,
     isTemplate: false,
   );
   SetState setOf(

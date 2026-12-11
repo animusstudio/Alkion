@@ -37,16 +37,13 @@ void configure(
   rows,
 ) {
   final profile = (fixture.bundle['profiles'] as List).single as Map;
-  final assessment = (fixture.bundle['assessments'] as List).single as Map;
   final scope = (fixture.scopes['scopes'] as List).single as Map;
   final relation = copy((profile['relationships'] as List).first);
   final claim = copy((fixture.bundle['claims'] as List).first);
   final cell = copy((scope['cells'] as List).first);
-  final disposition = copy((assessment['dispositions'] as List).first);
   profile['relationships'] = <dynamic>[];
   fixture.bundle['claims'] = <dynamic>[];
   scope['cells'] = <dynamic>[];
-  assessment['dispositions'] = <dynamic>[];
   final nodes = <String, dynamic>{};
   final regions = <String, dynamic>{};
   final mappings = <dynamic>[];
@@ -77,26 +74,16 @@ void configure(
       'kind': row.kind,
       'role': row.role,
     });
-    (assessment['dispositions'] as List).add({
-      ...disposition,
-      'cell_id': cellId,
-      'relationship_ids': [relId],
-      'claim_ids': [claimId],
-    });
     nodes[row.node] = {
       'id': row.node,
       'parent_id': row.parent,
       'kind': 'muscle',
       'names': {'en': 'Synthetic ${row.node}', 'it': 'Sintetico ${row.node}'},
-      'review_status': 'candidate',
-      'evidence_ids': <dynamic>[],
     };
     if (row.regions.isNotEmpty) {
       mappings.add({
         'anatomy_node_id': row.node,
         'render_region_ids': row.regions,
-        'mapping_status': 'editorial_candidate',
-        'evidence_ids': <dynamic>[],
       });
     }
     for (final region in row.regions) {
@@ -105,26 +92,13 @@ void configure(
         'names': {'en': 'Synthetic $region', 'it': 'Sintetico $region'},
         'view': 'front',
         'side_scope': 'combined',
-        'geometry_ref': null,
-        'review_status': 'symbolic_only',
       };
     }
   }
   fixture.bundle['anatomy']['nodes'] = nodes.values.toList();
   fixture.bundle['semantic_map']['regions'] = regions.values.toList();
   fixture.bundle['semantic_map']['mappings'] = mappings;
-  final ref = {
-    'id': scope['id'],
-    'revision': scope['revision'],
-    'sha256': catalogHash(catalogCanonicalJson(scope)),
-  };
-  profile['scope_ref'] = ref;
-  assessment['scope_ref'] = ref;
-  assessment['profile_sha256'] = catalogHash(catalogCanonicalJson(profile));
-  fixture.bundle['scope_registry_ref']['sha256'] = catalogHash(
-    catalogCanonicalJson(fixture.scopes),
-  );
-  fixture.refreshPointer();
+  fixture.rebind();
 }
 
 const compound = [
@@ -339,8 +313,8 @@ void main() {
     () {
       final f = SyntheticMuscleCatalog();
       configure(f, [compound.first]);
-      final raw = copy(
-        f.load().muscleProfileFor(SyntheticMuscleCatalog.variantId)!.toJson(),
+      final raw = inlineMuscleSnapshot(
+        f.load().muscleProfileFor(SyntheticMuscleCatalog.variantId)!,
       );
       raw['profile']['side_scope'] = 'left';
       // A repeated retained mapping cannot multiply a surface drawn in both views.
@@ -418,7 +392,7 @@ void main() {
             .count,
         0,
       );
-      final raw = copy(p.toJson());
+      final raw = inlineMuscleSnapshot(p);
       raw['profile']['coverage'] = 'partial';
       final partial = calculateWorkoutWorkload(
         mode: WorkoutWorkloadMode.saved,
@@ -443,7 +417,7 @@ void main() {
       final mapped = f.load().muscleProfileFor(
         SyntheticMuscleCatalog.variantId,
       )!;
-      final raw = copy(mapped.toJson());
+      final raw = inlineMuscleSnapshot(mapped);
       raw['semanticMap']['mappings'] = <dynamic>[];
       raw['semanticMap']['revision'] = 'synthetic-map.2';
       raw['sourceBundleSha256'] = 'b' * 64;
@@ -574,7 +548,7 @@ void main() {
       final f = SyntheticMuscleCatalog();
       configure(f, compound);
       final owned = await select(f.load());
-      expect(owned.exercise.muscleGroup, isEmpty);
+      expect(owned.exercise.rawFields['muscle_group'], isEmpty);
       final persisted = await persist(owned.selection);
       final sets = [...persisted, persisted.first];
       final views = await resolveSavedWorkloads(

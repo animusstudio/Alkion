@@ -59,6 +59,34 @@ that loss: no universal missing-history detection or completeness claim is made.
 The missing-WAL fixture demonstrates refusal only when the surviving main is
 observably unsupported. A later backup envelope establishes its own boundary.
 
+### Where the open work runs
+
+The preflight above (capture digests, WAL checks, the inspection copy and
+its checks, the legacy gate) runs on a short-lived worker isolate
+(`Isolate.run`), and the opener waits for it. On the UI isolate it would block
+input at every launch, after a restore and when a replace restore opens the
+previous generation: about 1.2 s on the host for a synthetic store of 65.2 MB
+(62.2 MiB), likely longer on a phone. The worker gets only the path, the
+profile and installation IDs, the schema registry and the gate flag. The
+opener holds ownership throughout, so while the UI isolate handles other
+events no cooperating opener can enter, and the open's steps and their order
+are unchanged. Pool recovery's preflight runs the same way, with admission
+still closed. Migration 8's per-table row digests (spec D6) are read and
+hashed on the migrating connection's own worker isolate, inside the migration
+transaction. Every check, its order, its refusal code and the preserved bytes
+are unchanged.
+
+Errors keep their pre-worker form. Inside the checks, a `StoreException`
+keeps its category and any other error is refused as
+`corrupt_schema_preserved`. An error from the cleanup after the checks (the
+final digest recheck, closing the inspection reader, removing the inspection
+directory) keeps its own type and category: a `StoreException`
+`inspection_source_changed`, or a `FileSystemException`. The worker hands each
+one to the caller as the same type. A worker that ends without a result or
+cannot start fails the open with an unclassified error, deliberately not a
+`StoreException`: a replace restore treats almost every store category as an
+unreadable previous generation and replaces it.
+
 ## Frozen repository boundary
 
 `lib/store/local_store.dart` exports `LocalDatabase`, `LocalStore`, `LocalRead`,
@@ -121,7 +149,7 @@ Migration 1 is the frozen foundation in `lib/store/schema.dart`. Its SHA-256 is
 `schemaSqlDigest`. `schema_migrations` retains each immutable SQL digest.
 
 `SchemaRegistry(forward: [...])` takes `ForwardMigration(version, statements,
-expectedSchemaDigest)`. IDs must be contiguous, at most 8:
+expectedSchemaDigest)`. IDs must be contiguous, at most 9:
 
 | ID | Owner | Concrete scope |
 | --- | --- | --- |
@@ -132,7 +160,8 @@ expectedSchemaDigest)`. IDs must be contiguous, at most 8:
 | 5 | Catalog integration | Catalog bindings, tracking contexts and typed execution evidence |
 | 6 | Animus recovery | Server attachment G, immutable operation O, durable API intents, archives, finite stages and response evidence |
 | 7 | Animus attachment release | Capped, deduplicated released-attachment archive and a transient release lease; the attachment, intent and evidence retain triggers admit deletion only under that lease, of a ready, never-archived attachment and its settled intents, and never of a 2xx response on a non-discovery path |
-| 8 | Legacy store removal | Drops the three `reps_compat1_*` views. The legacy columns (`exercises.muscle_group`, `base_weight_kg`, `plate_step_kg` and the like) stay in the tables, inert: never read, written empty or null. A guard rechecks the legacy predicate and compares per-table digests (excluding `schema_migrations`) inside the migration transaction |
+| 8 | Legacy store removal | Drops the three `reps_compat1_*` views. The legacy columns (`exercises.muscle_group`, `base_weight_kg`, `plate_step_kg` and the like) stay in the tables. No model field reads them, and new exercise rows leave them `NULL` (catalog rows write `muscle_group=''`). Only the export and the Animus translation read them directly (2026-12-05, [store follow-ups](../specs/2026-12-05-store-follow-ups.md)). A guard rechecks the legacy predicate and compares per-table digests (excluding `schema_migrations`) inside the migration transaction |
+| 9 | Storage footprint | No statement and no DDL: it only raises `user_version` and adds its history row, keeping version 8's SQL shape digest. It marks a profile that may hold [compact catalog set evidence](#compact-catalog-set-evidence-schema-9), so a schema-8 build refuses the store, or a backup snapshot of it, as newer |
 
 Pass the same registry to `LocalStore.open(..., schema: registry)` on every open.
 Each appended migration supplies a independently verified resulting sqlite_master
@@ -145,7 +174,10 @@ append IDs; they do not edit earlier migrations or rewrite their identities.
 
 Current runtime, native backup verification and restore use
 `remoteRecoverySchemaRegistry()`, now an alias of
-`compatViewRemovalSchemaRegistry()` (version 8). Schema 6 appended recovery
+`storageFootprintSchemaRegistry()` (version 9).
+`compatViewRemovalSchemaRegistry()` (8) keeps its exact history, and in-app
+restore still accepts snapshots from schema 8 on (`restorableUserVersion`
+stays 8). Schema 6 appended recovery
 state to the supported schema-5 catalog store; every migration keeps its digest. `catalogExecutionSchemaRegistry()` (5), `domainSchemaRegistry()` (2) and
 `workflowSchemaRegistry()` (3) retain their exact history for older snapshots.
 Migration 5 appends `catalogBinding` and `trackingContext` to current domain
@@ -174,6 +206,81 @@ semantic snapshot: `training_rep_entry` (`fixed`/`range`, initial `fixed`) and
 `training_rir_controls` (`off`/`show`, initial `off`). The existing retry/flush
 barrier applies; these are captured creation inputs, not live prescription
 inheritance. Native backup includes the snapshot with all other local state.
+
+## Compact catalog set evidence (schema 9)
+
+Added 2026-12-05 by the [storage footprint spec](../specs/2026-12-05-storage-footprint.md)
+(D1–D4, D6–D8). Only new writes change. No migration rewrites a row: set
+evidence, pins, revisions and operations already stored keep their exact bytes
+and stay readable, and the immutability triggers are unchanged.
+
+- **Set evidence version 2.** New catalog sets store `alkion-catalog-set`
+  version 2 in `sets.catalog_set_bytes` (canonical bytes):
+  `{format, version: 2, selectionDigest, metrics}`. The metrics
+  (`{state, raw, unit}`) are exactly version 1's. The embedded selection is
+  replaced by its digest, the SHA-256 of the selection's canonical
+  `localBytes` encoding. Set identity, order, warm-up flag and RIR stay in
+  their columns. Version 1 rows, which embed the selection, are never
+  rewritten.
+- **Selection pins.** Each selection that version 2 evidence names is stored
+  once per profile in `catalog_pins`, namespace `alkion-exercises:selection`,
+  with `pin_id` and `digest` both its SHA-256 and `raw_bytes` its canonical
+  bytes. A row is trusted only when `pin_id`, `digest` and the hash of
+  `raw_bytes` agree and the bytes are a canonical selection.
+- **Intents.** A finish, History add and History edit carry each set's
+  evidence as its canonical version 2 object, never as a JSON number array,
+  and each distinct selection once under `selections` (digest to canonical
+  selection). `workoutSet` revision payloads carry the evidence object too.
+  The executor writes missing pins with `INSERT OR IGNORE` in the same
+  transaction as the rows and the outbox entry, then reads each pin back
+  against its digest. A referenced selection the intent does not carry
+  (`catalog_pin_missing`), a stored pin that fails its check
+  (`catalog_pin_mismatch`) or a carried selection that nothing in the intent
+  names (`malformed_catalog_set`) aborts the whole transaction. Pins are never
+  deleted, so replaying the same prepared intent is idempotent. The generic
+  `putDomain` number-array nesting of other kinds' byte fields is unchanged (a
+  recorded follow-up).
+- **Reads.** Every reader decodes stored set evidence through one resolver
+  (`CatalogSetResolver`), which accepts versions 1 and 2. It loads the
+  referenced pins in one batch from the same read or write transaction, or
+  from a read that must still see the reader's store generation. A pin held
+  only by another profile or by a fenced or replaced generation never
+  satisfies a reference. An unresolved reference surfaces through the existing
+  unreadable-evidence path; it is never skipped or shown as zero.
+  Recorded muscle resolution (`resolveMuscles`) reads, hashes and decodes its
+  pins on the read connection's worker isolate, and its successes are cached
+  per store instance, profile and generation. That cache is valid only while
+  `catalog_pins` and `record_revisions` stay append-only (their immutable
+  triggers), so any feature that rewrites or prunes pins or revisions must
+  invalidate it.
+- **Hashed exact-context key.** Every newly written `exact-context`
+  derivation, whatever its set's version, stores `sha256(compatibilityKey)`
+  (lowercase hex) in the same `compatibilityKey` field. A session revision's
+  derivations are written together, so one session never mixes forms. Older
+  rows keep the raw key. Any Dart comparison of a stored key goes through
+  `sameCatalogCompatibilityKey`, which accepts either form; in-memory grouping
+  of selections keeps the raw key. SQL keeps counting distinct values per
+  session.
+- **Compact finish recovery.** A finish's `recovery` snapshot carries its
+  draft in the recovery form (`SessionDraft.toRecoveryJson`): each block's
+  selection as its digest, each set's evidence as version 2, and of a set's
+  raw fields only the ones it reads (a resumed set's stored row is never
+  copied). The finish's `selections` carries every selection the snapshot
+  names. The stored `finishedRecovery/last` adds the ones its draft names under
+  the draft's `selections`, so it reads without the store. A snapshot in the
+  older self-contained form still reads, stored unchanged.
+- **Tombstones.** An edit or refinish writes every set in its input as a new
+  version 2 revision, including sets it did not change. A set it drops gets a
+  tombstone revision that keeps that set's own stored evidence form (a version
+  1 set stays version 1): it records a deletion, not new evidence. Earlier
+  revisions keep their exact bytes.
+- **Schema marker.** Migration 9 marks a profile that may hold any of the
+  above. A schema-8 build, which reads only version 1, refuses the store
+  (`newer_schema_preserved`) and a backup snapshot of it
+  (`backup_newer_schema`) at its version gate, before any row is read.
+
+The measured footprint of a synthetic year is in
+[acceptance](acceptance.md#storage-footprint-schema-9--2026-12-05).
 
 ## Covered layers and replacement rules
 

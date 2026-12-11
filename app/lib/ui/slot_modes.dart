@@ -133,7 +133,7 @@ void applyReps(SlotDraft draft, int low, int high) =>
 // ── Load ────────────────────────────────────────────────────────────────────
 
 /// Whether [draft] has a Load row: a catalog slot whose profile measures
-/// `reported_load`. Legacy slots keep their start weight on the exercise.
+/// `reported_load`. Non-catalog slots have no Load row.
 bool hasLoadRow(SlotDraft draft) => _measures(draft, _load);
 
 CatalogMetricEvidence? _fixedLoad(SlotDraft draft) {

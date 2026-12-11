@@ -95,6 +95,17 @@ class ArtworkLibraryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "selections differ"):
             self.build()
 
+    def test_art_outside_catalog_is_left_out_but_catalog_variants_still_need_art(self):
+        for edition, manifest in self.manifests.items():
+            manifest["entries"].append(dict(copy.deepcopy(manifest["entries"][0]),
+                                            variant_key="retired", library_number=6, illustration=41,
+                                            asset=f"assets/exercise_artwork/{edition}/retired.webp"))
+        self.assertEqual([item["key"] for item in self.build()["items"]], ["exercise_a", "exercise_b"])
+        self.manifests["male"]["entries"] = [entry for entry in self.manifests["male"]["entries"]
+                                             if entry["variant_key"] != "exercise_a"]
+        with self.assertRaisesRegex(ValueError, "selections differ from current catalog: male"):
+            self.build()
+
     def test_shared_validation_incomplete_coverage_is_fatal(self):
         self.validator.return_value = {"complete": False}
         with self.assertRaisesRegex(ValueError, "Incomplete exact"):

@@ -170,9 +170,7 @@ void main() {
     final created = exercises.prepareExercise(
       ExerciseDraft(
         name: 'Synthetic press',
-        muscleGroup: '',
         compound: true,
-        plateStepKg: 2.5,
         defaultWarmupSets: 0,
         defaultWorkingSets: 2,
         defaultRepLow: 5,

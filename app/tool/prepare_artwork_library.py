@@ -16,6 +16,8 @@ import prepare_exercise_artwork as artwork
 APP = Path(__file__).resolve().parents[1]
 ROOT = APP.parent
 DATA_FORMAT = "alkion-artwork-library-v1"
+# The bundled public catalog; pass --catalog for another explicit catalog file.
+CATALOG = APP / "assets/catalog/catalog.json"
 
 
 def validate_cohort(cohort: dict, items: list) -> dict:
@@ -60,7 +62,7 @@ def build_data(catalog: dict, registry: dict, manifests: dict, app: Path, cohort
             raise ValueError(f"Incomplete exact catalog coverage: {edition}")
         entries = {entry["variant_key"]: entry for entry in manifest["entries"]
                    if entry["review_status"] == "reviewed"}
-        if set(entries) != keys:
+        if not keys <= set(entries):
             raise ValueError(f"Edition selections differ from current catalog: {edition}")
         for key, entry in entries.items():
             if entry.get("library_number") != numbers[key]:
@@ -100,7 +102,7 @@ def javascript(data: dict) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--catalog", type=Path, default=APP / "assets/catalog_trial/catalog.dev.json")
+    parser.add_argument("--catalog", type=Path, default=CATALOG)
     parser.add_argument("--male-manifest", type=Path, default=APP / "assets/exercise_artwork/manifest.json")
     parser.add_argument("--female-manifest", type=Path, default=APP / "assets/exercise_artwork/female-manifest.json")
     parser.add_argument("--registry", type=Path, default=APP / "assets/exercise_artwork/library-numbers.json")

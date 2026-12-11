@@ -57,6 +57,7 @@ installed development APK:
 
 ```sh
 ANDROID_USER_HOME=/tmp/alkion-debug-user ALKION_LOCAL_RELEASE_TEST=1 \
+  ANDROID_NDK_DIR=/path/to/ndk/28.2.13676358 \
   make -C app build-apk-local-test-release
 ```
 
@@ -66,26 +67,31 @@ supported-flavor release builds and bundles remain blocked. Without the opt-in,
 all release tasks remain blocked. Builds never read inherited `key.properties`;
 final release identity/signing remain separate owner decisions.
 
-The exercise catalog is a private, unredistributable input, so it ships only in
-an explicitly staged Dev build. Stage the reviewed input once, then build and
-verify the Dev APK with the same disposable signer:
+The exercise catalog is bundled in every build from `assets/catalog/`
+(CC BY-SA 4.0 data; see its notices and the
+[catalog page](../docs/alkion/exercise-catalog.md)). There is no catalog flag,
+staging step or private input: `build-apk` and `build-apk-local-test-release`
+verify the bundle first and then check the built APK with
+`tool/verify_catalog_apk.py`. Check any other APK with:
 
 ```sh
-CATALOG_INPUT=/explicit/private/catalog.json CATALOG_SHA256=<reviewed-sha256> \
-  make -C app stage-catalog
-ANDROID_USER_HOME=/tmp/alkion-debug-user make -C app build-catalog-dev
+make -C app verify-catalog-apk CATALOG_APK=/path/to/app.apk
 ```
 
-`build-catalog-dev-local-test-release` (with `ALKION_LOCAL_RELEASE_TEST=1` and
-an explicit `CATALOG_DEV_NDK`) is the optimized ARM64 variant. Adding
-`ALKION_NOTIFICATION_TRACE=1` to that route turns on the `alkion-notif`
-logcat markers used for the notification-action device check; no other route
-sets it. Before
-2026-11-08 the staging step was `stage-catalog-trial` with
-`CATALOG_TRIAL_INPUT`/`CATALOG_TRIAL_SHA256`; existing staging under
-`assets/catalog_trial/` and `build/private-catalog-trial/` stays valid and
-needs no restaging. See [catalog staging](../docs/alkion/exercise-catalog.md)
-for browse/muscle inputs and the APK guard.
+To import a newly approved export (a different approved digest also needs a new
+owner approval and updated constants; see the catalog page):
+
+```sh
+make -C app import-catalog CATALOG_EXPORT=/absolute/path/to/export
+make -C app verify-catalog-bundle
+make -C app test-catalog-import
+```
+
+The local release test route needs that explicit Flutter-pinned NDK
+(`ANDROID_NDK_DIR`) for the APK verifier. Adding `ALKION_NOTIFICATION_TRACE=1` to that
+route turns on the `alkion-notif` logcat markers used for the notification-action
+device check, and `ALKION_PRIVATE_BODY_ASSETS=1` adds the verified staged body
+models; no other route sets either.
 
 ## Source map
 

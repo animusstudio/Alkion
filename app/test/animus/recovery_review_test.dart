@@ -264,12 +264,7 @@ Future<(String, String)> nativeWorkout(
   } else if (exerciseId == null) {
     final repository = ExerciseRepository.local(store);
     final prepared = repository.prepareExercise(
-      ExerciseDraft(
-        name: 'New unrelated synthetic exercise',
-        muscleGroup: '',
-        compound: false,
-        plateStepKg: 2.5,
-      ),
+      ExerciseDraft(name: 'New unrelated synthetic exercise', compound: false),
     );
     await repository.commitPrepared(prepared);
     exerciseId = prepared.action.target.id;

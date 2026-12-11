@@ -1,0 +1,299 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:alkion:public-catalog-manifest:schema:1",
+  "title": "Alkion public catalog manifest alkion-public-catalog-manifest/1",
+  "description": "Closed. Readers refuse any other format or schema_version, unlisted files and digest mismatches. export_digest is SHA-256 over the sha256sum-style lines of the listed files in path order (README).",
+  "$ref": "#/$defs/manifest",
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "muscle_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$"
+    },
+    "catalog_revision": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "status_counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "unreviewed": {
+          "$ref": "#/$defs/count"
+        },
+        "reviewed": {
+          "$ref": "#/$defs/count"
+        }
+      },
+      "required": [
+        "unreviewed",
+        "reviewed"
+      ]
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ]
+    },
+    "manifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "const": "alkion-public-catalog-manifest"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "licence": {
+          "const": "CC-BY-SA-4.0"
+        },
+        "catalog_revision": {
+          "$ref": "#/$defs/catalog_revision"
+        },
+        "search_revision": {
+          "$ref": "#/$defs/catalog_revision"
+        },
+        "execution_catalog_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "muscle_bundle_ref": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "namespace": {
+              "const": "alkion.exercise-catalog"
+            },
+            "revision": {
+              "$ref": "#/$defs/muscle_id"
+            },
+            "sha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          },
+          "required": [
+            "namespace",
+            "revision",
+            "sha256"
+          ]
+        },
+        "scope_registry_ref": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "revision": {
+              "$ref": "#/$defs/muscle_id"
+            },
+            "sha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          },
+          "required": [
+            "revision",
+            "sha256"
+          ]
+        },
+        "browse_classification_revision": {
+          "$ref": "#/$defs/muscle_id"
+        },
+        "source_artifacts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "catalog_sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "muscle_bundle_sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "scope_registry_sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "browse_classification_sha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          },
+          "required": [
+            "catalog_sha256",
+            "muscle_bundle_sha256",
+            "scope_registry_sha256",
+            "browse_classification_sha256"
+          ]
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "families": {
+              "$ref": "#/$defs/count"
+            },
+            "variants": {
+              "$ref": "#/$defs/count"
+            },
+            "collections": {
+              "$ref": "#/$defs/count"
+            },
+            "aliases": {
+              "$ref": "#/$defs/count"
+            },
+            "scoped_terms": {
+              "$ref": "#/$defs/count"
+            },
+            "abbreviations": {
+              "$ref": "#/$defs/count"
+            },
+            "measurement_profiles": {
+              "$ref": "#/$defs/count"
+            },
+            "anatomy_nodes": {
+              "$ref": "#/$defs/count"
+            },
+            "muscle_anatomy_nodes": {
+              "$ref": "#/$defs/count"
+            },
+            "semantic_mappings": {
+              "$ref": "#/$defs/count"
+            },
+            "profiles": {
+              "$ref": "#/$defs/count"
+            },
+            "relationships": {
+              "$ref": "#/$defs/count"
+            },
+            "claims": {
+              "$ref": "#/$defs/count"
+            },
+            "sources": {
+              "$ref": "#/$defs/count"
+            },
+            "scopes": {
+              "$ref": "#/$defs/count"
+            },
+            "browse_groups": {
+              "$ref": "#/$defs/count"
+            }
+          },
+          "required": [
+            "families",
+            "variants",
+            "collections",
+            "aliases",
+            "scoped_terms",
+            "abbreviations",
+            "measurement_profiles",
+            "anatomy_nodes",
+            "muscle_anatomy_nodes",
+            "semantic_mappings",
+            "profiles",
+            "relationships",
+            "claims",
+            "sources",
+            "scopes",
+            "browse_groups"
+          ]
+        },
+        "editorial_status": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "families": {
+              "$ref": "#/$defs/status_counts"
+            },
+            "variants": {
+              "$ref": "#/$defs/status_counts"
+            },
+            "collections": {
+              "$ref": "#/$defs/status_counts"
+            },
+            "aliases": {
+              "$ref": "#/$defs/status_counts"
+            },
+            "scoped_terms": {
+              "$ref": "#/$defs/status_counts"
+            },
+            "abbreviations": {
+              "$ref": "#/$defs/status_counts"
+            },
+            "anatomy_nodes": {
+              "$ref": "#/$defs/status_counts"
+            },
+            "muscle_anatomy_nodes": {
+              "$ref": "#/$defs/status_counts"
+            },
+            "semantic_mappings": {
+              "$ref": "#/$defs/status_counts"
+            },
+            "profiles": {
+              "$ref": "#/$defs/status_counts"
+            }
+          },
+          "required": [
+            "families",
+            "variants",
+            "collections",
+            "aliases",
+            "scoped_terms",
+            "abbreviations",
+            "anatomy_nodes",
+            "muscle_anatomy_nodes",
+            "semantic_mappings",
+            "profiles"
+          ]
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/file"
+          },
+          "minItems": 4,
+          "uniqueItems": true
+        },
+        "export_digest": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "format",
+        "schema_version",
+        "licence",
+        "catalog_revision",
+        "search_revision",
+        "execution_catalog_sha256",
+        "muscle_bundle_ref",
+        "scope_registry_ref",
+        "browse_classification_revision",
+        "source_artifacts",
+        "counts",
+        "editorial_status",
+        "files",
+        "export_digest"
+      ]
+    }
+  }
+}

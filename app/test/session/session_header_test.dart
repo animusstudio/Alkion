@@ -20,9 +20,7 @@ const _ex = Exercise(
   id: 'lc',
   name: 'Lying leg curl',
   slug: 'lc',
-  muscleGroup: 'hamstrings',
   compound: false,
-  plateStepKg: 2.5,
   isTemplate: false,
 );
 

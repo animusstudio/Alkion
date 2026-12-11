@@ -11,9 +11,7 @@ BlockState _b(String id, {int done = 0, int total = 3}) {
     id: id,
     name: id,
     slug: id,
-    muscleGroup: 'chest',
     compound: true,
-    plateStepKg: 2.5,
     isTemplate: false,
   );
   return BlockState(

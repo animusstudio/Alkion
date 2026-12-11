@@ -4,7 +4,14 @@ import 'package:crypto/crypto.dart';
 
 import 'catalog_browse.dart';
 import 'catalog_muscle.dart';
+import 'muscle_schema.dart';
 export 'catalog_browse.dart';
+
+/// The public catalog projection (`catalog.json`, contract C1).
+const catalogPublicFormat = 'alkion-public-exercise-catalog';
+
+/// The synthetic legacy catalog format; only schema 1 is read.
+const catalogLegacyFormat = 'alkion-exercise-catalog';
 
 /// Invalid, incompatible or tampered inputs are surfaced to the caller. The
 /// caller owns recovery and may continue offering owned/custom exercises.
@@ -237,6 +244,7 @@ class CatalogTerm {
 class CatalogBundle {
   CatalogBundle._({
     required this.digest,
+    required this.format,
     required this.schemaVersion,
     required this.muscleProfiles,
     required this.catalogRevision,
@@ -252,8 +260,12 @@ class CatalogBundle {
     this.browse,
     this.browseUnavailableReason = 'missing',
   });
-  final String digest, catalogRevision, searchRevision;
+  final String digest, format, catalogRevision, searchRevision;
   final int schemaVersion;
+
+  /// A public catalog carries assessed muscle profiles, so selections from it
+  /// record a muscle pin. A legacy catalog's profiles are unassessed.
+  bool get isPublic => format == catalogPublicFormat;
   final Map<String, CatalogMuscleProfile> muscleProfiles;
   CatalogMuscleProfile? muscleProfileFor(String variantId) =>
       muscleProfiles[variantId];
@@ -303,20 +315,20 @@ class CatalogBundle {
     }
     try {
       final root = catalogObject(jsonDecode(utf8.decode(bytes)), 'catalog');
-      if (![1, 2].contains(root['schema_version']) ||
-          root['format'] != 'alkion-exercise-catalog') {
+      final format = root['format'];
+      final schemaVersion = root['schema_version'];
+      final public = format == catalogPublicFormat && schemaVersion == 1;
+      final legacy = format == catalogLegacyFormat && schemaVersion == 1;
+      if (schemaVersion is! int || (!public && !legacy)) {
         throw const CatalogFormatException('Unsupported catalog format/schema');
       }
-      final schemaVersion = root['schema_version'] as int;
-      if (schemaVersion == 2 &&
-          (muscleBundleBytes == null ||
-              trustedScopeRegistryBytes == null ||
-              root.containsKey('muscle_profiles'))) {
-        throw const CatalogFormatException(
-          'Authoritative muscle bundle required',
-        );
+      if (public) {
+        publicCatalogSchema.validate(root);
+        if (muscleBundleBytes == null || trustedScopeRegistryBytes == null) {
+          throw const CatalogFormatException('Public muscle files required');
+        }
       }
-      final assessed = schemaVersion == 2
+      final assessed = public
           ? CatalogMuscleBundle.fromBytes(
               muscleBundleBytes!,
               root,
@@ -444,20 +456,29 @@ class CatalogBundle {
         families[row['id']] = CatalogEntity(row['id'], row['key'], names(row));
       }
       final anatomy = <String>{};
-      for (final row in catalogList(
-        root['anatomy_nodes'] ?? [],
-        'anatomy_nodes',
-      )) {
-        final node = catalogObject(row, 'anatomy_node');
+      final anatomyNodes = [
+        for (final row in catalogList(
+          root['anatomy_nodes'] ?? [],
+          'anatomy_nodes',
+        ))
+          catalogObject(row, 'anatomy_node'),
+      ];
+      for (final node in anatomyNodes) {
         final id = catalogString(node['id'], 'anatomy_node.id');
         if (!anatomy.add(id)) {
           throw const CatalogFormatException('Duplicate anatomy node');
         }
       }
-      final muscles = <String, Map<String, dynamic>>{};
-      for (final row in rows(
-        schemaVersion == 1 ? 'muscle_profiles' : 'legacy_muscle_profiles',
+      if (anatomyNodes.any(
+        (n) => n['parent_id'] != null && !anatomy.contains(n['parent_id']),
       )) {
+        throw const CatalogFormatException('Unknown anatomy parent');
+      }
+      final muscles = <String, Map<String, dynamic>>{};
+      for (final row
+          in legacy
+              ? rows('muscle_profiles')
+              : const <Map<String, dynamic>>[]) {
         if (row.containsKey('id')) identify(row, 'muscle_profiles');
         final id = catalogString(row['variant_id'], 'variant_id');
         if (muscles.containsKey(id)) {
@@ -479,7 +500,7 @@ class CatalogBundle {
             !measurement.containsKey(row['measurement_profile']) ||
             row['revision'] is! int ||
             row['revision'] < 1 ||
-            (schemaVersion == 1 && muscle == null) ||
+            (legacy && muscle == null) ||
             (muscle != null && muscle['variant_revision'] != row['revision']) ||
             facets.entries.any(
               (e) => !(vocabulary[e.key]?.contains(e.value) ?? false),
@@ -550,7 +571,7 @@ class CatalogBundle {
                 ],
         );
       }
-      if ((schemaVersion == 1 && variants.length != muscles.length) ||
+      if ((legacy && variants.length != muscles.length) ||
           muscles.keys.any((id) => !variants.containsKey(id)) ||
           families.isEmpty ||
           variants.isEmpty ||
@@ -593,7 +614,11 @@ class CatalogBundle {
         );
       }
       final models = <String, CatalogEntity>{};
-      for (final row in rows('equipment_models')) {
+      // The public catalog has no equipment models.
+      for (final row
+          in legacy
+              ? rows('equipment_models')
+              : const <Map<String, dynamic>>[]) {
         identify(row, 'equipment_models', uuid: true);
         if (row['verification_status'] != 'verified') {
           throw const CatalogFormatException('Unverified equipment model');
@@ -707,6 +732,7 @@ class CatalogBundle {
               }),
           };
       final bundle = CatalogBundle._(
+        format: format as String,
         schemaVersion: schemaVersion,
         muscleProfiles: Map.unmodifiable(muscleProfiles),
         browse: browse,

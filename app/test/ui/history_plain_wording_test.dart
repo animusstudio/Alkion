@@ -87,9 +87,7 @@ const _bench = Exercise(
   id: 'bench',
   name: 'Bench',
   slug: 'bench',
-  muscleGroup: 'chest',
   compound: true,
-  plateStepKg: 2.5,
   isTemplate: false,
 );
 
