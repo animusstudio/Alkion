@@ -8,21 +8,27 @@ import '../widgets/glyph_loading.dart';
 
 /// Decorative: the selection row already speaks the full exercise identity.
 class CatalogArtworkThumbnail extends StatelessWidget {
-  const CatalogArtworkThumbnail({super.key, required this.artwork});
+  const CatalogArtworkThumbnail({
+    super.key,
+    required this.artwork,
+    this.width = 52,
+    this.height = 56,
+  });
 
   final CatalogExerciseArtwork artwork;
+  final double width;
+  final double height;
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
     child: SizedBox(
-      width: 52,
-      height: 56,
+      width: width,
+      height: height,
       child: _ArtworkFrame(
         asset: artwork.asset,
-        cacheWidth: (52 * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(
-          1,
-          192,
-        ),
+        cacheWidth: (width * MediaQuery.devicePixelRatioOf(context))
+            .ceil()
+            .clamp(1, 192),
       ),
     ),
   );

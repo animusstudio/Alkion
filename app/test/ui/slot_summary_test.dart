@@ -8,7 +8,9 @@ import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/identity/alkion_profile.dart';
+import 'package:alkion/catalog/catalog_artwork.dart';
 import 'package:alkion/l10n/app_localizations.dart';
+import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/store/schema.dart';
 import 'package:alkion/ui/slot_summary.dart';
@@ -46,6 +48,18 @@ CatalogMetricEvidence metric(String text, String name, {String? unit}) =>
 
 /// A memory catalog holding one variant with reviewed owner artwork.
 MemoryCatalogState artState() => MemoryCatalogState.synthetic(artwork: true);
+
+/// Settings whose body style changes without a store.
+class _BodyStyleSettings extends SettingsService {
+  String _style = 'male';
+  @override
+  String get bodyStyle => _style;
+  @override
+  Future<void> setBodyStyle(String value) async {
+    _style = value;
+    notifyListeners();
+  }
+}
 
 void main() {
   group('slotSummary on legacy slots', () {
@@ -359,7 +373,7 @@ void main() {
     expect(find.byType(CatalogArtworkThumbnail), findsOneWidget);
     expect(
       tester.getSize(find.byType(CatalogArtworkThumbnail)),
-      const Size(SlotThumbnail.width, SlotThumbnail.height),
+      const Size(SlotThumbnail.defaultWidth, SlotThumbnail.defaultHeight),
     );
 
     for (final (id, scoped) in [
@@ -373,9 +387,97 @@ void main() {
       expect(tile, findsOneWidget);
       expect(
         tester.getSize(tile),
-        const Size(SlotThumbnail.width, SlotThumbnail.height),
+        const Size(SlotThumbnail.defaultWidth, SlotThumbnail.defaultHeight),
       );
     }
+    await tester.pumpWidget(const SizedBox());
+    state.dispose();
+  });
+
+  test('slot art follows the requested edition', () {
+    final state = artState();
+    state.exercises['owned-bench'] = CatalogChoice.variant(
+      syntheticArtworkVariantId,
+    );
+    expect(
+      slotArtwork(state, exerciseId: 'owned-bench')!.asset,
+      'assets/exercise_artwork/images/barbell_bench_press.webp',
+    );
+    expect(
+      slotArtwork(
+        state,
+        exerciseId: 'owned-bench',
+        edition: CatalogArtworkEdition.female,
+      )!.asset,
+      'assets/exercise_artwork/female/barbell_bench_press.webp',
+    );
+    state.dispose();
+  });
+
+  testWidgets('thumbnail follows the body style setting and takes a size', (
+    tester,
+  ) async {
+    final settings = _BodyStyleSettings();
+    addTearDown(settings.dispose);
+    final state = artState();
+    state.exercises['owned-bench'] = CatalogChoice.variant(
+      syntheticArtworkVariantId,
+    );
+    Future<void> show(
+      String exerciseId, {
+      Size? size,
+      bool withSettings = true,
+    }) {
+      final thumbnail = size == null
+          ? SlotThumbnail(exerciseId: exerciseId)
+          : SlotThumbnail(
+              exerciseId: exerciseId,
+              width: size.width,
+              height: size.height,
+            );
+      final scoped = CatalogScope(state: state, child: thumbnail);
+      return tester.pumpWidget(
+        wrapL10n(
+          Center(
+            child: withSettings
+                // Provided as the app does: a non-nullable notifier.
+                ? ChangeNotifierProvider<SettingsService>.value(
+                    value: settings,
+                    child: scoped,
+                  )
+                : scoped,
+          ),
+        ),
+      );
+    }
+
+    String asset() => tester
+        .widget<CatalogArtworkThumbnail>(find.byType(CatalogArtworkThumbnail))
+        .artwork
+        .asset;
+
+    await show('owned-bench');
+    expect(asset(), 'assets/exercise_artwork/images/barbell_bench_press.webp');
+    await settings.setBodyStyle('female');
+    await tester.pump();
+    expect(asset(), 'assets/exercise_artwork/female/barbell_bench_press.webp');
+    await settings.setBodyStyle('male');
+    await tester.pump();
+    expect(asset(), 'assets/exercise_artwork/images/barbell_bench_press.webp');
+    // Without settings the default edition shows.
+    await show('owned-bench', withSettings: false);
+    expect(asset(), 'assets/exercise_artwork/images/barbell_bench_press.webp');
+
+    const small = Size(44, 48);
+    await settings.setBodyStyle('female');
+    await show('owned-bench', size: small);
+    expect(asset(), 'assets/exercise_artwork/female/barbell_bench_press.webp');
+    expect(tester.getSize(find.byType(CatalogArtworkThumbnail)), small);
+    await show('legacy', size: small);
+    expect(
+      tester.getSize(find.byKey(const Key('slot-thumbnail-neutral'))),
+      small,
+    );
     await tester.pumpWidget(const SizedBox());
     state.dispose();
   });
