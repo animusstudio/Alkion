@@ -4,7 +4,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:alkion/data/progress_sets.dart';
+import 'package:alkion/data/progress_weeks.dart';
 import 'package:alkion/data/stats_repository.dart';
+
+import '../ui/progress_exercise_fixture.dart';
 
 /// [StatsRepository.lastTrainedExerciseId] and
 /// [StatsRepository.watchTrainingSummary] against a REAL PowerSync database.
@@ -151,5 +155,47 @@ void main() {
         ));
       },
     );
+  });
+
+  testWidgets('watchPrWeeks counts each workout\'s PR units per week inside '
+      'its window, on a real store', (tester) async {
+    final f = ProgressCatalogFixture();
+    await f.open(tester);
+    final curl = await f.setup(tester, key: 'neutral_curl');
+    final press = await f.setup(tester, key: 'standing_press');
+    // In date order: a first-ever lift is no PR.
+    await f.log(tester, '2026-10-05', [fixtureSet(curl, '40')]);
+    await f.log(tester, '2026-10-12', [fixtureSet(curl, '42')]);
+    await f.log(tester, '2026-11-16', [
+      fixtureSet(curl, '45'),
+      fixtureSet(press, '50'),
+    ]);
+    // Two PR sets of one exercise are one PR unit in the workout.
+    await f.log(tester, '2026-11-23', [
+      fixtureSet(curl, '50'),
+      fixtureSet(curl, '52.5'),
+      fixtureSet(press, '55'),
+    ]);
+    final repo = StatsRepository.local(f.database);
+    final today = DateTime(2026, 11, 23);
+    final four = ProgressWindow.ending(today, weeks: 4);
+    final twelve = ProgressWindow.ending(today, weeks: 12);
+    late ProgressPrWeeks narrow, wide, again;
+    await tester.runAsync(() async {
+      final stream = repo.watchPrWeeks(four);
+      narrow = await stream.first;
+      again = await stream.first; // Re-listenable.
+      wide = await repo.watchPrWeeks(twelve).first;
+    });
+    expect(narrow.window, four);
+    expect(narrow.counts, {'2026-11-16': 1, '2026-11-23': 2});
+    expect(again.counts, narrow.counts);
+    expect(wide.counts, {'2026-10-12': 1, '2026-11-16': 1, '2026-11-23': 2});
+    expect(
+      StatsRepository.progressPrWeeksSql,
+      allOf(contains('se.date>=?'), contains('se.date<?')),
+      reason: 'one bounded read',
+    );
+    await f.close(tester);
   });
 }

@@ -10,10 +10,11 @@ import 'progress_sets.dart';
 // region. Counts across regions (and across roles) overlap and are never
 // summed; nothing here offers a total across regions.
 
-/// The Progress periods (D3), in weeks.
-const progressPeriods = [4, 12, 26];
+/// The Progress periods, in weeks, shared by Overview and Muscles. The
+/// longest is [progressMaxWeeks].
+const progressPeriods = [4, 12, 26, progressMaxWeeks];
 
-/// The Overview's default period.
+/// The default period of Overview and Muscles.
 const progressDefaultWeeks = 12;
 
 /// Which muscle relationships a region count includes (D2).
@@ -28,7 +29,8 @@ enum ProgressRoleFilter {
       this == primary ? CatalogMuscleRole.primary : null;
 }
 
-/// Sessions and working sets in one ISO week (Monday start).
+/// Workouts and working sets in one ISO week (Monday start). A workout is a
+/// session with at least one catalog-backed set.
 final class ProgressWeek {
   const ProgressWeek({
     required this.weekStart,
@@ -55,12 +57,13 @@ final class ProgressWeek {
   bool get hasSessions => sessions > 0;
 }
 
-/// The Overview's weekly series (A2).
+/// The Overview's weekly series and period figures.
 final class ProgressWeeklySummary {
   ProgressWeeklySummary._({
     required this.availability,
     required List<ProgressWeek> weeks,
     required this.unqualifiedSessions,
+    this.exercises = 0,
   }) : weeks = List.unmodifiable(weeks);
 
   /// Not ready means loading or unavailable: render "-" or a state, never 0.
@@ -76,13 +79,23 @@ final class ProgressWeeklySummary {
 
   bool get isReady => availability == WorkloadAvailability.ready;
 
+  /// Distinct exercises with a working set in the period, counted as the
+  /// exercise picker lists them ([progressExerciseKey]). Zero when not ready.
+  final int exercises;
+
   /// Whether any week has a session (false on a fresh profile: empty state).
   bool get hasSessions => weeks.any((week) => week.hasSessions);
 }
 
-/// Sessions and working sets for the newest [weeks] weeks of [snapshot]
-/// (4, 12 or 26; at most the snapshot's window). Throws [RangeError] for a
-/// [weeks] outside the window.
+/// An exercise as the exercise picker lists it: its catalog family, or a
+/// custom exercise (no family) as itself.
+String progressExerciseKey(ProgressSetRow row) => row.familyId != null
+    ? 'family:${row.familyId}'
+    : 'exercise:${row.exerciseId}';
+
+/// Workouts and working sets for the newest [weeks] weeks of [snapshot]
+/// (one of [progressPeriods]; at most the snapshot's window). Throws
+/// [RangeError] for a [weeks] outside the window.
 ProgressWeeklySummary progressWeeklySummary(
   ProgressSetsSnapshot snapshot, {
   int weeks = progressDefaultWeeks,
@@ -95,12 +108,17 @@ ProgressWeeklySummary progressWeeklySummary(
       unqualifiedSessions: 0,
     );
   }
+  final first = starts.first;
   final sessions = <String, Set<String>>{};
   final working = <String, int>{};
   final excluded = <String, Map<ProgressExclusion, int>>{};
+  final exercises = <String>{};
   for (final row in snapshot.rows) {
     (sessions[row.weekStart] ??= {}).add(row.sessionId);
     working[row.weekStart] = (working[row.weekStart] ?? 0) + 1;
+    if (row.weekStart.compareTo(first) >= 0) {
+      exercises.add(progressExerciseKey(row));
+    }
   }
   for (final set in snapshot.excluded) {
     (sessions[set.weekStart] ??= {}).add(set.sessionId);
@@ -110,6 +128,7 @@ ProgressWeeklySummary progressWeeklySummary(
   return ProgressWeeklySummary._(
     availability: WorkloadAvailability.ready,
     unqualifiedSessions: snapshot.unqualifiedSessions,
+    exercises: exercises.length,
     weeks: [
       for (final start in starts)
         ProgressWeek(
@@ -122,6 +141,96 @@ ProgressWeeklySummary progressWeeklySummary(
               excluded[start]?[ProgressExclusion.unreadableEvidence] ?? 0,
         ),
     ],
+  );
+}
+
+/// PRs per ISO week over one read [window], as one bounded query counts them
+/// (`StatsRepository.watchPrWeeks`): the PR rule Today and History use.
+final class ProgressPrWeeks {
+  ProgressPrWeeks({required this.window, required Map<String, int> counts})
+    : counts = Map.unmodifiable(counts);
+
+  final ProgressWindow window;
+
+  /// PRs by week start (Monday, `yyyy-MM-dd`); a week without PRs is absent.
+  final Map<String, int> counts;
+
+  /// Whether every week of [weekStarts] lies in [window], so a missing week
+  /// means no PRs rather than not read.
+  bool covers(List<String> weekStarts) =>
+      weekStarts.every((week) => window.contains(week));
+
+  int of(String weekStart) => counts[weekStart] ?? 0;
+}
+
+/// The Overview's six figures for one period (D8). Build them only from a
+/// ready summary; an unknown figure is null, never zero.
+final class ProgressOverviewFigures {
+  const ProgressOverviewFigures._({
+    required this.weeks,
+    required this.workouts,
+    required this.workingSets,
+    required this.activeWeeks,
+    required this.exercises,
+    required this.busiest,
+    required this.prs,
+  });
+
+  /// The period's length in weeks.
+  final int weeks;
+  final int workouts, workingSets;
+
+  /// Weeks with at least one workout.
+  final int activeWeeks;
+
+  /// Distinct exercises as the exercise picker lists them.
+  final int exercises;
+
+  /// The week with the most working sets (the newest of a tie); null when
+  /// no week has one.
+  final ProgressWeek? busiest;
+
+  /// PRs in the period; null while they are not read or could not be.
+  final int? prs;
+
+  /// Workouts per week, one decimal ("3.0"); null with no weeks.
+  String? get workoutsPerWeek {
+    if (weeks <= 0) return null;
+    final tenths = (workouts * 20 + weeks) ~/ (weeks * 2);
+    return '${tenths ~/ 10}.${tenths % 10}';
+  }
+
+  /// Working sets per workout, rounded half up; null with no workouts.
+  int? get setsPerWorkout =>
+      workouts <= 0 ? null : (workingSets * 2 + workouts) ~/ (workouts * 2);
+}
+
+/// The figures of a ready [summary], with PRs from [prs] when it covers the
+/// summary's weeks. Throws [StateError] for a summary that is not ready.
+ProgressOverviewFigures progressOverviewFigures(
+  ProgressWeeklySummary summary, {
+  ProgressPrWeeks? prs,
+}) {
+  if (!summary.isReady) throw StateError('Overview figures need a ready read');
+  final weeks = summary.weeks;
+  ProgressWeek? busiest;
+  for (final week in weeks) {
+    if (week.workingSets > 0 &&
+        (busiest == null || week.workingSets >= busiest.workingSets)) {
+      busiest = week;
+    }
+  }
+  final starts = [for (final week in weeks) week.weekStart];
+  return ProgressOverviewFigures._(
+    weeks: weeks.length,
+    workouts: weeks.fold(0, (n, week) => n + week.sessions),
+    workingSets: weeks.fold(0, (n, week) => n + week.workingSets),
+    activeWeeks: weeks.where((week) => week.hasSessions).length,
+    exercises: summary.exercises,
+    busiest: busiest,
+    prs: prs != null && prs.covers(starts)
+        ? starts.fold<int>(0, (n, week) => n + prs.of(week))
+        : null,
   );
 }
 
@@ -235,10 +344,10 @@ final class ProgressMuscleSummary {
       isReady ? ProgressMuscleCounters.of(period) : null;
 }
 
-/// Muscle counts for the newest [weeks] weeks of [snapshot] (4, 12 or 26),
-/// with profiles from [source]. Each week and the whole period are separate
-/// saved-mode [calculateWorkoutWorkload] calls, so a set counts once per
-/// region in its week and once per region in the period. Throws [RangeError]
+/// Muscle counts for the newest [weeks] weeks of [snapshot] (one of
+/// [progressPeriods]), with profiles from [source]. Each week and the whole
+/// period are separate saved-mode [calculateWorkoutWorkload] calls, so a set
+/// counts once per region in its week and once per region in the period. Throws [RangeError]
 /// for a [weeks] outside the window.
 ProgressMuscleSummary progressMuscleSummary(
   ProgressSetsSnapshot snapshot, {
