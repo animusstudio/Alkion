@@ -191,15 +191,20 @@ void main() {
     expect(byId.keys, {standard.contextId, older.contextId, newer.contextId});
 
     final std = byId[standard.contextId]!;
+    expect(std.days, ['2026-11-02', '2026-11-10']);
     expect(std.loggedDays, 2);
     expect(std.lastDate, '2026-11-10');
     final o = byId[older.contextId]!;
+    expect(o.days, ['2026-11-18']);
     expect(o.loggedDays, 1);
     expect(o.lastDate, '2026-11-18');
     final n = byId[newer.contextId]!;
+    expect(n.days, isEmpty);
     expect(n.loggedDays, 0);
     expect(n.lastDate, isNull);
     expect(n.hasData, isFalse);
+    // The exercise's workouts: the days of its machines taken together.
+    expect(progressLoggedDays(setups), (days: 3, lastDate: '2026-11-18'));
     expect(lastTrainedSetup(setups)?.contextId, older.contextId);
 
     for (final s in setups) {
@@ -211,6 +216,35 @@ void main() {
       isDefaultContext: repo.isDefaultContext,
     );
     expect(numbers, {older.contextId: 2, newer.contextId: 3});
+  });
+
+  test('two machines trained on one day count once; two workouts on one '
+      'day count once; each machine keeps its own days', () async {
+    final second = await addSetup('ctx-second');
+    ({String id, CatalogSelectionEvidence selection, bool warmup}) set(
+      String id,
+      CatalogSelectionEvidence selection,
+    ) => (id: id, selection: selection, warmup: false);
+    await finish('s1', '2026-11-02', [
+      set('s1-a', standard),
+      set('s1-b', second),
+    ]);
+    await finish('s2', '2026-11-02', [set('s2-a', standard)]);
+    await finish('s3', '2026-11-05', [set('s3-a', second)]);
+    await finish('s4', '2026-11-09', [set('s4-a', standard)]);
+
+    final setups = await ProgressExerciseHistory.local(
+      db,
+    ).watchSetups().first.timeout(const Duration(seconds: 5));
+    final byId = {for (final s in setups) s.contextId: s};
+    expect(byId[standard.contextId]!.days, ['2026-11-02', '2026-11-09']);
+    expect(byId[second.contextId]!.days, ['2026-11-02', '2026-11-05']);
+    expect(progressLoggedDays(setups), (days: 3, lastDate: '2026-11-09'));
+    expect(progressLoggedDays([byId[second.contextId]!]), (
+      days: 2,
+      lastDate: '2026-11-05',
+    ));
+    expect(progressLoggedDays(const []), (days: 0, lastDate: null));
   });
 
   test('another profile reads none of these rows', () async {
