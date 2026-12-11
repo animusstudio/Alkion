@@ -308,6 +308,20 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(_readout(tester), '$known · PRs unavailable');
+      // The phrase never breaks inside; only the separators may wrap.
+      final detail = tester
+          .widgetList<Text>(
+            find.descendant(
+              of: find.byKey(const Key('progress-overview-selected-week')),
+              matching: find.byType(Text),
+            ),
+          )
+          .last
+          .data!;
+      expect(
+        detail,
+        '2${_nbsp}workouts · 3${_nbsp}working sets · PRs${_nbsp}unavailable',
+      );
       expect(
         _columns(tester).semanticsValue!(11).replaceAll(_nbsp, ' '),
         'Week of 23 Nov: 2 workouts · 3 working sets · PRs unavailable',
