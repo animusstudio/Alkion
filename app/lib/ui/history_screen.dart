@@ -891,7 +891,6 @@ class _SessionCardState extends State<SessionCard> {
                   minimumSize: const Size(48, 48),
                   padding: EdgeInsets.zero,
                   alignment: Alignment.centerLeft,
-                  overlayColor: tokens.focus.withValues(alpha: .16),
                 ),
                 onPressed: () => setState(() => _expanded = !_expanded),
 
@@ -1685,7 +1684,6 @@ class _InlineAction extends StatelessWidget {
         minimumSize: const Size(48, 48),
         padding: EdgeInsets.zero,
         alignment: Alignment.centerLeft,
-        overlayColor: context.tokens.focus.withValues(alpha: .16),
       ),
       onPressed: onTap,
       child: ConstrainedBox(
@@ -1920,7 +1918,6 @@ class _HistoryRowAction extends StatelessWidget {
         minimumSize: const Size(48, 48),
         padding: EdgeInsets.zero,
         alignment: Alignment.centerLeft,
-        overlayColor: context.tokens.focus.withValues(alpha: .16),
       ),
       child: child,
     );
