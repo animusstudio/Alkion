@@ -225,7 +225,6 @@
   "progressPeriodCaption": "Settimane",
   "progressPeriodWeeks": "{weeks} settimane",
   "progressOverviewChartMax": "max {value}",
-  "progressOverviewWorkouts": "{count, plural, =1{1 allenamento} other{{count} allenamenti}}",
   "progressOverviewPrs": "{count, plural, =1{1 PR} other{{count} PR}}",
   "progressOverviewNoWorkouts": "Nessun allenamento",
   "progressOverviewTileWorkouts": "Allenamenti",

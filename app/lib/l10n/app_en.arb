@@ -487,14 +487,6 @@
       }
     }
   },
-  "progressOverviewWorkouts": "{count, plural, =1{1 workout} other{{count} workouts}}",
-  "@progressOverviewWorkouts": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "progressOverviewPrs": "{count, plural, =1{1 PR} other{{count} PRs}}",
   "@progressOverviewPrs": {
     "placeholders": {
