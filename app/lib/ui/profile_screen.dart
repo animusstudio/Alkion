@@ -329,8 +329,15 @@ class _QuickStatsState extends State<_QuickStats> {
                             ? unitService.fmtBw(current)
                             : '—',
                         unit: bwRead && bwKnown ? unitService.uLabel : null,
+                        // An unknown figure speaks why: the detail line says
+                        // it for a dated entry; none yet says so here.
                         semanticsLabel:
-                            unread(bwState) ?? (bwDetail == null ? null : ''),
+                            unread(bwState) ??
+                            (bwKnown
+                                ? null
+                                : bwDetail != null
+                                ? ''
+                                : l.bodyweightEmpty),
                         detail: bwDetail,
                       ),
                     ],
