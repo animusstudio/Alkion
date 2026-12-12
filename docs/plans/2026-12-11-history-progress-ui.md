@@ -221,7 +221,8 @@ passed, 16 skipped, 0 failed.
 - T7: a Profile figure that is loading or failed shows a dash and says why; it used to read 0.
   `test/layout/progress_content_layout_test.dart` sweeps the Exercise and Bodyweight content at every
   grid condition.
-- Final checks at `0b2ab75a`: `make -C app analyze` → clean; `make -C app format` → 0 changed;
+- Outgoing range: review PASS with three minors, fixed in `d312bb6b` and `7df4d509`; re-check PASS.
+- Final checks at `7df4d509`: `make -C app analyze` → clean; `make -C app format` → 0 changed;
   `make -C app test TEST=--concurrency=2` → 5012 passed, 18 skipped, 0 failed.
 
-Next: the owner device check on a private dev APK, then the outgoing-range review and publication.
+Next: the owner device check on a private dev APK, then publication.
