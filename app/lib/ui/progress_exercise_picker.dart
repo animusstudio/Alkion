@@ -178,6 +178,49 @@ int _byLabel(String a, String b) {
 bool _after(ProgressPickerEntry a, ProgressPickerEntry b) =>
     a.setup.trainedAfter(b.setup);
 
+/// The variation picker's order of logged setups: the most recently trained
+/// first, then (a tie, such as two variations logged in one workout) by
+/// variation name, the default machine before an added one, then machine
+/// name. The Exercise section's defaults follow this one order.
+int compareLoggedSetups(ProgressPickerEntry a, ProgressPickerEntry b) {
+  if (_after(a, b)) return -1;
+  if (_after(b, a)) return 1;
+  final label = _byLabel(a.variationLabel, b.variationLabel);
+  if (label != 0) return label;
+  if (a.plainMachine != b.plainMachine) return a.plainMachine ? -1 : 1;
+  return _byLabel(a.machineLabel, b.machineLabel);
+}
+
+/// The setup the Exercise section opens on.
+///
+/// With no [exerciseId]: the first row of the exercise picker (the first of
+/// [groups]) and, within it, the first row of the variation picker; null
+/// when nothing is logged. With an [exerciseId]: that exact exercise's most
+/// recently trained setup, ties in [compareLoggedSetups] order, else (it has
+/// nothing logged) its first entry; null when it has no setup, so the caller
+/// falls back to the default.
+ProgressPickerEntry? progressDefaultEntry(
+  List<ProgressPickerEntry> entries,
+  List<ProgressExerciseGroup> groups, {
+  String? exerciseId,
+}) {
+  if (exerciseId != null) {
+    final own = [
+      for (final e in entries)
+        if (e.selection.exerciseId == exerciseId) e,
+    ];
+    if (own.isNotEmpty) {
+      final logged = [
+        for (final e in own)
+          if (e.hasData) e,
+      ]..sort(compareLoggedSetups);
+      return logged.isNotEmpty ? logged.first : own.first;
+    }
+  }
+  if (groups.isEmpty || !groups.first.hasData) return null;
+  return groups.first.latest;
+}
+
 /// One exercise as the Exercise section and its pickers show it: every setup
 /// of it, the logged ones in the variation picker's order, and its workouts
 /// counted across all of them.
@@ -235,18 +278,10 @@ final class ProgressExerciseGroup {
     for (final e in members) {
       if (e.hasData) (byVariation[e.variationKey] ??= []).add(e);
     }
-    int recent(ProgressPickerEntry a, ProgressPickerEntry b) {
-      if (_after(a, b)) return -1;
-      if (_after(b, a)) return 1;
-      final label = _byLabel(a.variationLabel, b.variationLabel);
-      if (label != 0) return label;
-      if (a.plainMachine != b.plainMachine) return a.plainMachine ? -1 : 1;
-      return _byLabel(a.machineLabel, b.machineLabel);
-    }
-
     final variations = [
-      for (final machines in byVariation.values) machines..sort(recent),
-    ]..sort((a, b) => recent(a.first, b.first));
+      for (final machines in byVariation.values)
+        machines..sort(compareLoggedSetups),
+    ]..sort((a, b) => compareLoggedSetups(a.first, b.first));
     return [for (final machines in variations) ...machines];
   }
 
