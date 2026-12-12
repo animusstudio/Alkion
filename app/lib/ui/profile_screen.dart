@@ -31,6 +31,7 @@ import '../util/error_message.dart';
 import '../widgets/alkion_brand.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/plan_form.dart';
+import '../widgets/stat_band.dart';
 import '../widgets/w_action_sheet.dart';
 import '../widgets/w_dialog.dart';
 import '../widgets/w_toast.dart';
@@ -199,9 +200,21 @@ class _Row extends StatelessWidget {
   }
 }
 
-// ── Quick-stats card ──────────────────────────────────────────────────────────
+// ── Quick-stats band ──────────────────────────────────────────────────────────
 
-/// Quick-stats row (sessions / PRs / bodyweight).
+/// Whether a figure's source is read.
+enum _StatsState {
+  /// Not yet: the figure is a `—` spoken as loading.
+  loading,
+
+  /// The read failed: the figure is a `—` spoken, and shown, as not loaded.
+  failed,
+
+  /// Read: the figure.
+  read,
+}
+
+/// Quick-stats band (workouts / PRs / bodyweight).
 ///
 /// A StatefulWidget so its DB watch-streams are created ONCE in field
 /// initializers and cached — never in `build()`. Creating a single-subscription
@@ -210,7 +223,10 @@ class _Row extends StatelessWidget {
 /// in a release build that uncaught error renders as a gray ErrorWidget over
 /// the top of the screen (the reported "infinite gray box").
 class _QuickStats extends StatefulWidget {
-  const _QuickStats();
+  const _QuickStats({this.sessions, this.bodyweight});
+
+  final Stream<List<HistorySessionRow>>? sessions;
+  final Stream<List<BodyweightEntry>>? bodyweight;
 
   @override
   State<_QuickStats> createState() => _QuickStatsState();
@@ -218,173 +234,123 @@ class _QuickStats extends StatefulWidget {
 
 class _QuickStatsState extends State<_QuickStats> {
   late final Stream<List<HistorySessionRow>> _sessions =
+      widget.sessions ??
       SessionRepository.local(
         context.read<LocalDatabase>(),
       ).watchSessionStats();
   late final Stream<List<BodyweightEntry>> _bodyweight =
+      widget.bodyweight ??
       BodyweightRepository.local(
         context.read<LocalDatabase>(),
       ).watchSeriesAsc();
 
+  static _StatsState _stateOf(AsyncSnapshot<Object?> snap) => snap.hasError
+      ? _StatsState.failed
+      : snap.hasData
+      ? _StatsState.read
+      : _StatsState.loading;
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final tokens = context.tokens;
     final unitService = context.watch<UnitService>();
 
     return StreamBuilder<List<HistorySessionRow>>(
       stream: _sessions,
       builder: (context, sessionSnap) {
-        final sessions = sessionSnap.data ?? [];
-        final sessionCount = sessions.length.toString();
-        final prCount = sessions
-            .fold<int>(0, (sum, s) => sum + s.prCount)
-            .toString();
+        final sessionState = _stateOf(sessionSnap);
+        final sessions = sessionSnap.data ?? const <HistorySessionRow>[];
 
         return StreamBuilder<List<BodyweightEntry>>(
           stream: _bodyweight,
           builder: (context, bwSnap) {
-            final bwEntries = bwSnap.data ?? [];
+            final bwState = _stateOf(bwSnap);
+            final bwEntries = bwSnap.data ?? const <BodyweightEntry>[];
             final uncertainDay = bwEntries
                 .where((e) => !e.dateAvailable)
                 .firstOrNull;
             final current = bwEntries.isEmpty || uncertainDay != null
                 ? null
                 : bwEntries.last.weightKg;
-            final bwText = current == null || !current.isFinite
-                ? '–'
-                : '${unitService.fmtBw(current)}${unitService.uLabel}';
+            final bwKnown = current != null && current.isFinite;
 
-            return LayoutBuilder(
-              builder: (context, constraints) {
-                final stacked =
-                    constraints.maxWidth < 360 &&
-                    MediaQuery.textScalerOf(context).scale(12) > 18;
-                final cards = <Widget>[
-                  _StatCard(
-                    label: l.profileStatSessions,
-                    value: sessionCount,
-                    horizontal: stacked,
+            // Spoken instead of an unread figure's `—`.
+            String? unread(_StatsState state) => switch (state) {
+              _StatsState.loading => l.todayStatLoading,
+              _StatsState.failed => l.plainTodayCouldntLoad,
+              _StatsState.read => null,
+            };
+
+            StatCell count(int i, String label, _StatsState state, int value) {
+              final read = state == _StatsState.read;
+              return StatCell(
+                key: ValueKey('profile-stat-$i'),
+                label: label,
+                value: read ? '$value' : '—',
+                semanticsLabel: unread(state),
+              );
+            }
+
+            final bwRead = bwState == _StatsState.read;
+            final bwDetail = bwRead && !bwKnown && bwEntries.isNotEmpty
+                ? uncertainDay != null ||
+                          qualifiedCalendarDate(bwEntries.last.date) == null
+                      ? l.plainTodayNoDate
+                      : l.alkionUnavailableOn(
+                          fmtDate(bwEntries.last.date, l.localeName),
+                        )
+                : null;
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                UnitSwap(
+                  unitKey: unitService.unit,
+                  child: StatBand(
+                    key: const ValueKey('profile-stats-band'),
+                    cells: [
+                      count(
+                        0,
+                        l.profileStatSessions,
+                        sessionState,
+                        sessions.length,
+                      ),
+                      count(
+                        1,
+                        l.profileStatPrs,
+                        sessionState,
+                        sessions.fold<int>(0, (sum, s) => sum + s.prCount),
+                      ),
+                      StatCell(
+                        key: const ValueKey('profile-stat-2'),
+                        label: l.profileStatBodyweight,
+                        value: bwRead && bwKnown
+                            ? unitService.fmtBw(current)
+                            : '—',
+                        unit: bwRead && bwKnown ? unitService.uLabel : null,
+                        semanticsLabel:
+                            unread(bwState) ?? (bwDetail == null ? null : ''),
+                        detail: bwDetail,
+                      ),
+                    ],
                   ),
-                  _StatCard(
-                    label: l.profileStatPrs,
-                    value: prCount,
-                    horizontal: stacked,
+                ),
+                if (sessionState == _StatsState.failed ||
+                    bwState == _StatsState.failed) ...[
+                  const SizedBox(height: 8),
+                  FitLabel(
+                    l.plainTodayCouldntLoad,
+                    key: const ValueKey('profile-stats-unavailable'),
+                    maxLines: 2,
+                    style: WorkoutType.body(size: 12, color: tokens.dim),
                   ),
-                  UnitSwap(
-                    unitKey: unitService.unit,
-                    child: _StatCard(
-                      label: l.profileStatBodyweight,
-                      value: bwText,
-                      horizontal: stacked,
-                      detail: current == null && bwEntries.isNotEmpty
-                          ? uncertainDay != null ||
-                                    qualifiedCalendarDate(
-                                          bwEntries.last.date,
-                                        ) ==
-                                        null
-                                ? l.plainTodayNoDate
-                                : l.alkionUnavailableOn(
-                                    fmtDate(bwEntries.last.date, l.localeName),
-                                  )
-                          : null,
-                    ),
-                  ),
-                ];
-                return stacked
-                    ? Column(
-                        children: [
-                          for (var i = 0; i < cards.length; i++) ...[
-                            if (i > 0) const SizedBox(height: 8),
-                            cards[i],
-                          ],
-                        ],
-                      )
-                    : Row(
-                        children: [
-                          for (var i = 0; i < cards.length; i++) ...[
-                            if (i > 0) const SizedBox(width: 8),
-                            Expanded(child: cards[i]),
-                          ],
-                        ],
-                      );
-              },
+                ],
+              ],
             );
           },
         );
       },
-    );
-  }
-}
-
-class _StatCard extends StatelessWidget {
-  const _StatCard({
-    required this.label,
-    required this.value,
-    this.detail,
-    this.horizontal = false,
-  });
-
-  final String label;
-  final String value;
-  final String? detail;
-  final bool horizontal;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final number = FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Text(
-        value,
-        maxLines: 1,
-        style: WorkoutType.mono(
-          size: 22,
-          weight: FontWeight.w400,
-          color: tokens.text,
-        ),
-      ),
-    );
-    final caption = Column(
-      crossAxisAlignment: horizontal
-          ? CrossAxisAlignment.start
-          : CrossAxisAlignment.center,
-      children: [
-        FitLabel(
-          label,
-          maxLines: 2,
-          style: WorkoutType.body(
-            size: 12,
-            weight: FontWeight.w500,
-            color: tokens.dim,
-          ),
-        ),
-        if (detail != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: FitLabel(
-              detail!,
-              maxLines: 3,
-              style: WorkoutType.body(size: 12, color: tokens.dim),
-            ),
-          ),
-      ],
-    );
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: tokens.surface,
-        border: Border.all(color: tokens.line),
-        borderRadius: BorderRadius.circular(AppRadius.panel),
-      ),
-      child: horizontal
-          ? Row(
-              children: [
-                Expanded(child: caption),
-                const SizedBox(width: 12),
-                Flexible(child: number),
-              ],
-            )
-          : Column(children: [number, const SizedBox(height: 8), caption]),
     );
   }
 }
@@ -448,12 +414,18 @@ class ProfileScreen extends StatefulWidget {
     this.embedded = false,
     this.onLogout,
     this.auth,
+    @visibleForTesting this.statSessions,
+    @visibleForTesting this.statBodyweight,
   });
 
   final VoidCallback onClose;
   final bool embedded;
   final Future<void> Function()? onLogout;
   final Object? auth;
+
+  /// Replace the quick stats' own watch streams.
+  final Stream<List<HistorySessionRow>>? statSessions;
+  final Stream<List<BodyweightEntry>>? statBodyweight;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -849,7 +821,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   const SizedBox(height: 24),
 
                   // ── Quick stats ─────────────────────────────────────────────
-                  const _QuickStats(),
+                  _QuickStats(
+                    sessions: widget.statSessions,
+                    bodyweight: widget.statBodyweight,
+                  ),
 
                   const SizedBox(height: 24),
 

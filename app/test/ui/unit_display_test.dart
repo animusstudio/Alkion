@@ -113,6 +113,19 @@ void main() {
     });
   });
 
+  // The Profile band sets the number and its unit apart, spoken together.
+  void expectProfileWeight(String value, String unit) {
+    final cell = find.byKey(const ValueKey('profile-stat-2'));
+    expect(
+      find.descendant(of: cell, matching: find.text(value)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: cell, matching: find.text(unit)),
+      findsOneWidget,
+    );
+  }
+
   group('bodyweight reads the same on Today, Profile and its own view', () {
     // seedLong's latest bodyweight is 82.4 kg = 181.66 lb.
     testWidgets('in lb', (tester) async {
@@ -140,7 +153,7 @@ void main() {
 
       await tester.pumpWidget(harness.wrap(_profile()));
       await settleReal(tester);
-      expect(find.text('181.7lb'), findsOneWidget);
+      expectProfileWeight('181.7', 'lb');
       await harness.unmount(tester);
     });
 
@@ -165,7 +178,7 @@ void main() {
 
       await tester.pumpWidget(harness.wrap(_profile()));
       await settleReal(tester);
-      expect(find.text('82.4kg'), findsOneWidget);
+      expectProfileWeight('82.4', 'kg');
       await harness.unmount(tester);
     });
   });
