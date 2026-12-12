@@ -98,7 +98,7 @@ exercise; schema, stored data, export and Animus send behavior; any new colour, 
 
 ## Visual notes
 
-The owner reviewed a mockup board on 2026-12-11; it is kept outside this tree. Metrics that matter:
+The approved visual metrics that matter:
 
 - Rows bleed to the screen edges for the press highlight; hairlines stay inset at 16 dp.
 - History row: 76 dp minimum, date block 44 dp (mono 20 over mono 12), 1 dp rule, name 15.5, meta 12.5.
