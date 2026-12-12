@@ -184,8 +184,10 @@ passed, 16 skipped, 0 failed.
 | T1 Press feedback | Done | `4b11872e`, fix `d2bc1bd9` | FINDINGS, none a regression; fixed; re-check PASS |
 | T2 Shared pieces | Done | `eff0af47`..`0934bc4d`, fix `e2587cb3` | PASS with five minors; fixed |
 | T3 History | Done | `96a543fa`, `e2e78248`, fix `599e7a2a` | PASS with five minors; fixed; re-check PASS |
-| T4 Progress shell, period, Overview | Fixed, re-check pending | `964f9bbb`..`40dd7d92`, fixes `7558f330`..`61c92c1c` | PASS with minors; fixed |
-| T5 to T7 | Not started | | |
+| T4 Progress shell, period, Overview | Done | `964f9bbb`..`40dd7d92`, fixes `7558f330`..`61c92c1c`, `42b0b688`..`79bd5fe6` | PASS with minors; fixed; re-check PASS |
+| T5 Muscles | Done | `adb35ad5`, `b50fadbc`, fixes `a2ec2fff`, `bcc248c2` | FINDINGS (a one-frame scroll jump); fixed; re-check PASS |
+| T6 Exercise and Bodyweight | Implemented, in review | `383b29c4`..`41eed9e5` | |
+| T7 Profile band and integration | Not started | | |
 
 - T1: the helper is `lib/theme/press_feedback.dart`. A1 holds for every control that shows a pressed
   state. Two limits are accepted: a selected catalog chip shows no highlight (its fill is the text
@@ -201,6 +203,15 @@ passed, 16 skipped, 0 failed.
   yields every 128 rows; the default period reads 26 weeks. `make -C app analyze` → clean; the Progress
   set → 321 passed, 1 skipped. Overview counts PRs as History does, one per exercise and machine per
   workout. Accepted limit: the title and scope line stay above the switcher with their text scale
-  capped; at 320 dp and 2.0 text the fixed top leaves 222 of 640 dp (review table, follow-up).
+  capped; at 320 dp and 2.0 text the fixed top leaves 222 of 640 dp (review table, follow-up). A tap on
+  the selected period retries a failed read (`TextTabs.onReselected`).
+- T5: the Front and Back pair and the Primary and All pair sit in a row under the figure, where they
+  cannot cover it on a narrow screen. Front and Back show a selected state that follows the body as it
+  turns; only a device can confirm it. At `bcc248c2`: `make -C app analyze` → clean; the Muscles and
+  screen tests → 223 passed.
+- T6: `c3acc6c4` does not build alone; `16536cae` restores it. `FitLabel` now keeps words joined by a
+  no-break space together. The workouts of an exercise are its distinct logged days across variations
+  and machines. At `41eed9e5`: `make -C app analyze` → clean; `test/ui`, `test/widgets`, `test/layout`,
+  `test/l10n`, `test/theme` and the history data test → 1728 passed, 2 skipped.
 
-Next: T5.
+Next: T6 review, then T7.
