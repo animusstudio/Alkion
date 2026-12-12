@@ -100,7 +100,7 @@ void main() {
             profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
             displayLabel: 'Synthetic $id',
           ),
-          days: [?date],
+          workouts: [if (date != null) (sessionId: 'session-$id', date: date)],
           lastDate: date,
           lastCreatedAt: at,
         );
@@ -118,51 +118,63 @@ void main() {
     });
   });
 
-  test('setup rows count qualified working days only and skip bad bytes', () {
-    final selection = CatalogSelectionEvidence(
-      exerciseId: 'ex-a',
-      contextId: 'a',
-      contextRevision: 1,
-      profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
-      displayLabel: 'Synthetic a',
-    );
-    List<int> bytes(Object json) => utf8.encode(jsonEncode(json));
-    final rows = parseProgressSetupRows([
-      {
-        'kind': 'c',
-        'context_id': 'a',
-        'execution_bytes': bytes(selection.toJson()),
-      },
-      {
-        'kind': 'c',
-        'context_id': 'b',
-        'execution_bytes': bytes({'x': 1}),
-      },
-      {
-        'kind': 'd',
-        'context_id': 'a',
-        'date': '2026-01-02',
-        'created_at': 't1',
-      },
-      {
-        'kind': 'd',
-        'context_id': 'a',
-        'date': '2026-02-30',
-        'created_at': 't9',
-      },
-      {'kind': 'd', 'context_id': 'a', 'date': 'unknown', 'created_at': 't9'},
-      {
-        'kind': 'd',
-        'context_id': 'b',
-        'date': '2026-01-05',
-        'created_at': 't2',
-      },
-    ]);
-    expect(rows, hasLength(1));
-    expect(rows.single.contextId, 'a');
-    expect(rows.single.loggedDays, 1);
-    expect(rows.single.lastDate, '2026-01-02');
-  });
+  test(
+    'setup rows count workouts on qualified days only and skip bad bytes',
+    () {
+      final selection = CatalogSelectionEvidence(
+        exerciseId: 'ex-a',
+        contextId: 'a',
+        contextRevision: 1,
+        profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+        displayLabel: 'Synthetic a',
+      );
+      List<int> bytes(Object json) => utf8.encode(jsonEncode(json));
+      final rows = parseProgressSetupRows([
+        {
+          'kind': 'c',
+          'context_id': 'a',
+          'execution_bytes': bytes(selection.toJson()),
+        },
+        {
+          'kind': 'c',
+          'context_id': 'b',
+          'execution_bytes': bytes({'x': 1}),
+        },
+        {
+          'kind': 'w',
+          'session_id': 's1',
+          'context_id': 'a',
+          'date': '2026-01-02',
+          'created_at': 't1',
+        },
+        {
+          'kind': 'w',
+          'session_id': 's2',
+          'context_id': 'a',
+          'date': '2026-02-30',
+          'created_at': 't9',
+        },
+        {
+          'kind': 'w',
+          'session_id': 's3',
+          'context_id': 'a',
+          'date': 'unknown',
+          'created_at': 't9',
+        },
+        {
+          'kind': 'w',
+          'session_id': 's4',
+          'context_id': 'b',
+          'date': '2026-01-05',
+          'created_at': 't2',
+        },
+      ]);
+      expect(rows, hasLength(1));
+      expect(rows.single.contextId, 'a');
+      expect(rows.single.workoutCount, 1);
+      expect(rows.single.lastDate, '2026-01-02');
+    },
+  );
 
   group('e1RM display', () {
     test('kg keeps one decimal so a sub-kilogram gain shows', () {
