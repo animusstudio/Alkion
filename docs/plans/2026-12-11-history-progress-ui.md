@@ -1,7 +1,8 @@
 # History and Progress UI, and one press, stat and box language
 
-Status: **Approved** by the owner 2026-12-11 (Standard lane), as proposed. Branch
-`feat/history-progress-ui-20261211`. `lib/` and `test/` paths are relative to `app/`.
+Status: **Approved** by the owner 2026-12-11 (Standard lane), as proposed. Implemented and reviewed
+2026-12-12; the owner device check is pending. Branch `feat/history-progress-ui-20261211`. `lib/` and
+`test/` paths are relative to `app/`.
 
 ## Outcome
 
@@ -138,7 +139,7 @@ class: standard code (implement Opus `high`, review Sonnet `high`); T1 and T7 ar
 - **T5 Muscles (A8, A9).** Owns `lib/ui/progress_{muscles,heatmap}.dart` and their tests; takes the
   period from T4. Checks: `progress_muscles_test`, `progress_heatmap_test`.
 - **T6 Exercise and Bodyweight (A10, A11).** Owns `lib/ui/progress_{exercise,exercise_picker}.dart`,
-  `lib/data/progress_exercise_history.dart` (days logged per exercise), `lib/widgets/progress_widgets.dart`,
+  `lib/data/progress_exercise_history.dart` (workouts logged per exercise), `lib/widgets/progress_widgets.dart`,
   `lib/widgets/line_chart.dart`, `lib/ui/bodyweight_view.dart` and their tests
   (`progress_{exercise,layout,unavailable,change}_test`, `bodyweight_*_test`, `big_stat_fit_test`,
   `line_chart_*_test`, `test/data/progress_exercise_history_test.dart`). Checks: those tests.
@@ -186,8 +187,8 @@ passed, 16 skipped, 0 failed.
 | T3 History | Done | `96a543fa`, `e2e78248`, fix `599e7a2a` | PASS with five minors; fixed; re-check PASS |
 | T4 Progress shell, period, Overview | Done | `964f9bbb`..`40dd7d92`, fixes `7558f330`..`61c92c1c`, `42b0b688`..`79bd5fe6` | PASS with minors; fixed; re-check PASS |
 | T5 Muscles | Done | `adb35ad5`, `b50fadbc`, fixes `a2ec2fff`, `bcc248c2` | FINDINGS (a one-frame scroll jump); fixed; re-check PASS |
-| T6 Exercise and Bodyweight | Implemented, in review | `383b29c4`..`41eed9e5` | |
-| T7 Profile band and integration | Not started | | |
+| T6 Exercise and Bodyweight | Done | `383b29c4`..`41eed9e5`, fixes `87a1db50`..`a7ff3903`, `653b5aba`..`0b2ab75a` | PASS with minors; fixed; re-check PASS with minors; fixed |
+| T7 Profile band and integration | Done | `f1e76c7b`..`701c740b`, fixes `eba95096`, `b5656a2b` | PASS with minors; fixed |
 
 - T1: the helper is `lib/theme/press_feedback.dart`. A1 holds for every control that shows a pressed
   state. Two limits are accepted: a selected catalog chip shows no highlight (its fill is the text
@@ -210,8 +211,17 @@ passed, 16 skipped, 0 failed.
   turns; only a device can confirm it. At `bcc248c2`: `make -C app analyze` → clean; the Muscles and
   screen tests → 223 passed.
 - T6: `c3acc6c4` does not build alone; `16536cae` restores it. `FitLabel` now keeps words joined by a
-  no-break space together. The workouts of an exercise are its distinct logged days across variations
-  and machines. At `41eed9e5`: `make -C app analyze` → clean; `test/ui`, `test/widgets`, `test/layout`,
-  `test/l10n`, `test/theme` and the history data test → 1728 passed, 2 skipped.
+  no-break space together. Counts are workouts, as History shows them: an exercise's across its
+  variations and machines (one workout on two machines counts once), a variation's on its machine. The
+  log header counts the rows under it, and a variation whose logged workouts hold no readable value
+  says so. Both logs draw one shared row (`lib/widgets/log_row.dart`); a date from an earlier year
+  carries its year (`fmtDateInYear`); with nothing chosen the section opens on the first row of each
+  picker. The unit cross-fade is gone from these figures: the unit cannot change while they are on
+  screen.
+- T7: a Profile figure that is loading or failed shows a dash and says why; it used to read 0.
+  `test/layout/progress_content_layout_test.dart` sweeps the Exercise and Bodyweight content at every
+  grid condition.
+- Final checks at `0b2ab75a`: `make -C app analyze` → clean; `make -C app format` → 0 changed;
+  `make -C app test TEST=--concurrency=2` → 5012 passed, 18 skipped, 0 failed.
 
-Next: T6 review, then T7.
+Next: the owner device check on a private dev APK, then the outgoing-range review and publication.
