@@ -8,59 +8,58 @@ import '../theme/alkion_icon.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
+import '../util/dates.dart';
 import '../widgets/fit_label.dart';
+import '../widgets/section_label.dart';
+import 'slot_summary.dart' show SlotThumbnail;
 
-/// One catalog setup as Progress's exercise picker lists it: its family,
-/// variant and setup, each with a display label, and whether it has logged
-/// working sets.
+/// One catalog setup (a variation on one machine) as Progress's Exercise
+/// section and its pickers show it: its exercise, variation and machine, each
+/// with a display label, and its logged days.
 ///
 /// Built only from catalog evidence ([ProgressSetupHistory]); a row without
-/// one cannot exist. Two variants of one family are two [variantKey]s, never
-/// one entry.
+/// one cannot exist. Two variations of one exercise are two [variationKey]s,
+/// and two machines of one variation two entries, never one.
 final class ProgressPickerEntry {
   const ProgressPickerEntry({
     required this.setup,
-    required this.familyKey,
-    required this.familyLabel,
-    required this.variantKey,
-    required this.variantLabel,
-    required this.variantSubtitle,
-    required this.setupLabel,
-    required this.defaultSetup,
+    required this.exerciseKey,
+    required this.exerciseLabel,
+    required this.variationKey,
+    required this.variationLabel,
+    required this.muscles,
+    required this.machineLabel,
+    required this.plainMachine,
   });
 
   final ProgressSetupHistory setup;
-  final String familyKey, familyLabel;
-  final String variantKey, variantLabel;
 
-  /// The variant's primary regions, or its equipment; never empty.
-  final String variantSubtitle;
+  /// The exercise: the catalog family, or a custom exercise on its own.
+  final String exerciseKey, exerciseLabel;
+  final String variationKey, variationLabel;
 
-  /// [progressSetupLabel]: the nickname, "Standard setup" or "Setup N";
-  /// never empty.
-  final String setupLabel;
+  /// The variation's reviewed primary regions, else its equipment, else the
+  /// custom-exercise wording; never empty.
+  final String muscles;
 
-  /// Whether this is the variant's default setup without a nickname, so its
-  /// label adds nothing to the variant's.
-  final bool defaultSetup;
+  /// [progressMachineLabel]: the nickname, "Standard" or "Machine N"; never
+  /// empty.
+  final String machineLabel;
+
+  /// Whether this is the variation's default machine without a nickname, so
+  /// its label adds nothing to the variation's.
+  final bool plainMachine;
 
   CatalogSelectionEvidence get selection => setup.selection;
   String get contextId => setup.contextId;
   bool get hasData => setup.hasData;
-
-  /// The selector row's subtitle: the variant subtitle, plus the setup when it
-  /// is not the plain default one.
-  String get subtitle =>
-      defaultSetup ? variantSubtitle : '$variantSubtitle · $setupLabel';
 }
 
-/// Progress's one setup label rule, shared by the Exercise picker and the
-/// Overview's PR rows: the setup's nickname; else "Standard setup" for the
-/// variant's default setup; else "Setup N", with [number] from
-/// [progressSetupNumbers] (creation order, so it is stable when a setup is
-/// added). An added setup whose number is not known (its context is no
-/// longer listed, or the list has not loaded) reads "Added setup".
-String progressSetupLabel(
+/// Progress's one machine label rule: the setup's nickname; else "Standard"
+/// for the variation's default machine; else "Machine N", with [number] from
+/// [progressSetupNumbers] (creation order, so it is stable when a machine is
+/// added). An added machine whose number is not known reads "Added machine".
+String progressMachineLabel(
   AppLocalizations l,
   CatalogSelectionEvidence selection, {
   required bool isDefault,
@@ -68,19 +67,20 @@ String progressSetupLabel(
 }) {
   final nickname = selection.contextLabel.trim();
   if (nickname.isNotEmpty) return nickname;
-  if (isDefault) return l.progressExerciseDefaultSetup;
+  if (isDefault) return l.progressMachineStandard;
   return number == null
-      ? l.progressOverviewAddedSetup
-      : l.progressExerciseSetupNumber(number);
+      ? l.progressMachineAdded
+      : l.progressMachineNumber(number);
 }
 
-/// Labels every setup in [setups] for the picker and the selector row.
+/// Labels every setup in [setups] for the Exercise section and its pickers.
 ///
-/// Catalog variants read their family and variant names from [index] (the
-/// interface locale, personal aliases included) or the [bundle]; the subtitle
-/// names the variant's reviewed primary regions, or its equipment. A custom
-/// exercise is its own family. [isDefaultContext] tells a variant's default
-/// setup from an added one.
+/// Catalog variations read their exercise (family) and variation names from
+/// [index] (the interface locale, personal aliases included) or the
+/// [bundle]; [ProgressPickerEntry.muscles] names the variation's reviewed
+/// primary regions, or its equipment. A custom exercise is its own exercise
+/// and its own variation. [isDefaultContext] tells a variation's default
+/// machine from an added one.
 List<ProgressPickerEntry> progressPickerEntries(
   List<ProgressSetupHistory> setups, {
   required AppLocalizations l,
@@ -137,79 +137,35 @@ List<ProgressPickerEntry> progressPickerEntries(
             : bundle?.families[variant.familyId];
         final nickname = selection.contextLabel.trim();
         final isDefault = isDefaultContext(selection);
-        final setupLabel = progressSetupLabel(
-          l,
-          selection,
-          isDefault: isDefault,
-          number: numbers[selection.contextId],
-        );
-        final familyKey = family != null
-            ? 'family:${family.id}'
-            : 'exercise:${selection.exerciseId}';
         return ProgressPickerEntry(
           setup: setup,
-          familyKey: familyKey,
-          familyLabel: family != null
+          exerciseKey: family != null
+              ? 'family:${family.id}'
+              : 'exercise:${selection.exerciseId}',
+          exerciseLabel: family != null
               ? familyName(family.id, family)
               : selection.displayLabel,
-          variantKey: variant != null
+          variationKey: variant != null
               ? 'variant:${variant.id}'
               : 'exercise:${selection.exerciseId}',
-          variantLabel: variant != null
+          variationLabel: variant != null
               ? variantName(variant)
               : selection.displayLabel,
-          variantSubtitle: variant != null
+          muscles: variant != null
               ? regionsOrEquipment(variant)
               : selection.variantId == null
               ? l.catalogCustomExercise
               : l.progressExerciseDetailsUnavailable,
-          setupLabel: setupLabel,
-          defaultSetup: isDefault && nickname.isEmpty,
+          machineLabel: progressMachineLabel(
+            l,
+            selection,
+            isDefault: isDefault,
+            number: numbers[selection.contextId],
+          ),
+          plainMachine: isDefault && nickname.isEmpty,
         );
       }(),
   ];
-}
-
-/// Shows Progress's exercise picker over [entries] and returns the chosen
-/// setup, or null when closed without a choice.
-///
-/// The list starts at families. A family with several variants opens its
-/// variants, a variant with several setups opens its setups, and a single
-/// child is chosen directly. Search matches family names first, then variant
-/// names, then setup labels. Entries with logged working sets are marked, and
-/// [currentContextId] (what Progress shows) is marked as current.
-Future<ProgressPickerEntry?> showProgressExercisePicker(
-  BuildContext context, {
-  required List<ProgressPickerEntry> entries,
-  String? currentContextId,
-}) => showModalBottomSheet<ProgressPickerEntry>(
-  context: context,
-  isScrollControlled: true,
-  backgroundColor: Colors.transparent,
-  barrierColor: context.tokens.overlay,
-  useSafeArea: true,
-  sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
-      ? AnimationStyle.noAnimation
-      : null,
-  builder: (_) => ProgressExercisePicker(
-    entries: entries,
-    currentContextId: currentContextId,
-  ),
-);
-
-/// The body of [showProgressExercisePicker]; pops the chosen entry.
-class ProgressExercisePicker extends StatefulWidget {
-  const ProgressExercisePicker({
-    super.key,
-    required this.entries,
-    this.currentContextId,
-  });
-
-  final List<ProgressPickerEntry> entries;
-  final String? currentContextId;
-
-  @override
-  State<ProgressExercisePicker> createState() => _ProgressExercisePickerState();
 }
 
 int _byLabel(String a, String b) {
@@ -217,10 +173,221 @@ int _byLabel(String a, String b) {
   return order != 0 ? order : a.compareTo(b);
 }
 
+/// Whether [a] was trained more recently than [b] (see
+/// [ProgressSetupHistory.trainedAfter]).
+bool _after(ProgressPickerEntry a, ProgressPickerEntry b) =>
+    a.setup.trainedAfter(b.setup);
+
+/// One exercise as the Exercise section and its pickers show it: every setup
+/// of it, the logged ones in the variation picker's order, and its workouts
+/// counted across all of them.
+final class ProgressExerciseGroup {
+  ProgressExerciseGroup._({
+    required this.key,
+    required this.label,
+    required this.entries,
+    required this.logged,
+    required this.workouts,
+    required this.lastDate,
+  });
+
+  /// Groups [entries] by exercise. Logged exercises come first, most
+  /// recently trained first; exercises with no logged working set follow, by
+  /// name.
+  static List<ProgressExerciseGroup> from(List<ProgressPickerEntry> entries) {
+    final byKey = <String, List<ProgressPickerEntry>>{};
+    for (final entry in entries) {
+      (byKey[entry.exerciseKey] ??= []).add(entry);
+    }
+    final groups = [
+      for (final MapEntry(key: key, value: members) in byKey.entries)
+        () {
+          final days = progressLoggedDays([for (final e in members) e.setup]);
+          return ProgressExerciseGroup._(
+            key: key,
+            label: members.first.exerciseLabel,
+            entries: members,
+            logged: _loggedOrder(members),
+            workouts: days.days,
+            lastDate: days.lastDate,
+          );
+        }(),
+    ];
+    groups.sort((a, b) {
+      if (a.hasData != b.hasData) return a.hasData ? -1 : 1;
+      if (a.hasData) {
+        if (_after(a.latest, b.latest)) return -1;
+        if (_after(b.latest, a.latest)) return 1;
+      }
+      return _byLabel(a.label, b.label);
+    });
+    return groups;
+  }
+
+  /// Logged setups: variations by their most recent day, machines within a
+  /// variation by their most recent day.
+  static List<ProgressPickerEntry> _loggedOrder(
+    List<ProgressPickerEntry> members,
+  ) {
+    final byVariation = <String, List<ProgressPickerEntry>>{};
+    for (final e in members) {
+      if (e.hasData) (byVariation[e.variationKey] ??= []).add(e);
+    }
+    int recent(ProgressPickerEntry a, ProgressPickerEntry b) {
+      if (_after(a, b)) return -1;
+      if (_after(b, a)) return 1;
+      final label = _byLabel(a.variationLabel, b.variationLabel);
+      if (label != 0) return label;
+      if (a.plainMachine != b.plainMachine) return a.plainMachine ? -1 : 1;
+      return _byLabel(a.machineLabel, b.machineLabel);
+    }
+
+    final variations = [
+      for (final machines in byVariation.values) machines..sort(recent),
+    ]..sort((a, b) => recent(a.first, b.first));
+    return [for (final machines in variations) ...machines];
+  }
+
+  final String key, label;
+
+  /// Every setup of the exercise, logged or not.
+  final List<ProgressPickerEntry> entries;
+
+  /// The logged setups, most recently trained first (see [_loggedOrder]).
+  final List<ProgressPickerEntry> logged;
+
+  /// Distinct logged days across every variation and machine: a day on which
+  /// two of them were trained counts once.
+  final int workouts;
+  final String? lastDate;
+
+  bool get hasData => logged.isNotEmpty;
+
+  /// The setup the exercise opens on: the most recently trained one, else
+  /// (nothing logged) the first by variation name, default machine first.
+  ProgressPickerEntry get latest {
+    if (logged.isNotEmpty) return logged.first;
+    return ([...entries]..sort((a, b) {
+          final label = _byLabel(a.variationLabel, b.variationLabel);
+          if (label != 0) return label;
+          if (a.plainMachine != b.plainMachine) {
+            return a.plainMachine ? -1 : 1;
+          }
+          return _byLabel(a.machineLabel, b.machineLabel);
+        }))
+        .first;
+  }
+
+  /// Distinct logged variations.
+  int get loggedVariations => {for (final e in logged) e.variationKey}.length;
+
+  /// The setups the variation selector offers while [shown] is shown: the
+  /// logged ones, and [shown] itself when it has nothing logged.
+  List<ProgressPickerEntry> optionsWith(ProgressPickerEntry shown) => [
+    ...logged,
+    if (!logged.any((e) => e.contextId == shown.contextId)) shown,
+  ];
+}
+
+/// [date] as the pickers show it, never split across lines.
+String progressPickerDate(AppLocalizations l, String date) =>
+    fmtDate(date, l.localeName).replaceAll(' ', '\u00A0');
+
+/// "{machine} · {n} workouts · last {date}" for a logged setup; the machine
+/// alone for one with nothing logged.
+String progressMachineLine(AppLocalizations l, ProgressPickerEntry e) {
+  final last = e.setup.lastDate;
+  if (!e.hasData || last == null) return e.machineLabel;
+  return '${e.machineLabel} · '
+      '${l.progressExerciseWorkoutsLast(e.setup.loggedDays, progressPickerDate(l, last))}';
+}
+
+/// A 1 dp `line` rule inset 16 dp, as every flat list draws it.
+class ProgressHairline extends StatelessWidget {
+  const ProgressHairline({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    child: SizedBox(height: 1, child: ColoredBox(color: context.tokens.line)),
+  );
+}
+
+/// Shows the exercise picker over [entries] and returns the setup to show,
+/// or null when closed without a choice. [currentExerciseKey] is marked.
+Future<ProgressPickerEntry?> showProgressExercisePicker(
+  BuildContext context, {
+  required List<ProgressPickerEntry> entries,
+  String? currentExerciseKey,
+}) => _showSheet(
+  context,
+  ProgressExercisePicker(
+    entries: entries,
+    currentExerciseKey: currentExerciseKey,
+  ),
+);
+
+/// Shows the variation picker over [group]'s [options] and returns the
+/// chosen setup, or null when closed without a choice.
+Future<ProgressPickerEntry?> showProgressVariationPicker(
+  BuildContext context, {
+  required ProgressExerciseGroup group,
+  required List<ProgressPickerEntry> options,
+  String? currentContextId,
+}) => _showSheet(
+  context,
+  ProgressVariationPicker(
+    group: group,
+    options: options,
+    currentContextId: currentContextId,
+  ),
+);
+
+Future<ProgressPickerEntry?> _showSheet(BuildContext context, Widget body) =>
+    showModalBottomSheet<ProgressPickerEntry>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: context.tokens.overlay,
+      useSafeArea: true,
+      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : null,
+      builder: (_) => body,
+    );
+
+/// The exercise picker: a search field, then one row per exercise with its
+/// artwork, name and what was logged. Logged exercises come first, most
+/// recently trained first; the rest follow under "Not logged yet", by name.
+///
+/// Search matches the exercise's, its variations' and its machines' names.
+/// A row found by a variation or machine name names that one and, chosen,
+/// shows it; otherwise a row shows the exercise's most recently trained
+/// variation and machine. Pops the setup to show.
+class ProgressExercisePicker extends StatefulWidget {
+  const ProgressExercisePicker({
+    super.key,
+    required this.entries,
+    this.currentExerciseKey,
+  });
+
+  final List<ProgressPickerEntry> entries;
+  final String? currentExerciseKey;
+
+  /// The key of [group]'s row.
+  static Key rowKey(String group) =>
+      ValueKey('progress-picker-exercise:$group');
+
+  @override
+  State<ProgressExercisePicker> createState() => _ProgressExercisePickerState();
+}
+
 class _ProgressExercisePickerState extends State<ProgressExercisePicker> {
   final _search = TextEditingController();
   String _query = '';
-  String? _family, _variant;
+  late final List<ProgressExerciseGroup> _groups = ProgressExerciseGroup.from(
+    widget.entries,
+  );
 
   @override
   void dispose() {
@@ -228,220 +395,97 @@ class _ProgressExercisePickerState extends State<ProgressExercisePicker> {
     super.dispose();
   }
 
-  List<ProgressPickerEntry> _inFamily(String key) => [
-    for (final e in widget.entries)
-      if (e.familyKey == key) e,
-  ];
-
-  List<ProgressPickerEntry> _inVariant(String key) => [
-    for (final e in widget.entries)
-      if (e.variantKey == key) e,
-  ];
-
-  /// One representative entry per distinct [key], sorted by [label].
-  List<ProgressPickerEntry> _distinct(
-    Iterable<ProgressPickerEntry> entries,
-    String Function(ProgressPickerEntry) key,
-    String Function(ProgressPickerEntry) label,
+  /// [group]'s row under the current query: null when it does not match;
+  /// `matched` is the setup a variation or machine name matched when the
+  /// exercise's own name did not, and whether its machine matched.
+  ({ProgressPickerEntry? matched, bool machine})? _match(
+    ProgressExerciseGroup group,
+    String query,
   ) {
-    final seen = <String>{};
-    return [
-      for (final e in entries)
-        if (seen.add(key(e))) e,
-    ]..sort((a, b) => _byLabel(label(a), label(b)));
-  }
-
-  List<ProgressPickerEntry> _sortedSetups(List<ProgressPickerEntry> setups) =>
-      [...setups]..sort((a, b) {
-        if (a.defaultSetup != b.defaultSetup) return a.defaultSetup ? -1 : 1;
-        return _byLabel(a.setupLabel, b.setupLabel);
-      });
-
-  void _openFamily(String key) {
-    final variants = _distinct(
-      _inFamily(key),
-      (e) => e.variantKey,
-      (e) => e.variantLabel,
-    );
-    if (variants.length == 1) {
-      _openVariant(variants.single.variantKey, family: key);
-      return;
+    bool hit(String label) => catalogNormalize(label).contains(query);
+    if (query.isEmpty || hit(group.label)) {
+      return (matched: null, machine: false);
     }
-    setState(() {
-      _family = key;
-      _variant = null;
-      _clearQuery();
-    });
-  }
-
-  void _openVariant(String key, {String? family}) {
-    final setups = _inVariant(key);
-    if (setups.length == 1) {
-      Navigator.of(context).pop(setups.single);
-      return;
+    final order = [
+      ...group.logged,
+      for (final e in group.entries)
+        if (!e.hasData) e,
+    ];
+    for (final e in order) {
+      if (hit(e.variationLabel)) return (matched: e, machine: false);
     }
-    setState(() {
-      _family = family ?? setups.first.familyKey;
-      _variant = key;
-      _clearQuery();
-    });
-  }
-
-  void _clearQuery() {
-    _search.clear();
-    _query = '';
-  }
-
-  void _back() => setState(() {
-    if (_variant != null &&
-        _distinct(
-              _inFamily(_family!),
-              (e) => e.variantKey,
-              (e) => e.variantLabel,
-            ).length >
-            1) {
-      _variant = null;
-    } else {
-      _variant = null;
-      _family = null;
+    for (final e in order) {
+      if (hit(e.machineLabel)) return (matched: e, machine: true);
     }
-  });
-
-  bool _familyCurrent(String key) =>
-      _inFamily(key).any((e) => e.contextId == widget.currentContextId);
-  bool _variantCurrent(String key) =>
-      _inVariant(key).any((e) => e.contextId == widget.currentContextId);
-
-  Widget _familyRow(ProgressPickerEntry e) {
-    final l = AppLocalizations.of(context);
-    final members = _inFamily(e.familyKey);
-    final variants = members.map((m) => m.variantKey).toSet().length;
-    final single = variants == 1 && members.length == 1;
-    return _PickerRow(
-      key: ValueKey('progress-picker-family:${e.familyKey}'),
-      label: e.familyLabel,
-      subtitle: single
-          ? e.subtitle
-          : variants == 1
-          ? l.progressExerciseSetupCount(members.length)
-          : l.progressExerciseVariantCount(variants),
-      hasData: members.any((m) => m.hasData),
-      current: _familyCurrent(e.familyKey),
-      opens: !single,
-      onTap: () => _openFamily(e.familyKey),
-    );
+    return null;
   }
 
-  Widget _variantRow(ProgressPickerEntry e, {bool withFamily = false}) {
-    final l = AppLocalizations.of(context);
-    final members = _inVariant(e.variantKey);
-    final single = members.length == 1;
-    final detail = single
-        ? e.subtitle
-        : '${e.variantSubtitle} · '
-              '${l.progressExerciseSetupCount(members.length)}';
-    return _PickerRow(
-      key: ValueKey('progress-picker-variant:${e.variantKey}'),
-      label: e.variantLabel,
-      subtitle: withFamily ? '${e.familyLabel} · $detail' : detail,
-      hasData: members.any((m) => m.hasData),
-      current: _variantCurrent(e.variantKey),
-      opens: !single,
-      onTap: () => _openVariant(e.variantKey),
-    );
+  String? _subtitle(
+    AppLocalizations l,
+    ProgressExerciseGroup group,
+    ({ProgressPickerEntry? matched, bool machine}) match,
+  ) {
+    if (match.matched case final e?) {
+      return match.machine || !e.plainMachine
+          ? '${e.variationLabel} · ${e.machineLabel}'
+          : e.variationLabel;
+    }
+    final last = group.lastDate;
+    if (!group.hasData || last == null) return null;
+    final date = progressPickerDate(l, last);
+    final variations = group.loggedVariations;
+    if (variations > 1) {
+      return l.progressExerciseVariationsLast(variations, date);
+    }
+    if (group.logged.length > 1) {
+      return l.progressExerciseMachinesLast(group.logged.length, date);
+    }
+    return l.progressExerciseLast(date);
   }
 
-  Widget _setupRow(ProgressPickerEntry e, {bool withVariant = false}) =>
-      _PickerRow(
-        key: ValueKey('progress-picker-setup:${e.contextId}'),
-        label: e.setupLabel,
-        subtitle: withVariant
-            ? '${e.variantLabel} · ${e.variantSubtitle}'
-            : e.variantSubtitle,
-        hasData: e.hasData,
-        current: e.contextId == widget.currentContextId,
-        opens: false,
-        onTap: () => Navigator.of(context).pop(e),
-      );
-
-  List<Widget> _rows() {
+  @override
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final tokens = context.tokens;
-    final rows = <Widget>[];
-    void section(String label, List<Widget> children) {
-      if (children.isEmpty) return;
-      rows
-        ..add(_SectionLabel(label: label, tokens: tokens))
-        ..addAll(children.expand((c) => [c, const SizedBox(height: 6)]))
-        ..add(const SizedBox(height: 10));
-    }
-
-    if (_variant case final variant?) {
-      for (final e in _sortedSetups(_inVariant(variant))) {
-        rows.addAll([_setupRow(e), const SizedBox(height: 6)]);
-      }
-      return rows;
-    }
-    if (_family case final family?) {
-      for (final e in _distinct(
-        _inFamily(family),
-        (e) => e.variantKey,
-        (e) => e.variantLabel,
-      )) {
-        rows.addAll([_variantRow(e), const SizedBox(height: 6)]);
-      }
-      return rows;
-    }
     final query = catalogNormalize(_query.trim());
-    final families = _distinct(
-      widget.entries,
-      (e) => e.familyKey,
-      (e) => e.familyLabel,
-    );
-    if (query.isEmpty) {
-      for (final e in families) {
-        rows.addAll([_familyRow(e), const SizedBox(height: 6)]);
+    final rows = <Widget>[];
+    var notLoggedLabel = false;
+    for (final group in _groups) {
+      final match = _match(group, query);
+      if (match == null) continue;
+      if (!group.hasData && !notLoggedLabel) {
+        notLoggedLabel = true;
+        rows.add(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+            child: SectionLabel(
+              key: const Key('progress-picker-not-logged'),
+              label: l.progressExerciseNotLogged,
+            ),
+          ),
+        );
       }
-      return rows;
+      final shows = match.matched ?? group.latest;
+      rows.add(
+        ProgressPickerRow(
+          key: ProgressExercisePicker.rowKey(group.key),
+          selection: shows.selection,
+          title: group.label,
+          subtitle: _subtitle(l, group, match),
+          selected: group.key == widget.currentExerciseKey,
+          onTap: () => Navigator.of(context).pop(shows),
+        ),
+      );
     }
-    bool matches(String label) => catalogNormalize(label).contains(query);
-    final familyHits = {
-      for (final e in families)
-        if (matches(e.familyLabel)) e.familyKey,
-    };
-    final variantHits = _distinct(
-      widget.entries.where(
-        (e) => !familyHits.contains(e.familyKey) && matches(e.variantLabel),
-      ),
-      (e) => e.variantKey,
-      (e) => e.variantLabel,
-    );
-    final variantKeys = {for (final e in variantHits) e.variantKey};
-    final setupHits = [
-      for (final e in widget.entries)
-        if (!familyHits.contains(e.familyKey) &&
-            !variantKeys.contains(e.variantKey) &&
-            matches(e.setupLabel))
-          e,
-    ]..sort((a, b) => _byLabel(a.setupLabel, b.setupLabel));
-    section(l.progressExerciseFamilies, [
-      for (final e in families)
-        if (familyHits.contains(e.familyKey)) _familyRow(e),
-    ]);
-    section(l.progressExerciseVariants, [
-      for (final e in variantHits) _variantRow(e, withFamily: true),
-    ]);
-    section(l.progressExerciseSetups, [
-      for (final e in setupHits) _setupRow(e, withVariant: true),
-    ]);
     if (rows.isEmpty) {
       rows.add(
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 40),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 40),
           child: Center(
-            child: Text(
+            child: FitLabel(
               l.progressExerciseNoMatch(_query.trim()),
               key: const Key('progress-picker-no-match'),
+              maxLines: 4,
               textAlign: TextAlign.center,
               style: WorkoutType.body(size: 13, color: tokens.faint),
             ),
@@ -449,117 +493,261 @@ class _ProgressExercisePickerState extends State<ProgressExercisePicker> {
         ),
       );
     }
-    return rows;
+    return _PickerSheet(
+      draggable: true,
+      title: l.progressSectionExercise,
+      header: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+        child: _SearchField(
+          controller: _search,
+          query: _query,
+          onChanged: (v) => setState(() => _query = v),
+          onClear: () => setState(() {
+            _search.clear();
+            _query = '';
+          }),
+        ),
+      ),
+      rows: rows,
+    );
   }
+}
+
+/// The variation picker: the exercise's name, a "Variation · machine" label
+/// and one row per logged variation and machine, ordered as
+/// [ProgressExerciseGroup.logged]. Pops the chosen setup.
+class ProgressVariationPicker extends StatelessWidget {
+  const ProgressVariationPicker({
+    super.key,
+    required this.group,
+    required this.options,
+    this.currentContextId,
+  });
+
+  final ProgressExerciseGroup group;
+  final List<ProgressPickerEntry> options;
+  final String? currentContextId;
+
+  /// The key of the row of the setup [contextId].
+  static Key rowKey(String contextId) =>
+      ValueKey('progress-picker-variation:$contextId');
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    return _PickerSheet(
+      draggable: false,
+      title: group.label,
+      header: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+        child: SectionLabel(label: l.progressExerciseVariationMachine),
+      ),
+      rows: [
+        for (final e in options)
+          ProgressPickerRow(
+            key: rowKey(e.contextId),
+            selection: e.selection,
+            title: e.variationLabel,
+            subtitle: progressMachineLine(l, e),
+            selected: e.contextId == currentContextId,
+            onTap: () => Navigator.of(context).pop(e),
+          ),
+      ],
+    );
+  }
+}
+
+/// A picker sheet: handle, [title], [header], then [rows] reaching the
+/// sheet's edges. A [draggable] sheet keeps its height while its rows change
+/// (search); otherwise the sheet is as tall as its rows, up to most of the
+/// screen.
+class _PickerSheet extends StatelessWidget {
+  const _PickerSheet({
+    required this.draggable,
+    required this.title,
+    required this.header,
+    required this.rows,
+  });
+
+  final bool draggable;
+  final String title;
+  final Widget header;
+  final List<Widget> rows;
+
+  Widget _body(BuildContext context, ScrollController? controller) {
     final tokens = context.tokens;
-    final nested = _family != null;
-    final title = _variant != null
-        ? _inVariant(_variant!).first.variantLabel
-        : _family != null
-        ? _inFamily(_family!).first.familyLabel
-        : l.progressChooseExercise;
+    return Container(
+      decoration: BoxDecoration(
+        color: tokens.surface,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppRadius.sheet),
+        ),
+        border: Border(top: BorderSide(color: tokens.lineStrong, width: 1)),
+      ),
+      clipBehavior: Clip.hardEdge,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                margin: const EdgeInsets.only(top: 10, bottom: 16),
+                decoration: BoxDecoration(
+                  color: tokens.lineStrong,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Semantics(
+                header: true,
+                child: FitLabel(
+                  title,
+                  maxLines: 3,
+                  style: WorkoutType.display(size: 22, color: tokens.text),
+                ),
+              ),
+            ),
+            header,
+            Flexible(
+              child: ListView(
+                controller: controller,
+                shrinkWrap: !draggable,
+                padding: EdgeInsets.only(
+                  top: 4,
+                  bottom: 16 + MediaQuery.viewPaddingOf(context).bottom,
+                ),
+                children: rows,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = MediaQuery.viewInsetsOf(context).bottom;
+    if (!draggable) {
+      return Padding(
+        padding: EdgeInsets.only(bottom: inset),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * .88,
+          ),
+          child: _body(context, null),
+        ),
+      );
+    }
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.only(bottom: inset),
       child: DraggableScrollableSheet(
         initialChildSize: 0.84,
         minChildSize: 0.4,
         maxChildSize: 0.92,
         expand: false,
-        builder: (context, scrollController) => Container(
-          decoration: BoxDecoration(
-            color: tokens.surface,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(AppRadius.sheet),
-            ),
-            border: Border(top: BorderSide(color: tokens.lineStrong, width: 1)),
-          ),
-          clipBehavior: Clip.hardEdge,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 4,
-                      margin: const EdgeInsets.only(bottom: 14),
-                      decoration: BoxDecoration(
-                        color: tokens.lineStrong,
-                        borderRadius: BorderRadius.circular(AppRadius.pill),
+        builder: (context, controller) => _body(context, controller),
+      ),
+    );
+  }
+}
+
+/// One picker row: a 52 × 56 artwork (the neutral tile when there is none),
+/// a title, an optional subtitle and, on the current row, the check mark. The
+/// press highlight reaches the sheet's edges; content and the hairline under
+/// the row are inset 16 dp. One button for assistive technology, at least
+/// 48 dp tall.
+class ProgressPickerRow extends StatelessWidget {
+  const ProgressPickerRow({
+    super.key,
+    required this.selection,
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final CatalogSelectionEvidence selection;
+  final String title;
+  final String? subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final subtitle = this.subtitle;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        MergeSemantics(
+          child: Semantics(
+            button: true,
+            selected: selected,
+            child: InkWell(
+              onTap: onTap,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  child: Row(
+                    children: [
+                      SlotThumbnail(
+                        exerciseId: selection.exerciseId,
+                        selection: selection,
                       ),
-                    ),
-                    Row(
-                      children: [
-                        if (nested)
-                          IconButton(
-                            key: const Key('progress-picker-back'),
-                            onPressed: _back,
-                            tooltip: l.commonBack,
-                            icon: AlkionIcon(
-                              AlkionGlyph.back,
-                              color: tokens.text,
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            FitLabel(
+                              title,
+                              maxLines: 3,
+                              style: WorkoutType.body(
+                                size: 15.5,
+                                color: tokens.text,
+                              ),
                             ),
-                          ),
-                        Expanded(
-                          child: FitLabel(
-                            title,
-                            maxLines: 3,
-                            style: WorkoutType.display(
-                              size: 22,
-                              color: tokens.text,
-                            ),
-                          ),
+                            if (subtitle != null) ...[
+                              const SizedBox(height: 3),
+                              FitLabel(
+                                subtitle,
+                                maxLines: 3,
+                                style: WorkoutType.body(
+                                  size: 13,
+                                  color: tokens.dim,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
-                        const SizedBox(width: 8),
-                        TextButton(
-                          onPressed: () => Navigator.of(context).pop(),
-                          child: FitLabel(
-                            l.commonDone,
-                            style: WorkoutType.body(
-                              size: 14,
-                              weight: FontWeight.w500,
-                              color: tokens.text,
-                            ),
-                          ),
+                      ),
+                      if (selected) ...[
+                        const SizedBox(width: 12),
+                        AlkionIcon(
+                          AlkionGlyph.check,
+                          size: 20,
+                          color: tokens.accentText,
                         ),
                       ],
-                    ),
-                    if (!nested) ...[
-                      const SizedBox(height: 12),
-                      _SearchField(
-                        controller: _search,
-                        query: _query,
-                        onChanged: (v) => setState(() => _query = v),
-                        onClear: () => setState(_clearQuery),
-                      ),
                     ],
-                    const SizedBox(height: 6),
-                  ],
-                ),
-              ),
-              Flexible(
-                child: ListView(
-                  controller: scrollController,
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    8,
-                    16,
-                    16 + MediaQuery.viewPaddingOf(context).bottom,
                   ),
-                  children: _rows(),
                 ),
               ),
-            ],
+            ),
           ),
         ),
-      ),
+        const ProgressHairline(),
+      ],
     );
   }
 }
@@ -584,14 +772,14 @@ class _SearchField extends StatelessWidget {
     return Container(
       constraints: const BoxConstraints(minHeight: 48),
       decoration: BoxDecoration(
-        color: tokens.surface3,
         borderRadius: BorderRadius.circular(AppRadius.control),
+        border: Border.all(color: tokens.lineStrong),
       ),
       child: Row(
         children: [
-          const SizedBox(width: 12),
-          AlkionIcon(AlkionGlyph.search, size: 18, color: tokens.faint),
-          const SizedBox(width: 9),
+          const SizedBox(width: 14),
+          AlkionIcon(AlkionGlyph.search, size: 18, color: tokens.dim),
+          const SizedBox(width: 10),
           Expanded(
             child: TextField(
               key: const Key('progress-picker-search'),
@@ -600,7 +788,7 @@ class _SearchField extends StatelessWidget {
               decoration: InputDecoration(
                 hintText: l.progressExerciseSearchHint,
                 hintMaxLines: 2,
-                hintStyle: WorkoutType.body(size: 15, color: tokens.faint),
+                hintStyle: WorkoutType.body(size: 15, color: tokens.dim),
                 border: InputBorder.none,
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(vertical: 12),
@@ -617,125 +805,6 @@ class _SearchField extends StatelessWidget {
           else
             const SizedBox(width: 12),
         ],
-      ),
-    );
-  }
-}
-
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel({required this.label, required this.tokens});
-
-  final String label;
-  final WorkoutTokens tokens;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(2, 2, 2, 8),
-    child: FitLabel(
-      label.toUpperCase(),
-      maxLines: 2,
-      style: WorkoutType.body(
-        size: 12,
-        weight: FontWeight.w500,
-        color: tokens.faint,
-        letterSpacing: 0.06 * 12,
-      ),
-    ),
-  );
-}
-
-/// A family, variant or setup row: label, subtitle, the logged mark, and a
-/// trailing check (current) or chevron (opens a deeper list).
-class _PickerRow extends StatelessWidget {
-  const _PickerRow({
-    super.key,
-    required this.label,
-    required this.subtitle,
-    required this.hasData,
-    required this.current,
-    required this.opens,
-    required this.onTap,
-  });
-
-  final String label, subtitle;
-  final bool hasData, current, opens;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final tokens = context.tokens;
-    return Semantics(
-      button: true,
-      selected: current,
-      child: Material(
-        color: tokens.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.panel),
-          side: BorderSide(
-            color: current ? tokens.lineStrong : tokens.line,
-            width: current ? 1.5 : 1,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          focusColor: tokens.focus.withValues(alpha: .16),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 48),
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      FitLabel(
-                        label,
-                        maxLines: 3,
-                        style: WorkoutType.body(
-                          size: 14.5,
-                          weight: FontWeight.w500,
-                          color: tokens.text,
-                        ),
-                      ),
-                      const SizedBox(height: 1),
-                      FitLabel(
-                        subtitle,
-                        maxLines: 3,
-                        style: WorkoutType.body(size: 12, color: tokens.faint),
-                      ),
-                      if (hasData) ...[
-                        const SizedBox(height: 4),
-                        FitLabel(
-                          l.progressExerciseLogged,
-                          key: const Key('progress-picker-logged'),
-                          maxLines: 2,
-                          style: WorkoutType.mono(
-                            size: 11,
-                            color: tokens.accentText,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                if (current) ...[
-                  const SizedBox(width: 8),
-                  AlkionIcon(AlkionGlyph.check, size: 16, color: tokens.text),
-                ] else if (opens) ...[
-                  const SizedBox(width: 8),
-                  AlkionIcon(
-                    AlkionGlyph.chevronRight,
-                    size: 18,
-                    color: tokens.dim,
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

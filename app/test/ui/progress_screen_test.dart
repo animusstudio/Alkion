@@ -11,6 +11,7 @@ import 'package:alkion/ui/progress_overview.dart';
 import 'package:alkion/ui/progress_period.dart';
 import 'package:alkion/ui/progress_screen.dart';
 import 'package:alkion/ui/progress_segments.dart';
+import 'package:alkion/widgets/text_motion.dart';
 import 'package:flutter/material.dart';
 import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
@@ -196,26 +197,20 @@ void main() {
       await settleReal(tester, ticks: 20);
     }
 
-    String selectorTitle() => tester
-        .widgetList<Text>(
-          find.descendant(
-            of: find.byKey(const Key('progress-exercise-selector')),
-            matching: find.byType(Text),
-          ),
-        )
-        .map((t) => t.data ?? '')
-        .join(' | ');
+    String exerciseName() => tester
+        .widget<RevealText>(find.byKey(const Key('progress-exercise-name')))
+        .text;
 
     await pump(curl.exerciseId, 1);
     expect(_shown(tester), ProgressSection.exercise);
-    expect(selectorTitle(), contains('Neutral'));
+    expect(exerciseName(), 'Curl');
 
-    // Away and back: the Exercise section keeps the target's setup.
+    // Away and back: the Exercise section keeps the target's exercise.
     await _show(tester, ProgressSection.overview);
     expect(_shown(tester), ProgressSection.overview);
     await _show(tester, ProgressSection.exercise);
     expect(_shown(tester), ProgressSection.exercise);
-    expect(selectorTitle(), contains('Neutral'));
+    expect(exerciseName(), 'Curl');
 
     // The same Today row again, while another section shows.
     await _show(tester, ProgressSection.muscles);
@@ -225,7 +220,7 @@ void main() {
     // Another exercise target opens on that exercise.
     await pump(press.exerciseId, 3);
     expect(_shown(tester), ProgressSection.exercise);
-    expect(selectorTitle(), isNot(contains('Neutral')));
+    expect(exerciseName(), 'Shoulder press');
 
     // The bodyweight target opens Bodyweight, and the switcher still works.
     await pump(bwId, 4);
@@ -234,7 +229,7 @@ void main() {
     expect(_shown(tester), ProgressSection.overview);
     await _show(tester, ProgressSection.exercise);
     expect(_shown(tester), ProgressSection.exercise);
-    expect(selectorTitle(), isNot(contains('Neutral')));
+    expect(exerciseName(), 'Shoulder press');
     await _show(tester, ProgressSection.bodyweight);
     expect(_shown(tester), ProgressSection.bodyweight);
     expect(tester.takeException(), isNull);

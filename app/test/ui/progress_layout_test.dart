@@ -1,29 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/theme/typography.dart';
-import 'package:alkion/widgets/progress_widgets.dart';
-import 'package:alkion/theme/app_theme.dart';
-import 'package:alkion/theme/tokens.dart';
+import 'package:alkion/ui/progress_exercise.dart';
 import 'package:alkion/ui/progress_exercise_picker.dart';
 import 'package:alkion/ui/progress_screen.dart';
 import 'package:alkion/widgets/section_label.dart';
-import 'package:alkion/theme/alkion_icon.dart';
+import 'package:alkion/widgets/stat_band.dart';
+import 'package:alkion/widgets/text_tabs.dart';
 
 import '../support/app_fonts.dart';
 import '../support/l10n_harness.dart';
 import '../support/layout_expect.dart';
 import '../support/screen_harness.dart';
-import '../support/icon_finders.dart';
 import 'progress_exercise_fixture.dart';
 
 void main() {
   setUpAll(preloadAppFonts);
 
   group('Progress over catalog evidence', () {
-    // The stat labels ("BESTWERT", "MIGLIORE"), the trend title ("Andamento
-    // Serie migliore"), the session-log dates ("27 Sept.") and the
-    // by-session header all met a third of a narrow phone at large text; the
-    // picker adds long family, variant and setup names.
+    // The stat labels ("BESTWERT", "MIGLIORE"), the log dates ("27 Sept.")
+    // and the by-workout header all met a third of a narrow phone at large
+    // text; the header, selector and pickers add long exercise, variation and
+    // machine names.
     for (final (width, code) in [
       (320.0, 'de'),
       (320.0, 'it'),
@@ -73,13 +71,9 @@ void main() {
           'Progress ${width.round()}dp $code',
         );
         for (final metric in const ['e1rm', 'volume', 'reps']) {
-          await scrollIntoView(
-            tester,
-            find.byType(ProgressScreen),
-            find.byType(MetricTabs),
-          );
-          final tabs = tester.widget<MetricTabs>(find.byType(MetricTabs));
-          tabs.onSelect(metric);
+          final tab = find.byKey(Key('progress-metric-$metric'));
+          await scrollIntoView(tester, find.byType(ProgressScreen), tab);
+          await tester.tap(tab);
           await settleReal(tester, ticks: 5);
           await expectLayoutHoldsWhileScrolling(
             tester,
@@ -88,59 +82,46 @@ void main() {
           );
         }
 
-        // The picker at each level: families, variants, setups.
-        await scrollIntoView(
-          tester,
-          find.byType(ProgressScreen),
-          find.byKey(const Key('progress-exercise-selector')),
-        );
-        await tester.tap(find.byKey(const Key('progress-exercise-selector')));
-        await settleReal(tester, ticks: 10);
-        final picker = find.byType(ProgressExercisePicker);
-        Future<void> holds(String level) async {
+        Future<void> holds(Finder sheet, String name) async {
           expect(tester.takeException(), isNull);
-          expectNoSplitWords(tester, within: picker);
+          expectNoSplitWords(tester, within: sheet);
           await expectLayoutHoldsWhileScrolling(
             tester,
-            picker,
-            'Progress picker $level ${width.round()}dp $code',
+            sheet,
+            'Progress picker $name ${width.round()}dp $code',
           );
         }
 
-        await holds('families');
+        // The exercise picker, plain and searched.
+        final header = find.byKey(const Key('progress-exercise-header'));
+        await scrollIntoView(tester, find.byType(ProgressScreen), header);
+        await tester.tap(header);
+        await settleReal(tester, ticks: 10);
+        final picker = find.byType(ProgressExercisePicker);
+        await holds(picker, 'exercises');
         await tester.enterText(
           find.byKey(const Key('progress-picker-search')),
           'preacher',
         );
         await settleReal(tester, ticks: 5);
-        await holds('search');
-        await tester.enterText(
-          find.byKey(const Key('progress-picker-search')),
-          '',
-        );
-        await settleReal(tester, ticks: 5);
-        await tester.tap(
-          find.byKey(
-            const Key(
-              'progress-picker-family:family:'
-              '10000000-0000-4000-8000-000000000001',
-            ),
+        await holds(picker, 'search');
+        Navigator.of(tester.element(picker)).pop();
+        await settleReal(tester, ticks: 10);
+
+        // The variation picker, with the long machine nickname.
+        final selector = find.byKey(const Key('progress-exercise-selector'));
+        await scrollIntoView(tester, find.byType(ProgressScreen), selector);
+        await tester.tap(selector);
+        await settleReal(tester, ticks: 10);
+        final variations = find.byType(ProgressVariationPicker);
+        expect(
+          find.descendant(
+            of: variations,
+            matching: find.byType(ProgressPickerRow),
           ),
+          findsNWidgets(3),
         );
-        await settleReal(tester, ticks: 10);
-        await tester.tap(
-          find.byKey(
-            const Key(
-              'progress-picker-variant:variant:'
-              '10000000-0000-4000-8000-000000000011',
-            ),
-          ),
-        );
-        await settleReal(tester, ticks: 10);
-        await holds('setups');
-        await tester.tap(find.byKey(const Key('progress-picker-back')));
-        await settleReal(tester, ticks: 10);
-        await holds('variants');
+        await holds(variations, 'variations');
         await f.close(tester);
       });
     }
@@ -178,8 +159,8 @@ void main() {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: SectionLabel(
-              label: 'Serie migliore per sessione',
-              action: Text('12 sessioni', style: WorkoutType.mono(size: 11)),
+              label: 'Serie migliore per allenamento',
+              action: Text('12 allenamenti', style: WorkoutType.mono(size: 11)),
             ),
           ),
         ),
@@ -187,80 +168,120 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     expectNoSplitWords(tester);
-    expectOneLine(tester, find.text('12 sessioni'));
+    expectOneLine(tester, find.text('12 allenamenti'));
     expect(
-      tester.getRect(find.text('12 sessioni')).right,
+      tester.getRect(find.text('12 allenamenti')).right,
       lessThanOrEqualTo(304.01),
     );
   });
   for (final code in ['en', 'de', 'es', 'it']) {
     testWidgets(
-      'large-text metric controls keep labels and 48dp targets in $code',
+      'large-text metric tabs keep labels and 48dp targets in $code',
       (tester) async {
-        tester.view.physicalSize = const Size(320, 800);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-        String? picked;
+        final f = ProgressCatalogFixture();
+        await f.open(tester);
+        final curl = await f.setup(tester, key: 'neutral_curl');
+        await f.log(tester, '2026-01-01', [fixtureSet(curl, '40')]);
+        await f.log(tester, '2026-01-08', [fixtureSet(curl, '42.5')]);
+        setPhone(tester, width: 320, height: 2400, textScale: 2.0);
         await tester.pumpWidget(
-          MediaQuery(
-            data: const MediaQueryData(textScaler: TextScaler.linear(2)),
-            child: wrapL10n(
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: MetricTabs(
-                  selected: 'top',
-                  onSelect: (id) => picked = id,
-                ),
-              ),
-              locale: Locale(code),
-            ),
-          ),
+          f.wrap(const ProgressExerciseSection(), locale: Locale(code)),
         );
-        final controls = find.descendant(
-          of: find.byType(MetricTabs),
-          matching: find.byType(InkWell),
-        );
-        expect(controls, findsNWidgets(4));
-        for (final element in controls.evaluate()) {
-          final rect = tester.getRect(find.byWidget(element.widget));
+        await settleReal(tester, ticks: 20);
+        final tabs = find.byKey(const Key('progress-exercise-metrics'));
+        expect(tabs, findsOneWidget);
+        for (final metric in kMetrics) {
+          final rect = tester.getRect(
+            find.byKey(Key('progress-metric-${metric.id}')),
+          );
           expect(rect.width, greaterThanOrEqualTo(48));
           expect(rect.height, greaterThanOrEqualTo(48));
-          expect(rect.right, lessThanOrEqualTo(304.1));
+          expect(rect.right, lessThanOrEqualTo(320.1));
         }
-        expectNoSplitWords(tester, within: find.byType(MetricTabs));
-        await tester.tap(controls.last);
-        expect(picked, 'reps');
+        expectNoSplitWords(tester, within: tabs);
+        await tester.tap(find.byKey(const Key('progress-metric-reps')));
+        await settleReal(tester, ticks: 5);
+        expect(
+          tester
+              .widget<TextTabs<String>>(
+                find.byKey(const Key('progress-exercise-metrics')),
+              )
+              .selected,
+          'reps',
+        );
         expect(tester.takeException(), isNull);
+        await f.close(tester);
       },
     );
   }
 
-  testWidgets(
-    'progress selection uses neutral control colors and an accent focus state',
-    (tester) async {
-      final theme = buildTheme(Brightness.light, defaultWorkoutAccent);
-      final tokens = theme.extension<WorkoutTokens>()!;
-      await tester.pumpWidget(
-        wrapL10n(
-          Theme(
-            data: theme,
-            child: ProgressSelectorRow(
-              icon: AlkionGlyph.workout,
-              title: 'Bench press',
-              subtitle: 'Chest',
-              onTap: () {},
+  testWidgets('the exercise header and selector use the theme press state, no '
+      'accent ripple, and are at least 48 dp', (tester) async {
+    final f = ProgressCatalogFixture();
+    await f.open(tester);
+    final neutral = await f.setup(tester, key: 'neutral_curl');
+    final preacher = await f.setup(tester, key: 'preacher_neutral_curl');
+    await f.log(tester, '2026-01-01', [
+      fixtureSet(neutral, '40'),
+      fixtureSet(preacher, '30'),
+    ]);
+    setPhone(tester, width: 412, height: 2400);
+    await tester.pumpWidget(f.wrap(const ProgressExerciseSection()));
+    await settleReal(tester, ticks: 20);
+    for (final key in const [
+      'progress-exercise-header',
+      'progress-exercise-selector',
+    ]) {
+      final ink = find
+          .descendant(
+            of: find.byKey(Key(key)),
+            matching: find.byType(InkWell),
+            matchRoot: true,
+          )
+          .first;
+      final widget = tester.widget<InkWell>(ink);
+      expect(widget.splashColor, isNull, reason: key);
+      expect(widget.highlightColor, isNull, reason: key);
+      expect(widget.focusColor, isNull, reason: key);
+      expect(widget.overlayColor, isNull, reason: key);
+      expect(tester.getSize(ink).height, greaterThanOrEqualTo(48));
+      // The press reaches the screen's edges.
+      expect(tester.getSize(ink).width, 412);
+    }
+    await f.close(tester);
+  });
+
+  // A big number never overflows its cell at large text: three long German
+  // figures share a 320dp row at 1.3x.
+  testWidgets('three long stats fit a 320dp band at 1.3x in German', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(
+          size: Size(320, 800),
+          textScaler: TextScaler.linear(1.3),
+        ),
+        child: wrapL10n(
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: StatBand(
+              cells: [
+                StatCell(label: 'Aktuell', value: '+1 rep'),
+                StatCell(label: 'Bestwert', value: '−2 reps'),
+                StatCell(label: '12-Wochen-Δ', value: '102.5', unit: 'kg'),
+              ],
             ),
           ),
+          locale: const Locale('de'),
         ),
-      );
-      final icon = tester.widget<AlkionIcon>(findGlyph(AlkionGlyph.workout));
-      expect(icon.color, tokens.text);
-      final ink = tester.widget<InkWell>(find.byType(InkWell));
-      expect(ink.focusColor, tokens.focus.withValues(alpha: .16));
-      expect(
-        tester.getSize(find.byType(ProgressSelectorRow)).height,
-        greaterThanOrEqualTo(48),
-      );
-    },
-  );
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('−2 reps'), findsOneWidget);
+    expectNoSplitWords(tester);
+  });
 }
