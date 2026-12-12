@@ -90,7 +90,7 @@ void main() {
     );
   });
 
-  group('lastTrainedSetup', () {
+  group('trainedAfter', () {
     ProgressSetupHistory setup(String id, {String? date, String? at}) =>
         ProgressSetupHistory(
           selection: CatalogSelectionEvidence(
@@ -105,16 +105,21 @@ void main() {
           lastCreatedAt: at,
         );
 
-    test('nothing logged: null', () {
-      expect(lastTrainedSetup([setup('a'), setup('b')]), isNull);
-      expect(lastTrainedSetup(const []), isNull);
+    test('nothing logged is never the more recent', () {
+      final a = setup('a', date: '2026-01-02', at: '2026-01-02T09:00:00Z');
+      expect(setup('x').trainedAfter(setup('y')), isFalse);
+      expect(setup('x').trainedAfter(a), isFalse);
+      expect(a.trainedAfter(setup('x')), isTrue);
     });
     test('the later day wins, then the later session on that day', () {
       final a = setup('a', date: '2026-01-02', at: '2026-01-02T09:00:00Z');
       final b = setup('b', date: '2026-01-03', at: '2026-01-03T08:00:00Z');
       final c = setup('c', date: '2026-01-03', at: '2026-01-03T18:00:00Z');
-      expect(lastTrainedSetup([a, b, setup('x')])!.contextId, 'b');
-      expect(lastTrainedSetup([c, a, b])!.contextId, 'c');
+      expect(b.trainedAfter(a), isTrue);
+      expect(a.trainedAfter(b), isFalse);
+      expect(c.trainedAfter(b), isTrue);
+      expect(b.trainedAfter(c), isFalse);
+      expect(b.trainedAfter(b), isFalse);
     });
   });
 

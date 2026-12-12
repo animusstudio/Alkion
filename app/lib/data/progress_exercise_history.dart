@@ -54,16 +54,6 @@ final class ProgressSetupHistory {
   }
 }
 
-/// The most recently trained setup, or null when nothing is logged.
-ProgressSetupHistory? lastTrainedSetup(Iterable<ProgressSetupHistory> setups) {
-  ProgressSetupHistory? last;
-  for (final setup in setups) {
-    if (!setup.hasData) continue;
-    if (last == null || setup.trainedAfter(last)) last = setup;
-  }
-  return last;
-}
-
 /// The logged workouts of several setups (one exercise's variations and
 /// machines) taken together: a workout in which two of them were trained
 /// counts once. [workouts] is how many distinct workouts, [lastDate] the
