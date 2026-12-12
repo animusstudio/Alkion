@@ -47,6 +47,37 @@ void main() {
     }
     expect(fmtDateYear('garbage', 'en'), fmtDate('garbage', 'en'));
   });
+  test('fmtDateInYear: short in today\'s year, with the year before it', () {
+    final today = DateTime(2026, 12, 10);
+    expect(fmtDateInYear('2026-01-09', 'en', today: today), '9 Jan');
+    expect(fmtDateInYear('2025-12-09', 'en', today: today), '9 Dec 2025');
+    expect(
+      fmtDateInYear('2026-09-24', 'en', today: today, weekday: true),
+      'Thu 24 Sep',
+    );
+    expect(
+      fmtDateInYear('2025-09-24', 'en', today: today, weekday: true),
+      'Wed 24 Sep 2025',
+    );
+    for (final locale in ['en', 'de', 'es', 'it']) {
+      expect(
+        fmtDateInYear('2025-12-15', locale, today: today),
+        fmtDateYear('2025-12-15', locale),
+        reason: locale,
+      );
+      expect(
+        fmtDateInYear('2026-12-15', locale, today: today),
+        fmtDate('2026-12-15', locale),
+        reason: locale,
+      );
+    }
+    // A later year carries its year too; an unavailable date reads as such.
+    expect(fmtDateInYear('2027-01-02', 'en', today: today), '2 Jan 2027');
+    expect(
+      fmtDateInYear('garbage', 'en', today: today),
+      fmtDate('garbage', 'en'),
+    );
+  });
   test('fmtMonthYear: the localized short month and the year', () {
     expect(fmtMonthYear('2026-03-14', 'en'), 'Mar 2026');
     expect(fmtMonthYear('2026-03-14', 'it'), 'mar 2026');
