@@ -87,7 +87,13 @@ void main() {
             findsOneWidget,
           );
           expect(find.textContaining('2026-10-03'), findsNothing);
-          expect(find.text('–'), findsWidgets);
+          expect(
+            find.descendant(
+              of: find.byKey(const ValueKey('profile-stat-2')),
+              matching: find.text('—'),
+            ),
+            findsOneWidget,
+          );
           expect(
             find.textContaining('81.5kg'),
             findsNothing,
@@ -157,7 +163,13 @@ void main() {
             h.wrap(Scaffold(body: ProfileScreen(onClose: () {}))),
           );
           await settleReal(tester);
-          expect(find.text('–'), findsWidgets);
+          expect(
+            find.descendant(
+              of: find.byKey(const ValueKey('profile-stat-2')),
+              matching: find.text('—'),
+            ),
+            findsOneWidget,
+          );
           expect(find.text(_en.plainTodayNoDate), findsWidgets);
           expect(find.textContaining('Date unavailable'), findsNothing);
           if (day case final String raw when raw.isNotEmpty) {
