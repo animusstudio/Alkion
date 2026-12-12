@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
@@ -29,6 +30,42 @@ double logDateColumnWidth(BuildContext context, Iterable<String> dates) {
     painter.dispose();
   }
   return widest.ceilToDouble();
+}
+
+/// Measures a log's date column once and keeps the width while what it
+/// depends on is unchanged: the dates, the text scale, the bold-text setting
+/// and the locale. Owned by the [State] of the widget that draws the log, so
+/// a rebuild (a stream emit, a tab switch) does not lay out every date again.
+final class LogDateColumn {
+  List<String>? _dates;
+  TextScaler? _scaler;
+  bool? _bold;
+  Locale? _locale;
+  double _width = 0;
+
+  /// How many times the dates were measured (tests read it).
+  int measurements = 0;
+
+  /// [logDateColumnWidth] for [dates], measured again only when they, the
+  /// ambient text scale, the bold-text setting or the locale changed.
+  double width(BuildContext context, List<String> dates) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final bold = MediaQuery.boldTextOf(context);
+    final locale = Localizations.maybeLocaleOf(context);
+    if (_dates == null ||
+        _scaler != scaler ||
+        _bold != bold ||
+        _locale != locale ||
+        !listEquals(_dates, dates)) {
+      _width = logDateColumnWidth(context, dates);
+      _dates = List.of(dates);
+      _scaler = scaler;
+      _bold = bold;
+      _locale = locale;
+      measurements++;
+    }
+    return _width;
+  }
 }
 
 /// The date's style in a [LogRow].
@@ -62,7 +99,8 @@ class LogRow extends StatelessWidget {
   /// The change or mark at the end of the row.
   final Widget? change;
 
-  /// The date column's least width (see [logDateColumnWidth]).
+  /// The date column's least width (see [logDateColumnWidth] and
+  /// [LogDateColumn]).
   final double dateWidth;
 
   final VoidCallback? onTap;

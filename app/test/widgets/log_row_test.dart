@@ -225,6 +225,60 @@ void main() {
     expect(value.center.dy, closeTo(date.center.dy, 1));
   });
 
+  group('LogDateColumn', () {
+    /// Builds a row per date with [column]'s width, at [scale].
+    Widget hostFor(LogDateColumn column, List<String> dates, double scale) =>
+        _host([
+          Builder(
+            builder: (context) {
+              final width = column.width(context, dates);
+              return Column(
+                children: [
+                  for (final date in dates) _row(date, dateWidth: width),
+                ],
+              );
+            },
+          ),
+        ], textScale: scale);
+
+    testWidgets('measures once for the same dates, again for new dates or a '
+        'new text scale, and keeps the width', (tester) async {
+      final column = LogDateColumn();
+      final dates = ['9 Jan', '25 Nov 2025'];
+      await tester.pumpWidget(hostFor(column, dates, 1));
+      expect(column.measurements, 1);
+      final width = tester.getTopLeft(find.text('80.5kg').first).dx - 16 - 12;
+      // A rebuild (a stream emit, a tab switch) with the same dates.
+      await tester.pumpWidget(hostFor(column, [...dates], 1));
+      await tester.pumpWidget(hostFor(column, [...dates], 1));
+      expect(column.measurements, 1);
+      expect(tester.getTopLeft(find.text('80.5kg').first).dx - 16 - 12, width);
+      await tester.pumpWidget(hostFor(column, [...dates, '1 Jan'], 1));
+      expect(column.measurements, 2);
+      await tester.pumpWidget(hostFor(column, [...dates, '1 Jan'], 2));
+      expect(column.measurements, 3);
+    });
+
+    testWidgets('gives the width logDateColumnWidth gives', (tester) async {
+      final column = LogDateColumn();
+      late double fromHolder, direct;
+      await tester.pumpWidget(
+        _host([
+          Builder(
+            builder: (context) {
+              final dates = ['9 Jan', '25 Nov 2025'];
+              fromHolder = column.width(context, dates);
+              direct = logDateColumnWidth(context, dates);
+              return const SizedBox.shrink();
+            },
+          ),
+        ]),
+      );
+      expect(fromHolder, direct);
+      expect(fromHolder, greaterThan(0));
+    });
+  });
+
   testWidgets('reads as one node; with a tap it is one 48 dp button that '
       'reaches the edges, its hairline inset', (tester) async {
     final handle = tester.ensureSemantics();

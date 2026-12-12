@@ -407,7 +407,7 @@ class _LogTodayButton extends StatelessWidget {
 /// The bodyweight entries, newest first, as flat rows between hairlines:
 /// the date, the weight and the signed change from the previous readable
 /// entry. Rows reach their parent's edges; content is inset 16 dp.
-class BodyweightHistoryCard extends StatelessWidget {
+class BodyweightHistoryCard extends StatefulWidget {
   const BodyweightHistoryCard({
     super.key,
     required this.entries,
@@ -440,11 +440,19 @@ class BodyweightHistoryCard extends StatelessWidget {
   final ValueChanged<BodyweightEntry>? onEdit;
 
   @override
+  State<BodyweightHistoryCard> createState() => _BodyweightHistoryCardState();
+}
+
+class _BodyweightHistoryCardState extends State<BodyweightHistoryCard> {
+  /// The date column, measured again only when the dates change.
+  final _dateColumn = LogDateColumn();
+
+  @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final l = AppLocalizations.of(context);
     final localeName = Localizations.localeOf(context).toLanguageTag();
-    final unitLabel = unit == Unit.lb ? 'lb' : 'kg';
+    final unitLabel = widget.unit == Unit.lb ? 'lb' : 'kg';
 
     // Rounded to what the rows show, so a delta is the change between two
     // displayed weights. Each readable row compares with the previous
@@ -452,34 +460,39 @@ class BodyweightHistoryCard extends StatelessWidget {
     final shown = <double?>[];
     final previous = <double?>[];
     double? last;
-    for (final entry in entries) {
+    for (final entry in widget.entries) {
       final kg = entry.weightKg;
       final value = kg == null
           ? null
-          : roundBodyweight(UnitService.fromKg(kg, unit));
+          : roundBodyweight(UnitService.fromKg(kg, widget.unit));
       shown.add(value);
       previous.add(last);
       if (value != null) last = value;
     }
 
     // Newest first.
-    final collapsed = !expanded && entries.length > collapsedRows;
-    final count = collapsed ? collapsedRows : entries.length;
-    final day = today ?? DateTime.now();
+    final collapsed =
+        !widget.expanded &&
+        widget.entries.length > BodyweightHistoryCard.collapsedRows;
+    final count = collapsed
+        ? BodyweightHistoryCard.collapsedRows
+        : widget.entries.length;
+    final day = widget.today ?? DateTime.now();
     String dateOf(BodyweightEntry entry) => entry.dateAvailable
         ? fmtDateInYear(entry.date, localeName, today: day, weekday: true)
         : l.plainTodayNoDate;
     final dates = [
-      for (var i = 0; i < count; i++) dateOf(entries[entries.length - 1 - i]),
+      for (var i = 0; i < count; i++)
+        dateOf(widget.entries[widget.entries.length - 1 - i]),
     ];
-    final dateWidth = logDateColumnWidth(context, dates);
+    final dateWidth = _dateColumn.width(context, dates);
     final rows = <Widget>[];
     for (var i = 0; i < count; i++) {
-      final index = entries.length - 1 - i;
+      final index = widget.entries.length - 1 - i;
       rows.add(
         _row(
           context,
-          entry: entries[index],
+          entry: widget.entries[index],
           date: dates[i],
           dateWidth: dateWidth,
           value: shown[index],
@@ -500,13 +513,13 @@ class BodyweightHistoryCard extends StatelessWidget {
           if (collapsed)
             TextButton(
               key: const Key('bodyweight-show-all'),
-              onPressed: onShowAll,
+              onPressed: widget.onShowAll,
               style: TextButton.styleFrom(
                 minimumSize: const Size(48, 48),
                 shape: const RoundedRectangleBorder(),
               ),
               child: Text(
-                l.bodyweightShowAll(entries.length),
+                l.bodyweightShowAll(widget.entries.length),
                 style: WorkoutType.body(
                   size: 14,
                   weight: FontWeight.w500,
@@ -532,7 +545,7 @@ class BodyweightHistoryCard extends StatelessWidget {
   }) {
     final diff = value != null && prevValue != null ? value - prevValue : null;
     final editable =
-        onEdit != null &&
+        widget.onEdit != null &&
         entry.dateAvailable &&
         entry.id != null &&
         entry.localRevision != null;
@@ -584,7 +597,7 @@ class BodyweightHistoryCard extends StatelessWidget {
                   color:
                       bodyweightDeltaTone(
                             displayedBodyweightDelta(diff),
-                            goal,
+                            widget.goal,
                           ) ==
                           DeltaTone.good
                       ? tokens.accentText
@@ -593,7 +606,7 @@ class BodyweightHistoryCard extends StatelessWidget {
               ),
             )
           : null,
-      onTap: editable ? () => onEdit!(entry) : null,
+      onTap: editable ? () => widget.onEdit!(entry) : null,
       onTapHint: editable ? l.bodyweightEditTitle : null,
     );
   }

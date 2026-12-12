@@ -145,6 +145,9 @@ class _ProgressExerciseSectionState extends State<ProgressExerciseSection> {
   String? _seriesKey;
   Stream<List<ProgressPoint>>? _series;
 
+  /// The log's date column, measured again only when its dates change.
+  final _dateColumn = LogDateColumn();
+
   @override
   void initState() {
     super.initState();
@@ -333,6 +336,7 @@ class _ProgressExerciseSectionState extends State<ProgressExerciseSection> {
               key: ValueKey('progress-lift:${shown.contextId}'),
               top: top,
               today: _today,
+              dateColumn: _dateColumn,
               metricId: _metric,
               metric: kMetrics.firstWhere((m) => m.id == _metric),
               rawSeries: points,
@@ -736,6 +740,7 @@ class _LiftView extends StatelessWidget {
     super.key,
     required this.top,
     required this.today,
+    required this.dateColumn,
     required this.metricId,
     required this.metric,
     required this.rawSeries,
@@ -748,6 +753,9 @@ class _LiftView extends StatelessWidget {
 
   /// Today, for the log's dates.
   final DateTime today;
+
+  /// Measures the log's date column (owned by the section's state).
+  final LogDateColumn dateColumn;
 
   final String metricId;
   final Metric metric;
@@ -927,7 +935,7 @@ class _LiftView extends StatelessWidget {
       for (final entry in reversed)
         fmtDateInYear(entry.point.date, localeName, today: today),
     ];
-    final dateWidth = logDateColumnWidth(context, dates);
+    final dateWidth = dateColumn.width(context, dates);
 
     return List.generate(reversed.length, (i) {
       final entry = reversed[i];
