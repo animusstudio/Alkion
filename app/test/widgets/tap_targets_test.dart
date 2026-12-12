@@ -7,7 +7,6 @@ import 'package:alkion/widgets/split_card.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/widgets/delete_button.dart';
 import 'package:alkion/widgets/plan_form.dart';
-import 'package:alkion/widgets/progress_widgets.dart';
 import 'package:alkion/widgets/stepper.dart';
 
 import '../support/l10n_harness.dart';
@@ -94,20 +93,6 @@ void main() {
 
     final pill = find.byType(AnimatedContainer);
     expect(tester.getSize(pill), const Size(50, 30));
-  });
-
-  testWidgets('MetricTabs segments are at least 48 tall', (tester) async {
-    await tester.pumpWidget(
-      wrapL10n(
-        SizedBox(
-          width: 360,
-          child: MetricTabs(selected: 'top', onSelect: (_) {}),
-        ),
-      ),
-    );
-
-    final segment = find.byType(GestureDetector).first;
-    expect(tester.getSize(segment).height, greaterThanOrEqualTo(48));
   });
 
   testWidgets('WDeleteButton is at least 48 tall', (tester) async {

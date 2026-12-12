@@ -11,23 +11,23 @@ import '../l10n/app_localizations.dart';
 import '../store/local_store.dart';
 import '../theme/alkion_icon.dart';
 import '../theme/app_theme.dart';
-import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import '../units/unit_format.dart';
 import '../units/unit_service.dart';
 import '../util/dates.dart';
 import '../util/error_message.dart';
-import '../widgets/card.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/glyph_loading.dart';
 import '../widgets/line_chart.dart';
 import '../widgets/pr_badge.dart';
-import '../widgets/progress_widgets.dart';
 import '../widgets/section_label.dart';
+import '../widgets/stat_band.dart';
 import '../widgets/text_motion.dart';
+import '../widgets/text_tabs.dart';
 import 'progress_change.dart';
 import 'progress_exercise_picker.dart';
+import 'slot_summary.dart' show SlotThumbnail;
 
 // ── e1RM formatting ──────────────────────────────────────────────────────────
 
@@ -52,19 +52,69 @@ double roundProgressE1rm(double display, Unit unit) =>
 /// Epley's estimate in kg, unrounded: the view rounds it once, for display.
 double progressE1rmKg(double weightKg, int reps) => weightKg * (1 + reps / 30);
 
+// ── Metrics ──────────────────────────────────────────────────────────────────
+
+/// One of the Exercise section's metrics.
+///
+/// [id] is used for selection state. [wt]: values are weights (converted
+/// through [UnitService]). [reps]: values carry a rep count (the top set
+/// reads "×8"). [pr]: the log marks a PR workout instead of its change.
+class Metric {
+  final String id;
+  final bool wt;
+  final bool reps;
+  final bool pr;
+
+  const Metric(this.id, {this.wt = false, this.reps = false, this.pr = false});
+}
+
+/// The four metrics in display order. Display names are localized through
+/// [metricLabel] (the log's title) and [metricShort] (the tabs), keyed by
+/// [Metric.id].
+const kMetrics = [
+  Metric('top', wt: true, reps: true, pr: true),
+  Metric('e1rm', wt: true),
+  Metric('volume', wt: true),
+  Metric('reps'),
+];
+
+/// Localized full label for a metric (the log's title).
+String metricLabel(AppLocalizations l, String id) => switch (id) {
+  'e1rm' => l.progressMetricEst1rm,
+  'volume' => l.progressMetricVolume,
+  'reps' => l.progressMetricTopReps,
+  _ => l.progressMetricTopSet,
+};
+
+/// Localized short label for a metric (the tabs).
+String metricShort(AppLocalizations l, String id) => switch (id) {
+  'e1rm' => l.progressMetricEst1rm,
+  'volume' => l.progressMetricVolume,
+  'reps' => l.progressMetricReps,
+  _ => l.progressMetricTopSet,
+};
+
 // ── Section ──────────────────────────────────────────────────────────────────
 
-/// Progress's Exercise section: one catalog setup's trend at a time.
+/// Progress's Exercise section: one exercise, and one of its variations on
+/// one machine at a time.
+///
+/// The exercise header (artwork, name, primary muscles and the workouts
+/// counted across all its variations and machines) opens the exercise
+/// picker. With more than one logged variation or machine a selector names
+/// the shown one and opens the variation picker. Metric tabs, the chart, the
+/// three figures and the log below belong to the shown variation and machine
+/// only, read through [ProgressRepository.watchCatalogSeriesFor] for that
+/// exact setup, so two variations (or two machines) never share a line, a
+/// best or a count.
 ///
 /// Opens on [initialExerciseId]'s most recently trained setup when given (a
 /// PR row on Today), otherwise on the last trained setup, or a plain empty
-/// state when nothing is logged. The picker chooses family, then variant,
-/// then setup. Every value is read from catalog evidence only, through
-/// [ProgressRepository.watchCatalogSeriesFor] for the chosen exact setup, so
-/// two variants (or two setups) never share a line or a best.
+/// state when nothing is logged.
 ///
 /// Needs a [LocalDatabase] and a [UnitService] from the tree; reads the
-/// optional [CatalogScope] for localized family/variant names and regions.
+/// optional [CatalogScope] for localized names, regions and artwork. Pads its
+/// own content, so its rows' press highlight reaches the screen edges.
 class ProgressExerciseSection extends StatefulWidget {
   const ProgressExerciseSection({super.key, this.initialExerciseId});
 
@@ -112,18 +162,21 @@ class _ProgressExerciseSectionState extends State<ProgressExerciseSection> {
     return _series!;
   }
 
-  ProgressSetupHistory? _shown(List<ProgressSetupHistory> setups) {
-    for (final s in setups) {
-      if (s.contextId == _picked) return s;
+  ProgressPickerEntry? _shown(List<ProgressPickerEntry> entries) {
+    ProgressPickerEntry? entryOf(ProgressSetupHistory? setup) => setup == null
+        ? null
+        : entries.firstWhere((e) => e.contextId == setup.contextId);
+    for (final e in entries) {
+      if (e.contextId == _picked) return e;
     }
     if (widget.initialExerciseId case final id?) {
       final own = [
-        for (final s in setups)
-          if (s.selection.exerciseId == id) s,
+        for (final e in entries)
+          if (e.selection.exerciseId == id) e.setup,
       ];
-      if (own.isNotEmpty) return lastTrainedSetup(own) ?? own.first;
+      if (own.isNotEmpty) return entryOf(lastTrainedSetup(own) ?? own.first);
     }
-    return lastTrainedSetup(setups);
+    return entryOf(lastTrainedSetup([for (final e in entries) e.setup]));
   }
 
   List<ProgressPickerEntry> _entries(List<ProgressSetupHistory> setups) {
@@ -145,19 +198,35 @@ class _ProgressExerciseSectionState extends State<ProgressExerciseSection> {
     );
   }
 
-  Future<void> _openPicker(
-    List<ProgressPickerEntry> entries,
-    String? current,
-  ) async {
-    final chosen = await showProgressExercisePicker(
-      context,
-      entries: entries,
-      currentContextId: current,
-    );
+  void _show(ProgressPickerEntry? chosen) {
     if (chosen != null && mounted) {
       setState(() => _picked = chosen.contextId);
     }
   }
+
+  Future<void> _openExercisePicker(
+    List<ProgressPickerEntry> entries,
+    String? current,
+  ) async => _show(
+    await showProgressExercisePicker(
+      context,
+      entries: entries,
+      currentExerciseKey: current,
+    ),
+  );
+
+  Future<void> _openVariationPicker(
+    ProgressExerciseGroup group,
+    List<ProgressPickerEntry> options,
+    String current,
+  ) async => _show(
+    await showProgressVariationPicker(
+      context,
+      group: group,
+      options: options,
+      currentContextId: current,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -174,38 +243,52 @@ class _ProgressExerciseSectionState extends State<ProgressExerciseSection> {
         final setups = snap.data;
         if (setups == null) return const _ProgressExerciseSkeleton();
         final entries = _entries(setups);
-        final shown = _shown(setups);
+        final shown = _shown(entries);
         if (shown == null) {
           return _ProgressExerciseEmpty(
             onOpenPicker: entries.isEmpty
                 ? null
-                : () => _openPicker(entries, null),
+                : () => _openExercisePicker(entries, null),
           );
         }
-        final entry = entries.firstWhere((e) => e.contextId == shown.contextId);
-        final selector = ProgressSelectorRow(
-          key: const Key('progress-exercise-selector'),
-          icon: AlkionGlyph.workout,
-          title: entry.variantLabel,
-          subtitle: entry.subtitle,
-          onTap: () => _openPicker(entries, shown.contextId),
-        );
+        final group = ProgressExerciseGroup.from(
+          entries,
+        ).firstWhere((g) => g.key == shown.exerciseKey);
+        final options = group.optionsWith(shown);
+        final top = <Widget>[
+          _ExerciseHeader(
+            group: group,
+            shown: shown,
+            onTap: () => _openExercisePicker(entries, group.key),
+          ),
+          const ProgressHairline(),
+          if (options.length > 1) ...[
+            _VariationSelector(
+              key: const Key('progress-exercise-selector'),
+              shown: shown,
+              onTap: () =>
+                  _openVariationPicker(group, options, shown.contextId),
+            ),
+            const ProgressHairline(),
+          ] else if (shown.variationLabel != group.label ||
+              !shown.plainMachine) ...[
+            _VariationLine(shown: shown),
+            const ProgressHairline(),
+          ],
+        ];
         final l = AppLocalizations.of(context);
         if (!shown.selection.supportsLoadProgression) {
           return _ProgressExerciseFrame(
-            children: [
-              selector,
-              _ProgressMessage(l.catalogProgressUnsupported),
-            ],
+            children: [...top, _ProgressMessage(l.catalogProgressUnsupported)],
           );
         }
         return StreamBuilder<List<ProgressPoint>>(
-          stream: _seriesFor(shown),
+          stream: _seriesFor(shown.setup),
           builder: (context, series) {
             if (series.hasError) {
               return _ProgressExerciseFrame(
                 children: [
-                  selector,
+                  ...top,
                   _ProgressExerciseError(
                     error: series.error!,
                     onRetry: () => setState(() => _series = null),
@@ -216,20 +299,21 @@ class _ProgressExerciseSectionState extends State<ProgressExerciseSection> {
             final points = series.data;
             if (points == null) {
               return _ProgressExerciseFrame(
-                children: [selector, const _ProgressExerciseSkeleton()],
+                children: [...top, const _ProgressExerciseSkeleton()],
               );
             }
             if (points.isEmpty) {
               return _ProgressExerciseFrame(
                 children: [
-                  selector,
+                  ...top,
                   _ProgressMessage(l.catalogProgressNeverLogged),
                 ],
               );
             }
             return _LiftView(
               key: ValueKey('progress-lift:${shown.contextId}'),
-              selector: selector,
+              top: top,
+              workouts: shown.setup.loggedDays,
               metricId: _metric,
               metric: kMetrics.firstWhere((m) => m.id == _metric),
               rawSeries: points,
@@ -243,23 +327,254 @@ class _ProgressExerciseSectionState extends State<ProgressExerciseSection> {
   }
 }
 
+Widget _inset(Widget child) =>
+    Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: child);
+
 /// The section's scrolling frame: status-bar inset on top, the tab bar's
-/// inset at the bottom, 16 dp sides.
+/// inset at the bottom. Rows reach the screen edges; the rest is inset.
 class _ProgressExerciseFrame extends StatelessWidget {
   const _ProgressExerciseFrame({required this.children});
 
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: EdgeInsets.fromLTRB(
-      16,
-      8 + MediaQuery.paddingOf(context).top,
-      16,
-      bottomNavInset(context),
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: ListView(
+      padding: EdgeInsets.fromLTRB(
+        0,
+        4 + MediaQuery.paddingOf(context).top,
+        0,
+        bottomNavInset(context),
+      ),
+      children: children,
     ),
-    children: children,
   );
+}
+
+/// Secondary lines of the header and the selector.
+TextStyle _lineStyle(WorkoutTokens t) =>
+    WorkoutType.body(size: 13, color: t.dim);
+
+/// The exercise: its artwork (the neutral tile when there is none), its
+/// name, its primary muscles and the workouts logged across all its
+/// variations and machines. One button that opens the exercise picker.
+class _ExerciseHeader extends StatelessWidget {
+  const _ExerciseHeader({
+    required this.group,
+    required this.shown,
+    required this.onTap,
+  });
+
+  final ProgressExerciseGroup group;
+  final ProgressPickerEntry shown;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final t = context.tokens;
+    final last = group.lastDate;
+    // At large text the artwork steps down to the picker's size, so the
+    // name and its lines keep room for whole words on a narrow phone.
+    final compact = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        onTapHint: l.progressChooseExercise,
+        child: InkWell(
+          key: const Key('progress-exercise-header'),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+              child: Row(
+                children: [
+                  SlotThumbnail(
+                    exerciseId: shown.selection.exerciseId,
+                    selection: shown.selection,
+                    width: compact ? 52 : 76,
+                    height: compact ? 56 : 82,
+                  ),
+                  SizedBox(width: compact ? 12 : 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Resolves when the exercise changes, not on first
+                        // show.
+                        RevealText(
+                          group.label,
+                          key: const Key('progress-exercise-name'),
+                          fit: true,
+                          maxLines: 3,
+                          onMount: false,
+                          style: WorkoutType.display(size: 22, color: t.text),
+                        ),
+                        const SizedBox(height: 4),
+                        FitLabel(
+                          shown.muscles,
+                          key: const Key('progress-exercise-muscles'),
+                          maxLines: 3,
+                          style: _lineStyle(t),
+                        ),
+                        if (group.workouts > 0 && last != null) ...[
+                          const SizedBox(height: 2),
+                          FitLabel(
+                            l.progressExerciseWorkoutsLast(
+                              group.workouts,
+                              progressPickerDate(l, last),
+                            ),
+                            key: const Key('progress-exercise-workouts'),
+                            maxLines: 3,
+                            style: _lineStyle(t),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  AlkionIcon(AlkionGlyph.chevronDown, size: 20, color: t.dim),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The shown variation and machine, when the exercise has more than one
+/// logged: a caption, the variation's name and its machine's line, with a
+/// swap glyph. One button that opens the variation picker.
+class _VariationSelector extends StatelessWidget {
+  const _VariationSelector({
+    super.key,
+    required this.shown,
+    required this.onTap,
+  });
+
+  final ProgressPickerEntry shown;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final t = context.tokens;
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        onTapHint: l.progressChooseVariation,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FitLabel(
+                          l.progressExerciseVariationMachine.toUpperCase(),
+                          maxLines: 2,
+                          style: TextTabs.captionStyle(t.dim),
+                        ),
+                        const SizedBox(height: 4),
+                        RevealText(
+                          shown.variationLabel,
+                          key: const Key('progress-exercise-variation-name'),
+                          fit: true,
+                          maxLines: 3,
+                          onMount: false,
+                          style: WorkoutType.body(size: 16, color: t.text),
+                        ),
+                        const SizedBox(height: 2),
+                        FitLabel(
+                          progressMachineLine(l, shown),
+                          key: const Key('progress-exercise-machine'),
+                          maxLines: 3,
+                          style: _lineStyle(t),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _SwapGlyph(color: t.dim),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Up and down chevrons stacked: "choose another of these".
+class _SwapGlyph extends StatelessWidget {
+  const _SwapGlyph({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 20,
+    height: 26,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        Positioned(
+          top: 0,
+          child: AlkionIcon(AlkionGlyph.chevronUp, size: 18, color: color),
+        ),
+        Positioned(
+          bottom: 0,
+          child: AlkionIcon(AlkionGlyph.chevronDown, size: 18, color: color),
+        ),
+      ],
+    ),
+  );
+}
+
+/// The only logged variation and machine, named when that adds to the
+/// header: the variation's name differs from the exercise's, or the machine
+/// is not the plain default one. Not pressable.
+class _VariationLine extends StatelessWidget {
+  const _VariationLine({required this.shown});
+
+  final ProgressPickerEntry shown;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Padding(
+      key: const Key('progress-exercise-variation'),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: FitLabel.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: shown.variationLabel,
+              style: WorkoutType.body(size: 15, color: t.text),
+            ),
+            if (!shown.plainMachine)
+              TextSpan(
+                text: ' · ${shown.machineLabel}',
+                style: WorkoutType.body(size: 15, color: t.dim),
+              ),
+          ],
+        ),
+        maxLines: 3,
+      ),
+    );
+  }
 }
 
 class _ProgressExerciseSkeleton extends StatelessWidget {
@@ -267,7 +582,7 @@ class _ProgressExerciseSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
     child: GlyphSkeleton.blocks(const [
       GlyphBlock(36, widthFactor: .8),
       GlyphBlock(14, widthFactor: .3, gap: 24),
@@ -285,10 +600,11 @@ class _ProgressMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 32),
-    child: Text(
+    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+    child: FitLabel(
       message,
       key: const Key('catalog-progress-message'),
+      maxLines: 4,
       textAlign: TextAlign.center,
       style: WorkoutType.body(size: 16, color: context.tokens.dim),
     ),
@@ -393,7 +709,8 @@ class _ProgressExerciseEmpty extends StatelessWidget {
 class _LiftView extends StatelessWidget {
   const _LiftView({
     super.key,
-    required this.selector,
+    required this.top,
+    required this.workouts,
     required this.metricId,
     required this.metric,
     required this.rawSeries,
@@ -401,7 +718,11 @@ class _LiftView extends StatelessWidget {
     required this.onMetricChanged,
   });
 
-  final Widget selector;
+  /// The header, and the selector or variation line, above the metric tabs.
+  final List<Widget> top;
+
+  /// The shown setup's workouts, as the selector and the picker count them.
+  final int workouts;
   final String metricId;
   final Metric metric;
   final List<ProgressPoint> rawSeries;
@@ -422,7 +743,7 @@ class _LiftView extends StatelessWidget {
   /// Whether [p] has a value under the active metric. Top, e1RM and reps
   /// read the top set, so a point whose top set is unavailable has none: it
   /// is left out of the chart, Current, Best and the 12wk change, and the
-  /// session log shows it as "—". Volume sums the known sets and keeps it.
+  /// log shows it as "—". Volume sums the known sets and keeps it.
   bool _hasValue(ProgressPoint p) => metricId == 'volume' || p.topAvailable;
 
   // A top set reads as a set weight does on every other screen (whole lb,
@@ -452,12 +773,12 @@ class _LiftView extends StatelessWidget {
     final seriesValues = [
       for (final p in rawSeries) _hasValue(p) ? _displayValue(p) : null,
     ];
-    // What the cards and the session log show and subtract. The chart keeps
-    // the raw values, so its y-domain and ticks don't move.
+    // What the figures and the log show and subtract. The chart keeps the
+    // raw values, so its y-domain and ticks don't move.
     final shownValues = [
       for (final v in seriesValues) v == null ? null : _roundVal(v),
     ];
-    // The points with a value, oldest first, for the cards.
+    // The points with a value, oldest first, for the figures.
     final statPoints = <ProgressDeltaPoint>[
       for (var i = 0; i < rawSeries.length; i++)
         if (shownValues[i] case final v?)
@@ -465,7 +786,7 @@ class _LiftView extends StatelessWidget {
     ];
 
     // Chart series — values already in display units.
-    final chartSeries = [
+    final chartSeries = <LineChartPoint>[
       for (var i = 0; i < rawSeries.length; i++)
         if (seriesValues[i] case final v?)
           (date: rawSeries[i].date, value: v, reps: rawSeries[i].topReps),
@@ -473,38 +794,41 @@ class _LiftView extends StatelessWidget {
 
     return _ProgressExerciseFrame(
       children: [
-        // (1) Title block
-        Padding(
-          padding: const EdgeInsets.only(bottom: 16),
-          child: FitLabel(
-            l.progressTrend(metricName),
-            maxLines: 2,
-            style: WorkoutType.display(size: 28, weight: FontWeight.w500),
+        ...top,
+        const SizedBox(height: 8),
+
+        // Metric tabs
+        _inset(
+          TextTabs<String>(
+            key: const Key('progress-exercise-metrics'),
+            style: TextTabStyle.word,
+            semanticsLabel: l.progressSectionExercise,
+            options: [
+              for (final m in kMetrics)
+                TextTab(
+                  value: m.id,
+                  label: metricShort(l, m.id),
+                  key: ValueKey('progress-metric-${m.id}'),
+                ),
+            ],
+            selected: metricId,
+            onSelected: onMetricChanged,
           ),
         ),
-
-        // (2) Exercise selector
-        selector,
         const SizedBox(height: 16),
 
-        // (3) Metric tabs
-        MetricTabs(selected: metricId, onSelect: onMetricChanged),
-        const SizedBox(height: 16),
-
-        // (4) Chart. Fewer than 2 points can't draw a trend, so they get an
-        // explanatory message instead.
-        WCard(
-          padding: const EdgeInsets.fromLTRB(8, 16, 8, 10),
-          child: chartSeries.length < 2
+        // Chart, on the page. Fewer than 2 points can't draw a trend, so
+        // they get an explanatory message instead.
+        _inset(
+          chartSeries.length < 2
               ? SizedBox(
                   height: 210,
                   child: Center(
-                    child: Text(
-                      rawSeries.isEmpty
-                          ? l.progressNoSessions
-                          : l.progressTrendNeedsMore,
+                    child: FitLabel(
+                      l.progressTrendNeedsMore,
+                      maxLines: 4,
                       textAlign: TextAlign.center,
-                      style: WorkoutType.body(size: 12, color: tokens.faint),
+                      style: WorkoutType.body(size: 13, color: tokens.dim),
                     ),
                   ),
                 )
@@ -519,50 +843,193 @@ class _LiftView extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         if (rawSeries.any((p) => p.coverage?.complete == false)) ...[
-          Text(
-            l.alkionKnownSubtotal(
-              rawSeries.fold<int>(0, (n, p) => n + (p.coverage?.known ?? 0)),
-              rawSeries.fold<int>(0, (n, p) => n + (p.coverage?.total ?? 0)),
+          _inset(
+            FitLabel(
+              l.alkionKnownSubtotal(
+                rawSeries.fold<int>(0, (n, p) => n + (p.coverage?.known ?? 0)),
+                rawSeries.fold<int>(0, (n, p) => n + (p.coverage?.total ?? 0)),
+              ),
+              maxLines: 4,
+              style: WorkoutType.body(size: 12, color: tokens.faint),
             ),
-            style: WorkoutType.body(size: 12, color: tokens.faint),
           ),
           const SizedBox(height: 8),
         ],
-        // (5) BigStat cards
-        _BigStatRow(
-          points: statPoints,
-          metric: metric,
-          unit: unit,
-          fmtVal: _fmtVal,
+
+        // Figures
+        _inset(
+          _LiftStats(
+            points: statPoints,
+            metric: metric,
+            unit: unit,
+            fmtVal: _fmtVal,
+          ),
         ),
         const SizedBox(height: 24),
 
-        // (6) Session log
-        SectionLabel(
-          label: l.progressBySession(metricName),
-          action: Text(
-            l.progressSessionsCount(rawSeries.length),
-            style: WorkoutType.mono(size: 12, color: tokens.dim),
+        // Log
+        _inset(
+          SectionLabel(
+            key: const Key('progress-exercise-log-label'),
+            label: l.progressByWorkout(metricName),
+            action: Text(
+              l.progressWorkoutsCount(workouts),
+              key: const Key('progress-exercise-log-count'),
+              style: WorkoutType.mono(size: 12, color: tokens.dim),
+            ),
           ),
         ),
-        const SizedBox(height: 8),
-        _SessionLogCard(
-          rawSeries: rawSeries,
-          seriesValues: shownValues,
-          metric: metric,
-          unit: unit,
-          tokens: tokens,
-          fmtVal: _fmtVal,
-        ),
+        const SizedBox(height: 4),
+        ..._logRows(context, shownValues, unit),
       ],
     );
   }
+
+  /// The log, newest first: date, value, and the change from the nearest
+  /// older workout with a value (or the PR mark), between hairlines.
+  List<Widget> _logRows(
+    BuildContext context,
+    List<double?> seriesValues,
+    String unit,
+  ) {
+    final tokens = context.tokens;
+    final l = AppLocalizations.of(context);
+    final localeName = Localizations.localeOf(context).toLanguageTag();
+    // Newest first.
+    final reversed = List.generate(rawSeries.length, (i) {
+      final origIdx = rawSeries.length - 1 - i;
+      return (point: rawSeries[origIdx], value: seriesValues[origIdx]);
+    });
+
+    return List.generate(reversed.length, (i) {
+      final entry = reversed[i];
+      final p = entry.point;
+      final v = entry.value;
+      // The nearest older workout with a value: a change is never measured
+      // from a missing one.
+      ({ProgressPoint point, double value})? prevEntry;
+      for (final older in reversed.skip(i + 1)) {
+        if (older.value case final value?) {
+          prevEntry = (point: older.point, value: value);
+          break;
+        }
+      }
+
+      // Delta label: for Top set, fall back to the rep change when the
+      // weight equals the previous workout's; otherwise a plain signed
+      // value. The oldest workout has nothing to compare against, so its
+      // change slot stays empty.
+      final String deltaLabel;
+      final Color deltaColor;
+      if (prevEntry == null || v == null) {
+        deltaLabel = '';
+        deltaColor = tokens.faint;
+      } else if (metric.reps) {
+        final c = topSetChange(
+          prevWeight: prevEntry.value,
+          prevReps: prevEntry.point.topReps,
+          curWeight: v,
+          curReps: p.topReps,
+        );
+        deltaLabel = changeLabel(l, c, fmtVal: _fmtVal);
+        final up =
+            (c is WeightChange && c.delta > 0) ||
+            (c is RepChange && c.delta > 0);
+        deltaColor = up && deltaLabel != l.progressSame
+            ? tokens.accentText
+            : tokens.faint;
+      } else {
+        final diff = v - prevEntry.value;
+        deltaLabel = signedChange(diff, _fmtVal, l);
+        deltaColor = diff > 0 && deltaLabel != l.progressSame
+            ? tokens.accentText
+            : tokens.faint;
+      }
+
+      return MergeSemantics(
+        key: ValueKey('progress-exercise-log-$i'),
+        child: _inset(
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: tokens.line)),
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                child: Row(
+                  children: [
+                    // Date
+                    SizedBox(
+                      width: 58,
+                      child: FitLabel(
+                        fmtDate(p.date, localeName),
+                        maxLines: 2,
+                        style: WorkoutType.mono(size: 12, color: tokens.dim),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    // Value + reps for top metric
+                    Expanded(
+                      child: v == null
+                          ? Text(
+                              '—',
+                              semanticsLabel: l.alkionValuesUnavailable,
+                              style: WorkoutType.mono(
+                                size: 14,
+                                weight: FontWeight.w400,
+                                color: tokens.text,
+                              ),
+                            )
+                          : _ValueLabel(
+                              value: _fmtVal(v),
+                              unit: unit,
+                              reps: metric.reps ? p.topReps : null,
+                              tokens: tokens,
+                            ),
+                    ),
+                    const SizedBox(width: 8),
+                    // PR badge or delta, fixed width so it doesn't move the
+                    // column when switching metric.
+                    SizedBox(
+                      width: 64,
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: metric.pr && p.isPr
+                            ? const PRBadge(small: true)
+                            : FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  deltaLabel,
+                                  textAlign: TextAlign.right,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: WorkoutType.mono(
+                                    size: 12,
+                                    weight: FontWeight.w400,
+                                    color: deltaColor,
+                                  ),
+                                ),
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    });
+  }
 }
 
-// ── BigStatRow ────────────────────────────────────────────────────────────────
+// ── Figures ──────────────────────────────────────────────────────────────────
 
-class _BigStatRow extends StatelessWidget {
-  const _BigStatRow({
+/// Current, Best and the 12-week change of the shown metric, in the shared
+/// stat band.
+class _LiftStats extends StatelessWidget {
+  const _LiftStats({
     required this.points,
     required this.metric,
     required this.unit,
@@ -579,29 +1046,18 @@ class _BigStatRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    Widget tile(
-      String label,
-      String value,
-      String? shownUnit, {
-      bool accent = false,
-    }) => WCard(
-      padding: const EdgeInsets.all(16),
-      child: UnitSwap(
-        unitKey: shownUnit ?? '',
-        child: BigStat(
-          label: label,
-          value: value,
-          unit: shownUnit,
-          accent: accent,
-        ),
-      ),
-    );
+    String? unitOrNull(String u) => u.isEmpty ? null : u;
+    const key = Key('progress-exercise-stats');
     if (points.isEmpty) {
-      return ProgressStatRow(
-        children: [
-          tile(l.progressStatCurrent, '—', unit),
-          tile(l.progressStatBest, '—', unit),
-          tile(l.progressStat12wkDelta, '—', unit),
+      return StatBand(
+        key: key,
+        cells: [
+          for (final label in [
+            l.progressStatCurrent,
+            l.progressStatBest,
+            l.progressStat12wkDelta,
+          ])
+            StatCell(label: label, value: '—', unit: unitOrNull(unit)),
         ],
       );
     }
@@ -609,13 +1065,13 @@ class _BigStatRow extends StatelessWidget {
     final last = points.last.value;
     final best = points.map((p) => p.value).reduce((a, b) => a > b ? a : b);
 
-    // Current card unit: for the `top` metric, append ' ×{topReps}'
+    // Current's unit: for the `top` metric, append ' ×{topReps}'.
     final currentUnit = metric.reps ? '$unit ×${points.last.reps}' : unit;
 
     // 12wk delta: for Top set, fall back to the rep change when the weight
-    // itself didn't move. A weight change keeps the unit in the tile's own
-    // slot, styled the same as Current/Best; a rep change or "same" has no
-    // weight unit to show there.
+    // itself didn't move. A weight change keeps the unit in its own slot,
+    // styled the same as Current/Best; a rep change or "same" has no weight
+    // unit to show there.
     final delta12wk = progressDeltaStat(
       l,
       points: points,
@@ -624,174 +1080,26 @@ class _BigStatRow extends StatelessWidget {
       fmtVal: fmtVal,
     );
 
-    return ProgressStatRow(
-      children: [
-        tile(
-          l.progressStatCurrent,
-          fmtVal(last),
-          currentUnit.isNotEmpty ? currentUnit : null,
+    return StatBand(
+      key: key,
+      cells: [
+        StatCell(
+          label: l.progressStatCurrent,
+          value: fmtVal(last),
+          unit: unitOrNull(currentUnit),
         ),
-        tile(
-          l.progressStatBest,
-          fmtVal(best),
-          unit.isNotEmpty ? unit : null,
+        StatCell(
+          label: l.progressStatBest,
+          value: fmtVal(best),
+          unit: unitOrNull(unit),
           accent: true,
         ),
-        tile(l.progressStat12wkDelta, delta12wk.value, delta12wk.unit),
+        StatCell(
+          label: l.progressStat12wkDelta,
+          value: delta12wk.value,
+          unit: delta12wk.unit,
+        ),
       ],
-    );
-  }
-}
-
-// ── SessionLogCard ────────────────────────────────────────────────────────────
-
-class _SessionLogCard extends StatelessWidget {
-  const _SessionLogCard({
-    required this.rawSeries,
-    required this.seriesValues,
-    required this.metric,
-    required this.unit,
-    required this.tokens,
-    required this.fmtVal,
-  });
-
-  final List<ProgressPoint> rawSeries;
-
-  /// Each point's displayed (rounded) value, parallel to [rawSeries]; null
-  /// where the point has no value under [metric].
-  final List<double?> seriesValues;
-  final Metric metric;
-  final String unit;
-  final WorkoutTokens tokens;
-  final String Function(double) fmtVal;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final localeName = Localizations.localeOf(context).toLanguageTag();
-    // Newest first.
-    final reversed = List.generate(rawSeries.length, (i) {
-      final origIdx = rawSeries.length - 1 - i;
-      return (point: rawSeries[origIdx], value: seriesValues[origIdx]);
-    });
-
-    return WCard(
-      padding: EdgeInsets.zero,
-      child: Column(
-        children: List.generate(reversed.length, (i) {
-          final entry = reversed[i];
-          final p = entry.point;
-          final v = entry.value;
-          // The nearest older session with a value: a change is never
-          // measured from a missing one.
-          ({ProgressPoint point, double value})? prevEntry;
-          for (final older in reversed.skip(i + 1)) {
-            if (older.value case final value?) {
-              prevEntry = (point: older.point, value: value);
-              break;
-            }
-          }
-          final isLast = i == reversed.length - 1;
-
-          // Delta label: for Top set, fall back to the rep change when the
-          // weight equals the previous session's; otherwise a plain signed
-          // value. The oldest session has nothing to compare against, so its
-          // change slot stays empty.
-          final String deltaLabel;
-          final Color deltaColor;
-          if (prevEntry == null || v == null) {
-            deltaLabel = '';
-            deltaColor = tokens.faint;
-          } else if (metric.reps) {
-            final c = topSetChange(
-              prevWeight: prevEntry.value,
-              prevReps: prevEntry.point.topReps,
-              curWeight: v,
-              curReps: p.topReps,
-            );
-            deltaLabel = changeLabel(l, c, fmtVal: fmtVal);
-            final up =
-                (c is WeightChange && c.delta > 0) ||
-                (c is RepChange && c.delta > 0);
-            deltaColor = up && deltaLabel != l.progressSame
-                ? tokens.accentText
-                : tokens.faint;
-          } else {
-            final diff = v - prevEntry.value;
-            deltaLabel = signedChange(diff, fmtVal, l);
-            deltaColor = diff > 0 && deltaLabel != l.progressSame
-                ? tokens.accentText
-                : tokens.faint;
-          }
-
-          return Container(
-            decoration: BoxDecoration(
-              border: isLast
-                  ? null
-                  : Border(bottom: BorderSide(color: tokens.line, width: 1)),
-            ),
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                // Date
-                SizedBox(
-                  width: 58,
-                  child: FitLabel(
-                    fmtDate(p.date, localeName),
-                    maxLines: 2,
-                    style: WorkoutType.mono(size: 12, color: tokens.dim),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                // Value + reps for top metric
-                Expanded(
-                  child: v == null
-                      ? Text(
-                          '—',
-                          semanticsLabel: l.alkionValuesUnavailable,
-                          style: WorkoutType.mono(
-                            size: 14,
-                            weight: FontWeight.w400,
-                            color: tokens.text,
-                          ),
-                        )
-                      : _ValueLabel(
-                          value: fmtVal(v),
-                          unit: unit,
-                          reps: metric.reps ? p.topReps : null,
-                          tokens: tokens,
-                        ),
-                ),
-                const SizedBox(width: 8),
-                // PR badge or delta, fixed width so it doesn't move the
-                // column when switching metric.
-                SizedBox(
-                  width: 64,
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: metric.pr && p.isPr
-                        ? const PRBadge(small: true)
-                        : FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              deltaLabel,
-                              textAlign: TextAlign.right,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: WorkoutType.mono(
-                                size: 12,
-                                weight: FontWeight.w400,
-                                color: deltaColor,
-                              ),
-                            ),
-                          ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        }),
-      ),
     );
   }
 }

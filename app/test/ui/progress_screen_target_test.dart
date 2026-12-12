@@ -3,7 +3,6 @@ import 'package:alkion/ui/bodyweight_view.dart';
 import 'package:alkion/ui/progress_exercise.dart';
 import 'package:alkion/ui/progress_exercise_picker.dart';
 import 'package:alkion/ui/progress_screen.dart';
-import 'package:alkion/widgets/progress_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -55,7 +54,7 @@ void main() {
       );
       expect(find.text(longExercise), findsNothing);
       expect(find.text('Bench Press'), findsNothing);
-      expect(find.byType(ProgressSelectorRow), findsNothing);
+      expect(find.byKey(const Key('progress-exercise-header')), findsNothing);
       await harness.unmount(tester);
     });
   });
@@ -74,15 +73,15 @@ void main() {
       await settleReal(tester, ticks: 20);
       expect(find.byType(BodyweightView), findsOneWidget);
       expect(find.byType(ProgressExerciseSection), findsNothing);
-      // A static header, not a selector that opens an exercise picker.
-      expect(find.byType(ProgressSelectorRow), findsNothing);
+      // A static header, not one that opens an exercise picker.
+      expect(find.byKey(const Key('progress-exercise-header')), findsNothing);
       await tester.tap(find.byKey(const Key('bodyweight-summary')));
       await settleReal(tester, ticks: 5);
       expect(find.byType(ProgressExercisePicker), findsNothing);
 
       await tester.tap(find.byKey(const ValueKey('progress-section-exercise')));
       await settleReal(tester, ticks: 20);
-      await tester.tap(find.byKey(const Key('progress-exercise-selector')));
+      await tester.tap(find.byKey(const Key('progress-exercise-header')));
       await settleReal(tester, ticks: 10);
       final picker = find.byType(ProgressExercisePicker);
       expect(picker, findsOneWidget);

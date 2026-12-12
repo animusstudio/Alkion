@@ -6,7 +6,7 @@ import 'package:alkion/store/local_store.dart';
 import 'package:alkion/ui/add_weight_sheet.dart';
 import 'package:alkion/ui/bodyweight_view.dart';
 import 'package:alkion/util/dates.dart';
-import 'package:alkion/widgets/progress_widgets.dart';
+import 'package:alkion/widgets/stat_band.dart';
 
 import '../../support/icon_finders.dart';
 import 'local_screen_harness.dart';
@@ -45,8 +45,8 @@ Finder _rowButtons() => find.descendant(
 );
 
 List<String> _stats(WidgetTester tester) => [
-  for (final stat in tester.widgetList<BigStat>(find.byType(BigStat)))
-    stat.value,
+  for (final cell in tester.widget<StatBand>(find.byType(StatBand)).cells)
+    cell.value,
 ];
 
 Future<ScreenHarness> _openView(
@@ -60,7 +60,7 @@ Future<ScreenHarness> _openView(
   await tester.pumpWidget(
     harness.wrap(Scaffold(body: BodyweightView(now: _now))),
   );
-  await settleUntilFound(tester, find.byType(BigStat), where: 'stats');
+  await settleUntilFound(tester, find.byType(StatBand), where: 'stats');
   await settleReal(tester, ticks: 5);
   return harness;
 }

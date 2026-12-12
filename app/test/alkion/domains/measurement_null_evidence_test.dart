@@ -16,7 +16,7 @@ import 'package:alkion/ui/bodyweight_view.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/util/dates.dart';
 import 'package:alkion/widgets/line_chart.dart';
-import 'package:alkion/widgets/progress_widgets.dart';
+import 'package:alkion/widgets/stat_band.dart';
 
 import 'local_screen_harness.dart';
 import 'prepared_intent_retry_test.dart' show FaultDatabase;
@@ -261,7 +261,7 @@ void main() {
       expect(chart.series, hasLength(1));
       expect(chart.series.single.value, double.parse(exactKg));
       expect(chart.series.every((e) => e.value.isFinite), isTrue);
-      final stats = tester.widgetList<BigStat>(find.byType(BigStat)).toList();
+      final stats = tester.widget<StatBand>(find.byType(StatBand)).cells;
       expect(stats[0].value, '—');
       expect(stats[1].value, '—');
       // Unreadable weights are ordinary history rows with a formatted date.

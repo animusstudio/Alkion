@@ -570,37 +570,11 @@
   "progressOverviewLoading": "Loading training weeks…",
   "progressOverviewUnavailable": "Training weeks unavailable. They could not be loaded.",
   "progressOverviewPrsUnavailable": "PRs unavailable",
-  "progressOverviewAddedSetup": "Added setup",
   "progressMetricTopSet": "Top set",
   "progressMetricEst1rm": "Est. 1RM",
   "progressMetricVolume": "Volume",
   "progressMetricReps": "Reps",
   "progressMetricTopReps": "Top reps",
-  "progressTrend": "{metric} trend",
-  "@progressTrend": {
-    "placeholders": {
-      "metric": {
-        "type": "String"
-      }
-    }
-  },
-  "progressBySession": "{metric} by session",
-  "@progressBySession": {
-    "placeholders": {
-      "metric": {
-        "type": "String"
-      }
-    }
-  },
-  "progressSessionsCount": "{count, plural, =1{1 session} other{{count} sessions}}",
-  "@progressSessionsCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "progressNoSessions": "No sessions logged yet",
   "progressStatCurrent": "Current",
   "progressStatBest": "Best",
   "progressStat12wkDelta": "12wk Δ",
@@ -694,8 +668,7 @@
       }
     }
   },
-  "progressTrendNeedsMore": "Log one more session to see a trend",
-  "bodyweightTrend": "Bodyweight trend",
+  "progressTrendNeedsMore": "Log one more workout to see a trend",
   "bodyweightTitle": "Bodyweight",
   "bodyweightStatCurrent": "Current",
   "bodyweightStat30Day": "30-day",
@@ -784,14 +757,9 @@
   "navHistory": "History",
   "navPlan": "Plan",
   "profileGroupData": "Data",
-  "progressChange": "CHANGE",
   "progressExerciseEmpty": "No exercise logged yet",
   "progressExerciseEmptyHint": "Log a workout and its exercises show their progress here.",
-  "progressExerciseSearchHint": "Search exercise, variant or setup",
-  "progressExerciseFamilies": "Exercises",
-  "progressExerciseVariants": "Variants",
-  "progressExerciseSetups": "Setups",
-  "progressExerciseLogged": "Logged",
+  "progressExerciseSearchHint": "Search your exercises",
   "progressExerciseNoMatch": "Nothing matches \"{query}\".",
   "@progressExerciseNoMatch": {
     "placeholders": {
@@ -800,31 +768,26 @@
       }
     }
   },
-  "progressExerciseDefaultSetup": "Standard setup",
-  "progressExerciseSetupNumber": "Setup {number}",
-  "@progressExerciseSetupNumber": {
-    "placeholders": {
-      "number": {
-        "type": "int"
-      }
-    }
-  },
-  "progressExerciseSetupCount": "{count, plural, =1{1 setup} other{{count} setups}}",
-  "@progressExerciseSetupCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "progressExerciseVariantCount": "{count, plural, =1{1 variant} other{{count} variants}}",
-  "@progressExerciseVariantCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
+  "progressExerciseNotLogged": "Not logged yet",
+  "progressExerciseVariationMachine": "Variation · machine",
+  "progressChooseVariation": "Choose variation and machine",
+  "progressExerciseWorkoutsLast": "{count, plural, =1{1\u00a0workout · last\u00a0{date}} other{{count}\u00a0workouts · last\u00a0{date}}}",
+  "@progressExerciseWorkoutsLast": {"placeholders": {"count": {"type": "int"}, "date": {"type": "String"}}},
+  "progressExerciseLast": "last\u00a0{date}",
+  "@progressExerciseLast": {"placeholders": {"date": {"type": "String"}}},
+  "progressExerciseVariationsLast": "{count, plural, =1{1\u00a0variation · last\u00a0{date}} other{{count}\u00a0variations · last\u00a0{date}}}",
+  "@progressExerciseVariationsLast": {"placeholders": {"count": {"type": "int"}, "date": {"type": "String"}}},
+  "progressExerciseMachinesLast": "{count, plural, =1{1\u00a0machine · last\u00a0{date}} other{{count}\u00a0machines · last\u00a0{date}}}",
+  "@progressExerciseMachinesLast": {"placeholders": {"count": {"type": "int"}, "date": {"type": "String"}}},
+  "progressMachineStandard": "Standard",
+  "progressMachineNumber": "Machine {number}",
+  "@progressMachineNumber": {"placeholders": {"number": {"type": "int"}}},
+  "progressMachineAdded": "Added machine",
+  "progressByWorkout": "{metric} by workout",
+  "@progressByWorkout": {"placeholders": {"metric": {"type": "String"}}},
+  "progressWorkoutsCount": "{count, plural, =1{1\u00a0workout} other{{count}\u00a0workouts}}",
+  "@progressWorkoutsCount": {"placeholders": {"count": {"type": "int"}}},
+  "bodyweightTrendNeedsMore": "Log one more entry to see a trend",
   "progressExerciseDetailsUnavailable": "Catalog details unavailable",
   "progressSectionsLabel": "Progress sections",
   "progressSectionOverview": "Overview",

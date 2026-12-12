@@ -2,7 +2,6 @@ import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/ui/progress_screen.dart';
 import 'package:alkion/widgets/line_chart.dart';
-import 'package:alkion/widgets/progress_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -11,13 +10,12 @@ import 'progress_exercise_fixture.dart';
 
 final _l = lookupAppLocalizations(const Locale('en'));
 
-Finder _stat(String label) => find.ancestor(
-  of: find.text(label.toUpperCase()),
-  matching: find.byType(BigStat),
-);
-
 String _statValue(WidgetTester tester, String label) =>
-    tester.widget<BigStat>(_stat(label)).value;
+    ProgressCatalogFixture.bandValue(
+      tester,
+      const Key('progress-exercise-stats'),
+      label,
+    );
 
 List<double> _chartValues(WidgetTester tester) => [
   for (final p in tester.widget<LineChart>(find.byType(LineChart)).series)
@@ -63,7 +61,7 @@ void main() {
   final f = ProgressCatalogFixture();
 
   testWidgets(
-    'unavailable top sets are left out of the chart and cards, shown as — in '
+    'unavailable top sets are left out of the chart and stats, shown as — in '
     'the log, and kept in volume',
     (tester) async {
       await f.open(tester);
@@ -84,7 +82,12 @@ void main() {
       expect(_statValue(tester, _l.progressStatCurrent), '102.5');
       expect(_statValue(tester, _l.progressStatBest), '102.5');
       expect(_statValue(tester, _l.progressStat12wkDelta), '+2.5');
-      expect(find.text(_l.progressSessionsCount(4)), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('progress-exercise-log-count')))
+            .data,
+        _l.progressWorkoutsCount(4),
+      );
       final missing = find.byWidgetPredicate(
         (w) =>
             w is Text &&
@@ -93,7 +96,7 @@ void main() {
       );
       expect(missing, findsNWidgets(2));
 
-      await tester.tap(find.text(_l.progressMetricVolume));
+      await tester.tap(find.byKey(const Key('progress-metric-volume')));
       await settleReal(tester, ticks: 5);
       expect(_chartValues(tester), [0, 500, 512.5, 250]);
       await f.close(tester);
