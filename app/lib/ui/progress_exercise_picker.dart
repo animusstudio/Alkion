@@ -15,7 +15,7 @@ import 'slot_summary.dart' show SlotThumbnail;
 
 /// One catalog setup (a variation on one machine) as Progress's Exercise
 /// section and its pickers show it: its exercise, variation and machine, each
-/// with a display label, and its logged days.
+/// with a display label, and its logged workouts.
 ///
 /// Built only from catalog evidence ([ProgressSetupHistory]); a row without
 /// one cannot exist. Two variations of one exercise are two [variationKey]s,
@@ -291,17 +291,26 @@ final class ProgressExerciseGroup {
   ];
 }
 
-/// [date] as the pickers show it, never split across lines.
-String progressPickerDate(AppLocalizations l, String date) =>
-    fmtDate(date, l.localeName).replaceAll(' ', '\u00A0');
+/// [date] as the header, the selector and the pickers show it: with its
+/// year when it is not in [today]'s year, never split across lines.
+String progressPickerDate(
+  AppLocalizations l,
+  String date, {
+  required DateTime today,
+}) => fmtDateInYear(date, l.localeName, today: today).replaceAll(' ', '\u00A0');
 
 /// "{machine} · {n} workouts · last {date}" for a logged setup; the machine
 /// alone for one with nothing logged.
-String progressMachineLine(AppLocalizations l, ProgressPickerEntry e) {
+String progressMachineLine(
+  AppLocalizations l,
+  ProgressPickerEntry e, {
+  required DateTime today,
+}) {
   final last = e.setup.lastDate;
   if (!e.hasData || last == null) return e.machineLabel;
+  final date = progressPickerDate(l, last, today: today);
   return '${e.machineLabel} · '
-      '${l.progressExerciseWorkoutsLast(e.setup.workoutCount, progressPickerDate(l, last))}';
+      '${l.progressExerciseWorkoutsLast(e.setup.workoutCount, date)}';
 }
 
 /// A 1 dp `line` rule inset 16 dp, as every flat list draws it.
@@ -316,17 +325,15 @@ class ProgressHairline extends StatelessWidget {
 }
 
 /// Shows the exercise picker over [entries] and returns the setup to show,
-/// or null when closed without a choice. [currentExerciseKey] is marked.
+/// or null when closed without a choice. [current]'s exercise is marked.
 Future<ProgressPickerEntry?> showProgressExercisePicker(
   BuildContext context, {
   required List<ProgressPickerEntry> entries,
-  String? currentExerciseKey,
+  required DateTime today,
+  ProgressPickerEntry? current,
 }) => _showSheet(
   context,
-  ProgressExercisePicker(
-    entries: entries,
-    currentExerciseKey: currentExerciseKey,
-  ),
+  ProgressExercisePicker(entries: entries, today: today, current: current),
 );
 
 /// Shows the variation picker over [group]'s [options] and returns the
@@ -335,12 +342,14 @@ Future<ProgressPickerEntry?> showProgressVariationPicker(
   BuildContext context, {
   required ProgressExerciseGroup group,
   required List<ProgressPickerEntry> options,
+  required DateTime today,
   String? currentContextId,
 }) => _showSheet(
   context,
   ProgressVariationPicker(
     group: group,
     options: options,
+    today: today,
     currentContextId: currentContextId,
   ),
 );
@@ -362,19 +371,27 @@ Future<ProgressPickerEntry?> _showSheet(BuildContext context, Widget body) =>
 /// artwork, name and what was logged. Logged exercises come first, most
 /// recently trained first; the rest follow under "Not logged yet", by name.
 ///
-/// Search matches the exercise's, its variations' and its machines' names.
-/// A row found by a variation or machine name names that one and, chosen,
-/// shows it; otherwise a row shows the exercise's most recently trained
-/// variation and machine. Pops the setup to show.
+/// Search matches the exercise's and its variations' names, and a machine's
+/// own name (its nickname), never a generated one such as "Standard". A row
+/// found by a variation or machine name names that one and, chosen, shows
+/// it; otherwise the shown exercise's row keeps [current], and any other row
+/// shows its exercise's most recently trained variation and machine. Pops
+/// the setup to show.
 class ProgressExercisePicker extends StatefulWidget {
   const ProgressExercisePicker({
     super.key,
     required this.entries,
-    this.currentExerciseKey,
+    required this.today,
+    this.current,
   });
 
   final List<ProgressPickerEntry> entries;
-  final String? currentExerciseKey;
+
+  /// The day "last {date}" is read against (see [progressPickerDate]).
+  final DateTime today;
+
+  /// The setup shown now; its exercise's row is marked.
+  final ProgressPickerEntry? current;
 
   /// The key of [group]'s row.
   static Key rowKey(String group) =>
@@ -417,7 +434,8 @@ class _ProgressExercisePickerState extends State<ProgressExercisePicker> {
       if (hit(e.variationLabel)) return (matched: e, machine: false);
     }
     for (final e in order) {
-      if (hit(e.machineLabel)) return (matched: e, machine: true);
+      final name = e.selection.contextLabel.trim();
+      if (name.isNotEmpty && hit(name)) return (matched: e, machine: true);
     }
     return null;
   }
@@ -434,7 +452,7 @@ class _ProgressExercisePickerState extends State<ProgressExercisePicker> {
     }
     final last = group.lastDate;
     if (!group.hasData || last == null) return null;
-    final date = progressPickerDate(l, last);
+    final date = progressPickerDate(l, last, today: widget.today);
     final variations = group.loggedVariations;
     if (variations > 1) {
       return l.progressExerciseVariationsLast(variations, date);
@@ -467,14 +485,16 @@ class _ProgressExercisePickerState extends State<ProgressExercisePicker> {
           ),
         );
       }
-      final shows = match.matched ?? group.latest;
+      final current = widget.current;
+      final isCurrent = group.key == current?.exerciseKey;
+      final shows = match.matched ?? (isCurrent ? current! : group.latest);
       rows.add(
         ProgressPickerRow(
           key: ProgressExercisePicker.rowKey(group.key),
           selection: shows.selection,
           title: group.label,
           subtitle: _subtitle(l, group, match),
-          selected: group.key == widget.currentExerciseKey,
+          selected: isCurrent,
           onTap: () => Navigator.of(context).pop(shows),
         ),
       );
@@ -523,11 +543,15 @@ class ProgressVariationPicker extends StatelessWidget {
     super.key,
     required this.group,
     required this.options,
+    required this.today,
     this.currentContextId,
   });
 
   final ProgressExerciseGroup group;
   final List<ProgressPickerEntry> options;
+
+  /// The day "last {date}" is read against (see [progressPickerDate]).
+  final DateTime today;
   final String? currentContextId;
 
   /// The key of the row of the setup [contextId].
@@ -550,7 +574,7 @@ class ProgressVariationPicker extends StatelessWidget {
             key: rowKey(e.contextId),
             selection: e.selection,
             title: e.variationLabel,
-            subtitle: progressMachineLine(l, e),
+            subtitle: progressMachineLine(l, e, today: today),
             selected: e.contextId == currentContextId,
             onTap: () => Navigator.of(context).pop(e),
           ),

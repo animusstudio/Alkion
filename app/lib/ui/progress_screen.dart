@@ -436,6 +436,7 @@ class _ProgressScreenState extends State<ProgressScreen>
       ProgressSection.exercise => ProgressExerciseSection(
         key: ValueKey('progress-exercise-$_exerciseGeneration'),
         initialExerciseId: _exerciseTarget,
+        now: widget.now ?? widget.clock?.call(),
       ),
       ProgressSection.bodyweight => BodyweightView(
         now: widget.now ?? widget.clock?.call(),

@@ -6,6 +6,7 @@ import 'package:alkion/store/local_store.dart';
 import 'package:alkion/ui/add_weight_sheet.dart';
 import 'package:alkion/ui/bodyweight_view.dart';
 import 'package:alkion/util/dates.dart';
+import 'package:alkion/widgets/log_row.dart';
 import 'package:alkion/widgets/stat_band.dart';
 
 import '../../support/icon_finders.dart';
@@ -40,8 +41,8 @@ Finder get _card => find.byType(BodyweightHistoryCard);
 
 /// Editable history rows (the "Show all" button's own InkWell excluded).
 Finder _rowButtons() => find.descendant(
-  of: _card,
-  matching: find.byWidgetPredicate((w) => w is InkWell && w.child is Container),
+  of: find.descendant(of: _card, matching: find.byType(LogRow)),
+  matching: find.byType(InkWell),
 );
 
 List<String> _stats(WidgetTester tester) => [

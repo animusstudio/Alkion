@@ -30,7 +30,9 @@ bool _shows(WidgetTester tester, String contextId) =>
 
 Future<void> _pump(WidgetTester tester, ProgressCatalogFixture f) async {
   setPhone(tester, width: 412, height: 2400);
-  await tester.pumpWidget(f.wrap(const ProgressExerciseSection()));
+  await tester.pumpWidget(
+    f.wrap(ProgressExerciseSection(now: DateTime(2026, 12, 10))),
+  );
   await settleReal(tester, ticks: 20);
 }
 
@@ -293,4 +295,103 @@ void main() {
     handle.dispose();
     await f.close(tester);
   });
+
+  testWidgets(
+    'choosing the shown exercise keeps the shown variation and machine; a '
+    'search that matched another one changes it',
+    (tester) async {
+      await f.open(tester);
+      final neutral = await f.setup(tester, key: 'neutral_curl');
+      final preacher = await f.setup(tester, key: 'preacher_neutral_curl');
+      final cable = await f.setup(tester, key: 'preacher_cable_curl');
+      await f.log(tester, '2026-01-01', [fixtureSet(preacher, '50')]);
+      await f.log(tester, '2026-01-02', [fixtureSet(cable, '20')]);
+      await f.log(tester, '2026-01-08', [fixtureSet(neutral, '40')]);
+      await _pump(tester, f);
+      expect(_shows(tester, neutral.contextId), isTrue);
+      await tester.tap(find.byKey(const Key('progress-exercise-selector')));
+      await settleReal(tester, ticks: 10);
+      await tester.tap(
+        find.byKey(ProgressVariationPicker.rowKey(preacher.contextId)),
+      );
+      await settleReal(tester, ticks: 20);
+      expect(_shows(tester, preacher.contextId), isTrue);
+
+      // The shown exercise's own row: the shown variation stays.
+      await _open(tester);
+      await tester.tap(find.byType(ProgressPickerRow).first);
+      await settleReal(tester, ticks: 20);
+      expect(_shows(tester, preacher.contextId), isTrue);
+
+      // Found by its exercise name: still the shown one.
+      await _open(tester);
+      await _search(tester, 'curl');
+      await tester.tap(find.byType(ProgressPickerRow).first);
+      await settleReal(tester, ticks: 20);
+      expect(_shows(tester, preacher.contextId), isTrue);
+
+      // Found by another variation's name: that variation.
+      await _open(tester);
+      await _search(tester, 'cable');
+      await tester.tap(find.byType(ProgressPickerRow).first);
+      await settleReal(tester, ticks: 20);
+      expect(_shows(tester, cable.contextId), isTrue);
+      await f.close(tester);
+    },
+  );
+
+  testWidgets(
+    'search folds case and accents, ignores generated machine labels, and '
+    'the clear button brings the whole list back',
+    (tester) async {
+      await f.open(tester);
+      final neutral = await f.setup(tester, key: 'neutral_curl');
+      final added = await f.setup(
+        tester,
+        key: 'neutral_curl',
+        setupId: 'added',
+      );
+      final accented = await f.setup(tester, customName: 'Élan rowing');
+      await f.log(tester, '2026-01-01', [fixtureSet(accented, '30')]);
+      await f.log(tester, '2026-01-02', [
+        fixtureSet(neutral, '40'),
+        fixtureSet(added, '42'),
+      ]);
+      await _pump(tester, f);
+      await _open(tester);
+      expect(_rows(tester), hasLength(2));
+
+      await _search(tester, 'ELAN');
+      expect([for (final r in _rows(tester)) r.title], ['Élan rowing']);
+      await _search(tester, 'élan');
+      expect([for (final r in _rows(tester)) r.title], ['Élan rowing']);
+
+      // "Standard" and "Machine 2" are labels the app makes up, not names.
+      for (final query in [
+        _l.progressMachineStandard,
+        _l.progressMachineNumber(2),
+      ]) {
+        await _search(tester, query);
+        expect(_rows(tester), isEmpty, reason: query);
+        expect(
+          find.byKey(const Key('progress-picker-no-match')),
+          findsOneWidget,
+        );
+      }
+
+      await tester.tap(
+        find.descendant(of: _picker, matching: find.byType(IconButton)),
+      );
+      await settleReal(tester, ticks: 5);
+      expect(_rows(tester), hasLength(2));
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('progress-picker-search')))
+            .controller!
+            .text,
+        isEmpty,
+      );
+      await f.close(tester);
+    },
+  );
 }

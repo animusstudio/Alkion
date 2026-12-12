@@ -250,6 +250,7 @@
   "progressMetricVolume": "Volume",
   "progressMetricReps": "Ripetizioni",
   "progressMetricTopReps": "Rip. migliori",
+  "progressMetricChoice": "Metrica",
   "progressStatCurrent": "Attuale",
   "progressStatBest": "Migliore",
   "progressStat12wkDelta": "Δ 12 sett",

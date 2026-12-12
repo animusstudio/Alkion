@@ -27,6 +27,9 @@ final _series = _entries([
   ('2026-09-24', 66.3), // −1
 ]);
 
+/// Today for the rows' dates: entries from 2026 read without a year.
+final _today = DateTime(2026, 10, 30);
+
 Color _colorOf(WidgetTester tester, String text) =>
     tester.widget<Text>(find.text(text)).style!.color!;
 
@@ -37,6 +40,7 @@ void main() {
       wrapL10n(
         SingleChildScrollView(
           child: BodyweightHistoryCard(
+            today: _today,
             entries: _series,
             unit: Unit.kg,
             goal: BodyweightGoal.maintain,
@@ -53,6 +57,7 @@ void main() {
       wrapL10n(
         SingleChildScrollView(
           child: BodyweightHistoryCard(
+            today: _today,
             entries: _series,
             unit: Unit.kg,
             goal: BodyweightGoal.cut,
@@ -70,6 +75,7 @@ void main() {
       wrapL10n(
         SingleChildScrollView(
           child: BodyweightHistoryCard(
+            today: _today,
             entries: _series,
             unit: Unit.kg,
             goal: BodyweightGoal.maintain,
@@ -89,6 +95,7 @@ void main() {
           child: SizedBox(
             width: 360,
             child: BodyweightHistoryCard(
+              today: _today,
               entries: _series,
               unit: Unit.kg,
               goal: BodyweightGoal.cut,
@@ -113,6 +120,7 @@ void main() {
       wrapL10n(
         SingleChildScrollView(
           child: BodyweightHistoryCard(
+            today: _today,
             entries: series,
             unit: Unit.kg,
             goal: BodyweightGoal.bulk,
@@ -134,6 +142,7 @@ void main() {
         wrapL10n(
           SingleChildScrollView(
             child: BodyweightHistoryCard(
+              today: _today,
               entries: series,
               unit: Unit.kg,
               goal: BodyweightGoal.bulk,
@@ -156,6 +165,7 @@ void main() {
         wrapL10n(
           SingleChildScrollView(
             child: BodyweightHistoryCard(
+              today: _today,
               entries: series,
               unit: Unit.kg,
               goal: BodyweightGoal.bulk,
@@ -191,6 +201,7 @@ void main() {
         wrapL10n(
           SingleChildScrollView(
             child: BodyweightHistoryCard(
+              today: _today,
               entries: series,
               unit: Unit.kg,
               goal: BodyweightGoal.maintain,
@@ -215,6 +226,7 @@ void main() {
             padding: const EdgeInsets.all(16),
             child: SingleChildScrollView(
               child: BodyweightHistoryCard(
+                today: _today,
                 // 1388.8 lb and 1489.9 lb.
                 entries: _entries([
                   ('2026-09-06', 1388.8 / UnitService.lbFactor),
@@ -253,7 +265,7 @@ void main() {
       },
     );
     await tester.pumpWidget(
-      harness.wrap(const Scaffold(body: BodyweightView())),
+      harness.wrap(Scaffold(body: BodyweightView(now: _today))),
     );
     final l = lookupAppLocalizations(const Locale('en'));
     await settleUntilFound(
@@ -311,7 +323,10 @@ void main() {
         },
       );
       await tester.pumpWidget(
-        harness.wrap(const Scaffold(body: BodyweightView()), locale: locale),
+        harness.wrap(
+          Scaffold(body: BodyweightView(now: _today)),
+          locale: locale,
+        ),
       );
       final l = lookupAppLocalizations(locale);
       await settleUntilFound(
@@ -453,6 +468,7 @@ void main() {
       wrapL10n(
         SingleChildScrollView(
           child: BodyweightHistoryCard(
+            today: _today,
             entries: _entries([('not-a-date', 80), ('2026-09-24', 66.3)]),
             unit: Unit.kg,
             goal: BodyweightGoal.maintain,

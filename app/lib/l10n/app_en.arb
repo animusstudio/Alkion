@@ -575,6 +575,7 @@
   "progressMetricVolume": "Volume",
   "progressMetricReps": "Reps",
   "progressMetricTopReps": "Top reps",
+  "progressMetricChoice": "Metric",
   "progressStatCurrent": "Current",
   "progressStatBest": "Best",
   "progressStat12wkDelta": "12wk Δ",

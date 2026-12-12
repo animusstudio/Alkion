@@ -20,8 +20,7 @@ import '../util/error_message.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/glyph_loading.dart';
 import '../widgets/line_chart.dart';
-import '../widgets/pr_badge.dart';
-import '../widgets/section_label.dart';
+import '../widgets/log_row.dart';
 import '../widgets/stat_band.dart';
 import '../widgets/text_motion.dart';
 import '../widgets/text_tabs.dart';
@@ -116,11 +115,15 @@ String metricShort(AppLocalizations l, String id) => switch (id) {
 /// optional [CatalogScope] for localized names, regions and artwork. Pads its
 /// own content, so its rows' press highlight reaches the screen edges.
 class ProgressExerciseSection extends StatefulWidget {
-  const ProgressExerciseSection({super.key, this.initialExerciseId});
+  const ProgressExerciseSection({super.key, this.initialExerciseId, this.now});
 
   /// An exercise to open on instead of the last trained setup. Ignored when
   /// it has no catalog setup.
   final String? initialExerciseId;
+
+  /// Today, for dates: one from an earlier year carries its year. Defaults
+  /// to [DateTime.now] (tests fix it).
+  final DateTime? now;
 
   @override
   State<ProgressExerciseSection> createState() =>
@@ -204,14 +207,17 @@ class _ProgressExerciseSectionState extends State<ProgressExerciseSection> {
     }
   }
 
+  DateTime get _today => widget.now ?? DateTime.now();
+
   Future<void> _openExercisePicker(
     List<ProgressPickerEntry> entries,
-    String? current,
+    ProgressPickerEntry? current,
   ) async => _show(
     await showProgressExercisePicker(
       context,
       entries: entries,
-      currentExerciseKey: current,
+      today: _today,
+      current: current,
     ),
   );
 
@@ -224,6 +230,7 @@ class _ProgressExerciseSectionState extends State<ProgressExerciseSection> {
       context,
       group: group,
       options: options,
+      today: _today,
       currentContextId: current,
     ),
   );
@@ -259,13 +266,15 @@ class _ProgressExerciseSectionState extends State<ProgressExerciseSection> {
           _ExerciseHeader(
             group: group,
             shown: shown,
-            onTap: () => _openExercisePicker(entries, group.key),
+            today: _today,
+            onTap: () => _openExercisePicker(entries, shown),
           ),
           const ProgressHairline(),
           if (options.length > 1) ...[
             _VariationSelector(
               key: const Key('progress-exercise-selector'),
               shown: shown,
+              today: _today,
               onTap: () =>
                   _openVariationPicker(group, options, shown.contextId),
             ),
@@ -323,6 +332,7 @@ class _ProgressExerciseSectionState extends State<ProgressExerciseSection> {
             return _LiftView(
               key: ValueKey('progress-lift:${shown.contextId}'),
               top: top,
+              today: _today,
               metricId: _metric,
               metric: kMetrics.firstWhere((m) => m.id == _metric),
               rawSeries: points,
@@ -372,11 +382,13 @@ class _ExerciseHeader extends StatelessWidget {
   const _ExerciseHeader({
     required this.group,
     required this.shown,
+    required this.today,
     required this.onTap,
   });
 
   final ProgressExerciseGroup group;
   final ProgressPickerEntry shown;
+  final DateTime today;
   final VoidCallback onTap;
 
   @override
@@ -386,7 +398,9 @@ class _ExerciseHeader extends StatelessWidget {
     final last = group.lastDate;
     // At large text the artwork steps down to the picker's size, so the
     // name and its lines keep room for whole words on a narrow phone.
-    final compact = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+    // Measured at the lines' own size: a nonlinear scaler grows small text
+    // more than large text.
+    final compact = MediaQuery.textScalerOf(context).scale(13) >= 13 * 1.5;
     return MergeSemantics(
       child: Semantics(
         button: true,
@@ -434,7 +448,7 @@ class _ExerciseHeader extends StatelessWidget {
                           FitLabel(
                             l.progressExerciseWorkoutsLast(
                               group.workouts,
-                              progressPickerDate(l, last),
+                              progressPickerDate(l, last, today: today),
                             ),
                             key: const Key('progress-exercise-workouts'),
                             maxLines: 3,
@@ -463,10 +477,12 @@ class _VariationSelector extends StatelessWidget {
   const _VariationSelector({
     super.key,
     required this.shown,
+    required this.today,
     required this.onTap,
   });
 
   final ProgressPickerEntry shown;
+  final DateTime today;
   final VoidCallback onTap;
 
   @override
@@ -506,7 +522,7 @@ class _VariationSelector extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         FitLabel(
-                          progressMachineLine(l, shown),
+                          progressMachineLine(l, shown, today: today),
                           key: const Key('progress-exercise-machine'),
                           maxLines: 3,
                           style: _lineStyle(t),
@@ -719,6 +735,7 @@ class _LiftView extends StatelessWidget {
   const _LiftView({
     super.key,
     required this.top,
+    required this.today,
     required this.metricId,
     required this.metric,
     required this.rawSeries,
@@ -728,6 +745,9 @@ class _LiftView extends StatelessWidget {
 
   /// The header, and the selector or variation line, above the metric tabs.
   final List<Widget> top;
+
+  /// Today, for the log's dates.
+  final DateTime today;
 
   final String metricId;
   final Metric metric;
@@ -808,7 +828,7 @@ class _LiftView extends StatelessWidget {
           TextTabs<String>(
             key: const Key('progress-exercise-metrics'),
             style: TextTabStyle.word,
-            semanticsLabel: l.progressSectionExercise,
+            semanticsLabel: l.progressMetricChoice,
             options: [
               for (final m in kMetrics)
                 TextTab(
@@ -875,16 +895,11 @@ class _LiftView extends StatelessWidget {
 
         // Log
         _inset(
-          SectionLabel(
+          _LogLabel(
             key: const Key('progress-exercise-log-label'),
             label: l.progressByWorkout(metricName),
-            action: Text(
-              // The rows listed below: one per workout with a readable
-              // point.
-              l.progressWorkoutsCount(rawSeries.length),
-              key: const Key('progress-exercise-log-count'),
-              style: WorkoutType.mono(size: 12, color: tokens.dim),
-            ),
+            // The rows listed below: one per workout with a readable point.
+            count: l.progressWorkoutsCount(rawSeries.length),
           ),
         ),
         const SizedBox(height: 4),
@@ -894,7 +909,7 @@ class _LiftView extends StatelessWidget {
   }
 
   /// The log, newest first: date, value, and the change from the nearest
-  /// older workout with a value (or the PR mark), between hairlines.
+  /// older workout with a value (or the PR mark), as [LogRow]s.
   List<Widget> _logRows(
     BuildContext context,
     List<double?> seriesValues,
@@ -908,6 +923,11 @@ class _LiftView extends StatelessWidget {
       final origIdx = rawSeries.length - 1 - i;
       return (point: rawSeries[origIdx], value: seriesValues[origIdx]);
     });
+    final dates = [
+      for (final entry in reversed)
+        fmtDateInYear(entry.point.date, localeName, today: today),
+    ];
+    final dateWidth = logDateColumnWidth(context, dates);
 
     return List.generate(reversed.length, (i) {
       final entry = reversed[i];
@@ -954,79 +974,41 @@ class _LiftView extends StatelessWidget {
             : tokens.faint;
       }
 
-      return MergeSemantics(
-        key: ValueKey('progress-exercise-log-$i'),
-        child: _inset(
-          DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: tokens.line)),
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                child: Row(
-                  children: [
-                    // Date
-                    SizedBox(
-                      width: 58,
-                      child: FitLabel(
-                        fmtDate(p.date, localeName),
-                        maxLines: 2,
-                        style: WorkoutType.mono(size: 12, color: tokens.dim),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    // Value + reps for top metric
-                    Expanded(
-                      child: v == null
-                          ? Text(
-                              '—',
-                              semanticsLabel: l.alkionValuesUnavailable,
-                              style: WorkoutType.mono(
-                                size: 14,
-                                weight: FontWeight.w400,
-                                color: tokens.text,
-                              ),
-                            )
-                          : _ValueLabel(
-                              value: _fmtVal(v),
-                              unit: unit,
-                              reps: metric.reps ? p.topReps : null,
-                              tokens: tokens,
-                            ),
-                    ),
-                    const SizedBox(width: 8),
-                    // PR badge or delta, fixed width so it doesn't move the
-                    // column when switching metric.
-                    SizedBox(
-                      width: 64,
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: metric.pr && p.isPr
-                            ? const PRBadge(small: true)
-                            : FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  deltaLabel,
-                                  textAlign: TextAlign.right,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: WorkoutType.mono(
-                                    size: 12,
-                                    weight: FontWeight.w400,
-                                    color: deltaColor,
-                                  ),
-                                ),
-                              ),
-                      ),
-                    ),
-                  ],
-                ),
+      final change = metric.pr && p.isPr
+          ? const _PrMark()
+          : deltaLabel.isEmpty
+          ? null
+          : Text(
+              deltaLabel,
+              maxLines: 1,
+              softWrap: false,
+              style: WorkoutType.mono(
+                size: 12,
+                weight: FontWeight.w400,
+                color: deltaColor,
               ),
-            ),
-          ),
-        ),
+            );
+      return LogRow(
+        key: ValueKey('progress-exercise-log-$i'),
+        date: dates[i],
+        dateWidth: dateWidth,
+        value: v == null
+            ? Text(
+                '—',
+                semanticsLabel: l.alkionValuesUnavailable,
+                style: WorkoutType.mono(
+                  size: 14,
+                  weight: FontWeight.w400,
+                  color: tokens.text,
+                ),
+              )
+            : _ValueLabel(
+                value: _fmtVal(v),
+                unit: unit,
+                reps: metric.reps ? p.topReps : null,
+                tokens: tokens,
+              ),
+        change: change,
       );
     });
   }
@@ -1100,7 +1082,6 @@ class _LiftStats extends StatelessWidget {
           label: l.progressStatBest,
           value: fmtVal(best),
           unit: unitOrNull(unit),
-          accent: true,
         ),
         StatCell(
           label: l.progressStat12wkDelta,
@@ -1155,6 +1136,75 @@ class _ValueLabel extends StatelessWidget {
         ),
         maxLines: 1,
         softWrap: false,
+      ),
+    );
+  }
+}
+
+/// A log row's record mark, as History's rows draw it: the accent glyph and
+/// "PR", no border and no fill.
+class _PrMark extends StatelessWidget {
+  const _PrMark();
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return Row(
+      key: const Key('progress-exercise-pr'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AlkionIcon(AlkionGlyph.energy, size: 14, color: tokens.accentText),
+        const SizedBox(width: 3),
+        Text(
+          'PR',
+          style: WorkoutType.body(
+            size: 12,
+            weight: FontWeight.w500,
+            color: tokens.accentText,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The log's label and its count: on one line when both fit; otherwise the
+/// count moves under the label. The label wraps at spaces and is never cut.
+class _LogLabel extends StatelessWidget {
+  const _LogLabel({super.key, required this.label, required this.count});
+
+  final String label;
+  final String count;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.end,
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          Text(
+            label.toUpperCase(),
+            key: const Key('progress-exercise-log-title'),
+            style: WorkoutType.body(
+              size: 12,
+              weight: FontWeight.w500,
+              color: tokens.faint,
+              letterSpacing: 0.06 * 12,
+            ),
+          ),
+          Text(
+            count,
+            key: const Key('progress-exercise-log-count'),
+            maxLines: 1,
+            softWrap: false,
+            style: WorkoutType.mono(size: 12, color: tokens.dim),
+          ),
+        ],
       ),
     );
   }
