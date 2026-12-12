@@ -136,6 +136,95 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final change in ['+12,500', '+125,000', '+1,250.5']) {
+    testWidgets('a wrapped row shows the change whole: $change at 320 dp, '
+        'text scale 2', (tester) async {
+      await tester.pumpWidget(
+        _host(
+          [
+            LogRow(
+              date: 'Donnerstag 24 Sept. 2025',
+              value: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text('12,500kg × 8', maxLines: 1, softWrap: false),
+              ),
+              change: Text(change, maxLines: 1, softWrap: false),
+            ),
+          ],
+          width: 320,
+          textScale: 2,
+        ),
+      );
+      final text = find.text(change);
+      final box = tester.renderObject<RenderBox>(text);
+      expect(
+        box.size.width,
+        greaterThanOrEqualTo(box.getMaxIntrinsicWidth(double.infinity) - .01),
+        reason: 'the change is laid out at its natural width',
+      );
+      expect(
+        tester.getRect(text).top,
+        greaterThanOrEqualTo(
+          tester.getRect(find.text('Donnerstag 24 Sept. 2025')).bottom,
+        ),
+        reason: 'the row wrapped',
+      );
+      expect(tester.getRect(text).right, closeTo(320 - 16, .5));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a change too wide for its line scales down instead of being '
+      'cut', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        [
+          LogRow(
+            date: 'Thu 24 Sep',
+            value: const Text('12,500kg × 8'),
+            change: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: const Text(
+                '+1,250,000.5 and then some',
+                maxLines: 1,
+                softWrap: false,
+              ),
+            ),
+          ),
+        ],
+        width: 320,
+        textScale: 2,
+      ),
+    );
+    expect(
+      tester.getRect(find.byType(FittedBox)).right,
+      lessThanOrEqualTo(304),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a row without a change keeps the one line until the value '
+      'alone fills it', (tester) async {
+    // Date + gap + value = 80 + 12 + 200 = 292 <= 300: one line. The gap
+    // for a change that is not there must not push it under the date.
+    await tester.pumpWidget(
+      _host([
+        const LogRow(
+          date: 'Thu 24',
+          dateWidth: 80,
+          value: SizedBox(key: Key('value'), width: 200, height: 20),
+        ),
+      ], width: 332),
+    );
+    final value = tester.getRect(find.byKey(const Key('value')));
+    expect(value.left, 16 + 80 + 12);
+    expect(value.width, 200);
+    final date = tester.getRect(find.text('Thu 24'));
+    expect(value.center.dy, closeTo(date.center.dy, 1));
+  });
+
   testWidgets('reads as one node; with a tap it is one 48 dp button that '
       'reaches the edges, its hairline inset', (tester) async {
     final handle = tester.ensureSemantics();
