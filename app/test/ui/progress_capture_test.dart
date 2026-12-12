@@ -3,10 +3,12 @@ import 'dart:ui' as ui;
 
 import 'package:alkion/catalog/catalog.dart';
 import 'package:alkion/data/body_workload.dart';
+import 'package:alkion/data/bodyweight_repository.dart';
 import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/progress_sets.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/theme/typography.dart';
+import 'package:alkion/ui/progress_exercise_picker.dart';
 import 'package:alkion/ui/progress_muscles.dart';
 import 'package:alkion/ui/progress_period.dart';
 import 'package:alkion/ui/progress_screen.dart';
@@ -115,6 +117,61 @@ final List<_Shot> _shots = [
     locale: const Locale('de'),
     then: null,
     muscles: true,
+  ),
+  (
+    name: 'exercise-412',
+    section: ProgressSection.exercise,
+    weeks: null,
+    width: 412,
+    height: 1500,
+    textScale: 1,
+    locale: const Locale('en'),
+    then: _chooseCurl,
+    muscles: false,
+  ),
+  (
+    name: 'exercise-412-exercise-picker',
+    section: ProgressSection.exercise,
+    weeks: null,
+    width: 412,
+    height: 915,
+    textScale: 1,
+    locale: const Locale('en'),
+    then: _openExercisePicker,
+    muscles: false,
+  ),
+  (
+    name: 'exercise-412-variation-picker',
+    section: ProgressSection.exercise,
+    weeks: null,
+    width: 412,
+    height: 915,
+    textScale: 1,
+    locale: const Locale('en'),
+    then: _openVariationPicker,
+    muscles: false,
+  ),
+  (
+    name: 'exercise-320-2x-de',
+    section: ProgressSection.exercise,
+    weeks: null,
+    width: 320,
+    height: 2400,
+    textScale: 2,
+    locale: const Locale('de'),
+    then: _chooseCurl,
+    muscles: false,
+  ),
+  (
+    name: 'bodyweight-412',
+    section: ProgressSection.bodyweight,
+    weeks: null,
+    width: 412,
+    height: 1500,
+    textScale: 1,
+    locale: const Locale('en'),
+    then: null,
+    muscles: false,
   ),
 ];
 
@@ -227,6 +284,31 @@ Future<void> _openThirdRegion(WidgetTester tester) async {
   await settleReal(tester, ticks: 10);
 }
 
+/// Opens the exercise picker from the Exercise header.
+Future<void> _openExercisePicker(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('progress-exercise-header')));
+  await settleReal(tester, ticks: 20);
+}
+
+/// Shows the curls, the exercise with three logged variations.
+Future<void> _chooseCurl(WidgetTester tester) async {
+  await _openExercisePicker(tester);
+  await tester.tap(
+    find.descendant(
+      of: find.byType(ProgressExercisePicker),
+      matching: find.text('Curl'),
+    ),
+  );
+  await settleReal(tester, ticks: 20);
+}
+
+/// Opens the variation picker of the curls.
+Future<void> _openVariationPicker(WidgetTester tester) async {
+  await _chooseCurl(tester);
+  await tester.tap(find.byKey(const Key('progress-exercise-selector')));
+  await settleReal(tester, ticks: 20);
+}
+
 Future<void> _loadCaptureFonts() async {
   await preloadAppFonts();
   // Explicit registration keeps the test-only Ahem face out of the capture.
@@ -281,6 +363,19 @@ Future<void> _seedYear(WidgetTester tester, ProgressCatalogFixture f) async {
       await f.log(tester, date, sets);
     }
   }
+  // A bodyweight entry about every eight days over the last three months.
+  await tester.runAsync(() async {
+    final bodyweight = BodyweightRepository.local(f.database);
+    for (var i = 0; i < 12; i++) {
+      final day = DateTime.utc(2026, 9, 14).add(Duration(days: i * 8));
+      await bodyweight.logBodyweight(
+        dateIso:
+            '${day.year}-${day.month.toString().padLeft(2, '0')}-'
+            '${day.day.toString().padLeft(2, '0')}',
+        kg: 82.4 - i * .3 + (i % 3 == 1 ? .4 : 0),
+      );
+    }
+  });
 }
 
 void main() {
@@ -293,6 +388,9 @@ void main() {
       await tester.runAsync(_loadCaptureFonts);
       await _seedYear(tester, f);
       for (final shot in _shots) {
+        // A fresh app per shot, so a sheet a shot opened is gone.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await settleReal(tester, ticks: 2);
         setPhone(
           tester,
           width: shot.width,
