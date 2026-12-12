@@ -187,6 +187,90 @@ void main() {
   );
 
   testWidgets(
+    'two variations logged in one workout: the section opens on the one the '
+    'variation picker lists first, whichever way the route goes',
+    (tester) async {
+      await f.open(tester);
+      final neutral = await f.setup(tester, key: 'neutral_curl');
+      final preacher = await f.setup(tester, key: 'preacher_neutral_curl');
+      await f.log(tester, '2026-01-01', [
+        fixtureSet(preacher, '60'),
+        fixtureSet(neutral, '40'),
+      ]);
+      await _pump(tester, f);
+      // A tie on the workout: by variation name, so the neutral curl.
+      expect(_shows(tester, neutral.contextId), isTrue);
+      await tester.tap(find.byKey(_selector));
+      await settleReal(tester, ticks: 10);
+      final first = tester.widget<ProgressPickerRow>(
+        find
+            .descendant(
+              of: find.byType(ProgressVariationPicker),
+              matching: find.byType(ProgressPickerRow),
+            )
+            .first,
+      );
+      expect(first.key, ProgressVariationPicker.rowKey(neutral.contextId));
+      await tester.tapAt(const Offset(200, 10));
+      await settleReal(tester, ticks: 20);
+
+      // The exact exercise from outside: its most recently trained variation
+      // and machine, a tie broken the same way.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settleReal(tester, ticks: 5);
+      await _pump(tester, f, initialExerciseId: preacher.exerciseId);
+      expect(_shows(tester, preacher.contextId), isTrue);
+      await f.close(tester);
+    },
+  );
+
+  testWidgets(
+    'two machines of a variation logged in one workout: the default machine '
+    'opens, as the variation picker lists it first',
+    (tester) async {
+      await f.open(tester);
+      final home = await f.setup(
+        tester,
+        key: 'neutral_curl',
+        setupId: 'a-home-rack',
+        nickname: 'Home rack',
+      );
+      final standard = await f.setup(tester, key: 'neutral_curl');
+      await f.log(tester, '2026-01-01', [
+        fixtureSet(home, '40'),
+        fixtureSet(standard, '45'),
+      ]);
+      await _pump(tester, f);
+      expect(_shows(tester, standard.contextId), isTrue);
+      await f.close(tester);
+    },
+  );
+
+  testWidgets(
+    'several exercises logged in the same last workout: the section opens on '
+    'the exercise the exercise picker lists first',
+    (tester) async {
+      await f.open(tester);
+      final press = await f.setup(tester, key: 'standing_press');
+      final curl = await f.setup(tester, key: 'neutral_curl');
+      await f.log(tester, '2026-01-08', [
+        fixtureSet(press, '50'),
+        fixtureSet(curl, '40'),
+      ]);
+      await _pump(tester, f);
+      expect(_name(tester), 'Curl');
+      expect(_shows(tester, curl.contextId), isTrue);
+      await tester.tap(find.byKey(_header));
+      await settleReal(tester, ticks: 10);
+      final first = tester.widget<ProgressPickerRow>(
+        find.byType(ProgressPickerRow).first,
+      );
+      expect(first.title, 'Curl');
+      await f.close(tester);
+    },
+  );
+
+  testWidgets(
     'the header counts each workout of any variation or machine once; each '
     'variation and machine keeps its own line, figures, log and count',
     (tester) async {

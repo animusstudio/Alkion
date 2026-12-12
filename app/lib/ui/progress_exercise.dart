@@ -108,8 +108,9 @@ String metricShort(AppLocalizations l, String id) => switch (id) {
 /// best or a count.
 ///
 /// Opens on [initialExerciseId]'s most recently trained setup when given (a
-/// PR row on Today), otherwise on the last trained setup, or a plain empty
-/// state when nothing is logged.
+/// PR row on Today); otherwise on the first row of the exercise picker and,
+/// within that exercise, the first row of the variation picker (see
+/// [progressDefaultEntry]), or a plain empty state when nothing is logged.
 ///
 /// Needs a [LocalDatabase] and a [UnitService] from the tree; reads the
 /// optional [CatalogScope] for localized names, regions and artwork. Pads its
@@ -168,21 +169,18 @@ class _ProgressExerciseSectionState extends State<ProgressExerciseSection> {
     return _series!;
   }
 
-  ProgressPickerEntry? _shown(List<ProgressPickerEntry> entries) {
-    ProgressPickerEntry? entryOf(ProgressSetupHistory? setup) => setup == null
-        ? null
-        : entries.firstWhere((e) => e.contextId == setup.contextId);
+  ProgressPickerEntry? _shown(
+    List<ProgressPickerEntry> entries,
+    List<ProgressExerciseGroup> groups,
+  ) {
     for (final e in entries) {
       if (e.contextId == _picked) return e;
     }
-    if (widget.initialExerciseId case final id?) {
-      final own = [
-        for (final e in entries)
-          if (e.selection.exerciseId == id) e.setup,
-      ];
-      if (own.isNotEmpty) return entryOf(lastTrainedSetup(own) ?? own.first);
-    }
-    return entryOf(lastTrainedSetup([for (final e in entries) e.setup]));
+    return progressDefaultEntry(
+      entries,
+      groups,
+      exerciseId: widget.initialExerciseId,
+    );
   }
 
   List<ProgressPickerEntry> _entries(List<ProgressSetupHistory> setups) {
@@ -253,7 +251,8 @@ class _ProgressExerciseSectionState extends State<ProgressExerciseSection> {
         final setups = snap.data;
         if (setups == null) return const _ProgressExerciseSkeleton();
         final entries = _entries(setups);
-        final shown = _shown(entries);
+        final groups = ProgressExerciseGroup.from(entries);
+        final shown = _shown(entries, groups);
         if (shown == null) {
           return _ProgressExerciseEmpty(
             onOpenPicker: entries.isEmpty
@@ -261,9 +260,7 @@ class _ProgressExerciseSectionState extends State<ProgressExerciseSection> {
                 : () => _openExercisePicker(entries, null),
           );
         }
-        final group = ProgressExerciseGroup.from(
-          entries,
-        ).firstWhere((g) => g.key == shown.exerciseKey);
+        final group = groups.firstWhere((g) => g.key == shown.exerciseKey);
         final options = group.optionsWith(shown);
         final top = <Widget>[
           _ExerciseHeader(
