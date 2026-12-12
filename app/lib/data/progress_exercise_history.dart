@@ -3,6 +3,9 @@ import '../store/local_store.dart';
 import 'models.dart' show hasQualifiedCalendarDay;
 import 're_listenable.dart';
 
+/// One logged workout: its session id and its qualified calendar day.
+typedef ProgressLoggedWorkout = ({String sessionId, String date});
+
 /// One catalog setup (an exact tracking context: a variation on one machine)
 /// as Progress's Exercise section lists and defaults it.
 ///
@@ -15,9 +18,6 @@ import 're_listenable.dart';
 /// [createdAt] is when the tracking context itself was created (its first
 /// stored revision), the stable order [progressSetupNumbers] numbers added
 /// machines by.
-/// One logged workout: its session id and its qualified calendar day.
-typedef ProgressLoggedWorkout = ({String sessionId, String date});
-
 final class ProgressSetupHistory {
   const ProgressSetupHistory({
     required this.selection,
