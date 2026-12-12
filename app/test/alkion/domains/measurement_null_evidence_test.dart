@@ -250,7 +250,9 @@ void main() {
         seed: (store) => seedMeasurements(store, latestUnavailable: true),
       );
       await tester.pumpWidget(
-        harness.wrap(const Scaffold(body: BodyweightView())),
+        harness.wrap(
+          Scaffold(body: BodyweightView(now: DateTime(2026, 10, 30))),
+        ),
       );
       await settleUntilFound(
         tester,

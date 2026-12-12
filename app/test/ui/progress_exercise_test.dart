@@ -2,9 +2,13 @@ import 'package:alkion/catalog_ui/catalog_media_widgets.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/ui/progress_exercise.dart';
 import 'package:alkion/ui/progress_exercise_picker.dart';
+import 'package:alkion/theme/alkion_icon.dart';
+import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/widgets/fit_label.dart';
 import 'package:alkion/widgets/line_chart.dart';
+import 'package:alkion/widgets/pr_badge.dart';
+import 'package:alkion/widgets/stat_band.dart';
 import 'package:alkion/widgets/text_motion.dart';
 import 'package:alkion/widgets/text_tabs.dart';
 import 'package:flutter/material.dart';
@@ -59,6 +63,9 @@ int _logRows(WidgetTester tester) {
   return n;
 }
 
+/// Today for these tests: dates in 2026 read without a year.
+final _today = DateTime(2026, 12, 10);
+
 Future<void> _pump(
   WidgetTester tester,
   ProgressCatalogFixture f, {
@@ -67,7 +74,12 @@ Future<void> _pump(
 }) async {
   setPhone(tester, width: 412, height: height);
   await tester.pumpWidget(
-    f.wrap(ProgressExerciseSection(initialExerciseId: initialExerciseId)),
+    f.wrap(
+      ProgressExerciseSection(
+        initialExerciseId: initialExerciseId,
+        now: _today,
+      ),
+    ),
   );
   await settleReal(tester, ticks: 20);
 }
@@ -75,6 +87,11 @@ Future<void> _pump(
 Future<void> _chooseVariation(WidgetTester tester, String contextId) async {
   await tester.tap(find.byKey(_selector));
   await settleReal(tester, ticks: 10);
+  await _chooseVariationRow(tester, contextId);
+}
+
+/// Taps [contextId]'s row in the open variation picker.
+Future<void> _chooseVariationRow(WidgetTester tester, String contextId) async {
   expect(find.byType(ProgressVariationPicker), findsOneWidget);
   await tester.tap(find.byKey(ProgressVariationPicker.rowKey(contextId)));
   await settleReal(tester, ticks: 20);
@@ -627,6 +644,156 @@ void main() {
       await f.close(tester);
     },
   );
+
+  testWidgets('the metric tabs are one group named for the choice', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await f.open(tester);
+    final curl = await f.setup(tester, key: 'neutral_curl');
+    await f.log(tester, '2026-01-01', [fixtureSet(curl, '40')]);
+    await _pump(tester, f);
+    expect(find.bySemanticsLabel(_l.progressMetricChoice), findsOneWidget);
+    expect(find.bySemanticsLabel(_l.progressSectionExercise), findsNothing);
+    handle.dispose();
+    await f.close(tester);
+  });
+
+  testWidgets('Best is in the text colour; the log marks a PR with the plain '
+      'glyph and "PR", no border and no fill', (tester) async {
+    await f.open(tester);
+    final curl = await f.setup(tester, key: 'neutral_curl');
+    await f.log(tester, '2026-01-01', [fixtureSet(curl, '40')]);
+    await f.log(tester, '2026-01-08', [fixtureSet(curl, '42.5')]);
+    await _pump(tester, f);
+    final band = tester.widget<StatBand>(find.byKey(_stats));
+    expect(band.cells.map((c) => c.accent), everyElement(isFalse));
+    final mark = find.byKey(const Key('progress-exercise-pr'));
+    expect(mark, findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('progress-exercise-log-0')),
+        matching: mark,
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(PRBadge), findsNothing);
+    expect(
+      find.descendant(
+        of: mark,
+        matching: find.byWidgetPredicate(
+          (w) =>
+              (w is Container && w.decoration != null) ||
+              w is DecoratedBox ||
+              w is ColoredBox,
+        ),
+      ),
+      findsNothing,
+    );
+    final tokens = tester.element(mark).tokens;
+    expect(
+      tester
+          .widget<AlkionIcon>(
+            find.descendant(of: mark, matching: find.byType(AlkionIcon)),
+          )
+          .color,
+      tokens.accentText,
+    );
+    expect(
+      tester
+          .widget<Text>(find.descendant(of: mark, matching: find.text('PR')))
+          .style!
+          .color,
+      tokens.accentText,
+    );
+    await f.close(tester);
+  });
+
+  testWidgets('a date from an earlier year carries its year in the header, the '
+      'selector, both pickers and the log; this year\'s stay short', (
+    tester,
+  ) async {
+    await f.open(tester);
+    final neutral = await f.setup(tester, key: 'neutral_curl');
+    final preacher = await f.setup(tester, key: 'preacher_neutral_curl');
+    await f.log(tester, '2025-11-20', [fixtureSet(preacher, '50')]);
+    await f.log(tester, '2025-12-09', [fixtureSet(neutral, '38')]);
+    await f.log(tester, '2026-01-09', [fixtureSet(neutral, '40')]);
+    await _pump(tester, f);
+    expect(
+      _label(tester, 'progress-exercise-workouts'),
+      _l.progressExerciseWorkoutsLast(3, _day('9 Jan')),
+    );
+    expect(
+      _label(tester, 'progress-exercise-machine'),
+      '${_l.progressMachineStandard} · '
+      '${_l.progressExerciseWorkoutsLast(2, _day('9 Jan'))}',
+    );
+    // The log: this year's row short, last year's with its year.
+    for (final (i, date) in const ['9 Jan', '9 Dec 2025'].indexed) {
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey('progress-exercise-log-$i')),
+          matching: find.text(date),
+        ),
+        findsOneWidget,
+        reason: date,
+      );
+    }
+    // The variation picker: the preacher curl was last trained in 2025.
+    await tester.tap(find.byKey(_selector));
+    await settleReal(tester, ticks: 10);
+    expect(
+      tester
+          .widget<ProgressPickerRow>(
+            find.byKey(ProgressVariationPicker.rowKey(preacher.contextId)),
+          )
+          .subtitle,
+      '${_l.progressMachineStandard} · '
+      '${_l.progressExerciseWorkoutsLast(1, _day('20 Nov 2025'))}',
+    );
+    await _chooseVariationRow(tester, preacher.contextId);
+    expect(
+      _label(tester, 'progress-exercise-machine'),
+      '${_l.progressMachineStandard} · '
+      '${_l.progressExerciseWorkoutsLast(1, _day('20 Nov 2025'))}',
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('progress-exercise-log-0')),
+        matching: find.text('20 Nov 2025'),
+      ),
+      findsOneWidget,
+    );
+    await f.close(tester);
+  });
+
+  testWidgets('the shown variation leaving the data falls back to the last '
+      'trained one, without an error', (tester) async {
+    await f.open(tester);
+    final neutral = await f.setup(tester, key: 'neutral_curl');
+    final preacher = await f.setup(tester, key: 'preacher_neutral_curl');
+    await f.log(tester, '2026-01-01', [fixtureSet(preacher, '50')]);
+    await f.log(tester, '2026-01-08', [fixtureSet(neutral, '40')]);
+    await _pump(tester, f);
+    await _chooseVariation(tester, preacher.contextId);
+    expect(_shows(tester, preacher.contextId), isTrue);
+    // Fixture: retire the context (no app action deletes one yet).
+    await tester.runAsync(
+      () => f.database.writeTransaction(
+        (tx) => tx.execute(
+          'UPDATE exercise_tracking_contexts SET deleted=1 '
+          'WHERE profile_id=? AND id=?',
+          [tx.profileId, preacher.contextId],
+        ),
+      ),
+    );
+    await settleReal(tester, ticks: 30);
+    expect(tester.takeException(), isNull);
+    expect(_shows(tester, neutral.contextId), isTrue);
+    expect(find.byKey(_selector), findsNothing);
+    await f.close(tester);
+  });
 
   testWidgets('metrics are word tabs; e1RM keeps one decimal, so a '
       'sub-kilogram gain shows', (tester) async {

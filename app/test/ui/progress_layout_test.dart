@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/theme/typography.dart';
 import 'package:alkion/ui/progress_exercise.dart';
 import 'package:alkion/ui/progress_exercise_picker.dart';
@@ -250,6 +251,56 @@ void main() {
     }
     await f.close(tester);
   });
+
+  for (final (width, scale, code, wraps) in const [
+    (412.0, 1.0, 'en', false),
+    (320.0, 2.0, 'de', true),
+  ]) {
+    testWidgets(
+      'the log label keeps its words; its count sits beside it when both '
+      'fit, else under it (${width.round()}dp ${scale}x $code)',
+      (tester) async {
+        final f = ProgressCatalogFixture();
+        await f.open(tester);
+        final curl = await f.setup(tester, key: 'neutral_curl');
+        await f.log(tester, '2026-01-01', [fixtureSet(curl, '40')]);
+        await f.log(tester, '2026-01-08', [fixtureSet(curl, '42.5')]);
+        setPhone(tester, width: width, height: 3000, textScale: scale);
+        await tester.pumpWidget(
+          f.wrap(
+            ProgressExerciseSection(now: DateTime(2026, 12, 10)),
+            locale: Locale(code),
+          ),
+        );
+        await settleReal(tester, ticks: 20);
+        final l = lookupAppLocalizations(Locale(code));
+        final title = find.byKey(const Key('progress-exercise-log-title'));
+        final count = find.byKey(const Key('progress-exercise-log-count'));
+        final text = tester.widget<Text>(title);
+        expect(
+          text.data,
+          l.progressByWorkout(l.progressMetricTopSet).toUpperCase(),
+        );
+        expect(text.maxLines, isNull);
+        expect(text.overflow, isNot(TextOverflow.ellipsis));
+        final titleRect = tester.getRect(title);
+        final countRect = tester.getRect(count);
+        if (wraps) {
+          expect(countRect.top, greaterThanOrEqualTo(titleRect.bottom));
+          expect(countRect.left, closeTo(16, .5));
+        } else {
+          expect(countRect.bottom, closeTo(titleRect.bottom, 1));
+          expect(countRect.right, closeTo(width - 16, .5));
+        }
+        expectNoSplitWords(
+          tester,
+          within: find.byKey(const Key('progress-exercise-log-label')),
+        );
+        expect(tester.takeException(), isNull);
+        await f.close(tester);
+      },
+    );
+  }
 
   // A big number never overflows its cell at large text: three long German
   // figures share a 320dp row at 1.3x.
