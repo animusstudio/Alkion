@@ -661,6 +661,7 @@ void main() {
 
   testWidgets('Best is in the text colour; the log marks a PR with the plain '
       'glyph and "PR", no border and no fill', (tester) async {
+    final handle = tester.ensureSemantics();
     await f.open(tester);
     final curl = await f.setup(tester, key: 'neutral_curl');
     await f.log(tester, '2026-01-01', [fixtureSet(curl, '40')]);
@@ -678,6 +679,19 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(PRBadge), findsNothing);
+    // The plain mark still says PR when the row is read aloud.
+    expect(
+      tester.getSemantics(
+        find.byKey(const ValueKey('progress-exercise-log-0')),
+      ),
+      isSemantics(label: '8 Jan\n42.5kg × 5\nPR'),
+    );
+    expect(
+      tester.getSemantics(
+        find.byKey(const ValueKey('progress-exercise-log-1')),
+      ),
+      isSemantics(label: '1 Jan\n40kg × 5'),
+    );
     expect(
       find.descendant(
         of: mark,
@@ -706,6 +720,7 @@ void main() {
           .color,
       tokens.accentText,
     );
+    handle.dispose();
     await f.close(tester);
   });
 
