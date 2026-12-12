@@ -1470,7 +1470,7 @@ Future<void> _populate(
     ),
   );
   expect(setups.length, owned.length);
-  expect(setups.every((s) => s.loggedDays > 0), isTrue);
+  expect(setups.every((s) => s.workoutCount > 0), isTrue);
 
   // Every stored setup carries the resistance the app derives for its
   // variant, so weighted lifts get top sets, PRs and a Progress load chart.

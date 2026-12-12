@@ -202,14 +202,16 @@ final class ProgressExerciseGroup {
     final groups = [
       for (final MapEntry(key: key, value: members) in byKey.entries)
         () {
-          final days = progressLoggedDays([for (final e in members) e.setup]);
+          final logged = progressLoggedWorkouts([
+            for (final e in members) e.setup,
+          ]);
           return ProgressExerciseGroup._(
             key: key,
             label: members.first.exerciseLabel,
             entries: members,
             logged: _loggedOrder(members),
-            workouts: days.days,
-            lastDate: days.lastDate,
+            workouts: logged.workouts,
+            lastDate: logged.lastDate,
           );
         }(),
     ];
@@ -256,7 +258,7 @@ final class ProgressExerciseGroup {
   /// The logged setups, most recently trained first (see [_loggedOrder]).
   final List<ProgressPickerEntry> logged;
 
-  /// Distinct logged days across every variation and machine: a day on which
+  /// Logged workouts across every variation and machine: a workout in which
   /// two of them were trained counts once.
   final int workouts;
   final String? lastDate;
@@ -299,7 +301,7 @@ String progressMachineLine(AppLocalizations l, ProgressPickerEntry e) {
   final last = e.setup.lastDate;
   if (!e.hasData || last == null) return e.machineLabel;
   return '${e.machineLabel} · '
-      '${l.progressExerciseWorkoutsLast(e.setup.loggedDays, progressPickerDate(l, last))}';
+      '${l.progressExerciseWorkoutsLast(e.setup.workoutCount, progressPickerDate(l, last))}';
 }
 
 /// A 1 dp `line` rule inset 16 dp, as every flat list draws it.

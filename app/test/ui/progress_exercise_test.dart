@@ -170,7 +170,7 @@ void main() {
   );
 
   testWidgets(
-    'the header counts the days of every variation and machine once; each '
+    'the header counts each workout of any variation or machine once; each '
     'variation and machine keeps its own line, figures, log and count',
     (tester) async {
       await f.open(tester);
@@ -195,7 +195,7 @@ void main() {
       await f.log(tester, '2026-01-09', [fixtureSet(neutral, '41')]);
 
       await _pump(tester, f);
-      // Three distinct days across three setups (five logged setup-days).
+      // Three workouts across three setups (five logged setup-workouts).
       expect(_name(tester), 'Curl');
       expect(
         _label(tester, 'progress-exercise-workouts'),
@@ -299,7 +299,7 @@ void main() {
           (
             'Preacher neutral dumbbell curl',
             '${_l.progressMachineStandard} · '
-                '${_l.progressExerciseWorkoutsLast(2, _day('4 Feb'))}',
+                '${_l.progressExerciseWorkoutsLast(3, _day('4 Feb'))}',
             true,
           ),
           (
@@ -321,10 +321,110 @@ void main() {
       await settleReal(tester, ticks: 10);
       expect(picker, findsNothing);
 
-      // One source: two workouts on one day are one counted day in the
-      // selector, the picker and the log header alike.
+      // One number: two workouts on one day are two workouts in the
+      // selector, the picker and the log header alike, and two log rows.
       expect(_label(tester, 'progress-exercise-machine'), rows.first.subtitle);
-      expect(find.text(_l.progressWorkoutsCount(2)), findsOneWidget);
+      expect(find.text(_l.progressWorkoutsCount(3)), findsOneWidget);
+      expect(_logRows(tester), 3);
+      expect(
+        _label(tester, 'progress-exercise-workouts'),
+        _l.progressExerciseWorkoutsLast(5, _day('4 Feb')),
+      );
+      await f.close(tester);
+    },
+  );
+
+  testWidgets(
+    'two workouts on one day on one machine are two workouts everywhere: '
+    'two log rows, and "2 workouts" in the log header, the selector, the '
+    'variation picker and the exercise header',
+    (tester) async {
+      await f.open(tester);
+      final neutral = await f.setup(tester, key: 'neutral_curl');
+      final preacher = await f.setup(tester, key: 'preacher_neutral_curl');
+      await f.log(tester, '2026-03-01', [fixtureSet(preacher, '50')]);
+      await f.log(tester, '2026-03-02', [fixtureSet(neutral, '40')]);
+      await f.log(tester, '2026-03-02', [fixtureSet(neutral, '42.5')]);
+      await _pump(tester, f);
+      expect(_shows(tester, neutral.contextId), isTrue);
+      expect(_logRows(tester), 2);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('progress-exercise-log-count')))
+            .data,
+        _l.progressWorkoutsCount(2),
+      );
+      final line =
+          '${_l.progressMachineStandard} · '
+          '${_l.progressExerciseWorkoutsLast(2, _day('2 Mar'))}';
+      expect(_label(tester, 'progress-exercise-machine'), line);
+      // Three workouts in all: one of the preacher curl, two of the neutral.
+      expect(
+        _label(tester, 'progress-exercise-workouts'),
+        _l.progressExerciseWorkoutsLast(3, _day('2 Mar')),
+      );
+      await tester.tap(find.byKey(_selector));
+      await settleReal(tester, ticks: 10);
+      final shownRow = tester.widget<ProgressPickerRow>(
+        find.descendant(
+          of: find.byKey(ProgressVariationPicker.rowKey(neutral.contextId)),
+          matching: find.byType(ProgressPickerRow),
+          matchRoot: true,
+        ),
+      );
+      expect(shownRow.subtitle, line);
+      await f.close(tester);
+    },
+  );
+
+  testWidgets(
+    'a workout with no readable reps is counted but has no row; with no '
+    'readable workout at all the values read as unavailable, never as '
+    '"log this exercise"',
+    (tester) async {
+      await f.open(tester);
+      final curl = await f.setup(tester, key: 'neutral_curl');
+      final press = await f.setup(tester, key: 'standing_press');
+      // Exact, valid reps beyond any whole number the app can read: a
+      // logged workout without a readable point.
+      const unreadable = '99999999999999999999';
+      await f.log(tester, '2026-04-01', [
+        fixtureSet(curl, '40', reps: unreadable),
+      ]);
+      await f.log(tester, '2026-04-02', [fixtureSet(curl, '40')]);
+      await f.log(tester, '2026-04-03', [
+        fixtureSet(press, '50', reps: unreadable),
+      ]);
+      await _pump(tester, f, initialExerciseId: curl.exerciseId);
+      expect(_name(tester), 'Curl');
+      // The header counts both workouts; the log lists and counts its row.
+      expect(
+        _label(tester, 'progress-exercise-workouts'),
+        _l.progressExerciseWorkoutsLast(2, _day('2 Apr')),
+      );
+      expect(_logRows(tester), 1);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('progress-exercise-log-count')))
+            .data,
+        _l.progressWorkoutsCount(1),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settleReal(tester, ticks: 5);
+
+      await _pump(tester, f, initialExerciseId: press.exerciseId);
+      expect(_name(tester), 'Shoulder press');
+      expect(
+        _label(tester, 'progress-exercise-workouts'),
+        _l.progressExerciseWorkoutsLast(1, _day('3 Apr')),
+      );
+      expect(
+        find.byKey(const Key('progress-exercise-unreadable')),
+        findsOneWidget,
+      );
+      expect(find.text(_l.alkionValuesUnavailable), findsOneWidget);
+      expect(find.text(_l.catalogProgressNeverLogged), findsNothing);
+      expect(find.byType(LineChart), findsNothing);
       await f.close(tester);
     },
   );

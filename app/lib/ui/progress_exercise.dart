@@ -303,17 +303,26 @@ class _ProgressExerciseSectionState extends State<ProgressExerciseSection> {
               );
             }
             if (points.isEmpty) {
+              // Logged workouts whose working sets carry no readable load or
+              // reps are counted above but have no point: say so, rather
+              // than asking for a first log.
               return _ProgressExerciseFrame(
                 children: [
                   ...top,
-                  _ProgressMessage(l.catalogProgressNeverLogged),
+                  _ProgressMessage(
+                    shown.setup.hasData
+                        ? l.alkionValuesUnavailable
+                        : l.catalogProgressNeverLogged,
+                    key: shown.setup.hasData
+                        ? const Key('progress-exercise-unreadable')
+                        : null,
+                  ),
                 ],
               );
             }
             return _LiftView(
               key: ValueKey('progress-lift:${shown.contextId}'),
               top: top,
-              workouts: shown.setup.loggedDays,
               metricId: _metric,
               metric: kMetrics.firstWhere((m) => m.id == _metric),
               rawSeries: points,
@@ -594,7 +603,7 @@ class _ProgressExerciseSkeleton extends StatelessWidget {
 
 /// Why a setup has no chart: never logged, or not tracked here yet.
 class _ProgressMessage extends StatelessWidget {
-  const _ProgressMessage(this.message);
+  const _ProgressMessage(this.message, {super.key});
 
   final String message;
 
@@ -710,7 +719,6 @@ class _LiftView extends StatelessWidget {
   const _LiftView({
     super.key,
     required this.top,
-    required this.workouts,
     required this.metricId,
     required this.metric,
     required this.rawSeries,
@@ -721,8 +729,6 @@ class _LiftView extends StatelessWidget {
   /// The header, and the selector or variation line, above the metric tabs.
   final List<Widget> top;
 
-  /// The shown setup's workouts, as the selector and the picker count them.
-  final int workouts;
   final String metricId;
   final Metric metric;
   final List<ProgressPoint> rawSeries;
@@ -873,7 +879,9 @@ class _LiftView extends StatelessWidget {
             key: const Key('progress-exercise-log-label'),
             label: l.progressByWorkout(metricName),
             action: Text(
-              l.progressWorkoutsCount(workouts),
+              // The rows listed below: one per workout with a readable
+              // point.
+              l.progressWorkoutsCount(rawSeries.length),
               key: const Key('progress-exercise-log-count'),
               style: WorkoutType.mono(size: 12, color: tokens.dim),
             ),

@@ -6,17 +6,22 @@ import 're_listenable.dart';
 /// One catalog setup (an exact tracking context: a variation on one machine)
 /// as Progress's Exercise section lists and defaults it.
 ///
-/// [days] are the distinct qualified session days, ascending, with at least
-/// one working (not warm-up, not deleted) catalog set in this exact context;
-/// [loggedDays] counts them, and [lastDate] and [lastCreatedAt] name the most
-/// recent. Sessions without a qualified calendar day are never counted.
+/// [workouts] are the logged workouts (sessions) with a qualified calendar
+/// day and at least one working (not warm-up, not deleted) catalog set in
+/// this exact context, oldest first; [workoutCount] counts them, and
+/// [lastDate] and [lastCreatedAt] name the most recent. Two workouts on one
+/// day are two workouts. Sessions without a qualified calendar day are never
+/// counted.
 /// [createdAt] is when the tracking context itself was created (its first
 /// stored revision), the stable order [progressSetupNumbers] numbers added
 /// machines by.
+/// One logged workout: its session id and its qualified calendar day.
+typedef ProgressLoggedWorkout = ({String sessionId, String date});
+
 final class ProgressSetupHistory {
   const ProgressSetupHistory({
     required this.selection,
-    this.days = const [],
+    this.workouts = const [],
     this.lastDate,
     this.lastCreatedAt,
     this.createdAt,
@@ -24,18 +29,17 @@ final class ProgressSetupHistory {
 
   final CatalogSelectionEvidence selection;
 
-  /// Distinct qualified days, ascending; one per day, however many workouts.
-  final List<String> days;
+  /// The logged workouts, by day, then session id.
+  final List<ProgressLoggedWorkout> workouts;
   final String? lastDate;
   final String? lastCreatedAt;
   final String? createdAt;
 
-  /// The workouts Progress counts for this variation and machine: its
-  /// distinct logged days. The selector, the variation picker and the log
-  /// header all read this one number.
-  int get loggedDays => days.length;
+  /// The workouts Progress counts for this variation and machine. The
+  /// selector and the variation picker read this number.
+  int get workoutCount => workouts.length;
 
-  bool get hasData => days.isNotEmpty;
+  bool get hasData => workouts.isNotEmpty;
   String get contextId => selection.contextId;
 
   /// Whether this setup was trained more recently than [other]: the later
@@ -60,18 +64,24 @@ ProgressSetupHistory? lastTrainedSetup(Iterable<ProgressSetupHistory> setups) {
   return last;
 }
 
-/// The logged days of several setups (one exercise's variations and
-/// machines) taken together: a day on which two of them were trained counts
-/// once. [days] is how many distinct days, [lastDate] the latest of them.
-({int days, String? lastDate}) progressLoggedDays(
+/// The logged workouts of several setups (one exercise's variations and
+/// machines) taken together: a workout in which two of them were trained
+/// counts once. [workouts] is how many distinct workouts, [lastDate] the
+/// latest day among them.
+({int workouts, String? lastDate}) progressLoggedWorkouts(
   Iterable<ProgressSetupHistory> setups,
 ) {
-  final all = <String>{for (final setup in setups) ...setup.days};
+  final sessions = <String>{};
   String? last;
-  for (final day in all) {
-    if (last == null || day.compareTo(last) > 0) last = day;
+  for (final setup in setups) {
+    for (final workout in setup.workouts) {
+      sessions.add(workout.sessionId);
+      if (last == null || workout.date.compareTo(last) > 0) {
+        last = workout.date;
+      }
+    }
   }
-  return (days: all.length, lastDate: last);
+  return (workouts: sessions.length, lastDate: last);
 }
 
 /// The number Progress shows for each added (non-default) setup, keyed by
@@ -108,7 +118,7 @@ Map<String, int> progressSetupNumbers(
 }
 
 /// Read-only catalog history for Progress's Exercise section: every live
-/// tracking context of the profile, with its logged days.
+/// tracking context of the profile, with its logged workouts.
 ///
 /// No legacy rows are read: a set without catalog evidence never appears, and
 /// a context whose stored selection does not decode is left out. A store whose
@@ -120,22 +130,23 @@ class ProgressExerciseHistory {
   final LocalDatabase db;
 
   // One row per context (kind 'c', with its selection bytes and the time its
-  // first revision was stored) and one per context and session day (kind
-  // 'd'), so selection bytes are read once.
+  // first revision was stored) and one per context and session (kind 'w'),
+  // so selection bytes are read once.
   static const _sql =
       "SELECT 'c' AS kind, c.id AS context_id, c.execution_bytes, "
-      'NULL AS date, (SELECT r.created_at FROM record_revisions r WHERE '
+      'NULL AS session_id, NULL AS date, '
+      '(SELECT r.created_at FROM record_revisions r WHERE '
       "r.profile_id=c.profile_id AND r.kind='trackingContext' AND "
       'r.record_id=c.id AND r.revision=1) AS created_at '
       'FROM exercise_tracking_contexts c WHERE c.profile_id=? AND c.deleted=0 '
       'UNION ALL '
-      "SELECT 'd', s.tracking_context_id, NULL, se.date, MAX(se.created_at) "
+      "SELECT 'w', s.tracking_context_id, NULL, se.id, se.date, se.created_at "
       'FROM sets s JOIN sessions se ON se.id=s.session_id AND '
       'se.profile_id=s.profile_id '
       'WHERE s.profile_id=? AND s.tracking_context_id IS NOT NULL AND '
       's.catalog_set_bytes IS NOT NULL AND s.deleted=0 AND se.deleted=0 AND '
       's.is_warmup=0 '
-      'GROUP BY s.tracking_context_id, se.date';
+      'GROUP BY s.tracking_context_id, se.id';
 
   Future<bool> _hasTrackingContexts() async =>
       await db.getOptional(
@@ -163,7 +174,8 @@ List<ProgressSetupHistory> parseProgressSetupRows(
 ) {
   final selections = <String, CatalogSelectionEvidence>{};
   final created = <String, String>{};
-  final days = <String, List<({String date, String createdAt})>>{};
+  final workouts =
+      <String, List<({String sessionId, String date, String createdAt})>>{};
   for (final row in rows) {
     final contextId = row['context_id'];
     if (contextId is! String) continue;
@@ -183,9 +195,12 @@ List<ProgressSetupHistory> parseProgressSetupRows(
       }
     } else {
       final date = row['date'];
+      final sessionId = row['session_id'];
       if (date is! String || !hasQualifiedCalendarDay(date)) continue;
+      if (sessionId is! String) continue;
       final createdAt = row['created_at'];
-      (days[contextId] ??= []).add((
+      (workouts[contextId] ??= []).add((
+        sessionId: sessionId,
         date: date,
         createdAt: createdAt is String ? createdAt : '',
       ));
@@ -195,19 +210,25 @@ List<ProgressSetupHistory> parseProgressSetupRows(
   return [
     for (final id in ids)
       () {
-        final logged = days[id] ?? const [];
-        ({String date, String createdAt})? last;
-        for (final day in logged) {
+        final logged = [...?workouts[id]]
+          ..sort((a, b) {
+            final day = a.date.compareTo(b.date);
+            return day != 0 ? day : a.sessionId.compareTo(b.sessionId);
+          });
+        ({String sessionId, String date, String createdAt})? last;
+        for (final workout in logged) {
           if (last == null ||
-              day.date.compareTo(last.date) > 0 ||
-              (day.date == last.date &&
-                  day.createdAt.compareTo(last.createdAt) > 0)) {
-            last = day;
+              workout.date.compareTo(last.date) > 0 ||
+              (workout.date == last.date &&
+                  workout.createdAt.compareTo(last.createdAt) > 0)) {
+            last = workout;
           }
         }
         return ProgressSetupHistory(
           selection: selections[id]!,
-          days: [for (final day in logged) day.date]..sort(),
+          workouts: [
+            for (final w in logged) (sessionId: w.sessionId, date: w.date),
+          ],
           lastDate: last?.date,
           lastCreatedAt: last?.createdAt,
           createdAt: created[id],
