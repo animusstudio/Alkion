@@ -281,7 +281,7 @@ class _ProgressOverviewSectionState extends State<ProgressOverviewSection> {
       // one phrase. PRs are left out at zero and while they load; a failed PR
       // read says so rather than look like none.
       return [
-            l.progressOverviewWorkouts(week.sessions),
+            l.progressWorkoutsCount(week.sessions),
             l.progressOverviewWorkingSets(week.workingSets),
             if (prCount > 0) l.progressOverviewPrs(prCount),
           ]
