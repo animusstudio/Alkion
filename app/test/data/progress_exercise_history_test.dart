@@ -211,7 +211,8 @@ void main() {
       workouts: 3,
       lastDate: '2026-11-18',
     ));
-    expect(lastTrainedSetup(setups)?.contextId, older.contextId);
+    expect(o.trainedAfter(std), isTrue);
+    expect(n.trainedAfter(o), isFalse);
 
     for (final s in setups) {
       expect(s.createdAt, isNotNull, reason: s.contextId);
