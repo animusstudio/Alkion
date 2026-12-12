@@ -172,6 +172,10 @@ class _RenderLogRow extends RenderBox
     return children;
   }
 
+  /// What a change of [width] takes after the value: its width and the gap
+  /// before it, nothing when the row has no change.
+  static double _changeSpan(double width) => width > 0 ? _gap + width : 0;
+
   /// The column widths and whether everything fits on one line.
   ({bool oneLine, double date, double change}) _plan(double maxWidth) {
     final [date, value, change] = _children;
@@ -182,7 +186,7 @@ class _RenderLogRow extends RenderBox
     final valueWidth = value.getMaxIntrinsicWidth(double.infinity);
     final changeWidth = change.getMaxIntrinsicWidth(double.infinity);
     final oneLine =
-        dateWidth + _gap + valueWidth + _gap + changeWidth <= maxWidth;
+        dateWidth + _gap + valueWidth + _changeSpan(changeWidth) <= maxWidth;
     return (oneLine: oneLine, date: dateWidth, change: changeWidth);
   }
 
@@ -202,7 +206,7 @@ class _RenderLogRow extends RenderBox
         BoxConstraints(
           maxWidth: math.max(
             0,
-            maxWidth - plan.date - _gap - _gap - changeSize.width,
+            maxWidth - plan.date - _gap - _changeSpan(changeSize.width),
           ),
         ),
       );
@@ -223,23 +227,23 @@ class _RenderLogRow extends RenderBox
       return constraints.constrain(Size(maxWidth, height));
     }
     final dateSize = lay(date, BoxConstraints(maxWidth: maxWidth));
-    // The value keeps its natural width when it can; the change takes the
-    // rest of the line and may wrap.
+    // The change keeps its natural width, so it is never cut; the value
+    // takes what is left of the line (it shrinks to fit). Only a change that
+    // would leave the value under a third of the line is narrowed, and a
+    // wrapping one then wraps; a one-line one sits in a scale-down box.
     final valueNatural = value.getMaxIntrinsicWidth(double.infinity);
-    final changeRoom = math.max(0.0, maxWidth - valueNatural - _gap);
+    final changeMax = math.max(
+      0.0,
+      maxWidth - _gap - math.min(valueNatural, maxWidth / 3),
+    );
     final changeSize = lay(
       change,
-      BoxConstraints(
-        maxWidth: math.max(math.min(plan.change, changeRoom), maxWidth / 3),
-      ),
+      BoxConstraints(maxWidth: math.min(plan.change, changeMax)),
     );
     final valueSize = lay(
       value,
       BoxConstraints(
-        maxWidth: math.max(
-          0,
-          maxWidth - (changeSize.width > 0 ? changeSize.width + _gap : 0),
-        ),
+        maxWidth: math.max(0, maxWidth - _changeSpan(changeSize.width)),
       ),
     );
     final line = math.max(valueSize.height, changeSize.height);
@@ -280,8 +284,7 @@ class _RenderLogRow extends RenderBox
     return math.max(_dateWidth, date.getMaxIntrinsicWidth(height)) +
         _gap +
         value.getMaxIntrinsicWidth(height) +
-        _gap +
-        change.getMaxIntrinsicWidth(height);
+        _changeSpan(change.getMaxIntrinsicWidth(height));
   }
 
   @override

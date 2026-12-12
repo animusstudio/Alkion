@@ -978,14 +978,18 @@ class _LiftView extends StatelessWidget {
           ? const _PrMark()
           : deltaLabel.isEmpty
           ? null
-          : Text(
-              deltaLabel,
-              maxLines: 1,
-              softWrap: false,
-              style: WorkoutType.mono(
-                size: 12,
-                weight: FontWeight.w400,
-                color: deltaColor,
+          : FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(
+                deltaLabel,
+                maxLines: 1,
+                softWrap: false,
+                style: WorkoutType.mono(
+                  size: 12,
+                  weight: FontWeight.w400,
+                  color: deltaColor,
+                ),
               ),
             );
       return LogRow(

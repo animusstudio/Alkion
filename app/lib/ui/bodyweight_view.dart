@@ -571,18 +571,25 @@ class BodyweightHistoryCard extends StatelessWidget {
               style: WorkoutType.body(size: 12, color: tokens.faint),
             )
           : diff != null
-          ? Text(
-              signedChange(diff, fmtBodyweight, l),
-              maxLines: 1,
-              softWrap: false,
-              style: WorkoutType.mono(
-                size: 12,
-                weight: FontWeight.w400,
-                color:
-                    bodyweightDeltaTone(displayedBodyweightDelta(diff), goal) ==
-                        DeltaTone.good
-                    ? tokens.accentText
-                    : tokens.dim,
+          ? FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(
+                signedChange(diff, fmtBodyweight, l),
+                maxLines: 1,
+                softWrap: false,
+                style: WorkoutType.mono(
+                  size: 12,
+                  weight: FontWeight.w400,
+                  color:
+                      bodyweightDeltaTone(
+                            displayedBodyweightDelta(diff),
+                            goal,
+                          ) ==
+                          DeltaTone.good
+                      ? tokens.accentText
+                      : tokens.dim,
+                ),
               ),
             )
           : null,
