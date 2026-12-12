@@ -299,6 +299,21 @@ void main() {
     expectOneLine(tester, find.text(name));
   });
 
+  testWidgets('treats words joined by a no-break space as one word', (
+    tester,
+  ) async {
+    const label = '4\u00a0WORKOUTS';
+    await tester.pumpWidget(
+      _host(
+        const FitLabel(label, style: _style, maxLines: 2),
+        width: _natural(label) * 0.6,
+      ),
+    );
+    expect(_fit(tester).appliedScale, 0.8);
+    expect(_fit(tester).ellipsized, isTrue);
+    expectOneLine(tester, find.text(label));
+  });
+
   testWidgets('never splits a word in a bundled proportional face', (
     tester,
   ) async {

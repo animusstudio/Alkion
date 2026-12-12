@@ -106,6 +106,10 @@ class _FitScope extends SingleChildRenderObjectWidget {
 
 typedef _Fit = ({TextScaler scaler, double scale, bool ellipsized});
 
+/// A run the line breaker cannot break: no whitespace, except no-break
+/// spaces.
+final _word = RegExp(r'(?:\S|[\u00a0\u2007\u202f])+');
+
 /// Lays its [Text] child out at the largest scale, from 1.0 down to
 /// [minScale] in 0.05 steps, at which the text needs at most [maxLines]
 /// lines and no word is wider than the line; failing that, at [minScale] on
@@ -195,11 +199,12 @@ class RenderFitLabel extends RenderProxyBox {
     final exceeded = wrapped.didExceedMaxLines;
     wrapped.dispose();
     if (exceeded) return false;
-    // The widest word must fit whole, or the line breaker splits it.
+    // The widest word must fit whole, or the line breaker splits it. A
+    // no-break space joins its neighbours into one word ("4 workouts").
     final plain = p.text.toPlainText(includeSemanticsLabels: false);
     final line = _painter(p, scaler)..layout();
     try {
-      for (final word in RegExp(r'\S+').allMatches(plain)) {
+      for (final word in _word.allMatches(plain)) {
         final boxes = line.getBoxesForSelection(
           TextSelection(baseOffset: word.start, extentOffset: word.end),
         );
