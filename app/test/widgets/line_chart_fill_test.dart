@@ -156,6 +156,31 @@ void main() {
       expect(partial.length, lessThan(cells.length));
     });
 
+    for (final (name, points) in const [
+      ('a flat line', [Offset(40, 90), Offset(180, 90), Offset(320, 90)]),
+      ('a two-point line', [Offset(40, 140), Offset(320, 40)]),
+    ]) {
+      test('$name: every dot under it, clear of it, inside the plot', () {
+        final flat = lineChartFillCells(points, plot, fade: 96);
+        expect(flat, isNotEmpty);
+        const half = lineChartFillDot / 2;
+        for (final c in flat) {
+          for (final x in [c.dx - half, c.dx, c.dx + half]) {
+            expect(
+              c.dy - half,
+              greaterThanOrEqualTo(
+                _lineY(points, x)! + lineChartFillClearance - 1e-9,
+              ),
+            );
+          }
+          expect(c.dx - half, greaterThanOrEqualTo(points.first.dx));
+          expect(c.dx + half, lessThanOrEqualTo(points.last.dx));
+          expect(c.dy + half, lessThanOrEqualTo(plot.bottom));
+          expect(plot.contains(c), isTrue);
+        }
+      });
+    }
+
     test('a line of fewer than two points has no fill', () {
       expect(lineChartFillCells(const [Offset(40, 40)], plot, fade: 96), []);
     });
@@ -243,4 +268,59 @@ void main() {
     expect(bounds.left, greaterThanOrEqualTo(line.first.dx - 1e-6));
     expect(bounds.right, lessThanOrEqualTo(line.last.dx + 1e-6));
   });
+
+  for (final (name, series) in const <(String, List<LineChartPoint>)>[
+    (
+      'a flat series',
+      [
+        (date: '2026-07-01', value: 80, reps: 5),
+        (date: '2026-08-01', value: 80, reps: 5),
+        (date: '2026-09-01', value: 80, reps: 5),
+      ],
+    ),
+    (
+      'a two-point series',
+      [
+        (date: '2026-07-01', value: 72.5, reps: 5),
+        (date: '2026-09-01', value: 80, reps: 5),
+      ],
+    ),
+  ]) {
+    testWidgets('$name: the fill stays under the line and inside the chart', (
+      tester,
+    ) async {
+      final calls = await _paintCalls(tester, series);
+      final rects = [
+        for (final c in calls)
+          if (c.method == #drawRect &&
+              c.args[0] is Rect &&
+              ((c.args[0] as Rect).width == lineChartMarker ||
+                  ((c.args[0] as Rect).width == lineChartLastMarker &&
+                      (c.args[1] as Paint).style == PaintingStyle.fill)))
+            (c.args[0] as Rect).center,
+      ];
+      expect(rects, hasLength(series.length));
+      final line = rects;
+      final fill = [
+        for (final c in calls)
+          if (c.method == #drawPath) c.args[0] as Path,
+      ].first;
+      final bounds = fill.getBounds();
+      expect(bounds.isEmpty, isFalse);
+      final size = tester.getSize(find.byType(LineChart));
+      expect(bounds.left, greaterThanOrEqualTo(line.first.dx - 1e-6));
+      expect(bounds.right, lessThanOrEqualTo(line.last.dx + 1e-6));
+      expect(bounds.bottom, lessThanOrEqualTo(size.height));
+      for (var x = line.first.dx; x <= line.last.dx; x += 1) {
+        final y = _lineY(line, x)!;
+        for (var dy = -60.0; dy < lineChartFillClearance; dy += 1) {
+          expect(
+            fill.contains(Offset(x, y + dy)),
+            isFalse,
+            reason: 'filled at ${Offset(x, y + dy)}, above or on the line',
+          );
+        }
+      }
+    });
+  }
 }
