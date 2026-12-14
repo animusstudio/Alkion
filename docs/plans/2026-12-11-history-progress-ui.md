@@ -1,8 +1,9 @@
 # History and Progress UI, and one press, stat and box language
 
 Status: **Approved** by the owner 2026-12-11 (Standard lane), as proposed. Implemented and reviewed
-2026-12-12; the owner device check is pending. Branch `feat/history-progress-ui-20261211`. `lib/` and
-`test/` paths are relative to `app/`.
+2026-12-12. The owner checked T1 to T7 on the phone on 2026-12-14, accepted them and asked for Profile
+to follow the same rules (D13, A14, T8). Branch `feat/history-progress-ui-20261211`. `lib/` and `test/`
+paths are relative to `app/`.
 
 ## Outcome
 
@@ -54,6 +55,11 @@ app stops mixing two visual languages. Observed on the owner's phone (wave 3 bui
   show artwork.
 - **D11 One vocabulary:** workouts, variation, machine, not sessions, variants, setups.
 - **D12 Thumbnails follow the body style setting** wherever they appear. Plan's ignore it today.
+- **D13 Profile follows D2** (owner, 2026-12-14). The title scrolls with the page. Settings are
+  labelled groups of hairline rows with the current value at the right. The bordered panels, icon
+  tiles, stadium chips, boxed swatches and the initials disc go. A second line stays only where it
+  says more than the title. The Animus section and the training preferences sheet use the same rows
+  and controls.
 
 Non-goals: the follow-up rows of the [review](#ui-consistency-review); per-workout volume, filters or
 search in History; a period for Exercise or Bodyweight; storing the period; merged lines or bests per
@@ -95,6 +101,11 @@ exercise; schema, stored data, export and Animus send behavior; any new colour, 
 - **A13** On a synthetic year, choosing 52 weeks keeps the interface responsive (queued UI work runs
   at least every 100 ms), and opening Progress on the default period reads no more than today. If
   that needs a schema change or a stored aggregate, stop and re-plan.
+- **A14** Profile reads as History and Plan do. Its title scrolls with the page. Each setting is a
+  hairline row in a labelled group with its current value at the right and a 48 dp target. No
+  bordered panel, icon tile, stadium chip or boxed swatch remains, in the Animus section and the
+  training preferences sheet as well; two-option settings are text tabs. Every setting keeps its
+  behaviour, its semantics and its failure message.
 
 ## Visual notes
 
@@ -107,6 +118,10 @@ The approved visual metrics that matter:
   Dot charts: 4 dp dots on a 6 dp pitch, empty cells one step above the background.
 - Period and metric are light text tabs with a 1 dp underline; page sections keep the boxed segments.
   Pickers use the 52 × 56 thumbnail; the Exercise header uses 76 × 82.
+- Profile row: 56 dp minimum, the title as a History row name, the value and any second line as its
+  meta line in `dim`, a 16 dp chevron in `faint` on rows that open something. Group labels match
+  History week labels. Accent swatches are 28 dp dots in 48 dp targets; the chosen one carries the
+  check.
 
 ## Tasks
 
@@ -114,6 +129,7 @@ Run in order: the branch and the four ARB files are shared. Each task adds its s
 locales, removes the keys it orphans (`make -C app get` regenerates; generated files are never
 committed), runs `make -C app analyze` and its focused tests, and commits on the plan branch. Work
 class: standard code (implement Opus `high`, review Sonnet `high`); T1 and T7 are simple (Sonnet `high`).
+T8 was added on 2026-12-14 and runs after T7.
 
 - **T1 Press feedback (A1).** Owns `lib/theme/app_theme.dart`, the eight accent `overlayColor`
   overrides in `ui/{history_screen,day_slot_card,split_tab,today_screen,profile_screen}.dart` and a new
@@ -147,6 +163,13 @@ class: standard code (implement Opus `high`, review Sonnet `high`); T1 and T7 ar
   the affected Profile tests, `test/layout/*` for the changed screens, the D1 to D3 rules in
   `app/AGENTS.md` and the Progress paragraph of `docs/alkion/development.md`. Checks: the full
   `make -C app test TEST=--concurrency=2`, `make -C app format`, `test/l10n`.
+- **T8 Profile (D13, A14, A12).** Owns `lib/ui/{profile_screen,animus_connection_panel,
+  animus_recovery_review,training_preferences_sheet}.dart`, `test/ui/profile_*_test.dart`,
+  `test/ui/training_preferences_sheet_test.dart`, the Animus panel tests and
+  `test/layout/{profile_layout,plan_profile_layout}_test.dart`. The two sub-lines that only restate
+  their title go (weight unit, accent); the others stay. The screens Profile opens (backup and
+  restore, sign-in, the pickers) are checked and changed only where they break D2. Checks: those
+  tests, `test/l10n`, `test/theme`, `tap_targets_test`.
 
 **Owner device check** (host tests render no pixels): a private dev APK over the synthetic year. Press
 feel on every tab including the live workout; the History list and an open workout with many sets;
@@ -164,7 +187,7 @@ Exercise pickers; the Profile band.
 | Profile | Three centred bordered stat cards | Shared band | T7 |
 | Plan | Thumbnails ignore the body style setting that the catalog picker follows | One lookup | T2 |
 | Wording | Sessions, variants and setups in Progress only | One vocabulary | T4 to T6 |
-| Profile | Settings groups and the Animus section are bordered panels with hairlines inside | Label and hairline rows | Follow-up |
+| Profile | Settings groups and the Animus section are bordered panels with hairlines inside | Label and hairline rows | T8 |
 | Today | Weekly volume is a bordered card with pill tracks; stat tiles have no rules | Flat section with dot bars; shared band | Follow-up |
 | Plan | Plan volume is a bordered card while the day view shows the same figure flat; day-editor slots are stacked cards | Flat volume block; review the slots | Follow-up |
 | Workout summary | Filled stat tiles with a bottom line | Shared band | Follow-up |
@@ -189,6 +212,7 @@ passed, 16 skipped, 0 failed.
 | T5 Muscles | Done | `adb35ad5`, `b50fadbc`, fixes `a2ec2fff`, `bcc248c2` | FINDINGS (a one-frame scroll jump); fixed; re-check PASS |
 | T6 Exercise and Bodyweight | Done | `383b29c4`..`41eed9e5`, fixes `87a1db50`..`a7ff3903`, `653b5aba`..`0b2ab75a` | PASS with minors; fixed; re-check PASS with minors; fixed |
 | T7 Profile band and integration | Done | `f1e76c7b`..`701c740b`, fixes `eba95096`, `b5656a2b` | PASS with minors; fixed |
+| T8 Profile | In progress | | |
 
 - T1: the helper is `lib/theme/press_feedback.dart`. A1 holds for every control that shows a pressed
   state. Two limits are accepted: a selected catalog chip shows no highlight (its fill is the text
@@ -225,4 +249,7 @@ passed, 16 skipped, 0 failed.
 - Final checks at `7df4d509`: `make -C app analyze` → clean; `make -C app format` → 0 changed;
   `make -C app test TEST=--concurrency=2` → 5012 passed, 18 skipped, 0 failed.
 
-Next: the owner device check on a private dev APK, then publication.
+- Owner device check, 2026-12-14, private dev APK at `36505556` over the synthetic year: T1 to T7
+  accepted ("Looks and feel is definitely better"); Profile was the one screen still off, hence T8.
+
+Next: T8, its review, the full checks, a new private dev APK for the owner, then publication.
