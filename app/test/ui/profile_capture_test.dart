@@ -28,6 +28,7 @@ typedef _Shot = ({
   Locale locale,
   bool end,
   bool animus,
+  bool sheet,
 });
 
 const List<_Shot> _shots = [
@@ -38,6 +39,7 @@ const List<_Shot> _shots = [
     locale: Locale('en'),
     end: false,
     animus: false,
+    sheet: false,
   ),
   (
     name: 'end-412',
@@ -46,6 +48,7 @@ const List<_Shot> _shots = [
     locale: Locale('en'),
     end: true,
     animus: false,
+    sheet: false,
   ),
   (
     name: 'top-320-2x-de',
@@ -54,6 +57,7 @@ const List<_Shot> _shots = [
     locale: Locale('de'),
     end: false,
     animus: false,
+    sheet: false,
   ),
   // The optional Animus section, configured and not connected.
   (
@@ -63,6 +67,17 @@ const List<_Shot> _shots = [
     locale: Locale('en'),
     end: true,
     animus: true,
+    sheet: false,
+  ),
+  // The training preferences sheet, open.
+  (
+    name: 'sheet-320-2x-de',
+    width: 320,
+    textScale: 2,
+    locale: Locale('de'),
+    end: false,
+    animus: false,
+    sheet: true,
   ),
 ];
 
@@ -123,6 +138,12 @@ void main() {
           find.byKey(const Key('profile-training-line')),
           where: shot.name,
         );
+        if (shot.sheet) {
+          final row = find.byKey(const Key('profile-training-preferences'));
+          await scrollIntoView(tester, find.byType(ProfileScreen), row);
+          await tester.tap(row);
+          await settleReal(tester, ticks: 10);
+        }
         if (shot.end) {
           final position = tester
               .state<ScrollableState>(find.byType(Scrollable).first)
