@@ -655,6 +655,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     selected: unitService.unit,
                     onSelected: (u) =>
                         showWriteFailures(context, unitService.setUnit(u)),
+                    // The chosen unit again writes again: a retry after a
+                    // failed write.
+                    onReselected: (u) =>
+                        showWriteFailures(context, unitService.setUnit(u)),
                   ),
                 ),
                 ProfileTabsRow<String>(
@@ -677,6 +681,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ],
                     selected: settings.mode,
                     onSelected: (m) =>
+                        showWriteFailures(context, settings.setMode(m)),
+                    onReselected: (m) =>
                         showWriteFailures(context, settings.setMode(m)),
                   ),
                 ),
