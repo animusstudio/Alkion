@@ -256,6 +256,68 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the section is a label, text and full-width hairline action '
+      'rows, with no box', (tester) async {
+    setPhone(tester, width: 412);
+    final controller = AnimusConnectionController(
+      config: syntheticAnimusConfig(),
+      auth: _Auth(),
+      probe: _Probe(),
+    );
+    addTearDown(controller.dispose);
+    await controller.connect();
+    await controller.confirm();
+    await tester.pumpWidget(panel(controller));
+    await tester.pumpAndSettle();
+    final section = find.byKey(const Key('animus-connection-panel'));
+    expect(
+      find.descendant(of: section, matching: find.text('ANIMUS')),
+      findsOneWidget,
+    );
+    for (final box in tester.widgetList<DecoratedBox>(
+      find.descendant(of: section, matching: find.byType(DecoratedBox)),
+    )) {
+      final decoration = box.decoration;
+      if (decoration is! BoxDecoration) continue;
+      expect(decoration.color, isNull, reason: 'no panel fill');
+      final border = decoration.border;
+      expect(
+        border is Border &&
+            border.left.style != BorderStyle.none &&
+            border.right.style != BorderStyle.none,
+        isFalse,
+        reason: 'no bordered panel',
+      );
+    }
+    // Status and account stay text, inset 16 dp, with the live region.
+    final status = find.byKey(const Key('animus-status'));
+    expect(tester.getTopLeft(status).dx, 16);
+    expect(
+      find.ancestor(
+        of: status,
+        matching: find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.liveRegion == true,
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('animus-account-identity')), findsOneWidget);
+    expect(find.byKey(const Key('animus-data-space')), findsOneWidget);
+    // Verify, Change account, Disconnect: rows edge to edge, 48 dp or more.
+    final rows = find.descendant(
+      of: section,
+      matching: find.byType(TextButton),
+    );
+    expect(rows, findsNWidgets(3));
+    for (final row in rows.evaluate()) {
+      final rect = tester.getRect(find.byWidget(row.widget));
+      expect(rect.left, 0);
+      expect(rect.right, 412);
+      expect(rect.height, greaterThanOrEqualTo(48));
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('narrow large-text states fit all locales and both themes', (
     tester,
   ) async {

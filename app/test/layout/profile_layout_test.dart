@@ -1,8 +1,36 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/ui/profile_screen.dart';
 
 import '../support/screen_harness.dart';
+
+/// No label under Profile is cut short with an ellipsis, anywhere down the
+/// page: a row value that does not fit at the right moves under its title.
+Future<void> expectNothingCutShort(WidgetTester tester, String where) async {
+  final page = find.byType(ProfileScreen);
+  final position = tester
+      .state<ScrollableState>(
+        find.descendant(of: page, matching: find.byType(Scrollable)).first,
+      )
+      .position;
+  for (var offset = 0.0; ; offset += position.viewportDimension * 0.8) {
+    position.jumpTo(offset.clamp(0, position.maxScrollExtent));
+    await tester.pump();
+    for (final p in tester.renderObjectList<RenderParagraph>(
+      find.descendant(of: page, matching: find.byType(RichText)),
+    )) {
+      expect(
+        p.didExceedMaxLines,
+        isFalse,
+        reason: '$where: "${p.text.toPlainText()}" is cut short',
+      );
+    }
+    if (offset >= position.maxScrollExtent) break;
+  }
+  position.jumpTo(0);
+  await tester.pump();
+}
 
 void main() {
   final harness = ScreenHarness();
@@ -31,6 +59,7 @@ void main() {
         find.byType(ProfileScreen),
         'Profile $name',
       );
+      await expectNothingCutShort(tester, 'Profile $name');
       await harness.unmount(tester);
     });
 
