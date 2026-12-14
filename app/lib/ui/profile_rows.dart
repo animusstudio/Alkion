@@ -66,6 +66,9 @@ class ProfileGroup extends StatelessWidget {
   );
 }
 
+/// How far a row title may shrink before it would ellipsize.
+const double profileTitleMinScale = 0.7;
+
 /// A row's title: a History row name.
 TextStyle profileRowTitleStyle(BuildContext context, {bool enabled = true}) =>
     WorkoutType.body(
@@ -154,7 +157,14 @@ class ProfileRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      FitLabel(title, maxLines: 2, style: titleStyle),
+                      // A long compound ("Trainingseinstellungen") at the
+                      // largest text shrinks further rather than ellipsize.
+                      FitLabel(
+                        title,
+                        maxLines: 2,
+                        minScale: profileTitleMinScale,
+                        style: titleStyle,
+                      ),
                       if (value != null && !inline) ...[
                         const SizedBox(height: 3),
                         FitLabel(value, maxLines: 2, style: valueStyle),
