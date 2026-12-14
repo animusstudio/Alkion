@@ -60,7 +60,9 @@ class _BodyweightViewState extends State<BodyweightView> {
   Widget build(BuildContext context) {
     // Rebuild on unit change.
     final unitService = context.watch<UnitService>();
-    final goal = context.watch<SettingsService>().bodyweightGoal;
+    final goal = context.select<SettingsService, BodyweightGoal>(
+      (s) => s.bodyweightGoal,
+    );
     final l = AppLocalizations.of(context);
 
     return StreamBuilder<List<BodyweightEntry>>(
