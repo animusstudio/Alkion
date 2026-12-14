@@ -1,6 +1,6 @@
 # Startup and draft saving
 
-Status: Proposed 2026-12-14 (Full lane: store open integrity check, catalog verification, draft
+Status: Approved by the owner 2026-12-14 (Full lane: store open integrity check, catalog verification, draft
 durability). Design review passed after two revisions. Spec: [startup and draft saving](../specs/2026-12-14-startup-draft-saving.md).
 Branch `perf/startup-draft-saving-20261214`, started from the
 [fast navigation](2026-12-14-fast-navigation.md) branch after its T2 (both change
@@ -99,7 +99,7 @@ would now lag by up to a second.
 
 ## Gates
 
-Owner approval before T1. One review per task and one final review of the whole range. No
+The owner approved on 2026-12-14. One review per task and one final review of the whole range. No
 device install or publication without the owner's word.
 
 ## Task state
@@ -112,4 +112,4 @@ device install or publication without the owner's word.
 | T3 Draft saving | Open | | |
 | T4 Phone record | Open | | |
 
-Next: owner approval.
+Next: T1, once fast navigation's T2 is on its branch.
