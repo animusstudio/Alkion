@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' show max;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:provider/provider.dart';
 
 import '../data/bodyweight_repository.dart';
@@ -93,6 +93,7 @@ class TodayScreen extends StatefulWidget {
     this.onOpenPlan,
     this.auth,
     this.visible = true,
+    this.visibility,
   });
 
   /// Called when the user taps Start on a SplitCard slide.
@@ -112,7 +113,12 @@ class TodayScreen extends StatefulWidget {
   /// Its session-expired flag drives the sync-paused banner, and the
   /// banner's sign-in-again flow logs in through it.
   final Object? auth;
+
+  /// Whether Today is the shell's current tab. A [visibility] listenable,
+  /// when given, must also be true; the shell passes one so that showing
+  /// and hiding the tab does not rebuild the screen.
   final bool visible;
+  final ValueListenable<bool>? visibility;
 
   @override
   State<TodayScreen> createState() => _TodayScreenState();
@@ -237,9 +243,29 @@ class _TodayScreenState extends State<TodayScreen> {
   late final Stream<WeeklyMuscleVolume> _volumeStream;
   late final Stream<List<MuscleTarget>> _targetsStream;
 
+  /// The calendar day the last build showed (the date line, "days ago").
+  String? _shownDay;
+
+  /// Shown again by the shell: rebuilds once if the day changed since the
+  /// last build, as the date line and the "days ago" labels read it.
+  void _visibilityChanged() {
+    if (widget.visibility?.value != true) return;
+    if (_shownDay != isoDate(DateTime.now())) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(TodayScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.visibility, widget.visibility)) {
+      oldWidget.visibility?.removeListener(_visibilityChanged);
+      widget.visibility?.addListener(_visibilityChanged);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    widget.visibility?.addListener(_visibilityChanged);
     _workloadDatabase = context.read<LocalDatabase>();
     _workloadToken = _workloadDatabase.token;
     _stats = StatsRepository.local(context.read<LocalDatabase>());
@@ -356,6 +382,7 @@ class _TodayScreenState extends State<TodayScreen> {
 
   @override
   void dispose() {
+    widget.visibility?.removeListener(_visibilityChanged);
     _sessionsSub?.cancel();
     _daysSub?.cancel();
     _workloadCatalogSub?.cancel();
@@ -383,14 +410,26 @@ class _TodayScreenState extends State<TodayScreen> {
     final l = AppLocalizations.of(context);
     // Reactive unit service — rebuild whenever unit changes.
     final units = context.watch<UnitService>();
-    // Reactive session manager — swap the hero to a resume card when active.
-    final manager = context.watch<SessionManager>();
+    // Only what this build shows of the workout manager: which workout is
+    // active and what its title reads from it. The manager also notifies on
+    // every set and rest change; the hero and the volume card follow the
+    // workout themselves.
+    final (active, _, _) = context
+        .select<SessionManager, (ActiveSessionController?, String?, String?)>(
+          (m) => (
+            m.active,
+            m.active?.draftOrNull?.templateId,
+            m.active?.draftOrNull?.name,
+          ),
+        );
+    final hasActive = active != null;
     final tokens = context.tokens;
     final localeName = Localizations.localeOf(context).toLanguageTag();
     final now = DateTime.now();
+    _shownDay = isoDate(now);
 
-    final activeName = manager.hasActive
-        ? resumeSessionTitle(manager.active!, _allDays, l)
+    final activeName = hasActive
+        ? resumeSessionTitle(active, _allDays, l)
         : null;
     final header = todayHeaderLine(
       l,
@@ -417,7 +456,7 @@ class _TodayScreenState extends State<TodayScreen> {
                 color: tokens.bg,
                 child: _GreetingHeader(
                   dateLabel: header,
-                  inProgress: manager.hasActive,
+                  inProgress: hasActive,
                   onTapProfile: widget.onOpenProfile,
                 ),
               ),
@@ -432,9 +471,9 @@ class _TodayScreenState extends State<TodayScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (manager.hasActive)
+              if (hasActive)
                 _ResumeHero(
-                  controller: manager.active!,
+                  controller: active,
                   dayList: _allDays,
                   onResume: widget.onResume,
                 )
@@ -465,7 +504,7 @@ class _TodayScreenState extends State<TodayScreen> {
                   child: SectionLabel(label: l.todayThisWeek),
                 ),
                 const SizedBox(height: 10),
-                _buildWeekStrip(_weekStart, manager.hasActive),
+                _buildWeekStrip(_weekStart, hasActive),
                 const SizedBox(height: 24),
               ],
             ),
@@ -526,7 +565,7 @@ class _TodayScreenState extends State<TodayScreen> {
           index: 5,
           child: ColoredBox(
             color: tokens.bg,
-            child: _buildWeeklyVolume(tokens, manager.active),
+            child: _buildWeeklyVolume(tokens, active),
           ),
         ),
       ],
@@ -606,6 +645,7 @@ class _TodayScreenState extends State<TodayScreen> {
     final card = SplitCard(
       workload: _selectedWorkload(),
       visible: widget.visible,
+      visibility: widget.visibility,
       days: entries,
       nextIndex: _nextIndex(),
       selectedIndex: _heroIndex(),
@@ -997,7 +1037,9 @@ class _GreetingHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final tokens = context.tokens;
-    final initials = context.watch<SettingsService>().profileInitials;
+    final initials = context.select<SettingsService, String>(
+      (s) => s.profileInitials,
+    );
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
