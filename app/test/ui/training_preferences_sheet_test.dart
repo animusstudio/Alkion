@@ -152,7 +152,7 @@ void main() {
   testWidgets('rep entry and RIR controls are text tabs that write their '
       'choice', (tester) async {
     await openSheet(tester);
-    expect(find.byType(ChipSelect<Object?>), findsNothing);
+    expect(find.byWidgetPredicate((w) => w is ChipSelect), findsNothing);
     final rep = find.byKey(const Key('training-rep-entry'));
     final rir = find.byKey(const Key('training-rir-controls'));
     expect(tester.widget<TextTabs<RepEntry>>(rep).selected, settings.repEntry);
@@ -195,9 +195,12 @@ void main() {
   });
 
   for (final code in ['en', 'de', 'it']) {
-    testWidgets('the tabs fit whole at 320dp 2.0x $code', (tester) async {
+    testWidgets('the heading and tabs fit whole at 320dp 2.0x $code', (
+      tester,
+    ) async {
       await openSheet(tester, width: 320, textScale: 2, locale: Locale(code));
       for (final key in const [
+        Key('training-preferences-heading'),
         Key('training-rep-entry'),
         Key('training-rir-controls'),
       ]) {
@@ -221,4 +224,31 @@ void main() {
       await harness.unmount(tester);
     });
   }
+
+  testWidgets('each tab field is named once to a screen reader', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await openSheet(tester);
+    for (final (key, name) in const [
+      (Key('training-rep-entry'), 'Rep entry'),
+      (Key('training-rir-controls'), 'RIR controls'),
+    ]) {
+      final named = find.bySemanticsLabel(
+        RegExp('^${RegExp.escape(name)}\$', caseSensitive: false),
+      );
+      expect(named, findsOneWidget, reason: name);
+      // The one node is the tabs' group, which holds the options.
+      final group = tester.getSemantics(find.byKey(key));
+      expect(group.label, name);
+      final options = <String>[];
+      group.visitChildren((child) {
+        options.add(child.label);
+        return true;
+      });
+      expect(options, hasLength(2), reason: name);
+    }
+    semantics.dispose();
+    await harness.unmount(tester);
+  });
 }
