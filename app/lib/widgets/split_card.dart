@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import '../data/models.dart';
 import '../data/body_workload.dart';
@@ -28,10 +29,15 @@ class DaySlide extends StatelessWidget {
     required this.nextIndex,
     this.workload,
     this.bodyVisible = true,
+    this.bodyVisibility,
   });
 
   final WorkoutWorkload? workload;
   final bool bodyVisible;
+
+  /// When given, must also be true for the body to show; only the body
+  /// follows its changes.
+  final ValueListenable<bool>? bodyVisibility;
   final DayTemplate day;
   final int exerciseCount;
   final String lastAgo;
@@ -68,6 +74,7 @@ class DaySlide extends StatelessWidget {
     return _SlideLayout(
       workload: workload,
       bodyVisible: bodyVisible,
+      bodyVisibility: bodyVisibility,
       title: day.name,
       contextLabel: eyebrow,
       focus: day.focus,
@@ -94,10 +101,12 @@ class _SlideLayout extends StatelessWidget {
     this.details = const [],
     this.workload,
     this.bodyVisible = true,
+    this.bodyVisibility,
   });
 
   final WorkoutWorkload? workload;
   final bool bodyVisible;
+  final ValueListenable<bool>? bodyVisibility;
   final String title;
   final String? contextLabel;
   final String? focus;
@@ -110,7 +119,7 @@ class _SlideLayout extends StatelessWidget {
       builder: (context, box) {
         final stacked = splitOverviewStacked(context, box.maxWidth);
         final width = splitFigureWidth(context, box.maxWidth);
-        final figure = bodyVisible
+        Widget figureFor(bool shown) => shown
             ? BodyFigure(
                 // Every slide shares Today's one intro turn.
                 introKey: SplitCard,
@@ -120,6 +129,13 @@ class _SlideLayout extends StatelessWidget {
                     WorkoutWorkload.loading(WorkoutWorkloadMode.planned),
               )
             : SizedBox(width: width, height: BodyFigure.heightFor(width));
+        final visibility = bodyVisibility;
+        final figure = visibility == null
+            ? figureFor(bodyVisible)
+            : ValueListenableBuilder<bool>(
+                valueListenable: visibility,
+                builder: (context, shown, _) => figureFor(bodyVisible && shown),
+              );
         final information = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -364,8 +380,14 @@ double splitCardLoadingHeight(BuildContext context, double width) {
 /// The final page of the split-picker pager for a free-form custom session:
 /// its title and one line, [AppLocalizations.plainTodayEmptyWorkout].
 class CustomSlide extends StatelessWidget {
-  const CustomSlide({super.key, this.bodyVisible = true, this.workload});
+  const CustomSlide({
+    super.key,
+    this.bodyVisible = true,
+    this.bodyVisibility,
+    this.workload,
+  });
   final bool bodyVisible;
+  final ValueListenable<bool>? bodyVisibility;
   final WorkoutWorkload? workload;
 
   @override
@@ -373,6 +395,7 @@ class CustomSlide extends StatelessWidget {
     final l = AppLocalizations.of(context);
     return _SlideLayout(
       bodyVisible: bodyVisible,
+      bodyVisibility: bodyVisibility,
       workload:
           workload ??
           calculateWorkoutWorkload(
@@ -403,10 +426,15 @@ class SplitCard extends StatefulWidget {
     this.onSelectedChanged,
     this.workload,
     this.visible = true,
+    this.visibility,
   });
 
   final WorkoutWorkload? workload;
   final bool visible;
+
+  /// When given, must also be true for the shown slide's body to show; only
+  /// the body follows its changes, so the pager is not rebuilt.
+  final ValueListenable<bool>? visibility;
 
   /// Day slides data. Each entry carries the template, exercise count, and
   /// a human-readable "last trained" label (e.g. '3d ago' or the dash).
@@ -576,6 +604,7 @@ class _SplitCardState extends State<SplitCard> {
                                 final entry = widget.days[i];
                                 return DaySlide(
                                   workload: widget.workload,
+                                  bodyVisibility: widget.visibility,
                                   bodyVisible:
                                       widget.visible &&
                                       i == _currentPage &&
@@ -590,6 +619,7 @@ class _SplitCardState extends State<SplitCard> {
                               }
                               return CustomSlide(
                                 workload: widget.workload,
+                                bodyVisibility: widget.visibility,
                                 bodyVisible:
                                     widget.visible &&
                                     i == _currentPage &&
