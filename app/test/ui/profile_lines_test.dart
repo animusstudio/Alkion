@@ -112,7 +112,7 @@ void main() {
     );
     expect(find.byType(AnimusConnectionPanel), findsOneWidget);
     expect(await boxesWhileScrolling(tester, profile), isEmpty);
-    expect(find.byType(ChipSelect<Object?>), findsNothing);
+    expect(find.byWidgetPredicate((w) => w is ChipSelect), findsNothing);
     for (final swatch in tester.widgetList<IconButton>(
       find.byWidgetPredicate(
         (w) =>
@@ -297,6 +297,80 @@ void main() {
     await settleReal(tester, ticks: 5);
     database.refuse = false;
     await tester.runAsync(settings.flushPersistence);
+    await harness.unmount(tester);
+  });
+
+  testWidgets('tapping the chosen unit again retries a failed write', (
+    tester,
+  ) async {
+    await harness.open(tester);
+    late _RefusingPreferences database;
+    late UnitService units;
+    await tester.runAsync(() async {
+      database = _RefusingPreferences(harness.database);
+      units = UnitService.local(database);
+      await units.load();
+    });
+    addTearDown(units.dispose);
+    await pumpProfile(
+      tester,
+      extra: [ChangeNotifierProvider<UnitService>.value(value: units)],
+    );
+    final lb = find.byKey(const ValueKey('profile-unit-lb'));
+    await scrollIntoView(tester, profile, lb);
+    await tester.tap(lb);
+    await settleReal(tester, ticks: 10);
+    expect(find.text("Couldn't save"), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await settleReal(tester, ticks: 5);
+    database.refuse = false;
+    await tester.tap(lb);
+    await settleReal(tester, ticks: 10);
+    expect(find.text("Couldn't save"), findsNothing);
+    // Read back without a flush: the second tap wrote it.
+    await tester.runAsync(() async {
+      final reopened = UnitService.local(harness.database);
+      await reopened.load();
+      expect(reopened.unit, Unit.lb);
+      reopened.dispose();
+    });
+    await harness.unmount(tester);
+  });
+
+  testWidgets('tapping the chosen theme again retries a failed write', (
+    tester,
+  ) async {
+    await harness.open(tester);
+    late _RefusingPreferences database;
+    late SettingsService settings;
+    await tester.runAsync(() async {
+      database = _RefusingPreferences(harness.database);
+      settings = SettingsService.local(database);
+      await settings.load();
+    });
+    addTearDown(settings.dispose);
+    await pumpProfile(
+      tester,
+      extra: [ChangeNotifierProvider<SettingsService>.value(value: settings)],
+    );
+    final light = find.byKey(const ValueKey('profile-theme-light'));
+    await scrollIntoView(tester, profile, light);
+    await tester.tap(light);
+    await settleReal(tester, ticks: 10);
+    expect(find.text("Couldn't save"), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await settleReal(tester, ticks: 5);
+    database.refuse = false;
+    await scrollIntoView(tester, profile, light);
+    await tester.tap(light);
+    await settleReal(tester, ticks: 10);
+    expect(find.text("Couldn't save"), findsNothing);
+    await tester.runAsync(() async {
+      final reopened = SettingsService.local(harness.database);
+      await reopened.load();
+      expect(reopened.mode, 'light');
+      reopened.dispose();
+    });
     await harness.unmount(tester);
   });
 
