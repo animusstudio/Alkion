@@ -71,8 +71,15 @@ owner decisions. What changed in the spec because of it:
   bookkeeping alone, so a notification refresh already under way is not dropped (S6).
 - The timer is not pushed back by later ticks. With a plain debounce a ten second drag would
   have saved nothing until it stopped, against the one second bound the owner accepted (S7).
-- Finish preparation saves a pending value first (S6); current-behaviour statements corrected;
-  several acceptance items reworded to be testable and five cases added.
+- Finish keeps preparing before any await and settles an owed value on the persistence tail
+  before its commit (S6); current-behaviour statements corrected; several acceptance items
+  reworded to be testable and five cases added.
+
+The re-check of that revision passed the store and catalog parts and asked for three more
+changes to the saving rules, all made: a value tick must not advance the save epoch or it
+would drop its own timed save; an owed value must get a timer again after callbacks unfreeze,
+or it could stay unsaved past the one second bound; and the finish wording above. It also
+asked for a defined refusal when a copy has the wrong length and a clearer file-type rule (S1).
 
 Confirmed from the code by the review: nothing outside the preflight uses the digest; SQLite
 never opens the source during the preflight; copying the state when the timer fires breaks no
@@ -99,10 +106,10 @@ device install or publication without the owner's word.
 
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
-| Design review | Revised once; re-check pending | | REVISE on the first draft |
+| Design review | Revised twice; final re-check pending | | REVISE on the first draft; three saving findings on the second |
 | T1 Store open detector | Open | | |
 | T2 Catalog check | Open | | |
 | T3 Draft saving | Open | | |
 | T4 Phone record | Open | | |
 
-Next: re-check of the revision, then owner approval.
+Next: final re-check of the saving rules, then owner approval.

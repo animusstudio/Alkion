@@ -1,6 +1,6 @@
 # Startup and draft saving
 
-2026-12-14 · Full lane (store open integrity check, catalog verification, draft durability) · **Proposed**. Design review: revised once after its findings.
+2026-12-14 · Full lane (store open integrity check, catalog verification, draft durability) · **Proposed**. Design review: revised twice after its findings.
 Plan: [startup and draft saving](../plans/2026-12-14-startup-draft-saving.md).
 Source: the 2026-12-14 performance analysis. Owner decisions of 2026-12-14 are marked "owner".
 Baseline: the [History and Progress UI](../plans/2026-12-11-history-progress-ui.md) branch, schema version 8.
@@ -74,11 +74,12 @@ them.
 - **S1 The detector compares bytes with the inspected copy (owner).** After the unsafe
   artifact check, the inventory of lengths and the size limit, the preflight copies main, WAL
   and SHM into the inspection directory, SHM under a name SQLite does not open. The capture
-  exists only when all three copies completed and each copy's length equals its inventory
-  length. Each of the two existing checkpoints (after the capture, and last in `finally`)
-  refuses with `inspection_source_changed` unless, for each of the three files, the source is
-  still a regular file, existence matches the inventory, the length matches, and the source
-  bytes equal the captured copy. The comparison reads bounded chunks and holds neither file in
+  exists only when all three copies completed; a copy whose length differs from its inventory
+  length refuses at once with `inspection_source_changed`. Each of the two existing
+  checkpoints (after the capture, and last in `finally`) refuses with
+  `inspection_source_changed` unless each file present in the inventory is still a regular
+  file, not a link, with the same length and with bytes equal to its captured copy, and each
+  file absent from the inventory is still absent. The comparison reads bounded chunks and holds neither file in
   memory. A capture that is missing or unreadable at a checkpoint refuses with the same code.
   *Why this is not weaker:* the digest existed only to detect a change of the source during
   inspection, and byte equality with what was inspected decides that exactly. A change that
@@ -117,14 +118,20 @@ them.
   already under way for an earlier event still lands. Immediate as today: logging or
   unlogging a set, a value on a logged set, any rest change, focus and RIR prompts, catalog
   selection changes, adding, removing or reordering exercises or sets, minimise, finish, and
-  every non-resumed lifecycle state. Finish preparation first saves a pending value, so the
-  stored draft equals memory while a finish is pending or has failed. `flushPersistence` keeps
-  its meaning as the lifecycle, transfer, backup and close barrier.
-- **S7 The pending save is not pushed back and writes the newest state.** A value tick arms the
-  one second timer only when none is pending; later ticks do not restart it. When it fires it
-  saves the state at that moment, so the copy is made once per save. The existing rules that
-  drop a superseded save, hold saves while callbacks are frozen and keep failed work owed
-  stay. An immediate event still cancels the timer and saves at once.
+  every non-resumed lifecycle state. Finish still prepares before any await. Before its
+  commit, on the persistence tail, it saves a value save that is still owed, the way it
+  settles an uncertain save today, so the stored draft equals memory while a finish is
+  pending or has failed. `flushPersistence` keeps its meaning as the lifecycle, transfer,
+  backup and close barrier.
+- **S7 The timed save is not pushed back and writes the newest state.** A value tick marks
+  the save owed and arms the one second timer only when no timer is armed. It neither cancels
+  an armed timer nor advances the save epoch; a timed save copies the state when it fires, so
+  a tick needs no epoch of its own. The epoch still advances for immediate events,
+  notification actions, finish preparation and dispose, which are what supersede a timed
+  save, and an immediate event still cancels the timer and saves at once. Saves stay held
+  while callbacks are frozen and failed work stays owed, but an owed value is never left
+  without a timer: when callbacks unfreeze with a value save owed, or a timer fires while
+  they are frozen, the timer is armed again.
 - **S8 Skipping the loading mark is not in scope.** Going from the splash straight to Today
   when the catalog is ready first (owner: only with device evidence, after S1) is decided
   after this plan's phone record and would be its own change.
@@ -191,7 +198,8 @@ Draft saving:
 - A17 The notification is refreshed after every immediate event and never after a value tick,
   and what it posts equals today's. A set logged and then a tick before that refresh lands
   still shows the rest. A rest extended from the notification while a value save is pending
-  keeps the extended rest in the stored draft.
+  keeps the extended rest in the stored draft, and a value moved during that action is stored
+  within one second after it settles.
 - A18 Negative: a save failure on the timed path is reported as today and leaves the work
   owed; the next flush retries it.
 
