@@ -46,6 +46,7 @@ import 'ui/alkion_recovery/first_start_screen.dart';
 import 'ui/alkion_recovery/legacy_profile_screen.dart';
 import 'ui/launch_failure_app.dart';
 import 'util/error_surface.dart';
+import 'util/timing_log.dart';
 import 'units/unit_service.dart';
 import 'widgets/kept_data_notice.dart';
 import 'widgets/pending_input.dart';
@@ -120,6 +121,7 @@ class AlkionRuntime with WidgetsBindingObserver {
     @visibleForTesting void Function(SessionManager sessions)? onSessions,
   }) async {
     GoogleFonts.config.allowRuntimeFetching = false;
+    final timing = OpenPhases.startIfEnabled()?..begin();
     late final AlkionProfile profile;
     try {
       final selected = preparedStore == null
@@ -139,6 +141,7 @@ class AlkionRuntime with WidgetsBindingObserver {
       rethrow;
     }
     final store = preparedStore ?? await openAlkionStore(profile);
+    timing?.end(OpenPhase.store);
     SessionManager? opening;
     try {
       // Before anything reads or writes local state: a generation kept by
@@ -154,18 +157,22 @@ class AlkionRuntime with WidgetsBindingObserver {
       // Every launch loads the bundled public catalog unless a test injects
       // one; a refused bundle shows the "catalog not included" state.
       if (catalogBundle == null) onCatalogLoading?.call(settings);
+      timing?.begin();
       final catalogInput = catalogBundle == null
           ? await (catalogLoader ?? _loadApprovedCatalog)()
           : CatalogInput(bundle: catalogBundle);
+      timing?.end(OpenPhase.catalog);
       var catalog = catalogInput.bundle == null
           ? null
           : CatalogRuntimeState(catalogInput.bundle!, store);
+      timing?.begin();
       try {
         await catalog?.initialize();
       } on Object {
         catalog?.dispose();
         catalog = null;
       }
+      timing?.end(OpenPhase.catalogState);
       // Before any controller, autosave or notification owns the rows: copy
       // unreadable saved workout state into reviews and retire it, so it can
       // neither lock launch nor be overwritten. Storage failures propagate.
@@ -237,6 +244,7 @@ class AlkionRuntime with WidgetsBindingObserver {
       // directly.
       await sessions.releaseOwedNotificationDrains();
       WidgetsBinding.instance.addObserver(runtime);
+      timing?.finish();
       return runtime;
     } catch (_) {
       // No owner port may outlive a failed open: the background then keeps
@@ -467,7 +475,10 @@ Future<DecoderInfo> _decoderInfo() async {
 Future<void> main() async {
   // First, so even a failure while starting never shows the bare gray box.
   installReleaseErrorSurface();
+  // Timing hooks exist only in the opt-in timing build.
+  if (timingLogEnabled) markTimingMain();
   WidgetsFlutterBinding.ensureInitialized();
+  if (timingLogEnabled) installFrameTimingLog();
   // Before anything renders, including the launch failure screen.
   GoogleFonts.config.allowRuntimeFetching = false;
   await startAlkion();
@@ -718,6 +729,7 @@ Future<void> _launchAlkionRuntime(
       ),
     ),
   );
+  if (timingLogEnabled) logShellFirstFrame();
 }
 
 /// Manual backup/restore for the running runtime. Backup flushes owed input
