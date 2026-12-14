@@ -315,7 +315,6 @@
   "profileStatPrs": "PR",
   "profileStatBodyweight": "Peso corporal",
   "profileWeightUnit": "Unidad de peso",
-  "profileWeightUnitSub": "Se aplica en todas partes",
   "profileGroupBodyweight": "Peso corporal",
   "profileGoal": "Objetivo",
   "goalCut": "Definición",
@@ -326,7 +325,6 @@
   "profileThemeDark": "Oscuro",
   "profileThemeLight": "Claro",
   "profileAccent": "Acento",
-  "profileAccentSub": "Color de resaltado de la app",
   "profileAccentOption": "Color de acento {n}",
   "@profileAccentOption": {
     "placeholders": {
@@ -350,6 +348,7 @@
   "navHistory": "Historial",
   "navPlan": "Plan",
   "profileGroupData": "Datos",
+  "profileGroupTraining": "Entrenamiento",
   "progressExerciseEmpty": "Aún no hay ejercicios registrados",
   "progressExerciseEmptyHint": "Registra un entrenamiento y aquí verás el progreso de sus ejercicios.",
   "progressExerciseSearchHint": "Busca en tus ejercicios",
