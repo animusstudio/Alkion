@@ -1,0 +1,141 @@
+# Fast navigation
+
+Status: Proposed 2026-12-14 (Standard lane). Branch `perf/fast-navigation-20261214`, stacked on the
+[History and Progress UI](2026-12-11-history-progress-ui.md) branch and delivered after it.
+First of three plans from the 2026-12-14 performance and motion analyses; the others are
+startup and draft saving (Full lane) and motion.
+
+## Outcome
+
+Moving around the app must cost what the change on screen needs and no more. The data layer is
+already fast (Today's watches settle in 17 to 28 ms on the host, an idle Today rebuilds nothing).
+The time goes into rebuilds that are far wider than the interaction, and into reads issued one
+call at a time. Measured on the host with the synthetic year (counts are exact, times are debug
+builds and only relative):
+
+| Interaction | Today |
+| --- | --- |
+| Tab switch | every mounted tab rebuilds: 1,860 to 4,216 components |
+| Any setting change (a rest stepper, units, language) | a 200 ms theme animation replays: 77,777 rebuilds over about fourteen frames |
+| Live workout, nothing touched | 1,081 rebuilds each second for the clock |
+| One ruler tick in a live workout | 5,253 rebuilds, four fifths of them in the hidden shell |
+| Return to a Progress section | all four sections rebuild: 1,748 |
+| Open a History workout (25 sets) | 28 store calls |
+| Start a workout (7 exercises) | 37 store calls before anything responds, 7 writes on the first start after a catalog change |
+| Catalog state at launch | 117 store calls in a row |
+
+Nothing measures frames or startup phases on a release build, so none of this has a phone number yet.
+
+## Decisions
+
+- **D1 Measure first.** The dev flavor gets an opt-in timing build behind one compile-time flag,
+  off by default: startup phases logged once, a per-second frame summary while frames are
+  produced, and a profile-mode make target under the same disposable-key rules as the local
+  release target. Ordinary builds contain no timing output. Owner decision 2026-12-14.
+- **D2 Budgets are count tests.** Each budget below is a deterministic rebuild or store-call
+  count that a host test asserts, so a regression fails in the suite. Phone times are recorded
+  before and after as evidence; they are goals, not gates.
+- **D3 Same pixels, same data.** No screen changes what it shows or when it saves. Tabs and
+  sections keep their state as today. A real brightness or accent change keeps its 200 ms theme
+  animation; every other setting stops triggering it.
+- **D4 Saving stays out.** The live draft write on every notification and the store open are
+  integrity and data-preservation work: they belong to the startup and draft saving plan. This
+  plan narrows what the live screen rebuilds, not what it writes.
+- **D5 Loading effects stay out.** Whether a fast read shows a skeleton is decided in the motion
+  plan. This plan makes the reads cheap.
+- Non-goals: motion curves and durations; the store open and catalog verification; artwork size;
+  sharing identical watch streams; the 3D body's first frame; the ambient canvas layer. The last
+  four are follow-ups that wait for the device numbers.
+
+## Acceptance
+
+Counts are for the synthetic year with all tabs and Progress sections visited.
+
+- A1 With the timing flag on, the dev build logs the startup phases once and a frame summary for
+  each second with frames; with the flag off (the default) the log and behaviour are unchanged.
+- A2 Switching to a visited tab rebuilds at most 150 components. A workout notification while the
+  workout is minimised rebuilds only what shows the workout.
+- A3 Changing a setting that is not brightness, accent or language rebuilds fewer than 200
+  components and starts no theme animation. Equal theme inputs give the identical theme.
+- A4 In a live workout: at most 20 rebuilds per idle second, at most 50 per ruler tick, at most
+  300 for a logged set.
+- A5 Returning to a visited Progress section rebuilds at most 100 components.
+- A6 Opening a History workout makes at most 3 store calls and shows the same sets.
+- A7 Starting a workout makes at most 5 store calls and no write before the live screen opens.
+  The started workout equals today's (slots, loads, selections), and an older selection is still
+  upgraded, after the screen is open.
+- A8 Launch reads the catalog state in one read transaction, and History's full read does not run
+  inside the startup reveal. History shows the same numbers once visible.
+- A9 Text styles come from three cached base styles; rendered text is unchanged.
+- A10 Nothing that relied on a parent rebuild goes stale: History's recent window, the workout
+  indicator, the tab badges and every settings-driven label still update.
+- A11 The phone record exists before and after: cold start, tab switch, ruler drag, set log,
+  History open and workout start, taken with the timing build on the synthetic year.
+
+## Tasks
+
+Tasks run in order; T2 and T3 both need T1's counters.
+
+- **T1 Measurement hooks.** The timing flag and its two logs, the profile make target, and shared
+  test counters for rebuilds and store calls (from the analysis probes). The coordinator then
+  takes the "before" record on the phone with the owner's go-ahead. Owns `lib/main.dart` (phase
+  log only), a new diagnostics file, `app/Makefile`, Android build configuration for the flag,
+  test support. Standard code. Checks: flag-off test, counter self-tests, `make -C app analyze`.
+- **T2 Shell, theme and Progress sections.** Build the tab widgets once and pass the selected tab
+  through a listenable; select only what the shell needs from the workout manager; narrow
+  Today's watch as History already did; cache the theme per brightness and accent and select
+  only brightness, accent and locale at the app root; do the same one level down for Progress
+  sections. Owns `lib/shell/app_shell.dart`, `lib/ui/today_screen.dart`, `lib/main.dart`,
+  `lib/theme/app_theme.dart`, `lib/ui/progress_screen.dart`. Standard code. Checks: A2, A3, A5,
+  A10 tests; shell, theme and Progress suites.
+- **T3 Live screen rebuild scope.** The clock and the rest countdown listen to a seconds
+  notifier in a widget of their own; the header, each exercise block and the log bar listen to
+  what they show instead of the whole controller. No change to saving or notifications. Owns
+  `lib/session/active_session_screen.dart` and the widgets it splits out. Standard code.
+  Checks: A4 tests; the session suite.
+- **T4 Reads in one transaction.** A History workout loads its distinct catalog dependencies in
+  one read transaction; workout start reads all slots in one transaction and moves the
+  selection upgrade after the route is open; the catalog runtime state initialises in one
+  transaction; History subscribes when first visible. Owns `lib/data/session_repository.dart`,
+  `lib/shell/session_launcher.dart`, the template build in
+  `lib/session/active_session_controller.dart`, `lib/catalog_ui/catalog_runtime_state.dart`,
+  the History subscription in `lib/ui/history_screen.dart`. Standard code. Checks: A6, A7, A8
+  tests; equality of the built workout with the current build on the fixtures.
+- **T5 Shared small costs.** Three base text styles with `copyWith`; the search index for the
+  current locale built in idle time after Today is shown instead of in the picker's first frame.
+  Owns `lib/theme/typography.dart`, `lib/catalog_ui/catalog_runtime_state.dart`. Standard code
+  (Sonnet). Checks: A9; typography and picker suites.
+- **T6 After record and follow-ups.** The coordinator repeats the phone record, writes both
+  records here, and proposes or drops each follow-up with its number.
+
+Integrated checks before delivery: `make -C app analyze`, `make -C app format`, the full
+`make -C app test`.
+
+## Risks
+
+- A tab that silently depended on its parent's rebuild stops refreshing (A10 is the guard;
+  History's `now` for the recent window is the known candidate).
+- Moving the selection upgrade changes when that write happens; the launch gate must still be
+  taken before the first await, and resumed workouts keep their rules.
+- `lib/main.dart` is shared with the startup and draft saving plan, which therefore starts after
+  T2.
+
+## Follow-ups, decided after T6
+
+History decode off the UI isolate or in slices (shares a query with the
+[catalog History volume](2026-12-06-catalog-history-volume.md) plan); shared watch streams;
+list-sized artwork; the body's first WebView; the ambient canvas opacity layer; picker fling;
+long Exercise and Bodyweight logs.
+
+## Task state
+
+| Task | State | Commits | Review |
+| --- | --- | --- | --- |
+| T1 Measurement hooks | Open | | |
+| T2 Shell, theme, sections | Open | | |
+| T3 Live screen scope | Open | | |
+| T4 Reads in one transaction | Open | | |
+| T5 Shared small costs | Open | | |
+| T6 After record | Open | | |
+
+Next: owner approval.
