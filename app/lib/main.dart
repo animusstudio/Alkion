@@ -927,7 +927,13 @@ class AlkionApp extends StatelessWidget {
       ],
       child: Builder(
         builder: (context) {
-          final settings = context.watch<SettingsService>();
+          // Only the theme and language inputs: every other setting is read
+          // where it is shown, and a rebuild here with a new theme would
+          // animate the whole app.
+          final (brightness, accent, locale) = context
+              .select<SettingsService, (Brightness, Color, Locale?)>(
+                (s) => (s.brightness, s.accent, s.locale),
+              );
           return MaterialApp(
             navigatorKey: appNavigatorKey,
             scaffoldMessengerKey: appScaffoldMessengerKey,
@@ -972,8 +978,8 @@ class AlkionApp extends StatelessWidget {
                 ],
               ),
             ),
-            theme: buildTheme(settings.brightness, settings.accent),
-            locale: settings.locale,
+            theme: buildTheme(brightness, accent),
+            locale: locale,
             localizationsDelegates: const [
               AppLocalizations.delegate,
               GlobalMaterialLocalizations.delegate,

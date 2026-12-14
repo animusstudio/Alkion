@@ -3,9 +3,28 @@ import 'press_feedback.dart';
 import 'tokens.dart';
 import 'typography.dart';
 
-/// Build a [ThemeData] with [WorkoutTokens] wired as a [ThemeExtension].
-/// Material's text theme is [WorkoutType.spaceTextTheme].
+/// Themes already built, by brightness and accent.
+final _themes = <(Brightness, Color), ThemeData>{};
+
+/// The [ThemeData] for [brightness] and [accent], with [WorkoutTokens] wired
+/// as a [ThemeExtension]. Material's text theme is
+/// [WorkoutType.spaceTextTheme].
+///
+/// Equal arguments return the identical instance. Two separately built
+/// themes are never equal (component themes hold closures), and
+/// `MaterialApp` animates between unequal themes, so a new instance for the
+/// same inputs would replay the theme change.
 ThemeData buildTheme(Brightness brightness, Color accent) {
+  final key = (brightness, accent);
+  final cached = _themes[key];
+  if (cached != null) return cached;
+  // The accent is a small user choice; the bound only guards against an
+  // unbounded set of colours.
+  if (_themes.length >= 16) _themes.clear();
+  return _themes[key] = _createTheme(brightness, accent);
+}
+
+ThemeData _createTheme(Brightness brightness, Color accent) {
   final tokens = brightness == Brightness.dark
       ? WorkoutTokens.dark(accent)
       : WorkoutTokens.light(accent);
