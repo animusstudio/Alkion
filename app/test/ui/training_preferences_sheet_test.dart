@@ -201,6 +201,7 @@ void main() {
       await openSheet(tester, width: 320, textScale: 2, locale: Locale(code));
       for (final key in const [
         Key('training-preferences-heading'),
+        Key('training-preferences-hint'),
         Key('training-rep-entry'),
         Key('training-rir-controls'),
       ]) {

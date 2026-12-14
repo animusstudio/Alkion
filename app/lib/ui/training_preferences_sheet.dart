@@ -141,8 +141,11 @@ class _TrainingPreferencesSheetState extends State<TrainingPreferencesSheet> {
                 ),
               ),
               const SizedBox(height: 12),
-              Text(
+              // Shrinks a little rather than split a long German word.
+              FitLabel(
                 l.trainingPreferencesHint,
+                key: const Key('training-preferences-hint'),
+                maxLines: 20,
                 style: WorkoutType.body(color: context.tokens.dim),
               ),
               const SizedBox(height: 24),
