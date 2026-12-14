@@ -715,7 +715,6 @@
   "profileStatPrs": "PRs",
   "profileStatBodyweight": "Bodyweight",
   "profileWeightUnit": "Weight unit",
-  "profileWeightUnitSub": "Applies everywhere",
   "profileGroupBodyweight": "Bodyweight",
   "profileGoal": "Goal",
   "goalCut": "Cut",
@@ -726,7 +725,6 @@
   "profileThemeDark": "Dark",
   "profileThemeLight": "Light",
   "profileAccent": "Accent",
-  "profileAccentSub": "App highlight color",
   "profileAccentOption": "Accent colour {n}",
   "@profileAccentOption": {
     "placeholders": {
@@ -750,6 +748,7 @@
   "navHistory": "History",
   "navPlan": "Plan",
   "profileGroupData": "Data",
+  "profileGroupTraining": "Training",
   "progressExerciseEmpty": "No exercise logged yet",
   "progressExerciseEmptyHint": "Log a workout and its exercises show their progress here.",
   "progressExerciseSearchHint": "Search your exercises",
