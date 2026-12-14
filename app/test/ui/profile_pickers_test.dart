@@ -337,8 +337,22 @@ void main() {
           final bounds = tester.getRect(swatch(i));
           expect(bounds.width, greaterThanOrEqualTo(48));
           expect(bounds.height, greaterThanOrEqualTo(48));
-          expect(bounds.left, greaterThanOrEqualTo(16));
-          expect(bounds.right, lessThanOrEqualTo(304));
+          // The target may reach into the inset but stays on screen; the dot
+          // itself stays in the 16 dp content column.
+          expect(bounds.left, greaterThanOrEqualTo(0));
+          expect(bounds.right, lessThanOrEqualTo(320));
+          final dot = tester.getRect(
+            find.descendant(of: swatch(i), matching: find.byType(Container)),
+          );
+          expect(dot.width, 28);
+          expect(dot.left, greaterThanOrEqualTo(16));
+          expect(dot.right, lessThanOrEqualTo(304));
+          // The first dot of each line sits on the text edge, in line with
+          // the "Accent" label above.
+          if (i == 0) {
+            expect(dot.left, 16);
+            expect(dot.left, tester.getTopLeft(find.text('Accent')).dx);
+          }
           await tester.tap(swatch(i));
           await settleReal(tester, ticks: 2);
           expect(harness.settings.accent, accents[i]);
