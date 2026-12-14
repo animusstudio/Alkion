@@ -895,7 +895,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(profileInset, 4, profileInset, 8),
+          // Each 48 dp target reaches past its 28 dp dot by [_swatchBleed],
+          // into the inset, so the dots line up with the text edge.
+          padding: const EdgeInsets.fromLTRB(
+            profileInset - _swatchBleed,
+            4,
+            profileInset - _swatchBleed,
+            8,
+          ),
           child: Wrap(
             children: [
               for (final (i, color) in accents.indexed)
@@ -935,7 +942,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       style: IconButton.styleFrom(
         minimumSize: const Size(48, 48),
         fixedSize: const Size(48, 48),
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(_swatchBleed),
         shape: const CircleBorder(),
       ).copyWith(overlayColor: pressOverlay(tokens)),
       icon: Container(
@@ -955,6 +962,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ),
   );
 }
+
+/// Space between an accent dot and the edge of its 48 dp target.
+const double _swatchBleed = (48 - 28) / 2;
 
 class _RowSpinner extends StatelessWidget {
   const _RowSpinner();
