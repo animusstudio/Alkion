@@ -1,6 +1,6 @@
 # Startup and draft saving
 
-2026-12-14 · Full lane (store open integrity check, catalog verification, draft durability) · **Proposed**. Design review: revised twice after its findings.
+2026-12-14 · Full lane (store open integrity check, catalog verification, draft durability) · **Proposed**. Design review passed on 2026-12-14 after two revisions.
 Plan: [startup and draft saving](../plans/2026-12-14-startup-draft-saving.md).
 Source: the 2026-12-14 performance analysis. Owner decisions of 2026-12-14 are marked "owner".
 Baseline: the [History and Progress UI](../plans/2026-12-11-history-progress-ui.md) branch, schema version 8.
@@ -129,9 +129,10 @@ them.
   a tick needs no epoch of its own. The epoch still advances for immediate events,
   notification actions, finish preparation and dispose, which are what supersede a timed
   save, and an immediate event still cancels the timer and saves at once. Saves stay held
-  while callbacks are frozen and failed work stays owed, but an owed value is never left
-  without a timer: when callbacks unfreeze with a value save owed, or a timer fires while
-  they are frozen, the timer is armed again.
+  while callbacks are frozen and failed work stays owed. A timer that fires while callbacks
+  are frozen leaves the value owed; when callbacks unfreeze with a value save owed, the timer
+  is armed again. While a finish is pending, its own save before the commit covers the owed
+  value.
 - **S8 Skipping the loading mark is not in scope.** Going from the splash straight to Today
   when the catalog is ready first (owner: only with device evidence, after S1) is decided
   after this plan's phone record and would be its own change.

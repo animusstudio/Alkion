@@ -1,7 +1,7 @@
 # Startup and draft saving
 
 Status: Proposed 2026-12-14 (Full lane: store open integrity check, catalog verification, draft
-durability). Spec: [startup and draft saving](../specs/2026-12-14-startup-draft-saving.md).
+durability). Design review passed after two revisions. Spec: [startup and draft saving](../specs/2026-12-14-startup-draft-saving.md).
 Branch `perf/startup-draft-saving-20261214`, started from the
 [fast navigation](2026-12-14-fast-navigation.md) branch after its T2 (both change
 `lib/main.dart`) and delivered after it.
@@ -106,10 +106,10 @@ device install or publication without the owner's word.
 
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
-| Design review | Revised twice; final re-check pending | | REVISE on the first draft; three saving findings on the second |
+| Design review | Done | `178a2322`, `74ee1cf3`, `0ff159cd` | REVISE on the first draft; three saving findings on the second; PASS on the third |
 | T1 Store open detector | Open | | |
 | T2 Catalog check | Open | | |
 | T3 Draft saving | Open | | |
 | T4 Phone record | Open | | |
 
-Next: final re-check of the saving rules, then owner approval.
+Next: owner approval.
