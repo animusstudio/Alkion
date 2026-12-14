@@ -121,11 +121,14 @@ Future<void> _period(WidgetTester tester, String owner, int weeks) async {
   await settleReal(tester, ticks: 5);
 }
 
-bool _musclesVisible(WidgetTester tester) => tester
-    .widget<ProgressMusclesSection>(
-      find.byType(ProgressMusclesSection, skipOffstage: false),
-    )
-    .visible;
+/// Whether the Muscles body may show: its `visible`, and its `visibility`
+/// listenable when it has one.
+bool _musclesVisible(WidgetTester tester) {
+  final section = tester.widget<ProgressMusclesSection>(
+    find.byType(ProgressMusclesSection, skipOffstage: false),
+  );
+  return section.visible && (section.visibility?.value ?? true);
+}
 
 void main() {
   testWidgets('opens on Overview and reaches every section; a fresh profile '
