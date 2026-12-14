@@ -96,7 +96,7 @@ void main() {
       await tester.tap(find.text('Training preferences').last);
       await settleReal(tester);
       expect(find.byType(TrainingPreferencesSheet), findsOneWidget);
-      await tester.tap(find.text('Rep range'));
+      await tester.tap(find.byKey(const ValueKey('training-rep-entry-range')));
       await settleReal(tester);
       expect(harness.settings.repEntry, RepEntry.range);
       await tester.binding.handlePopRoute();
