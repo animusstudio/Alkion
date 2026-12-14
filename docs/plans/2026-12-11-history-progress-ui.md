@@ -174,7 +174,7 @@ T8 was added on 2026-12-14 and runs after T7.
 **Owner device check** (host tests render no pixels): a private dev APK over the synthetic year. Press
 feel on every tab including the live workout; the History list and an open workout with many sets;
 periods up to 52 weeks; dot charts at arm's length; the Muscles toggles with the body visible; both
-Exercise pickers; the Profile band.
+Exercise pickers; the Profile band, rows, tabs and swatches.
 
 ## UI consistency review
 
@@ -197,6 +197,7 @@ Exercise pickers; the Profile band.
 | Progress | The title and section switcher stay fixed while other tabs scroll their title; tight on a small screen with the largest text | One scrolling shell | Follow-up |
 | Today | "PRs this week" counts PR sets; History and Progress count one per exercise and machine per workout | One PR rule | Follow-up |
 | Comments | Widgets still cite the retired design spec | Remove with each widget's next change | Follow-up |
+| Profile | The recovery-review actions in the Animus section are plain buttons; a text tab that wraps sits 10 dp in from its label | The shared row; a flush wrap in `TextTabs` | Follow-up |
 
 ## Task state
 
@@ -212,7 +213,7 @@ passed, 16 skipped, 0 failed.
 | T5 Muscles | Done | `adb35ad5`, `b50fadbc`, fixes `a2ec2fff`, `bcc248c2` | FINDINGS (a one-frame scroll jump); fixed; re-check PASS |
 | T6 Exercise and Bodyweight | Done | `383b29c4`..`41eed9e5`, fixes `87a1db50`..`a7ff3903`, `653b5aba`..`0b2ab75a` | PASS with minors; fixed; re-check PASS with minors; fixed |
 | T7 Profile band and integration | Done | `f1e76c7b`..`701c740b`, fixes `eba95096`, `b5656a2b` | PASS with minors; fixed |
-| T8 Profile | In progress | | |
+| T8 Profile | Done | `9dac9b34`..`dc23aaa2`, fixes `50481034`..`457c58b5` | PASS with minors; fixed; re-check PASS |
 
 - T1: the helper is `lib/theme/press_feedback.dart`. A1 holds for every control that shows a pressed
   state. Two limits are accepted: a selected catalog chip shows no highlight (its fill is the text
@@ -252,4 +253,12 @@ passed, 16 skipped, 0 failed.
 - Owner device check, 2026-12-14, private dev APK at `36505556` over the synthetic year: T1 to T7
   accepted ("Looks and feel is definitely better"); Profile was the one screen still off, hence T8.
 
-Next: T8, its review, the full checks, a new private dev APK for the owner, then publication.
+- T8: the rows are `lib/ui/profile_rows.dart`. `ProfileScreen` lost its unused non-embedded variant
+  and keeps three unused parameters. A tap on the chosen unit or theme tab retries a failed write, as
+  the chips did; in the sheet a tap on the chosen option no longer writes the same value again. The
+  sign-in end message lost its panel. The sheet heading follows the text scale to 1.3, as the Progress
+  title does.
+- Checks at `457c58b5`, with T8: `make -C app analyze` → clean; `make -C app format` → 0 changed;
+  `make -C app test TEST=--concurrency=2` → 5027 passed, 19 skipped, 0 failed.
+
+Next: a private dev APK at this head for the owner's Profile check, then publication.
