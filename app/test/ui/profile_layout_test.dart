@@ -30,7 +30,7 @@ void main() {
     await settleReal(tester);
   }
 
-  // The quick stats ("KÖRPERGEWICHT", "82.4kg"), the theme chips and the
+  // The quick stats ("KÖRPERGEWICHT", "82.4kg"), the theme tabs and the
   // Data actions all need room at 2.0x.
   for (final (width, code) in [
     (320.0, 'en'),
@@ -107,7 +107,7 @@ void main() {
     },
   );
 
-  testWidgets('the theme chips wrap in their slot and leave the title room', (
+  testWidgets('the theme tabs move under the title and leave it room', (
     tester,
   ) async {
     await harness.open(tester);
@@ -119,7 +119,18 @@ void main() {
     expect(
       p.size.width,
       greaterThanOrEqualTo(p.getMaxIntrinsicWidth(double.infinity) * 0.8),
-      reason: 'the chips squeeze the title',
+      reason: 'the tabs squeeze the title',
+    );
+    final dark = find.byKey(const ValueKey('profile-theme-dark'));
+    expect(
+      tester.getTopLeft(dark).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(title).dy),
+      reason: 'at 2.0x the tabs sit under the title',
+    );
+    // The first option's label lines up with the title.
+    expect(
+      tester.getTopLeft(find.text('SCURO')).dx,
+      tester.getTopLeft(title).dx,
     );
     expect(tester.takeException(), isNull);
     await harness.unmount(tester);
