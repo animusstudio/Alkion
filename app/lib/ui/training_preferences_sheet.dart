@@ -42,6 +42,9 @@ class TrainingPreferencesSheet extends StatefulWidget {
 }
 
 class _TrainingPreferencesSheetState extends State<TrainingPreferencesSheet> {
+  /// The largest text scale the heading follows, as the Progress title.
+  static const double headingMaxScale = 1.3;
+
   /// The longest rest either global default can be set to, in seconds.
   static const maxRestSeconds = 900;
 
@@ -123,12 +126,18 @@ class _TrainingPreferencesSheetState extends State<TrainingPreferencesSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              FitLabel(
-                l.trainingPreferences,
-                maxLines: 2,
-                style: WorkoutType.display(
-                  size: 22,
-                  color: context.tokens.text,
+              // As the Progress title: the heading follows the text scale
+              // up to a cap, then shrinks, so a long German compound fits.
+              MediaQuery.withClampedTextScaling(
+                maxScaleFactor: headingMaxScale,
+                child: FitLabel(
+                  l.trainingPreferences,
+                  key: const Key('training-preferences-heading'),
+                  maxLines: 2,
+                  style: WorkoutType.display(
+                    size: 22,
+                    color: context.tokens.text,
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
@@ -137,12 +146,11 @@ class _TrainingPreferencesSheetState extends State<TrainingPreferencesSheet> {
                 style: WorkoutType.body(color: context.tokens.dim),
               ),
               const SizedBox(height: 24),
-              // Light choices are text tabs, as on Profile. While a write
-              // runs or after one failed, a tap selects nothing; the tabs keep
-              // their look, as the chips did.
-              Field(
+              // While a write runs or after one failed, a tap on a tab
+              // selects nothing and the tabs keep their look.
+              _TabsField(
                 label: l.trainingRepEntry,
-                child: TextTabs<RepEntry>(
+                tabs: TextTabs<RepEntry>(
                   key: const Key('training-rep-entry'),
                   semanticsLabel: l.trainingRepEntry,
                   style: TextTabStyle.word,
@@ -165,9 +173,9 @@ class _TrainingPreferencesSheetState extends State<TrainingPreferencesSheet> {
                   },
                 ),
               ),
-              Field(
+              _TabsField(
                 label: l.trainingRirControls,
-                child: TextTabs<RirControls>(
+                tabs: TextTabs<RirControls>(
                   key: const Key('training-rir-controls'),
                   semanticsLabel: l.trainingRirControls,
                   style: TextTabStyle.word,
@@ -248,4 +256,39 @@ class _TrainingPreferencesSheetState extends State<TrainingPreferencesSheet> {
       ),
     );
   }
+}
+
+/// A [Field] whose child is a set of [TextTabs]: the visible label is left out
+/// of the semantics tree, because the tabs carry it as their group's spoken
+/// name, so a screen reader hears it once (as on Profile's tab rows).
+class _TabsField<T> extends StatelessWidget {
+  const _TabsField({required this.label, required this.tabs});
+
+  final String label;
+  final TextTabs<T> tabs;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ExcludeSemantics(
+          child: FitLabel(
+            label.toUpperCase(),
+            maxLines: 2,
+            // Field's label style.
+            style: WorkoutType.body(
+              size: 12,
+              weight: FontWeight.w500,
+              color: context.tokens.faint,
+              letterSpacing: 0.06 * 12,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        tabs,
+      ],
+    ),
+  );
 }
