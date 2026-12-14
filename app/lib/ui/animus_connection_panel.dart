@@ -6,11 +6,10 @@ import '../animus/workout_send.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
 import '../theme/typography.dart';
-import '../theme/tokens.dart';
-import '../widgets/fit_label.dart';
 import '../widgets/w_dialog.dart';
 import 'animus_recovery_review.dart';
 import 'animus_sign_in.dart';
+import 'profile_rows.dart';
 
 /// Optional, foreground-only connection controls. Absent providers keep legacy
 /// local screen harnesses and the account-free Profile unchanged.
@@ -33,127 +32,123 @@ class AnimusConnectionPanel extends StatelessWidget {
         final state = connection.state;
         final confirming = state == AnimusConnectionState.awaitingConfirmation;
         final account = connection.identity;
-        return Padding(
-          key: const Key('animus-connection-panel'),
-          padding: const EdgeInsets.only(bottom: 24),
-          child: Container(
-            decoration: BoxDecoration(
-              color: tokens.surface,
-              border: Border.all(color: tokens.line),
-              borderRadius: BorderRadius.circular(AppRadius.panel),
+        final text = WorkoutType.body(size: 14, color: tokens.text);
+        final note = WorkoutType.body(size: 12, color: tokens.dim);
+        final actions = <Widget>[
+          if (confirming) ...[
+            _Action(
+              label: l.animusConfirm,
+              onTap: connection.busy ? null : connection.confirm,
             ),
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // The in-app sign-in screens, registered next to Connect.
-                AnimusSignInHost(
-                  connection: () => connection,
-                  child: const SizedBox.shrink(),
-                ),
-                FitLabel(
-                  'Animus',
-                  style: WorkoutType.body(
-                    size: 16,
-                    weight: FontWeight.w500,
-                    color: tokens.text,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _status(l, connection),
-                    key: const Key('animus-status'),
-                    style: WorkoutType.body(size: 14, color: tokens.text),
-                  ),
-                ),
-                if (account != null) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    l.animusAccount,
-                    style: WorkoutType.body(size: 12, color: tokens.dim),
-                  ),
-                  if (account.displayName case final String name
-                      when name.isNotEmpty)
-                    Text(
-                      name,
-                      style: WorkoutType.body(size: 14, color: tokens.text),
+            _Action(label: l.commonCancel, onTap: connection.cancel),
+          ] else if (connection.busy) ...[
+            _Action(label: l.commonCancel, onTap: connection.cancel),
+          ] else ...[
+            if (account != null)
+              _Action(label: l.animusVerify, onTap: connection.verify),
+            _Action(
+              label: account == null ? l.animusConnect : l.animusChangeAccount,
+              onTap: connection.connect,
+            ),
+            if (account == null)
+              _Action(label: l.animusRestore, onTap: connection.restore),
+            _Action(
+              label: l.animusDisconnect,
+              onTap: () async {
+                final confirmed = await showWConfirm(
+                  context,
+                  title: l.animusDisconnect,
+                  message: l.animusDisconnectBody,
+                  confirmLabel: l.animusDisconnect,
+                );
+                if (confirmed == true && context.mounted) {
+                  await connection.disconnect();
+                }
+              },
+            ),
+          ],
+        ];
+        // A labelled group, as Profile's settings are: the status and account
+        // as text inset 16 dp, then the actions as hairline rows.
+        return Column(
+          key: const Key('animus-connection-panel'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // The in-app sign-in screens, registered next to Connect.
+            AnimusSignInHost(
+              connection: () => connection,
+              child: const SizedBox.shrink(),
+            ),
+            const ProfileGroupLabel('Animus'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                profileInset,
+                12,
+                profileInset,
+                12,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _status(l, connection),
+                      key: const Key('animus-status'),
+                      style: text,
                     ),
-                  // Trusted issuer and subject remain visible even when a provider
-                  // label is absent, duplicated or misleading.
-                  Text(
-                    '${account.issuer}\n${account.subject}',
-                    key: const Key('animus-account-identity'),
-                    style: WorkoutType.body(size: 12, color: tokens.dim),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    l.animusDataSpace,
-                    style: WorkoutType.body(size: 12, color: tokens.dim),
-                  ),
-                  Text(
-                    connection.dataSpaceId ?? '',
-                    key: const Key('animus-data-space'),
-                    style: WorkoutType.body(size: 12, color: tokens.text),
-                  ),
-                ],
-                const AnimusRecoveryReviewPanel(),
-                if (state != AnimusConnectionState.misconfigured) ...[
-                  const SizedBox(height: 8),
+                  if (account != null) ...[
+                    const SizedBox(height: 12),
+                    Text(l.animusAccount, style: note),
+                    if (account.displayName case final String name
+                        when name.isNotEmpty)
+                      Text(name, style: text),
+                    // Trusted issuer and subject remain visible even when a
+                    // provider label is absent, duplicated or misleading.
+                    Text(
+                      '${account.issuer}\n${account.subject}',
+                      key: const Key('animus-account-identity'),
+                      style: note,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(l.animusDataSpace, style: note),
+                    Text(
+                      connection.dataSpaceId ?? '',
+                      key: const Key('animus-data-space'),
+                      style: WorkoutType.body(size: 12, color: tokens.text),
+                    ),
+                  ],
+                  const AnimusRecoveryReviewPanel(),
                   if (confirming) ...[
+                    const SizedBox(height: 8),
                     Text(
                       l.animusConfirmBody,
                       style: WorkoutType.body(size: 14, color: tokens.dim),
                     ),
-                    const SizedBox(height: 8),
-                    _Action(
-                      label: l.animusConfirm,
-                      onTap: connection.busy ? null : connection.confirm,
-                    ),
-                    _Action(label: l.commonCancel, onTap: connection.cancel),
-                  ] else if (connection.busy) ...[
-                    _Action(label: l.commonCancel, onTap: connection.cancel),
-                  ] else ...[
-                    if (account != null)
-                      _Action(label: l.animusVerify, onTap: connection.verify),
-                    _Action(
-                      label: account == null
-                          ? l.animusConnect
-                          : l.animusChangeAccount,
-                      onTap: connection.connect,
-                    ),
-                    if (account == null)
-                      _Action(
-                        label: l.animusRestore,
-                        onTap: connection.restore,
-                      ),
-                    _Action(
-                      label: l.animusDisconnect,
-                      onTap: () async {
-                        final confirmed = await showWConfirm(
-                          context,
-                          title: l.animusDisconnect,
-                          message: l.animusDisconnectBody,
-                          confirmLabel: l.animusDisconnect,
-                        );
-                        if (confirmed == true && context.mounted) {
-                          await connection.disconnect();
-                        }
-                      },
-                    ),
                   ],
-                  const SizedBox(height: 8),
-                  Text(
-                    sender?.busy == true
-                        ? l.animusSendConnectionBusy
-                        : l.animusReadOnly,
-                    style: WorkoutType.body(size: 12, color: tokens.dim),
-                  ),
                 ],
-              ],
+              ),
             ),
-          ),
+            if (state != AnimusConnectionState.misconfigured) ...[
+              const ProfileHairline(),
+              ...actions,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  profileInset,
+                  12,
+                  profileInset,
+                  0,
+                ),
+                child: Text(
+                  sender?.busy == true
+                      ? l.animusSendConnectionBusy
+                      : l.animusReadOnly,
+                  style: note,
+                ),
+              ),
+            ],
+          ],
         );
       },
     );
@@ -197,24 +192,17 @@ String _status(AppLocalizations l, AnimusConnectionController connection) {
   };
 }
 
+/// One connection action: a hairline row with the shared press state.
 class _Action extends StatelessWidget {
   const _Action({required this.label, required this.onTap});
   final String label;
   final Future<void> Function()? onTap;
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.centerLeft,
-    child: TextButton(
-      onPressed: onTap,
-      style: TextButton.styleFrom(
-        minimumSize: const Size(48, 48),
-        foregroundColor: context.tokens.text,
-      ),
-      child: FitLabel(
-        label,
-        maxLines: 2,
-        style: WorkoutType.body(size: 14, color: context.tokens.text),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final onTap = this.onTap;
+    return ProfileRow(
+      title: label,
+      onTap: onTap == null ? null : () => onTap(),
+    );
+  }
 }
