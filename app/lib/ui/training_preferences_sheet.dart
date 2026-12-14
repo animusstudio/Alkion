@@ -10,6 +10,7 @@ import '../widgets/plan_form.dart';
 import '../widgets/stepper.dart';
 import '../widgets/pending_input.dart';
 import '../widgets/prescription_controls.dart';
+import '../widgets/text_tabs.dart';
 
 Future<void> showTrainingPreferencesSheet(
   BuildContext context,
@@ -136,16 +137,27 @@ class _TrainingPreferencesSheetState extends State<TrainingPreferencesSheet> {
                 style: WorkoutType.body(color: context.tokens.dim),
               ),
               const SizedBox(height: 24),
+              // Light choices are text tabs, as on Profile. While a write
+              // runs or after one failed, a tap selects nothing; the tabs keep
+              // their look, as the chips did.
               Field(
                 label: l.trainingRepEntry,
-                child: ChipSelect<RepEntry>(
-                  enabled: !_saving && _error == null,
-                  items: RepEntry.values,
+                child: TextTabs<RepEntry>(
+                  key: const Key('training-rep-entry'),
+                  semanticsLabel: l.trainingRepEntry,
+                  style: TextTabStyle.word,
+                  options: [
+                    for (final v in RepEntry.values)
+                      TextTab(
+                        key: ValueKey('training-rep-entry-${v.name}'),
+                        value: v,
+                        label: v == RepEntry.fixed
+                            ? l.trainingFixedReps
+                            : l.trainingRepRange,
+                      ),
+                  ],
                   selected: widget.settings.repEntry,
-                  labelOf: (v) => v == RepEntry.fixed
-                      ? l.trainingFixedReps
-                      : l.trainingRepRange,
-                  onSelect: (v) {
+                  onSelected: (v) {
                     if (!_saving && _error == null) {
                       commitPendingInput();
                       _write(() => widget.settings.setRepEntry(v));
@@ -155,13 +167,22 @@ class _TrainingPreferencesSheetState extends State<TrainingPreferencesSheet> {
               ),
               Field(
                 label: l.trainingRirControls,
-                child: ChipSelect<RirControls>(
-                  enabled: !_saving && _error == null,
-                  items: RirControls.values,
+                child: TextTabs<RirControls>(
+                  key: const Key('training-rir-controls'),
+                  semanticsLabel: l.trainingRirControls,
+                  style: TextTabStyle.word,
+                  options: [
+                    for (final v in RirControls.values)
+                      TextTab(
+                        key: ValueKey('training-rir-controls-${v.name}'),
+                        value: v,
+                        label: v == RirControls.off
+                            ? l.trainingRirOff
+                            : l.trainingShow,
+                      ),
+                  ],
                   selected: widget.settings.rirControls,
-                  labelOf: (v) =>
-                      v == RirControls.off ? l.trainingRirOff : l.trainingShow,
-                  onSelect: (v) {
+                  onSelected: (v) {
                     if (!_saving && _error == null) {
                       commitPendingInput();
                       _write(() => widget.settings.setRirControls(v));
