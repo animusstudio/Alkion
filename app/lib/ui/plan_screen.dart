@@ -362,7 +362,7 @@ class PlanScreenState extends State<PlanScreen> {
     }
 
     return AnimatedSwitcher(
-      duration: Motion.of(context, const Duration(milliseconds: 220)),
+      duration: Motion.of(context, Motion.planSwitch),
       switchInCurve: Motion.curve,
       switchOutCurve: Motion.curve,
       transitionBuilder: (child, anim) => FadeTransition(

@@ -379,7 +379,7 @@ class _GlyphActive extends InheritedWidget {
 /// than one per vsync, and an idle app schedules none. While frames are
 /// disabled (app hidden) the timer stops and resumes on the next frame.
 abstract final class _GlyphClock {
-  static const _frame = Duration(milliseconds: 33);
+  static const _frame = Motion.glyphFrame;
   static final phase = ValueNotifier<double>(0);
   static Timer? _timer;
   static int _users = 0;

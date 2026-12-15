@@ -854,10 +854,7 @@ class _SessionCardState extends State<SessionCard> {
                             ? -0.25
                             : 0.25)
                       : 0,
-                  duration: Motion.of(
-                    context,
-                    const Duration(milliseconds: 150),
-                  ),
+                  duration: Motion.of(context, Motion.chevronTurn),
                   child: AlkionIcon(
                     AlkionGlyph.chevronRight,
                     size: 16,
