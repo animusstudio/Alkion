@@ -101,9 +101,11 @@ Future<Map<String, CatalogSelectionEvidence>> storageSchema8Selections(
   Map<String, dynamic> plan,
 ) async {
   final byContext = {
-    for (final selection in await CatalogExecutionRepository.local(
-      db,
-    ).selectionsForExercise(plan['exercise_id'] as String))
+    for (final selection in await db.readTransaction(
+      (tx) => CatalogExecutionRepository.local(
+        db,
+      ).selectionsForExerciseIn(tx, plan['exercise_id'] as String),
+    ))
       selection.contextId: selection,
   };
   return {

@@ -40,6 +40,7 @@ import 'confirmed_set_feedback.dart';
 import 'exercise_block.dart';
 import 'catalog_set_values_editor.dart';
 import 'exercise_picker_sheet.dart';
+import 'keep_built.dart';
 import 'log_set_bar.dart';
 import 'reorder_exercises_sheet.dart';
 import 'resume.dart';
@@ -65,12 +66,26 @@ import 'weekly_volume_sheet.dart';
 class ActiveSessionScreen extends StatefulWidget {
   const ActiveSessionScreen({super.key});
 
+  /// The wall clock the screen's elapsed time, rest countdown, rest haptics
+  /// and "days ago" labels read. Tests replace it to move time without
+  /// waiting.
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
+
   @override
   State<ActiveSessionScreen> createState() => _ActiveSessionScreenState();
 }
 
 class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
   Timer? _ticker;
+
+  /// Fires once a second, for what shows the time: the header's clocks and
+  /// the logged-set confirmation's checks. Nothing else rebuilds per second.
+  final _ticks = _SecondTicks();
+
+  /// The calendar day of [ActiveSessionScreen.clock], checked on each tick:
+  /// the blocks' "days ago" labels follow it.
+  final _day = ValueNotifier<String>(isoDate(ActiveSessionScreen.clock()));
 
   // Captured references so the ticker/dispose can reach the manager and
   // controller without a BuildContext.
@@ -81,8 +96,12 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
   /// on this screen, so they leave with it ([_leaving]).
   ScaffoldMessengerState? _messenger;
   ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _undoToast;
-  int _logFeedbackEvent = 0;
-  SetState? _confirmedLogCandidate;
+
+  /// The latest log for the confirmation line: a count of logs and the set.
+  final _logFeedback = ValueNotifier<({int event, SetState? set})>((
+    event: 0,
+    set: null,
+  ));
 
   // Haptic guards: fire once per countdown. Re-armed (cleared) when +30s pushes
   // remaining back above the respective threshold.
@@ -95,7 +114,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
   @override
   void initState() {
     super.initState();
-    // 1-second ticker that forces a rebuild for the elapsed counter and rest timer.
+    // 1-second ticker for the elapsed counter, the rest timer and its haptics.
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) {
         return;
@@ -104,11 +123,12 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
       // instead: no haptics here (one buzz, not two), and the rest is left
       // for the resume reconciliation, so stopping it cannot replace that
       // alert. Guards consumed here re-arm if the rest is still running.
-      // Still rebuild: a screen visible but not resumed (notification shade,
+      // Still tick: a screen visible but not resumed (notification shade,
       // split screen) keeps its countdown and elapsed time moving.
+      _day.value = isoDate(ActiveSessionScreen.clock());
       if (!(_manager?.appForeground ?? true)) {
         _tickHapticFired = _buzzHapticFired = true;
-        setState(() {});
+        _ticks.tick();
         return;
       }
       _handleRestHaptics();
@@ -122,12 +142,13 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
       final start = c?.restStart;
       if (c != null && start != null && !c.callbacksFrozen) {
         final remaining =
-            c.restTotal - DateTime.now().difference(start).inSeconds;
+            c.restTotal -
+            ActiveSessionScreen.clock().difference(start).inSeconds;
         if (remaining <= 0) {
           c.stopRest();
         }
       }
-      setState(() {});
+      _ticks.tick();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -172,7 +193,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     if (c == null || start == null) {
       return;
     }
-    final elapsed = DateTime.now().difference(start).inSeconds;
+    final elapsed = ActiveSessionScreen.clock().difference(start).inSeconds;
     final remaining = c.restTotal - elapsed;
 
     // Re-arm guards when +30s pushes remaining back above the thresholds.
@@ -214,6 +235,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
   void dispose() {
     _ticker?.cancel();
     _manager?.screenOpen = false;
+    _ticks.dispose();
+    _day.dispose();
+    _logFeedback.dispose();
     super.dispose();
   }
 
@@ -381,10 +405,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     if (r == null) {
       return;
     }
-    setState(() {
-      _confirmedLogCandidate = r.set;
-      _logFeedbackEvent++;
-    });
+    _logFeedback.value = (event: _logFeedback.value.event + 1, set: r.set);
     if (r.newlyDone) {
       final top = liveTopOf(r.block);
       final isPr = r.set.catalog != null
@@ -923,16 +944,17 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
 
   // ── Build ─────────────────────────────────────────────────────────────────
 
+  // The screen itself rebuilds only when the workout ends, a Finish starts
+  // or settles, or an inherited input changes. The header, the exercise list,
+  // each exercise block and the log bar listen to the controller themselves
+  // and rebuild only when what they show changes; the clocks follow [_ticks].
   @override
   Widget build(BuildContext context) {
-    final controller = context.watch<ActiveSessionController>();
-    final catalog = CatalogScope.maybeOf(context);
-    final tokens = context.tokens;
-    final unit = context.watch<UnitService>();
-    final preferences = context.watch<SettingsService>();
-    final l = AppLocalizations.of(context);
+    final hasSession = context.select<ActiveSessionController, bool>(
+      (c) => c.hasSession,
+    );
 
-    if (!controller.hasSession) {
+    if (!hasSession) {
       // Should not normally be seen; the screen is only pushed when a session
       // is already built.
       return Scaffold(
@@ -954,9 +976,6 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
       );
     }
 
-    final draft = controller.draft;
-    final live = controller.liveSet;
-
     // Back (like minimize) cannot leave while a Finish is in flight, so the
     // summary it opens is never skipped. A failed Finish awaiting a retry
     // can still be left; the workout is kept until Finish commits.
@@ -965,268 +984,612 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) _leaving();
       },
-      child: _buildScaffold(
-        context,
-        controller,
-        catalog,
-        tokens,
-        unit,
-        preferences,
-        l,
-        draft,
-        live,
+      child: Scaffold(
+        body: WorkoutCanvas(
+          child: Column(
+            children: [
+              _LiveHeader(host: this, finishing: _finishing),
+              Expanded(child: _LiveList(host: this)),
+            ],
+          ),
+        ),
+        // In bottomNavigationBar (not the body) so the undo snackbar floats above it.
+        bottomNavigationBar: _LiveLogBar(host: this, finishing: _finishing),
       ),
     );
   }
+}
 
-  Widget _buildScaffold(
-    BuildContext context,
-    ActiveSessionController controller,
-    CatalogRuntimeState? catalog,
-    WorkoutTokens tokens,
-    UnitService unit,
-    SettingsService preferences,
-    AppLocalizations l,
-    SessionDraft draft,
-    LiveSet? live,
-  ) {
-    return Scaffold(
-      body: WorkoutCanvas(
-        child: Column(
-          children: [
-            // +30s and Skip are unavailable until a pending save settles.
-            ValueListenableBuilder<bool>(
-              valueListenable: controller.callbacksFrozenListenable,
-              builder: (context, frozen, _) => Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SessionHeader(
-                    draft: draft,
-                    elapsed: controller.elapsed,
-                    doneWork: controller.doneWork,
-                    totalWork: controller.totalWork,
-                    prCount: controller.prCount,
-                    restStart: controller.restStart,
-                    restTotal: controller.restTotal,
-                    restEndedAt: controller.restEndedAt,
-                    showRestRow: controller.hasLoggedSet,
-                    nextLabel: _restNextLabel(catalog, controller, l, unit),
-                    onMinimize: () {
-                      // A Finish in flight must reach its summary.
-                      if (_finishing) return;
-                      commitPendingInput();
-                      Navigator.of(context).pop();
-                    },
-                    onMenu: () {
-                      if (!controller.finishPending) {
-                        _openWorkoutMenu(controller);
-                      }
-                    },
-                    onAdd30s: () {
-                      HapticFeedback.lightImpact();
-                      controller.addRestTime(30);
-                    },
-                    onSkip: controller.stopRest,
-                    restExtensionAvailable: !frozen,
-                  ),
-                  // Persistent while a Finish failed and awaits a retry: the
-                  // workout is kept unchanged until Finish commits.
-                  if (controller.finishPending && !_finishing)
-                    const FinishNotSavedBanner(),
-                ],
-              ),
-            ),
-            Expanded(
-              child: AbsorbPointer(
-                absorbing: controller.finishPending,
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-                  children: [
-                    if (draft.blocks.isEmpty) ...[
-                      const SizedBox(height: 40),
-                      _EmptySessionPlaceholder(tokens: tokens, l: l),
-                      const SizedBox(height: 20),
-                    ],
-                    for (final block in draft.blocks)
-                      Reveal(
-                        key: ObjectKey(block),
-                        child: ExerciseBlock(
-                          block: block,
-                          showRir: preferences.rirControls == RirControls.show,
-                          showRepRange: preferences.repEntry == RepEntry.range,
-                          unit: unit,
-                          liveSetId: live?.set.id,
-                          rirPromptSetId: controller.rirPromptSetId,
-                          liveCardKey: _liveCardKey,
-                          onLongPressHeader: draft.blocks.length < 2
-                              ? null
-                              : () {
-                                  HapticFeedback.mediumImpact();
-                                  showReorderExercisesSheet(
-                                    context,
-                                    controller: controller,
-                                  );
-                                },
-                          onFocusSet: (_, s) {
-                            // Settle in-flight edits first (same rule as the log
-                            // bar): a gliding ruler would otherwise keep writing
-                            // into the set being left.
-                            commitPendingInput();
-                            controller.focusSet(s);
-                          },
-                          valuesEditorBuilder: (set) => CatalogSetValuesEditor(
-                            evidence: set.catalog!,
-                            unit: unit,
-                            enabled: !controller.finishPending,
-                            onMetricChanged: (metric, text, quantityUnit) =>
-                                controller.updateCatalogMetric(
-                                  set,
-                                  metric,
-                                  text,
-                                  unit: quantityUnit,
-                                ),
-                          ),
-                          selectionLabel: (set) {
-                            final selection = set.catalog!.selection;
-                            final header =
-                                block.catalogSelection ??
-                                block.allSets
-                                    .firstWhere(
-                                      (candidate) => candidate.catalog != null,
-                                    )
-                                    .catalog!
-                                    .selection;
-                            final label = _typedSetLabel(catalog, selection);
-                            if (sameCatalogCompatibilityKey(
-                                  selection.compatibilityKey,
-                                  header.compatibilityKey,
-                                ) &&
-                                label == header.displayLabel &&
-                                selection.contextLabel == header.contextLabel) {
-                              return '';
-                            }
-                            return [
-                              label,
-                              selection.contextLabel,
-                            ].where((part) => part.isNotEmpty).join(' · ');
-                          },
-                          referenceBuilder: (set) {
-                            final selection = set.catalog!.selection;
-                            final metrics = block
-                                .catalogLastMetrics[selection.compatibilityKey];
-                            final values = metrics == null
-                                ? ''
-                                : catalogSetCompact(
-                                    CatalogSetEvidence(
-                                      selection: selection,
-                                      metrics: metrics,
-                                    ),
-                                    l,
-                                  );
-                            if (values.isEmpty) {
-                              return const SizedBox.shrink();
-                            }
-                            // One dim line, like the classic card's:
-                            // "last 18 kg × 11 · 3d ago".
-                            final date = block.lastTop?.date;
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                              ),
-                              child: FitLabel(
-                                key: const Key('catalog-last-reference'),
-                                [
-                                  l.catalogLastRef(values),
-                                  if (date != null) localizedDaysAgo(l, date),
-                                ].join(' · '),
-                                maxLines: 2,
-                                style: WorkoutType.body(
-                                  size: 12,
-                                  color: tokens.dim,
-                                ),
-                              ),
-                            );
-                          },
-                          onSetMenu: (set) {
-                            commitPendingInput();
-                            _openSetMenu(controller, block, set);
-                          },
-                          onSetChanged: (_, __) => controller.markChanged(),
-                          onRir: (_, s, v) => controller.setRirFromPrompt(s, v),
-                          onMarkNotDone: (_, s) => _undo(controller, s),
-                          onRemoveSet: (b, s) => _removeSet(controller, b, s),
-                          onMenu: (b) => _openBlockMenu(controller, b),
-                        ),
-                      ),
-                    const SizedBox(height: 10),
-                    _AddExerciseButton(
-                      height: 48,
-                      icon: AlkionGlyph.add,
-                      label: l.sessionAddExercise,
-                      tokens: tokens,
-                      onTap: () async {
-                        final sessionRepo = SessionRepository.local(
-                          context.read<LocalDatabase>(),
-                        );
-                        CatalogChoice? catalogChoice;
-                        CatalogSelectionEvidence? executionSelection;
-                        final picked = await showExercisePicker(
-                          context,
-                          onCatalogChoice: (choice) => catalogChoice = choice,
-                          onExecutionSelection: (selection) =>
-                              executionSelection = selection,
-                          inDayChoiceKeys: catalog == null
-                              ? const {}
-                              : _inDayChoiceKeys(catalog, controller),
-                        );
-                        if (picked != null) {
-                          try {
-                            await controller.addBlock(
-                              picked,
-                              sessionRepo: sessionRepo,
-                              unit: unit.unit,
-                              allowRepeat: catalogChoice != null,
-                              catalogSelection: executionSelection,
-                            );
-                          } on FreshPrescriptionUnavailableException catch (
-                            error
-                          ) {
-                            if (context.mounted) {
-                              await showFreshPrescriptionUnavailable(
-                                context,
-                                error,
-                              );
-                            }
-                          } on FreshSessionLimitException catch (error) {
-                            if (context.mounted) {
-                              await showFreshSessionLimit(context, error);
-                            }
-                          }
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
+/// Notifies its listeners once per tick of the screen's one-second timer.
+class _SecondTicks extends ChangeNotifier {
+  void tick() => notifyListeners();
+}
+
+/// Calls [onChange] on every change of the screen's controller while the
+/// workout is open, from [ActiveSessionController] above it.
+mixin _ControllerListener<T extends StatefulWidget> on State<T> {
+  late final ActiveSessionController controller = context
+      .read<ActiveSessionController>();
+
+  @override
+  void initState() {
+    super.initState();
+    controller.addListener(_heard);
+  }
+
+  @override
+  void dispose() {
+    controller.removeListener(_heard);
+    super.dispose();
+  }
+
+  void _heard() {
+    // The screen swaps to its placeholder in the same frame.
+    if (mounted && controller.hasSession) onChange();
+  }
+
+  void onChange();
+}
+
+/// The sticky header: rebuilt when the set counts, the PR count, the rest or
+/// the workout's state change. Its Next line follows [_next] and its clocks
+/// the screen's ticks, so neither rebuilds the rest of it.
+class _LiveHeader extends StatefulWidget {
+  const _LiveHeader({required this.host, required this.finishing});
+
+  final _ActiveSessionScreenState host;
+  final bool finishing;
+
+  @override
+  State<_LiveHeader> createState() => _LiveHeaderState();
+}
+
+class _LiveHeaderState extends State<_LiveHeader>
+    with _ControllerListener<_LiveHeader> {
+  final _next = ValueNotifier<String>('');
+  List<Object?>? _shown;
+
+  /// The inherited inputs of the Next label, read in [didChangeDependencies]
+  /// (which runs before the first build and before any controller change).
+  late AppLocalizations _l;
+  late UnitService _unit;
+  CatalogRuntimeState? _catalog;
+
+  // Methods, so each tear-off equals the last and the header's buttons can
+  // be kept between rebuilds.
+  void _onMinimize() {
+    // A Finish in flight must reach its summary.
+    if (widget.host._finishing) return;
+    commitPendingInput();
+    Navigator.of(context).pop();
+  }
+
+  void _onMenu() {
+    if (!controller.finishPending) {
+      widget.host._openWorkoutMenu(controller);
+    }
+  }
+
+  void _onAdd30s() {
+    HapticFeedback.lightImpact();
+    controller.addRestTime(30);
+  }
+
+  void _onSkip() => controller.stopRest();
+
+  @override
+  void dispose() {
+    _next.dispose();
+    super.dispose();
+  }
+
+  List<Object?> _inputs() => [
+    controller.draft,
+    controller.doneWork,
+    controller.totalWork,
+    controller.prCount,
+    controller.restStart,
+    controller.restTotal,
+    controller.restEndedAt,
+    controller.hasLoggedSet,
+    controller.finishPending,
+  ];
+
+  void _updateNext() =>
+      _next.value = widget.host._restNextLabel(_catalog, controller, _l, _unit);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _l = AppLocalizations.of(context);
+    _unit = Provider.of<UnitService>(context);
+    _catalog = CatalogScope.maybeOf(context);
+    _updateNext();
+  }
+
+  @override
+  void onChange() {
+    _updateNext();
+    if (!sameValues(_shown, _inputs())) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    _shown = _inputs();
+    final host = widget.host;
+    // +30s and Skip are unavailable until a pending save settles.
+    return ValueListenableBuilder<bool>(
+      valueListenable: c.callbacksFrozenListenable,
+      builder: (context, frozen, _) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SessionHeader(
+            draft: c.draft,
+            doneWork: c.doneWork,
+            totalWork: c.totalWork,
+            prCount: c.prCount,
+            restStart: c.restStart,
+            restTotal: c.restTotal,
+            restEndedAt: c.restEndedAt,
+            showRestRow: c.hasLoggedSet,
+            nextLabel: _next,
+            ticks: host._ticks,
+            now: ActiveSessionScreen.clock,
+            onMinimize: _onMinimize,
+            onMenu: _onMenu,
+            onAdd30s: _onAdd30s,
+            onSkip: _onSkip,
+            restExtensionAvailable: !frozen,
+          ),
+          // Persistent while a Finish failed and awaits a retry: the
+          // workout is kept unchanged until Finish commits.
+          if (c.finishPending && !widget.finishing)
+            const FinishNotSavedBanner(),
+        ],
+      ),
+    );
+  }
+}
+
+/// The exercise list: rebuilt when blocks are added, removed or moved, or a
+/// Finish starts or settles. Each block keeps its own listener.
+class _LiveList extends StatefulWidget {
+  const _LiveList({required this.host});
+
+  final _ActiveSessionScreenState host;
+
+  @override
+  State<_LiveList> createState() => _LiveListState();
+}
+
+class _LiveListState extends State<_LiveList>
+    with _ControllerListener<_LiveList> {
+  List<Object?>? _shown;
+
+  List<Object?> _inputs() => [
+    controller.finishPending,
+    ...controller.draft.blocks,
+  ];
+
+  @override
+  void onChange() {
+    if (!sameValues(_shown, _inputs())) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = this.controller;
+    final tokens = context.tokens;
+    final l = AppLocalizations.of(context);
+    final host = widget.host;
+    _shown = _inputs();
+    final blocks = controller.draft.blocks;
+    return AbsorbPointer(
+      absorbing: controller.finishPending,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        children: [
+          if (blocks.isEmpty) ...[
+            const SizedBox(height: 40),
+            _EmptySessionPlaceholder(tokens: tokens, l: l),
+            const SizedBox(height: 20),
           ],
-        ),
+          for (final block in blocks)
+            Reveal(
+              key: ObjectKey(block),
+              child: _LiveBlock(
+                host: host,
+                block: block,
+                reorderable: blocks.length >= 2,
+              ),
+            ),
+          const SizedBox(height: 10),
+          _AddExerciseButton(
+            height: 48,
+            icon: AlkionGlyph.add,
+            label: l.sessionAddExercise,
+            tokens: tokens,
+            onTap: () async {
+              final catalog = CatalogScope.maybeOf(context);
+              final unit = context.read<UnitService>();
+              final sessionRepo = SessionRepository.local(
+                context.read<LocalDatabase>(),
+              );
+              CatalogChoice? catalogChoice;
+              CatalogSelectionEvidence? executionSelection;
+              final picked = await showExercisePicker(
+                context,
+                onCatalogChoice: (choice) => catalogChoice = choice,
+                onExecutionSelection: (selection) =>
+                    executionSelection = selection,
+                inDayChoiceKeys: catalog == null
+                    ? const {}
+                    : host._inDayChoiceKeys(catalog, controller),
+              );
+              if (picked != null) {
+                try {
+                  await controller.addBlock(
+                    picked,
+                    sessionRepo: sessionRepo,
+                    unit: unit.unit,
+                    allowRepeat: catalogChoice != null,
+                    catalogSelection: executionSelection,
+                  );
+                } on FreshPrescriptionUnavailableException catch (error) {
+                  if (context.mounted) {
+                    await showFreshPrescriptionUnavailable(context, error);
+                  }
+                } on FreshSessionLimitException catch (error) {
+                  if (context.mounted) {
+                    await showFreshSessionLimit(context, error);
+                  }
+                }
+              }
+            },
+          ),
+        ],
       ),
-      // In bottomNavigationBar (not the body) so the undo snackbar floats above it.
-      bottomNavigationBar: ConfirmedSetFeedback(
-        controller: controller,
-        event: _logFeedbackEvent,
-        loggedSet: _confirmedLogCandidate,
-        child: LogSetBar(
-          live: controller.finishPending ? null : live,
-          canFinish: controller.canFinish || controller.finishPending,
-          busy: _finishing,
-          unit: unit,
-          onLog: () => _logLive(controller),
-          onFinish: () => _handleFinish(context, controller),
-        ),
-      ),
+    );
+  }
+}
+
+/// One exercise block. It keeps its built [ExerciseBlock] until something
+/// the block shows changes ([_inputs]) or an inherited input it reads does
+/// (theme, language, unit, the RIR and rep-range preferences, the catalog).
+///
+/// A value change on the live set of a catalog block leaves the block alone:
+/// its values editor follows the set itself ([_LiveCatalogEditor]).
+class _LiveBlock extends StatefulWidget {
+  const _LiveBlock({
+    required this.host,
+    required this.block,
+    required this.reorderable,
+  });
+
+  final _ActiveSessionScreenState host;
+  final BlockState block;
+
+  /// Whether a long press on the header opens exercise reordering.
+  final bool reorderable;
+
+  @override
+  State<_LiveBlock> createState() => _LiveBlockState();
+}
+
+class _LiveBlockState extends State<_LiveBlock>
+    with _ControllerListener<_LiveBlock> {
+  List<Object?>? _shown;
+  Widget? _built;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.host._day.addListener(onChange);
+  }
+
+  @override
+  void dispose() {
+    widget.host._day.removeListener(onChange);
+    super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _built = null;
+  }
+
+  @override
+  void didUpdateWidget(_LiveBlock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.host, widget.host)) {
+      oldWidget.host._day.removeListener(onChange);
+      widget.host._day.addListener(onChange);
+    }
+    if (!identical(oldWidget.block, widget.block) ||
+        !identical(oldWidget.host, widget.host) ||
+        oldWidget.reorderable != widget.reorderable) {
+      _built = null;
+    }
+  }
+
+  /// Everything the block's widgets read from the workout, and the day its
+  /// "days ago" labels count from.
+  List<Object?> _inputs() {
+    final block = widget.block;
+    final live = controller.liveSet?.set;
+    final prompt = controller.rirPromptSetId;
+    return [
+      widget.host._day.value,
+      controller.finishPending,
+      block.expanded,
+      block.catalogSelection,
+      block.bestKg,
+      block.lastTop,
+      block.lastTopUnavailable,
+      block.catalogBaselines.length,
+      for (final MapEntry(:key, :value) in block.catalogBaselines.entries) ...[
+        key,
+        value,
+      ],
+      block.catalogLastMetrics.length,
+      for (final MapEntry(:key, :value)
+          in block.catalogLastMetrics.entries) ...[key, value],
+      block.warmupSets.length,
+      block.workingSets.length,
+      for (final set in block.allSets) ...[
+        set,
+        set.done,
+        set.rir,
+        set.weightTouched,
+        set.weightUnavailable,
+        set.weightAvailable,
+        set.repsAvailable,
+        identical(set, live),
+        set.id == prompt,
+        // A catalog live set still to log shows its values only in its
+        // values editor, which follows the set itself.
+        if (identical(set, live) && !set.done && set.catalog != null)
+          set.catalog!.selection
+        else ...[
+          set.weightKg,
+          set.reps,
+          set.catalog,
+        ],
+      ],
+    ];
+  }
+
+  @override
+  void onChange() {
+    if (!sameValues(_shown, _inputs())) setState(() => _built = null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final catalog = CatalogScope.maybeOf(context);
+    final tokens = context.tokens;
+    final l = AppLocalizations.of(context);
+    final unit = context.watch<UnitService>();
+    final showRir = context.select<SettingsService, bool>(
+      (s) => s.rirControls == RirControls.show,
+    );
+    final showRepRange = context.select<SettingsService, bool>(
+      (s) => s.repEntry == RepEntry.range,
+    );
+    final inputs = _inputs();
+    final built = _built;
+    if (built != null && sameValues(_shown, inputs)) return built;
+    _shown = inputs;
+    final controller = this.controller;
+    final host = widget.host;
+    final block = widget.block;
+    final now = ActiveSessionScreen.clock();
+    return _built = ExerciseBlock(
+      block: block,
+      now: now,
+      showRir: showRir,
+      showRepRange: showRepRange,
+      unit: unit,
+      liveSetId: controller.liveSet?.set.id,
+      rirPromptSetId: controller.rirPromptSetId,
+      liveCardKey: host._liveCardKey,
+      onLongPressHeader: !widget.reorderable
+          ? null
+          : () {
+              HapticFeedback.mediumImpact();
+              showReorderExercisesSheet(context, controller: controller);
+            },
+      onFocusSet: (_, s) {
+        // Settle in-flight edits first (same rule as the log bar): a gliding
+        // ruler would otherwise keep writing into the set being left.
+        commitPendingInput();
+        controller.focusSet(s);
+      },
+      valuesEditorBuilder: (set) => _LiveCatalogEditor(set: set, unit: unit),
+      selectionLabel: (set) {
+        final selection = set.catalog!.selection;
+        final header =
+            block.catalogSelection ??
+            block.allSets
+                .firstWhere((candidate) => candidate.catalog != null)
+                .catalog!
+                .selection;
+        final label = host._typedSetLabel(catalog, selection);
+        if (sameCatalogCompatibilityKey(
+              selection.compatibilityKey,
+              header.compatibilityKey,
+            ) &&
+            label == header.displayLabel &&
+            selection.contextLabel == header.contextLabel) {
+          return '';
+        }
+        return [
+          label,
+          selection.contextLabel,
+        ].where((part) => part.isNotEmpty).join(' · ');
+      },
+      referenceBuilder: (set) {
+        final selection = set.catalog!.selection;
+        final metrics = block.catalogLastMetrics[selection.compatibilityKey];
+        final values = metrics == null
+            ? ''
+            : catalogSetCompact(
+                CatalogSetEvidence(selection: selection, metrics: metrics),
+                l,
+              );
+        if (values.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        // One dim line, like the classic card's:
+        // "last 18 kg × 11 · 3d ago".
+        final date = block.lastTop?.date;
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: FitLabel(
+            key: const Key('catalog-last-reference'),
+            [
+              l.catalogLastRef(values),
+              if (date != null) localizedDaysAgo(l, date, now: now),
+            ].join(' · '),
+            maxLines: 2,
+            style: WorkoutType.body(size: 12, color: tokens.dim),
+          ),
+        );
+      },
+      onSetMenu: (set) {
+        commitPendingInput();
+        host._openSetMenu(controller, block, set);
+      },
+      onSetChanged: (_, __) => controller.markChanged(),
+      onRir: (_, s, v) => controller.setRirFromPrompt(s, v),
+      onMarkNotDone: (_, s) => host._undo(controller, s),
+      onRemoveSet: (b, s) => host._removeSet(controller, b, s),
+      onMenu: (b) => host._openBlockMenu(controller, b),
+    );
+  }
+}
+
+/// The values editor of a catalog live set: rebuilt when the set's evidence
+/// changes or a Finish starts or settles, without its block.
+class _LiveCatalogEditor extends StatefulWidget {
+  const _LiveCatalogEditor({required this.set, required this.unit});
+
+  final SetState set;
+  final UnitService unit;
+
+  @override
+  State<_LiveCatalogEditor> createState() => _LiveCatalogEditorState();
+}
+
+class _LiveCatalogEditorState extends State<_LiveCatalogEditor>
+    with _ControllerListener<_LiveCatalogEditor> {
+  CatalogSetEvidence? _evidence;
+  bool _enabled = true;
+
+  @override
+  void onChange() {
+    if (!identical(widget.set.catalog, _evidence) ||
+        controller.finishPending == _enabled) {
+      setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = this.controller;
+    final set = widget.set;
+    _evidence = set.catalog;
+    _enabled = !controller.finishPending;
+    return CatalogSetValuesEditor(
+      evidence: set.catalog!,
+      unit: widget.unit,
+      enabled: _enabled,
+      onMetricChanged: (metric, text, quantityUnit) =>
+          controller.updateCatalogMetric(set, metric, text, unit: quantityUnit),
+    );
+  }
+}
+
+/// The pinned log bar under the logged-set confirmation line. The
+/// confirmation re-checks the save state on every change of the workout and
+/// every second; the bar itself is rebuilt only when its label or action
+/// changes.
+class _LiveLogBar extends StatefulWidget {
+  const _LiveLogBar({required this.host, required this.finishing});
+
+  final _ActiveSessionScreenState host;
+  final bool finishing;
+
+  @override
+  State<_LiveLogBar> createState() => _LiveLogBarState();
+}
+
+class _LiveLogBarState extends State<_LiveLogBar>
+    with _ControllerListener<_LiveLogBar> {
+  List<Object?>? _shown;
+  Widget? _bar;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.host._ticks.addListener(onChange);
+    widget.host._logFeedback.addListener(onChange);
+  }
+
+  @override
+  void dispose() {
+    widget.host._ticks.removeListener(onChange);
+    widget.host._logFeedback.removeListener(onChange);
+    super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _bar = null;
+  }
+
+  @override
+  void onChange() {
+    if (mounted && controller.hasSession) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = this.controller;
+    final host = widget.host;
+    final unit = context.watch<UnitService>();
+    final live = controller.finishPending ? null : controller.liveSet;
+    final canFinish = controller.canFinish || controller.finishPending;
+    final inputs = [
+      live?.block,
+      live?.set,
+      live?.set.done,
+      live?.block.workingSets.indexOf(live.set),
+      canFinish,
+      widget.finishing,
+      unit,
+    ];
+    if (_bar == null || !sameValues(_shown, inputs)) {
+      _shown = inputs;
+      _bar = LogSetBar(
+        live: live,
+        canFinish: canFinish,
+        busy: widget.finishing,
+        unit: unit,
+        onLog: () => host._logLive(controller),
+        onFinish: () => host._handleFinish(host.context, controller),
+      );
+    }
+    final feedback = host._logFeedback.value;
+    return ConfirmedSetFeedback(
+      controller: controller,
+      event: feedback.event,
+      loggedSet: feedback.set,
+      child: _bar!,
     );
   }
 }

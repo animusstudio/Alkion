@@ -34,6 +34,7 @@ class LiveSetCard extends StatelessWidget {
     required this.workIndex,
     required this.lastTop,
     this.lastTopUnavailable = false,
+    required this.now,
     required this.unit,
     required this.onChanged,
     required this.onMarkNotDone,
@@ -57,6 +58,9 @@ class LiveSetCard extends StatelessWidget {
   final int workIndex;
   final ({double weight, int reps, String date})? lastTop;
   final bool lastTopUnavailable;
+
+  /// The current time, which the last-session reference counts days from.
+  final DateTime now;
   final UnitService unit;
 
   /// Called after the card mutates [set] in place.
@@ -82,7 +86,7 @@ class LiveSetCard extends StatelessWidget {
         : l.sessionLastRef(
             '${unit.fmtWt(last.weight)}${unit.uLabel}',
             last.reps,
-            localizedDaysAgo(l, last.date),
+            localizedDaysAgo(l, last.date, now: now),
           );
 
     final range = repRange;

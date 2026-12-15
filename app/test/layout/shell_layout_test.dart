@@ -23,6 +23,15 @@ import 'package:alkion/theme/alkion_icon.dart';
 import '../support/layout_expect.dart';
 import '../support/screen_harness.dart';
 
+/// Whether Progress is shown: its `visibility` listenable when the shell
+/// gives one, else its `visible`.
+bool progressVisible(WidgetTester tester) {
+  final screen = tester.widget<ProgressScreen>(
+    find.byType(ProgressScreen, skipOffstage: false),
+  );
+  return screen.visibility?.value ?? screen.visible;
+}
+
 void main() {
   final harness = ScreenHarness();
   tearDown(harness.close);
@@ -144,14 +153,7 @@ void main() {
         findsOneWidget,
       );
 
-      expect(
-        tester
-            .widget<ProgressScreen>(
-              find.byType(ProgressScreen, skipOffstage: false),
-            )
-            .visible,
-        isFalse,
-      );
+      expect(progressVisible(tester), isFalse);
       // Built at launch by the IndexedStack, Progress builds and reads
       // nothing until it is first shown.
       expect(
@@ -159,10 +161,7 @@ void main() {
         findsNothing,
       );
       await openTab(tester, AlkionGlyph.progress);
-      expect(
-        tester.widget<ProgressScreen>(find.byType(ProgressScreen)).visible,
-        isTrue,
-      );
+      expect(progressVisible(tester), isTrue);
       await settleUntilFound(
         tester,
         // Progress opens on the Overview. This harness store predates the
@@ -196,14 +195,7 @@ void main() {
       );
 
       await openTab(tester, AlkionGlyph.history);
-      expect(
-        tester
-            .widget<ProgressScreen>(
-              find.byType(ProgressScreen, skipOffstage: false),
-            )
-            .visible,
-        isFalse,
-      );
+      expect(progressVisible(tester), isFalse);
       await expectLayoutHoldsWhileScrolling(
         tester,
         find.byType(HistoryScreen),
