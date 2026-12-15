@@ -23,7 +23,7 @@ const frame = Duration(microseconds: 8333);
 /// Holds each read until [release]; counts them.
 class _Sessions implements SessionRepository {
   _Sessions(this.sets);
-  final List<LoggedSet> sets;
+  List<LoggedSet> sets;
   final reads = <String, int>{};
 
   /// Reads of the first row.
@@ -92,22 +92,26 @@ HistorySessionRow _row(String id, String day) => HistorySessionRow(
 final _first = _row('A', '23');
 
 /// [count] rows, the first one [_first], in a scrolling list.
-Widget _list(_Sessions repo, {int count = 2, bool catalogLoaded = true}) =>
-    wrapL10n(
-      ListView(
-        children: [
-          for (var i = 0; i < count; i++)
-            SessionCard(
-              key: ValueKey('card-$i'),
-              session: i == 0 ? _first : _row('R$i', '${10 + i}'),
-              catalogMap: _catalog,
-              catalogLoaded: catalogLoaded,
-              sessionRepo: repo,
-              units: UnitService(),
-            ),
-        ],
-      ),
-    );
+Widget _list(
+  _Sessions repo, {
+  int count = 2,
+  bool catalogLoaded = true,
+  HistorySessionRow? first,
+}) => wrapL10n(
+  ListView(
+    children: [
+      for (var i = 0; i < count; i++)
+        SessionCard(
+          key: ValueKey('card-$i'),
+          session: i == 0 ? first ?? _first : _row('R$i', '${10 + i}'),
+          catalogMap: _catalog,
+          catalogLoaded: catalogLoaded,
+          sessionRepo: repo,
+          units: UnitService(),
+        ),
+    ],
+  ),
+);
 
 final _header = find.byKey(const ValueKey('history-expand-A'));
 final _nextHeader = find.byKey(const ValueKey('history-expand-R1'));
@@ -318,12 +322,49 @@ void main() {
     await tester.tap(_header);
     await tester.pumpAndSettle();
     expect(find.byType(SessionCardBody), findsNothing);
+    // The list rebuilds with the same row object: nothing to read again.
+    await tester.pumpWidget(_list(repo));
 
     await tester.tap(_header);
     final samples = await _trace(tester, frames: 60);
     expect(samples.where((s) => s.covered), isEmpty);
     expect(repo.loads, 1);
     expect(_rows(tester), hasLength(5));
+  });
+
+  testWidgets('a closed row whose workout changed opens to the new sets only, '
+      'never the old ones first', (tester) async {
+    await phone(tester);
+    final repo = _Sessions(_sets);
+    await tester.pumpWidget(_list(repo));
+    await tester.tap(_header);
+    await tester.pumpAndSettle();
+    final old = _rows(tester);
+    expect(old, hasLength(5));
+    await tester.tap(_header);
+    await tester.pumpAndSettle();
+
+    // The workout is edited while its row is closed: one exercise fewer,
+    // and the watch builds a new row object for it.
+    repo
+      ..sets = _sets.where((s) => s.exerciseId != 'ex4').toList()
+      ..hold = true;
+    await tester.pumpWidget(_list(repo, first: _row('A', '23')));
+    expect(repo.loads, 1, reason: 'a closed row does not read on a change');
+
+    await tester.tap(_header);
+    expect(repo.loads, 2);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(frame);
+      expect(_rows(tester), isEmpty, reason: 'old sets shown at frame $i');
+      expect(_pending, findsOneWidget);
+    }
+    repo.release();
+    await tester.pumpAndSettle();
+    expect(_rows(tester), hasLength(4));
+    expect(_rows(tester), old.take(4).toList());
+    expect(repo.loads, 2);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('mid-collapse the exercises are still there, and a tap mid-way '
