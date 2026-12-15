@@ -273,7 +273,7 @@ final _sites = <_Site>[
   ),
   _Site(
     'weekly volume',
-    tall: false,
+    tall: true,
     // Without a store it shows one line; its rows follow the week.
     share: false,
     host: () => _button(
