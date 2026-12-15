@@ -78,8 +78,22 @@ class _HistoryScreenState extends State<HistoryScreen> {
   // labelled it "Deleted exercise". Cached once per mount (never per build).
   late final Stream<List<Exercise>> _catalogStream = _exerciseRepo
       .watchCatalog();
-  late final Stream<List<HistorySessionRow>> _statsStream =
-      widget.sessions ?? _sessionRepo.watchSessionStats();
+
+  /// The full History read, created the first time History is visible: the
+  /// shell mounts every tab at startup, and this read must not run inside
+  /// the startup reveal. Without [HistoryScreen.visibility] it starts at
+  /// once. Created once per mount (never per build).
+  Stream<List<HistorySessionRow>>? _statsStream;
+
+  /// Creates [_statsStream] if History is visible and has none; true when it
+  /// did.
+  bool _subscribeIfVisible() {
+    if (_statsStream != null || widget.visibility?.value == false) {
+      return false;
+    }
+    _statsStream = widget.sessions ?? _sessionRepo.watchSessionStats();
+    return true;
+  }
 
   /// The time the last build of the list read.
   DateTime? _shownAt;
@@ -92,6 +106,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     widget.visibility?.addListener(_visibilityChanged);
     _sessionRepo = SessionRepository.local(context.read<LocalDatabase>());
     _exerciseRepo = ExerciseRepository.local(context.read<LocalDatabase>());
+    _subscribeIfVisible();
   }
 
   @override
@@ -100,6 +115,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
     if (!identical(oldWidget.visibility, widget.visibility)) {
       oldWidget.visibility?.removeListener(_visibilityChanged);
       widget.visibility?.addListener(_visibilityChanged);
+      // Built anyway after an update: no setState needed.
+      _subscribeIfVisible();
     }
   }
 
@@ -110,6 +127,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   void _visibilityChanged() {
+    if (_subscribeIfVisible()) {
+      setState(() {});
+      return;
+    }
     final shownAt = _shownAt;
     if (widget.visibility?.value != true || shownAt == null) return;
     final now = _now();
