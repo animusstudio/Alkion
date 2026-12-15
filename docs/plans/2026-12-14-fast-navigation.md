@@ -142,7 +142,7 @@ long Exercise and Bodyweight logs.
 | T2 Shell, theme, sections | Done | `16d1c7f4`..`91a50903`, `4675a8b5`..`52d994cf` | Findings fixed; re-check PASS with minors |
 | T3 Live screen scope | Done | `430be28b`, `0bc8c238`, `b3085745`, `ad993777` | PASS with minors, fixed; re-check PASS with minors |
 | T4 Reads in one transaction | In review | `52d1e419`..`7ea35f32` | |
-| T5 Shared small costs | Open | | |
+| T5 Shared small costs | In review | `7b5f5e82`, `fe1e1860` | |
 | T6 After record | Open | | |
 
 Notes:
@@ -174,4 +174,10 @@ Notes:
   start after a catalog update the prefilled values of an untouched block can change at
   that moment, to what the earlier build showed from the start.
 
-Next: the T4 review and T5.
+- After T5 the three base text styles are built once (459 styles took 459 font-package
+  calls before, 3 after), and the search index for the language in use is built in the
+  first frame with no animation running after Today shows, not in the picker's first
+  frame. The scheduler's idle priority is not used: with an animation running it re-arms
+  itself without pause.
+
+Next: the T4 and T5 reviews, then the phone record.
