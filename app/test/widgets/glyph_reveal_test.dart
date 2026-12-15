@@ -163,14 +163,14 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('a load still running at 101 ms shows the skeleton, which '
-        'stays at least six ticks however soon the data follows', (
-      tester,
-    ) async {
+    testWidgets('a load still running past 100 ms shows the skeleton, which '
+        'stays on screen six full ticks from the frame that paints it, however '
+        'soon the data follows', (tester) async {
       await tester.pumpWidget(_app(_built(loading: true)));
       await tester.pump(const Duration(milliseconds: 99));
       expect(sampleReveal(tester).skeleton, isFalse);
-      await tester.pump(const Duration(milliseconds: 2));
+      // The grace ends at 100 ms; the next frame, at 109 ms, paints it.
+      await tester.pump(const Duration(milliseconds: 10));
       expect(sampleReveal(tester).skeleton, isTrue);
       expect(GlyphSkeleton.debugSweepRunning, isTrue);
       // The data arrives in the next frame.
@@ -181,11 +181,11 @@ void main() {
       ];
       final uncovered = samples.indexWhere((s) => s.dissolving);
       expect(uncovered, greaterThan(0));
-      // Shown at 101 ms, the first frame that uncovers any cell is at least
-      // six ticks later.
+      // Painted in the frame at 109 ms, the skeleton stays on screen the
+      // full six ticks before the first frame that uncovers any cell.
       expect(
-        revealFrame * uncovered + const Duration(milliseconds: 1),
-        greaterThanOrEqualTo(Motion.skeletonMinimum - revealFrame),
+        revealFrame * uncovered,
+        greaterThanOrEqualTo(Motion.skeletonMinimum),
       );
       for (final s in samples.take(uncovered)) {
         expect(s.skeleton, isTrue, reason: 'the skeleton flashed away');

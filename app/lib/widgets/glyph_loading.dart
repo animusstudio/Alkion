@@ -371,6 +371,9 @@ class _GlyphRevealState extends State<GlyphReveal> {
   bool _started = false;
   int _reveals = 0;
 
+  /// Counts the skeletons shown, so a stale hold is dropped.
+  int _skeletons = 0;
+
   @override
   void initState() {
     super.initState();
@@ -408,6 +411,7 @@ class _GlyphRevealState extends State<GlyphReveal> {
     _grace = null;
     _minimum?.cancel();
     _minimum = null;
+    _skeletons++;
     _shownLongEnough = true;
     if (!widget.loading && _phase != _Phase.pending) _phase = _Phase.shown;
   }
@@ -421,15 +425,25 @@ class _GlyphRevealState extends State<GlyphReveal> {
       if (!mounted || !widget.loading || _phase != _Phase.pending) return;
       setState(() => _phase = _Phase.skeleton);
       _shownLongEnough = _reduced;
-      if (!_reduced) {
-        _minimum = Timer(Motion.skeletonMinimum, () {
-          _minimum = null;
-          _shownLongEnough = true;
-          if (mounted && !widget.loading && _phase == _Phase.skeleton) {
-            setState(_replaceSkeleton);
-          }
-        });
+      if (!_reduced) _holdFromPaint(++_skeletons);
+    });
+  }
+
+  /// Starts the skeleton's minimum display once the frame that first paints
+  /// it is drawn, so it is on screen the whole time. A later skeleton, a
+  /// suspension or a new load drops the hold of an earlier one.
+  void _holdFromPaint(int skeleton) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || skeleton != _skeletons || _phase != _Phase.skeleton) {
+        return;
       }
+      _minimum = Timer(Motion.skeletonMinimum, () {
+        _minimum = null;
+        _shownLongEnough = true;
+        if (mounted && !widget.loading && _phase == _Phase.skeleton) {
+          setState(_replaceSkeleton);
+        }
+      });
     });
   }
 
@@ -453,6 +467,7 @@ class _GlyphRevealState extends State<GlyphReveal> {
     if (widget.loading) {
       _minimum?.cancel();
       _minimum = null;
+      _skeletons++;
       _shownLongEnough = false;
       _phase = _Phase.pending;
       _waitGrace();
