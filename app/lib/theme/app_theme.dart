@@ -3,8 +3,18 @@ import 'press_feedback.dart';
 import 'tokens.dart';
 import 'typography.dart';
 
-/// Themes already built, by brightness and accent.
+/// Themes already built, by brightness and accent, oldest first.
 final _themes = <(Brightness, Color), ThemeData>{};
+
+/// How many themes [buildTheme] keeps: one per brightness and offered accent.
+/// A colour outside [accents] (a test, an older stored value) evicts the
+/// oldest theme instead of growing the cache.
+@visibleForTesting
+final themeCacheLimit = Brightness.values.length * accents.length;
+
+/// Empties the theme cache, so a test starts from no built themes.
+@visibleForTesting
+void clearThemeCache() => _themes.clear();
 
 /// The [ThemeData] for [brightness] and [accent], with [WorkoutTokens] wired
 /// as a [ThemeExtension]. Material's text theme is
@@ -18,10 +28,9 @@ ThemeData buildTheme(Brightness brightness, Color accent) {
   final key = (brightness, accent);
   final cached = _themes[key];
   if (cached != null) return cached;
-  // The accent is a small user choice; the bound only guards against an
-  // unbounded set of colours.
-  if (_themes.length >= 16) _themes.clear();
-  return _themes[key] = _createTheme(brightness, accent);
+  final theme = _themes[key] = _createTheme(brightness, accent);
+  if (_themes.length > themeCacheLimit) _themes.remove(_themes.keys.first);
+  return theme;
 }
 
 ThemeData _createTheme(Brightness brightness, Color accent) {
