@@ -132,6 +132,7 @@ void main() {
         key: const ValueKey('e1'),
         block: b,
         unit: UnitService(),
+        now: DateTime.now(),
         liveSetId: live,
         rirPromptSetId: prompt,
         onFocusSet: (_, s) => focused.add(s.id),
@@ -203,6 +204,7 @@ void main() {
           child: ExerciseBlock(
             block: _block(),
             unit: UnitService(),
+            now: DateTime.now(),
             liveSetId: null,
             rirPromptSetId: null,
             onFocusSet: (_, __) {},
@@ -374,6 +376,7 @@ void main() {
               child: ExerciseBlock(
                 block: _block(firstDone: true),
                 unit: UnitService(),
+                now: DateTime.now(),
                 liveSetId: 's2',
                 rirPromptSetId: 's1',
                 onFocusSet: (_, __) {},
@@ -409,6 +412,7 @@ void main() {
     child: ExerciseBlock(
       block: b,
       unit: UnitService(),
+      now: DateTime.now(),
       liveSetId: 's3',
       rirPromptSetId: prompt,
       showRepRange: showRepRange,

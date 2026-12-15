@@ -391,9 +391,11 @@ class PlanScreenState extends State<PlanScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final targetsEnabled = context
-        .watch<SettingsService>()
-        .muscleTargetsEnabled;
+    // Only the setting this tab shows; any other setting change would
+    // otherwise rebuild the whole tab.
+    final targetsEnabled = context.select<SettingsService, bool>(
+      (s) => s.muscleTargetsEnabled,
+    );
     if (!targetsEnabled && _activeTab == 'targets') _activeTab = 'split';
     final tokens = context.tokens;
     return Column(

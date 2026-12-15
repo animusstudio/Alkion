@@ -62,6 +62,7 @@ void main() {
             child: ExerciseBlock(
               block: block,
               unit: UnitService(),
+              now: DateTime.now(),
               liveSetId: null,
               rirPromptSetId: null,
               onFocusSet: (_, __) {},
@@ -135,6 +136,7 @@ void main() {
                 expanded: false,
               ),
               unit: UnitService(),
+              now: DateTime.now(),
               liveSetId: null,
               rirPromptSetId: null,
               onFocusSet: (_, __) {},

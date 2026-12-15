@@ -577,7 +577,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final settings = context.watch<SettingsService>();
+    // Only the settings this page shows. The training preferences (rest,
+    // rep entry, RIR, muscle targets) are shown and changed in their own
+    // sheet, so a change there does not rebuild the page.
+    context.select<
+      SettingsService,
+      (String, String, Color, String, BodyweightGoal, String?)
+    >(
+      (s) => (
+        s.profileName,
+        s.mode,
+        s.accent,
+        s.bodyStyle,
+        s.bodyweightGoal,
+        s.localeOverride,
+      ),
+    );
+    final settings = Provider.of<SettingsService>(context, listen: false);
     final unitService = context.watch<UnitService>();
     final tokens = context.tokens;
     final l = AppLocalizations.of(context);
