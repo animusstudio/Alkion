@@ -123,9 +123,44 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
   }
 
+  /// The active workout and the last finished one, as the rows show them:
+  /// they change only while the workout route covers History, or with no
+  /// route on screen ([CoveredValue]), so a resume from a row changes that
+  /// row under the route, not while the route is still see-through.
+  CoveredValue<(String?, FinishedSession?)>? _shownSessions;
+  SessionManager? _sessionsOwner;
+
+  void _followShownSessions() {
+    final manager = Provider.of<SessionManager>(context, listen: false);
+    if (identical(_sessionsOwner, manager)) return;
+    _sessionsOwner = manager;
+    _shownSessions
+      ?..removeListener(_shownSessionsChanged)
+      ..dispose();
+    // Only what the cards need: the manager also notifies on every set tick
+    // and rest change of a running workout.
+    _shownSessions = CoveredValue<(String?, FinishedSession?)>(
+      manager,
+      (m) => (m.active?.draftOrNull?.sessionId, m.lastFinished),
+    )..addListener(_shownSessionsChanged);
+  }
+
+  void _shownSessionsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _followShownSessions();
+  }
+
   @override
   void dispose() {
     widget.visibility?.removeListener(_visibilityChanged);
+    _shownSessions
+      ?..removeListener(_shownSessionsChanged)
+      ..dispose();
     super.dispose();
   }
 
@@ -152,12 +187,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final units = context.watch<UnitService>();
     final tokens = context.tokens;
 
-    // Only what the cards need: the manager also notifies on every set tick
-    // and rest change of a running workout.
-    final (activeSessionId, lastFinished) = context
-        .select<SessionManager, (String?, FinishedSession?)>(
-          (m) => (m.active?.draftOrNull?.sessionId, m.lastFinished),
-        );
+    final (activeSessionId, lastFinished) = _shownSessions!.value;
 
     return StreamBuilder<List<HistorySessionRow>>(
       stream: _statsStream,
