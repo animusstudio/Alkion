@@ -58,6 +58,47 @@ Future<CatalogInput> loadBundledCatalog({
   }
 }
 
+/// What a started catalog load ended with: its input, or the loader's error
+/// and stack trace.
+typedef _CatalogOutcome = (CatalogInput?, (Object, StackTrace)?);
+
+/// A catalog load started early, before the store opens, so the two run
+/// side by side. It is held as its outcome, never as a future that can fail:
+/// nothing is reported when it fails before anything takes it, or when
+/// nothing ever does. [take] hands it to one caller only.
+final class StartedCatalogLoad {
+  /// Starts [loader] now. The load reads only the bundled assets: no store
+  /// and no connection.
+  StartedCatalogLoad(Future<CatalogInput> Function() loader)
+    : _outcome = _settle(loader);
+
+  Future<_CatalogOutcome>? _outcome;
+
+  /// The started load as a loader, for the first caller only; null for
+  /// every later one. Awaiting it yields the load's input, or throws the
+  /// loader's error with its stack trace at that point.
+  Future<CatalogInput> Function()? take() {
+    final outcome = _outcome;
+    _outcome = null;
+    if (outcome == null) return null;
+    return () async {
+      final (input, failure) = await outcome;
+      if (failure != null) Error.throwWithStackTrace(failure.$1, failure.$2);
+      return input!;
+    };
+  }
+
+  static Future<_CatalogOutcome> _settle(
+    Future<CatalogInput> Function() loader,
+  ) async {
+    try {
+      return (await loader(), null);
+    } on Object catch (error, stack) {
+      return (null, (error, stack));
+    }
+  }
+}
+
 Future<Map<String, List<int>>> _readBundledAssets() async {
   final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
   final files = <String, List<int>>{};

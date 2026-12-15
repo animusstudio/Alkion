@@ -49,7 +49,7 @@ void main() {
         if (roots == 1) throw const StoreException('identity_mismatch');
         return Directory('/nonexistent-synthetic-root');
       },
-      launch: (_) async => launches++,
+      launch: (_, _) async => launches++,
       present: presented.add,
     );
     expect(presented.single, isA<AlkionPreflightApp>());

@@ -6,6 +6,38 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Startup and draft saving: host checks, 2026-12-15
+
+[Plan](../plans/2026-12-14-startup-draft-saving.md) and
+[specification](../specs/2026-12-14-startup-draft-saving.md), branch
+`perf/startup-draft-saving-20261214` @ `7d47975f`. Host only (Linux, synthetic stores and the
+bundled catalog). **Not device-qualified**: the phone record (plan T4) is open.
+
+- PASS: `make -C app test` (5,415 passed, 19 skipped), `make -C app alkion-store-recovery`,
+  `make -C app analyze`, `make -C app format`. One review per task and a final review of the
+  whole range; the specification's A1 to A18 each have a test that matches their words.
+- Store open (A1 to A8): the synthetic year (27 MB) opens in 92 to 134 ms, median 109 (was
+  621 to 684); a 61 MB synthetic store in a median of 106 ms (was 1,266). A byte, length,
+  file type or presence change of the main file, WAL or SHM at either checkpoint, and a
+  changed, missing or unreadable capture, all refuse with the store bytes untouched and no
+  inspection copy left. Comparing a 500 MiB store does not allocate its size.
+- Catalog (A9 to A12): each file is hashed and decoded once per load; the load takes a
+  median of 292 ms (was 352 to 376); 50 accepted catalogs and 488 refusals equal the record
+  taken on the unchanged loader. The load starts at process start and the first open waits
+  for it; a relaunch, Try again and a restore load afresh.
+- Draft saving (A13 to A18): a ten second drag of 100 ruler ticks makes 10 draft saves and
+  no notification post (was 100 and 100); every listed immediate event is written at once; a
+  logged set is unchanged (3 saves, 1 post); a failed timed save is reported, stays owed
+  and is retried.
+- Known and accepted: an end of the process during a drag can lose up to about one second
+  of edits on a set that is not logged, plus one write; typed values, removing an optional
+  metric and the effort chip on such a set share that window. WAL validation still reads
+  the captured WAL whole. A full or trimmed temporary directory refuses the open and
+  leaves the store untouched.
+- Not checked on the host: where Android puts the temporary directory and whether the
+  system trims it during an open; a killed process (the tests close and reopen the store);
+  the gain on a phone, where the catalog load of about 0.3 s remains the floor.
+
 ## Wave 3 complete APK device check — 2026-12-11
 
 One owner-authorized phone check replaced the per-plan device checks of the store follow-ups,

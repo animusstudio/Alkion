@@ -67,10 +67,21 @@ supported-flavor release builds and bundles remain blocked. Without the opt-in,
 all release tasks remain blocked. Builds never read inherited `key.properties`;
 final release identity/signing remain separate owner decisions.
 
+For Flutter's profile mode (the same dev package, arm64 only, signed like a
+debug build with the same disposable certificate), use the separate opt-in:
+
+```sh
+ANDROID_USER_HOME=/tmp/alkion-debug-user ALKION_LOCAL_PROFILE_TEST=1 \
+  make -C app build-apk-local-test-profile
+```
+
+Gradle permits only `assembleDevProfile` for this route and blocks every
+profile task without the opt-in. The two opt-ins exclude each other.
+
 The exercise catalog is bundled in every build from `assets/catalog/`
 (CC BY-SA 4.0 data; see its notices and the
 [catalog page](../docs/alkion/exercise-catalog.md)). There is no catalog flag,
-staging step or private input: `build-apk` and `build-apk-local-test-release`
+staging step or private input: `build-apk` and the two local test routes
 verify the bundle first and then check the built APK with
 `tool/verify_catalog_apk.py`. Check any other APK with:
 
@@ -88,10 +99,63 @@ make -C app test-catalog-import
 ```
 
 The local release test route needs that explicit Flutter-pinned NDK
-(`ANDROID_NDK_DIR`) for the APK verifier. Adding `ALKION_NOTIFICATION_TRACE=1` to that
-route turns on the `alkion-notif` logcat markers used for the notification-action
-device check, and `ALKION_PRIVATE_BODY_ASSETS=1` adds the verified staged body
-models; no other route sets either.
+(`ANDROID_NDK_DIR`) for the APK verifier, which checks its native libraries too;
+the profile route's verifier checks the catalog only. Adding
+`ALKION_NOTIFICATION_TRACE=1` to either local test route turns on the
+`alkion-notif` logcat markers used for the notification-action device check,
+`ALKION_TIMING=1` the timing log below, and `ALKION_PRIVATE_BODY_ASSETS=1` adds
+the verified staged body models; no other route sets any of them.
+
+### Timing build
+
+`ALKION_TIMING=1` on `build-apk-local-test-release` or
+`build-apk-local-test-profile` compiles in `--dart-define=ALKION_TIMING=true`
+(`lib/util/timing_log.dart`). It has effect only in the dev flavor. Without it
+no timing code runs, no frame callback is registered and nothing is logged.
+Use the release build for phone numbers; the profile build adds Flutter's
+timeline for DevTools at some cost.
+
+```sh
+ANDROID_USER_HOME=/tmp/alkion-debug-user ALKION_LOCAL_RELEASE_TEST=1 ALKION_TIMING=1 \
+  ANDROID_NDK_DIR=/path/to/ndk/28.2.13676358 \
+  make -C app build-apk-local-test-release
+adb logcat -c
+adb logcat -v time -s flutter:I | grep --line-buffered alkion-timing
+```
+
+Every line starts with `alkion-timing` and holds only durations (milliseconds,
+one decimal) and counts:
+
+- `alkion-timing open total=1321.6ms store=1203.0ms catalog=0.6ms catalog-state=61.0ms rest=57.0ms`:
+  once per process, when the first runtime open finishes. `store` is the
+  profile and store open, `catalog` the open's wait for the bundled catalog
+  load and check, `catalog-state` the catalog runtime state, `rest`
+  everything else in the open (settings, recovery, sessions, notifications).
+  The parts add up to `total`. The catalog load starts in `main` and runs
+  while the store opens, so it overlaps `store`: `catalog` counts only what
+  was still left of the load when the open needed the catalog, often close
+  to zero, and is not the load's cost.
+- `alkion-timing started-catalog-load duration=436.8ms`: once per process,
+  when the catalog load started in `main` ends. `duration` is the load's own
+  time, from its start in `main` to its end: reading and checking the
+  bundled catalog. It is logged whether the first open took the load or not
+  and whether the load succeeded or failed; nothing of a failure is logged.
+  It is not part of the `open` line, so the parts there still add up to
+  `total`.
+- `alkion-timing shell-first-frame since-main=1442.1ms after-open=95.3ms`:
+  once, at the end of the first frame after the app shell is presented,
+  counted from the start of `main` and from the end of the open.
+- `alkion-timing frames n=58 build-worst=6.1ms build-p90=3.2ms raster-worst=9.8ms raster-p90=5.0ms over-8.3ms=2 over-16.6ms=0`:
+  one per second with frames, from the engine's frame timings. `n` is the
+  frame count; `build` is the UI thread and `raster` the raster thread
+  per frame, as the worst and the nearest-rank 90th percentile;
+  `over-8.3ms` and `over-16.6ms` count frames whose build or raster took
+  longer than a 120 Hz or a 60 Hz frame. A second with no frames logs nothing.
+  The engine sends timings in batches about once a second, so the last
+  second of activity appears about two seconds after the screen goes still.
+
+The time before `main` (process and engine start) is not in these lines; take
+it from `adb shell am start -W`.
 
 ## Source map
 
