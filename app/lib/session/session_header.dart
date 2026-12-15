@@ -11,6 +11,7 @@ import '../theme/typography.dart';
 import '../units/unit_service.dart';
 import '../widgets/fit_label.dart';
 import 'active_session_controller.dart';
+import 'keep_built.dart';
 
 /// "Next · …" for the header rest row, classic and catalog alike: the next
 /// set ("Set 3" or "Warm-up") and its values, or finishing. The exercise
@@ -53,7 +54,7 @@ class SessionHeader extends StatelessWidget {
   const SessionHeader({
     super.key,
     required this.draft,
-    required this.elapsed,
+    this.elapsed,
     required this.doneWork,
     required this.totalWork,
     required this.prCount,
@@ -62,15 +63,21 @@ class SessionHeader extends StatelessWidget {
     required this.showRestRow,
     this.restEndedAt,
     required this.nextLabel,
+    this.nextLabels,
     required this.onMinimize,
     required this.onMenu,
     required this.onAdd30s,
     required this.onSkip,
     this.restExtensionAvailable = true,
+    this.ticks,
+    this.now = DateTime.now,
   });
 
   final SessionDraft draft;
-  final Duration elapsed;
+
+  /// The elapsed time shown; null counts it from the draft's start on
+  /// [now], refreshed on each of [ticks].
+  final Duration? elapsed;
   final int doneWork;
   final int totalWork;
   final int prCount;
@@ -83,6 +90,10 @@ class SessionHeader extends StatelessWidget {
   /// When the last rest ended, for the rested count-up; null when unknown.
   final DateTime? restEndedAt;
   final String nextLabel;
+
+  /// When given, the Next line follows it instead of [nextLabel], so a
+  /// changed label rebuilds that line alone.
+  final ValueListenable<String>? nextLabels;
   final VoidCallback onMinimize;
   final VoidCallback onMenu;
   final VoidCallback onAdd30s;
@@ -93,27 +104,28 @@ class SessionHeader extends StatelessWidget {
   /// as unavailable, do nothing, and the line under the row says why.
   final bool restExtensionAvailable;
 
+  /// Fires once a second: the elapsed time, the rest countdown or rested
+  /// count-up and the remaining line follow it without rebuilding the rest
+  /// of the header. Null: they show the time of the header's last build.
+  final Listenable? ticks;
+
+  /// The wall clock the time readouts are computed from.
+  final DateTime Function() now;
+
   /// The rested count-up stops here.
   static const _restedCap = 99 * 60 + 59;
 
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final l = AppLocalizations.of(context);
-    final prText = prCount > 0 ? l.sessionPrCount(prCount) : '';
-    final setsText = '${l.sessionSetsProgress(doneWork, totalWork)}$prText';
-    final mm = elapsed.inMinutes;
-    final ss = elapsed.inSeconds % 60;
-
+  /// Seconds left in the rest at [at], 0 when none runs.
+  int _remainingAt(DateTime at) {
     final start = restStart;
-    final remaining = start == null
+    return start == null
         ? 0
-        : (restTotal - DateTime.now().difference(start).inSeconds).clamp(
-            0,
-            restTotal,
-          );
-    final resting = start != null && remaining > 0;
-    final showRow = resting || showRestRow;
+        : (restTotal - at.difference(start).inSeconds).clamp(0, restTotal);
+  }
+
+  /// Seconds rested at [at], or null when the rest's end is unknown.
+  int? _restedAt(DateTime at, {required bool resting}) {
+    final start = restStart;
     // Rested since the end the controller recorded; in the second before the
     // screen ticker stops a finished countdown, since that countdown's end.
     final restedFrom =
@@ -121,14 +133,39 @@ class SessionHeader extends StatelessWidget {
         (start != null && !resting
             ? start.add(Duration(seconds: restTotal))
             : null);
-    final rested = restedFrom == null
+    return restedFrom == null
         ? null
-        : DateTime.now().difference(restedFrom).inSeconds.clamp(0, _restedCap);
-    String clock(int s) => '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+        : at.difference(restedFrom).inSeconds.clamp(0, _restedCap);
+  }
+
+  static String _clock(int s) =>
+      '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) {
+    final ticks = this.ticks ?? const _NoTicks();
+    // Whether a rest runs is the one time-dependent input that changes the
+    // header's layout, so only its change rebuilds the whole header.
+    return _TimeSelect<bool>(
+      ticks: ticks,
+      select: () => restStart != null && _remainingAt(now()) > 0,
+      builder: (context, resting) => _build(context, ticks, resting),
+    );
+  }
+
+  Widget _build(BuildContext context, Listenable ticks, bool resting) {
+    final tokens = context.tokens;
+    final l = AppLocalizations.of(context);
+    final prText = prCount > 0 ? l.sessionPrCount(prCount) : '';
+    final setsText = '${l.sessionSetsProgress(doneWork, totalWork)}$prText';
+
+    final start = restStart;
+    final showRow = resting || showRestRow;
     final progress = totalWork > 0 ? doneWork / totalWork : 0.0;
-    final barFraction = resting
-        ? (restTotal > 0 ? remaining / restTotal : 0.0)
+    double barFractionAt(DateTime at) => resting
+        ? (restTotal > 0 ? _remainingAt(at) / restTotal : 0.0)
         : progress.clamp(0.0, 1.0);
+    final barFraction = barFractionAt(now());
 
     Widget circleButton({
       required Key key,
@@ -167,55 +204,67 @@ class SessionHeader extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
             child: Column(
               children: [
-                Row(
-                  children: [
-                    circleButton(
-                      key: const Key('session-minimize'),
-                      label: l.sessionMinimize,
-                      onTap: onMinimize,
-                      icon: AlkionIcon(
-                        AlkionGlyph.chevronDown,
-                        size: 18,
-                        color: tokens.dim,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FitLabel.rich(
-                        key: const Key('session-title'),
-                        TextSpan(
-                          style: WorkoutType.display(
-                            size: 22,
-                            weight: FontWeight.w500,
-                            color: tokens.text,
-                          ),
-                          children: [
-                            TextSpan(text: draft.name),
-                            if (draft.focus.isNotEmpty)
-                              TextSpan(
-                                text: ' · ${draft.focus}',
-                                style: WorkoutType.body(
-                                  size: 16,
-                                  color: tokens.dim,
-                                ),
-                              ),
-                          ],
-                        ),
-                        maxLines: 2,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    circleButton(
-                      key: const Key('session-menu'),
-                      label: l.sessionWorkoutOptions,
-                      onTap: onMenu,
-                      icon: AlkionIcon(
-                        AlkionGlyph.more,
-                        size: 18,
-                        color: tokens.dim,
-                      ),
-                    ),
+                // Rebuilt only when what it shows changes: the parent rebuilds
+                // on every set logged and rest started.
+                KeepBuilt(
+                  inputs: [
+                    tokens,
+                    l,
+                    draft.name,
+                    draft.focus,
+                    onMinimize,
+                    onMenu,
                   ],
+                  builder: (context) => Row(
+                    children: [
+                      circleButton(
+                        key: const Key('session-minimize'),
+                        label: l.sessionMinimize,
+                        onTap: onMinimize,
+                        icon: AlkionIcon(
+                          AlkionGlyph.chevronDown,
+                          size: 18,
+                          color: tokens.dim,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FitLabel.rich(
+                          key: const Key('session-title'),
+                          TextSpan(
+                            style: WorkoutType.display(
+                              size: 22,
+                              weight: FontWeight.w500,
+                              color: tokens.text,
+                            ),
+                            children: [
+                              TextSpan(text: draft.name),
+                              if (draft.focus.isNotEmpty)
+                                TextSpan(
+                                  text: ' · ${draft.focus}',
+                                  style: WorkoutType.body(
+                                    size: 16,
+                                    color: tokens.dim,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          maxLines: 2,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      circleButton(
+                        key: const Key('session-menu'),
+                        label: l.sessionWorkoutOptions,
+                        onTap: onMenu,
+                        icon: AlkionIcon(
+                          AlkionGlyph.more,
+                          size: 18,
+                          color: tokens.dim,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Padding(
@@ -231,12 +280,19 @@ class SessionHeader extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      Text(
-                        '$mm:${ss.toString().padLeft(2, '0')}',
-                        style: WorkoutType.mono(
-                          size: 18,
-                          weight: FontWeight.w500,
-                          color: tokens.dim,
+                      _TimeSelect<int>(
+                        ticks: ticks,
+                        select: () =>
+                            (elapsed ?? now().difference(draft.startedAt))
+                                .inSeconds,
+                        builder: (context, seconds) => Text(
+                          '${seconds ~/ 60}:'
+                          '${(seconds % 60).toString().padLeft(2, '0')}',
+                          style: WorkoutType.mono(
+                            size: 18,
+                            weight: FontWeight.w500,
+                            color: tokens.dim,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -288,18 +344,29 @@ class SessionHeader extends StatelessWidget {
                                   // accessibility value while counting down.
                                   ExcludeSemantics(
                                     excluding: resting,
-                                    child: Text(
-                                      resting
-                                          ? clock(remaining)
-                                          : rested == null
-                                          ? ''
-                                          : clock(rested),
-                                      key: const Key('rest-clock'),
-                                      style: WorkoutType.mono(
-                                        size: 24,
-                                        color: resting
-                                            ? tokens.text
-                                            : tokens.dim,
+                                    child: _TimeSelect<String>(
+                                      ticks: ticks,
+                                      select: () {
+                                        final at = now();
+                                        final rested = _restedAt(
+                                          at,
+                                          resting: resting,
+                                        );
+                                        return resting
+                                            ? _clock(_remainingAt(at))
+                                            : rested == null
+                                            ? ''
+                                            : _clock(rested);
+                                      },
+                                      builder: (context, text) => Text(
+                                        text,
+                                        key: const Key('rest-clock'),
+                                        style: WorkoutType.mono(
+                                          size: 24,
+                                          color: resting
+                                              ? tokens.text
+                                              : tokens.dim,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -319,40 +386,50 @@ class SessionHeader extends StatelessWidget {
                             ),
                             // After rest the chips are gone but keep their
                             // space, so the row does not change height.
-                            child: Visibility(
-                              visible: resting,
-                              maintainSize: true,
-                              maintainAnimation: true,
-                              maintainState: true,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  _RestChip(
-                                    key: const Key('rest-add'),
-                                    label: l.restAdd30s,
-                                    accentPlus: true,
-                                    tokens: tokens,
-                                    onTap: restExtensionAvailable
-                                        ? onAdd30s
-                                        : null,
-                                    unavailableLabel:
-                                        l.restUnavailableUntilSaved,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: _RestChip(
-                                      key: const Key('rest-skip'),
-                                      label: l.commonSkip,
-                                      accentPlus: false,
+                            child: KeepBuilt(
+                              inputs: [
+                                tokens,
+                                l,
+                                resting,
+                                restExtensionAvailable,
+                                onAdd30s,
+                                onSkip,
+                              ],
+                              builder: (context) => Visibility(
+                                visible: resting,
+                                maintainSize: true,
+                                maintainAnimation: true,
+                                maintainState: true,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _RestChip(
+                                      key: const Key('rest-add'),
+                                      label: l.restAdd30s,
+                                      accentPlus: true,
                                       tokens: tokens,
                                       onTap: restExtensionAvailable
-                                          ? onSkip
+                                          ? onAdd30s
                                           : null,
                                       unavailableLabel:
                                           l.restUnavailableUntilSaved,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: _RestChip(
+                                        key: const Key('rest-skip'),
+                                        label: l.commonSkip,
+                                        accentPlus: false,
+                                        tokens: tokens,
+                                        onTap: restExtensionAvailable
+                                            ? onSkip
+                                            : null,
+                                        unavailableLabel:
+                                            l.restUnavailableUntilSaved,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -361,13 +438,21 @@ class SessionHeader extends StatelessWidget {
                     },
                   ),
                   const SizedBox(height: 4),
-                  FitLabel(
-                    resting && !restExtensionAvailable
-                        ? l.restChangesWaitForSave
-                        : nextLabel,
-                    maxLines: 2,
-                    style: WorkoutType.body(size: 12, color: tokens.dim),
-                  ),
+                  if (resting && !restExtensionAvailable)
+                    FitLabel(
+                      l.restChangesWaitForSave,
+                      maxLines: 2,
+                      style: WorkoutType.body(size: 12, color: tokens.dim),
+                    )
+                  else
+                    ValueListenableBuilder<String>(
+                      valueListenable: nextLabels ?? _FixedLabel(nextLabel),
+                      builder: (context, label, _) => FitLabel(
+                        label,
+                        maxLines: 2,
+                        style: WorkoutType.body(size: 12, color: tokens.dim),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -376,54 +461,72 @@ class SessionHeader extends StatelessWidget {
           if (resting)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Semantics(
-                label: l.restLabel,
-                key: const Key('rest-remaining-value'),
-                value: '${clock(remaining)} / ${clock(restTotal)}',
-                child: Column(
-                  children: [
-                    _RestRemainingLine(
-                      start: start,
-                      total: restTotal,
-                      stepped: barFraction,
-                      track: tokens.surface3,
-                      fill: tokens.accentText,
-                    ),
-                    SizedBox(
-                      key: const Key('rest-scale'),
-                      height: 8,
-                      width: double.infinity,
-                      child: CustomPaint(
-                        painter: _RestScalePainter(
+              // Rebuilt each second: the value, the stepped fraction, and the
+              // line's re-anchoring on the wall clock.
+              child: ListenableBuilder(
+                listenable: ticks,
+                builder: (context, scale) {
+                  final at = now();
+                  return Semantics(
+                    label: l.restLabel,
+                    key: const Key('rest-remaining-value'),
+                    value: '${_clock(_remainingAt(at))} / ${_clock(restTotal)}',
+                    child: Column(
+                      children: [
+                        _RestRemainingLine(
+                          start: start!,
                           total: restTotal,
-                          color: tokens.lineStrong,
+                          stepped: barFractionAt(at),
+                          track: tokens.surface3,
+                          fill: tokens.accentText,
+                          now: now,
+                        ),
+                        scale!,
+                      ],
+                    ),
+                  );
+                },
+                child: KeepBuilt(
+                  inputs: [tokens, restTotal],
+                  builder: (context) => Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        key: const Key('rest-scale'),
+                        height: 8,
+                        width: double.infinity,
+                        child: CustomPaint(
+                          painter: _RestScalePainter(
+                            total: restTotal,
+                            color: tokens.lineStrong,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    ExcludeSemantics(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            '0:00',
-                            style: WorkoutType.mono(
-                              size: 12,
-                              color: tokens.dim,
+                      const SizedBox(height: 4),
+                      ExcludeSemantics(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '0:00',
+                              style: WorkoutType.mono(
+                                size: 12,
+                                color: tokens.dim,
+                              ),
                             ),
-                          ),
-                          Text(
-                            clock(restTotal),
-                            key: const Key('rest-total'),
-                            style: WorkoutType.mono(
-                              size: 12,
-                              color: tokens.dim,
+                            Text(
+                              _clock(restTotal),
+                              key: const Key('rest-total'),
+                              style: WorkoutType.mono(
+                                size: 12,
+                                color: tokens.dim,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             )
@@ -541,10 +644,14 @@ class _RestRemainingLine extends StatefulWidget {
     required this.stepped,
     required this.track,
     required this.fill,
+    this.now = DateTime.now,
   });
 
   final DateTime start;
   final int total;
+
+  /// The wall clock the line is anchored on.
+  final DateTime Function() now;
 
   /// The header's per-second fraction, shown whenever the ticker is off.
   final double stepped;
@@ -561,9 +668,9 @@ class _RestRemainingLineState extends State<_RestRemainingLine>
   late final ValueNotifier<double> _fraction;
 
   // The ticker's frame clock interpolates between wall-clock anchors. The
-  // header rebuilds every second, which re-anchors on [DateTime.now], so a
+  // line is rebuilt every second, which re-anchors on the wall clock, so a
   // clock that stalled while the phone slept cannot drift the line.
-  DateTime _anchorWall = DateTime.now();
+  late DateTime _anchorWall = widget.now();
   Duration _anchorElapsed = Duration.zero;
   Duration _lastElapsed = Duration.zero;
 
@@ -595,7 +702,7 @@ class _RestRemainingLineState extends State<_RestRemainingLine>
   }
 
   void _anchor() {
-    _anchorWall = DateTime.now();
+    _anchorWall = widget.now();
     _anchorElapsed = _lastElapsed;
   }
 
@@ -613,7 +720,7 @@ class _RestRemainingLineState extends State<_RestRemainingLine>
     final fluid =
         !MediaQuery.disableAnimationsOf(context) &&
         TickerMode.valuesOf(context).enabled;
-    final now = DateTime.now();
+    final now = widget.now();
     final fraction = fluid ? _fractionAt(now) : widget.stepped;
     final run = fluid && fraction > 0;
     if (run && !_ticker.isActive) {
@@ -632,7 +739,7 @@ class _RestRemainingLineState extends State<_RestRemainingLine>
     // A frame clock that stood still while the phone slept or was locked
     // falls behind the wall clock; catch up at once rather than at the next
     // header rebuild. One-sided: a clock running ahead is left to that.
-    final wall = DateTime.now();
+    final wall = widget.now();
     if (wall.difference(now) > const Duration(seconds: 1)) {
       _anchorWall = now = wall;
       _anchorElapsed = elapsed;
@@ -685,6 +792,79 @@ class _RemainingLine extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Rebuilds [builder] when the value [select] reads changes: on each of
+/// [ticks], and whenever the parent rebuilds.
+class _TimeSelect<T> extends StatefulWidget {
+  const _TimeSelect({
+    super.key,
+    required this.ticks,
+    required this.select,
+    required this.builder,
+  });
+
+  final Listenable ticks;
+  final T Function() select;
+  final Widget Function(BuildContext context, T value) builder;
+
+  @override
+  State<_TimeSelect<T>> createState() => _TimeSelectState<T>();
+}
+
+class _TimeSelectState<T> extends State<_TimeSelect<T>> {
+  late T _value;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.ticks.addListener(_onTick);
+  }
+
+  @override
+  void didUpdateWidget(_TimeSelect<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.ticks, widget.ticks)) {
+      oldWidget.ticks.removeListener(_onTick);
+      widget.ticks.addListener(_onTick);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.ticks.removeListener(_onTick);
+    super.dispose();
+  }
+
+  void _onTick() {
+    if (widget.select() != _value) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _value = widget.select();
+    return widget.builder(context, _value);
+  }
+}
+
+/// No ticks: a header without them shows the time of its last build.
+class _NoTicks implements Listenable {
+  const _NoTicks();
+  @override
+  void addListener(VoidCallback listener) {}
+  @override
+  void removeListener(VoidCallback listener) {}
+}
+
+/// A Next line that never changes, for a header given a plain label.
+class _FixedLabel implements ValueListenable<String> {
+  const _FixedLabel(this.value);
+  @override
+  final String value;
+  @override
+  void addListener(VoidCallback listener) {}
+  @override
+  void removeListener(VoidCallback listener) {}
 }
 
 /// A fraction that never changes, for the line outside a fluid rest.
