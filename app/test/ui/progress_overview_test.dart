@@ -619,6 +619,49 @@ void main() {
       expect(find.byType(StatBand), findsNothing);
     });
 
+    testWidgets('a read that changes the height settles in one frame under '
+        'reduced motion, with no framework error, and grows in steps '
+        'otherwise', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures.allOn;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      final snapshots = StreamController<ProgressSetsSnapshot>.broadcast();
+      addTearDown(snapshots.close);
+      await _pump(tester, _source(snapshots.stream));
+      final section = find.byType(ProgressOverviewSection);
+      final loading = tester.getSize(section).height;
+      snapshots.add(_ready(_twoWeeks()));
+      await tester.pump();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      final ready = tester.getSize(section).height;
+      expect(ready, greaterThan(loading + 50));
+      expect(
+        ready,
+        tester.getSize(find.byKey(const Key('progress-overview'))).height,
+      );
+      expect(tester.binding.transientCallbackCount, 0);
+
+      // With motion the same change grows a step at a time.
+      tester.platformDispatcher.clearAllTestValues();
+      final again = StreamController<ProgressSetsSnapshot>.broadcast();
+      addTearDown(again.close);
+      await tester.pumpWidget(const SizedBox());
+      await _pump(tester, _source(again.stream));
+      again.add(_ready(_twoWeeks()));
+      await tester.pump();
+      var last = tester.getSize(section).height;
+      expect(last, moreOrLessEquals(loading));
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(microseconds: 8333));
+        final now = tester.getSize(section).height;
+        expect(now - last, inInclusiveRange(0, (ready - loading) * .06 + 1e-6));
+        last = now;
+      }
+      expect(last, ready);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('the empty state keeps the unqualified count', (tester) async {
       await _pump(
         tester,
