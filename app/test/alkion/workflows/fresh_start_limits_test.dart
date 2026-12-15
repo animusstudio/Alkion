@@ -13,6 +13,7 @@ import '../../support/catalog_rows.dart';
 import '../../support/stored_rows.dart';
 import 'compatibility_history_test.dart' show seed, checkpoint, archiveOwned;
 import 'package:alkion/domain/local_action.dart';
+import 'package:alkion/store/local_store.dart';
 
 Uint8List freshPlanBytes() => Uint8List.fromList(
   utf8.encode(
@@ -135,6 +136,9 @@ class Definitions implements ExerciseRepository {
     reads++;
     return values[id];
   }
+
+  @override
+  Future<Exercise?> byIdIn(LocalRead tx, String id) => byId(id);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -391,7 +395,8 @@ void main() {
           expect(await h.reopenTwice(), before);
 
           // Control: without the invalid slot the same start does upgrade, so
-          // the unchanged inventory above is the refusal's doing.
+          // the unchanged inventory above is the refusal's doing. The build
+          // itself writes nothing; the upgrade commits after it.
           final control = ActiveSessionController(
             draftStore: DraftStore.local(h.store),
           );
@@ -401,6 +406,8 @@ void main() {
             sessionRepo: SessionRepository.local(h.store),
             currentBundle: bundle,
           );
+          expect(await h.store.inventory(), before);
+          await control.upgradeSelections(SessionRepository.local(h.store));
           expect(
             control
                 .draft

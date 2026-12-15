@@ -5,6 +5,24 @@ import 'package:google_fonts/google_fonts.dart';
 /// Space Mono 400 for measured values and metadata. Only real bundled weights
 /// are requested; historical heavier requests map to the medium interface face.
 abstract final class WorkoutType {
+  // ── Base styles ────────────────────────────────────────────────────────────
+  // The font package builds a full style (and checks the face is loaded) on
+  // every call, so each face is built once, on first use, and every helper
+  // derives its style from one of these three with `copyWith`.
+  static final TextStyle _interface400 = GoogleFonts.spaceGrotesk(
+    fontWeight: FontWeight.w400,
+  );
+  static final TextStyle _interface500 = GoogleFonts.spaceGrotesk(
+    fontWeight: FontWeight.w500,
+  );
+  static final TextStyle _mono400 = GoogleFonts.spaceMono(
+    fontFeatures: const [FontFeature.tabularFigures()],
+    fontWeight: FontWeight.w400,
+  );
+
+  static TextStyle _interface(FontWeight weight) =>
+      weight.value <= FontWeight.w400.value ? _interface400 : _interface500;
+
   // ── Display (Space Grotesk, 400/500) ───────────────────────────────────────
   // Headings use −0.02em tracking and the shared heading line height.
   static TextStyle display({
@@ -13,11 +31,8 @@ abstract final class WorkoutType {
     Color? color,
     double? letterSpacing,
   }) {
-    return GoogleFonts.spaceGrotesk(
+    return _interface(weight).copyWith(
       fontSize: size,
-      fontWeight: weight.value <= FontWeight.w400.value
-          ? FontWeight.w400
-          : FontWeight.w500,
       color: color,
       letterSpacing: letterSpacing ?? (size * -0.02),
       height: size >= 36 ? 1.1 : 1.25,
@@ -32,11 +47,8 @@ abstract final class WorkoutType {
     Color? color,
     double? letterSpacing,
   }) {
-    return GoogleFonts.spaceGrotesk(
+    return _interface(weight).copyWith(
       fontSize: size,
-      fontWeight: weight.value <= FontWeight.w400.value
-          ? FontWeight.w400
-          : FontWeight.w500,
       color: color,
       letterSpacing: letterSpacing,
       height: 1.4,
@@ -51,10 +63,8 @@ abstract final class WorkoutType {
     Color? color,
     double? letterSpacing,
   }) {
-    return GoogleFonts.spaceMono(
-      fontFeatures: const [FontFeature.tabularFigures()],
+    return _mono400.copyWith(
       fontSize: size,
-      fontWeight: FontWeight.w400,
       color: color,
       letterSpacing: letterSpacing,
       height: 1.4,
