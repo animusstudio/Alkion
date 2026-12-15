@@ -90,6 +90,8 @@ Future<void> tapKey(WidgetTester tester, Key key) async {
   await tester.ensureVisible(find.byKey(key));
   await tester.pump();
   await tester.tap(find.byKey(key));
+  // The tap's frame starts a fold; the next one, past its spring, ends it.
+  await tester.pump();
   await tester.pump(const Duration(milliseconds: 600));
 }
 
@@ -586,7 +588,7 @@ void main() {
     });
 
     testWidgets('a role change that removes the unattributed line keeps '
-        'the open trend mounted and does not fade it in again', (tester) async {
+        'the open trend mounted, with no fade of its own', (tester) async {
       await pumpMuscles(
         tester,
         musclesSnapshot([
@@ -596,18 +598,16 @@ void main() {
         ]),
       );
       await tapRegion(tester, WorkloadMuscle.triceps);
-      // The fade starts on the frame that mounts the trend; let it finish.
-      await tester.pump(const Duration(milliseconds: 400));
       final trend = find.byKey(
         const ValueKey('progress-muscles-trend-triceps'),
       );
-      double fade() => tester
-          .widget<Opacity>(
-            find.descendant(of: trend, matching: find.byType(Opacity)),
-          )
-          .opacity;
-      expect(fade(), 1);
-      final state = tester.state(trend);
+      // Its fold is its entrance: nothing in it fades.
+      void noFade() => expect(
+        find.descendant(of: trend, matching: find.byType(Opacity)),
+        findsNothing,
+      );
+      noFade();
+      final state = tester.element(trend);
       final rows = tester.element(
         find.byKey(const Key('progress-muscles-regions')),
       );
@@ -627,22 +627,22 @@ void main() {
         findsNothing,
       );
       expect(openRegion(tester), WorkloadMuscle.triceps);
-      expect(tester.state(trend), same(state));
+      expect(tester.element(trend), same(state));
       expect(
         tester.element(find.byKey(const Key('progress-muscles-regions'))),
         same(rows),
       );
-      expect(fade(), 1, reason: 'no new fade');
+      noFade();
       await tester.pump();
-      expect(fade(), 1, reason: 'no new fade');
+      noFade();
       // And back: the line returns, the trend stays.
       await chooseRole(tester, ProgressRoleFilter.primary);
       expect(
         find.byKey(const Key('progress-muscles-unattributed')),
         findsOneWidget,
       );
-      expect(tester.state(trend), same(state));
-      expect(fade(), 1, reason: 'no new fade');
+      expect(tester.element(trend), same(state));
+      noFade();
     });
 
     testWidgets('a tap on the chosen period changes nothing but still '
@@ -688,8 +688,8 @@ void main() {
       expect(trendWeeks(tester), 52);
     });
 
-    testWidgets('the tapped row stays in place from the first frame after '
-        'the tap, in both directions and at the end of the scroll range', (
+    testWidgets('the tapped row stays in place in every frame of the '
+        'transfer, in both directions and at the end of the scroll range', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(412, 700);
@@ -720,25 +720,24 @@ void main() {
       position.addListener(watch);
       addTearDown(() => position.removeListener(watch));
 
-      /// Taps [region] and checks its row after one frame and after the
-      /// frames that follow: same place, and the offset set once.
+      /// Taps [region] and checks its row in every 120 Hz frame until the
+      /// folds rest: same place, the offset only moved before layout, and
+      /// still once they rest.
       Future<void> tapStill(
         WorkloadMuscle region,
         WorkloadMuscle? opens,
       ) async {
         final before = tester.getTopLeft(row(region)).dy;
         await tester.tap(row(region));
-        await tester.pump();
-        expect(
-          lateMoves,
-          isEmpty,
-          reason: '$region: the offset moved after a frame',
-        );
-        expect(
-          tester.getTopLeft(row(region)).dy,
-          moreOrLessEquals(before, epsilon: .5),
-          reason: '$region after one frame',
-        );
+        for (var i = 0; i < 60; i++) {
+          await tester.pump(const Duration(microseconds: 8333));
+          expect(
+            tester.getTopLeft(row(region)).dy,
+            moreOrLessEquals(before, epsilon: .5),
+            reason: '$region at frame $i',
+          );
+        }
+        expect(lateMoves, isEmpty, reason: '$region: moved after a frame');
         final settled = position.pixels;
         for (var i = 0; i < 4; i++) {
           await tester.pump(const Duration(milliseconds: 100));
@@ -750,6 +749,7 @@ void main() {
           reason: '$region after the frames that follow',
         );
         expect(openRegion(tester), opens);
+        expect(tester.binding.transientCallbackCount, 0);
       }
 
       // Below the open chest: chest's trend closes above the tapped row.
