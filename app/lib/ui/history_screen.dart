@@ -48,12 +48,12 @@ class HistoryScreen extends StatefulWidget {
     @visibleForTesting this.sessions,
     this.onOpenProfile,
     this.visibility,
-    @visibleForTesting this.clock,
+    this.clock,
   });
 
   final VoidCallback? onOpenProfile;
 
-  /// The current time; [DateTime.now] when null (tests move it).
+  /// The current time; [DateTime.now] when null (tests fix or move it).
   final DateTime Function()? clock;
 
   /// Whether History is the shell's current tab. Each time it turns true

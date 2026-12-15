@@ -32,6 +32,12 @@ class AppShell extends StatefulWidget {
   /// The authenticated user store — forwarded to ProfileScreen for email display.
   final Object? auth;
 
+  /// The current time Today, Progress and History read for their calendar
+  /// day, weeks and windows; null reads [DateTime.now]. Tests fix it so a
+  /// run cannot cross midnight or a week boundary.
+  @visibleForTesting
+  static DateTime Function()? clock;
+
   @override
   State<AppShell> createState() => _AppShellState();
 }
@@ -91,6 +97,7 @@ class _AppShellState extends State<AppShell> {
   List<Widget> _buildTabs() => [
     TodayScreen(
       visibility: _visible[0],
+      clock: AppShell.clock,
       onStart: _start,
       onOpenPlan: _openPlan,
       onOpenExercise: _openExercise,
@@ -98,8 +105,16 @@ class _AppShellState extends State<AppShell> {
       onResume: _resume,
       auth: widget.auth,
     ),
-    ProgressScreen(key: _progressKey, visibility: _visible[1]),
-    HistoryScreen(onOpenProfile: _openProfile, visibility: _visible[2]),
+    ProgressScreen(
+      key: _progressKey,
+      visibility: _visible[1],
+      clock: AppShell.clock,
+    ),
+    HistoryScreen(
+      onOpenProfile: _openProfile,
+      visibility: _visible[2],
+      clock: AppShell.clock,
+    ),
     PlanScreen(
       key: _planKey,
       onStartDay: _start,
