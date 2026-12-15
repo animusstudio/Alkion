@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:alkion/theme/motion.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_repository.dart';
@@ -16,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/icon_finders.dart';
 import '../../support/screen_harness.dart';
+import '../../support/sheet_motion_expect.dart';
 
 /// Production SQLite for every attempt; only the outcome is faulted. Before
 /// COMMIT a statement breaks a deferred foreign key, so nothing lands;
@@ -177,7 +179,7 @@ void main() {
         await tester.tap(find.text('open'));
         await settleReal(tester, ticks: 5);
         await tester.tap(find.byKey(const Key('set-line-s0')));
-        await settleReal(tester, ticks: 3);
+        await settleReal(tester, ticks: 8);
         // Every attempt fails until the "next flush" below.
         fault.remaining = 1000;
         await tester.tap(find.byKey(const Key('rir-2')));
@@ -200,7 +202,7 @@ void main() {
         }
 
         await tester.tap(find.byKey(const Key('set-line-s1')));
-        await settleReal(tester, ticks: 3);
+        await settleReal(tester, ticks: 8);
         await dismissFailure();
         await tester.tap(find.byKey(const Key('rir-3')));
         await tester.pump(const Duration(milliseconds: 450));
@@ -324,12 +326,18 @@ void main() {
   ) async => (await tester.runAsync(() => harness.database.store.getAll(sql)))!;
 
   Future<void> rir(WidgetTester tester, String set, int chip) async {
-    final open =
-        tester.widget<AlkionIcon>(find.byKey(Key('set-chevron-$set'))).glyph ==
-        AlkionGlyph.chevronDown;
+    final open = tester
+        .widget<FoldChevron>(
+          find.ancestor(
+            of: find.byKey(Key('set-chevron-$set')),
+            matching: find.byType(FoldChevron),
+          ),
+        )
+        .open;
     if (!open) {
       await tester.tap(find.byKey(Key('set-line-$set')));
-      await settleReal(tester, ticks: 3);
+      // Until the card has folded open.
+      await settleReal(tester, ticks: 8);
     }
     await tester.tap(find.byKey(Key('rir-$chip')));
     await tester.pump(const Duration(milliseconds: 450));
@@ -691,7 +699,7 @@ void main() {
       await tester.tap(find.byKey(const Key('add-set')));
       await settleReal(tester, ticks: 3);
       await tester.tap(find.byKey(const Key('set-line-s1')));
-      await settleReal(tester, ticks: 3);
+      await settleReal(tester, ticks: 8);
       await tester.tap(find.byKey(const Key('delete-set')));
       await settleReal(tester, ticks: 3);
       await tester.tap(find.text('Delete'));
@@ -897,6 +905,8 @@ void main() {
       await tester.tap(row);
       await settleReal(tester, ticks: 10);
       expect(find.byType(CatalogHistoryEditor), findsOneWidget);
+      // Add exercise opens the editor on the one sheet helper, tall.
+      expectHelperSheet(tester, tall: true, reason: 'History add exercise');
       for (final (metric, value) in [
         ('reported_load', '20'),
         ('repetitions', '5'),

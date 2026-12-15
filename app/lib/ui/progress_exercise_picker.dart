@@ -12,6 +12,7 @@ import '../util/dates.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/section_label.dart';
 import 'slot_summary.dart' show SlotThumbnail;
+import '../widgets/w_sheet.dart';
 
 /// One catalog setup (a variation on one machine) as Progress's Exercise
 /// section and its pickers show it: its exercise, variation and machine, each
@@ -369,6 +370,7 @@ Future<ProgressPickerEntry?> showProgressExercisePicker(
 }) => _showSheet(
   context,
   ProgressExercisePicker(entries: entries, today: today, current: current),
+  tall: true,
 );
 
 /// Shows the variation picker over [group]'s [options] and returns the
@@ -387,20 +389,15 @@ Future<ProgressPickerEntry?> showProgressVariationPicker(
     today: today,
     currentContextId: currentContextId,
   ),
+  tall: false,
 );
 
-Future<ProgressPickerEntry?> _showSheet(BuildContext context, Widget body) =>
-    showModalBottomSheet<ProgressPickerEntry>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: context.tokens.overlay,
-      useSafeArea: true,
-      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
-          ? AnimationStyle.noAnimation
-          : null,
-      builder: (_) => body,
-    );
+Future<ProgressPickerEntry?> _showSheet(
+  BuildContext context,
+  Widget body, {
+  required bool tall,
+}) =>
+    showWSheet<ProgressPickerEntry>(context, tall: tall, builder: (_) => body);
 
 /// The exercise picker: a search field, then one row per exercise with its
 /// artwork, name and what was logged. Logged exercises come first, most
@@ -637,57 +634,47 @@ class _PickerSheet extends StatelessWidget {
 
   Widget _body(BuildContext context, ScrollController? controller) {
     final tokens = context.tokens;
-    return Container(
-      decoration: BoxDecoration(
-        color: tokens.surface,
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(AppRadius.sheet),
-        ),
-        border: Border(top: BorderSide(color: tokens.lineStrong, width: 1)),
-      ),
-      clipBehavior: Clip.hardEdge,
-      child: Material(
-        type: MaterialType.transparency,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 38,
-                height: 4,
-                margin: const EdgeInsets.only(top: 10, bottom: 16),
-                decoration: BoxDecoration(
-                  color: tokens.lineStrong,
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                ),
+    return Material(
+      type: MaterialType.transparency,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 38,
+              height: 4,
+              margin: const EdgeInsets.only(top: 10, bottom: 16),
+              decoration: BoxDecoration(
+                color: tokens.lineStrong,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Semantics(
-                header: true,
-                child: FitLabel(
-                  title,
-                  maxLines: 3,
-                  style: WorkoutType.display(size: 22, color: tokens.text),
-                ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Semantics(
+              header: true,
+              child: FitLabel(
+                title,
+                maxLines: 3,
+                style: WorkoutType.display(size: 22, color: tokens.text),
               ),
             ),
-            header,
-            Flexible(
-              child: ListView(
-                controller: controller,
-                shrinkWrap: !draggable,
-                padding: EdgeInsets.only(
-                  top: 4,
-                  bottom: 16 + MediaQuery.viewPaddingOf(context).bottom,
-                ),
-                children: rows,
+          ),
+          header,
+          Flexible(
+            child: ListView(
+              controller: controller,
+              shrinkWrap: !draggable,
+              padding: EdgeInsets.only(
+                top: 4,
+                bottom: 16 + MediaQuery.viewPaddingOf(context).bottom,
               ),
+              children: rows,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

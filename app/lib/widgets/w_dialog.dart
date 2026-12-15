@@ -34,23 +34,59 @@ Future<T?> showWDialog<T>(
   String? details,
   required List<WDialogAction<T>> actions,
 }) {
-  return showGeneralDialog<T>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    barrierColor: context.tokens.overlay,
-    transitionDuration: Motion.of(context, Motion.base),
-    pageBuilder: (ctx, _, __) => _WDialogBody<T>(
-      title: title,
-      message: message,
-      details: details,
-      actions: actions,
+  return Navigator.of(context, rootNavigator: true).push<T>(
+    _WDialogRoute<T>(
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: context.tokens.overlay,
+      transitionDuration: Motion.of(context, Motion.base),
+      reverseTransitionDuration: Motion.of(context, Motion.fast),
+      pageBuilder: (ctx, _, __) => _WDialogBody<T>(
+        title: title,
+        message: message,
+        details: details,
+        actions: actions,
+      ),
     ),
-    transitionBuilder: (ctx, anim, _, child) {
-      final a = CurvedAnimation(parent: anim, curve: Motion.curve);
-      return FadeTransition(opacity: a, child: child);
-    },
   );
+}
+
+/// The dialog's route: fades in over [Motion.base] on [Motion.curve] and out
+/// over [Motion.fast] on [Motion.exitCurve], so it leaves at once. A close
+/// that interrupts the entrance reverses on the entrance curve.
+class _WDialogRoute<T> extends RawDialogRoute<T> {
+  _WDialogRoute({
+    required super.pageBuilder,
+    required super.barrierLabel,
+    required super.barrierColor,
+    required super.transitionDuration,
+    required this.reverseTransitionDuration,
+  }) : super(barrierDismissible: true);
+
+  @override
+  final Duration reverseTransitionDuration;
+
+  CurvedAnimation? _fade;
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final fade = _fade ??= CurvedAnimation(
+      parent: animation,
+      curve: Motion.curve,
+      reverseCurve: Motion.exitCurve,
+    );
+    return FadeTransition(opacity: fade, child: child);
+  }
+
+  @override
+  void dispose() {
+    _fade?.dispose();
+    super.dispose();
+  }
 }
 
 /// The common two-button confirm: returns true on confirm, false on cancel,

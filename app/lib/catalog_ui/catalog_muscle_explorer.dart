@@ -17,6 +17,7 @@ import '../theme/typography.dart';
 import '../ui/character_body.dart';
 import '../widgets/fit_label.dart';
 import 'catalog_equipment_icon.dart';
+import '../widgets/w_sheet.dart';
 
 Future<String?> showCatalogMuscleExplorer(
   BuildContext context, {
@@ -24,13 +25,9 @@ Future<String?> showCatalogMuscleExplorer(
   String? selected,
 }) {
   final settings = context.read<SettingsService?>();
-  return showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    sheetAnimationStyle: Motion.sheet(context),
-    useSafeArea: true,
-    backgroundColor: context.tokens.surface,
-    barrierColor: context.tokens.overlay,
+  return showWSheet<String>(
+    context,
+    tall: true,
     builder: (_) => ChangeNotifierProvider<SettingsService?>.value(
       value: settings,
       child: CatalogMuscleExplorer(index: index, selected: selected),

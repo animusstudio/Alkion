@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/alkion_icon.dart';
-import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import 'fit_label.dart';
+import 'w_sheet.dart';
 
 /// One row in a [showWActionSheet].
 class WSheetAction<T> {
@@ -50,13 +50,10 @@ Future<T?> showWActionSheet<T>(
   bool scrollableTitle = false,
   Widget? content,
 }) {
-  return showModalBottomSheet<T>(
-    context: context,
-    backgroundColor: Colors.transparent,
+  return showWSheet<T>(
+    context,
     isScrollControlled: content != null,
     useSafeArea: content != null,
-    barrierColor: context.tokens.overlay,
-    sheetAnimationStyle: Motion.sheet(context),
     builder: (_) => _WActionSheetBody<T>(
       title: title,
       actions: actions,
@@ -126,14 +123,8 @@ class _WActionSheetBodyState<T> extends State<_WActionSheetBody<T>> {
     );
     return SafeArea(
       top: false,
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        decoration: BoxDecoration(
-          color: tokens.surface,
-          borderRadius: BorderRadius.circular(AppRadius.sheet),
-          border: Border.all(color: tokens.lineStrong),
-        ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(0, 8, 0, 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

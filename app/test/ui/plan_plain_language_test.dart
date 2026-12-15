@@ -52,7 +52,8 @@ Future<void> _tapText(WidgetTester tester, Finder host, String text) async {
   await tester.ensureVisible(find.text(text));
   await settleReal(tester, ticks: 2);
   await tester.tap(find.text(text));
-  await settleReal(tester, ticks: 4);
+  // Long enough for what the tap opens or closes to finish folding.
+  await settleReal(tester, ticks: 10);
 }
 
 /// Pumps real time until [done] holds, up to [maxTicks] ticks, so a real
@@ -128,7 +129,7 @@ void main() {
       expect(_within(const Key('day-slot-rir-note'), 'RIR 1–2'), findsOne);
       expect(tester.widget<RirPicker>(find.byType(RirPicker)).value, isNull);
 
-      // Closing More hides them again and changes nothing.
+      // Closing More folds them away again and changes nothing.
       await _tapText(tester, editor, l.plainWorkoutLess);
       expect(find.byKey(const Key('day-slot-warmups')), findsNothing);
       await _tapText(tester, editor, l.dayEditorSaveChanges);

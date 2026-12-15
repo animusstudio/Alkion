@@ -10,10 +10,10 @@ import 'catalog_artwork_edition.dart';
 import 'catalog_media_widgets.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
-import '../theme/motion.dart';
 import '../theme/typography.dart';
 import '../widgets/w_action_sheet.dart';
 import '../widgets/w_dialog.dart';
+import '../widgets/w_sheet.dart';
 
 /// The details header star toggles in place; the sheet stays open and reads
 /// the saved state back from [listenable] after each change.
@@ -41,13 +41,9 @@ Future<String?> showCatalogChoiceDetails(
   CatalogDetailsFavorite? favorite,
 }) {
   final settings = context.read<SettingsService?>();
-  return showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    sheetAnimationStyle: Motion.sheet(context),
-    useSafeArea: true,
-    backgroundColor: context.tokens.surface,
-    barrierColor: context.tokens.overlay,
+  return showWSheet<String>(
+    context,
+    tall: true,
     builder: (_) => ChangeNotifierProvider<SettingsService?>.value(
       value: settings,
       child: Builder(

@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../settings/settings_service.dart';
 import '../theme/app_theme.dart';
-import '../theme/motion.dart';
-import '../theme/tokens.dart';
 import '../widgets/fit_label.dart';
 import '../theme/typography.dart';
 import '../widgets/plan_form.dart';
@@ -11,22 +9,15 @@ import '../widgets/stepper.dart';
 import '../widgets/pending_input.dart';
 import '../widgets/prescription_controls.dart';
 import '../widgets/text_tabs.dart';
+import '../widgets/w_sheet.dart';
 
 Future<void> showTrainingPreferencesSheet(
   BuildContext context,
   SettingsService settings,
-) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  backgroundColor: context.tokens.surface,
-  barrierColor: context.tokens.overlay,
-  shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
-  ),
-  sheetAnimationStyle: AnimationStyle(
-    duration: Motion.of(context, Motion.base),
-    reverseDuration: Motion.of(context, Motion.fast),
-  ),
+) => showWSheet<void>(
+  context,
+  tall: true,
+  useSafeArea: false,
   builder: (_) => ListenableBuilder(
     listenable: settings,
     builder: (_, _) => TrainingPreferencesSheet(settings: settings),
@@ -239,7 +230,16 @@ class _TrainingPreferencesSheetState extends State<TrainingPreferencesSheet> {
                   widget.settings.setRestIsolationSeconds,
                 ),
               ),
-              if (_saving) const LinearProgressIndicator(),
+              if (_saving)
+                // The framework's repeating bar ignores the system setting, so
+                // under reduced motion a still line stands in for it.
+                if (MediaQuery.disableAnimationsOf(context))
+                  SizedBox(
+                    height: 4,
+                    child: ColoredBox(color: context.tokens.text),
+                  )
+                else
+                  const LinearProgressIndicator(),
               if (_error != null) ...[
                 Semantics(
                   liveRegion: true,

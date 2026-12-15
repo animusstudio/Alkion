@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
 import '../theme/alkion_icon.dart';
+import '../theme/motion.dart';
 import '../theme/typography.dart';
 import 'fit_label.dart';
 import 'plan_form.dart';
@@ -9,6 +10,7 @@ import 'pending_input.dart';
 import 'stepper.dart';
 
 /// A disclosure changes presentation only. Data changes belong to its children.
+/// What it opens goes in a [Fold] given the same [expanded].
 class TrainingDisclosure extends StatelessWidget {
   const TrainingDisclosure({
     super.key,
@@ -64,9 +66,14 @@ class TrainingDisclosure extends StatelessWidget {
             SizedBox(
               width: 48,
               height: 48,
-              child: AlkionIcon(
-                expanded ? AlkionGlyph.chevronUp : AlkionGlyph.chevronDown,
-                color: context.tokens.dim,
+              // Down when closed, turning up with the fold it opens.
+              child: FoldChevron(
+                open: expanded,
+                turns: .5,
+                child: AlkionIcon(
+                  AlkionGlyph.chevronDown,
+                  color: context.tokens.dim,
+                ),
               ),
             ),
           ],

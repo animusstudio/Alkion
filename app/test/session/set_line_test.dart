@@ -12,6 +12,8 @@ import '../support/app_fonts.dart';
 import '../support/l10n_harness.dart';
 import '../support/layout_expect.dart';
 import '../support/rir_expect.dart';
+import 'package:alkion/widgets/rir_picker.dart';
+import '../support/fold_trace.dart';
 
 SetState _s({
   bool done = false,
@@ -528,4 +530,53 @@ void main() {
       expectNoSplitWords(tester);
     });
   }
+
+  testWidgets('the RIR strip folds in and out, the row below moving only '
+      'with it, still mounted mid-collapse, in one frame under reduced '
+      'motion', (tester) async {
+    Widget host(bool prompt) => wrapL10n(
+      Column(
+        children: [
+          line(_s(done: true), prompt: prompt),
+          const SizedBox(key: Key('below'), height: 10),
+        ],
+      ),
+    );
+    await tester.pumpWidget(host(false));
+    final folds = foldsIn(find.byType(SetLine));
+    final below = find.byKey(const Key('below'));
+    expectFoldsAlone(
+      await traceFolds(
+        tester,
+        folds: folds,
+        neighbour: below,
+        change: () => tester.pumpWidget(host(true)),
+      ),
+    );
+    var midway = false;
+    expectFoldsAlone(
+      await traceFolds(
+        tester,
+        folds: folds,
+        neighbour: below,
+        change: () => tester.pumpWidget(host(false)),
+        atFrame: {
+          12: () => midway = find.byType(RirPicker).evaluate().isNotEmpty,
+        },
+      ),
+    );
+    expect(midway, isTrue);
+    expect(find.byType(RirPicker), findsNothing);
+
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        FakeAccessibilityFeatures.allOn;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await tester.pumpWidget(host(true));
+    expect(find.byType(RirPicker), findsOneWidget);
+    expect(tester.getSize(folds).height, greaterThan(0));
+    expect(tester.binding.transientCallbackCount, 0);
+    await tester.pumpWidget(host(false));
+    expect(find.byType(RirPicker), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

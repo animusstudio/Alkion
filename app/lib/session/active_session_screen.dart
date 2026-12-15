@@ -1168,6 +1168,10 @@ class _LiveListState extends State<_LiveList>
     with _ControllerListener<_LiveList> {
   List<Object?>? _shown;
 
+  /// Exercises added while the screen is open enter; those it opened with
+  /// come in with the route.
+  final _entrances = LiveEntrances<BlockState>();
+
   List<Object?> _inputs() => [
     controller.finishPending,
     ...controller.draft.blocks,
@@ -1186,6 +1190,7 @@ class _LiveListState extends State<_LiveList>
     final host = widget.host;
     _shown = _inputs();
     final blocks = controller.draft.blocks;
+    _entrances.build(blocks);
     return AbsorbPointer(
       absorbing: controller.finishPending,
       child: ListView(
@@ -1197,8 +1202,9 @@ class _LiveListState extends State<_LiveList>
             const SizedBox(height: 20),
           ],
           for (final block in blocks)
-            Reveal(
+            LiveEntrance(
               key: ObjectKey(block),
+              claim: () => _entrances.claim(block),
               child: _LiveBlock(
                 host: host,
                 block: block,

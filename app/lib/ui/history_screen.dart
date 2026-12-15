@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' hide TextDirection;
@@ -39,6 +41,7 @@ import '../catalog_ui/catalog_set_format.dart';
 import '../domain/catalog_execution.dart';
 import '../widgets/glyph_loading.dart';
 import 'slot_summary.dart' show SlotThumbnail;
+import '../widgets/w_sheet.dart';
 
 /// The History tab: a four-week summary band, then flat workout rows grouped
 /// by ISO week, each opening in place to its exercises and sets.
@@ -120,9 +123,44 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
   }
 
+  /// The active workout and the last finished one, as the rows show them:
+  /// they change only while the workout route covers History, or with no
+  /// route on screen ([CoveredValue]), so a resume from a row changes that
+  /// row under the route, not while the route is still see-through.
+  CoveredValue<(String?, FinishedSession?)>? _shownSessions;
+  SessionManager? _sessionsOwner;
+
+  void _followShownSessions() {
+    final manager = Provider.of<SessionManager>(context, listen: false);
+    if (identical(_sessionsOwner, manager)) return;
+    _sessionsOwner = manager;
+    _shownSessions
+      ?..removeListener(_shownSessionsChanged)
+      ..dispose();
+    // Only what the cards need: the manager also notifies on every set tick
+    // and rest change of a running workout.
+    _shownSessions = CoveredValue<(String?, FinishedSession?)>(
+      manager,
+      (m) => (m.active?.draftOrNull?.sessionId, m.lastFinished),
+    )..addListener(_shownSessionsChanged);
+  }
+
+  void _shownSessionsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _followShownSessions();
+  }
+
   @override
   void dispose() {
     widget.visibility?.removeListener(_visibilityChanged);
+    _shownSessions
+      ?..removeListener(_shownSessionsChanged)
+      ..dispose();
     super.dispose();
   }
 
@@ -149,12 +187,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final units = context.watch<UnitService>();
     final tokens = context.tokens;
 
-    // Only what the cards need: the manager also notifies on every set tick
-    // and rest change of a running workout.
-    final (activeSessionId, lastFinished) = context
-        .select<SessionManager, (String?, FinishedSession?)>(
-          (m) => (m.active?.draftOrNull?.sessionId, m.lastFinished),
-        );
+    final (activeSessionId, lastFinished) = _shownSessions!.value;
 
     return StreamBuilder<List<HistorySessionRow>>(
       stream: _statsStream,
@@ -167,17 +200,27 @@ class _HistoryScreenState extends State<HistoryScreen> {
             final catalog = catalogSnap.data ?? [];
             final catalogMap = {for (final e in catalog) e.id: e};
 
-            return _buildBody(
-              context,
-              tokens,
-              units,
-              sessions,
-              catalogMap,
-              activeSessionId,
-              lastFinished,
-              catalogLoaded: catalogSnap.hasData,
-              sessionsLoaded: sessionSnap.hasData,
-              sessionsFailed: sessionSnap.hasError,
+            // The first visit reads the workouts: the title shows from the
+            // first frame; below it the shared reveal shows the summary and
+            // the rows at once when they arrive within the grace, and
+            // otherwise a skeleton that the centre-out wave uncovers.
+            return GlyphReveal(
+              loading: !sessionSnap.hasData && !sessionSnap.hasError,
+              fromMark: true,
+              semanticLabel: AppLocalizations.of(context).todayStatLoading,
+              skeleton: const _HistorySkeleton(),
+              child: _buildBody(
+                context,
+                tokens,
+                units,
+                sessions,
+                catalogMap,
+                activeSessionId,
+                lastFinished,
+                catalogLoaded: catalogSnap.hasData,
+                sessionsLoaded: sessionSnap.hasData,
+                sessionsFailed: sessionSnap.hasError,
+              ),
             );
           },
         );
@@ -262,6 +305,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
     Widget inset(Widget child, {double top = 0}) =>
         Padding(padding: EdgeInsets.fromLTRB(16, top, 16, 0), child: child);
 
+    // What the read fills in: covered, with the summary's top edge where the
+    // first visit's reveal begins.
+    Widget read(Widget child, {Key? key, bool top = false}) =>
+        GlyphRevealMark(key: key, top: top, child: child);
+
     // ── Build ────────────────────────────────────────────────────────────────
     // No horizontal padding: workout rows run edge to edge so their press
     // highlight does; everything else, hairlines included, is inset 16 dp.
@@ -282,67 +330,99 @@ class _HistoryScreenState extends State<HistoryScreen> {
             tokens: tokens,
           ),
         ),
-        inset(
-          _Summary(
-            window: recent,
-            units: units,
-            state: sessionsFailed
-                ? _SummaryState.failed
-                : sessionsLoaded
-                ? _SummaryState.read
-                : _SummaryState.loading,
-            tokens: tokens,
+        read(
+          top: true,
+          inset(
+            _Summary(
+              window: recent,
+              units: units,
+              state: sessionsFailed
+                  ? _SummaryState.failed
+                  : sessionsLoaded
+                  ? _SummaryState.read
+                  : _SummaryState.loading,
+              tokens: tokens,
+            ),
+            top: 26,
           ),
-          top: 26,
         ),
 
         if (sessions.any((s) => !s.dateAvailable))
-          inset(
-            Text(
-              l.alkionDateWindowUnavailable(
-                sessions.where((s) => !s.dateAvailable).length,
+          read(
+            inset(
+              Text(
+                l.alkionDateWindowUnavailable(
+                  sessions.where((s) => !s.dateAvailable).length,
+                ),
+                style: WorkoutType.mono(size: 12, color: tokens.faint),
               ),
-              style: WorkoutType.mono(size: 12, color: tokens.faint),
+              top: 8,
             ),
-            top: 8,
           ),
         // Empty state
         if (sessionsLoaded && !sessionsFailed && sessions.isEmpty)
-          inset(
-            Center(
-              child: Text(
-                l.historyEmpty,
-                style: WorkoutType.body(size: 13, color: tokens.faint),
+          read(
+            inset(
+              Center(
+                child: Text(
+                  l.historyEmpty,
+                  style: WorkoutType.body(size: 13, color: tokens.faint),
+                ),
               ),
+              top: 24,
             ),
-            top: 24,
           ),
 
         // Week sections
         for (final wk in weekKeys) ...[
-          inset(_WeekHeader(weekKey: wk, tokens: tokens), top: 26),
+          read(
+            key: ValueKey(('week', wk)),
+            inset(_WeekHeader(weekKey: wk, tokens: tokens), top: 26),
+          ),
           for (final session in groups[wk]!)
-            SessionCard(
-              key: ValueKey(session.id),
-              session: session,
-              onOpenProfile: widget.onOpenProfile,
-              catalogMap: catalogMap,
-              catalogLoaded: catalogLoaded,
-              sessionRepo: _sessionRepo,
-              units: units,
-              resumeState: resumeStateFor(
-                activeSessionId: activeSessionId,
-                lastFinished: lastFinished,
-                sessionId: session.id,
-                now: now,
+            read(
+              key: ValueKey(('row', session.id)),
+              SessionCard(
+                key: ValueKey(session.id),
+                session: session,
+                onOpenProfile: widget.onOpenProfile,
+                catalogMap: catalogMap,
+                catalogLoaded: catalogLoaded,
+                sessionRepo: _sessionRepo,
+                units: units,
+                resumeState: resumeStateFor(
+                  activeSessionId: activeSessionId,
+                  lastFinished: lastFinished,
+                  sessionId: session.id,
+                  now: now,
+                ),
+                onResume: () => _onResume(session.id),
+                onDeleted: () => manager.forgetFinished(session.id),
               ),
-              onResume: () => _onResume(session.id),
-              onDeleted: () => manager.forgetFinished(session.id),
             ),
         ],
       ],
     );
   }
+}
+
+/// History's shape below its title while its first read runs: the summary
+/// band, then a week of workout rows.
+class _HistorySkeleton extends StatelessWidget {
+  const _HistorySkeleton();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.fromLTRB(16, 26, 16, 0),
+    child: GlyphSkeleton.blocks([
+      GlyphBlock(12, widthFactor: .35),
+      GlyphBlock(48, gap: 8),
+      GlyphBlock(12, widthFactor: .3, gap: 26),
+      GlyphBlock(52, gap: 12),
+      GlyphBlock(52, gap: 24),
+      GlyphBlock(52, gap: 24),
+    ]),
+  );
 }
 
 /// The sessions in History's four-week window at [now]: from local midnight
@@ -452,7 +532,8 @@ class _Header extends StatelessWidget {
 
 /// Whether the summary's workouts are read.
 enum _SummaryState {
-  /// Not yet: every figure is a `—` spoken as loading.
+  /// Not yet: every figure is a `—`, covered by the first visit's reveal,
+  /// which says it is loading.
   loading,
 
   /// The read failed: every figure is a `—` spoken, and shown, as not
@@ -719,6 +800,84 @@ class SessionCard extends StatefulWidget {
 class _SessionCardState extends State<SessionCard> {
   bool _expanded = false;
 
+  /// The workout's exercise blocks as last read. They outlive a collapse, so
+  /// a re-opened row neither reads nor reveals again, until a new row object
+  /// replaces this one.
+  List<ExerciseBlockData>? _blocks;
+
+  /// The last read failed: the open row shows only its actions.
+  bool _failed = false;
+
+  /// The read in flight, if any; a newer read replaces it.
+  Future<List<ExerciseBlockData>>? _reading;
+
+  /// Whether [_blocks], or the read in flight, belong to the current row
+  /// object. Every watch emission builds new row objects, and a new one may
+  /// carry set changes no aggregate shows.
+  bool _current = false;
+
+  bool get _loading => !widget.catalogLoaded || _blocks == null && !_failed;
+
+  @override
+  void didUpdateWidget(SessionCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.session, widget.session)) {
+      _current = false;
+      if (_expanded) {
+        // Quiet: the open row keeps its blocks until the new ones arrive.
+        _read();
+      } else {
+        // A closed or closing row forgets them, so its next open shows only
+        // what the new read returns, never the old sets first. A closing
+        // fold still shows the content it was last given.
+        _blocks = null;
+        _failed = false;
+        _reading = null;
+      }
+    }
+  }
+
+  /// Reads the workout's sets. A press starts it on pointer-down, so the
+  /// blocks are usually there by the time the row opens; one read per row
+  /// object, whether or not the press becomes a tap.
+  Future<List<ExerciseBlockData>> _read() {
+    final read = widget.sessionRepo
+        .setsForSession(widget.session.id)
+        .then(groupSetsIntoBlocks);
+    _reading = read;
+    _current = true;
+    read.then(
+      (blocks) {
+        if (!mounted || !identical(_reading, read)) return;
+        setState(() {
+          _reading = null;
+          _blocks = blocks;
+          _failed = false;
+        });
+      },
+      onError: (Object _) {
+        if (!mounted || !identical(_reading, read)) return;
+        setState(() {
+          _reading = null;
+          _blocks = null;
+          _failed = true;
+          _current = false;
+        });
+      },
+    );
+    return read;
+  }
+
+  void _pointerDown(PointerDownEvent _) {
+    if (!_current) _read();
+  }
+
+  void _toggle() {
+    final open = !_expanded;
+    if (open && !_current) _read();
+    setState(() => _expanded = open);
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
@@ -754,7 +913,7 @@ class _SessionCardState extends State<SessionCard> {
         // Square: the press highlight runs edge to edge like the row.
         shape: const RoundedRectangleBorder(),
       ),
-      onPressed: () => setState(() => _expanded = !_expanded),
+      onPressed: _toggle,
       child: Semantics(
         expanded: _expanded,
         child: ConstrainedBox(
@@ -848,16 +1007,11 @@ class _SessionCardState extends State<SessionCard> {
                   _PrCount(count: session.prCount, tokens: tokens),
                 ],
                 const SizedBox(width: 10),
-                AnimatedRotation(
-                  turns: _expanded
-                      ? (Directionality.of(context) == TextDirection.rtl
-                            ? -0.25
-                            : 0.25)
-                      : 0,
-                  duration: Motion.of(
-                    context,
-                    const Duration(milliseconds: 150),
-                  ),
+                FoldChevron(
+                  open: _expanded,
+                  turns: Directionality.of(context) == TextDirection.rtl
+                      ? -0.25
+                      : 0.25,
                   child: AlkionIcon(
                     AlkionGlyph.chevronRight,
                     size: 16,
@@ -874,33 +1028,28 @@ class _SessionCardState extends State<SessionCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        header,
-        if (_expanded)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: AnimusWorkoutSendPanel(
-              key: ValueKey('animus-send-${session.id}'),
-              sessionId: session.id,
-              onOpenProfile: widget.onOpenProfile,
-            ),
-          ),
+        Listener(onPointerDown: _pointerDown, child: header),
         // ── The open workout, in place under its row ─────────────────────
-        AnimatedSize(
-          duration: Motion.of(context, Motion.base),
-          curve: Motion.curve,
-          alignment: Alignment.topCenter,
+        // Given nothing once closing, the fold keeps showing what the open
+        // row last built until it has closed, whatever the row forgets.
+        Fold(
+          open: _expanded,
           child: _expanded
-              ? _ExerciseBlocks(
-                  session: widget.session,
-                  catalogMap: widget.catalogMap,
-                  catalogLoaded: widget.catalogLoaded,
-                  sessionRepo: widget.sessionRepo,
-                  units: widget.units,
-                  resumeState: widget.resumeState,
-                  onResume: widget.onResume,
-                  onDeleted: widget.onDeleted,
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: AnimusWorkoutSendPanel(
+                        key: ValueKey('animus-send-${session.id}'),
+                        sessionId: session.id,
+                        onOpenProfile: widget.onOpenProfile,
+                      ),
+                    ),
+                    _openBody(),
+                  ],
                 )
-              : const SizedBox(width: double.infinity),
+              : null,
         ),
         // The row's hairline; an open workout ends with it instead.
         Padding(
@@ -910,7 +1059,52 @@ class _SessionCardState extends State<SessionCard> {
       ],
     );
   }
+
+  /// The open workout's exercises, through the shared [GlyphReveal]: for
+  /// [Motion.grace] while they load, the skeleton's space unpainted (so the
+  /// fold keeps moving); then the skeleton, swept away top-down when they
+  /// arrive. Exercises that arrive within the grace show at once. The reveal
+  /// mounts with the open row, so a re-opened row that kept its exercises
+  /// shows them at once.
+  Widget _openBody() {
+    Widget blocks(BuildContext context) => _ExerciseBlocks(
+      session: widget.session,
+      blocks: _blocks ?? const [],
+      read: _read,
+      catalogMap: widget.catalogMap,
+      sessionRepo: widget.sessionRepo,
+      units: widget.units,
+      resumeState: widget.resumeState,
+      onResume: widget.onResume,
+      onDeleted: widget.onDeleted,
+    );
+    return GlyphReveal.builder(
+      // Until the catalog resolves an exercise cannot be told from a
+      // deleted one, so the rows stay a skeleton.
+      loading: _loading,
+      shape: GlyphRevealShape.sweep,
+      skeleton: const Padding(
+        key: Key('history-session-loading'),
+        padding: EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: _skeletonPadding,
+        ),
+        child: GlyphSkeleton.blocks(_skeletonBlocks),
+      ),
+      builder: blocks,
+    );
+  }
 }
+
+/// Two exercise blocks of the open-workout skeleton: a name line over its
+/// set line.
+const _skeletonBlocks = [
+  GlyphBlock(14, widthFactor: .5),
+  GlyphBlock(12, widthFactor: .8, gap: 8),
+  GlyphBlock(14, widthFactor: .42, gap: 16),
+  GlyphBlock(12, widthFactor: .7, gap: 8),
+];
+const double _skeletonPadding = 12;
 
 /// A workout row's minimum height.
 const double _rowMinHeight = 76;
@@ -953,18 +1147,26 @@ class _PrCount extends StatelessWidget {
 class _ExerciseBlocks extends StatefulWidget {
   const _ExerciseBlocks({
     required this.session,
+    required this.blocks,
+    required this.read,
     required this.catalogMap,
     required this.sessionRepo,
     required this.units,
     required this.resumeState,
     this.onResume,
     this.onDeleted,
-    this.catalogLoaded = true,
   });
 
   final HistorySessionRow session;
+
+  /// The blocks the row last read.
+  final List<ExerciseBlockData> blocks;
+
+  /// Reads the blocks again through the row, which shows the new ones when
+  /// they arrive and keeps the old ones until then, so the open workout
+  /// never blanks to a skeleton.
+  final Future<List<ExerciseBlockData>> Function() read;
   final Map<String, Exercise> catalogMap;
-  final bool catalogLoaded;
   final SessionRepository sessionRepo;
   final UnitService units;
   final SessionResumeState resumeState;
@@ -976,39 +1178,8 @@ class _ExerciseBlocks extends StatefulWidget {
 }
 
 class _ExerciseBlocksState extends State<_ExerciseBlocks> {
-  late Future<List<ExerciseBlockData>> _future;
-
-  @override
-  void initState() {
-    super.initState();
-    _future = _load();
-  }
-
-  @override
-  void didUpdateWidget(covariant _ExerciseBlocks oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // Every watchSessionStats emission follows a commit on sessions/sets and
-    // builds NEW row objects (reListenable does not dedupe), so a new object
-    // means this session's sets may have changed — including RIR or warm-up
-    // changes no aggregate reflects, like a resumed workout finished again.
-    if (!identical(oldWidget.session, widget.session)) {
-      _future = _load();
-    }
-  }
-
-  Future<List<ExerciseBlockData>> _load() => widget.sessionRepo
-      .setsForSession(widget.session.id)
-      .then(groupSetsIntoBlocks);
-
-  /// Quiet reload: the FutureBuilder keeps showing the previous blocks until
-  /// the new ones arrive, so the card never blanks to a spinner or replays
-  /// its Reveal rows.
-  ///
-  /// A block body, not an arrow: setState must not be handed a closure that
-  /// returns the new Future (a debug assertion after the set editor closes).
-  void _reload() => setState(() {
-    _future = _load();
-  });
+  /// Quiet reload through the row.
+  void _reload() => unawaited(widget.read().then((_) {}, onError: (_) {}));
 
   /// Owed History editor writes block opening another editor anywhere; an
   /// owed delete of this session blocks editing it. Other owed work (a
@@ -1128,11 +1299,8 @@ class _ExerciseBlocksState extends State<_ExerciseBlocks> {
     if (!owed.open || !mounted) return;
     if (owed.landed) {
       // Open on what the store holds now, not the pre-retry block.
-      final blocks = await _load();
+      final blocks = await widget.read();
       if (!mounted) return;
-      setState(() {
-        _future = Future.value(blocks);
-      });
       final id = block.sets.first.id;
       final fresh =
           blocks.where((b) => b.sets.any((s) => s.id == id)).firstOrNull ??
@@ -1141,12 +1309,11 @@ class _ExerciseBlocksState extends State<_ExerciseBlocks> {
       block = fresh;
     }
     if (block.sets.first.catalog != null) {
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
+      await showWSheet<void>(
+        context,
+        tall: true,
         isDismissible: false,
         enableDrag: false,
-        useSafeArea: true,
         builder: (_) => CatalogHistoryEditor(
           sessionId: widget.session.id,
           block: block,
@@ -1162,10 +1329,9 @@ class _ExerciseBlocksState extends State<_ExerciseBlocks> {
     if (exercise == null) {
       return;
     }
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
+    await showWSheet<void>(
+      context,
+      useSafeArea: false,
       builder: (_) => SetEditorSheet(
         block: block,
         exercise: exercise,
@@ -1258,12 +1424,11 @@ class _ExerciseBlocksState extends State<_ExerciseBlocks> {
       topReps: 0,
       isPr: false,
     );
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
+    await showWSheet<void>(
+      context,
+      tall: true,
       isDismissible: false,
       enableDrag: false,
-      useSafeArea: true,
       builder: (_) => CatalogHistoryEditor(
         sessionId: widget.session.id,
         block: block,
@@ -1310,43 +1475,18 @@ class _ExerciseBlocksState extends State<_ExerciseBlocks> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<ExerciseBlockData>>(
-      future: _future,
-      builder: (context, snap) {
-        final blocks = snap.data;
-        final inProgress = widget.resumeState == SessionResumeState.inProgress;
-        // Skeleton only for the very first load; a reload keeps the old data.
-        return GlyphReveal.builder(
-          // Until the catalog resolves an exercise cannot be told from a
-          // deleted one, so the rows stay a skeleton.
-          loading:
-              !widget.catalogLoaded ||
-              blocks == null && snap.connectionState == ConnectionState.waiting,
-          // Two exercise blocks: a name line over its set line.
-          skeleton: Padding(
-            key: const Key('history-session-loading'),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: GlyphSkeleton.blocks(const [
-              GlyphBlock(14, widthFactor: .5),
-              GlyphBlock(12, widthFactor: .8, gap: 8),
-              GlyphBlock(14, widthFactor: .42, gap: 16),
-              GlyphBlock(12, widthFactor: .7, gap: 8),
-            ]),
-          ),
-          builder: (context) => SessionCardBody(
-            blocks: blocks ?? const [],
-            catalogMap: widget.catalogMap,
-            units: widget.units,
-            resumeState: widget.resumeState,
-            onResume: widget.onResume,
-            // The running workout is where an in-progress session is edited; a
-            // History edit here would be overwritten by its next finish.
-            onEditExercise: inProgress ? null : _editExercise,
-            onAddExercise: _addExercise,
-            onDeleteSession: _deleteSession,
-          ),
-        );
-      },
+    final inProgress = widget.resumeState == SessionResumeState.inProgress;
+    return SessionCardBody(
+      blocks: widget.blocks,
+      catalogMap: widget.catalogMap,
+      units: widget.units,
+      resumeState: widget.resumeState,
+      onResume: widget.onResume,
+      // The running workout is where an in-progress session is edited; a
+      // History edit here would be overwritten by its next finish.
+      onEditExercise: inProgress ? null : _editExercise,
+      onAddExercise: _addExercise,
+      onDeleteSession: _deleteSession,
     );
   }
 }
@@ -1387,7 +1527,7 @@ class SessionCardBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final block in blocks)
-          Reveal(
+          KeyedSubtree(
             key: ValueKey(block.sets.first.id),
             child: _BlockRow(
               block: block,

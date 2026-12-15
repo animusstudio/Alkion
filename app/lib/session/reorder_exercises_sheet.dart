@@ -8,6 +8,7 @@ import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import '../widgets/fit_label.dart';
 import 'active_session_controller.dart';
+import '../widgets/w_sheet.dart';
 
 /// Drag-and-drop reordering of the workout's exercises, as a sheet of
 /// compact, equal-height rows (name + progress). Each row drags by its handle
@@ -22,15 +23,8 @@ Future<void> showReorderExercisesSheet(
   BuildContext context, {
   required ActiveSessionController controller,
 }) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: context.tokens.overlay,
-    useSafeArea: true,
-    sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
-        ? AnimationStyle.noAnimation
-        : null,
+  return showWSheet<void>(
+    context,
     builder: (_) => _ReorderExercisesSheet(controller: controller),
   );
 }
@@ -49,14 +43,8 @@ class _ReorderExercisesSheet extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Container(
-        margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.fromLTRB(0, 8, 0, 12),
         constraints: BoxConstraints(maxHeight: maxHeight),
-        decoration: BoxDecoration(
-          color: tokens.surface,
-          borderRadius: BorderRadius.circular(AppRadius.sheet),
-          border: Border.all(color: tokens.lineStrong),
-        ),
         child: ListenableBuilder(
           listenable: controller,
           builder: (context, _) {

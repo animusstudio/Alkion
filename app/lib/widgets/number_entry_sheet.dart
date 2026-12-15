@@ -6,6 +6,7 @@ import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import 'fit_label.dart';
+import 'w_sheet.dart';
 
 /// A modal sheet for typing one exact number (the ruler picker's typed-entry
 /// path). Modal on purpose: nothing else on screen can act while the typed
@@ -62,15 +63,8 @@ Future<T?> _showNumberEntrySheet<T>(
   required T? Function(String text) parse,
   String? Function(String text)? validate,
 }) {
-  return showModalBottomSheet<T>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: context.tokens.overlay,
-    useSafeArea: true,
-    sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
-        ? AnimationStyle.noAnimation
-        : null,
+  return showWSheet<T>(
+    context,
     builder: (_) => _NumberEntrySheet<T>(
       title: title,
       initialText: initialText,
@@ -145,14 +139,8 @@ class _NumberEntrySheetState<T> extends State<_NumberEntrySheet<T>> {
       ),
       child: SafeArea(
         top: false,
-        child: Container(
-          margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: tokens.surface,
-            borderRadius: BorderRadius.circular(AppRadius.sheet),
-            border: Border.all(color: tokens.lineStrong),
-          ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,

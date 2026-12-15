@@ -386,9 +386,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('decoding artwork holds a static glyph box, then dissolves in', (
-    tester,
-  ) async {
+  testWidgets('decoding artwork holds its cover through the grace, then a '
+      'static glyph box, then dissolves in', (tester) async {
     final state = _mediaState();
     addTearDown(state.dispose);
     final artwork = catalogArtworkForVariant(state.bundle.variants[_benchId])!;
@@ -402,6 +401,10 @@ void main() {
       of: find.byType(CatalogArtworkDetails),
       matching: find.byType(Image),
     );
+    // A decode within the grace shows no glyph box.
+    expect(loading, findsNothing);
+    expect(find.byKey(GlyphReveal.overlayKey), findsOneWidget);
+    await tester.pump(Motion.grace + Motion.tick);
     expect(loading, findsOneWidget);
     // Same rectangle as the artwork, and no sweep loop for a short decode.
     expect(tester.getRect(loading), tester.getRect(frame));
@@ -411,8 +414,11 @@ void main() {
       () => precacheImage(image.image, tester.element(frame)),
     );
     await tester.pump();
-    await tester.pump(Motion.slow);
+    // The box stays its minimum display, then the image dissolves in.
+    await tester.pump(Motion.skeletonMinimum);
+    await tester.pumpAndSettle();
     expect(loading, findsNothing);
+    expect(find.byKey(GlyphReveal.overlayKey), findsNothing);
     expect(
       tester
           .widget<RawImage>(

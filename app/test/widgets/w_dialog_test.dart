@@ -5,10 +5,13 @@ import 'package:alkion/files/document_access.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/theme/app_theme.dart';
+import 'package:alkion/theme/motion.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/widgets/w_dialog.dart';
 
 import '../support/app_fonts.dart';
+
+const _frame = Duration(microseconds: 8333);
 
 void main() {
   setUpAll(preloadAppFonts);
@@ -303,5 +306,94 @@ void main() {
         expectNoLeaks(code);
       });
     }
+  });
+
+  group('motion', () {
+    Future<void> openDialog(WidgetTester tester) async {
+      await tester.pumpWidget(
+        host(
+          (ctx) => showWConfirm(
+            ctx,
+            title: 'Leave?',
+            message: 'msg',
+            confirmLabel: 'Leave',
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pump();
+    }
+
+    double opacity(WidgetTester tester) => tester
+        .widget<FadeTransition>(
+          find
+              .ancestor(
+                of: find.text('Leave?'),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+
+    testWidgets('fades in over base on the shared curve', (tester) async {
+      await openDialog(tester);
+      expect(opacity(tester), 0);
+      await tester.pump(Motion.base ~/ 2);
+      expect(opacity(tester), closeTo(Motion.curve.transform(.5), .01));
+      await tester.pump(Motion.base ~/ 2);
+      expect(opacity(tester), 1);
+      await tester.pump(_frame);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('leaves at once on the exit curve over fast', (tester) async {
+      await openDialog(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pump();
+      final first = opacity(tester);
+      await tester.pump(_frame);
+      final second = opacity(tester);
+      expect(first, 1);
+      // By the second frame of the exit the dialog has visibly faded.
+      expect(second, lessThan(.8));
+      await tester.pump(Motion.fast ~/ 2 - _frame);
+      expect(opacity(tester), closeTo(1 - Motion.curve.transform(.5), .01));
+      await tester.pump(Motion.fast ~/ 2 + _frame);
+      expect(find.text('Leave?'), findsNothing);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('a close during the entrance reverses from where it is', (
+      tester,
+    ) async {
+      await openDialog(tester);
+      await tester.pump(Motion.base ~/ 4);
+      final before = opacity(tester);
+      await tester.tap(find.text('Cancel'), warnIfMissed: false);
+      await tester.pump();
+      await tester.pump(_frame);
+      expect(opacity(tester), lessThanOrEqualTo(before));
+      expect(opacity(tester), greaterThan(before - .2));
+      await tester.pumpAndSettle();
+      expect(find.text('Leave?'), findsNothing);
+    });
+
+    testWidgets('under reduced motion opens and closes in one frame', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures.allOn;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      await openDialog(tester);
+      expect(opacity(tester), 1);
+      expect(tester.hasRunningAnimations, isFalse);
+      await tester.tap(find.text('Cancel'));
+      await tester.pump();
+      expect(find.text('Leave?'), findsNothing);
+      expect(tester.hasRunningAnimations, isFalse);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

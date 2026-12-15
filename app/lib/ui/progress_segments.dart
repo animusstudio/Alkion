@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
@@ -17,7 +17,11 @@ typedef ProgressSegmentOption = ({
 });
 
 /// Equal-width single-choice segments, styled as Progress's metric tabs:
-/// neutral colours, the selected one raised, 48 dp targets.
+/// neutral colours, the selected one raised, 48 dp targets. The raised
+/// surface is one marker painted behind the labels at [position] (a
+/// fractional option index while it travels), so it can move from one option
+/// to the next without rebuilding anything; without a [position] it sits on
+/// the selected option.
 ///
 /// All options sit on one row while the longest word of every label fits a
 /// cell at the label's smallest fit size; otherwise they wrap into two rows
@@ -25,17 +29,21 @@ typedef ProgressSegmentOption = ({
 /// label is never cut mid-word at large text.
 ///
 /// A new selection alone rebuilds only what shows it (the two segments'
-/// fill, border, selected state and label colour); the layout is kept.
+/// selected state and label colour); the layout is kept.
 class ProgressSegments extends StatefulWidget {
   const ProgressSegments({
     super.key,
     required this.label,
     required this.options,
+    this.position,
   });
 
   /// The group's spoken name.
   final String label;
   final List<ProgressSegmentOption> options;
+
+  /// Where the marker is, in options from the first.
+  final ValueListenable<double>? position;
 
   static const double _gap = 8;
   static const double _padding = 8;
@@ -51,6 +59,19 @@ class ProgressSegments extends StatefulWidget {
 class _ProgressSegmentsState extends State<ProgressSegments> {
   late List<ValueNotifier<bool>> _selected = _notifiers();
 
+  /// Where the marker sits when the parent gives no [position].
+  late final _resting = ValueNotifier<double>(_selectedIndex());
+
+  /// The group and its segments, so the marker finds their boxes when it
+  /// paints.
+  final _groupKey = GlobalKey();
+  late List<GlobalKey> _cellKeys = _keys();
+
+  List<GlobalKey> _keys() => [for (final _ in widget.options) GlobalKey()];
+
+  double _selectedIndex() =>
+      math.max(0, widget.options.indexWhere((o) => o.selected)).toDouble();
+
   /// The segments last built and the inputs they were built from.
   (Object?, Widget)? _built;
 
@@ -64,12 +85,15 @@ class _ProgressSegmentsState extends State<ProgressSegments> {
     if (widget.options.length != _selected.length) {
       _dispose();
       _selected = _notifiers();
+      _cellKeys = _keys();
       _built = null;
+      _resting.value = _selectedIndex();
       return;
     }
     for (var i = 0; i < _selected.length; i++) {
       _selected[i].value = widget.options[i].selected;
     }
+    _resting.value = _selectedIndex();
   }
 
   void _dispose() {
@@ -81,6 +105,7 @@ class _ProgressSegmentsState extends State<ProgressSegments> {
   @override
   void dispose() {
     _dispose();
+    _resting.dispose();
     super.dispose();
   }
 
@@ -112,6 +137,7 @@ class _ProgressSegmentsState extends State<ProgressSegments> {
       widget.label,
       widest,
       [for (final o in options) '${o.key}\u0000${o.label}'].join('\u0001'),
+      widget.position ?? _resting,
     );
     final held = _built;
     if (held != null && held.$1 == inputs) return held.$2;
@@ -147,6 +173,7 @@ class _ProgressSegmentsState extends State<ProgressSegments> {
                       Expanded(
                         child: i < to
                             ? _Segment(
+                                key: _cellKeys[i],
                                 option: options[i],
                                 selected: _selected[i],
                                 // The current option's action, read at tap
@@ -161,10 +188,25 @@ class _ProgressSegmentsState extends State<ProgressSegments> {
               ),
             );
           }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: rows,
+          return Stack(
+            key: _groupKey,
+            children: [
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _SegmentsPainter(
+                    position: inputs.$5,
+                    group: _groupKey,
+                    cells: _cellKeys,
+                    tokens: t,
+                  ),
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: rows,
+              ),
+            ],
           );
         },
       ),
@@ -174,8 +216,71 @@ class _ProgressSegmentsState extends State<ProgressSegments> {
   }
 }
 
+/// Every segment's surface, and the marker over them at the position it
+/// shows, painted under the labels. The segments' boxes are read when it
+/// paints, so a layout that wraps the options into rows is followed.
+class _SegmentsPainter extends CustomPainter {
+  _SegmentsPainter({
+    required this.position,
+    required this.group,
+    required this.cells,
+    required this.tokens,
+  }) : super(repaint: position);
+
+  final ValueListenable<double> position;
+  final GlobalKey group;
+  final List<GlobalKey> cells;
+  final WorkoutTokens tokens;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final root = group.currentContext?.findRenderObject();
+    if (root is! RenderBox || !root.attached) return;
+    final rects = <Rect>[];
+    for (final key in cells) {
+      final box = key.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.hasSize || !box.attached) return;
+      rects.add(box.localToGlobal(Offset.zero, ancestor: root) & box.size);
+    }
+    if (rects.isEmpty) return;
+    void surface(Rect rect, Color fill, Color line) {
+      final shape = RRect.fromRectAndRadius(
+        rect,
+        const Radius.circular(AppRadius.control),
+      );
+      canvas.drawRRect(shape, Paint()..color = fill);
+      canvas.drawRRect(
+        shape.deflate(.5),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..color = line,
+      );
+    }
+
+    for (final rect in rects) {
+      surface(rect, tokens.sunken, tokens.line);
+    }
+    final at = position.value.clamp(0.0, rects.length - 1.0);
+    final from = at.floor();
+    final to = math.min(from + 1, rects.length - 1);
+    surface(
+      Rect.lerp(rects[from], rects[to], at - from)!,
+      tokens.surface2,
+      tokens.lineStrong,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SegmentsPainter old) =>
+      old.position != position ||
+      old.group != group ||
+      !listEquals(old.cells, cells) ||
+      old.tokens != tokens;
+}
+
 class _Segment extends StatelessWidget {
   const _Segment({
+    super.key,
     required this.option,
     required this.selected,
     required this.onTap,
@@ -196,10 +301,9 @@ class _Segment extends StatelessWidget {
           button: true,
           child: Material(
             key: option.key,
-            color: selected ? t.surface2 : t.sunken,
+            color: Colors.transparent,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppRadius.control),
-              side: BorderSide(color: selected ? t.lineStrong : t.line),
             ),
             clipBehavior: Clip.antiAlias,
             child: child,

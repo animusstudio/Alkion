@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:alkion/theme/motion.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/settings/settings_service.dart' show RirControls;
@@ -261,12 +262,17 @@ void main() {
       expect(guard.isDirty(), isFalse);
       await tester.tap(find.text('Advanced'));
       await tester.pump();
+      // The fold opens before its fields can be reached.
+      await tester.pump(Motion.springSettle);
       await _type(tester, 'Warm-ups', '1', '2');
       await tester.ensureVisible(find.text('Advanced'));
       await tester.pump();
       expect(tester.testTextInput.hasAnyClients, isTrue);
       await tester.tap(find.text('Advanced'));
       await tester.pump();
+      expect(guard.isDirty(), isTrue, reason: 'committed on the tap');
+      // The fold closes before it drops the fields.
+      await tester.pump(Motion.springSettle);
       await tester.pump();
       expect(tester.takeException(), isNull);
       expect(guard.isDirty(), isTrue);

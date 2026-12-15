@@ -14,6 +14,7 @@ import '../theme/motion.dart';
 import '../theme/typography.dart';
 import '../theme/tokens.dart';
 import '../widgets/fit_label.dart';
+import '../widgets/prescription_controls.dart';
 import '../widgets/state_motion.dart';
 import '../widgets/text_motion.dart';
 import '../widgets/w_action_sheet.dart';
@@ -27,6 +28,7 @@ import 'catalog_choice_details.dart';
 import 'catalog_floating_header.dart';
 import 'catalog_artwork_edition.dart';
 import 'catalog_media_widgets.dart';
+import '../widgets/w_sheet.dart';
 
 /// The explicit Close/Back paths protect pending occurrences. Modal drag and
 /// barrier dismissal are disabled so neither can bypass the same decision.
@@ -41,15 +43,11 @@ Future<List<CatalogChoice>?> showCatalogPicker(
   Set<String> inDayChoiceKeys = const {},
 }) {
   final settings = context.read<SettingsService?>();
-  return showModalBottomSheet<List<CatalogChoice>>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
+  return showWSheet<List<CatalogChoice>>(
+    context,
+    tall: true,
     isDismissible: false,
     enableDrag: false,
-    backgroundColor: context.tokens.surface,
-    barrierColor: context.tokens.overlay,
-    sheetAnimationStyle: Motion.sheet(context),
     builder: (_) => ChangeNotifierProvider<SettingsService?>.value(
       value: settings,
       child: CatalogPicker(
@@ -569,12 +567,8 @@ class _CatalogPickerState extends State<CatalogPicker> {
   }
 
   Future<void> _create() async {
-    final choice = await showModalBottomSheet<CatalogChoice>(
-      context: context,
-      isScrollControlled: true,
-      sheetAnimationStyle: Motion.sheet(context),
-      useSafeArea: true,
-      backgroundColor: context.tokens.surface,
+    final choice = await showWSheet<CatalogChoice>(
+      context,
       builder: (_) => _CustomExerciseForm(
         query: _search.text,
         state: widget.state,
@@ -639,13 +633,9 @@ class _CatalogPickerState extends State<CatalogPicker> {
 
   Future<void> _filters() async {
     _searchFocus.unfocus();
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      sheetAnimationStyle: Motion.sheet(context),
-      useSafeArea: true,
-      backgroundColor: context.tokens.surface,
-      barrierColor: context.tokens.overlay,
+    await showWSheet<void>(
+      context,
+      tall: true,
       builder: (sheetContext) => StatefulBuilder(
         builder: (context, refresh) {
           final l = AppLocalizations.of(context);
@@ -2242,6 +2232,7 @@ class _CustomExerciseFormState extends State<_CustomExerciseForm> {
   late final _name = TextEditingController(text: widget.query);
   late String _profile = widget.state.bundle.measurementProfiles.keys.first;
   final _groups = <String>{};
+  bool _groupsOpen = false;
   @override
   void dispose() {
     _name.dispose();
@@ -2308,55 +2299,63 @@ class _CustomExerciseFormState extends State<_CustomExerciseForm> {
               },
             ),
             const SizedBox(height: 16),
-            ExpansionTile(
+            TrainingDisclosure(
               key: const Key('catalog-custom-groups'),
-              tilePadding: EdgeInsets.zero,
-              title: Text(l.catalogPersonalGroups),
-              subtitle: Text(
-                _groups.isEmpty
-                    ? l.catalogUnclassified
-                    : _groups
-                          .map(
-                            (g) => index.groupLabel(
-                              widget.state.bundle.browse!.groups[g]!,
-                            ),
-                          )
-                          .join(', '),
-              ),
-              children: [
-                Text(
-                  l.catalogPersonalGroupsHint,
-                  style: WorkoutType.body(size: 14, color: context.tokens.dim),
-                ),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    for (final g in index.browseGroups.where(
-                      (g) => g.kind == 'muscle',
-                    ))
-                      FilterChip(
-                        chipAnimationStyle: Motion.chip(context),
-                        key: ValueKey('catalog-custom-group-${g.key}'),
-                        avatar: CatalogGroupIcon(
-                          group: g.key,
-                          color: _groups.contains(g.key)
-                              ? context.tokens.bg
-                              : null,
+              label: l.catalogPersonalGroups,
+              hint: _groups.isEmpty
+                  ? l.catalogUnclassified
+                  : _groups
+                        .map(
+                          (g) => index.groupLabel(
+                            widget.state.bundle.browse!.groups[g]!,
+                          ),
+                        )
+                        .join(', '),
+              expanded: _groupsOpen,
+              onTap: () => setState(() => _groupsOpen = !_groupsOpen),
+            ),
+            Fold(
+              open: _groupsOpen,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    l.catalogPersonalGroupsHint,
+                    style: WorkoutType.body(
+                      size: 14,
+                      color: context.tokens.dim,
+                    ),
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      for (final g in index.browseGroups.where(
+                        (g) => g.kind == 'muscle',
+                      ))
+                        FilterChip(
+                          chipAnimationStyle: Motion.chip(context),
+                          key: ValueKey('catalog-custom-group-${g.key}'),
+                          avatar: CatalogGroupIcon(
+                            group: g.key,
+                            color: _groups.contains(g.key)
+                                ? context.tokens.bg
+                                : null,
+                          ),
+                          label: Text(index.groupLabel(g)),
+                          selected: _groups.contains(g.key),
+                          onSelected: (v) => setState(() {
+                            if (v) {
+                              _groups.add(g.key);
+                            } else {
+                              _groups.remove(g.key);
+                            }
+                          }),
                         ),
-                        label: Text(index.groupLabel(g)),
-                        selected: _groups.contains(g.key),
-                        onSelected: (v) => setState(() {
-                          if (v) {
-                            _groups.add(g.key);
-                          } else {
-                            _groups.remove(g.key);
-                          }
-                        }),
-                      ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 16),
             FilledButton(
@@ -2392,13 +2391,7 @@ String catalogMetricLabel(AppLocalizations l, String metric, {String? unit}) =>
     };
 
 Future<String?> showCatalogSetupNickname(BuildContext context) =>
-    showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      sheetAnimationStyle: Motion.sheet(context),
-      useSafeArea: true,
-      builder: (_) => const _SetupNicknameForm(),
-    );
+    showWSheet<String>(context, builder: (_) => const _SetupNicknameForm());
 
 class _SetupNicknameForm extends StatefulWidget {
   const _SetupNicknameForm();

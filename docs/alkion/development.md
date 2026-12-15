@@ -1,5 +1,6 @@
 # Alkion development and qualified driver handoff
 
+2026-12-14 · [Motion](../plans/2026-12-14-motion.md) · Done.
 2026-12-14 · [Startup and draft saving](../plans/2026-12-14-startup-draft-saving.md) · Done.
 2026-12-14 · [Startup and draft saving specification](../specs/2026-12-14-startup-draft-saving.md) · Done.
 2026-12-14 · [Fast navigation](../plans/2026-12-14-fast-navigation.md) · Done.

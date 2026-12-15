@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'motion.dart';
 import 'press_feedback.dart';
 import 'tokens.dart';
 import 'typography.dart';
@@ -33,6 +34,14 @@ ThemeData buildTheme(Brightness brightness, Color accent) {
   return theme;
 }
 
+/// One page transition on every platform.
+final _pageTransitions = PageTransitionsTheme(
+  builders: {
+    for (final platform in TargetPlatform.values)
+      platform: const SurfacePageTransitionsBuilder(),
+  },
+);
+
 ThemeData _createTheme(Brightness brightness, Color accent) {
   final tokens = brightness == Brightness.dark
       ? WorkoutTokens.dark(accent)
@@ -44,6 +53,7 @@ ThemeData _createTheme(Brightness brightness, Color accent) {
     scaffoldBackgroundColor: tokens.bg,
     extensions: [tokens],
     textTheme: WorkoutType.spaceTextTheme,
+    pageTransitionsTheme: _pageTransitions,
     // One press state (see press_feedback.dart): no ripple, a neutral
     // highlight while pressed or hovered, the accent for keyboard focus.
     splashFactory: NoSplash.splashFactory,
@@ -187,6 +197,103 @@ ThemeData _createTheme(Brightness brightness, Color accent) {
       cursorColor: tokens.focus,
       selectionHandleColor: tokens.focus,
       selectionColor: tokens.focus.withValues(alpha: 0.35),
+    ),
+  );
+}
+
+/// The one transition of a pushed page: it fades in and rises from 6 % of
+/// its height over [Motion.slow] on [Motion.surfaceCurve], and leaves over
+/// [Motion.base] on [Motion.exitCurve]. The page underneath stays still.
+///
+/// A route reads the durations without a context, so reduced motion is read
+/// from the platform: the page then appears and leaves in one frame, with
+/// no animation left running. The page keeps the same wrapper in both
+/// settings, at rest under reduced motion, so a change of the setting while
+/// it is open keeps its state.
+class SurfacePageTransitionsBuilder extends PageTransitionsBuilder {
+  const SurfacePageTransitionsBuilder();
+
+  static bool get _reduced => WidgetsBinding
+      .instance
+      .platformDispatcher
+      .accessibilityFeatures
+      .disableAnimations;
+
+  @override
+  Duration get transitionDuration => _reduced ? Duration.zero : Motion.slow;
+
+  @override
+  Duration get reverseTransitionDuration =>
+      _reduced ? Duration.zero : Motion.base;
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    return _SurfaceRise(
+      animation: animation,
+      still: MediaQuery.disableAnimationsOf(context),
+      child: child,
+    );
+  }
+}
+
+class _SurfaceRise extends StatefulWidget {
+  const _SurfaceRise({
+    required this.animation,
+    required this.still,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+
+  /// Reduced motion: the page shows at rest whatever [animation] does.
+  final bool still;
+  final Widget child;
+
+  @override
+  State<_SurfaceRise> createState() => _SurfaceRiseState();
+}
+
+class _SurfaceRiseState extends State<_SurfaceRise> {
+  static final _rise = Tween(begin: const Offset(0, .06), end: Offset.zero);
+  static const _atRest = AlwaysStoppedAnimation(Offset.zero);
+
+  late CurvedAnimation _curved = _curve(widget.animation);
+  late Animation<Offset> _position = _rise.animate(_curved);
+
+  static CurvedAnimation _curve(Animation<double> parent) => CurvedAnimation(
+    parent: parent,
+    curve: Motion.surfaceCurve,
+    reverseCurve: Motion.exitCurve,
+  );
+
+  @override
+  void didUpdateWidget(_SurfaceRise oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation) {
+      _curved.dispose();
+      _curved = _curve(widget.animation);
+      _position = _rise.animate(_curved);
+    }
+  }
+
+  @override
+  void dispose() {
+    _curved.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: widget.still ? kAlwaysCompleteAnimation : _curved,
+    child: SlideTransition(
+      position: widget.still ? _atRest : _position,
+      child: widget.child,
     ),
   );
 }

@@ -131,7 +131,7 @@ void holdFirstFrameForStartupMark({
   }
 }
 
-/// A single [Motion.reveal] glyph dissolve after a displayed await. Content
+/// A single centre-out glyph wave after a displayed await. Content
 /// and controls are available from frame one; the overlay owns neither focus,
 /// pointers nor semantics, and reduced motion shows the content at once.
 class CatalogReadyReveal extends StatelessWidget {
@@ -158,6 +158,7 @@ class CatalogReadyReveal extends StatelessWidget {
       : GlyphReveal(
           loading: false,
           revealOnMount: true,
+          shape: GlyphRevealShape.wave,
           skeleton: skeleton,
           child: child,
         );

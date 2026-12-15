@@ -508,6 +508,8 @@ class _DayEditorState extends State<DayEditor> {
   @override
   Widget build(BuildContext context) => GlyphReveal.builder(
     loading: !_loaded,
+    // The first load of the editor screen.
+    shape: GlyphRevealShape.wave,
     // Name field, the day's options, then its exercise rows.
     skeleton: Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),

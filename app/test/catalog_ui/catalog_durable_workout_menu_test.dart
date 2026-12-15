@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:alkion/theme/motion.dart';
 import 'package:alkion/catalog/catalog.dart';
 import 'package:alkion/catalog_ui/catalog_picker.dart';
 import 'package:alkion/catalog_ui/catalog_runtime_state.dart';
@@ -639,6 +640,8 @@ void main() {
     await tester.ensureVisible(more);
     await tester.tap(more);
     await tester.pump();
+    // The More row folds open before its rows can be reached.
+    await tester.pump(Motion.springSettle);
     await tester.ensureVisible(
       find.text(lookupAppLocalizations(const Locale('en')).dayEditorLoadFixed),
     );
@@ -646,6 +649,8 @@ void main() {
       find.text(lookupAppLocalizations(const Locale('en')).dayEditorLoadFixed),
     );
     await tester.pump();
+    // The open fold grows to the new Load row.
+    await tester.pump(Motion.springSettle);
     expect(textIn(load), endsWith('lb'));
     expect(textIn(chips), textIn(load));
     final before = tester.widget<WStepper>(load).value;

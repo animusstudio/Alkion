@@ -14,6 +14,7 @@ import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import '../widgets/pending_input.dart';
+import '../widgets/swap_fade.dart';
 import '../widgets/text_motion.dart';
 import '../widgets/w_dialog.dart';
 import 'day_editor.dart';
@@ -361,11 +362,12 @@ class PlanScreenState extends State<PlanScreen> {
       );
     }
 
-    return AnimatedSwitcher(
-      duration: Motion.of(context, const Duration(milliseconds: 220)),
-      switchInCurve: Motion.curve,
-      switchOutCurve: Motion.curve,
-      transitionBuilder: (child, anim) => FadeTransition(
+    return SwapFade(
+      // The incoming child fades in over base; the outgoing one leaves over
+      // fast from where it is, so the two are never both above half opacity.
+      duration: Motion.of(context, Motion.base),
+      reverseDuration: Motion.of(context, Motion.fast),
+      builder: (child, anim) => FadeTransition(
         opacity: anim,
         child: SlideTransition(
           position: Tween(

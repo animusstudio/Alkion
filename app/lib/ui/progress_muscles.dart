@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:provider/provider.dart';
 
 import '../data/body_workload.dart';
@@ -21,12 +23,18 @@ import '../widgets/section_label.dart';
 import 'body_figure.dart' show workloadRegionLabel;
 import 'progress_heatmap.dart';
 import 'progress_period.dart';
+import '../widgets/w_sheet.dart';
 
 /// Progress's Muscles section (A8, A9): data first. The period row, a header
 /// with an info button, the body coloured by the period's set counts with a
 /// Primary/All toggle on the figure, the legend, the count of sets not
 /// attributed (when any), and all 13 regions ranked by their set count, each
 /// opening its weekly trend in place.
+///
+/// Each trend is a [Fold] under its row: on a region change the open trend
+/// folds while the new one unfolds, on one clock, and the scroll offset
+/// follows them frame by frame so the tapped row stays where it is on screen
+/// (see [_ProgressMusclesSectionState._toggle]).
 ///
 /// Counts come from the muscle profile recorded with each set, primary role
 /// by default with an "all roles" choice. A region count is the number of
@@ -51,9 +59,10 @@ import 'progress_period.dart';
 ///
 /// [visible] must be true only while this section is on screen: the Progress
 /// tab is the shell's current tab AND Muscles is the selected section. While
-/// false the native body is unmounted (see [ProgressHeatmap]). A
-/// [visibility] listenable, when given, must also be true; only the body
-/// follows its changes, the rest of the section is not rebuilt.
+/// false the native body is unmounted (see [ProgressHeatmap]) and the region
+/// list runs no motion. A [visibility] listenable, when given, must also be
+/// true; only the body and the region list's ticker mode follow its changes,
+/// the rest of the section is not rebuilt.
 class ProgressMusclesSection extends StatefulWidget {
   const ProgressMusclesSection({
     super.key,
@@ -89,7 +98,8 @@ class ProgressMusclesSection extends StatefulWidget {
   State<ProgressMusclesSection> createState() => _ProgressMusclesSectionState();
 }
 
-class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
+class _ProgressMusclesSectionState extends State<ProgressMusclesSection>
+    with SingleTickerProviderStateMixin {
   late final ProgressWindow _window;
   late final Stream<ProgressSetsSnapshot> _snapshots;
   late int _weeks = widget.weeks;
@@ -113,8 +123,17 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
     for (final region in WorkloadMuscle.values) region: GlobalKey(),
   };
 
-  /// The open trend, measured when a tap closes it above the tapped row.
-  final _trendKey = GlobalKey();
+  /// Each region's trend fold, read for how far it moves in a frame.
+  final _foldKeys = {
+    for (final region in WorkloadMuscle.values) region: GlobalKey(),
+  };
+
+  /// The tapped row the scroll offset keeps still while the folds move;
+  /// null when nothing is followed.
+  WorkloadMuscle? _anchor;
+
+  /// Runs [_follow] once a frame while [_anchor] is set.
+  Ticker? _follower;
 
   // The summary costs most; it depends on the snapshot and the period only,
   // so a role change or a week pick reuses it. The view adds the role.
@@ -136,12 +155,33 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
         context.read<LocalDatabase>(),
       ).watch(_window);
     }
+    widget.visibility?.addListener(_visibilityChanged);
   }
 
   @override
   void didUpdateWidget(ProgressMusclesSection oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.weeks != oldWidget.weeks) _weeks = widget.weeks;
+    if (!identical(widget.visibility, oldWidget.visibility)) {
+      oldWidget.visibility?.removeListener(_visibilityChanged);
+      widget.visibility?.addListener(_visibilityChanged);
+    }
+    _visibilityChanged();
+  }
+
+  @override
+  void dispose() {
+    widget.visibility?.removeListener(_visibilityChanged);
+    _stopFollowing();
+    _follower?.dispose();
+    super.dispose();
+  }
+
+  bool get _onScreen => widget.visible && (widget.visibility?.value ?? true);
+
+  /// A hidden section follows nothing; its folds settle on their own.
+  void _visibilityChanged() {
+    if (!_onScreen) _stopFollowing();
   }
 
   /// A period tap. Only another period changes what is shown; a tap on the
@@ -177,23 +217,28 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
   }
 
   /// Opens [region], or closes it when it is the open one, keeping its row
-  /// where it is on screen from the first frame.
+  /// where it is on screen.
   ///
-  /// Only the open trend closing above the tapped row moves that row (the
-  /// tapped row's own trend opens below it), so the height about to go is
-  /// measured now and the scroll offset moves by it together with the state
-  /// change: the next frame draws both. Clamped to the scroll range.
+  /// Only folds above the tapped row move it (its own trend opens below it),
+  /// so from the tap on, [_follow] moves the scroll offset by what those
+  /// folds are about to move in each frame, before that frame lays out: the
+  /// row stays still, clamped to the scroll range, so at the top or the end
+  /// of the list the rows move by the folds' own steps instead. A press on
+  /// another row keeps that row still instead ([_pointer]); a drag, fling,
+  /// wheel or trackpad scroll ends the following at once.
+  ///
+  /// Under reduced motion the folds reach their heights in the next frame,
+  /// so the offset moves by the closing height above together with the
+  /// state change.
   void _toggle(WorkloadMuscle region, WorkloadMuscle? open) {
+    final position = Scrollable.maybeOf(context)?.position;
+    final settles = MediaQuery.disableAnimationsOf(context) || !_onScreen;
     var closing = 0.0;
-    if (open != null && open != region) {
-      final openTop = _rowTop(open), tappedTop = _rowTop(region);
-      final trend = _trendKey.currentContext?.findRenderObject();
-      if (openTop != null &&
-          tappedTop != null &&
-          openTop < tappedTop &&
-          trend is RenderBox &&
-          trend.hasSize) {
-        closing = trend.size.height;
+    if (settles && open != null && open != region) {
+      final openTop = _top(_rowKeys[open]!),
+          tappedTop = _top(_rowKeys[region]!);
+      if (openTop != null && tappedTop != null && openTop < tappedTop) {
+        closing = _fold(open)?.size.height ?? 0;
       }
     }
     setState(() {
@@ -201,8 +246,10 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
       _region = region == open ? null : region;
       _week = null;
     });
-    final position = Scrollable.maybeOf(context)?.position;
-    if (closing > 0 && position != null && position.hasPixels) {
+    if (position == null || !position.hasPixels) return;
+    if (!settles) {
+      _startFollowing(region, position);
+    } else if (closing > 0) {
       position.jumpTo(
         (position.pixels - closing).clamp(
           position.minScrollExtent,
@@ -212,10 +259,117 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
     }
   }
 
-  double? _rowTop(WorkloadMuscle region) {
-    final box = _rowKeys[region]!.currentContext?.findRenderObject();
+  static double? _top(GlobalKey key) {
+    final box = key.currentContext?.findRenderObject();
     if (box is! RenderBox || !box.hasSize || !box.attached) return null;
     return box.localToGlobal(Offset.zero).dy;
+  }
+
+  RenderFold? _fold(WorkloadMuscle region) {
+    final box = _foldKeys[region]!.currentContext?.findRenderObject();
+    return box is RenderFold && box.attached && box.hasSize ? box : null;
+  }
+
+  /// The scroll position [_scrolling] listens to while following.
+  ScrollPosition? _followed;
+
+  /// Follows from [region]'s row. Always takes effect: a follower still
+  /// winding down from the last change starts over, so its first frame,
+  /// before the new folds move, cannot end it.
+  void _startFollowing(WorkloadMuscle region, ScrollPosition position) {
+    // A list already scrolling (an animation, a fling) is not the user's
+    // to take: it is left alone, as a drag would leave it.
+    if (position.isScrollingNotifier.value) {
+      _stopFollowing();
+      return;
+    }
+    if (_anchor == null) {
+      GestureBinding.instance.pointerRouter.addGlobalRoute(_pointer);
+    }
+    if (!identical(position, _followed)) {
+      _followed?.isScrollingNotifier.removeListener(_scrolling);
+      _followed = position..isScrollingNotifier.addListener(_scrolling);
+    }
+    _anchor = region;
+    final follower = _follower ??= createTicker(_follow);
+    if (follower.isActive) follower.stop();
+    follower.start();
+  }
+
+  void _stopFollowing() {
+    if (_anchor == null) return;
+    _anchor = null;
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_pointer);
+    _followed?.isScrollingNotifier.removeListener(_scrolling);
+    _followed = null;
+    _follower?.stop();
+  }
+
+  /// A drag or a fling took the list: it is the user's from now on.
+  void _scrolling() {
+    if (_followed?.isScrollingNotifier.value ?? false) _stopFollowing();
+  }
+
+  /// A press on a region row (or its trend) keeps that row under the finger
+  /// until the press lands or becomes a drag; a press anywhere else leaves
+  /// the following as it is. A wheel or a trackpad scroll ends it.
+  void _pointer(PointerEvent event) {
+    if (event is PointerSignalEvent || event is PointerPanZoomStartEvent) {
+      _stopFollowing();
+    } else if (event is PointerDownEvent) {
+      final pressed = _regionAt(event.position);
+      if (pressed != null) _anchor = pressed;
+    }
+  }
+
+  /// The region whose row or trend fold is under [point], a global position.
+  WorkloadMuscle? _regionAt(Offset point) {
+    bool under(RenderBox? box) {
+      if (box == null || !box.attached || !box.hasSize) return false;
+      return (box.localToGlobal(Offset.zero) & box.size).contains(point);
+    }
+
+    for (final region in WorkloadMuscle.values) {
+      final row = _rowKeys[region]!.currentContext?.findRenderObject();
+      if (under(row is RenderBox ? row : null) || under(_fold(region))) {
+        return region;
+      }
+    }
+    return null;
+  }
+
+  /// One frame of following, before the frame lays out: the folds above the
+  /// tapped row move by their next height less their current one, and the
+  /// offset moves with them. Stops once no fold moves.
+  void _follow(Duration elapsed) {
+    final anchor = _anchor;
+    final position = _followed;
+    final anchorTop = anchor == null ? null : _top(_rowKeys[anchor]!);
+    if (position == null || !position.hasPixels || anchorTop == null) {
+      _stopFollowing();
+      return;
+    }
+    final now = SchedulerBinding.instance.currentFrameTimeStamp;
+    var shift = 0.0;
+    var moving = false;
+    for (final region in WorkloadMuscle.values) {
+      final fold = _fold(region);
+      final next = fold?.heightAt(now);
+      if (fold == null || next == null) continue;
+      moving = true;
+      if (fold.localToGlobal(Offset.zero).dy < anchorTop) {
+        shift += next - fold.size.height;
+      }
+    }
+    if (shift != 0) {
+      final to = (position.pixels + shift).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
+      if (to != position.pixels) position.jumpTo(to);
+    }
+    // The tap's own frame starts the folds: they move from the next one.
+    if (!moving && elapsed > Duration.zero) _stopFollowing();
   }
 
   void _openInfo(int weeks, int? unattributed) => showProgressMusclesInfo(
@@ -376,19 +530,29 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
     final ranked = progressMusclesRanked(counts);
     final open = _regionChosen ? _region : ranked.first;
     final largest = counts[ranked.first]!;
+    final rows = _RegionRows(
+      key: const Key('progress-muscles-regions'),
+      ranked: ranked,
+      counts: counts,
+      largest: largest,
+      open: open,
+      rowKeys: _rowKeys,
+      foldKeys: _foldKeys,
+      onTap: (region) => _toggle(region, open),
+      trend: open == null ? null : _trend(context, view, window, weeks, open),
+    );
     return [
       _inset(const _Hairline()),
-      _RegionRows(
-        key: const Key('progress-muscles-regions'),
-        ranked: ranked,
-        counts: counts,
-        largest: largest,
-        open: open,
-        rowKeys: _rowKeys,
-        trendKey: _trendKey,
-        onTap: (region) => _toggle(region, open),
-        trend: open == null ? null : _trend(context, view, window, weeks, open),
-      ),
+      // A hidden section's folds settle at once and hold no ticker.
+      switch (widget.visibility) {
+        null => TickerMode(enabled: widget.visible, child: rows),
+        final visibility => ValueListenableBuilder<bool>(
+          valueListenable: visibility,
+          builder: (context, shown, rows) =>
+              TickerMode(enabled: widget.visible && shown, child: rows!),
+          child: rows,
+        ),
+      },
     ];
   }
 
@@ -415,14 +579,9 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
       fmtDate(starts[i], locale).replaceAll(' ', '\u00A0'),
     );
     final axis = WorkoutType.mono(size: 12, color: t.dim);
-    return TweenAnimationBuilder<double>(
-      // A new region fades in once; a week pick does not replay it.
+    // Its fold is its one entrance: no fade of its own.
+    return KeyedSubtree(
       key: ValueKey('progress-muscles-trend-${region.name}'),
-      tween: Tween(begin: 0, end: 1),
-      duration: Motion.of(context, Motion.base),
-      curve: Motion.curve,
-      builder: (context, opacity, child) =>
-          Opacity(opacity: opacity, child: child),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
         child: Column(
@@ -501,17 +660,9 @@ Future<void> showProgressMusclesInfo(
   required int weeks,
   int? unattributedSets,
 }) {
-  final tokens = context.tokens;
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: tokens.surface,
-    barrierColor: tokens.overlay,
-    sheetAnimationStyle: AnimationStyle(
-      duration: Motion.of(context, Motion.base),
-      reverseDuration: Motion.of(context, Motion.fast),
-    ),
+  return showWSheet<void>(
+    context,
+    tall: true,
     builder: (_) =>
         _MusclesInfoSheet(weeks: weeks, unattributedSets: unattributedSets),
   );
@@ -759,8 +910,9 @@ class _Hairline extends StatelessWidget {
       SizedBox(height: 1, child: ColoredBox(color: context.tokens.line));
 }
 
-/// The ranked region rows, each between hairlines, the [open] one followed
-/// by its [trend].
+/// The ranked region rows, each between hairlines, each followed by its
+/// trend's [Fold]: the [open] one holds [trend], a closing one keeps the
+/// trend it had until it has folded.
 ///
 /// Name, dot bar and count share a line while the widest name and count
 /// leave the bar room; otherwise every row puts its bar on a line of its own
@@ -774,7 +926,7 @@ class _RegionRows extends StatelessWidget {
     required this.largest,
     required this.open,
     required this.rowKeys,
-    required this.trendKey,
+    required this.foldKeys,
     required this.onTap,
     required this.trend,
   });
@@ -783,8 +935,7 @@ class _RegionRows extends StatelessWidget {
   final Map<WorkloadMuscle, int> counts;
   final int largest;
   final WorkloadMuscle? open;
-  final Map<WorkloadMuscle, GlobalKey> rowKeys;
-  final GlobalKey trendKey;
+  final Map<WorkloadMuscle, GlobalKey> rowKeys, foldKeys;
   final ValueChanged<WorkloadMuscle> onTap;
   final Widget? trend;
 
@@ -855,8 +1006,11 @@ class _RegionRows extends StatelessWidget {
                   onTap: () => onTap(region),
                 ),
               ),
-              if (region == open && trend != null)
-                KeyedSubtree(key: trendKey, child: trend!),
+              Fold(
+                key: foldKeys[region],
+                open: region == open && trend != null,
+                child: region == open ? trend : null,
+              ),
               _inset(const _Hairline()),
             ],
           ],

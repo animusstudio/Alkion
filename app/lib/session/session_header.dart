@@ -6,6 +6,7 @@ import '../catalog_ui/catalog_set_format.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
 import '../theme/alkion_icon.dart';
+import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import '../units/unit_service.dart';
@@ -299,171 +300,184 @@ class SessionHeader extends StatelessWidget {
               ],
             ),
           ),
-          if (showRow)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 12, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  LayoutBuilder(
-                    builder: (context, row) {
-                      return Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          // The chips keep their natural width; the label and
-                          // clock take what is left and scale down to fit when
-                          // it runs out, so the widest labels at large text
-                          // scale never overflow the row.
-                          Flexible(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    resting ? l.restLabel : l.restRestedLabel,
-                                    style: WorkoutType.body(
-                                      size: 12,
-                                      color: tokens.dim,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  // Keep the visible readout neutral. The rest
-                                  // scale owns its combined remaining/total
-                                  // accessibility value while counting down.
-                                  ExcludeSemantics(
-                                    excluding: resting,
-                                    child: _TimeSelect<String>(
-                                      ticks: ticks,
-                                      select: () {
-                                        final at = now();
-                                        final rested = _restedAt(
-                                          at,
-                                          resting: resting,
-                                        );
-                                        return resting
-                                            ? _clock(_remainingAt(at))
-                                            : rested == null
-                                            ? ''
-                                            : _clock(rested);
-                                      },
-                                      builder: (context, text) => Text(
-                                        text,
-                                        key: const Key('rest-clock'),
-                                        style: WorkoutType.mono(
-                                          size: 24,
-                                          color: resting
-                                              ? tokens.text
-                                              : tokens.dim,
+          Fold(
+            open: showRow,
+            child: showRow
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 12, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        LayoutBuilder(
+                          builder: (context, row) {
+                            return Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                // The chips keep their natural width; the label and
+                                // clock take what is left and scale down to fit when
+                                // it runs out, so the widest labels at large text
+                                // scale never overflow the row.
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          resting
+                                              ? l.restLabel
+                                              : l.restRestedLabel,
+                                          style: WorkoutType.body(
+                                            size: 12,
+                                            color: tokens.dim,
+                                          ),
                                         ),
+                                        const SizedBox(width: 8),
+                                        // Keep the visible readout neutral. The rest
+                                        // scale owns its combined remaining/total
+                                        // accessibility value while counting down.
+                                        ExcludeSemantics(
+                                          excluding: resting,
+                                          child: _TimeSelect<String>(
+                                            ticks: ticks,
+                                            select: () {
+                                              final at = now();
+                                              final rested = _restedAt(
+                                                at,
+                                                resting: resting,
+                                              );
+                                              return resting
+                                                  ? _clock(_remainingAt(at))
+                                                  : rested == null
+                                                  ? ''
+                                                  : _clock(rested);
+                                            },
+                                            builder: (context, text) => Text(
+                                              text,
+                                              key: const Key('rest-clock'),
+                                              style: WorkoutType.mono(
+                                                size: 24,
+                                                color: resting
+                                                    ? tokens.text
+                                                    : tokens.dim,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                // The chip pair sits flush right at natural width,
+                                // capped at 60% of the row so the label and clock
+                                // always keep room. Only past that cap (narrow
+                                // screens, large text, long translations) does Skip
+                                // shrink, keeping its ellipsis as a floor; +30s is
+                                // short in every locale.
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: row.maxWidth * 0.6,
+                                  ),
+                                  // After rest the chips are gone but keep their
+                                  // space, so the row does not change height.
+                                  child: KeepBuilt(
+                                    inputs: [
+                                      tokens,
+                                      l,
+                                      resting,
+                                      restExtensionAvailable,
+                                      onAdd30s,
+                                      onSkip,
+                                    ],
+                                    builder: (context) => Visibility(
+                                      visible: resting,
+                                      maintainSize: true,
+                                      maintainAnimation: true,
+                                      maintainState: true,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          _RestChip(
+                                            key: const Key('rest-add'),
+                                            label: l.restAdd30s,
+                                            accentPlus: true,
+                                            tokens: tokens,
+                                            onTap: restExtensionAvailable
+                                                ? onAdd30s
+                                                : null,
+                                            unavailableLabel:
+                                                l.restUnavailableUntilSaved,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Flexible(
+                                            child: _RestChip(
+                                              key: const Key('rest-skip'),
+                                              label: l.commonSkip,
+                                              accentPlus: false,
+                                              tokens: tokens,
+                                              onTap: restExtensionAvailable
+                                                  ? onSkip
+                                                  : null,
+                                              unavailableLabel:
+                                                  l.restUnavailableUntilSaved,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          // The chip pair sits flush right at natural width,
-                          // capped at 60% of the row so the label and clock
-                          // always keep room. Only past that cap (narrow
-                          // screens, large text, long translations) does Skip
-                          // shrink, keeping its ellipsis as a floor; +30s is
-                          // short in every locale.
-                          ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: row.maxWidth * 0.6,
-                            ),
-                            // After rest the chips are gone but keep their
-                            // space, so the row does not change height.
-                            child: KeepBuilt(
-                              inputs: [
-                                tokens,
-                                l,
-                                resting,
-                                restExtensionAvailable,
-                                onAdd30s,
-                                onSkip,
-                              ],
-                              builder: (context) => Visibility(
-                                visible: resting,
-                                maintainSize: true,
-                                maintainAnimation: true,
-                                maintainState: true,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    _RestChip(
-                                      key: const Key('rest-add'),
-                                      label: l.restAdd30s,
-                                      accentPlus: true,
-                                      tokens: tokens,
-                                      onTap: restExtensionAvailable
-                                          ? onAdd30s
-                                          : null,
-                                      unavailableLabel:
-                                          l.restUnavailableUntilSaved,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Flexible(
-                                      child: _RestChip(
-                                        key: const Key('rest-skip'),
-                                        label: l.commonSkip,
-                                        accentPlus: false,
-                                        tokens: tokens,
-                                        onTap: restExtensionAvailable
-                                            ? onSkip
-                                            : null,
-                                        unavailableLabel:
-                                            l.restUnavailableUntilSaved,
-                                      ),
-                                    ),
-                                  ],
                                 ),
+                              ],
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 4),
+                        if (resting && !restExtensionAvailable)
+                          FitLabel(
+                            l.restChangesWaitForSave,
+                            maxLines: 2,
+                            style: WorkoutType.body(
+                              size: 12,
+                              color: tokens.dim,
+                            ),
+                          )
+                        else
+                          ValueListenableBuilder<String>(
+                            valueListenable: nextLabel,
+                            builder: (context, label, _) => FitLabel(
+                              label,
+                              maxLines: 2,
+                              style: WorkoutType.body(
+                                size: 12,
+                                color: tokens.dim,
                               ),
                             ),
                           ),
-                        ],
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 4),
-                  if (resting && !restExtensionAvailable)
-                    FitLabel(
-                      l.restChangesWaitForSave,
-                      maxLines: 2,
-                      style: WorkoutType.body(size: 12, color: tokens.dim),
-                    )
-                  else
-                    ValueListenableBuilder<String>(
-                      valueListenable: nextLabel,
-                      builder: (context, label, _) => FitLabel(
-                        label,
-                        maxLines: 2,
-                        style: WorkoutType.body(size: 12, color: tokens.dim),
-                      ),
+                      ],
                     ),
-                ],
-              ),
-            ),
+                  )
+                : null,
+          ),
           // Remaining seconds and the calibrated endpoints share one inset.
           // Outside a rest, retain workout-set progress as the fallback.
-          if (resting)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              // Rebuilt each second: the value, the stepped fraction, and the
-              // line's re-anchoring on the wall clock.
-              child: ListenableBuilder(
-                listenable: ticks,
-                builder: (context, scale) {
-                  final at = now();
-                  return Semantics(
-                    label: l.restLabel,
-                    key: const Key('rest-remaining-value'),
-                    value: '${_clock(_remainingAt(at))} / ${_clock(restTotal)}',
-                    child: Column(
-                      children: [
-                        _RestRemainingLine(
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: showRow ? 16 : 0),
+            child: Column(
+              children: [
+                if (resting)
+                  // Rebuilt each second: the value, the stepped fraction, and
+                  // the line's re-anchoring on the wall clock.
+                  ListenableBuilder(
+                    listenable: ticks,
+                    builder: (context, _) {
+                      final at = now();
+                      return Semantics(
+                        label: l.restLabel,
+                        key: const Key('rest-remaining-value'),
+                        value:
+                            '${_clock(_remainingAt(at))} / ${_clock(restTotal)}',
+                        child: _RestRemainingLine(
                           start: start!,
                           total: restTotal,
                           stepped: barFractionAt(at),
@@ -471,82 +485,86 @@ class SessionHeader extends StatelessWidget {
                           fill: tokens.accentText,
                           now: now,
                         ),
-                        scale!,
-                      ],
-                    ),
-                  );
-                },
-                child: KeepBuilt(
-                  inputs: [tokens, restTotal],
-                  builder: (context) => Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SizedBox(
-                        key: const Key('rest-scale'),
-                        height: 8,
-                        width: double.infinity,
-                        child: CustomPaint(
-                          painter: _RestScalePainter(
-                            total: restTotal,
-                            color: tokens.lineStrong,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      ExcludeSemantics(
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              '0:00',
-                              style: WorkoutType.mono(
-                                size: 12,
-                                color: tokens.dim,
-                              ),
-                            ),
-                            Text(
-                              _clock(restTotal),
-                              key: const Key('rest-total'),
-                              style: WorkoutType.mono(
-                                size: 12,
-                                color: tokens.dim,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            )
-          else if (showRow)
-            // Reserve the same scale height after rest; no new rest is implied.
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Column(
-                children: [
+                      );
+                    },
+                  )
+                else
                   _RemainingLine(
                     fraction: barFraction,
                     track: tokens.surface3,
                     fill: tokens.accentText,
                   ),
-                  const SizedBox(height: 12),
-                  Opacity(
-                    opacity: 0,
-                    child: ExcludeSemantics(
-                      child: Text(' ', style: WorkoutType.mono(size: 12)),
-                    ),
-                  ),
-                ],
-              ),
-            )
-          else
-            _RemainingLine(
-              fraction: barFraction,
-              track: tokens.surface3,
-              fill: tokens.accentText,
+                // The scale under a rest, its height kept after one (no new
+                // rest is implied); it opens with the rest row.
+                Fold(
+                  open: showRow,
+                  child: showRow
+                      ? Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: resting
+                              ? KeepBuilt(
+                                  inputs: [tokens, restTotal],
+                                  builder: (context) => Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      SizedBox(
+                                        key: const Key('rest-scale'),
+                                        height: 8,
+                                        width: double.infinity,
+                                        child: CustomPaint(
+                                          painter: _RestScalePainter(
+                                            total: restTotal,
+                                            color: tokens.lineStrong,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      ExcludeSemantics(
+                                        child: Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Text(
+                                              '0:00',
+                                              style: WorkoutType.mono(
+                                                size: 12,
+                                                color: tokens.dim,
+                                              ),
+                                            ),
+                                            Text(
+                                              _clock(restTotal),
+                                              key: const Key('rest-total'),
+                                              style: WorkoutType.mono(
+                                                size: 12,
+                                                color: tokens.dim,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : Column(
+                                  children: [
+                                    const SizedBox(height: 12),
+                                    Opacity(
+                                      opacity: 0,
+                                      child: ExcludeSemantics(
+                                        child: Text(
+                                          ' ',
+                                          style: WorkoutType.mono(size: 12),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                        )
+                      : null,
+                ),
+              ],
             ),
+          ),
           Container(height: 1, color: tokens.line),
         ],
       ),

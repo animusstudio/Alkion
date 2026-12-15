@@ -7,7 +7,6 @@ import 'package:alkion/theme/motion.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/widgets/alkion_brand.dart';
 import 'package:alkion/widgets/glyph_loading.dart';
-import 'package:alkion/widgets/state_motion.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -317,10 +316,17 @@ void main() {
         expect(find.text('Home').hitTestable(), findsOneWidget);
         expect(GlyphSkeleton.debugSweepRunning, isFalse);
 
-        await tester.pump(const Duration(milliseconds: 250));
-        expect(find.byType(CatalogStartupMark), findsOneWidget);
-        await tester.pump(const Duration(milliseconds: 250));
-        expect(find.byType(CatalogStartupMark), findsNothing);
+        // The centre-out wave, frame by frame at 120 Hz: still crossing at
+        // 250 ms, gone within the 500 ms of a whole screen.
+        var frames = 0;
+        while (find.byType(CatalogStartupMark).evaluate().isNotEmpty) {
+          await tester.pump(const Duration(microseconds: 8333));
+          frames++;
+          if (frames == 30) {
+            expect(find.byType(CatalogStartupMark), findsOneWidget);
+          }
+          expect(frames, lessThanOrEqualTo(60));
+        }
         final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
         expect(
           scaffold.backgroundColor,
@@ -368,7 +374,7 @@ void main() {
     expect(GlyphSkeleton.debugSweepRunning, isFalse);
     expect(tester.binding.transientCallbackCount, 0);
     await tester.pumpWidget(_home(Brightness.dark, reveal: true));
-    expect(find.byType(EventProgress), findsOneWidget);
+    expect(find.byKey(GlyphReveal.overlayKey), findsNothing);
     expect(find.byType(CatalogStartupMark), findsNothing);
     expect(find.text('Home'), findsOneWidget);
     expect(tester.binding.transientCallbackCount, 0);
