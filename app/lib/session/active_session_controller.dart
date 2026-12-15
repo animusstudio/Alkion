@@ -1249,8 +1249,9 @@ class ActiveSessionController extends ChangeNotifier {
   /// The store the draft autosaves to, or null when it is not persisted.
   DraftStore? get draftStore => _draftStore;
 
-  /// How long after it is armed the timed save runs (exposed for tests).
-  static const saveDebounce = Duration(seconds: 1);
+  /// How long after it is armed the timed save runs: a value tick is
+  /// written at most once per interval (exposed for tests).
+  static const timedSaveInterval = Duration(seconds: 1);
 
   SessionDraft? _draft;
 
@@ -1316,7 +1317,7 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// Whether the notification listeners are hearing is a value tick: a value
   /// of a set that is not logged moved while no Finish is pending. The
-  /// timed save covers it within [saveDebounce], so the owning
+  /// timed save covers it within [timedSaveInterval], so the owning
   /// `SessionManager` neither flushes nor refreshes the notification for it.
   bool get notifyingValueTick => _valueTick;
 
@@ -1325,13 +1326,17 @@ class ActiveSessionController extends ChangeNotifier {
   /// logged and no Finish is pending this is a value tick: listeners hear it
   /// with [notifyingValueTick] set, the save is owed and the timed save is
   /// armed unless it is armed already, so a continuous drag saves its newest
-  /// value at most once per [saveDebounce] and never later than that after
-  /// a tick. Otherwise it is an immediate change like any other.
+  /// value at most once per [timedSaveInterval], and a tick is durable no
+  /// later than that interval plus the write itself after it. Otherwise it
+  /// is an immediate change like any other.
   void valueChanged(SetState set) {
     if (set.done || finishPending) {
       notifyListeners();
       return;
     }
+    // After [dispose] this arms a timer before the debug assert in
+    // [_notify] fires; a registered controller is not disposed while its
+    // screen can still report ticks.
     if (_draftStore != null && _draft != null) {
       _savePending = true;
       _valueTicks++;
@@ -1367,7 +1372,7 @@ class ActiveSessionController extends ChangeNotifier {
     }
     _saveTimer?.cancel();
     final epoch = _saveTimerEpoch = _saveEpoch;
-    _saveTimer = _createSaveTimer(saveDebounce, () => _timedSave(epoch));
+    _saveTimer = _createSaveTimer(timedSaveInterval, () => _timedSave(epoch));
   }
 
   /// Waits until no save queued on the persistence tail is left (tests).
@@ -2377,11 +2382,6 @@ class ActiveSessionController extends ChangeNotifier {
   }
 
   // ── Mutations ─────────────────────────────────────────────────────────────
-
-  /// Notifies listeners after a caller mutates a [SetState] directly
-  /// (e.g. weight/reps/RIR changed by a stepper — the set is mutated in-place
-  /// by the UI and this method propagates the rebuild).
-  void markChanged() => notifyListeners();
 
   /// Stores [text] as [set]'s [metric]. With [asValueChange] (the live
   /// editor's ruler, typed value or removal) listeners hear it through
