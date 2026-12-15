@@ -109,9 +109,9 @@ device install or publication without the owner's word.
 | --- | --- | --- | --- |
 | Design review | Done | `178a2322`, `74ee1cf3`, `0ff159cd` | REVISE on the first draft; three saving findings on the second; PASS on the third |
 | T1 Store open detector | Done | `3ac18ca9`..`f47cbb5c`, `1f2a768b`..`deab3e22` | PASS with minors, fixed; re-check PASS with minors |
-| T2 Catalog check | Done; final review fixes open | `391fc0dc`..`9dfd0e53`, `2492db81`..`2be61d42` | PASS with minors, fixed (tests and documents only) |
-| T3 Draft saving | Done; final review tests open | `383d44e1`, `c4a21bca`, `cb4311dc`..`ebd36326` | PASS with minors, fixed; re-check PASS with minors |
-| Final review | Fixes open | `5f18c985`..`15f1fef2` | PASS with findings to fix before delivery |
+| T2 Catalog check | Done | `391fc0dc`..`9dfd0e53`, `2492db81`..`2be61d42`, `f430c45e`..`850ac908` | PASS with minors, fixed (tests and documents only) |
+| T3 Draft saving | Done | `383d44e1`, `c4a21bca`, `cb4311dc`..`ebd36326`, `ae9605fb`, `7d47975f` | PASS with minors, fixed; re-check PASS with minors |
+| Final review | Done | `5f18c985`..`15f1fef2`; fixes `b7af8e34`..`7d47975f` | PASS with findings, fixed; re-check PASS with minors |
 | T4 Phone record | Open | | |
 
 Notes:
@@ -201,4 +201,20 @@ Notes:
   the next immediate event or leaving the app; a full or trimmed cache refuses the open
   and leaves the store untouched; the gain on a phone is not measured.
 
-Next: the final review fixes and their re-check, the acceptance record, then the phone record.
+- Final review fixes (`b7af8e34`..`7d47975f`): the three tests that keep the store check
+  off the UI isolate now read, through the preflight hook, which isolate each of the five
+  points ran on, and fail when the check is run inline (their control writes about 0.55 GB
+  to the temporary directory); the source test is named for what it scans; the file mode
+  launch tests skip as root and unlock before cleanup; the timing build logs the started
+  load's own duration on a line of its own (`started-catalog-load`), because the open
+  line's `store` and `catalog` phases overlap; a timed write held across the selection
+  upgrade and a typed value and the effort chip on the screen have tests. Not done: the
+  muscle and browse bundles' bytes entry points stay unmarked, since the analyzer refuses
+  a test-only member called from another test-only member.
+- Re-check of the fixes: no defect; every mutation it tried fails the test meant for it.
+  Not exercised: the root skip, and the effort chip's assertion on its own.
+- Integrated checks at `7d47975f`: `make -C app test` → 5,415 passed, 19 skipped;
+  `make -C app alkion-store-recovery` → PASS; `make -C app analyze` and
+  `make -C app format` → clean. Host evidence is in [acceptance](../alkion/acceptance.md).
+
+Next: the phone record (T4), with the owner's go-ahead for the install.
