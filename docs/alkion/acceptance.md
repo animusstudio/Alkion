@@ -11,15 +11,16 @@ observed: 2026-11-11
 [Plan](../plans/2026-12-14-startup-draft-saving.md) and
 [specification](../specs/2026-12-14-startup-draft-saving.md), branch
 `perf/startup-draft-saving-20261214` @ `7d47975f`. Host checks (Linux, synthetic stores and
-the bundled catalog) and a phone record of the cold start. **The ruler drag is not recorded
-on the phone**: that part of plan T4 is open.
+the bundled catalog) and a phone record of the cold start and the ruler drag.
 
 - Phone record: Android 17 phone at 120 Hz, the synthetic year, local release builds with
   the timing flag, four cold starts each. The open of the runtime takes a median of 842 ms
   (797 to 887), was 2,295; the store check 208 ms, was 1,043; the first frame since `main`
   931 ms, was 2,391; the launch time reported by Android 451 ms, was 1,282. The catalog
   load takes 817 ms on its own and is what the open now waits for. The store opened
-  through the copy and both checkpoints on every launch. No crash, ANR or error screen.
+  through the copy and both checkpoints on every launch. A 3 s ruler drag has a worst
+  build of 4.9 ms, the same as before this change (three scripted runs each); the fewer
+  draft saves do not show in frame times. No crash, ANR or error screen.
 
 - PASS: `make -C app test` (5,415 passed, 19 skipped), `make -C app alkion-store-recovery`,
   `make -C app analyze`, `make -C app format`. One review per task and a final review of the
@@ -44,9 +45,8 @@ on the phone**: that part of plan T4 is open.
   leaves the store untouched.
 - Not checked on the host: where Android puts the temporary directory and whether the
   system trims it during an open; a killed process (the tests close and reopen the store).
-- Not checked on the phone: frames and saves during a ruler drag (no frame lines were
-  captured for the live workout on this build); a trimmed or full temporary directory; an
-  end of the process during a drag.
+- Not checked on the phone: the number of draft saves during a drag (counted on the host
+  only); a trimmed or full temporary directory; an end of the process during a drag.
 
 ## Fast navigation: host checks and phone record, 2026-12-15
 
@@ -57,15 +57,17 @@ on the phone**: that part of plan T4 is open.
   `make -C app format`. One review per task. Rebuild and store call budgets are asserted
   by host tests (plan A2 to A8).
 - Phone record (plan A11): Android 17 phone at 120 Hz, the synthetic year, local release
-  builds with the timing flag at `5af254ac` (before) and `863f284f` (after), one pass per
-  step. Workout start: worst build 111.0 ms and 15 frames over 16.6 ms before, 3.4 ms and
-  none after. Ruler drag of 3 s: 196 frames drawn with a worst build of 83.2 ms before, 334
-  and 5.1 ms after. History: worst build 34.0 ms before, 17.8 after. Progress sections:
-  114.7 ms before, 51.0 after. No crash, ANR or error screen.
+  builds with the timing flag at `5af254ac` (before) and `863f284f` (after). Worst build,
+  median of three scripted runs: workout start 165.0 ms before, 52.1 after; ruler drag
+  36.1 ms before, 4.9 after; set log 47.7 ms before, 16.9 after. One pass: History 34.0 ms
+  before, 17.8 after; Progress sections 114.7 ms before, 51.0 after. No crash, ANR or
+  error screen.
 - Unchanged by this plan: cold start (open total about 2.3 s on both builds) and raster
-  times. Still slow: tab changes, with a worst build near 50 ms on both builds.
-- Limits: one pass per step; the before pass of the live workout was driven by hand, so
-  its set log and later windows are not comparable.
+  times, which miss the 8.3 ms of a 120 Hz frame on the tab screens (9 to 20 ms). The
+  50 ms build on a tab change is the first visit to Profile after a launch.
+- Limits: one pass for the steps outside the live workout; the phone ran some live
+  workout runs at 60 Hz and the mode was not logged per run, so frame counts are not
+  compared.
 
 ## Wave 3 complete APK device check — 2026-12-11
 

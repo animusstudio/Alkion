@@ -133,13 +133,15 @@ Decided on the phone record of 2026-12-15 (task state notes):
 
 - Dropped for now: History decode off the UI isolate or in slices. Opening and scrolling
   History on the synthetic year has a worst build of 17.8 ms after this plan (34.0 before).
-- Proposed next, as its own plan and with a profile trace first: tab changes. Their worst
-  build stays near 50 ms on every build (48.5 after, 58.6 before) and 16 frames of one pass
-  run over 16.6 ms. The record cannot say which of the listed costs causes it (the body's
-  first WebView, shared watch streams, the ambient canvas layer), so none of them gets a
-  number yet. A Progress section change is the second candidate (worst build 51.0 ms).
-- Not measured by this record, left unnumbered: list-sized artwork, picker fling, long
-  Exercise and Bodyweight logs, and the catalog index build frame noted at T5.
+- Approved by the owner on 2026-12-15 as its own plan, measurement first: the cost of
+  drawing a frame on the tab screens. With taps logged one by one, an ordinary tab change
+  builds in 3 to 8 ms; the 50 ms build is the first visit to Profile after a launch (Today
+  28 ms). What misses frames is the raster side: 9 to 20 ms per frame on the tab screens
+  against 8.3 ms at 120 Hz, before and after this plan. The body's first WebView, the
+  ambient canvas layer and the dot charts are the candidates; the new plan measures them.
+- Not measured by this record, left unnumbered: shared watch streams, list-sized artwork,
+  picker fling, long Exercise and Bodyweight logs, and the catalog index build frame noted
+  at T5.
 
 ## Task state
 
@@ -202,10 +204,10 @@ Notes:
 - Left as is from the T4 re-check: the controller notes edited blocks also when no upgrade
   is pending (bounded by the number of blocks, dropped with the workout).
 
-- Phone record, 2026-12-15 (A11): the owner's Android 17 phone at 120 Hz, animation scales
+- Phone record, 2026-12-15 (A11): the owner's Android 17 phone, 120 Hz in the first pass, animation scales
   at 1, the synthetic year (183 workouts), local release builds with the timing flag, driven
-  over adb. Before is `5af254ac`, after is `863f284f`. One pass per step, so a difference
-  of a few frames means nothing.
+  over adb. Before is `5af254ac`, after is `863f284f`. One pass per step unless a row says
+  otherwise, so a difference of a few frames means nothing.
 
   | Step | Before | After |
   | --- | --- | --- |
@@ -214,17 +216,20 @@ Notes:
   | Tab changes: worst build, frames over 16.6 ms | 58.6 ms, 27 of 774 | 48.5 ms, 16 of 941 |
   | History open and scroll: worst build, over 16.6 ms | 34.0 ms, 6 of 630 | 17.8 ms, 8 of 621 |
   | Progress sections: worst build, over 16.6 ms | 114.7 ms, 14 of 321 | 51.0 ms, 10 of 335 |
-  | Workout start: frames, worst build, over 16.6 ms | 64, 111.0 ms, 15 | 11, 3.4 ms, 0 |
-  | Live workout idle, 3 s: frames, worst build | 96, 82.0 ms | 4, 4.9 ms |
-  | Ruler drag, 3 s: frames drawn, worst build | 196, 83.2 ms | 334, 5.1 ms |
-  | Set log and 2 s: worst build, over 16.6 ms | 99.0 ms, 8 of 103 | 21.6 ms, 3 of 55 |
+  | Workout start, worst build, median of 3 (range) | 165.0 ms (147 to 166) | 52.1 ms (48 to 55) |
+  | Live workout idle, 3 s, worst build | 17.5 ms (13 to 33) | 5.4 ms (4.5 to 5.9) |
+  | Ruler drag, 3 s, worst build | 36.1 ms (34 to 37) | 4.9 ms (4.6 to 5.7) |
+  | Set log and 2 s, worst build | 47.7 ms (42 to 58) | 16.9 ms (16 to 18) |
 
   Cold start is unchanged by this plan, as expected: store and catalog checks take about
-  1.0 and 1.1 s on both builds and belong to the startup plan. Limits: the before pass of
-  the live workout was driven by hand and a system banner delayed its end, so only its
-  workout start and drag rows compare fairly; raster times did not move (worst 26 to 47 ms
-  in every step on both builds); the first cold run after the install of the after build
-  was not a cold start and is left out. No crash, ANR or error screen.
+  1.0 and 1.1 s on both builds and belong to the startup plan. The four live workout rows
+  come from a second pass the same day, three scripted runs per build from a cold start;
+  the first pass of that step was driven by hand on the before build and its windows
+  ignored a 1.1 s difference between the host and phone clocks, so its numbers are not
+  used. Limits: raster times did not move (worst 20 to 95 ms in the live workout, 26 to 47
+  ms elsewhere, on both builds); the phone ran some of the second-pass runs at 60 Hz and
+  the mode was not logged per run, so frame counts and counts of slow frames are not
+  compared; the first cold run after the install of the after build was not a cold start
+  and is left out. No crash, ANR or error screen.
 
-Next: delivery with the branches this one stacks on; the tab change follow-up needs the
-owner's word.
+Next: delivery with the branches this one stacks on.
