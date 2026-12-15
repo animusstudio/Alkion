@@ -226,25 +226,13 @@ class _DaySlotCardState extends State<DaySlotCard> {
               _header(context, narrow),
               // The body stays mounted while it folds away, so a collapse
               // shrinks the body itself rather than an empty surface.
-              TweenAnimationBuilder<double>(
-                tween: Tween(end: widget.expanded ? 1 : 0),
-                duration: Motion.of(context, Motion.base),
-                curve: Motion.curve,
-                // Built from the first frame of an expand; dropped once a
-                // collapse has finished.
-                builder: (context, open, _) => open == 0 && !widget.expanded
-                    ? const SizedBox(width: double.infinity)
-                    : ClipRect(
-                        child: Align(
-                          alignment: Alignment.topCenter,
-                          heightFactor: open,
-                          child: Padding(
-                            key: const ValueKey('day-slot-body'),
-                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                            child: _body(context),
-                          ),
-                        ),
-                      ),
+              Fold(
+                open: widget.expanded,
+                child: Padding(
+                  key: const ValueKey('day-slot-body'),
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                  child: _body(context),
+                ),
               ),
             ],
           );
@@ -411,11 +399,19 @@ class _DaySlotCardState extends State<DaySlotCard> {
           expanded: _more,
           onTap: widget.enabled ? () => setState(() => _more = !_more) : null,
         ),
-        if (_more) ...[
-          _warmups(context),
-          if (hasLoadRow(_draft)) _load(context),
-          ?rir,
-        ],
+        Fold(
+          open: _more,
+          child: _more
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _warmups(context),
+                    if (hasLoadRow(_draft)) _load(context),
+                    ?rir,
+                  ],
+                )
+              : null,
+        ),
       ],
     );
   }

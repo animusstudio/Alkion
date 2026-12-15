@@ -8,6 +8,7 @@ import '../session/session_manager.dart';
 import '../store/local_store.dart';
 import '../theme/app_theme.dart';
 import '../theme/alkion_icon.dart';
+import '../theme/motion.dart';
 import '../theme/typography.dart';
 import '../theme/tokens.dart';
 import '../widgets/delete_button.dart';
@@ -607,141 +608,155 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
                       ? null
                       : () => setState(() => _advanced = !_advanced),
                 ),
-                if (_advanced) ...[
-                  PlanSection(
-                    l.exerciseEditorDefaultPrescription,
-                    hint: l.trainingAdvancedHint,
-                  ),
-                  _optional(
-                    l.trainingReps,
-                    _repLow != null ||
-                        _repHigh != null ||
-                        _retained('default_rep_low') ||
-                        _retained('default_rep_high'),
-                    () {
-                      _repLow = 8;
-                      _repHigh = 8;
-                      _touchReps();
-                    },
-                    () {
-                      _repLow = null;
-                      _repHigh = null;
-                      _touchReps();
-                    },
-                    qualifiedRepPair(_repLow, _repHigh) == null
-                        ? TrainingAction(
-                            l.trainingRepairReps,
-                            onTap: _controlsLocked
-                                ? null
-                                : () => setState(() {
-                                    _repLow = 8;
-                                    _repHigh = 8;
-                                    _touchReps();
-                                  }),
-                          )
-                        : RepControls(
-                            low: _repLow ?? 8,
-                            high: _repHigh ?? 8,
-                            enabled: !_controlsLocked,
-                            currentValues: () =>
-                                qualifiedRepPair(_repLow, _repHigh)!,
-                            onChanged: (a, b) => setState(() {
-                              _repLow = a;
-                              _repHigh = b;
-                              _touchReps();
-                            }),
-                          ),
-                  ),
-                  _optionalNumber(l.dayEditorWorkingSets, _workSets, 3, 1, (v) {
-                    _workSets = v;
-                    _touched.add('default_working_sets');
-                  }),
-                  _optionalNumber(l.dayEditorWarmups, _warmupSets, 0, 0, (v) {
-                    _warmupSets = v;
-                    _touched.add('default_warmup_sets');
-                  }),
-                  _optional(
-                    l.exerciseEditorRest,
-                    _restSeconds != null,
-                    () {
-                      _restSeconds = 90;
-                      _touched.add('default_rest_seconds');
-                    },
-                    () {
-                      _restSeconds = null;
-                      _touched.add('default_rest_seconds');
-                    },
-                    Field(
-                      label: l.exerciseEditorRest,
-                      hint: l.exerciseEditorRestHint,
-                      child: WStepper(
-                        value: (_restSeconds ?? 90).toDouble(),
-                        step: 15,
-                        format: (v) => l.exerciseEditorRestSeconds(v.round()),
-                        formatForEdit: (v) => v.round().toString(),
-                        onChanged: (v) {
-                          if (_controlsLocked) return;
-                          setState(() {
-                            _restSeconds = v.round();
-                            _touched.add('default_rest_seconds');
-                          });
-                        },
-                        min: 0,
-                        editable: !_controlsLocked,
-                        allowDecimal: false,
-                        semanticLabel: l.exerciseEditorRest,
+                Fold(
+                  open: _advanced,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      PlanSection(
+                        l.exerciseEditorDefaultPrescription,
+                        hint: l.trainingAdvancedHint,
                       ),
-                    ),
-                  ),
-                  _optional(
-                    l.trainingRirTarget,
-                    _rirLow != null ||
-                        _rirHigh != null ||
-                        _retained('default_rir_low') ||
-                        _retained('default_rir_high'),
-                    () {
-                      _rirLow = 1;
-                      _rirHigh = 1;
-                      _touchRir();
-                    },
-                    () {
-                      _rirLow = null;
-                      _rirHigh = null;
-                      _touchRir();
-                    },
-                    Column(
-                      children: [
-                        Text(
-                          l.trainingRirExplanation,
-                          style: WorkoutType.body(size: 12, color: tokens.dim),
+                      _optional(
+                        l.trainingReps,
+                        _repLow != null ||
+                            _repHigh != null ||
+                            _retained('default_rep_low') ||
+                            _retained('default_rep_high'),
+                        () {
+                          _repLow = 8;
+                          _repHigh = 8;
+                          _touchReps();
+                        },
+                        () {
+                          _repLow = null;
+                          _repHigh = null;
+                          _touchReps();
+                        },
+                        qualifiedRepPair(_repLow, _repHigh) == null
+                            ? TrainingAction(
+                                l.trainingRepairReps,
+                                onTap: _controlsLocked
+                                    ? null
+                                    : () => setState(() {
+                                        _repLow = 8;
+                                        _repHigh = 8;
+                                        _touchReps();
+                                      }),
+                              )
+                            : RepControls(
+                                low: _repLow ?? 8,
+                                high: _repHigh ?? 8,
+                                enabled: !_controlsLocked,
+                                currentValues: () =>
+                                    qualifiedRepPair(_repLow, _repHigh)!,
+                                onChanged: (a, b) => setState(() {
+                                  _repLow = a;
+                                  _repHigh = b;
+                                  _touchReps();
+                                }),
+                              ),
+                      ),
+                      _optionalNumber(l.dayEditorWorkingSets, _workSets, 3, 1, (
+                        v,
+                      ) {
+                        _workSets = v;
+                        _touched.add('default_working_sets');
+                      }),
+                      _optionalNumber(l.dayEditorWarmups, _warmupSets, 0, 0, (
+                        v,
+                      ) {
+                        _warmupSets = v;
+                        _touched.add('default_warmup_sets');
+                      }),
+                      _optional(
+                        l.exerciseEditorRest,
+                        _restSeconds != null,
+                        () {
+                          _restSeconds = 90;
+                          _touched.add('default_rest_seconds');
+                        },
+                        () {
+                          _restSeconds = null;
+                          _touched.add('default_rest_seconds');
+                        },
+                        Field(
+                          label: l.exerciseEditorRest,
+                          hint: l.exerciseEditorRestHint,
+                          child: WStepper(
+                            value: (_restSeconds ?? 90).toDouble(),
+                            step: 15,
+                            format: (v) =>
+                                l.exerciseEditorRestSeconds(v.round()),
+                            formatForEdit: (v) => v.round().toString(),
+                            onChanged: (v) {
+                              if (_controlsLocked) return;
+                              setState(() {
+                                _restSeconds = v.round();
+                                _touched.add('default_rest_seconds');
+                              });
+                            },
+                            min: 0,
+                            editable: !_controlsLocked,
+                            allowDecimal: false,
+                            semanticLabel: l.exerciseEditorRest,
+                          ),
                         ),
-                        if (_rirLow != null &&
-                            _rirHigh != null &&
-                            _rirLow! >= rirMin &&
-                            _rirHigh! <= rirMax &&
-                            _rirLow! <= _rirHigh!) ...[
-                          _rirField(l.dayEditorRirLow, _rirLow!, true),
-                          _rirField(l.dayEditorRirHigh, _rirHigh!, false),
-                        ] else ...[
-                          Text(
-                            l.trainingRirUnavailable,
-                            style: WorkoutType.body(color: tokens.dim),
-                          ),
-                          TrainingAction(
-                            l.trainingRepairRir,
-                            onTap: _controlsLocked
-                                ? null
-                                : () => setState(() {
-                                    _rirLow = 1;
-                                    _rirHigh = 1;
-                                    _touchRir();
-                                  }),
-                          ),
-                        ],
-                      ],
-                    ),
+                      ),
+                      _optional(
+                        l.trainingRirTarget,
+                        _rirLow != null ||
+                            _rirHigh != null ||
+                            _retained('default_rir_low') ||
+                            _retained('default_rir_high'),
+                        () {
+                          _rirLow = 1;
+                          _rirHigh = 1;
+                          _touchRir();
+                        },
+                        () {
+                          _rirLow = null;
+                          _rirHigh = null;
+                          _touchRir();
+                        },
+                        Column(
+                          children: [
+                            Text(
+                              l.trainingRirExplanation,
+                              style: WorkoutType.body(
+                                size: 12,
+                                color: tokens.dim,
+                              ),
+                            ),
+                            if (_rirLow != null &&
+                                _rirHigh != null &&
+                                _rirLow! >= rirMin &&
+                                _rirHigh! <= rirMax &&
+                                _rirLow! <= _rirHigh!) ...[
+                              _rirField(l.dayEditorRirLow, _rirLow!, true),
+                              _rirField(l.dayEditorRirHigh, _rirHigh!, false),
+                            ] else ...[
+                              Text(
+                                l.trainingRirUnavailable,
+                                style: WorkoutType.body(color: tokens.dim),
+                              ),
+                              TrainingAction(
+                                l.trainingRepairRir,
+                                onTap: _controlsLocked
+                                    ? null
+                                    : () => setState(() {
+                                        _rirLow = 1;
+                                        _rirHigh = 1;
+                                        _touchRir();
+                                      }),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ],
             ),
           ),

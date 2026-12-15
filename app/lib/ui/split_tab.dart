@@ -15,6 +15,7 @@ import '../l10n/app_localizations.dart';
 import '../store/local_store.dart';
 import '../theme/app_theme.dart';
 import '../theme/alkion_icon.dart';
+import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import '../util/dates.dart';
@@ -391,11 +392,13 @@ class _SplitTabState extends State<SplitTab> {
                 expanded: _showInactive || !days.any((d) => d.isActive),
                 onTap: () => setState(() => _showInactive = !_showInactive),
               ),
-              if (_showInactive || !days.any((d) => d.isActive))
-                ...days
-                    .where((d) => d.active == false)
-                    .map(
-                      (day) => Column(
+              Fold(
+                open: _showInactive || !days.any((d) => d.isActive),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final day in days.where((d) => d.active == false))
+                      Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _card(day),
@@ -412,7 +415,9 @@ class _SplitTabState extends State<SplitTab> {
                           ),
                         ],
                       ),
-                    ),
+                  ],
+                ),
+              ),
             ],
             if (days.any((d) => d.active == null)) ...[
               Text(
