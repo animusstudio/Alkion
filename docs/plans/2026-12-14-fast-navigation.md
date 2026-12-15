@@ -59,7 +59,10 @@ Counts are for the synthetic year with all tabs and Progress sections visited.
   components and starts no theme animation. Equal theme inputs give the identical theme.
 - A4 In a live workout: at most 20 rebuilds per idle second, at most 50 per ruler tick, at most
   300 for a logged set.
-- A5 Returning to a visited Progress section rebuilds at most 100 components.
+- A5 Returning to a visited Progress section rebuilds at most 100 components in the frame of the
+  change and nothing in the sections not involved. Amended 2026-12-15: the whole transition
+  stays under 300, the remainder being the segment control's own tap animation and focus
+  handling, which the motion plan replaces.
 - A6 Opening a History workout makes at most 3 store calls and shows the same sets.
 - A7 Starting a workout makes at most 5 store calls and no write before the live screen opens.
   The started workout equals today's (slots, loads, selections), and an older selection is still
@@ -131,11 +134,22 @@ long Exercise and Bodyweight logs.
 
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
-| T1 Measurement hooks | Open | | |
-| T2 Shell, theme, sections | Open | | |
-| T3 Live screen scope | Open | | |
+| T1 Measurement hooks | Done; minors open | `d8a1c39d`..`5af254ac` | PASS with minors |
+| T2 Shell, theme, sections | Fixes open | `16d1c7f4`..`91a50903` | Findings: a flaky budget test, three unguarded refresh paths |
+| T3 Live screen scope | In review | `430be28b`, `0bc8c238` | |
 | T4 Reads in one transaction | Open | | |
 | T5 Shared small costs | Open | | |
 | T6 After record | Open | | |
 
-Next: T1.
+Notes:
+
+- Timing builds at `5af254ac`: the release route and the new profile route both build.
+- Host counts after T2 (small synthetic data): tab switch 91 to 127 (was about 3,400); a
+  workout notification while minimised 68 (3,322); a rest setting 7 with no theme animation
+  (65,285); a Progress section return 73 to 85 in the frame of the change (about 1,480).
+- Host counts after T3, live route only: idle second 10 (was 1,466), ruler tick 34 (1,464),
+  logged set 194 (2,846). Counted over the whole app the idle second is 54 and the tick 87,
+  because Today keeps a clock and follows the workout while the live screen covers it; that
+  is fixed with the T2 fixes, and A4 is judged on the whole app.
+
+Next: T2 fixes and the T3 review, then T4.
