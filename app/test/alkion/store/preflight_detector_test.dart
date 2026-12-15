@@ -170,13 +170,20 @@ Map<String, String> _state(String source) => {
       followLinks: false,
     )) {
       FileSystemEntityType.notFound => 'absent',
-      FileSystemEntityType.file =>
-        'file ${sha256.convert(File('$source$suffix').readAsBytesSync())}',
+      FileSystemEntityType.file => _fileState('$source$suffix'),
       FileSystemEntityType.link =>
         'link ${Link('$source$suffix').targetSync()}',
       final other => '$other',
     },
 };
+
+String _fileState(String path) {
+  try {
+    return 'file ${sha256.convert(File(path).readAsBytesSync())}';
+  } on FileSystemException {
+    return 'file unreadable';
+  }
+}
 
 /// The entry `lockInspection` leaves in the inspection directory.
 const _locked = 'locked';
@@ -635,6 +642,37 @@ void main() {
       });
     },
   );
+
+  group('a source that cannot be read at a checkpoint keeps its file system '
+      'error form (S1)', () {
+    for (final point in _checkpoints) {
+      test('main file made unreadable at ${point.name}: the open fails with '
+          'the error reading it, the store untouched and released', () async {
+        if (_canReadModeZero(temp)) {
+          markTestSkipped('the test process can read a mode-000 file');
+          return;
+        }
+        final mode = File(full.path).statSync().mode & 0x1ff;
+        try {
+          final points = await full.expectRefused(
+            [_step(point, 'unreadable')],
+            _changed,
+            matcher: isA<PathAccessException>().having(
+              (e) => e.path,
+              'path',
+              full.path,
+            ),
+          );
+          expect(points, _allPoints);
+        } finally {
+          Process.runSync('chmod', [mode.toRadixString(8), full.path]);
+        }
+        expect(_state(full.path), full.pristineState());
+        File(_planPath(full.path)).deleteSync();
+        await (await full.open()).close();
+      });
+    }
+  });
 
   group('a source change before or during the capture', () {
     for (final (suffix, point) in [
