@@ -1,3 +1,4 @@
+import '../support/fold_trace.dart';
 import 'package:alkion/catalog/catalog.dart';
 import 'package:alkion/catalog_ui/catalog_measurement_form.dart';
 import 'package:alkion/data/catalog_load_history.dart';
@@ -995,5 +996,51 @@ void main() {
       expect((removed, changed), (0, 0));
       expect(draft.changedFields, isEmpty);
     });
+  });
+
+  testWidgets('a card and its More row fold, the card below moving only '
+      'with them', (tester) async {
+    await _pumpHost(
+      tester,
+      _Host(entries: [_Entry('a', loaded()), _Entry('b', loaded())]),
+    );
+    final card = foldsIn(find.byKey(const ValueKey('a'))).first;
+    final below = toggleOf('b');
+    expectFoldsAlone(
+      await traceFolds(
+        tester,
+        folds: card,
+        neighbour: below,
+        change: () => tester.tap(toggleOf('a')),
+      ),
+      reason: 'card',
+    );
+    expectFoldsAlone(
+      await traceFolds(
+        tester,
+        folds: card,
+        neighbour: below,
+        change: () => tester.tap(moreOf('a')),
+      ),
+      reason: 'More',
+    );
+    var midway = false;
+    expectFoldsAlone(
+      await traceFolds(
+        tester,
+        folds: card,
+        neighbour: below,
+        change: () => tester.tap(toggleOf('a')),
+        atFrame: {
+          12: () => midway = find
+              .byKey(const ValueKey('day-slot-body'))
+              .evaluate()
+              .isNotEmpty,
+        },
+      ),
+      reason: 'collapse',
+    );
+    expect(midway, isTrue, reason: 'the body is mounted mid-collapse');
+    expect(find.byKey(const ValueKey('day-slot-body')), findsNothing);
   });
 }

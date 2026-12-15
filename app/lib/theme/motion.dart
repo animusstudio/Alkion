@@ -625,6 +625,9 @@ class RenderFold extends RenderProxyBox {
 
   /// Set by a fold inside while it moves during this object's layout.
   bool _innerMoved = false;
+
+  /// Whether the last layout was of an open fold.
+  bool _laidOutOpen = false;
   final _clip = LayerHandle<ClipRectLayer>();
 
   /// Whether a motion is under way.
@@ -696,9 +699,8 @@ class RenderFold extends RenderProxyBox {
     final double height;
     final to = _to;
     final previous = hasSize ? size.height : null;
-    if (to == null ||
-        !_animate ||
-        _innerMoved && _open && to == previous && _simulation == null) {
+    final resting = _laidOutOpen && _simulation == null && to == previous;
+    if (to == null || !_animate || _innerMoved && _open && resting) {
       _stop();
       _to = target;
       height = target;
@@ -731,7 +733,8 @@ class RenderFold extends RenderProxyBox {
       height = current;
     }
     size = constraints.constrain(Size(width, height));
-    if (_simulation != null || size.height != previous) {
+    _laidOutOpen = _open;
+    if (previous != null && (_simulation != null || size.height != previous)) {
       _outer?._innerMoved = true;
     }
     if (!_open && _simulation == null && child != null) _queueClosed();
