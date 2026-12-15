@@ -1,6 +1,6 @@
 # Startup and draft saving
 
-Status: Approved by the owner 2026-12-14 (Full lane: store open integrity check, catalog verification, draft
+Status: **Done** 2026-12-15. Approved by the owner 2026-12-14 (Full lane: store open integrity check, catalog verification, draft
 durability). Design review passed after two revisions. Spec: [startup and draft saving](../specs/2026-12-14-startup-draft-saving.md).
 Branch `perf/startup-draft-saving-20261214`, started from the
 [fast navigation](2026-12-14-fast-navigation.md) branch after its T2 (both change
@@ -251,4 +251,4 @@ Notes:
   at about 0.9 s skipping it would save little. The catalog load of about 0.8 s on the
   phone is the larger remaining cost and has no plan yet.
 
-Next: delivery with the branches this one stacks on.
+Next: nothing in this plan. The catalog load of about 0.8 s on the phone has no plan yet.
