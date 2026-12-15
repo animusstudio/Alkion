@@ -16,6 +16,7 @@ import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import '../util/dates.dart';
+import '../util/timing_log.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/settle.dart';
 import 'bodyweight_view.dart';
@@ -461,7 +462,10 @@ class ProgressScreenState extends State<ProgressScreen>
       _show();
     });
     _syncMusclesVisible();
-    if (section != from) _moveSettle();
+    if (section != from) {
+      if (timingLogEnabled) markTimingNavigation('section-${section.name}');
+      _moveSettle();
+    }
   }
 
   String _label(AppLocalizations l, ProgressSection section) =>
