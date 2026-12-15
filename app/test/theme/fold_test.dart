@@ -263,6 +263,35 @@ void main() {
     expect(foldHeight(tester), 0);
   });
 
+  testWidgets('a resting fold follows a fold inside it frame for frame', (
+    tester,
+  ) async {
+    Widget nested(bool inner) => host(
+      open: true,
+      body: Column(
+        key: _body,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 50),
+          Fold(open: inner, child: const SizedBox(height: 200)),
+        ],
+      ),
+    );
+    double inner() => tester.getSize(find.byType(Fold).last).height;
+    double outer() => tester.getSize(find.byType(Fold).first).height;
+    await tester.pumpWidget(nested(true));
+    expect(outer(), 250);
+    for (final open in [false, true]) {
+      await tester.pumpWidget(nested(open));
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(frame);
+        expect(outer(), 50 + inner());
+      }
+      expect(inner(), open ? 200 : 0);
+    }
+    expect(idle(tester), isTrue);
+  });
+
   testWidgets('a closing body takes no taps', (tester) async {
     var taps = 0;
     final body = GestureDetector(

@@ -648,6 +648,10 @@ class _FoldBox extends SingleChildRenderObjectWidget {
 /// ticker is started for the following frames. Layout never notifies a
 /// listener, so nothing is marked dirty while this object lays out. Without
 /// [animate] the height is the target, at once, and no ticker runs.
+///
+/// A fold nested in an open, resting fold moves it too: while a fold inside
+/// is moving, this one follows its child's height frame for frame instead of
+/// chasing it on a motion of its own.
 class RenderFold extends RenderProxyBox {
   RenderFold({
     required bool open,
@@ -700,6 +704,12 @@ class RenderFold extends RenderProxyBox {
   double? _to;
 
   bool _closedQueued = false;
+
+  /// The nearest fold this one is inside, told when this one moves.
+  RenderFold? _outer;
+
+  /// Set by a fold inside while it moves during this object's layout.
+  bool _innerMoved = false;
   final _clip = LayerHandle<ClipRectLayer>();
 
   /// Whether a motion is under way.
@@ -727,12 +737,18 @@ class RenderFold extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
+    var ancestor = parent;
+    while (ancestor != null && ancestor is! RenderFold) {
+      ancestor = ancestor.parent;
+    }
+    _outer = ancestor as RenderFold?;
     if (_simulation != null) markNeedsLayout();
   }
 
   @override
   void detach() {
     _ticker?.stop();
+    _outer = null;
     super.detach();
   }
 
@@ -752,6 +768,7 @@ class RenderFold extends RenderProxyBox {
     final child = this.child;
     var width = constraints.minWidth;
     var childHeight = 0.0;
+    _innerMoved = false;
     if (child != null) {
       child.layout(_childConstraints, parentUsesSize: true);
       width = child.size.width;
@@ -760,7 +777,10 @@ class RenderFold extends RenderProxyBox {
     final target = _open ? childHeight : 0.0;
     final double height;
     final to = _to;
-    if (to == null || !_animate) {
+    final previous = hasSize ? size.height : null;
+    if (to == null ||
+        !_animate ||
+        _innerMoved && _open && to == previous && _simulation == null) {
       _stop();
       _to = target;
       height = target;
@@ -793,6 +813,9 @@ class RenderFold extends RenderProxyBox {
       height = current;
     }
     size = constraints.constrain(Size(width, height));
+    if (_simulation != null || size.height != previous) {
+      _outer?._innerMoved = true;
+    }
     if (!_open && _simulation == null && child != null) _queueClosed();
   }
 
