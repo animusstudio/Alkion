@@ -251,4 +251,4 @@ Notes:
   at about 0.9 s skipping it would save little. The catalog load of about 0.8 s on the
   phone is the larger remaining cost and has no plan yet.
 
-Next: delivery with the branches this one stacks on.
+Next: nothing in this plan. The catalog load of about 0.8 s on the phone has no plan yet.
