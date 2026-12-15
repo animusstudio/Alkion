@@ -141,7 +141,7 @@ long Exercise and Bodyweight logs.
 | T1 Measurement hooks | Done | `d8a1c39d`..`5af254ac`, `1eb161af` | PASS with minors, fixed |
 | T2 Shell, theme, sections | Done | `16d1c7f4`..`91a50903`, `4675a8b5`..`52d994cf` | Findings fixed; re-check PASS with minors |
 | T3 Live screen scope | Done | `430be28b`, `0bc8c238`, `b3085745`, `ad993777` | PASS with minors, fixed; re-check PASS with minors |
-| T4 Reads in one transaction | Fix re-check open | `52d1e419`..`7ea35f32`, `3af082b4`..`30d2ca52` | PASS with minors, fixed |
+| T4 Reads in one transaction | Done | `52d1e419`..`7ea35f32`, `3af082b4`..`30d2ca52` | PASS with minors, fixed; re-check PASS with minors |
 | T5 Shared small costs | Done | `7b5f5e82`, `fe1e1860` | PASS with minors, none to fix |
 | T6 After record | Open | | |
 
@@ -190,4 +190,9 @@ Notes:
   ends and blocks it for the build's length. T6 measures that frame on the phone; if it
   shows, the build is sliced or moved off the main isolate as a follow-up.
 
-Next: the T4 fix re-check, the full suite, then the phone record.
+- Integrated checks at `3cae0ec1` (2026-12-15): `make -C app analyze` → no issues;
+  `make -C app format` → 0 changed; `make -C app test` → 5,109 passed, 19 skipped.
+- Left as is from the T4 re-check: the controller notes edited blocks also when no upgrade
+  is pending (bounded by the number of blocks, dropped with the workout).
+
+Next: the phone record before and after (T6), with the owner's go-ahead.
