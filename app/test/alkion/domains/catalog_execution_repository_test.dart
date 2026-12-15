@@ -1322,9 +1322,11 @@ void main() {
       store = await open();
       expect(await store.inventory(), before);
       expect(
-        (await CatalogExecutionRepository.local(
-          store,
-        ).selectionsForExercise(first.exercise.id)).length,
+        (await store.readTransaction(
+          (tx) => CatalogExecutionRepository.local(
+            store,
+          ).selectionsForExerciseIn(tx, first.exercise.id),
+        )).length,
         2,
       );
     },
@@ -1702,10 +1704,13 @@ void main() {
       );
       expect(await personal.commitPrepared(prepared), 1);
       expect(await personal.commitPrepared(prepared), 1);
-      expect((await personal.load(bundleDigest: 'synthetic')).favorites, {
+      Future<CatalogPersonalState> load(String digest) => store.readTransaction(
+        (tx) => personal.loadIn(tx, bundleDigest: digest),
+      );
+      expect((await load('synthetic')).favorites, {
         'variant:synthetic@default',
       });
-      expect((await personal.load(bundleDigest: 'other')).favorites, isEmpty);
+      expect((await load('other')).favorites, isEmpty);
       final foreignProfile = await AlkionProfile.open(
         supportRoot: Directory(
           '${root.path}/foreign/dev.animusstudio.alkion.dev',
@@ -1876,7 +1881,9 @@ void main() {
       sets = await history.setsForSession('switch');
       expect(sets.first.catalog!.selection.contextLabel, '');
       expect(
-        (await repo.selectionsForExercise(a.exercise.id))
+        (await store.readTransaction(
+              (tx) => repo.selectionsForExerciseIn(tx, a.exercise.id),
+            ))
             .singleWhere((choice) => choice.contextId == a.selection.contextId)
             .contextLabel,
         'Renamed context',

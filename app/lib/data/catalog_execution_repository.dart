@@ -1844,20 +1844,12 @@ final class CatalogExecutionRepository {
   static const _selectionsSql =
       'SELECT execution_bytes FROM exercise_tracking_contexts WHERE profile_id=? AND exercise_id=? AND deleted=0 ORDER BY id';
 
-  Future<List<CatalogSelectionEvidence>> selectionsForExercise(
-    String id,
-  ) async => _selections(await db.getAll(_selectionsSql, [db.profileId, id]));
-
-  /// [selectionsForExercise] inside the read [tx].
+  /// The current selection of each of the exercise's setups, read in [tx].
   Future<List<CatalogSelectionEvidence>> selectionsForExerciseIn(
     LocalRead tx,
     String id,
-  ) async => _selections(await tx.getAll(_selectionsSql, [tx.profileId, id]));
-
-  static List<CatalogSelectionEvidence> _selections(
-    List<Map<String, dynamic>> rows,
-  ) => [
-    for (final row in rows)
+  ) async => [
+    for (final row in await tx.getAll(_selectionsSql, [tx.profileId, id]))
       CatalogSelectionEvidence.fromJson(
         decodeCatalogBytes(row['execution_bytes']!),
       ),

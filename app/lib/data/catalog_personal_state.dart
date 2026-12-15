@@ -38,10 +38,8 @@ final class CatalogPersonalStateStore {
   const CatalogPersonalStateStore.local(this.db);
   final LocalDatabase db;
   String _key(String digest) => 'exercise-discovery:$digest:shared';
-  Future<CatalogPersonalState> load({required String bundleDigest}) =>
-      db.readTransaction((tx) => loadIn(tx, bundleDigest: bundleDigest));
 
-  /// [load] inside the read [tx].
+  /// The personal state saved for [bundleDigest], read in [tx].
   Future<CatalogPersonalState> loadIn(
     LocalRead tx, {
     required String bundleDigest,
