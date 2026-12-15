@@ -67,6 +67,97 @@ Future<bool> confirmRemoveSessionSet(BuildContext context, SetState set) async {
       true;
 }
 
+/// The entrance of something added to the live workout while its screen is
+/// open (an exercise, a set in an open exercise): it fades in and rises
+/// 12 dp over [Motion.base] on [Motion.curve], once. What the screen opens
+/// with has no entrance of its own: the route's is the one entrance.
+///
+/// [claim] runs once, as the widget mounts: true plays the entrance, false
+/// (or reduced motion) shows [child] at rest with no animation running.
+class LiveEntrance extends StatefulWidget {
+  const LiveEntrance({super.key, required this.claim, required this.child});
+
+  final bool Function() claim;
+  final Widget child;
+
+  @override
+  State<LiveEntrance> createState() => _LiveEntranceState();
+}
+
+class _LiveEntranceState extends State<LiveEntrance>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+  late final CurvedAnimation _a;
+  bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(
+      vsync: this,
+      duration: Motion.base,
+      value: widget.claim() ? 0 : 1,
+    );
+    _a = CurvedAnimation(parent: _c, curve: Motion.curve);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (_c.isCompleted) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _c.value = 1;
+    } else {
+      _c.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _a.dispose();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: _a,
+    child: AnimatedBuilder(
+      animation: _a,
+      builder: (_, child) => Transform.translate(
+        offset: Offset(0, 12 * (1 - _a.value)),
+        child: child,
+      ),
+      child: widget.child,
+    ),
+  );
+}
+
+/// Tracks which of a list's items enter: none of those it is first built
+/// with, then each item that appears later while [entering] allows it. An
+/// item that leaves and comes back counts as new.
+class LiveEntrances<T> {
+  final _seen = <T>{};
+  final _toEnter = <T>{};
+  bool _built = false;
+
+  /// Records the items of one build, in order.
+  void build(Iterable<T> items, {bool entering = true}) {
+    final current = items.toSet();
+    _seen.retainAll(current);
+    _toEnter.retainAll(current);
+    for (final item in current) {
+      if (_seen.add(item) && _built && entering) _toEnter.add(item);
+    }
+    _built = true;
+  }
+
+  /// Whether [item] still has its entrance to play; true once at most.
+  bool claim(T item) => _toEnter.remove(item);
+}
+
 /// A collapsible accordion card for one exercise in the active session.
 ///
 /// Renders the workout's live set as a [LiveSetCard] and every other set as
@@ -154,6 +245,9 @@ class _ExerciseBlockState extends State<ExerciseBlock>
   @override
   bool get wantKeepAlive => true;
 
+  /// Sets added while this exercise's sets show enter; the others do not.
+  final _setEntrances = LiveEntrances<String>();
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -172,6 +266,9 @@ class _ExerciseBlockState extends State<ExerciseBlock>
         widget.liveSetId != null &&
         block.allSets.any((s) => s.id == widget.liveSetId);
     final showSets = block.expanded || containsLive;
+    _setEntrances.build([
+      for (final s in block.allSets) s.id,
+    ], entering: showSets);
     final typed = block.allSets.any((set) => set.catalog != null);
 
     final prescription = formatPrescription(
@@ -530,7 +627,11 @@ class _ExerciseBlockState extends State<ExerciseBlock>
         ),
       );
     }
-    return Reveal(key: ValueKey(s.id), child: child);
+    return LiveEntrance(
+      key: ValueKey(s.id),
+      claim: () => _setEntrances.claim(s.id),
+      child: child,
+    );
   }
 
   /// A builder's "nothing" (an empty `SizedBox`) counts as no reference, so
