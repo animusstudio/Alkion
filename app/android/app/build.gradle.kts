@@ -219,6 +219,11 @@ android {
                 signingConfig = signingConfigs.getByName("debug")
             }
         }
+        // Created by the Flutter plugin from debug; profile tasks run only on
+        // the local profile test route, signed with the disposable debug key.
+        getByName("profile") {
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
     flavorDimensions += "installation"
     productFlavors {

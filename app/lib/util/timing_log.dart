@@ -23,7 +23,8 @@ void _print(String line) => print(line);
 /// Milliseconds with one decimal from microseconds.
 String _ms(int micros) => '${(micros / 1000).toStringAsFixed(1)}ms';
 
-/// Time since [markTimingMain], the first statement of `main`.
+/// Time since [markTimingMain], called at the start of `main` right after the
+/// release error surface is installed.
 final _sinceMain = Stopwatch();
 bool _openLogged = false, _shellLogged = false;
 int? _openFinishedMicros;
