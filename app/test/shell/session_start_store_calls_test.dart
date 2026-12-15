@@ -11,6 +11,7 @@ import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
+import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/active_session_screen.dart';
@@ -238,11 +239,76 @@ Future<void> seedOlderDay(FixtureDatabase d, SyntheticMuscleCatalog old) async {
   );
 }
 
+/// Forwards to [inner] but fails every catalog definition and setup action,
+/// as a store refusing the selection upgrade would; workouts still commit.
+final class _FailingCatalogActions implements LocalDatabase {
+  _FailingCatalogActions(this.inner);
+  final LocalDatabase inner;
+  static const failure = StoreException('synthetic_upgrade_refused');
+
+  @override
+  String get profileId => inner.profileId;
+
+  @override
+  StoreToken get token => inner.token;
+
+  @override
+  Future<LocalActionResult> apply(
+    LocalAction action,
+    Future<Object?> Function(LocalTransaction tx) mutate, {
+    StoreToken? expected,
+  }) => switch (action.action) {
+    LocalActionKind.catalogDefinitionCreate ||
+    LocalActionKind.catalogContextCreate ||
+    LocalActionKind.catalogContextRename => Future.error(failure),
+    _ => inner.apply(action, mutate, expected: expected),
+  };
+
+  @override
+  Future<List<Map<String, dynamic>>> getAll(
+    String sql, [
+    List<Object?> parameters = const [],
+  ]) => inner.getAll(sql, parameters);
+
+  @override
+  Future<Map<String, dynamic>> get(
+    String sql, [
+    List<Object?> parameters = const [],
+  ]) => inner.get(sql, parameters);
+
+  @override
+  Future<Map<String, dynamic>?> getOptional(
+    String sql, [
+    List<Object?> parameters = const [],
+  ]) => inner.getOptional(sql, parameters);
+
+  @override
+  Stream<List<Map<String, dynamic>>> watch(
+    String sql, {
+    List<Object?> parameters = const [],
+  }) => inner.watch(sql, parameters: parameters);
+
+  @override
+  Future<T> readTransaction<T>(
+    Future<T> Function(LocalRead tx) callback, {
+    StoreToken? expected,
+  }) => inner.readTransaction(callback, expected: expected);
+
+  @override
+  Future<T> writeTransaction<T>(
+    Future<T> Function(LocalTransaction tx) callback, {
+    StoreToken? expected,
+  }) => inner.writeTransaction(callback, expected: expected);
+}
+
 /// A start button over [harness]'s store, counted by [counter], with a
-/// manager whose drafts go through the same counter.
+/// manager whose drafts go through the same counter. With
+/// [failCatalogActions] the store refuses catalog definition and setup
+/// actions.
 final class _Launch {
-  _Launch(this.harness);
+  _Launch(this.harness, {this.failCatalogActions = false});
   final ScreenHarness harness;
+  final bool failCatalogActions;
   late StoreCallCounter counter;
   late SessionManager manager;
   late DayTemplate day;
@@ -262,7 +328,12 @@ final class _Launch {
       .fold(0, (n, e) => n + e.value);
 
   Future<void> mount(WidgetTester tester, {int starts = 1}) async {
-    counter = StoreCallCounter(harness.database, log: events);
+    counter = StoreCallCounter(
+      failCatalogActions
+          ? _FailingCatalogActions(harness.database)
+          : harness.database,
+      log: events,
+    );
     await tester.runAsync(() async {
       manager = SessionManager(draftStore: DraftStore.local(counter));
       day = (await DayTemplateRepository.local(
@@ -502,6 +573,61 @@ void main() {
       await harness.unmount(tester);
     });
   }
+
+  testWidgets('a failing upgrade leaves the workout as built, reports once '
+      'and blocks neither logging nor finishing', (tester) async {
+    final old = SyntheticMuscleCatalog();
+    final current = SyntheticMuscleCatalog(previous: old, role: 'secondary');
+    final bundle = current.load();
+    await harness.open(
+      tester,
+      catalog: bundle,
+      seed: (d) => seedOlderDay(d, old),
+    );
+    final launch = _Launch(harness, failCatalogActions: true);
+    await launch.mount(tester);
+    final reported = <FlutterErrorDetails>[];
+    final previous = FlutterError.onError;
+    FlutterError.onError = reported.add;
+    try {
+      await launch.start(tester);
+      final controller = launch.manager.active!;
+      final block = controller.draft.blocks.single;
+      final older = block.catalogSelection!;
+      final built = comparable(block);
+      await launch.storeIdle(tester);
+      expect(reported, hasLength(1));
+      expect(reported.single.exception, same(_FailingCatalogActions.failure));
+      expect(identical(block.catalogSelection, older), isTrue);
+      expect(comparable(block), built);
+
+      final first = block.workingSets.first;
+      controller.toggleDone(block, first);
+      expect(first.done, isTrue);
+      late String id;
+      await tester.runAsync(() async {
+        id = await controller.commitFinish(
+          WorkoutRepository.local(launch.counter),
+        );
+      });
+      await launch.storeIdle(tester);
+      late List<LoggedSet> stored;
+      await tester.runAsync(() async {
+        stored = await SessionRepository.local(
+          harness.database,
+        ).setsForSession(id);
+      });
+      expect(stored.map((s) => s.id), contains(first.id));
+      expect(
+        stored.map((s) => s.catalog!.selection.bundleDigest),
+        everyElement(older.bundleDigest),
+      );
+      expect(reported, hasLength(1));
+    } finally {
+      FlutterError.onError = previous;
+    }
+    await harness.unmount(tester);
+  });
 
   testWidgets('a second start while the first is in flight is refused', (
     tester,

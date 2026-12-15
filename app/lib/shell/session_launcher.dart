@@ -158,9 +158,23 @@ Future<void> startSession(
   }
 
   // The selection upgrade the build left writes once the live screen is
-  // open (or at once without a screen to open).
+  // open (or at once without a screen to open). A failed upgrade leaves the
+  // workout as built and usable; the failure is reported, not shown.
   void upgrade() => unawaited(
-    registered!.upgradeSelections(sessionRepo).catchError((Object _) {}),
+    registered!
+        .upgradeSelections(sessionRepo)
+        .catchError(
+          (Object error, StackTrace stack) => FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: error,
+              stack: stack,
+              library: 'alkion session',
+              context: ErrorDescription(
+                'while upgrading the catalog selections of a started workout',
+              ),
+            ),
+          ),
+        ),
   );
   if (!context.mounted) {
     upgrade();
