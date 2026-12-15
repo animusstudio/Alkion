@@ -126,14 +126,23 @@ adb logcat -v time -s flutter:I | grep --line-buffered alkion-timing
 Every line starts with `alkion-timing` and holds only durations (milliseconds,
 one decimal) and counts:
 
-- `alkion-timing open total=1712.4ms store=1203.0ms catalog=402.1ms catalog-state=61.0ms rest=46.3ms`:
+- `alkion-timing open total=1321.6ms store=1203.0ms catalog=0.6ms catalog-state=61.0ms rest=57.0ms`:
   once per process, when the first runtime open finishes. `store` is the
   profile and store open, `catalog` the open's wait for the bundled catalog
-  load and check (it starts at process start, so this counts only what is
-  still left when the open needs the catalog), `catalog-state` the catalog
-  runtime state, `rest` everything else in the open (settings, recovery,
-  sessions, notifications). The parts add up to `total`.
-- `alkion-timing shell-first-frame since-main=1834.2ms after-open=95.3ms`:
+  load and check, `catalog-state` the catalog runtime state, `rest`
+  everything else in the open (settings, recovery, sessions, notifications).
+  The parts add up to `total`. The catalog load starts in `main` and runs
+  while the store opens, so it overlaps `store`: `catalog` counts only what
+  was still left of the load when the open needed the catalog, often close
+  to zero, and is not the load's cost.
+- `alkion-timing started-catalog-load duration=436.8ms`: once per process,
+  when the catalog load started in `main` ends. `duration` is the load's own
+  time, from its start in `main` to its end: reading and checking the
+  bundled catalog. It is logged whether the first open took the load or not
+  and whether the load succeeded or failed; nothing of a failure is logged.
+  It is not part of the `open` line, so the parts there still add up to
+  `total`.
+- `alkion-timing shell-first-frame since-main=1442.1ms after-open=95.3ms`:
   once, at the end of the first frame after the app shell is presented,
   counted from the start of `main` and from the end of the open.
 - `alkion-timing frames n=58 build-worst=6.1ms build-p90=3.2ms raster-worst=9.8ms raster-p90=5.0ms over-8.3ms=2 over-16.6ms=0`:
