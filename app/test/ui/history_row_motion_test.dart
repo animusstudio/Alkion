@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import '../support/l10n_harness.dart';
+import '../support/reveal_trace.dart';
 
 // How a History row opens, frame by frame at 120 Hz: one fold from the tap
 // frame whatever the read's timing, the row below moving only with it, no
@@ -262,6 +263,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(_rows(tester), lines);
     expect(_height(tester), rest);
+  });
+
+  testWidgets('a read that returns just after the grace keeps its skeleton '
+      'six ticks, then sweeps it away top-down on the tick', (tester) async {
+    await phone(tester);
+    final repo = _Sessions(_sets)..hold = true;
+    await tester.pumpWidget(_list(repo));
+    await tester.tap(_header);
+    await tester.pump(frame);
+    await tester.pump(Motion.grace);
+    expect(_skeleton, findsOneWidget);
+    repo.release();
+    final samples = await traceReveal(
+      tester,
+      of: find.byKey(const ValueKey('card-0')),
+      frames: 80,
+    );
+    final uncovered = samples.indexWhere((s) => s.dissolving);
+    expect(uncovered, greaterThan(0));
+    expect(samples.take(uncovered).every((s) => s.skeleton), isTrue);
+    expect(
+      frame * (uncovered + 2),
+      greaterThanOrEqualTo(Motion.skeletonMinimum),
+    );
+    expect(samples.where((s) => s.dissolving).map((s) => s.shape).toSet(), {
+      GlyphRevealShape.sweep,
+    });
+    final fronts = [
+      for (final s in samples)
+        if (s.dissolving) s.front,
+    ];
+    expectOnTicks(fronts, reason: 'History row sweep');
+    // A sweep: the front's rows only grow.
+    for (var i = 1; i < fronts.length; i++) {
+      expect(fronts[i]!, greaterThanOrEqualTo(fronts[i - 1]!));
+    }
+    expect(samples.last.overlay, isFalse);
+    expect(_rows(tester), hasLength(5));
   });
 
   testWidgets('a press reads on pointer-down, so a row whose read returns '
