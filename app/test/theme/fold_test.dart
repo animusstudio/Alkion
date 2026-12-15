@@ -14,6 +14,7 @@ Widget host({
   double height = 386,
   bool maintainState = false,
   bool reduced = false,
+  bool given = true,
   Widget? body,
 }) => Directionality(
   textDirection: TextDirection.ltr,
@@ -31,7 +32,7 @@ Widget host({
           Fold(
             open: open,
             maintainState: maintainState,
-            child: body ?? SizedBox(key: _body, height: height),
+            child: given ? body ?? SizedBox(key: _body, height: height) : null,
           ),
           const SizedBox(key: _below, height: 20),
         ],
@@ -248,6 +249,18 @@ void main() {
     await tester.pumpWidget(host(open: true, maintainState: true, body: body));
     await tester.pumpAndSettle();
     expect(find.text('1'), findsOneWidget, reason: 'its state was kept');
+  });
+
+  testWidgets('a fold closed with no child keeps the last one until it has '
+      'closed', (tester) async {
+    await tester.pumpWidget(host(open: true));
+    await tester.pumpWidget(host(open: false, given: false));
+    await tester.pump(frame * 12);
+    expect(find.byKey(_body), findsOneWidget);
+    expect(foldHeight(tester), inExclusiveRange(0, 386));
+    await tester.pumpAndSettle();
+    expect(find.byKey(_body), findsNothing);
+    expect(foldHeight(tester), 0);
   });
 
   testWidgets('a closing body takes no taps', (tester) async {
