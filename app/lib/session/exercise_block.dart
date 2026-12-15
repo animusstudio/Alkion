@@ -16,6 +16,7 @@ import '../widgets/fit_label.dart';
 import '../widgets/w_dialog.dart';
 import '../widgets/w_action_sheet.dart';
 import 'active_session_controller.dart';
+import 'keep_built.dart';
 import 'live_set_card.dart';
 import 'set_line.dart';
 
@@ -336,23 +337,28 @@ class _ExerciseBlockState extends State<ExerciseBlock>
                             color: tokens.dim,
                           ),
                         ),
-                        Semantics(
-                          container: true,
-                          button: true,
-                          label: l.sessionExerciseOptions,
-                          excludeSemantics: true,
-                          onTap: () => widget.onMenu(block),
-                          child: IconButton(
-                            key: ValueKey('block-menu-${ex.id}'),
-                            onPressed: () => widget.onMenu(block),
-                            constraints: const BoxConstraints(
-                              minWidth: 48,
-                              minHeight: 48,
-                            ),
-                            icon: AlkionIcon(
-                              AlkionGlyph.more,
-                              size: 20,
-                              color: tokens.dim,
+                        // Kept between the block's rebuilds; the tap reads the
+                        // current widget's callback.
+                        KeepBuilt(
+                          inputs: [tokens, l, block],
+                          builder: (context) => Semantics(
+                            container: true,
+                            button: true,
+                            label: l.sessionExerciseOptions,
+                            excludeSemantics: true,
+                            onTap: () => widget.onMenu(block),
+                            child: IconButton(
+                              key: ValueKey('block-menu-${ex.id}'),
+                              onPressed: () => widget.onMenu(block),
+                              constraints: const BoxConstraints(
+                                minWidth: 48,
+                                minHeight: 48,
+                              ),
+                              icon: AlkionIcon(
+                                AlkionGlyph.more,
+                                size: 20,
+                                color: tokens.dim,
+                              ),
                             ),
                           ),
                         ),
@@ -462,21 +468,55 @@ class _ExerciseBlockState extends State<ExerciseBlock>
       final isLiveTop = s.catalog == null
           ? s.id == topSetId
           : s.id == catalogTop.id;
-      child = SetLine(
-        set: s,
-        workIndex: workIdx,
-        unit: widget.unit,
-        isLiveTop: isLiveTop,
-        isLivePr: s.catalog == null ? isLiveTop && top.isPr : catalogTop.isPr,
-        showRir: widget.showRir,
-        showRirPrompt: widget.showRir && s.id == widget.rirPromptSetId,
-        onTap: () {
-          commitPendingInput();
-          widget.onFocusSet(block, s);
-        },
-        onMenu: _canOpenSetMenu ? () => _openSetMenu(block, s) : null,
-        onRir: (v) => widget.onRir(block, s, v),
-        variantLabel: s.catalog == null ? null : widget.selectionLabel?.call(s),
+      final isLivePr = s.catalog == null
+          ? isLiveTop && top.isPr
+          : catalogTop.isPr;
+      final showRirPrompt = widget.showRir && s.id == widget.rirPromptSetId;
+      final variantLabel = s.catalog == null
+          ? null
+          : widget.selectionLabel?.call(s);
+      final canOpenMenu = _canOpenSetMenu;
+      // The line is kept while everything it shows is unchanged, so a block
+      // rebuilt for one set leaves its other lines alone. Its callbacks read
+      // the current widget's.
+      child = KeepBuilt(
+        inputs: [
+          s,
+          s.done,
+          s.rir,
+          s.catalog,
+          s.weightKg,
+          s.weightTouched,
+          s.weightUnavailable,
+          s.weightText,
+          s.reps,
+          s.repsAvailable,
+          workIdx,
+          widget.unit,
+          widget.unit.unit,
+          isLiveTop,
+          isLivePr,
+          widget.showRir,
+          showRirPrompt,
+          variantLabel,
+          canOpenMenu,
+        ],
+        builder: (context) => SetLine(
+          set: s,
+          workIndex: workIdx,
+          unit: widget.unit,
+          isLiveTop: isLiveTop,
+          isLivePr: isLivePr,
+          showRir: widget.showRir,
+          showRirPrompt: showRirPrompt,
+          onTap: () {
+            commitPendingInput();
+            widget.onFocusSet(block, s);
+          },
+          onMenu: canOpenMenu ? () => _openSetMenu(block, s) : null,
+          onRir: (v) => widget.onRir(block, s, v),
+          variantLabel: variantLabel,
+        ),
       );
     }
     return Reveal(key: ValueKey(s.id), child: child);
