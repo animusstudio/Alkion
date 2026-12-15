@@ -62,9 +62,6 @@ class Motion {
   /// How often the ambient canvas phase advances.
   static const ambientStep = Duration(milliseconds: 250);
 
-  /// The turn of a disclosure chevron beside its row.
-  static const chevronTurn = Duration(milliseconds: 150);
-
   /// What moves every [Fold] and [FoldChevron]: the exercise-expansion
   /// spring, or [base] on [curve]. One constant, so the two can be compared
   /// on a phone.
