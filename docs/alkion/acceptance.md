@@ -26,6 +26,7 @@ observed: 2026-11-11
 - Limits: one pass for the steps outside the live workout; the phone ran some live
   workout runs at 60 Hz and the mode was not logged per run, so frame counts are not
   compared.
+
 ## History and Progress UI — 2026-12-15
 
 [Plan](../plans/2026-12-11-history-progress-ui.md), branch `feat/history-progress-ui-20261211`,
