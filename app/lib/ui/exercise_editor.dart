@@ -479,6 +479,8 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
   Widget build(BuildContext context) {
     return GlyphReveal.builder(
       loading: !_loaded,
+      // The first load of the editor screen.
+      shape: GlyphRevealShape.wave,
       // Name field, the catalog note, then the prescription steppers.
       skeleton: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),

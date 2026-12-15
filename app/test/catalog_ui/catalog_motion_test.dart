@@ -2,6 +2,7 @@ import 'package:alkion/catalog_ui/catalog_loading.dart';
 import 'package:alkion/catalog_ui/catalog_picker.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/alkion_icon.dart';
+import 'package:alkion/widgets/glyph_loading.dart';
 import 'package:alkion/widgets/state_motion.dart';
 import 'package:alkion/theme/motion.dart';
 import 'package:flutter/material.dart';
@@ -365,7 +366,9 @@ void main() {
         ),
       );
       expect(tester.binding.transientCallbackCount, 0);
-      expect(find.byType(EventProgress), findsOneWidget);
+      // The content at once: nothing covers it.
+      expect(find.byKey(GlyphReveal.overlayKey), findsNothing);
+      expect(find.text('Ready'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );

@@ -176,6 +176,8 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
     return Scaffold(
       body: GlyphReveal.builder(
         loading: _loading,
+        // The first load of the screen.
+        shape: GlyphRevealShape.wave,
         skeleton: const _SummarySkeleton(),
         builder: (context) => errorMessage != null
             ? _ErrorState(

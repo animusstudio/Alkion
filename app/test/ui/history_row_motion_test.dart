@@ -119,9 +119,18 @@ final _fold = find.descendant(
   of: find.byKey(const ValueKey('card-0')),
   matching: find.byType(Fold),
 );
-final _cover = find.byType(GlyphReveal);
+
+/// The reveal's cover or dissolving front over the open row.
+final _cover = find.byKey(GlyphReveal.overlayKey);
+
+/// The painted skeleton.
 final _skeleton = find.byKey(const Key('history-session-loading'));
-final _pending = find.byKey(const Key('history-session-pending'));
+
+/// The skeleton's space, held unpainted while the read is in its grace.
+final _held = find.byKey(
+  const Key('history-session-loading'),
+  skipOffstage: false,
+);
 
 double _height(WidgetTester tester) => tester.getSize(_fold).height;
 double _below(WidgetTester tester) => tester.getTopLeft(_nextHeader).dy;
@@ -245,7 +254,7 @@ void main() {
     await tester.pumpWidget(_list(repo));
     await tester.tap(_header);
     await tester.pump(frame);
-    expect(_pending, findsOneWidget, reason: 'a space, not a skeleton, yet');
+    expect(_held, findsOneWidget, reason: 'a space, not a skeleton, yet');
     expect(_skeleton, findsNothing);
     await tester.pump(Motion.grace);
     expect(_skeleton, findsOneWidget);
@@ -268,7 +277,7 @@ void main() {
     await press.up();
     await tester.pump();
     expect(find.byType(SessionCardBody), findsOneWidget);
-    expect(_pending, findsNothing);
+    expect(_held, findsNothing);
     await tester.pumpAndSettle();
     expect(repo.loads, 1);
     expect(_rows(tester), hasLength(5));
@@ -315,7 +324,9 @@ void main() {
     final repo = _Sessions(_sets)..hold = true;
     await tester.pumpWidget(_list(repo));
     await tester.tap(_header);
-    await tester.pump(Motion.grace + frame);
+    // The grace runs from the open row's first frame.
+    await tester.pump(frame);
+    await tester.pump(Motion.grace);
     expect(_skeleton, findsOneWidget);
     repo.release();
     await tester.pumpAndSettle();
@@ -396,7 +407,8 @@ void main() {
     for (var i = 0; i < 6; i++) {
       await tester.pump(frame);
       expect(_rows(tester), isEmpty, reason: 'old sets shown at frame $i');
-      expect(_pending, findsOneWidget);
+      expect(_held, findsOneWidget);
+      expect(_skeleton, findsNothing);
     }
     repo.release();
     await tester.pumpAndSettle();
