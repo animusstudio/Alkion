@@ -114,6 +114,7 @@ void main() {
     // To a later slot: in from the later side.
     clock.moveTo(2, duration: Motion.fast);
     await tester.pump(settleFrame);
+    expect(Motion.settleDistance, greaterThan(0));
     expect(clock.offset, Motion.settleDistance);
     expect(clock.value, 1);
     expect(tester.getTopLeft(_content).dx, Motion.settleDistance);
