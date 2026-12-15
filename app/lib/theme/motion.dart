@@ -17,6 +17,56 @@ class Motion {
 
   static const curve = Cubic(0.23, 1, 0.32, 1);
 
+  /// Exits: [curve] flipped, so a reversing animation leaves on the same
+  /// ease-out it entered on and has no dead start. Use it as `reverseCurve`
+  /// or `switchOutCurve`.
+  static const exitCurve = FlippedCurve(curve);
+
+  /// Large surfaces that travel, sheets and pushed pages only. It covers
+  /// about 7 % of the travel in the first 120 Hz frame of [slow], where
+  /// [curve] covers 12 %.
+  static const surfaceCurve = Cubic(0.32, 0.72, 0, 1);
+
+  /// One step of anything that changes what a cell shows: glyph fields, text
+  /// decode, dot sweeps and counts. Four frames at 120 Hz.
+  static const tick = Duration(microseconds: 33333);
+
+  /// The gap between neighbours that enter in sequence.
+  static const stagger = Duration(milliseconds: 30);
+
+  /// A load shorter than this shows no skeleton and plays no dissolve. About
+  /// three [tick]s.
+  static const grace = Duration(milliseconds: 100);
+
+  /// The clock of the shared glyph skeleton loop.
+  static const glyphFrame = Duration(milliseconds: 33);
+
+  /// How often unresolved text characters step through their ramp.
+  static const textTick = Duration(milliseconds: 30);
+
+  /// The longest a revealing text runs.
+  static const textCap = Duration(milliseconds: 250);
+
+  /// The gap between rows of a list that reveals as a list, and the most the
+  /// whole stagger may add.
+  static const textStep = Duration(milliseconds: 28);
+  static const textStaggerCap = Duration(milliseconds: 220);
+
+  /// The extra duration each later row adds to a growing bar.
+  static const barStagger = Duration(milliseconds: 20);
+
+  /// How often the ambient canvas phase advances.
+  static const ambientStep = Duration(milliseconds: 250);
+
+  /// The turn of a disclosure chevron beside its row.
+  static const chevronTurn = Duration(milliseconds: 150);
+
+  /// The cross-fade between the Plan tab's list and its editors.
+  static const planSwitch = Duration(milliseconds: 220);
+
+  /// The fade of the native character view when its state changes.
+  static const bodyFadeCurve = Curves.easeOutCubic;
+
   /// Owner-requested canvas material: eight seconds per smooth half-cycle.
   static const ambientCycle = Duration(seconds: 16);
   static const ambientCurve = Curves.easeInOutSine;
@@ -35,13 +85,35 @@ class Motion {
   /// wave visibly crosses the whole 500 ms. [curve] is unchanged elsewhere.
   static const revealCurve = Cubic(0.3, 0.2, 0.5, 1);
 
-  static AnimationStyle sheet(BuildContext context) => AnimationStyle(
+  /// The timing existing sheets share until they move to [sheetStyle].
+  static AnimationStyle sheet(BuildContext context) => _even(context);
+
+  /// The toast's own timing, so it keeps its pace when sheets change.
+  static AnimationStyle toast(BuildContext context) => _even(context);
+
+  static AnimationStyle _even(BuildContext context) => AnimationStyle(
     duration: of(context, base),
     reverseDuration: of(context, base),
   );
 
+  /// Sheet timing on [surfaceCurve], leaving on [exitCurve]. A compact sheet
+  /// takes [base] in and [fast] out; a [tall] one, about half the screen or
+  /// more, takes [slow] in and [base] out. Under reduced motion there is no
+  /// animation at all.
+  static AnimationStyle sheetStyle(BuildContext context, {bool tall = false}) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return AnimationStyle.noAnimation;
+    }
+    return AnimationStyle(
+      duration: tall ? slow : base,
+      reverseDuration: tall ? base : fast,
+      curve: surfaceCurve,
+      reverseCurve: exitCurve,
+    );
+  }
+
   static ChipAnimationStyle chip(BuildContext context) {
-    final transition = sheet(context);
+    final transition = _even(context);
     return ChipAnimationStyle(
       selectAnimation: transition,
       enableAnimation: transition,
@@ -165,7 +237,7 @@ class _StaggeredEntranceState extends State<StaggeredEntrance>
     // first touch in dispose() would create the ticker on a deactivated
     // element and throw.
     _c.stop();
-    Future.delayed(Duration(milliseconds: 30 * widget.index), () {
+    Future.delayed(Motion.stagger * widget.index, () {
       if (mounted) _c.forward();
     });
   }
