@@ -1,0 +1,203 @@
+import 'dart:async';
+
+import 'package:alkion/util/timing_log.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// A frame whose vsync starts at [vsyncMs] and whose build and raster take
+/// [buildMs] and [rasterMs].
+FrameTiming frame(num vsyncMs, {num buildMs = 1, num rasterMs = 1}) {
+  final vsync = (vsyncMs * 1000).round();
+  final buildFinish = vsync + (buildMs * 1000).round();
+  final rasterFinish = buildFinish + (rasterMs * 1000).round();
+  return FrameTiming(
+    vsyncStart: vsync,
+    buildStart: vsync,
+    buildFinish: buildFinish,
+    rasterStart: buildFinish,
+    rasterFinish: rasterFinish,
+    rasterFinishWallTime: rasterFinish,
+  );
+}
+
+void main() {
+  group('flag off', () {
+    test('the timing flag is off without the define', () {
+      expect(timingLogEnabled, isFalse);
+      expect(OpenPhases.startIfEnabled(), isNull);
+    });
+
+    test('no timings callback is registered and nothing is logged', () {
+      final registered = <TimingsCallback>[], lines = <String>[];
+      expect(
+        installFrameTimingLog(register: registered.add, sink: lines.add),
+        isFalse,
+      );
+      expect(registered, isEmpty);
+      expect(lines, isEmpty);
+    });
+
+    testWidgets('the startup hooks print nothing and schedule no frame', (
+      tester,
+    ) async {
+      final printed = <String>[];
+      await runZoned(
+        () async {
+          markTimingMain();
+          logShellFirstFrame();
+          // A control: a post-frame print in this zone is captured.
+          tester.binding.addPostFrameCallback(
+            // ignore: avoid_print
+            (_) => print('control'),
+          );
+          tester.binding.scheduleFrame();
+          await tester.pump();
+        },
+        zoneSpecification: ZoneSpecification(
+          print: (self, parent, zone, line) => printed.add(line),
+        ),
+      );
+      expect(printed, ['control']);
+    });
+  });
+
+  group('open phases', () {
+    test('logs total, each phase and the rest in one stable line', () {
+      var now = 0;
+      final lines = <String>[];
+      final phases = OpenPhases(nowMicros: () => now, sink: lines.add);
+      now = 1000;
+      phases.begin();
+      now = 301400;
+      phases.end(OpenPhase.store);
+      now = 310000;
+      phases.begin();
+      now = 712000;
+      phases.end(OpenPhase.catalog);
+      phases.begin();
+      now = 773050;
+      phases.end(OpenPhase.catalogState);
+      now = 820000;
+      final line = phases.finish();
+      expect(
+        line,
+        'alkion-timing open total=820.0ms store=300.4ms catalog=402.0ms '
+        'catalog-state=61.0ms rest=56.5ms',
+      );
+      expect(lines, [line]);
+    });
+
+    test('a phase that did not run logs zero and end without begin is '
+        'ignored', () {
+      var now = 0;
+      final phases = OpenPhases(nowMicros: () => now, sink: (_) {});
+      phases.end(OpenPhase.catalog);
+      phases.begin();
+      now = 2000;
+      phases.end(OpenPhase.store);
+      now = 5000;
+      expect(
+        phases.finish(),
+        'alkion-timing open total=5.0ms store=2.0ms catalog=0.0ms '
+        'catalog-state=0.0ms rest=3.0ms',
+      );
+    });
+
+    test('the shell first-frame line', () {
+      expect(
+        shellFirstFrameLine(sinceMainMicros: 1834250, afterOpenMicros: 95300),
+        'alkion-timing shell-first-frame since-main=1834.3ms '
+        'after-open=95.3ms',
+      );
+      expect(
+        shellFirstFrameLine(sinceMainMicros: 1200),
+        'alkion-timing shell-first-frame since-main=1.2ms',
+      );
+    });
+  });
+
+  group('frame summary', () {
+    test('worst, nearest-rank 90th percentile and missed-frame counts', () {
+      // Builds 1..10 ms, raster 10..1 ms; frame 10 rasters in 17 ms.
+      final frames = [
+        for (var i = 1; i <= 10; i++)
+          frame(i * 8, buildMs: i, rasterMs: i == 10 ? 17 : 11 - i),
+      ];
+      final window = FrameWindow.of(frames);
+      expect(window.count, 10);
+      expect(window.buildWorst, 10000);
+      expect(window.buildP90, 9000);
+      expect(window.rasterWorst, 17000);
+      expect(window.rasterP90, 10000);
+      // Over 8.3 ms in build or raster: builds 9, 10 and rasters 10, 9
+      // (frames 1, 2), so frames 1, 2, 9, 10. Over 16.6 ms: frame 10.
+      expect(window.over8, 4);
+      expect(window.over16, 1);
+      expect(
+        window.line,
+        'alkion-timing frames n=10 build-worst=10.0ms build-p90=9.0ms '
+        'raster-worst=17.0ms raster-p90=10.0ms over-8.3ms=4 over-16.6ms=1',
+      );
+    });
+
+    test('percentile of small and empty sets', () {
+      expect(FrameWindow.percentile90(const []), 0);
+      expect(FrameWindow.percentile90(const [5]), 5);
+      expect(FrameWindow.percentile90(const [3, 1]), 3);
+      expect(FrameWindow.percentile90([for (var i = 1; i <= 20; i++) i]), 18);
+      expect(FrameWindow.percentile90([for (var i = 1; i <= 11; i++) i]), 10);
+    });
+
+    test('a frame at exactly the limit is not counted as over it', () {
+      final window = FrameWindow.of([
+        frame(0, buildMs: 8.3, rasterMs: 8.3),
+        frame(10, buildMs: 8.301, rasterMs: 1),
+        frame(20, buildMs: 1, rasterMs: 16.6),
+        frame(40, buildMs: 16.601, rasterMs: 1),
+      ]);
+      expect(window.over8, 3);
+      expect(window.over16, 1);
+    });
+
+    test('frames are grouped into one-second windows and idle seconds yield '
+        'nothing', () {
+      final windows = <FrameWindow>[];
+      final grouping = FrameWindows(windows.add);
+      grouping.add([frame(0), frame(500)]);
+      grouping.add([frame(999.999), frame(1000)]);
+      // Three idle seconds, then two frames.
+      grouping.add([frame(4200), frame(4300)]);
+      expect(windows.map((w) => w.count), [3, 1]);
+      grouping.flush();
+      expect(windows.map((w) => w.count), [3, 1, 2]);
+      grouping.flush();
+      expect(windows, hasLength(3));
+    });
+
+    testWidgets('the installed callback logs each window, the last after the '
+        'idle delay', (tester) async {
+      final registered = <TimingsCallback>[], lines = <String>[];
+      expect(
+        installFrameTimingLog(
+          enabled: true,
+          register: registered.add,
+          sink: lines.add,
+        ),
+        isTrue,
+      );
+      expect(registered, hasLength(1));
+      registered.single([frame(0), frame(8)]);
+      await tester.pump(const Duration(seconds: 1));
+      registered.single([frame(900), frame(1100, rasterMs: 20)]);
+      expect(lines, [startsWith('alkion-timing frames n=3 ')]);
+      await tester.pump(const Duration(milliseconds: 1999));
+      expect(lines, hasLength(1));
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(lines, hasLength(2));
+      expect(lines.last, endsWith('over-8.3ms=1 over-16.6ms=1'));
+      expect(lines.last, startsWith('alkion-timing frames n=1 '));
+      await tester.pump(const Duration(seconds: 10));
+      expect(lines, hasLength(2));
+    });
+  });
+}

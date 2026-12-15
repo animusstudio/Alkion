@@ -425,6 +425,7 @@ void main() {
                 exercise: exercise,
                 workIndex: 1,
                 lastTop: null,
+                now: DateTime.now(),
                 unit: UnitService(),
                 onChanged: () => changes++,
                 onMarkNotDone: () {},

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:provider/provider.dart';
@@ -46,9 +47,20 @@ class HistoryScreen extends StatefulWidget {
     super.key,
     @visibleForTesting this.sessions,
     this.onOpenProfile,
+    this.visibility,
+    this.clock,
   });
 
   final VoidCallback? onOpenProfile;
+
+  /// The current time; [DateTime.now] when null (tests fix or move it).
+  final DateTime Function()? clock;
+
+  /// Whether History is the shell's current tab. Each time it turns true
+  /// the screen rebuilds if the time it last showed is out of date: the
+  /// recent window's day, or whether the last finished workout may still be
+  /// resumed.
+  final ValueListenable<bool>? visibility;
 
   /// Replaces the stats stream in tests, for rows storage never emits, such
   /// as one without History evidence.
@@ -69,11 +81,45 @@ class _HistoryScreenState extends State<HistoryScreen> {
   late final Stream<List<HistorySessionRow>> _statsStream =
       widget.sessions ?? _sessionRepo.watchSessionStats();
 
+  /// The time the last build of the list read.
+  DateTime? _shownAt;
+
+  DateTime _now() => widget.clock?.call() ?? DateTime.now();
+
   @override
   void initState() {
     super.initState();
+    widget.visibility?.addListener(_visibilityChanged);
     _sessionRepo = SessionRepository.local(context.read<LocalDatabase>());
     _exerciseRepo = ExerciseRepository.local(context.read<LocalDatabase>());
+  }
+
+  @override
+  void didUpdateWidget(HistoryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.visibility, widget.visibility)) {
+      oldWidget.visibility?.removeListener(_visibilityChanged);
+      widget.visibility?.addListener(_visibilityChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.visibility?.removeListener(_visibilityChanged);
+    super.dispose();
+  }
+
+  void _visibilityChanged() {
+    final shownAt = _shownAt;
+    if (widget.visibility?.value != true || shownAt == null) return;
+    final now = _now();
+    final finished = context.read<SessionManager>().lastFinished;
+    final stale =
+        isoDate(shownAt) != isoDate(now) ||
+        (finished != null &&
+            isResumable(finished, finished.sessionId, shownAt) !=
+                isResumable(finished, finished.sessionId, now));
+    if (stale) setState(() {});
   }
 
   @override
@@ -128,7 +174,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       activeSessionId: manager.active?.draftOrNull?.sessionId,
       lastFinished: manager.lastFinished,
       sessionId: sessionId,
-      now: DateTime.now(),
+      now: _now(),
     );
     switch (resumeTapAction(state, hasActive: manager.hasActive)) {
       case ResumeTapAction.openRunning:
@@ -184,7 +230,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     // Capture the app-scoped owner before an owed delete can outlive this view.
     final manager = context.read<SessionManager>();
     final l = AppLocalizations.of(context);
-    final now = DateTime.now();
+    final now = _shownAt = _now();
     final recent = historyWindow(sessions, now);
 
     // ── Week grouping ────────────────────────────────────────────────────────

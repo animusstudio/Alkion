@@ -12,6 +12,13 @@ plugins {
 val localReleaseTest =
     providers.environmentVariable("ALKION_LOCAL_RELEASE_TEST").orNull == "1" &&
         !providers.environmentVariable("ANDROID_USER_HOME").orNull.isNullOrBlank()
+// Private profile-mode testing: the dev APK only, signed like debug builds.
+val localProfileTest =
+    providers.environmentVariable("ALKION_LOCAL_PROFILE_TEST").orNull == "1" &&
+        !providers.environmentVariable("ANDROID_USER_HOME").orNull.isNullOrBlank()
+require(!(localReleaseTest && localProfileTest)) {
+    "Choose one of the local release and local profile test routes"
+}
 
 // Browser callback is disabled unless the optional connection build opts in.
 val animusEnabled = providers.environmentVariable("ALKION_ANIMUS_NATIVE").orNull == "1"
@@ -128,6 +135,29 @@ gradle.taskGraph.whenReady {
             )
         }
     }
+    // Profile variant tasks are named after the flavor and build type; the
+    // ART profile tasks of other variants contain neither name.
+    val profileTasks = allTasks.filter {
+        it.project == project &&
+            (it.name.contains("DevProfile") || it.name.contains("SupportedProfile"))
+    }
+    if (profileTasks.isNotEmpty()) {
+        val requestedTasks = gradle.startParameter.taskNames
+        val onlyDevProfileApk = requestedTasks.size == 1 && requestedTasks.single() in
+            setOf("assembleDevProfile", ":app:assembleDevProfile")
+        val forbiddenProfileTasks = profileTasks.filter {
+            it.name.contains("SupportedProfile") &&
+                !(it.name == "preSupportedProfileBuild" && it.actions.isEmpty())
+        }
+        if (!localProfileTest || !onlyDevProfileApk || forbiddenProfileTasks.isNotEmpty()) {
+            throw GradleException(
+                "Profile tasks require the opt-in local dev APK profile route. " +
+                    "Guard: requestedTasks=$requestedTasks, localProfileTest=$localProfileTest, " +
+                    "onlyDevProfileApk=$onlyDevProfileApk, forbiddenProfileTasks=" +
+                    forbiddenProfileTasks.map { it.path } + "."
+            )
+        }
+    }
 }
 
 android {
@@ -157,7 +187,7 @@ android {
             animusLoopbackHttp -> "@xml/animus_loopback_network_security_config"
             else -> "@xml/network_security_config"
         }
-        if (localReleaseTest) {
+        if (localReleaseTest || localProfileTest) {
             ndk.abiFilters.clear()
             ndk.abiFilters.add("arm64-v8a")
         }
@@ -188,6 +218,11 @@ android {
             if (localReleaseTest) {
                 signingConfig = signingConfigs.getByName("debug")
             }
+        }
+        // Created by the Flutter plugin from debug; profile tasks run only on
+        // the local profile test route, signed with the disposable debug key.
+        getByName("profile") {
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
     flavorDimensions += "installation"

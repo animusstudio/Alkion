@@ -9,7 +9,7 @@ override export ALKION_BACKUP := $(value ALKION_BACKUP)
 override export ALKION_OUTPUT := $(value ALKION_OUTPUT)
 
 .PHONY: help get get-online analyze test fmt format build build-apk build-apk-dev build-apk-supported alkion-driver-qualification alkion-store-recovery run run-android build-apk-release build-capture-apk-release capture-integration capture-recovery capture-go-compat install doctor devices scaffold-linux scaffold-android clean
-.PHONY: alkion-verify-backup build-apk-local-test-release
+.PHONY: alkion-verify-backup build-apk-local-test-release build-apk-local-test-profile
 help:
 	@echo "Alkion: get, analyze, test TEST=<path>, format, fmt FORMAT_FILES=<owned paths>, alkion-driver-qualification ALKION_OUTPUT=<fresh /tmp path>"
 get:
@@ -59,18 +59,32 @@ build-apk-dev:
 	$(MAKE) build-apk ALKION_FLAVOR=dev
 build-apk-supported:
 	$(MAKE) build-apk ALKION_FLAVOR=supported
+# Dart defines of the two local test routes: ALKION_NOTIFICATION_TRACE=1 adds
+# the notification trace and ALKION_TIMING=1 the startup and frame timing log.
+LOCAL_TEST_DEFINES = $(if $(filter 1,$(ALKION_NOTIFICATION_TRACE)), --dart-define=ALKION_NOTIFICATION_TRACE=true)$(if $(filter 1,$(ALKION_TIMING)), --dart-define=ALKION_TIMING=true)
 # Release-mode ARM64 Dev APK signed with the disposable debug certificate only.
-# ALKION_PRIVATE_BODY_ASSETS=1 adds the verified staged body models and
-# ALKION_NOTIFICATION_TRACE=1 the notification trace. ANDROID_NDK_DIR is the
-# Flutter-pinned NDK the APK verifier strips with.
+# ALKION_PRIVATE_BODY_ASSETS=1 adds the verified staged body models.
+# ANDROID_NDK_DIR is the Flutter-pinned NDK the APK verifier strips with.
 build-apk-local-test-release:
 	@test "$${ALKION_LOCAL_RELEASE_TEST}" = 1 || (echo 'Set ALKION_LOCAL_RELEASE_TEST=1 for a private release-mode test APK.' >&2; exit 2)
+	@test "$${ALKION_LOCAL_PROFILE_TEST}" != 1 || (echo 'Unset ALKION_LOCAL_PROFILE_TEST for the release route.' >&2; exit 2)
 	@test -n "$${ANDROID_USER_HOME}" && test -f "$${ANDROID_USER_HOME}/debug.keystore" || (echo 'Set ANDROID_USER_HOME to the existing disposable debug-key directory.' >&2; exit 2)
 	@test -n "$${ANDROID_NDK_DIR}" || (echo 'Set ANDROID_NDK_DIR to the explicit Flutter-pinned NDK 28.2.13676358 directory.' >&2; exit 2)
 	$(MAKE) verify-catalog-bundle
 	@if test "$${ALKION_PRIVATE_BODY_ASSETS}" = 1; then $(MAKE) verify-character-body; fi
-	$(FLUTTER) build apk --release --no-pub --flavor dev --target-platform android-arm64$(if $(filter 1,$(ALKION_NOTIFICATION_TRACE)), --dart-define=ALKION_NOTIFICATION_TRACE=true)
+	$(FLUTTER) build apk --release --no-pub --flavor dev --target-platform android-arm64$(LOCAL_TEST_DEFINES)
 	python3 tool/verify_catalog_apk.py --apk build/app/outputs/flutter-apk/app-dev-release.apk $(CATALOG_APPROVED_PAIR) --platform android-arm64 --generated-jni-dir build/app/intermediates/flutter/devRelease/jniLibs --ndk-dir "$${ANDROID_NDK_DIR}"
+# Profile-mode ARM64 Dev APK for Flutter timeline and timing runs, signed like
+# a debug build with the disposable debug certificate only. Same options as
+# the release route; the APK verifier checks its catalog.
+build-apk-local-test-profile:
+	@test "$${ALKION_LOCAL_PROFILE_TEST}" = 1 || (echo 'Set ALKION_LOCAL_PROFILE_TEST=1 for a private profile-mode test APK.' >&2; exit 2)
+	@test "$${ALKION_LOCAL_RELEASE_TEST}" != 1 || (echo 'Unset ALKION_LOCAL_RELEASE_TEST for the profile route.' >&2; exit 2)
+	@test -n "$${ANDROID_USER_HOME}" && test -f "$${ANDROID_USER_HOME}/debug.keystore" || (echo 'Set ANDROID_USER_HOME to the existing disposable debug-key directory.' >&2; exit 2)
+	$(MAKE) verify-catalog-bundle
+	@if test "$${ALKION_PRIVATE_BODY_ASSETS}" = 1; then $(MAKE) verify-character-body; fi
+	$(FLUTTER) build apk --profile --no-pub --flavor dev --target-platform android-arm64$(LOCAL_TEST_DEFINES)
+	python3 tool/verify_catalog_apk.py --apk build/app/outputs/flutter-apk/app-dev-profile.apk $(CATALOG_APPROVED_PAIR) --catalog-only
 # Implicit app/device/scaffold actions and retired capture/release routes
 # remain unavailable; use explicit build and qualification routes above.
 run run-android build-apk-release build-capture-apk-release capture-integration capture-recovery capture-go-compat install doctor devices scaffold-linux scaffold-android clean:
