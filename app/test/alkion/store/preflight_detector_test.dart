@@ -193,7 +193,8 @@ const _walRows = 24;
 
 /// A closed synthetic profile whose files the tests change and restore.
 final class _Fixture {
-  _Fixture._(this.profile, this.path, this.pristine);
+  _Fixture._(this.root, this.profile, this.path, this.pristine);
+  final Directory root;
   final AlkionProfile profile;
   final String path;
   final Map<String, Uint8List> pristine;
@@ -260,25 +261,46 @@ final class _Fixture {
       expect(length, greaterThan(2 * _chunk), reason: entry.key);
       expect(length % _chunk, isNot(0), reason: '${entry.key} has a tail');
     }
-    return _Fixture._(profile, path, pristine);
+    return _Fixture._(root, profile, path, pristine);
+  }
+
+  /// A copy of this closed profile under [target], so each test has its own
+  /// store path and nothing one test leaves can reach another.
+  Future<_Fixture> copyTo(Directory target) async {
+    for (final entity in root.listSync(recursive: true, followLinks: false)) {
+      final copy = p.join(
+        target.path,
+        p.relative(entity.path, from: root.path),
+      );
+      if (entity is Directory) {
+        Directory(copy).createSync(recursive: true);
+      } else if (entity is File) {
+        Directory(p.dirname(copy)).createSync(recursive: true);
+        entity.copySync(copy);
+      }
+    }
+    final copied = await AlkionProfile.open(
+      supportRoot: proof.supportRootOf(target),
+    );
+    expect(copied.profileId, profile.profileId);
+    final copiedPath = await copied.databasePath(
+      expectedProfileId: copied.profileId,
+    );
+    for (final entry in pristine.entries) {
+      expect(File('$copiedPath${entry.key}').readAsBytesSync(), entry.value);
+    }
+    return _Fixture._(target, copied, copiedPath, pristine);
   }
 
   int length(String suffix) => pristine[suffix]!.length;
 
-  /// Restores the pristine store files and removes every plan, log and
-  /// file a step left.
-  void reset() {
-    for (final suffix in [..._suffixes, '-journal']) {
-      _remove('$path$suffix');
-      _remove('$path$suffix.linked');
-      _remove('$path$suffix.other');
-    }
-    for (final entry in pristine.entries) {
-      File('$path${entry.key}').writeAsBytesSync(entry.value, flush: true);
-    }
-    _remove(_planPath(path));
-    _remove(_logPath(path));
-  }
+  /// What [_state] reads for the untouched store files.
+  Map<String, String> pristineState() => {
+    for (final suffix in [..._suffixes, '-journal'])
+      suffix: pristine.containsKey(suffix)
+          ? 'file ${sha256.convert(pristine[suffix]!)}'
+          : 'absent',
+  };
 
   void plan(List<Map<String, Object?>> steps) =>
       File(_planPath(path)).writeAsStringSync(jsonEncode(steps), flush: true);
@@ -299,14 +321,26 @@ final class _Fixture {
 
   /// Plans [steps], expects the open to refuse with [category] (or to throw
   /// what [matcher] matches) and checks A7: every store file is as the
-  /// hook last left it, and no inspection directory remains.
+  /// hook last left it, and no inspection directory remains. A store that
+  /// opens instead is closed, so the profile stays free for the next test.
   Future<List<String>> expectRefused(
     List<Map<String, Object?>> steps,
     String category, {
     Matcher? matcher,
   }) async {
     plan(steps);
-    await expectLater(open(), matcher ?? _category(category));
+    Object outcome;
+    try {
+      await (await open()).close();
+      outcome = 'opened';
+    } catch (error) {
+      outcome = error;
+    }
+    expect(
+      outcome,
+      matcher ??
+          isA<StoreException>().having((e) => e.category, 'category', category),
+    );
     final log = this.log();
     expect(_state(path), log.last['left'], reason: 'source left as it was');
     for (final entry in log) {
@@ -349,22 +383,28 @@ final _positions = <(String, int Function(int length))>[
 
 void main() {
   late Directory temp;
+  late _Fixture fullTemplate;
+  late _Fixture mainOnlyTemplate;
   late _Fixture full;
   late _Fixture mainOnly;
+  var cases = 0;
   setUpAll(() async {
     temp = await Directory.systemTemp.createTemp('alkion-preflight-detector-');
-    full = await _Fixture.build(
+    fullTemplate = await _Fixture.build(
       Directory(p.join(temp.path, 'full')),
       wal: true,
     );
-    mainOnly = await _Fixture.build(
+    mainOnlyTemplate = await _Fixture.build(
       Directory(p.join(temp.path, 'main-only')),
       wal: false,
     );
   });
-  setUp(() {
-    full.reset();
-    mainOnly.reset();
+  setUp(() async {
+    final root = p.join(temp.path, 'case-${cases++}');
+    full = await fullTemplate.copyTo(Directory(p.join(root, 'full')));
+    mainOnly = await mainOnlyTemplate.copyTo(
+      Directory(p.join(root, 'main-only')),
+    );
   });
   tearDownAll(() async {
     if (temp.existsSync()) await temp.delete(recursive: true);
@@ -454,6 +494,24 @@ void main() {
         }
       }
     }
+
+    // Undone before the final checkpoint, so only the first one can see it.
+    for (final (suffix, capture) in [
+      ('', false),
+      ('-wal', false),
+      ('-shm', false),
+      ('', true),
+    ]) {
+      test('${_fileName(suffix)}${capture ? ' capture' : ''}: a change undone '
+          'before the final checkpoint is refused by the first', () async {
+        final points = await full.expectRefused([
+          for (final point in _checkpoints)
+            _step(point, 'flip', suffix: suffix, capture: capture, offset: 9),
+        ], _changed);
+        expect(points, _allPoints);
+        expect(_state(full.path), full.pristineState());
+      });
+    }
   });
 
   group('a source file that changes length, appears, disappears or is '
@@ -488,48 +546,59 @@ void main() {
     }
   });
 
-  group('a captured copy changed, truncated, deleted or unreadable before a '
-      'checkpoint refuses (A4)', () {
-    for (final suffix in _suffixes) {
-      for (final action in ['flip', 'shrink', 'delete', 'unreadable']) {
-        for (final point in _checkpoints) {
-          test(
-            '${_fileName(suffix)} capture: $action at ${point.name}',
-            () async {
-              if (action == 'unreadable' && _canReadModeZero(temp)) {
-                markTestSkipped('the test process can read a mode-000 file');
-                return;
-              }
-              await full.expectRefused([
-                _step(
-                  point,
-                  action,
-                  suffix: suffix,
-                  capture: true,
-                  offset: _chunk,
-                ),
-              ], _changed);
-            },
-          );
+  group(
+    'a captured copy changed, grown, truncated, deleted or unreadable before a '
+    'checkpoint refuses (A4)',
+    () {
+      for (final suffix in _suffixes) {
+        for (final action in [
+          'flip',
+          'grow',
+          'shrink',
+          'delete',
+          'unreadable',
+        ]) {
+          for (final point in _checkpoints) {
+            test(
+              '${_fileName(suffix)} capture: $action at ${point.name}',
+              () async {
+                if (action == 'unreadable' && _canReadModeZero(temp)) {
+                  markTestSkipped('the test process can read a mode-000 file');
+                  return;
+                }
+                await full.expectRefused([
+                  _step(
+                    point,
+                    action,
+                    suffix: suffix,
+                    capture: true,
+                    offset: _chunk,
+                  ),
+                ], _changed);
+              },
+            );
+          }
         }
       }
-    }
-    for (final point in _checkpoints) {
-      test('the whole inspection directory removed at ${point.name} fails '
-          'the open; nothing proceeds on a partial capture', () async {
-        // The capture is gone, so the checkpoint refuses; removing the
-        // already removed directory then fails as the documented cleanup
-        // error, which reaches the caller instead.
-        await full.expectRefused(
-          [_step(point, 'removeInspection')],
-          _changed,
-          matcher: throwsA(isA<FileSystemException>()),
-        );
-        full.reset();
-        await (await full.open()).close();
-      });
-    }
-  });
+      for (final point in _checkpoints) {
+        test('the whole inspection directory removed at ${point.name} fails '
+            'the open; nothing proceeds on a partial capture', () async {
+          // The capture is gone, so the checkpoint refuses; removing the
+          // already removed directory then fails as the documented cleanup
+          // error, which reaches the caller instead.
+          await full.expectRefused(
+            [_step(point, 'removeInspection')],
+            _changed,
+            matcher: isA<FileSystemException>(),
+          );
+          // The store files were never touched and the profile was released.
+          expect(_state(full.path), full.pristineState());
+          File(_planPath(full.path)).deleteSync();
+          await (await full.open()).close();
+        });
+      }
+    },
+  );
 
   group('a source change before or during the capture', () {
     for (final (suffix, point) in [
