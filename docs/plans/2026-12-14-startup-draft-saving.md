@@ -107,9 +107,23 @@ device install or publication without the owner's word.
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
 | Design review | Done | `178a2322`, `74ee1cf3`, `0ff159cd` | REVISE on the first draft; three saving findings on the second; PASS on the third |
-| T1 Store open detector | Open | | |
+| T1 Store open detector | In review | `3ac18ca9`..`f47cbb5c` | |
 | T2 Catalog check | Open | | |
 | T3 Draft saving | Open | | |
 | T4 Phone record | Open | | |
 
-Next: T1, once fast navigation's T2 is on its branch.
+Notes:
+
+- Fast navigation is merged in through its live screen fixes (`77fb4bac`).
+- T1 on the host, seven runs each: the synthetic year (27 MB) opens in 92 to 134 ms, median
+  109 (was 621 to 684, median 665); a 61 MB synthetic store in a median of 106 ms (was
+  1,266). Not measured on a phone.
+- T1 adds three test-only hook points before each copy, beyond the two the specification
+  names, and reports two refusal-order consequences of running the final checkpoint only
+  when a capture exists; both go to the task review.
+- Owed from the design review, answered in part: the inspection copies live under the
+  system temporary directory, on Android most likely the app's code cache; whether the
+  system can trim it during an open is not confirmed. A capture that disappears is refused
+  and the store bytes stay untouched.
+
+Next: the T1 review, then T3 after fast navigation's T4 is merged in.
