@@ -7,6 +7,7 @@ import 'package:alkion/data/models.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/active_session_screen.dart';
+import 'package:alkion/session/exercise_block.dart';
 import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/shell/session_launcher.dart';
@@ -614,6 +615,80 @@ void main() {
       await _pickFromWorkoutMenu(tester, _l.sessionFinishWorkout);
       expect(find.text(_l.sessionFinishNeedsSet), findsOneWidget);
       expect(c.finishPending, isFalse);
+      await _teardown(tester);
+    });
+  });
+
+  group('entrances', () {
+    test('only items added after the first build enter, each once', () {
+      final entrances = LiveEntrances<String>();
+      entrances.build(['a', 'b']);
+      expect(entrances.claim('a'), isFalse);
+      entrances.build(['a', 'b', 'c']);
+      expect(entrances.claim('c'), isTrue);
+      expect(entrances.claim('c'), isFalse);
+      // Added where it cannot be seen: no entrance, then or later.
+      entrances.build(['a', 'b', 'c', 'd'], entering: false);
+      entrances.build(['a', 'b', 'c', 'd']);
+      expect(entrances.claim('d'), isFalse);
+      // Gone and back counts as new.
+      entrances.build(['a', 'c', 'd']);
+      entrances.build(['a', 'b', 'c', 'd']);
+      expect(entrances.claim('b'), isTrue);
+    });
+
+    // The opacity of each entrance on screen, by its key.
+    Map<Key?, double> opacities(WidgetTester tester) => {
+      for (final e in find.byType(LiveEntrance, skipOffstage: false).evaluate())
+        e.widget.key: tester
+            .widget<FadeTransition>(
+              find
+                  .descendant(
+                    of: find.byWidget(e.widget, skipOffstage: false),
+                    matching: find.byType(FadeTransition, skipOffstage: false),
+                  )
+                  .first,
+            )
+            .opacity
+            .value,
+    };
+
+    testWidgets('the screen opens with no entrance of its own; a set added '
+        'to an open exercise enters, one added to a closed one does not', (
+      tester,
+    ) async {
+      final open = _block([_set('w1', warmup: true)], [_set('a'), _set('b')]);
+      final closed = BlockState(
+        exercise: _curl,
+        resolved: _resolved(_curl, work: 1, warm: 0),
+        warmupSets: [],
+        workingSets: [_set('c')],
+        expanded: false,
+      );
+      final c = ActiveSessionController()..seedForTest(_draft([open, closed]));
+      addTearDown(c.dispose);
+      await tester.pumpWidget(_app(c));
+      await tester.tap(find.text('open'));
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(microseconds: 8333));
+        final shown = opacities(tester);
+        expect(shown.values.every((o) => o == 1), isTrue, reason: '$i');
+      }
+      expect(opacities(tester), hasLength(6), reason: 'two exercises, 4 sets');
+      await tester.pump(const Duration(milliseconds: 500));
+
+      c.addSet(open);
+      final added = ValueKey(open.workingSets.last.id);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(opacities(tester)[added], lessThan(1));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(opacities(tester)[added], 1);
+
+      c.addSet(closed);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(opacities(tester)[ValueKey(closed.workingSets.last.id)], 1);
       await _teardown(tester);
     });
   });
