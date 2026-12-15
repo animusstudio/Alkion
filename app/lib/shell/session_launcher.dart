@@ -21,6 +21,7 @@ import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../units/unit_service.dart';
 import '../util/dates.dart';
+import '../util/timing_log.dart';
 import '../widgets/w_dialog.dart';
 import 'notification_explainer.dart';
 
@@ -385,6 +386,11 @@ class _WorkoutRoute extends PageRouteBuilder<void> {
   WorkoutRouteState _state = WorkoutRouteState.closed;
 
   void _report(AnimationStatus status) {
+    if (timingLogEnabled && status.isAnimating) {
+      markTimingNavigation(
+        status == AnimationStatus.forward ? 'workout-open' : 'workout-close',
+      );
+    }
     _state = switch (status) {
       AnimationStatus.forward => WorkoutRouteState.opening,
       AnimationStatus.completed => WorkoutRouteState.open,

@@ -16,6 +16,7 @@ import '../ui/today_screen.dart';
 import '../session/session_manager.dart';
 import '../theme/motion.dart';
 import '../theme/workout_canvas.dart';
+import '../util/timing_log.dart';
 import '../widgets/settle.dart';
 import '../widgets/w_toast.dart';
 import 'back_dispatch.dart';
@@ -242,6 +243,9 @@ class _AppShellState extends State<AppShell>
   /// The avatar and bottom destination share the same Profile tab.
   void _openProfile() => _selectTab(4);
 
+  /// The tabs' names in the timing log, by index.
+  static const _tabNames = ['today', 'progress', 'history', 'plan', 'profile'];
+
   void _selectTab(int index) {
     if (index == 4 && !_profileOpened) {
       // Profile is built on its first visit; the other tabs keep theirs.
@@ -254,6 +258,7 @@ class _AppShellState extends State<AppShell>
       // A tab changed under the workout's screen shows at once, and is not
       // moving when the screen leaves.
       final seen = _manager!.routeState.value == WorkoutRouteState.closed;
+      if (timingLogEnabled) markTimingNavigation('tab-${_tabNames[index]}');
       _settle.moveTo(
         WTabBar.slotOf(index),
         duration: seen ? Motion.of(context, Motion.fast) : Duration.zero,

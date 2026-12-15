@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:ui' show FramePhase, FrameTiming;
+import 'dart:ui' show FramePhase, FrameTiming, PlatformDispatcher;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -241,21 +241,129 @@ final class FrameWindows {
   }
 }
 
-/// Registers the per-second frame summary when [enabled] (the timing flag by
-/// default). Returns whether a callback was registered. The last window is
-/// reported [idle] after the last batch, because the engine sends nothing
-/// while no frames are drawn.
+/// One line per frame after a marked navigation (a tab change, a section
+/// change, a pushed page, the workout route): the destination, the frame's
+/// index since the mark, its build and raster time and the gap between its
+/// vsync start and the previous frame's, so dropped frames and the frame
+/// interval (8.3 ms at 120 Hz, 16.7 ms at 60 Hz) can be read off.
+///
+/// A frame belongs to the latest mark made before the frame began: a mark
+/// remembers the number of the frame last begun ([currentFrame]) and takes
+/// the frames numbered after it. The frames of [window] from the vsync
+/// start of the first such frame are logged; a newer mark ends an older one.
+final class NavigationFrames {
+  NavigationFrames(
+    this._sink, {
+    int Function()? currentFrame,
+    this.window = const Duration(milliseconds: 500),
+  }) : _currentFrame =
+           currentFrame ??
+           (() => PlatformDispatcher.instance.frameData.frameNumber);
+
+  final TimingSink _sink;
+  final int Function() _currentFrame;
+  final Duration window;
+  final _marks = <_NavigationMark>[];
+  int? _lastVsync;
+
+  /// Starts logging the frames after this one under [destination].
+  void mark(String destination) =>
+      _marks.add(_NavigationMark(_currentFrame(), destination));
+
+  /// Logs the frames of [timings] that belong to a mark.
+  void add(Iterable<FrameTiming> timings) {
+    for (final timing in timings) {
+      final vsync = timing.timestampInMicroseconds(FramePhase.vsyncStart);
+      final previous = _lastVsync;
+      _lastVsync = vsync;
+      final number = timing.frameNumber;
+      // The latest mark made before this frame began; older marks are over.
+      var owner = -1;
+      for (var i = 0; i < _marks.length; i++) {
+        if (_marks[i].after < number) owner = i;
+      }
+      if (owner < 0) continue;
+      _marks.removeRange(0, owner);
+      final mark = _marks.first;
+      final first = mark.firstVsync ??= vsync;
+      if (vsync - first >= window.inMicroseconds) {
+        _marks.removeAt(0);
+        continue;
+      }
+      _sink(
+        navigationFrameLine(
+          destination: mark.destination,
+          index: mark.count++,
+          buildMicros: timing.buildDuration.inMicroseconds,
+          rasterMicros: timing.rasterDuration.inMicroseconds,
+          vsyncGapMicros: previous == null ? null : vsync - previous,
+        ),
+      );
+    }
+  }
+}
+
+final class _NavigationMark {
+  _NavigationMark(this.after, this.destination);
+
+  /// The number of the frame last begun when the mark was made.
+  final int after;
+  final String destination;
+  int? firstVsync;
+  int count = 0;
+}
+
+/// The line of one frame after a navigation mark. The vsync gap is `-` for
+/// the first frame the log sees.
+String navigationFrameLine({
+  required String destination,
+  required int index,
+  required int buildMicros,
+  required int rasterMicros,
+  int? vsyncGapMicros,
+}) =>
+    '$timingLogPrefix frame to=$destination i=$index'
+    ' build=${_ms(buildMicros)} raster=${_ms(rasterMicros)}'
+    ' vsync-gap=${vsyncGapMicros == null ? '-' : _ms(vsyncGapMicros)}';
+
+/// The per-frame navigation log of the installed frame timing log.
+NavigationFrames? _navigationFrames;
+
+/// Marks a navigation to [destination] (a short fixed label, never user
+/// data) when [enabled] (the timing flag by default): the frames of the next
+/// half second are logged one line each. Call sites guard it with
+/// `if (timingLogEnabled)`, so without the flag it is not compiled in.
+void markTimingNavigation(
+  String destination, {
+  bool enabled = timingLogEnabled,
+}) {
+  if (!enabled) return;
+  _navigationFrames?.mark(destination);
+}
+
+/// Registers the per-second frame summary and the per-frame navigation log
+/// ([markTimingNavigation]) when [enabled] (the timing flag by default).
+/// Returns whether a callback was registered. The last window is reported
+/// [idle] after the last batch, because the engine sends nothing while no
+/// frames are drawn. [currentFrame] gives the number of the frame last
+/// begun, for tests.
 bool installFrameTimingLog({
   bool enabled = timingLogEnabled,
   void Function(TimingsCallback callback)? register,
   TimingSink? sink,
   Duration idle = const Duration(seconds: 2),
+  int Function()? currentFrame,
 }) {
   if (!enabled) return false;
   final out = sink ?? _print;
   final windows = FrameWindows((window) => out(window.line));
+  final navigation = _navigationFrames = NavigationFrames(
+    out,
+    currentFrame: currentFrame,
+  );
   Timer? quiet;
   (register ?? SchedulerBinding.instance.addTimingsCallback)((timings) {
+    navigation.add(timings);
     windows.add(timings);
     quiet?.cancel();
     quiet = Timer(idle, windows.flush);
