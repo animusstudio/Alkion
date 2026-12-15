@@ -24,7 +24,7 @@ class _WorkoutCanvasState extends State<WorkoutCanvas>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   /// How often the ambient phase advances. The breath spans about four 8-bit
   /// alpha levels per half cycle, so a coarse step is visually identical.
-  static const _step = Duration(milliseconds: 250);
+  static const _step = Motion.ambientStep;
 
   static final Animatable<double> _breath = TweenSequence<double>([
     TweenSequenceItem(

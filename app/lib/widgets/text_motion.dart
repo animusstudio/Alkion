@@ -15,10 +15,10 @@ import 'state_motion.dart';
 const textMotionRamp = '@#S08Xx+=-;:.';
 
 /// Unresolved characters step through [textMotionRamp] on this clock.
-const textMotionTick = Duration(milliseconds: 30);
+const textMotionTick = Motion.textTick;
 
 /// [RevealText] runs for [Motion.base], never longer than this.
-const revealTextCap = Duration(milliseconds: 250);
+const revealTextCap = Motion.textCap;
 
 /// [RevealText] fades in from this opacity while it resolves.
 const revealTextFrom = .72;
@@ -36,8 +36,8 @@ final _letter = RegExp(r'^\p{L}', unicode: true);
 /// Pass the index among the rows that are actually visible in the first frame
 /// after the change, and their count; rows outside it show at once.
 abstract final class RevealStagger {
-  static const step = Duration(milliseconds: 28);
-  static const cap = Duration(milliseconds: 220);
+  static const step = Motion.textStep;
+  static const cap = Motion.textStaggerCap;
 
   /// The delay of row [index] of [count] revealing rows.
   static Duration delay(int index, int count) {

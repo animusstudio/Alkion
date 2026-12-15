@@ -249,7 +249,7 @@ class _VolumeRow extends StatelessWidget {
                     ),
                     duration: Motion.of(
                       context,
-                      Motion.base + Duration(milliseconds: 20 * index),
+                      Motion.base + Motion.barStagger * index,
                     ),
                     curve: Motion.curve,
                     builder: (_, segments, __) => CustomPaint(
@@ -270,7 +270,7 @@ class _VolumeRow extends StatelessWidget {
                   tween: Tween(begin: 0, end: fillFraction.clamp(0.0, 1.0)),
                   duration: Motion.of(
                     context,
-                    Motion.base + Duration(milliseconds: 20 * index),
+                    Motion.base + Motion.barStagger * index,
                   ),
                   curve: Motion.curve,
                   builder: (_, factor, __) => FractionallySizedBox(
