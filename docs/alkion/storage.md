@@ -33,17 +33,28 @@ background and power-loss behavior remain unqualified. These are cooperative
 local ownership locks, not a global offline-device writer barrier. An unrelated
 program ignoring the lock is outside that barrier.
 
-Before configuring an existing database, the opener holds ownership and captures
-the main/WAL/SHM existence, sizes and SHA-256 digests. Total inspection input is
-bounded to 512 MiB; oversized input is preserved and refused. Main+WAL are copied
-to a fresh owned temporary inspection directory; original inventory/digests are
-checked again and changes are refused. Inspection opens that copy READONLY,
-observing committed WAL. It never uses an immutable main-only inspection.
-SQLite can create disposable sidecars on the copy; original paths are untouched.
-The inspection directory is removed after inspection.
+Before configuring an existing database, the opener holds ownership and records
+the main/WAL/SHM existence and lengths. Total inspection input is bounded to
+512 MiB; oversized input is preserved and refused. Main, WAL and SHM are then
+copied into a fresh owned temporary inspection directory, the SHM under a name
+SQLite does not open. This capture exists only once every copy has its inventory
+length; a copy of another length is refused at once as `inspection_source_changed`.
+At two checkpoints, after the capture and last after inspection, each original
+file must still be a regular file, not a link, with its inventory length and
+bytes equal to its copy, and each file absent from the inventory must still be
+absent; otherwise, or when a copy is missing or unreadable, the open is refused
+as `inspection_source_changed`. The comparison reads both files in 64 KiB chunks
+and holds neither in memory; no store file is hashed. A capture lost from
+temporary storage is a refusal, never an acceptance. Inspection opens the copy
+READONLY, observing committed WAL. It never uses an immutable main-only
+inspection. SQLite can create disposable sidecars on the copy, including its own
+SHM; original paths are untouched. The inspection directory is removed after
+inspection, also after a refusal.
 
-WAL header/frame lengths, current-cycle salts and checksums are checked before
-inspection. A salt mismatch ends the current cycle: normal checkpoint/restart
+WAL header/frame lengths, current-cycle salts and checksums are checked on the
+copied WAL, after the capture and before the first checkpoint, so a failure to
+copy comes before `corrupt_wal_preserved`. A salt mismatch ends the current
+cycle: normal checkpoint/restart
 can leave unchanged older-cycle physical tail frames when SQLite reuses the
 file without truncation. A rolled-back current cycle may contain no commit;
 native inspection then reads the checkpointed state. Current-salt malformed
@@ -61,25 +72,30 @@ observably unsupported. A later backup envelope establishes its own boundary.
 
 ### Where the open work runs
 
-The preflight above (capture digests, WAL checks, the inspection copy and
-its checks, the legacy gate) runs on a short-lived worker isolate
+The preflight above (the capture, WAL checks, the two checkpoints, the
+inspection and its checks, the legacy gate) runs on a short-lived worker isolate
 (`Isolate.run`), and the opener waits for it. On the UI isolate it would block
 input at every launch, after a restore and when a replace restore opens the
-previous generation: about 1.2 s on the host for a synthetic store of 65.2 MB
-(62.2 MiB), likely longer on a phone. The worker gets only the path, the
-profile and installation IDs, the schema registry and the gate flag. The
-opener holds ownership throughout, so while the UI isolate handles other
-events no cooperating opener can enter, and the open's steps and their order
-are unchanged. Pool recovery's preflight runs the same way, with admission
-still closed. Migration 8's per-table row digests (spec D6) are read and
-hashed on the migrating connection's own worker isolate, inside the migration
-transaction. Every check, its order, its refusal code and the preserved bytes
-are unchanged.
+previous generation. With the byte comparison, the whole open took 98 to
+122 ms for a 61.3 MB synthetic store and 92 to 134 ms for the 27.3 MB synthetic
+year on the host (2026-12-15); with the three hash passes it took 1.19 to
+1.56 s and 621 to 684 ms. A phone is likely slower. The worker gets only the
+path, the profile and installation IDs, the schema registry, the gate flag and
+the test-only preflight hook, which is null in production and a top-level
+function in tests (a static would not cross `Isolate.run`). The open and pool
+recovery pass the same hook. The opener holds ownership throughout, so while
+the UI isolate handles other events no cooperating opener can enter, and the
+open's steps and their order are unchanged. Pool recovery's preflight runs the
+same way, with admission still closed. Migration 8's per-table row digests
+(spec D6) are read and hashed on the migrating connection's own worker
+isolate, inside the migration transaction. Running on a worker changes no
+check, its order, its refusal code
+or the preserved bytes.
 
 Errors keep their pre-worker form. Inside the checks, a `StoreException`
 keeps its category and any other error is refused as
 `corrupt_schema_preserved`. An error from the cleanup after the checks (the
-final digest recheck, closing the inspection reader, removing the inspection
+final checkpoint, closing the inspection reader, removing the inspection
 directory) keeps its own type and category: a `StoreException`
 `inspection_source_changed`, or a `FileSystemException`. The worker hands each
 one to the caller as the same type. A worker that ends without a result or
