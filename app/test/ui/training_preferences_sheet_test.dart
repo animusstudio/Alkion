@@ -105,6 +105,39 @@ void main() {
     await harness.unmount(tester);
   });
 
+  Future<void> saveWhileGated(WidgetTester tester) async {
+    await openSheet(tester);
+    database.gate = (await tester.runAsync(() async => Completer<void>()))!;
+    await tester.tap(inc());
+    await tester.pump();
+  }
+
+  Future<void> finishSave(WidgetTester tester) async {
+    await tester.runAsync(() async => database.gate!.complete());
+    await settleReal(tester, ticks: 10);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    await harness.unmount(tester);
+  }
+
+  testWidgets('the saving bar spins', (tester) async {
+    await saveWhileGated(tester);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    await finishSave(tester);
+  });
+
+  testWidgets('the saving bar is a still line under reduced motion', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        FakeAccessibilityFeatures.allOn;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await saveWhileGated(tester);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(tester.hasRunningAnimations, isFalse);
+    await finishSave(tester);
+  });
+
   testWidgets('rest stops at 900 s', (tester) async {
     await openSheet(tester);
     await tester.runAsync(() => settings.setRestCompoundSeconds(885));

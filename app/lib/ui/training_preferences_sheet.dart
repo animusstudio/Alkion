@@ -239,7 +239,16 @@ class _TrainingPreferencesSheetState extends State<TrainingPreferencesSheet> {
                   widget.settings.setRestIsolationSeconds,
                 ),
               ),
-              if (_saving) const LinearProgressIndicator(),
+              if (_saving)
+                // The framework's repeating bar ignores the system setting, so
+                // under reduced motion a still line stands in for it.
+                if (MediaQuery.disableAnimationsOf(context))
+                  SizedBox(
+                    height: 4,
+                    child: ColoredBox(color: context.tokens.text),
+                  )
+                else
+                  const LinearProgressIndicator(),
               if (_error != null) ...[
                 Semantics(
                   liveRegion: true,

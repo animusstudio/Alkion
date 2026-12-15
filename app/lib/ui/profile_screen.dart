@@ -19,6 +19,7 @@ import '../settings/settings_service.dart';
 import '../store/local_store.dart';
 import '../session/session_manager.dart';
 import '../widgets/pending_input.dart';
+import '../widgets/row_spinner.dart';
 import '../theme/app_theme.dart';
 import '../theme/alkion_icon.dart';
 import '../theme/motion.dart';
@@ -767,7 +768,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   key: const Key('profile-export'),
                   title: l.exportHistory,
                   sub: l.exportHistorySub,
-                  trailing: _exportingHistory ? const _RowSpinner() : null,
+                  trailing: _exportingHistory ? const RowSpinner() : null,
                   onTap: _exportingHistory ? null : _exportHistory,
                 ),
               ],
@@ -981,19 +982,3 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
 /// Space between an accent dot and the edge of its 48 dp target.
 const double _swatchBleed = (48 - 28) / 2;
-
-class _RowSpinner extends StatelessWidget {
-  const _RowSpinner();
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 14,
-      height: 14,
-      child: CircularProgressIndicator(
-        strokeWidth: 2,
-        color: context.tokens.dim,
-      ),
-    );
-  }
-}
