@@ -66,28 +66,37 @@ class SessionManager extends ChangeNotifier with WidgetsBindingObserver {
         notifyListeners();
       }
       // The rest-end schedule depends on whether the screen is open. Leaving
-      // the screen (minimise or back) first saves owed work at once.
+      // the screen (minimise or back) first saves owed work at once; when
+      // that save fails it is reported once, and the refresh, which would
+      // only fail on the same save, is skipped.
       if (v) {
         _refreshInBackground();
       } else {
-        unawaited(_flushActive().whenComplete(_refreshInBackground));
+        unawaited(
+          _flushActive().then((saved) {
+            if (saved) _refreshInBackground();
+          }),
+        );
       }
     }
   }
 
   /// Saves the active workout's owed work (a value tick waiting for its
-  /// timed save, in particular) without waiting for the timer, and reports
-  /// a failure. Nothing to do while a Finish is pending: it saves owed work
-  /// before its commit.
-  Future<void> _flushActive() async {
+  /// timed save, in particular) without waiting for the timer. False when
+  /// the save failed; the failure is reported. Nothing to do while a Finish
+  /// is pending: it saves owed work before its commit, and a flush would
+  /// only refuse with `finish_retry_required`.
+  Future<bool> _flushActive() async {
     final c = _active;
     if (c == null || _disposed || c.finishPending || !c.persistenceOwed) {
-      return;
+      return true;
     }
     try {
       await c.flushPersistence();
+      return true;
     } catch (error) {
       _reportPersistence(error);
+      return false;
     }
   }
 
