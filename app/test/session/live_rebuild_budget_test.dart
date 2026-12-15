@@ -26,20 +26,21 @@ import '../support/screen_harness.dart';
 // sets, with ten earlier workouts behind them. Counts are element rebuilds;
 // first builds (an element mounting) are not rebuilds.
 //
-// The budgets hold for the live route: everything under ActiveSessionScreen.
-// The tabs behind it are counted and reported too (Today's resume hero keeps
-// its own clock and its weekly volume follows the workout), but they are the
-// shell's to answer for.
+// The budgets hold for the whole app: the live route and the tabs behind it.
+// The rebuilds under ActiveSessionScreen are reported apart, with the owner
+// each rebuild is charged to.
 
 const _idleBudget = 20;
 const _tickBudget = 50;
 const _logBudget = 300;
 
 /// Logging the last set of an exercise over all its frames. Past the frame
-/// it is logged in (held to [_logBudget]), the finished exercise's spring
-/// collapse, the next one's spring expansion, the one-shot entrance of the
-/// blocks and sets scrolled into view, the toast and the confirmation line
-/// each rebuild one small animated builder per frame.
+/// it is logged in (held to [_logBudget]), animations rebuild one small
+/// builder each per frame: the finished exercise's spring collapse and the
+/// next one's spring expansion (about 40 frames each), the one-shot entrance
+/// of the blocks the collapse brings into the list's build range and of
+/// their sets (hidden in their collapsed blocks), the toast in both the live
+/// and the covered shell scaffold, and the confirmation line.
 const _logCeiling = 450;
 
 const _variants = [
@@ -137,10 +138,12 @@ Future<void> _seedTraining(LocalStore store, CatalogBundle bundle) async {
 }
 
 /// Rebuilds since the last [reset], all of them and those under the live
-/// route, with the most rebuilt types of each for a failure message.
+/// route, with the owners they are charged to and the most rebuilt types
+/// for a failure message.
 final class _Counts {
   int all = 0, live = 0;
   final _byType = <String, int>{};
+  final _byOwner = <String, int>{};
   final _built = Expando<bool>('live-budget-built');
   RebuildDirtyWidgetCallback? _previous;
 
@@ -154,6 +157,7 @@ final class _Counts {
   void reset() {
     all = live = 0;
     _byType.clear();
+    _byOwner.clear();
   }
 
   void _onBuild(Element element, bool builtOnce) {
@@ -171,16 +175,51 @@ final class _Counts {
     if (onLiveRoute) live++;
     final type = '${onLiveRoute ? '' : 'behind:'}${element.widget.runtimeType}';
     _byType[type] = (_byType[type] ?? 0) + 1;
+    final owner = '${onLiveRoute ? '' : 'behind:'}${_ownerOf(element)}';
+    _byOwner[owner] = (_byOwner[owner] ?? 0) + 1;
   }
+
+  /// The nearest of [_owners] at or above [element], or its own type.
+  static String _ownerOf(Element element) {
+    String name(Widget w) => w.runtimeType.toString().split('<').first;
+    final own = name(element.widget);
+    if (_owners.contains(own)) return own;
+    String? found;
+    element.visitAncestorElements((ancestor) {
+      final n = name(ancestor.widget);
+      if (_owners.contains(n)) found = n;
+      return found == null && ancestor.widget is! ActiveSessionScreen;
+    });
+    return found ?? 'other:$own';
+  }
+
+  /// The app's widgets a rebuild is charged to.
+  static const _owners = {
+    'Reveal',
+    'SpringExpansion',
+    'SetLine',
+    'LiveSetCard',
+    'ExerciseBlock',
+    'SessionHeader',
+    'LogSetBar',
+    'ConfirmedSetFeedback',
+    'SnackBar',
+    'RulerPicker',
+    'CatalogSetValuesEditor',
+    'TodayScreen',
+  };
 
   ({int all, int live, String summary}) get snapshot {
     final entries = _byType.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final owners = _byOwner.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     return (
       all: all,
       live: live,
       summary:
-          'live route $live, whole app $all; top: '
+          'live route $live, whole app $all; by owner: '
+          '${owners.map((e) => '${e.key}: ${e.value}').join(', ')}; top: '
           '${entries.take(16).map((e) => '${e.key}: ${e.value}').join(', ')}',
     );
   }
@@ -198,6 +237,7 @@ final class _App {
   Future<void> open(WidgetTester tester) async {
     setPhone(tester, width: 420, height: 933);
     ActiveSessionScreen.clock = () => now;
+    addTearDown(() => ActiveSessionScreen.clock = DateTime.now);
     await tester.runAsync(() async {
       await initializeDateFormatting();
       await preloadAppFonts();
@@ -230,6 +270,7 @@ final class _App {
       await _seedTraining(runtime.store, bundle);
     });
     counts.install();
+    addTearDown(counts.uninstall);
     await tester.pumpWidget(
       AlkionApp(
         runtime: runtime,
@@ -240,8 +281,6 @@ final class _App {
   }
 
   Future<void> close(WidgetTester tester) async {
-    counts.uninstall();
-    ActiveSessionScreen.clock = DateTime.now;
     await tester.pumpWidget(const SizedBox());
     await settleReal(tester, ticks: 5);
     final active = runtime.sessions.active;
@@ -288,9 +327,9 @@ final class _App {
     return controller;
   }
 
-  /// Pumps until a stretch of frames rebuilds no more than the once-a-second
-  /// clocks behind the live route would, so late reads from earlier steps
-  /// are not counted.
+  /// Pumps until a stretch of frames rebuilds no more than a few clock
+  /// ticks would, so late reads and animations from earlier steps are not
+  /// counted.
   Future<void> settleQuiet(WidgetTester tester) async {
     for (var i = 0; i < 40; i++) {
       counts.reset();
@@ -358,7 +397,7 @@ void _fillLive(ActiveSessionController controller) {
 }
 
 void main() {
-  testWidgets('the live route stays within its rebuild budgets on a '
+  testWidgets('a live workout stays within its rebuild budgets on a '
       'realistic workout', (tester) async {
     final app = _App();
     await app.open(tester);
@@ -409,16 +448,16 @@ void main() {
       'logged last set of an exercise, all frames: '
       '${lastOfBlock.total.summary}',
     );
-    expect(idle.live, lessThanOrEqualTo(_idleBudget), reason: idle.summary);
-    expect(tick.live, lessThanOrEqualTo(_tickBudget), reason: tick.summary);
-    expect(logged.live, lessThanOrEqualTo(_logBudget), reason: logged.summary);
+    expect(idle.all, lessThanOrEqualTo(_idleBudget), reason: idle.summary);
+    expect(tick.all, lessThanOrEqualTo(_tickBudget), reason: tick.summary);
+    expect(logged.all, lessThanOrEqualTo(_logBudget), reason: logged.summary);
     expect(
-      lastOfBlock.first.live,
+      lastOfBlock.first.all,
       lessThanOrEqualTo(_logBudget),
       reason: lastOfBlock.first.summary,
     );
     expect(
-      lastOfBlock.total.live,
+      lastOfBlock.total.all,
       lessThanOrEqualTo(_logCeiling),
       reason: lastOfBlock.total.summary,
     );

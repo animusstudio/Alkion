@@ -3,15 +3,21 @@ import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/active_session_controller.dart';
+import 'package:alkion/catalog_ui/catalog_set_format.dart';
 import 'package:alkion/session/active_session_screen.dart';
+import 'package:alkion/session/exercise_block.dart';
 import 'package:alkion/session/live_set_card.dart';
 import 'package:alkion/session/session_header.dart';
 import 'package:alkion/session/session_manager.dart';
+import 'package:alkion/session/set_line.dart';
 import 'package:alkion/session/set_values_editor.dart';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/units/unit_service.dart';
+import 'package:alkion/util/dates.dart';
+import 'package:alkion/widgets/rir_picker.dart';
+import 'package:alkion/widgets/tag.dart';
 import 'package:alkion/widgets/ruler_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -21,9 +27,9 @@ import 'package:provider/provider.dart';
 import '../support/app_fonts.dart';
 import '../support/screen_harness.dart' show setPhone;
 
-// What the live screen shows follows the workout although no change rebuilds
-// the whole screen any more: each part listens to what it shows. Time comes
-// from an injected clock.
+// What the live screen shows follows the workout, the clock, the unit, the
+// theme and the language, although each part of it rebuilds only for what it
+// shows. Time comes from an injected clock.
 
 final _l = lookupAppLocalizations(const Locale('en'));
 
@@ -143,59 +149,93 @@ BlockState _classicBlock(String id) {
   );
 }
 
-Widget _app(ActiveSessionController controller) => MultiProvider(
-  providers: [
-    ChangeNotifierProvider<ActiveSessionController>.value(value: controller),
-    ChangeNotifierProvider<SessionManager>(create: (_) => SessionManager()),
-    ChangeNotifierProvider<SettingsService>(create: (_) => SettingsService()),
-    ChangeNotifierProvider<UnitService>(create: (_) => UnitService()),
-  ],
-  child: MaterialApp(
-    theme: buildTheme(Brightness.dark, accents[0]),
-    localizationsDelegates: const [
-      AppLocalizations.delegate,
-      GlobalMaterialLocalizations.delegate,
-      GlobalWidgetsLocalizations.delegate,
-      GlobalCupertinoLocalizations.delegate,
-    ],
-    supportedLocales: AppLocalizations.supportedLocales,
-    home: const ActiveSessionScreen(),
-  ),
-);
+final _themes = {
+  for (final b in Brightness.values) b: buildTheme(b, accents[0]),
+};
 
 /// The screen over a workout of a catalog exercise and a classic one,
-/// started [elapsed] before the injected [now].
+/// started [elapsed] before the injected [now]. With [lastSession] (an ISO
+/// day) both exercises carry a last-session reference from that day.
 final class _Live {
-  _Live({Duration elapsed = const Duration(minutes: 1, seconds: 5)})
-    : typed = _typedBlock('press'),
-      classic = _classicBlock('bench') {
+  _Live({
+    Duration elapsed = const Duration(minutes: 1, seconds: 5),
+    DateTime? now,
+    String? lastSession,
+  }) : now = now ?? DateTime.now(),
+       typed = _typedBlock('press'),
+       classic = _classicBlock('bench') {
+    if (lastSession != null) {
+      typed
+        ..lastTop = (weight: 18, reps: 11, date: lastSession)
+        ..catalogLastMetrics[typed.catalogSelection!.compatibilityKey] =
+            _evidence(typed.catalogSelection!, load: '18', reps: '11').metrics;
+      classic.lastTop = (weight: 60, reps: 8, date: lastSession);
+    }
     controller.seedForTest(
       SessionDraft(
         templateId: 't',
         name: 'Day',
         focus: '',
-        startedAt: now.subtract(elapsed),
+        startedAt: this.now.subtract(elapsed),
         blocks: [typed, classic],
       ),
     );
   }
 
-  DateTime now = DateTime.now();
+  DateTime now;
   final controller = ActiveSessionController();
+  final settings = SettingsService();
+  final units = UnitService();
   final BlockState typed, classic;
+  Brightness brightness = Brightness.dark;
+  Locale locale = const Locale('en');
+
+  Widget _app() => MultiProvider(
+    providers: [
+      ChangeNotifierProvider<ActiveSessionController>.value(value: controller),
+      ChangeNotifierProvider<SessionManager>(create: (_) => SessionManager()),
+      ChangeNotifierProvider<SettingsService>.value(value: settings),
+      ChangeNotifierProvider<UnitService>.value(value: units),
+    ],
+    child: MaterialApp(
+      theme: _themes[brightness],
+      locale: locale,
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: const ActiveSessionScreen(),
+    ),
+  );
 
   Future<void> mount(WidgetTester tester) async {
     setPhone(tester, width: 420, height: 2400);
     ActiveSessionScreen.clock = () => now;
     addTearDown(() => ActiveSessionScreen.clock = DateTime.now);
-    await tester.pumpWidget(_app(controller));
+    await tester.pumpWidget(_app());
     await tester.pump(const Duration(milliseconds: 600));
+  }
+
+  /// Shows the app again with the current [brightness] and [locale], past
+  /// the theme's change animation.
+  Future<void> restyle(WidgetTester tester) async {
+    await tester.pumpWidget(_app());
+    await tester.pump(const Duration(milliseconds: 400));
   }
 
   /// One second passes: the clock moves and the screen's ticker fires.
   Future<void> second(WidgetTester tester) async {
     now = now.add(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
+  }
+
+  /// Logs [set] as the live set, as the log bar does, without its rest.
+  void log(SetState set, {bool? showRir}) {
+    controller.focusSet(set);
+    controller.logLiveSet(showRir: showRir);
   }
 
   /// Ends the test with a widget without tickers, so the screen's timer and
@@ -221,6 +261,16 @@ String _shown(WidgetTester tester, Finder of) => [
       in find.descendant(of: of, matching: find.byType(RichText)).evaluate())
     (element.widget as RichText).text.toPlainText(),
 ].join(' | ');
+
+/// What a screen reader hears for [set]'s line, its top-set tag included.
+String _line(WidgetTester tester, SetState set) => tester
+    .getSemantics(
+      find.descendant(
+        of: find.byKey(ValueKey(set.id)),
+        matching: find.byType(SetLine),
+      ),
+    )
+    .label;
 
 String _progress(WidgetTester tester) =>
     _shown(tester, find.byKey(const Key('session-progress')));
@@ -256,7 +306,7 @@ void main() {
     await live.end(tester);
   });
 
-  testWidgets('a typed value on a classic live set moves its ruler', (
+  testWidgets('each typed value on a classic live set moves its ruler', (
     tester,
   ) async {
     final live = _Live();
@@ -270,6 +320,11 @@ void main() {
     await tester.pump();
     expect(tester.widget<RulerPicker>(ruler).value, 62.5);
     expect(live.classic.workingSets.first.weightKg, 62.5);
+    // The second change touches only the weight.
+    tester.widget<SetValuesEditor>(find.byType(SetValuesEditor)).onWeight(65);
+    await tester.pump();
+    expect(tester.widget<RulerPicker>(ruler).value, 65);
+    expect(live.classic.workingSets.first.weightKg, 65);
     await live.end(tester);
   });
 
@@ -430,6 +485,204 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.byKey(const ValueKey('block-title-bench')), findsNothing);
     expect(find.byKey(const ValueKey('block-title-press')), findsOneWidget);
+    await live.end(tester);
+  });
+
+  testWidgets('a unit change converts the logged lines, the Next line and '
+      'the ruler', (tester) async {
+    final live = _Live();
+    await live.mount(tester);
+    final sets = live.classic.workingSets;
+    live.log(sets[0]);
+    live.controller.focusSet(sets[1]);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    final ruler = find.byKey(const Key('live-weight'));
+    final header = find.byType(SessionHeader);
+    expect(_line(tester, sets[0]), 'Set 1, 60 kg × 8, done\nTOP SET');
+    expect(_shown(tester, header), contains('Next · Set 2 · 60kg × 8'));
+    expect(tester.widget<RulerPicker>(ruler).value, 60);
+    expect(find.text(_l.sessionLogSet(2)), findsOneWidget);
+
+    live.units.setUnit(Unit.lb).ignore();
+    await tester.pump();
+    expect(_line(tester, sets[0]), 'Set 1, 132 lb × 8, done\nTOP SET');
+    expect(_shown(tester, header), contains('Next · Set 2 · 132lb × 8'));
+    expect(
+      tester.widget<RulerPicker>(ruler).value,
+      closeTo(UnitService.fromKg(60, Unit.lb), 0.01),
+    );
+    expect(find.text(_l.sessionLogSet(2)), findsOneWidget);
+    await live.end(tester);
+  });
+
+  testWidgets('a RIR chosen on a logged line shows on that line', (
+    tester,
+  ) async {
+    final live = _Live();
+    live.settings.setRirControls(RirControls.show).ignore();
+    await live.mount(tester);
+    final sets = live.classic.workingSets;
+    live.log(sets[0], showRir: true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    // The open RIR strip's caption joins the line's label.
+    expect(_line(tester, sets[0]), 'Set 1, 60 kg × 8, done\nTOP SET\nRIR');
+    final tag = find.descendant(
+      of: find.byKey(ValueKey(sets[0].id)),
+      matching: find.byKey(const Key('set-line-rir')),
+    );
+    expect(tag, findsNothing);
+
+    for (final rir in [2, 3]) {
+      tester
+          .widget<RirPicker>(
+            find.descendant(
+              of: find.byKey(ValueKey(sets[0].id)),
+              matching: find.byType(RirPicker),
+            ),
+          )
+          .onChanged(rir);
+      await tester.pump();
+      expect(
+        _line(tester, sets[0]),
+        'Set 1, 60 kg × 8, RIR $rir, done\nTOP SET\nRIR',
+      );
+      expect(tester.widget<Tag>(tag).label, _l.sessionRir(rir));
+    }
+    await live.end(tester);
+  });
+
+  testWidgets('un-logging a line or the focused set shows on the line, the '
+      'card and the log bar', (tester) async {
+    final live = _Live();
+    await live.mount(tester);
+    final c = live.controller;
+    final sets = live.classic.workingSets;
+    live.log(sets[0]);
+    live.log(sets[1]);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(_line(tester, sets[1]), 'Set 2, 60 kg × 8, done');
+
+    // A line that is not the top set and not live: only its state changes.
+    c.toggleDone(live.classic, sets[1]);
+    await tester.pump();
+    expect(_line(tester, sets[1]), 'Set 2, not done');
+    c.toggleDone(live.classic, sets[1]);
+    await tester.pump();
+    expect(_line(tester, sets[1]), 'Set 2, 60 kg × 8, done');
+
+    // The focused logged set is marked not done: same set, same bar slot.
+    c.focusSet(sets[0]);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    final logged = _l.sessionLiveLogged(_l.sessionLiveSet(1));
+    expect(find.text(_l.sessionUpdateSet(1)), findsOneWidget);
+    expect(find.text(logged), findsOneWidget);
+    c.markNotDone(sets[0]);
+    await tester.pump();
+    expect(find.text(_l.sessionLogSet(1)), findsOneWidget);
+    expect(find.text(_l.sessionUpdateSet(1)), findsNothing);
+    expect(find.text(logged), findsNothing);
+    expect(find.text(_l.sessionLiveSet(1)), findsOneWidget);
+    await live.end(tester);
+  });
+
+  testWidgets('a theme change recolours the set lines and the last-session '
+      'line', (tester) async {
+    final live = _Live(lastSession: isoDate(DateTime.now()));
+    await live.mount(tester);
+    final warmUp = find.byKey(ValueKey(live.typed.warmupSets.single.id));
+    final reference = find.byKey(const Key('catalog-last-reference'));
+    Set<Color?> colours(Finder of) => {
+      for (final element
+          in find
+              .descendant(of: of, matching: find.byType(RichText))
+              .evaluate())
+        (element.widget as RichText).text.style?.color,
+    };
+    final dark = WorkoutTokens.dark(accents[0]);
+    final light = WorkoutTokens.light(accents[0]);
+    expect(colours(reference), {dark.dim});
+    final darkLine = colours(warmUp);
+
+    live.brightness = Brightness.light;
+    await live.restyle(tester);
+    expect(colours(reference), {light.dim});
+    final lightLine = colours(warmUp);
+    expect(lightLine, isNot(darkLine));
+    await live.end(tester);
+  });
+
+  testWidgets('a language change relabels the set lines, the block menu and '
+      'the last-session line', (tester) async {
+    final day = isoDate(DateTime.now().subtract(const Duration(days: 1)));
+    final live = _Live(lastSession: day);
+    await live.mount(tester);
+    final warmUp = live.typed.warmupSets.single;
+    final reference = find.byKey(const Key('catalog-last-reference'));
+    String referenceFor(AppLocalizations l) => [
+      l.catalogLastRef(
+        catalogSetCompact(
+          _evidence(live.typed.catalogSelection!, load: '18', reps: '11'),
+          l,
+        ),
+      ),
+      l.sessionYesterday,
+    ].join(' · ');
+    String lineFor(AppLocalizations l) =>
+        setLineSemanticsLabel(l, live.units, warmUp, -1);
+    expect(_shown(tester, reference), referenceFor(_l));
+    expect(find.bySemanticsLabel(lineFor(_l)), findsOneWidget);
+    expect(find.bySemanticsLabel(_l.sessionExerciseOptions), findsNWidgets(2));
+
+    final de = lookupAppLocalizations(const Locale('de'));
+    live.locale = const Locale('de');
+    await live.restyle(tester);
+    expect(_shown(tester, reference), referenceFor(de));
+    expect(find.bySemanticsLabel(lineFor(de)), findsOneWidget);
+    expect(find.bySemanticsLabel(lineFor(_l)), findsNothing);
+    expect(find.bySemanticsLabel(de.sessionExerciseOptions), findsNWidgets(2));
+    await live.end(tester);
+  });
+
+  testWidgets('the last-session day labels follow midnight; an ordinary '
+      'second leaves the block alone', (tester) async {
+    final live = _Live(
+      now: DateTime(2030, 3, 10, 23, 59, 58),
+      lastSession: '2030-03-09',
+    );
+    await live.mount(tester);
+    final reference = find.byKey(const Key('catalog-last-reference'));
+    ExerciseBlock block() =>
+        tester.widget<ExerciseBlock>(find.byType(ExerciseBlock).first);
+    expect(_shown(tester, reference), endsWith(' · ${_l.sessionYesterday}'));
+    final before = block();
+
+    await live.second(tester);
+    expect(block(), same(before));
+    expect(_shown(tester, reference), endsWith(' · ${_l.sessionYesterday}'));
+
+    await live.second(tester); // 00:00 on 11 March
+    expect(block(), isNot(same(before)));
+    expect(_shown(tester, reference), endsWith(' · ${_l.sessionDaysAgo(2)}'));
+
+    // The classic card's reference, across the next midnight.
+    live.controller.focusSet(live.classic.workingSets.first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    String classicReference() =>
+        _l.sessionLastRef('60kg', 8, _l.sessionDaysAgo(live.now.day - 9));
+    expect(find.text(classicReference()), findsOneWidget);
+    live.now = DateTime(2030, 3, 11, 23, 59, 59);
+    await live.second(tester); // 00:00 on 12 March
+    expect(live.now.day, 12);
+    expect(find.text(classicReference()), findsOneWidget);
+    expect(
+      find.text(_l.sessionLastRef('60kg', 8, _l.sessionDaysAgo(3))),
+      findsOneWidget,
+    );
     await live.end(tester);
   });
 }
