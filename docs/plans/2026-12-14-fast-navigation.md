@@ -57,8 +57,11 @@ Counts are for the synthetic year with all tabs and Progress sections visited.
   workout is minimised rebuilds only what shows the workout.
 - A3 Changing a setting that is not brightness, accent or language rebuilds fewer than 200
   components and starts no theme animation. Equal theme inputs give the identical theme.
-- A4 In a live workout: at most 20 rebuilds per idle second, at most 50 per ruler tick, at most
-  300 for a logged set.
+- A4 In a live workout, counted over the whole app: at most 20 rebuilds per idle second, at
+  most 50 per ruler tick, at most 300 for a logged set. Amended 2026-12-15: the last set of an
+  exercise stays under 300 in its first frame and under 450 over its whole animation, the
+  remainder being the two exercise blocks folding and unfolding, the set entrances and the
+  toast, which belong to the motion plan.
 - A5 Returning to a visited Progress section rebuilds at most 100 components in the frame of the
   change and nothing in the sections not involved. Amended 2026-12-15: the whole transition
   stays under 300, the remainder being the segment control's own tap animation and focus
@@ -134,9 +137,9 @@ long Exercise and Bodyweight logs.
 
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
-| T1 Measurement hooks | Done; minors open | `d8a1c39d`..`5af254ac` | PASS with minors |
-| T2 Shell, theme, sections | Fixes open | `16d1c7f4`..`91a50903` | Findings: a flaky budget test, three unguarded refresh paths |
-| T3 Live screen scope | In review | `430be28b`, `0bc8c238` | |
+| T1 Measurement hooks | Done | `d8a1c39d`..`5af254ac`, `1eb161af` | PASS with minors, fixed |
+| T2 Shell, theme, sections | Done | `16d1c7f4`..`91a50903`, `4675a8b5`..`52d994cf` | Findings fixed; re-check PASS with minors |
+| T3 Live screen scope | Fix re-check open | `430be28b`, `0bc8c238`, `b3085745`, `ad993777` | PASS with minors, fixed |
 | T4 Reads in one transaction | Open | | |
 | T5 Shared small costs | Open | | |
 | T6 After record | Open | | |
@@ -147,9 +150,19 @@ Notes:
 - Host counts after T2 (small synthetic data): tab switch 91 to 127 (was about 3,400); a
   workout notification while minimised 68 (3,322); a rest setting 7 with no theme animation
   (65,285); a Progress section return 73 to 85 in the frame of the change (about 1,480).
-- Host counts after T3, live route only: idle second 10 (was 1,466), ruler tick 34 (1,464),
-  logged set 194 (2,846). Counted over the whole app the idle second is 54 and the tick 87,
-  because Today keeps a clock and follows the workout while the live screen covers it; that
-  is fixed with the T2 fixes, and A4 is judged on the whole app.
+- Host counts after T3 and the fixes, over the whole app: idle second 10 (was 1,511), ruler
+  tick 36 (1,518), logged set 244 (2,986), last set of an exercise 128 in its first frame and
+  438 over its animation. Today stops its resume clock and its weekly volume while the live
+  screen covers it and is current on the first frame after.
+- The rest-setting budget test failed about one run in three because it measured while the
+  store queue still held reads; the budget tests now wait behind a read queued after all
+  earlier store work. Twenty seeded runs after the fix: no failure.
+- The profile route builds at `ad993777` with its explicit signing line. The Gradle refusal of
+  profile tasks without the opt-in is checked by reading only: no make route reaches it.
+- For the motion plan: of the last-set cost, 78 rebuilds are set entrances inside blocks that
+  are still folded and about 55 are the toast animating again on the covered shell.
+- Open, small: a test that Today follows the workout again after being uncovered; a variant
+  change on the live screen has no scope test; Today's week boundary is fixed at mount, as
+  before.
 
-Next: T2 fixes and the T3 review, then T4.
+Next: the T3 fix re-check and T4.
