@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/identity/alkion_profile.dart';
@@ -16,22 +17,31 @@ import '../../support/bulk_store.dart';
 import '../../support/legacy_store_fixtures.dart'
     show schemaRegistryAt, storeArtifacts;
 
-// Storage footprint T6b: LocalStore.open's preflight (three SHA-256 passes
-// over the store files, the inspection copy, the WAL checks and SQLite's
-// integrity check) runs on a worker isolate, and migration 8's per-table row
+// Storage footprint T6b: LocalStore.open's preflight (the copy of the store
+// files, the WAL checks, the comparisons of the store with its copy and
+// SQLite's integrity check) runs on a worker isolate, and migration 8's per-table row
 // digests on the connection's own worker, so the UI isolate keeps
 // dispatching input at launch, after a restore and in pool recovery. A
-// periodic timer on the test's own isolate stands in for input dispatch, as
-// in the T6 backup and restore tests: it must keep firing at least every
-// 100 ms. Refusals thrown in the worker must reach the caller as the same
-// StoreException categories, with the store's bytes unchanged.
+// preflight hook records the isolate each preflight point runs on, so a
+// preflight on the test's own isolate fails these tests whatever its
+// duration. A periodic timer on the test's own isolate stands in for input
+// dispatch, as in the T6 backup and restore tests: it must keep firing at
+// least every 100 ms. Refusals thrown in the worker must reach the caller as
+// the same StoreException categories, with the store's bytes unchanged.
 
 /// The longest the UI isolate may go without running a queued timer.
 const _responsive = Duration(milliseconds: 100);
 
-/// Synthetic bulk added to the profile: a store file of about 19 MB, which
-/// the preflight needed a few hundred milliseconds for on the UI isolate.
+/// Synthetic bulk added to the profile: a store file of about 19 MB. On this
+/// isolate today's preflight work for it takes about 20 to 30 ms on the
+/// host, below [_responsive], so where the preflight runs is checked
+/// through [_recordIsolate], not by the timer alone.
 const _bulkBytes = 16 * 1024 * 1024;
+
+/// Bulk for the negative control: a store file of about 300 MB, for which
+/// today's preflight work stalled this isolate 314 to 322 ms on the host
+/// (2026-12-15), about three times [_responsive].
+const _controlBulkBytes = 256 * 1024 * 1024;
 
 /// Bulk for the migration test. Migration 8 hashes one table at a time, so
 /// its stall grows with the largest table: about 140 ms at [_bulkBytes] with
@@ -81,6 +91,7 @@ Future<Duration> _longestStall(Future<void> Function() work) async {
 }
 
 void main() {
+  _onTestIsolate = true;
   late Directory temp;
   setUp(() async {
     temp = await Directory.systemTemp.createTemp('alkion-open-off-ui-');
@@ -92,11 +103,13 @@ void main() {
   Future<AlkionProfile> profileOf(Directory caseRoot) =>
       AlkionProfile.open(supportRoot: proof.supportRootOf(caseRoot));
 
-  Future<LocalStore> reopen(AlkionProfile profile) => LocalStore.open(
-    profile: profile,
-    expectedProfileId: profile.profileId,
-    schema: remoteRecoverySchemaRegistry(),
-  );
+  Future<LocalStore> reopen(AlkionProfile profile, {PreflightHook? hook}) =>
+      LocalStore.open(
+        profile: profile,
+        expectedProfileId: profile.profileId,
+        schema: remoteRecoverySchemaRegistry(),
+        preflightHook: hook,
+      );
 
   /// A closed profile under [name] with [bulk] bytes of synthetic rows.
   Future<(AlkionProfile, String)> closedProfile(
@@ -117,34 +130,48 @@ void main() {
   }
 
   group('the UI isolate stays responsive', () {
-    test('the probe sees the pre-T6b preflight byte work done on this '
-        'isolate (negative control)', () async {
-      final (_, path) = await closedProfile('control', bulk: _bulkBytes);
-      expect(File(path).lengthSync(), greaterThan(_bulkBytes));
+    test('the probe sees today\'s preflight work done on this isolate for a '
+        'large store (negative control)', () async {
+      final (_, path) = await closedProfile('control', bulk: _controlBulkBytes);
+      expect(File(path).lengthSync(), greaterThan(_controlBulkBytes));
+      expect(File('$path-wal').existsSync(), isFalse);
       final copy = p.join(temp.path, 'control-copy.sqlite');
       final stall = await _longestStall(() async {
         await Future<void>.delayed(const Duration(milliseconds: 20));
-        // What the preflight did here before T6b: capture and twice recheck
-        // the file's digest, copy it and check the copy's integrity.
-        for (var pass = 0; pass < 3; pass++) {
-          sha256.convert(File(path).readAsBytesSync());
-        }
+        // What the preflight does, here on this isolate: copy the store
+        // file, compare it with the copy in chunks, inspect the copy
+        // read-only and compare the two again.
         File(path).copySync(copy);
+        expect(_sameBytes(path, copy), isTrue);
         final reader = sqlite.sqlite3.open(
           copy,
           mode: sqlite.OpenMode.readOnly,
         );
         try {
           expect(
+            reader.select('PRAGMA user_version').single.values.single,
+            currentSchemaVersion,
+          );
+          expect(
             reader.select('PRAGMA integrity_check').single.values.single,
             'ok',
           );
+          expect(reader.select('PRAGMA foreign_key_check'), isEmpty);
         } finally {
           reader.close();
         }
+        expect(_sameBytes(path, copy), isTrue);
       });
       expect(stall, greaterThanOrEqualTo(_responsive));
     }, timeout: const Timeout(Duration(minutes: 2)));
+
+    test('the isolate record tells this isolate from a worker (control)', () {
+      final source = p.join(temp.path, 'record-control.sqlite');
+      _recordIsolate(source, temp.path, PreflightPoint.captureComplete);
+      expect(File(_isolateLog(source)).readAsLinesSync(), [
+        'captureComplete test',
+      ]);
+    });
 
     test(
       'while LocalStore.open preflights a multi-MB store',
@@ -154,9 +181,10 @@ void main() {
         expect(File(path).lengthSync(), greaterThan(_bulkBytes));
         late LocalStore store;
         final stall = await _longestStall(() async {
-          store = await reopen(profile);
+          store = await reopen(profile, hook: _recordIsolate);
         });
         try {
+          _expectPreflightOnWorker(path);
           expect(store.profileId, profile.profileId);
           expect(store.admission, StoreAdmission.open);
           expect(
@@ -177,7 +205,7 @@ void main() {
       () async {
         final (profile, path) = await closedProfile('wal', bulk: _bulkBytes);
         // A live producer keeps its committed frames in the WAL, so the
-        // preflight validates, hashes and copies a multi-MB WAL as well.
+        // preflight copies, validates and compares a multi-MB WAL as well.
         final producer = sqlite.sqlite3.open(path);
         try {
           producer
@@ -202,9 +230,10 @@ void main() {
           expect(File('$path-wal').lengthSync(), greaterThan(4 * 1024 * 1024));
           late LocalStore store;
           final stall = await _longestStall(() async {
-            store = await reopen(profile);
+            store = await reopen(profile, hook: _recordIsolate);
           });
           try {
+            _expectPreflightOnWorker(path);
             expect(
               (await store.get(
                 "SELECT COUNT(*) FROM catalog_pins WHERE namespace='synthetic-wal'",
@@ -225,9 +254,15 @@ void main() {
     test(
       'while pool recovery preflights a multi-MB store again',
       () async {
-        final (profile, _) = await closedProfile('recovery', bulk: _bulkBytes);
-        final store = await reopen(profile);
+        final (profile, path) = await closedProfile(
+          'recovery',
+          bulk: _bulkBytes,
+        );
+        final store = await reopen(profile, hook: _recordIsolate);
         try {
+          _expectPreflightOnWorker(path);
+          // From here, the record holds pool recovery's preflight only.
+          File(_isolateLog(path)).deleteSync();
           final phases = <RecoveryPhase>[];
           final events = store.recoveryEvents.listen(phases.add);
           final stall = await _longestStall(() async {
@@ -249,6 +284,7 @@ void main() {
           ]);
           expect(store.poolEpoch, 1);
           expect(store.admission, StoreAdmission.open);
+          _expectPreflightOnWorker(path);
           expect(stall, lessThan(_responsive));
         } finally {
           await store.close();
@@ -489,12 +525,21 @@ void main() {
       );
       final before = storeArtifacts(path);
       var firstDone = false;
-      final first = reopen(profile).whenComplete(() => firstDone = true);
-      // The first open holds ownership within a few milliseconds; its
-      // preflight of this multi-MB store takes hundreds.
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      // The first open is held in its preflight until the second is refused.
+      final first = LocalStore.open(
+        profile: profile,
+        expectedProfileId: profile.profileId,
+        schema: remoteRecoverySchemaRegistry(),
+        preflightHook: _holdAtCapture,
+      ).whenComplete(() => firstDone = true);
+      final clock = Stopwatch()..start();
+      while (!File('$path.held').existsSync()) {
+        expect(clock.elapsed, lessThan(const Duration(seconds: 30)));
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
       await expectLater(reopen(profile), _category('profile_in_use'));
       expect(firstDone, isFalse, reason: 'the first open was still running');
+      File('$path.release').writeAsStringSync('');
       final store = await first;
       expect(store.admission, StoreAdmission.open);
       await store.close();
@@ -516,6 +561,87 @@ void main() {
       await (await reopen(profile)).close();
     }, timeout: const Timeout(Duration(minutes: 2)));
   });
+}
+
+/// Preflight hook: at capture complete, marks the open as held beside the
+/// store and waits on the worker isolate until the test releases it.
+void _holdAtCapture(String source, String inspection, PreflightPoint point) {
+  if (point != PreflightPoint.captureComplete) {
+    return;
+  }
+  File('$source.held').writeAsStringSync('', flush: true);
+  final clock = Stopwatch()..start();
+  while (!File('$source.release').existsSync()) {
+    if (clock.elapsed > const Duration(seconds: 30)) {
+      throw StateError('the test never released the preflight');
+    }
+    sleep(const Duration(milliseconds: 2));
+  }
+}
+
+/// True on the test's own isolate, where `main` sets it. Each isolate has
+/// its own top-level variables and a worker never runs `main`, so a worker
+/// reads false.
+var _onTestIsolate = false;
+
+/// The file beside the store where [_recordIsolate] writes.
+String _isolateLog(String source) => '$source.isolates';
+
+/// Preflight hook: appends the point reached and the isolate it runs on,
+/// `test` or `worker`, to [_isolateLog].
+void _recordIsolate(String source, String inspection, PreflightPoint point) {
+  File(_isolateLog(source)).writeAsStringSync(
+    '${point.name} ${_onTestIsolate ? 'test' : 'worker'}\n',
+    mode: FileMode.append,
+    flush: true,
+  );
+}
+
+/// One preflight of the store at [path] reached every point, each on a
+/// worker isolate.
+void _expectPreflightOnWorker(String path) {
+  expect(
+    File(_isolateLog(path)).readAsLinesSync(),
+    [for (final point in PreflightPoint.values) '${point.name} worker'],
+    reason: 'the preflight ran on a worker isolate',
+  );
+}
+
+/// Whether [a] and [b] hold the same bytes, compared as the preflight does:
+/// [preflightComparisonChunk] bytes at a time, as 8-byte words and then the
+/// bytes after the last whole word.
+bool _sameBytes(String a, String b) {
+  final first = File(a).openSync(), second = File(b).openSync();
+  try {
+    final ours = Uint8List(preflightComparisonChunk);
+    final theirs = Uint8List(preflightComparisonChunk);
+    final ourWords = ours.buffer.asUint64List();
+    final theirWords = theirs.buffer.asUint64List();
+    while (true) {
+      final read = first.readIntoSync(ours),
+          copied = second.readIntoSync(theirs);
+      if (read != copied) {
+        return false;
+      }
+      if (read == 0) {
+        return true;
+      }
+      final words = read >> 3;
+      for (var i = 0; i < words; i++) {
+        if (ourWords[i] != theirWords[i]) {
+          return false;
+        }
+      }
+      for (var i = words << 3; i < read; i++) {
+        if (ours[i] != theirs[i]) {
+          return false;
+        }
+      }
+    }
+  } finally {
+    first.closeSync();
+    second.closeSync();
+  }
 }
 
 /// The preflight's inspection directories currently in the system temp.

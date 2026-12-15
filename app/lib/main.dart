@@ -481,20 +481,30 @@ Future<void> main() async {
   if (timingLogEnabled) installFrameTimingLog();
   // Before anything renders, including the launch failure screen.
   GoogleFonts.config.allowRuntimeFetching = false;
-  await startAlkion();
+  // The bundled catalog check needs only the assets, so it starts before the
+  // support root and the store and runs while they open; the first runtime
+  // open takes its result. The timing build logs its own duration.
+  final catalog = StartedCatalogLoad(
+    timeStartedCatalogLoadIfEnabled(_loadApprovedCatalog),
+  );
+  await startAlkion(startedCatalog: catalog);
 }
 
-/// The body of [main]: finds the checked support root and launches. A failure
-/// before [launchAlkion] can present its own screen shows the launch failure
-/// screen, whose Try again re-runs this whole body.
+/// The body of [main]: finds the checked support root and launches with
+/// [startedCatalog]. A failure before [launchAlkion] can present its own
+/// screen shows the launch failure screen, whose Try again re-runs this whole
+/// body with a fresh catalog load.
 Future<void> startAlkion({
   @visibleForTesting Future<Directory> Function()? supportRoot,
-  @visibleForTesting Future<void> Function(Directory root)? launch,
+  @visibleForTesting
+  Future<void> Function(Directory root, StartedCatalogLoad? startedCatalog)?
+  launch,
   @visibleForTesting void Function(Widget app) present = runApp,
+  StartedCatalogLoad? startedCatalog,
 }) async {
   try {
     final root = await (supportRoot ?? checkedAlkionSupportRoot)();
-    await (launch ?? launchAlkion)(root);
+    await (launch ?? _launchStarted)(root, startedCatalog);
   } catch (error) {
     present(
       AlkionPreflightApp(
@@ -508,6 +518,9 @@ Future<void> startAlkion({
     );
   }
 }
+
+Future<void> _launchStarted(Directory root, StartedCatalogLoad? catalog) =>
+    launchAlkion(root, startedCatalog: catalog);
 
 /// Identity is checked before even asking the platform for a storage directory.
 Future<Directory> checkedAlkionSupportRoot({
@@ -525,12 +538,21 @@ Future<Directory> checkedAlkionSupportRoot({
 
 /// Opens the selected store generation. An interrupted restore keeps every
 /// store closed and shows its explicit complete/keep-current choice instead.
+///
+/// [startedCatalog] is the catalog load begun at process start: the first
+/// runtime open of this launch takes it in place of [catalogLoader]. A
+/// relaunch (Try again, after a restore) loads afresh.
 Future<void> launchAlkion(
   Directory root, {
   void Function(Widget app) present = runApp,
   Future<CatalogInput> Function()? catalogLoader,
+  StartedCatalogLoad? startedCatalog,
 }) async {
   GoogleFonts.config.allowRuntimeFetching = false;
+  // Never hands on [startedCatalog]: this launch can fail before any runtime
+  // open took it (an unreadable root, an interrupted move or restore), and
+  // Try again or a restore must then load afresh, not get this launch's
+  // catalog.
   Future<void> relaunch() =>
       launchAlkion(root, present: present, catalogLoader: catalogLoader);
   try {
@@ -564,6 +586,7 @@ Future<void> launchAlkion(
               present: present,
               relaunch: relaunch,
               catalogLoader: catalogLoader,
+              startedCatalog: startedCatalog,
               preparedStore: entry.takePreparedStore(),
             );
           },
@@ -575,6 +598,7 @@ Future<void> launchAlkion(
                 present: present,
                 relaunch: relaunch,
                 catalogLoader: catalogLoader,
+                startedCatalog: startedCatalog,
                 connection: connection,
                 preparedStore: entry.takePreparedStore(),
               );
@@ -591,6 +615,7 @@ Future<void> launchAlkion(
               present: present,
               relaunch: relaunch,
               catalogLoader: catalogLoader,
+              startedCatalog: startedCatalog,
             );
           },
           relaunch: relaunch,
@@ -603,6 +628,7 @@ Future<void> launchAlkion(
       present: present,
       relaunch: relaunch,
       catalogLoader: catalogLoader,
+      startedCatalog: startedCatalog,
     );
   } catch (error) {
     await _presentLaunchFailure(
@@ -687,8 +713,13 @@ Future<void> _launchAlkionRuntime(
   AnimusConnectionController? connection,
   LocalStore? preparedStore,
   Future<CatalogInput> Function()? catalogLoader,
+  StartedCatalogLoad? startedCatalog,
 }) async {
   var displayedCatalogLoad = false;
+  // Taken by this open whether or not it reaches the catalog, so no later
+  // open uses it: a first-start choice retried after this open failed loads
+  // afresh.
+  final loader = startedCatalog?.take() ?? catalogLoader;
   late final AlkionRuntime runtime;
   try {
     runtime = await AlkionRuntime.open(
@@ -704,7 +735,7 @@ Future<void> _launchAlkionRuntime(
       },
       connectionFactory: connection == null ? null : (_, _) => connection,
       preparedStore: preparedStore,
-      catalogLoader: catalogLoader,
+      catalogLoader: loader,
     );
   } catch (error) {
     // Once loading replaces first-start, its action handler is disposed and

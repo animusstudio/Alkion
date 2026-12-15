@@ -1,7 +1,4 @@
 import 'dart:collection';
-import 'dart:convert';
-
-import 'package:crypto/crypto.dart';
 
 import 'catalog_bundle.dart';
 import 'muscle_schema.dart';
@@ -455,6 +452,7 @@ Map<String, dynamic> catalogExecutionSnapshot(Map<String, dynamic> row) => {
 /// The catalog hash excludes labels and the muscle pointer; measurement meaning
 /// includes complete definitions, as the public catalog ships them.
 String catalogExecutionCatalogHash(Map<String, dynamic> catalog) {
+  countCatalogExecutionHash();
   final executions =
       [
         for (final row in catalog['variants'] as List)
@@ -493,7 +491,56 @@ final class CatalogMuscleBundle {
     List<int> trustedScopeRegistryBytes,
     String catalogDigest,
   ) {
-    final digest = sha256.convert(bytes).toString();
+    final digest = catalogFileSha256(bytes);
+    final ref = _reference(catalog, digest);
+    final root = catalogObject(catalogFileJson(bytes), 'muscle bundle');
+    final registry = catalogObject(
+      catalogFileJson(trustedScopeRegistryBytes),
+      'trusted scope registry',
+    );
+    return CatalogMuscleBundle._verify(
+      root,
+      digest,
+      ref,
+      catalog,
+      registry,
+      catalogDigest,
+      null,
+    );
+  }
+
+  /// The bundle [CatalogMuscleBundle.fromBytes] reads, from the muscle file
+  /// [root] and [trustedScopeRegistry] already decoded once and [digest],
+  /// the SHA-256 of the muscle file's bytes. Every check runs in the same
+  /// order, and the decoded values are only read. [executionCatalogSha256]
+  /// is [catalogExecutionCatalogHash] of [catalog] when the caller has
+  /// computed it in this load; otherwise it is computed here.
+  factory CatalogMuscleBundle.fromDecoded(
+    Map<String, dynamic> root, {
+    required String digest,
+    required Map<String, dynamic> catalog,
+    required Map<String, dynamic> trustedScopeRegistry,
+    required String catalogDigest,
+    String? executionCatalogSha256,
+  }) {
+    final ref = _reference(catalog, digest);
+    return CatalogMuscleBundle._verify(
+      root,
+      digest,
+      ref,
+      catalog,
+      trustedScopeRegistry,
+      catalogDigest,
+      executionCatalogSha256,
+    );
+  }
+
+  /// The catalog's muscle reference, which must name this namespace and the
+  /// muscle file's [digest].
+  static Map<String, dynamic> _reference(
+    Map<String, dynamic> catalog,
+    String digest,
+  ) {
     final ref = catalogObject(
       catalog['muscle_bundle_ref'],
       'muscle_bundle_ref',
@@ -502,11 +549,18 @@ final class CatalogMuscleBundle {
         ref['sha256'] != digest) {
       throw const CatalogFormatException('Muscle bundle reference mismatch');
     }
-    final root = catalogObject(jsonDecode(utf8.decode(bytes)), 'muscle bundle');
-    final registry = catalogObject(
-      jsonDecode(utf8.decode(trustedScopeRegistryBytes)),
-      'trusted scope registry',
-    );
+    return ref;
+  }
+
+  static CatalogMuscleBundle _verify(
+    Map<String, dynamic> root,
+    String digest,
+    Map<String, dynamic> ref,
+    Map<String, dynamic> catalog,
+    Map<String, dynamic> registry,
+    String catalogDigest,
+    String? executionCatalogSha256,
+  ) {
     publicScopeRegistrySchema.validate(registry);
     publicMuscleSchema.validate(root);
     if (root['revision'] != ref['revision'] ||
@@ -514,7 +568,8 @@ final class CatalogMuscleBundle {
       throw const CatalogFormatException('Muscle bundle revision mismatch');
     }
     final binding = catalogObject(root['catalog_binding'], 'catalog_binding');
-    final executionHash = catalogExecutionCatalogHash(catalog);
+    final executionHash =
+        executionCatalogSha256 ?? catalogExecutionCatalogHash(catalog);
     if (binding['catalog_revision'] != catalog['catalog_revision'] ||
         binding['execution_catalog_sha256'] != executionHash) {
       throw const CatalogFormatException('Muscle execution catalog mismatch');

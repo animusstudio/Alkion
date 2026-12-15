@@ -44,10 +44,10 @@ Future<FinishedSession> finished(
       exerciseRepo: ExerciseRepository.local(h.database),
       sessionRepo: SessionRepository.local(h.database),
     );
-    c.draft.blocks.first.workingSets.first
-      ..done = true
-      ..rir = rir;
-    c.markChanged();
+    final block = c.draft.blocks.first;
+    final set = block.workingSets.first;
+    c.toggleDone(block, set);
+    c.setRirFromPrompt(set, rir);
     await c.flushPersistence();
     await c.commitFinish(WorkoutRepository.local(h.database));
     return c.lastFinished!;
@@ -375,8 +375,7 @@ void main() {
           c.addSet(block);
           final added = block.workingSets.last;
           expect(added.rir, isNull);
-          added.done = true;
-          c.markChanged();
+          c.toggleDone(block, added);
           final id = await finishWorkout(
             c,
             manager,

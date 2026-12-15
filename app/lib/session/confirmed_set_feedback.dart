@@ -7,8 +7,10 @@ import '../widgets/state_motion.dart';
 import 'active_session_controller.dart';
 
 /// Observes the existing save state; never flushes or reschedules persistence.
-/// A rejected log has no event. A valid durable log gets its cue only once the
-/// draft has no work owed and no error. Slow/failed/background saves stay quiet.
+/// A rejected log has no event. A valid durable log gets its cue only once
+/// every immediate change (the log among them) is written and there is no
+/// error; a value moved since, waiting for its timed save, does not hold the
+/// cue back. Slow/failed/background saves stay quiet.
 class ConfirmedSetFeedback extends StatefulWidget {
   const ConfirmedSetFeedback({
     super.key,
@@ -75,7 +77,7 @@ class _ConfirmedSetFeedbackState extends State<ConfirmedSetFeedback>
           : jsonEncode(widget.loggedSet!.toJson());
       if (widget.event > 0 && _visible) {
         // Only this short-lived presentation observer polls; the existing
-        // debounced autosave keeps its original scheduling and ownership.
+        // autosave keeps its original scheduling and ownership.
         _poll = Timer.periodic(
           const Duration(milliseconds: 120),
           (_) => _check(),
@@ -100,7 +102,7 @@ class _ConfirmedSetFeedbackState extends State<ConfirmedSetFeedback>
       _poll?.cancel();
       return;
     }
-    if (!c.persistenceOwed) {
+    if (!c.immediateChangeOwed) {
       _poll?.cancel();
       if (mounted) setState(() => _confirmed = widget.event);
     }
