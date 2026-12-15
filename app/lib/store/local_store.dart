@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' show min;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -31,6 +32,50 @@ const legacyProfilePreserved = 'legacy_profile_preserved';
 /// transaction. A throw aborts it and rolls back; [tx] writes inside it.
 typedef MigrationCheckpoint =
     Future<void> Function(String phase, SqliteWriteContext tx);
+
+/// Where the open preflight calls a [PreflightHook], in this order.
+enum PreflightPoint {
+  /// The inventory is taken and within the size limit; nothing is copied.
+  beforeMainCopy,
+
+  /// The main file is copied; the WAL and the SHM are not.
+  beforeWalCopy,
+
+  /// The main file and the WAL are copied; the SHM is not.
+  beforeShmCopy,
+
+  /// Every file in the inventory is copied with its inventory length. The
+  /// copied WAL is validated and the first comparison runs next.
+  captureComplete,
+
+  /// The inspection is over and its reader closed; the final comparison
+  /// runs next. Reached only when the capture is complete.
+  beforeFinalCheckpoint,
+}
+
+/// Test seam: the open preflight calls it on its worker isolate at each
+/// [PreflightPoint] with the store's path and the inspection directory, so
+/// a test can change the source or the capture there. Null in production.
+/// It is copied into the worker, so pass a top-level function.
+typedef PreflightHook =
+    void Function(
+      String sourcePath,
+      String inspectionPath,
+      PreflightPoint point,
+    );
+
+/// Bytes read from each file per step when the preflight compares a store
+/// file with its capture.
+const preflightComparisonChunk = 64 * 1024;
+
+/// Where the preflight captures the store file with [suffix] (`''`, `-wal`
+/// or `-shm`) in [inspectionPath]: main and WAL where SQLite opens them as a
+/// pair, the SHM under a name SQLite does not open, so SQLite never reads
+/// its bytes.
+String preflightCapturePath(String inspectionPath, String suffix) =>
+    suffix == '-shm'
+    ? '$inspectionPath/captured.shm'
+    : '$inspectionPath/alkion.sqlite$suffix';
 
 final class StoreToken {
   const StoreToken(this.profileId, this.generation);
@@ -121,10 +166,12 @@ final class LocalStore implements LocalDatabase {
     this._database,
     this.token,
     this.schema,
+    this._preflightHook,
   );
   final AlkionProfile profile;
   final String path;
   final SchemaRegistry schema;
+  final PreflightHook? _preflightHook;
   final ProfileOwnership _owner;
   SqliteDatabase _database;
   @override
@@ -150,6 +197,7 @@ final class LocalStore implements LocalDatabase {
     required String expectedProfileId,
     SchemaRegistry? schema,
     MigrationCheckpoint? migrationCheckpoint,
+    PreflightHook? preflightHook,
   }) async {
     final registry = schema ?? remoteRecoverySchemaRegistry();
     final path = await profile.databasePath(
@@ -200,6 +248,7 @@ final class LocalStore implements LocalDatabase {
           profile.installationId,
           registry,
           legacyGate: true,
+          hook: preflightHook,
         );
       }
       database = SqliteDatabase.withFactory(_StoreOpenFactory(path));
@@ -282,6 +331,7 @@ final class LocalStore implements LocalDatabase {
         database,
         StoreToken(profile.profileId, row['generation'] as int),
         registry,
+        preflightHook,
       );
     } catch (_) {
       await database?.close();
@@ -296,26 +346,29 @@ final class LocalStore implements LocalDatabase {
   ///
   /// Reads files and SQLite only, so it runs on a worker isolate (see
   /// [_preflightOffUiIsolate]); the caller holds ownership meanwhile.
+  ///
+  /// [hook] is the test seam [PreflightHook]; it is null in production.
   static void _preflight(
     String path,
     String profileId,
     String installationId,
     SchemaRegistry registry, {
     required bool legacyGate,
+    PreflightHook? hook,
   }) {
     sqlite.Database? reader;
     Directory? inspection;
-    final sources = <String, Map<String, Object?>>{};
+    final lengths = <String, int>{};
     var captured = false;
     try {
       if (File(path).lengthSync() < 100) {
         throw const StoreException('corrupt_schema_preserved');
       }
-      // Under the held flock, all cooperating owners are absent/drained. Check
-      // complete input bytes before/after the bounded inspection copy. This
-      // avoids even READONLY SQLite creating original WAL/SHM sidecars.
+      // Under the held flock, all cooperating owners are absent/drained.
+      // SQLite opens only the capture, never the original paths, so even
+      // READONLY SQLite creates no original WAL/SHM sidecars.
       var total = 0;
-      for (final suffix in ['', '-wal', '-shm']) {
+      for (final suffix in _storeFiles) {
         final file = File('$path$suffix');
         if (file.existsSync()) {
           if (FileSystemEntity.typeSync(file.path, followLinks: false) !=
@@ -324,28 +377,45 @@ final class LocalStore implements LocalDatabase {
           }
           final length = file.lengthSync();
           total += length;
-          sources[suffix] = {'length': length};
+          lengths[suffix] = length;
         }
       }
       if (total > 512 * 1024 * 1024) {
         throw const StoreException('inspection_resource_limit_preserved');
       }
-      for (final suffix in sources.keys) {
-        sources[suffix]!['digest'] = sha256
-            .convert(File('$path$suffix').readAsBytesSync())
-            .toString();
-      }
-      captured = true;
-      _validateWal(File('$path-wal'));
       inspection = Directory.systemTemp.createTempSync(
         'alkion-schema-inspection-',
       );
-      final copied = '${inspection.path}/alkion.sqlite';
-      for (final suffix in sources.keys.where((suffix) => suffix != '-shm')) {
-        File('$path$suffix').copySync('$copied$suffix');
+      // The capture: a copy of each inventoried file, the SHM under a name
+      // SQLite never opens. It exists only once every copy has its
+      // inventory length; a copy of another length means the source changed.
+      for (final (suffix, point) in const [
+        ('', PreflightPoint.beforeMainCopy),
+        ('-wal', PreflightPoint.beforeWalCopy),
+        ('-shm', PreflightPoint.beforeShmCopy),
+      ]) {
+        hook?.call(path, inspection.path, point);
+        final length = lengths[suffix];
+        if (length == null) {
+          continue;
+        }
+        final copy = File(
+          '$path$suffix',
+        ).copySync(preflightCapturePath(inspection.path, suffix));
+        if (copy.lengthSync() != length) {
+          throw const StoreException('inspection_source_changed');
+        }
       }
-      _verifyCaptured(path, sources);
-      reader = sqlite.sqlite3.open(copied, mode: sqlite.OpenMode.readOnly);
+      captured = true;
+      hook?.call(path, inspection.path, PreflightPoint.captureComplete);
+      // Validated from the capture, so the validated bytes are the ones the
+      // checkpoints compare and SQLite inspects.
+      _validateWal(File(preflightCapturePath(inspection.path, '-wal')));
+      _checkCaptured(path, inspection.path, lengths);
+      reader = sqlite.sqlite3.open(
+        preflightCapturePath(inspection.path, ''),
+        mode: sqlite.OpenMode.readOnly,
+      );
       final version = reader.select('PRAGMA user_version').single.values.single;
       final application = reader
           .select('PRAGMA application_id')
@@ -403,13 +473,128 @@ final class LocalStore implements LocalDatabase {
     } finally {
       try {
         reader?.close();
+        // The final checkpoint runs exactly when the capture exists; its
+        // refusal replaces any refusal from the checks above.
         if (captured) {
-          _verifyCaptured(path, sources);
+          final capture = inspection!.path;
+          hook?.call(path, capture, PreflightPoint.beforeFinalCheckpoint);
+          _checkCaptured(path, capture, lengths);
         }
       } finally {
         inspection?.deleteSync(recursive: true);
       }
     }
+  }
+
+  static const _storeFiles = ['', '-wal', '-shm'];
+
+  /// A checkpoint (spec S1): refuses with `inspection_source_changed` unless
+  /// each store file in [lengths] is still a regular file, not a link, of
+  /// its inventory length and with bytes equal to its capture, and each
+  /// store file absent from [lengths] is still absent. A capture that is
+  /// missing or unreadable refuses the same way. An error reading the
+  /// source itself keeps its own type.
+  static void _checkCaptured(
+    String path,
+    String inspection,
+    Map<String, int> lengths,
+  ) {
+    for (final suffix in _storeFiles) {
+      final source = '$path$suffix', length = lengths[suffix];
+      if (length == null) {
+        if (FileSystemEntity.typeSync(source, followLinks: false) !=
+            FileSystemEntityType.notFound) {
+          throw const StoreException('inspection_source_changed');
+        }
+        continue;
+      }
+      if (!_isRegularFile(source) ||
+          !_sameCapturedBytes(
+            source,
+            preflightCapturePath(inspection, suffix),
+            length,
+          ) ||
+          !_isRegularFile(source)) {
+        throw const StoreException('inspection_source_changed');
+      }
+    }
+  }
+
+  static bool _isRegularFile(String path) =>
+      FileSystemEntity.typeSync(path, followLinks: false) ==
+      FileSystemEntityType.file;
+
+  /// Whether [source] and [capture] both hold exactly [length] equal bytes.
+  /// Reads both in [preflightComparisonChunk] steps into two fixed buffers,
+  /// so neither file is held in memory. A missing or unreadable capture is
+  /// unequal.
+  static bool _sameCapturedBytes(String source, String capture, int length) {
+    final RandomAccessFile copy;
+    try {
+      if (!_isRegularFile(capture)) {
+        return false;
+      }
+      copy = File(capture).openSync();
+    } on FileSystemException {
+      return false;
+    }
+    try {
+      final original = File(source).openSync();
+      try {
+        final ours = Uint8List(preflightComparisonChunk);
+        final theirs = Uint8List(preflightComparisonChunk);
+        final ourWords = ours.buffer.asUint64List();
+        final theirWords = theirs.buffer.asUint64List();
+        if (original.lengthSync() != length) {
+          return false;
+        }
+        for (var offset = 0; offset <= length; offset += ours.length) {
+          // One byte past the length is read too: it must not exist.
+          final want = min(ours.length, length + 1 - offset);
+          final read = _readUpTo(original, ours, want);
+          final int copied;
+          try {
+            copied = _readUpTo(copy, theirs, want);
+          } on FileSystemException {
+            return false;
+          }
+          final expected = min(want, length - offset);
+          if (read != expected || copied != expected) {
+            return false;
+          }
+          final words = expected >> 3;
+          for (var i = 0; i < words; i++) {
+            if (ourWords[i] != theirWords[i]) {
+              return false;
+            }
+          }
+          for (var i = words << 3; i < expected; i++) {
+            if (ours[i] != theirs[i]) {
+              return false;
+            }
+          }
+        }
+        return true;
+      } finally {
+        original.closeSync();
+      }
+    } finally {
+      copy.closeSync();
+    }
+  }
+
+  /// Reads into [buffer] until it holds [want] bytes or the file ends, and
+  /// returns how many it holds.
+  static int _readUpTo(RandomAccessFile file, Uint8List buffer, int want) {
+    var filled = 0;
+    while (filled < want) {
+      final read = file.readIntoSync(buffer, filled, want);
+      if (read == 0) {
+        break;
+      }
+      filled += read;
+    }
+    return filled;
   }
 
   /// Spec D1, read-only. Below version 5 no catalog bytes column exists, so
@@ -540,22 +725,6 @@ final class LocalStore implements LocalDatabase {
           ),
         )
         .toString();
-  }
-
-  static void _verifyCaptured(
-    String path,
-    Map<String, Map<String, Object?>> sources,
-  ) {
-    for (final suffix in ['', '-wal', '-shm']) {
-      final file = File('$path$suffix'), original = sources[suffix];
-      if (file.existsSync() != (original != null) ||
-          (original != null &&
-              (file.lengthSync() != original['length'] ||
-                  sha256.convert(file.readAsBytesSync()).toString() !=
-                      original['digest']))) {
-        throw const StoreException('inspection_source_changed');
-      }
-    }
   }
 
   static void _validateWal(File file) {
@@ -736,6 +905,7 @@ final class LocalStore implements LocalDatabase {
         profile.installationId,
         schema,
         legacyGate: false,
+        hook: _preflightHook,
       );
       _database = SqliteDatabase.withFactory(_StoreOpenFactory(path));
       await _database.initialize();
@@ -990,15 +1160,16 @@ final class LocalStore implements LocalDatabase {
 }
 
 /// Runs [LocalStore._preflight] on a short-lived worker isolate
-/// (`Isolate.run`) and waits for it. It hashes the store files three times,
-/// copies them, validates the WAL and runs SQLite's integrity check, which on
-/// a multi-MB store blocks input for seconds if it runs on the UI isolate.
-/// The checks, their order and their refusals are unchanged: an error thrown
-/// there reaches the caller as the same type, so a [StoreException] keeps its
-/// category. The caller holds ownership until it returns.
+/// (`Isolate.run`) and waits for it. It copies the store files, validates
+/// the copied WAL, compares the store with its copy twice and runs SQLite's
+/// integrity check, which on a multi-MB store blocks input if it runs on the
+/// UI isolate. An error thrown there reaches the caller as the same type, so
+/// a [StoreException] keeps its category. The caller holds ownership until
+/// it returns.
 ///
 /// Top-level, so the worker captures only these parameters, never a store,
-/// pool, owner lock or checkpoint callback.
+/// pool, owner lock or migration checkpoint. [hook], the test-only
+/// [PreflightHook], is null in production and a top-level function in tests.
 ///
 /// A worker that ends without a result (a `RemoteError`) or cannot be spawned
 /// is deliberately not mapped to a [StoreException]: a replace restore treats
@@ -1010,6 +1181,7 @@ Future<void> _preflightOffUiIsolate(
   String installationId,
   SchemaRegistry registry, {
   required bool legacyGate,
+  PreflightHook? hook,
 }) => Isolate.run(
   () => LocalStore._preflight(
     path,
@@ -1017,6 +1189,7 @@ Future<void> _preflightOffUiIsolate(
     installationId,
     registry,
     legacyGate: legacyGate,
+    hook: hook,
   ),
   debugName: 'alkion-store-preflight',
 );
