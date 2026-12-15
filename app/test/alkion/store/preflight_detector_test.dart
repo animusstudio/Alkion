@@ -482,7 +482,12 @@ void main() {
       );
     });
 
-    test('the preflight reads no store file whole and hashes none (A1)', () {
+    test('the preflight hashes no store file, and its comparison reads no '
+        'file whole (A1)', () {
+      // A scan of the source from _preflight to the D1 legacy queries: the
+      // preflight itself, its cleanup and the checkpoint comparison. It does
+      // not cover what the preflight calls from elsewhere: _validateWal
+      // still reads the captured WAL whole, as it did before.
       final source = File('lib/store/local_store.dart').readAsStringSync();
       final start = source.indexOf('  static void _preflight(');
       final end = source.indexOf('  /// Spec D1, read-only.');
