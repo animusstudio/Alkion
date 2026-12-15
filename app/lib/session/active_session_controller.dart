@@ -1269,6 +1269,11 @@ class ActiveSessionController extends ChangeNotifier {
   /// [_savePending] set, because the tick does not move [_saveEpoch].
   int _valueTicks = 0;
 
+  /// Counts immediate changes (every change but a value tick) made while
+  /// the draft is saved; [_savedChanges] is the count the last landed write
+  /// of the current state had copied ([immediateChangeOwed]).
+  int _changes = 0, _savedChanges = 0;
+
   /// True while listeners hear a value tick ([valueChanged]).
   bool _valueTick = false;
   bool _notificationActionPending = false;
@@ -1344,6 +1349,7 @@ class ActiveSessionController extends ChangeNotifier {
     _saveTimer?.cancel();
     _saveTimer = null;
     ++_saveEpoch;
+    _changes++;
     _savePending = true;
     if (callbacksFrozen) {
       return;
@@ -1385,10 +1391,35 @@ class ActiveSessionController extends ChangeNotifier {
   /// [onAutosaveError] can be withdrawn.
   void Function()? onAutosaveSaved;
   Future<void> _persistenceTail = Future.value();
+
+  /// Whether any work is not yet durably written: a change of any kind (a
+  /// value tick waiting for its timed save included), an earlier write that
+  /// failed or an undecided notification action.
   bool get persistenceOwed =>
       _savePending ||
       _draftStore?.pending != null ||
       notificationActionUncertain;
+
+  /// Whether an immediate change (anything but a value tick) is not yet
+  /// durably written, a write is in flight or left frozen by a failure, or
+  /// a notification action is undecided. A value tick waiting for its timed
+  /// save alone leaves it false, so what follows the save of a logged set
+  /// (the "logged" cue) is not held back by a later tick.
+  bool get immediateChangeOwed =>
+      _savedChanges < _changes ||
+      _draftStore?.pending != null ||
+      notificationActionUncertain;
+
+  /// Writes the current state, or first re-commits an earlier write left
+  /// frozen by a failure (the store writes those bytes instead). A write of
+  /// the current state that lands holds every immediate change made before
+  /// it copied.
+  Future<void> _saveCurrent(DraftStore store) async {
+    final changes = _changes;
+    final current = store.pending == null;
+    await store.save(snapshot());
+    if (current && changes > _savedChanges) _savedChanges = changes;
+  }
 
   void _beginNotificationRest() {
     _notificationRestEdits = [];
@@ -1463,11 +1494,11 @@ class ActiveSessionController extends ChangeNotifier {
         reconciled = await _reconcileNotificationAction(store);
         if (!_savePending && store.pending == null) return;
         // Settle an older save that failed with its frozen bytes first.
-        if (store.pending != null) await store.save(snapshot());
+        if (store.pending != null) await _saveCurrent(store);
         if (epoch != _saveEpoch || callbacksFrozen) return;
         if (_savePending) {
           final ticks = _valueTicks;
-          await store.save(snapshot());
+          await _saveCurrent(store);
           if (epoch == _saveEpoch && ticks == _valueTicks) {
             _savePending = false;
           }
@@ -1508,13 +1539,13 @@ class ActiveSessionController extends ChangeNotifier {
         // Settle the already frozen older save. Finish may have prepared while
         // that write awaited SQL; it owns the next transition from this base.
         if (store.pending != null) {
-          await store.save(snapshot());
+          await _saveCurrent(store);
           if (_pendingFinish != null) {
             throw const StoreException('finish_retry_required');
           }
         }
         final ticks = _valueTicks;
-        await store.save(snapshot());
+        await _saveCurrent(store);
         if (epoch == _saveEpoch && ticks == _valueTicks) _savePending = false;
         persistenceError = null;
       } catch (error) {
@@ -1578,9 +1609,9 @@ class ActiveSessionController extends ChangeNotifier {
         final reconciled = await _reconcilePendingNotification(store);
         adopted = reconciled?.change != null;
         if (_savePending || store.pending != null) {
-          if (store.pending != null) await store.save(snapshot());
+          if (store.pending != null) await _saveCurrent(store);
           final ticks = _valueTicks;
-          await store.save(snapshot());
+          await _saveCurrent(store);
           if (epoch == _saveEpoch && ticks == _valueTicks) {
             _savePending = false;
           }
@@ -2965,7 +2996,7 @@ class ActiveSessionController extends ChangeNotifier {
     await previousPersistence;
     final store = _draftStore;
     if (store?.pending != null) {
-      await store!.save(snapshot());
+      await _saveCurrent(store!);
     }
     // The change owed when Finish prepared, so the stored draft equals the
     // workout while the Finish is pending or has failed. Cleared first: a
@@ -2973,7 +3004,7 @@ class ActiveSessionController extends ChangeNotifier {
     // above.
     if (_finishSaveOwed) {
       _finishSaveOwed = false;
-      await store!.save(snapshot());
+      await _saveCurrent(store!);
       _savePending = false;
     }
     await repository.commitPrepared(intent);
@@ -2987,6 +3018,7 @@ class ActiveSessionController extends ChangeNotifier {
     _saveTimer?.cancel();
     _saveEpoch++;
     _savePending = false;
+    _savedChanges = _changes;
     _draft = null;
     restStart = null;
     restTotal = 0;
@@ -3019,7 +3051,7 @@ class ActiveSessionController extends ChangeNotifier {
       try {
         await _reconcileNotificationAction(store);
         if (store.pending != null) {
-          await store.save(snapshot());
+          await _saveCurrent(store);
         }
         await store.clear();
       } catch (_) {
@@ -3036,6 +3068,7 @@ class ActiveSessionController extends ChangeNotifier {
     _focusedSetId = null;
     _rirPromptSetId = null;
     _savePending = false;
+    _savedChanges = _changes;
     _notify();
   }
 }
