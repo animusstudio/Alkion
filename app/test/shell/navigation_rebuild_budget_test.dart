@@ -460,7 +460,8 @@ void main() {
     final counted = await app.measure(
       tester,
       () async {
-        controller.markChanged();
+        // A rest reconciled from a notification tap, as the owner applies it.
+        controller.setRestRaw(DateTime.now(), 90);
         await tester.pump();
       },
       frames: 0,

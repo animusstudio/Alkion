@@ -233,7 +233,8 @@ void main() {
     controller.onAutosaveError = reported.add;
     controller.seedEmpty(name: 'Synthetic workout', focus: '');
     await Future<void>.delayed(
-      ActiveSessionController.saveDebounce + const Duration(milliseconds: 300),
+      ActiveSessionController.timedSaveInterval +
+          const Duration(milliseconds: 300),
     );
     await _until(() => reported.isNotEmpty, 'autosave failure is reported');
     expect(reported.first, isA<StoreException>());

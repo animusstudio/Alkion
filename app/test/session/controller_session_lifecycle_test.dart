@@ -72,15 +72,15 @@ void main() {
     });
   });
 
-  group('debounced autosave', () {
-    test('mutation saves the draft after the debounce window', () async {
+  group('timed autosave', () {
+    test('a change saves the draft after the timed save interval', () async {
       final store = FakeDraftStore();
       final c = ActiveSessionController(draftStore: store);
       c.seedEmpty(name: 'Custom', focus: '');
-      c.markChanged();
-      expect(store.saveCount, 0); // not yet — debounced
+      c.startRest(90);
+      expect(store.saveCount, 0); // not yet: the timed save waits
       await Future<void>.delayed(
-        ActiveSessionController.saveDebounce +
+        ActiveSessionController.timedSaveInterval +
             const Duration(milliseconds: 200),
       );
       expect(store.saveCount, 1);
@@ -91,10 +91,10 @@ void main() {
       final store = FakeDraftStore();
       final c = ActiveSessionController(draftStore: store);
       c.seedEmpty(name: 'Custom', focus: '');
-      c.markChanged();
+      c.startRest(90);
       await c.discard();
       await Future<void>.delayed(
-        ActiveSessionController.saveDebounce +
+        ActiveSessionController.timedSaveInterval +
             const Duration(milliseconds: 200),
       );
       expect(store.saveCount, 0); // pending save cancelled
@@ -105,9 +105,9 @@ void main() {
     test('no store → no autosave attempt (and no crash)', () async {
       final c = ActiveSessionController();
       c.seedEmpty(name: 'Custom', focus: '');
-      c.markChanged();
+      c.startRest(90);
       await Future<void>.delayed(
-        ActiveSessionController.saveDebounce +
+        ActiveSessionController.timedSaveInterval +
             const Duration(milliseconds: 200),
       );
       expect(c.hasSession, isTrue);
