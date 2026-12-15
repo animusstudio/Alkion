@@ -900,11 +900,11 @@ class _TodayScreenState extends State<TodayScreen> {
       builder: (context, volSnap) {
         return StreamBuilder<List<MuscleTarget>>(
           stream: _targetsStream,
-          // Always a ListenableBuilder (empty merge with no workout), so the
-          // bars keep their state when a workout starts or ends.
-          builder: (context, targetSnap) => ListenableBuilder(
+          // Always the same follower (an empty merge with no workout), so
+          // the bars keep their state when a workout starts or ends.
+          builder: (context, targetSnap) => _FollowWhileShown(
             listenable: Listenable.merge([?active]),
-            builder: (context, _) => _weeklyVolumeContent(
+            builder: (context) => _weeklyVolumeContent(
               context,
               tokens,
               volSnap,
@@ -1025,6 +1025,73 @@ class _TodayScreenState extends State<TodayScreen> {
       ],
     );
   }
+}
+
+/// Rebuilds [builder] when [listenable] notifies, only while this route is on
+/// screen: while another route covers it (the live workout) its tickers are
+/// off and the notifications are not followed. Shown again, it rebuilds at
+/// once, so what it shows is current on the first frame.
+class _FollowWhileShown extends StatefulWidget {
+  const _FollowWhileShown({required this.listenable, required this.builder});
+
+  final Listenable listenable;
+  final WidgetBuilder builder;
+
+  @override
+  State<_FollowWhileShown> createState() => _FollowWhileShownState();
+}
+
+class _FollowWhileShownState extends State<_FollowWhileShown> {
+  ValueListenable<TickerModeData>? _mode;
+  bool _following = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final mode = TickerMode.getValuesNotifier(context);
+    if (identical(mode, _mode)) return;
+    _mode?.removeListener(_shownChanged);
+    _mode = mode..addListener(_shownChanged);
+    _follow(mode.value.enabled);
+  }
+
+  @override
+  void didUpdateWidget(_FollowWhileShown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_following && oldWidget.listenable != widget.listenable) {
+      oldWidget.listenable.removeListener(_changed);
+      widget.listenable.addListener(_changed);
+    }
+  }
+
+  void _follow(bool follow) {
+    if (follow == _following) return;
+    _following = follow;
+    if (follow) {
+      widget.listenable.addListener(_changed);
+    } else {
+      widget.listenable.removeListener(_changed);
+    }
+  }
+
+  void _shownChanged() {
+    final shown = _mode!.value.enabled;
+    if (shown == _following) return;
+    _follow(shown);
+    if (shown) setState(() {});
+  }
+
+  void _changed() => setState(() {});
+
+  @override
+  void dispose() {
+    _mode?.removeListener(_shownChanged);
+    _follow(false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context);
 }
 
 // ── Greeting header ───────────────────────────────────────────────────────────
@@ -1319,10 +1386,42 @@ class _ResumeHero extends StatefulWidget {
 
 class _ResumeHeroState extends State<_ResumeHero> {
   Timer? _ticker;
+
+  /// Whether this route is on screen (its tickers are on): false while
+  /// another route covers it, such as the live workout.
+  ValueListenable<TickerModeData>? _mode;
+  bool get _isShown => _mode?.value.enabled ?? true;
+  bool _wasShown = true;
+
   @override
-  void initState() {
-    super.initState();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final mode = TickerMode.getValuesNotifier(context);
+    if (identical(mode, _mode)) return;
+    _mode?.removeListener(_shownChanged);
+    _mode = mode..addListener(_shownChanged);
+    _wasShown = _isShown;
+    _syncTicker();
+  }
+
+  /// The clock ticks once a second only while the hero is on screen; shown
+  /// again, it rebuilds at once with the current time.
+  void _shownChanged() {
+    final shown = _isShown;
+    if (shown == _wasShown) return;
+    _wasShown = shown;
+    _syncTicker();
+    if (shown) setState(() {});
+  }
+
+  void _syncTicker() {
+    final shown = _isShown;
+    if (!shown) {
+      _ticker?.cancel();
+      _ticker = null;
+      return;
+    }
+    _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) {
         setState(() {});
       }
@@ -1331,6 +1430,7 @@ class _ResumeHeroState extends State<_ResumeHero> {
 
   @override
   void dispose() {
+    _mode?.removeListener(_shownChanged);
     _ticker?.cancel();
     super.dispose();
   }
