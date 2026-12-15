@@ -65,15 +65,17 @@ void main() {
             // The marker is one circle behind the selected icon (the bar's
             // border and top padding are 5 dp).
             final at = tester.getCenter(icon);
+            final marker = tester.renderObject(
+              find
+                  .descendant(
+                    of: find.byType(WTabBar),
+                    matching: find.byType(CustomPaint),
+                  )
+                  .first,
+            );
+            expect(marker, paintsExactlyCountTimes(#drawCircle, 1));
             expect(
-              tester.renderObject(
-                find
-                    .descendant(
-                      of: find.byType(WTabBar),
-                      matching: find.byType(CustomPaint),
-                    )
-                    .first,
-              ),
+              marker,
               paints..circle(
                 x: at.dx - tester.getTopLeft(find.byType(WTabBar)).dx,
                 y: at.dy - tester.getTopLeft(find.byType(WTabBar)).dy - 5,
