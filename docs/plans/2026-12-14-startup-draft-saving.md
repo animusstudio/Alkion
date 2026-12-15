@@ -112,7 +112,7 @@ device install or publication without the owner's word.
 | T2 Catalog check | Done | `391fc0dc`..`9dfd0e53`, `2492db81`..`2be61d42`, `f430c45e`..`850ac908` | PASS with minors, fixed (tests and documents only) |
 | T3 Draft saving | Done | `383d44e1`, `c4a21bca`, `cb4311dc`..`ebd36326`, `ae9605fb`, `7d47975f` | PASS with minors, fixed; re-check PASS with minors |
 | Final review | Done | `5f18c985`..`15f1fef2`; fixes `b7af8e34`..`7d47975f` | PASS with findings, fixed; re-check PASS with minors |
-| T4 Phone record | Cold start done; ruler drag open | Phone record of 2026-12-15, below | Not a code change |
+| T4 Phone record | Done | Phone record of 2026-12-15, below | Not a code change |
 
 Notes:
 
@@ -238,12 +238,17 @@ Notes:
   this phone; trimming during an open was not provoked. Tab changes, History and Progress
   on this build are within the spread of the fast navigation record. No crash, ANR or
   error screen.
-- Not recorded: the ruler drag. The live workout opened and a set was logged and
-  discarded on this build, but no frame lines were captured for its first 14 seconds
-  (start, idle, drag, set log); the cause is not known. The drag record stays open and
-  needs one more scripted pass.
-- For the owner (S8): with the first frame at about 0.9 s, skipping the loading mark
-  would save little; the catalog load is the larger remaining cost.
+- Ruler drag, second pass the same day, three scripted runs per build from a cold start:
+  the worst build during a 3 s drag is 4.9 ms on this branch (2.9 to 8.6) and 4.9 ms on
+  fast navigation (4.6 to 5.7); starting a workout 51.1 ms against 52.1; logging a set
+  19.4 ms against 16.9. So the drag was already free of build work after fast
+  navigation, and the fewer draft saves (10 for 100 ticks, counted on the host) do not
+  show in frame times; they were never on the build path. The phone ran some of these
+  runs at 60 Hz and the mode was not logged per run, so frame counts and raster times
+  are not compared. The frame lines missing from the first pass were all there in the
+  second (stream and dump captures agree); why they were missing was not found.
+- Decided by the owner on 2026-12-15 (S8): the loading mark stays; with the first frame
+  at about 0.9 s skipping it would save little. The catalog load of about 0.8 s on the
+  phone is the larger remaining cost and has no plan yet.
 
-Next: one scripted pass of the live workout on the phone for the drag record, when the
-owner frees the phone; then delivery with the branches this one stacks on.
+Next: delivery with the branches this one stacks on.
