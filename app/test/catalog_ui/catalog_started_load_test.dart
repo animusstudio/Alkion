@@ -409,6 +409,104 @@ void main() {
       }
     });
 
+    testWidgets('a launch that fails before any runtime open leaves the '
+        'started load untaken, and Try again loads afresh without it', (
+      tester,
+    ) async {
+      final presented = <Widget>[];
+      Directory? temp;
+      try {
+        await tester.runAsync(() async {
+          temp = await existingProfile();
+          final root = proof.supportRootOf(temp!);
+          // An unreadable support root fails the launch before it reaches
+          // a runtime open.
+          Process.runSync('chmod', ['000', root.path]);
+          addTearDown(() => Process.runSync('chmod', ['700', root.path]));
+          final loading = StartedCatalogLoad(
+            () async => CatalogInput(bundle: startedBundle),
+          );
+          await launchAlkion(
+            root,
+            present: presented.add,
+            catalogLoader: freshLoad,
+            startedCatalog: loading,
+          );
+          expect(presented, [isA<AlkionPreflightApp>()]);
+          final failed = presented.single as AlkionPreflightApp;
+          expect(failed.error, isA<FileSystemException>());
+
+          Process.runSync('chmod', ['700', root.path]);
+          await failed.relaunch!();
+          expect(presented, [
+            isA<AlkionPreflightApp>(),
+            isA<CatalogLoadingApp>(),
+            isA<AlkionApp>(),
+          ]);
+          expect(fresh, 1, reason: 'Try again loads afresh');
+          final runtime = (presented.last as AlkionApp).runtime;
+          expect(identical(runtime.catalog!.bundle, freshBundle), isTrue);
+          expect(
+            loading.take(),
+            isNotNull,
+            reason: 'Try again never received the started load',
+          );
+        });
+      } finally {
+        await closeAll(tester, temp, presented);
+      }
+    });
+
+    testWidgets('a first-start local choice whose open fails before the '
+        'catalog claims the started load; the retried choice loads afresh', (
+      tester,
+    ) async {
+      final presented = <Widget>[];
+      Directory? temp;
+      try {
+        await tester.runAsync(() async {
+          temp = await Directory.systemTemp.createTemp(
+            'alkion-started-catalog-retry-',
+          );
+          final loading = StartedCatalogLoad(
+            () async => CatalogInput(bundle: startedBundle),
+          );
+          await launchAlkion(
+            Directory('${temp!.path}/${AlkionIdentity.applicationId}'),
+            present: presented.add,
+            catalogLoader: freshLoad,
+            startedCatalog: loading,
+          );
+          expect(presented, [isA<AlkionFirstStartApp>()]);
+          final firstStart = presented.single as AlkionFirstStartApp;
+          // The runtime open cannot create the profile, so it fails before
+          // the catalog and first start keeps its inline error.
+          Process.runSync('chmod', ['555', temp!.path]);
+          addTearDown(() => Process.runSync('chmod', ['700', temp!.path]));
+          await expectLater(
+            firstStart.startLocal(),
+            throwsA(isA<FileSystemException>()),
+          );
+          expect(presented, hasLength(1));
+          expect(fresh, 0);
+
+          Process.runSync('chmod', ['700', temp!.path]);
+          await firstStart.startLocal();
+          expect(presented, [
+            isA<AlkionFirstStartApp>(),
+            isA<CatalogLoadingApp>(),
+            isA<AlkionApp>(),
+          ]);
+          expect(fresh, 1, reason: 'the second open loads afresh');
+          final runtime = (presented.last as AlkionApp).runtime;
+          expect(identical(runtime.catalog!.bundle, freshBundle), isTrue);
+          expect(loading.take(), isNull, reason: 'the failed open claimed it');
+        });
+      } finally {
+        await closeAll(tester, temp, presented);
+      }
+    });
+
     testWidgets('a first start that never reaches the catalog reports nothing '
         'from a failed started load; its local choice takes a started load', (
       tester,
@@ -485,5 +583,81 @@ void main() {
     await (presented.single as AlkionPreflightApp).relaunch!();
     expect(seen, [same(loading), isNull]);
     expect(presented, hasLength(1), reason: 'the retried launch succeeded');
+  });
+
+  testWidgets('startAlkion\'s own launch passes the started load to the '
+      'first runtime open', (tester) async {
+    Directory? temp;
+    try {
+      await tester.runAsync(() async {
+        temp = await Directory.systemTemp.createTemp(
+          'alkion-started-catalog-start-',
+        );
+        // Holding the store fails the runtime open right after it claims
+        // the load, so the launch ends on its failure screen.
+        final held = await proof.openStore(temp!);
+        final loading = StartedCatalogLoad(
+          () async => CatalogInput(bundle: startedBundle),
+        );
+        try {
+          await startAlkion(
+            supportRoot: () async => proof.supportRootOf(temp!),
+            startedCatalog: loading,
+          );
+        } finally {
+          await held.close();
+        }
+        expect(loading.take(), isNull, reason: 'the first open claimed it');
+      });
+      await tester.pump();
+      expect(find.byType(AlkionPreflightApp), findsOneWidget);
+    } finally {
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(() async => temp?.delete(recursive: true));
+    }
+  });
+
+  // main() and the first-start choices that follow a confirmed sign-in
+  // (Continue offline, confirm the connection) cannot be driven from a host
+  // test: main() presents through runApp after the platform identity check,
+  // and those choices need a profile created by a real sign-in. Their
+  // wiring is pinned in the source instead.
+  test('main() starts the load and every runtime open of a launch is handed '
+      'it; the relaunch is not', () {
+    final source = File('lib/main.dart').readAsStringSync();
+    String region(String start, String end) {
+      final from = source.indexOf(start);
+      final to = source.indexOf(end, from);
+      expect(from, greaterThanOrEqualTo(0), reason: start);
+      expect(to, greaterThan(from), reason: end);
+      return source.substring(from, to).replaceAll(RegExp(r'\s'), '');
+    }
+
+    final mainBody = region('Future<void> main() async {', '\n}\n');
+    expect(mainBody, contains('=StartedCatalogLoad(_loadApprovedCatalog);'));
+    expect(mainBody, contains('startAlkion(startedCatalog:'));
+
+    final launch = region(
+      'Future<void> launchAlkion(',
+      'Future<void> _presentLaunchFailure(',
+    );
+    final relaunch = launch.substring(
+      launch.indexOf('Future<void>relaunch()=>'),
+      launch.indexOf(';', launch.indexOf('Future<void>relaunch()=>')),
+    );
+    expect(relaunch, isNot(contains('startedCatalog')));
+    final opens = RegExp(
+      r'_launchAlkionRuntime\(([^;]*)\);',
+    ).allMatches(launch);
+    expect(
+      [
+        for (final open in opens)
+          open.group(1)!.contains('startedCatalog:startedCatalog,'),
+      ],
+      [true, true, true, true],
+      reason:
+          'Continue offline, confirm the connection, Start local and '
+          'the direct open',
+    );
   });
 }

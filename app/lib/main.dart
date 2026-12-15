@@ -547,6 +547,10 @@ Future<void> launchAlkion(
   StartedCatalogLoad? startedCatalog,
 }) async {
   GoogleFonts.config.allowRuntimeFetching = false;
+  // Never hands on [startedCatalog]: this launch can fail before any runtime
+  // open took it (an unreadable root, an interrupted move or restore), and
+  // Try again or a restore must then load afresh, not get this launch's
+  // catalog.
   Future<void> relaunch() =>
       launchAlkion(root, present: present, catalogLoader: catalogLoader);
   try {
@@ -711,7 +715,8 @@ Future<void> _launchAlkionRuntime(
 }) async {
   var displayedCatalogLoad = false;
   // Taken by this open whether or not it reaches the catalog, so no later
-  // open uses it.
+  // open uses it: a first-start choice retried after this open failed loads
+  // afresh.
   final loader = startedCatalog?.take() ?? catalogLoader;
   late final AlkionRuntime runtime;
   try {
