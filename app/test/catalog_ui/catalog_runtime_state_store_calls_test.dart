@@ -58,8 +58,8 @@ Future<Map<String, Object?>> reference(
   final selections = <String, String>{recent: jsonEncode(null)};
   final dependencies = <String, List<String>>{recent: []};
   for (final exercise in await ExerciseRepository.local(db).all()) {
-    for (final selection in await repository.selectionsForExercise(
-      exercise.id,
+    for (final selection in await db.readTransaction(
+      (tx) => repository.selectionsForExerciseIn(tx, exercise.id),
     )) {
       final deps = await repository.dependenciesForSelection(selection);
       final choice = labels.choiceForSelection(selection, exercise: exercise);
@@ -90,6 +90,9 @@ Future<Map<String, Object?>> reference(
   };
 }
 
+/// How long a read may take before the test fails instead of hanging.
+const _patience = Duration(seconds: 10);
+
 void main() {
   late Directory root;
   late FixtureDatabase store;
@@ -105,7 +108,9 @@ void main() {
       state.dispose();
     }
     states.clear();
-    await store.close();
+    // A read queued from inside a transaction would wait on the serial
+    // queue for ever: the close gives up rather than hang the suite.
+    await store.close().timeout(_patience, onTimeout: () {});
     await root.delete(recursive: true);
   });
 
@@ -164,7 +169,7 @@ void main() {
     await seed();
     final counter = StoreCallCounter(store);
     final state = runtime(counter);
-    await state.initialize();
+    await state.initialize().timeout(_patience);
     expect(counter.readTransactions, 1, reason: counter.summary());
     expect(counter.total, 1, reason: counter.summary());
     expect(counter.watches, 0, reason: counter.summary());
@@ -204,7 +209,7 @@ void main() {
     final counter = StoreCallCounter(store);
     final state = runtime(counter);
     await expectLater(
-      state.initialize(),
+      state.initialize().timeout(_patience),
       throwsA(
         isA<StoreException>().having(
           (e) => e.category,
