@@ -59,8 +59,8 @@ void main() {
     expect(midway.length, lessThan(10));
     expect(midway.last, 's', reason: 'the tail resolves last');
 
-    // The run is Motion.base long (under revealTextCap); pump past its end.
-    expect(Motion.base, lessThanOrEqualTo(revealTextCap));
+    // The run is the six ticks of Motion.base; pump past its end.
+    expect(Motion.ticksIn(Motion.base), 6);
     await tester.pump(Motion.base);
     expect(_plain('Bench press'), findsOneWidget);
     expect(_animating, findsNothing);
@@ -306,15 +306,22 @@ void main() {
     expect(tester.binding.transientCallbackCount, 0);
   });
 
-  test('RevealStagger steps by 28 ms and caps the total at 220 ms', () {
-    // The specimen's values (`design/specimen/motion.js`).
-    expect(RevealStagger.step, const Duration(milliseconds: 28));
-    expect(RevealStagger.cap, const Duration(milliseconds: 220));
+  test('RevealStagger steps by one tick and caps the total at six, every '
+      'delay a whole number of ticks', () {
+    expect(RevealStagger.step, Motion.tick);
+    expect(RevealStagger.cap, Motion.ticks(6));
     expect(RevealStagger.delay(0, 4), Duration.zero);
     expect(RevealStagger.delay(3, 4), RevealStagger.step * 3);
     expect(RevealStagger.delay(20, 21), RevealStagger.cap);
-    expect(RevealStagger.delay(10, 21), RevealStagger.cap * .5);
+    expect(RevealStagger.delay(10, 21), Motion.ticks(3));
     expect(RevealStagger.delay(0, 1), Duration.zero);
+    for (var count = 2; count < 40; count++) {
+      for (var i = 0; i < count; i++) {
+        final delay = RevealStagger.delay(i, count);
+        expect(delay.inMicroseconds % Motion.tick.inMicroseconds, 0);
+        expect(delay, lessThanOrEqualTo(RevealStagger.cap));
+      }
+    }
   });
 
   testWidgets(

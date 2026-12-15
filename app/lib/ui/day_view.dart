@@ -25,6 +25,7 @@ import '../widgets/fit_label.dart';
 import '../widgets/glyph_loading.dart';
 import '../widgets/plan_form.dart';
 import '../widgets/section_label.dart';
+import '../widgets/swap_fade.dart';
 import '../widgets/split_card.dart';
 import 'body_figure.dart';
 import 'slot_summary.dart';
@@ -231,14 +232,10 @@ class _DayViewState extends State<DayView> {
         ),
       );
     }
-    return AnimatedSwitcher(
+    return SwapFade(
       duration: Motion.of(context, Motion.base),
-      switchInCurve: Motion.curve,
-      switchOutCurve: Motion.curve,
-      layoutBuilder: (current, previous) => Stack(
-        alignment: Alignment.topLeft,
-        children: [...previous, ?current],
-      ),
+      reverseDuration: Motion.of(context, Motion.fast),
+      alignment: Alignment.topLeft,
       child: child,
     );
   }

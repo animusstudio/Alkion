@@ -95,7 +95,12 @@ class TodayScreen extends StatefulWidget {
     this.visible = true,
     this.visibility,
     this.clock,
+    this.starting,
   });
+
+  /// True while a start runs, until its workout's screen has opened: the
+  /// Start control then shows it is busy and takes no taps.
+  final ValueListenable<bool>? starting;
 
   /// Called when the user taps Start on a SplitCard slide.
   /// Receives the chosen [DayTemplate], or null for a custom session.
@@ -173,9 +178,33 @@ class _TodayScreenState extends State<TodayScreen> {
   CatalogBundle? _muscleBundle;
   int _muscleReadEpoch = 0;
 
+  /// The active workout as Today shows it: it changes only while the workout
+  /// route covers Today, or with no route on screen ([CoveredValue]).
+  CoveredValue<ActiveSessionController?>? _shownActive;
+
+  void _followShownActive() {
+    final manager = Provider.of<SessionManager>(context, listen: false);
+    if (identical(_activeOwner, manager)) return;
+    _activeOwner = manager;
+    _shownActive
+      ?..removeListener(_shownActiveChanged)
+      ..dispose();
+    _shownActive = CoveredValue<ActiveSessionController?>(
+      manager,
+      (m) => m.active,
+    )..addListener(_shownActiveChanged);
+  }
+
+  SessionManager? _activeOwner;
+
+  void _shownActiveChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _followShownActive();
     final bundle = CatalogScope.maybeOf(context)?.bundle;
     final database = Provider.of<LocalDatabase>(context);
     if (!identical(database, _workloadDatabase) ||
@@ -395,6 +424,9 @@ class _TodayScreenState extends State<TodayScreen> {
     _daysSub?.cancel();
     _workloadCatalogSub?.cancel();
     _muscleReadEpoch++;
+    _shownActive
+      ?..removeListener(_shownActiveChanged)
+      ..dispose();
     super.dispose();
   }
 
@@ -418,18 +450,14 @@ class _TodayScreenState extends State<TodayScreen> {
     final l = AppLocalizations.of(context);
     // Reactive unit service — rebuild whenever unit changes.
     final units = context.watch<UnitService>();
-    // Only what this build shows of the workout manager: which workout is
-    // active and what its title reads from it. The manager also notifies on
-    // every set and rest change; the hero and the volume card follow the
-    // workout themselves.
-    final (active, _, _) = context
-        .select<SessionManager, (ActiveSessionController?, String?, String?)>(
-          (m) => (
-            m.active,
-            m.active?.draftOrNull?.templateId,
-            m.active?.draftOrNull?.name,
-          ),
-        );
+    // Only what this build shows of the workout manager: what the active
+    // workout's title reads from it. The manager also notifies on every set
+    // and rest change; the hero and the volume card follow the workout
+    // themselves, and which workout is active comes from [_shownActive].
+    context.select<SessionManager, (String?, String?)>(
+      (m) => (m.active?.draftOrNull?.templateId, m.active?.draftOrNull?.name),
+    );
+    final active = _shownActive!.value;
     final hasActive = active != null;
     final tokens = context.tokens;
     final localeName = Localizations.localeOf(context).toLanguageTag();
@@ -455,7 +483,7 @@ class _TodayScreenState extends State<TodayScreen> {
       ),
       children: [
         // ── 1. Greeting header ────────────────────────────────────────────────
-        StaggeredEntrance(
+        _TodaySection(
           index: 0,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -474,7 +502,7 @@ class _TodayScreenState extends State<TodayScreen> {
         ),
 
         // ── 2. SplitCard hero ─────────────────────────────────────────────────
-        StaggeredEntrance(
+        _TodaySection(
           index: 1,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -490,6 +518,7 @@ class _TodayScreenState extends State<TodayScreen> {
                 // is no layout jump when the rotation arrives.
                 GlyphReveal.builder(
                   loading: !_rotationLoaded,
+                  shape: GlyphRevealShape.sweep,
                   skeleton: const _SplitCardSkeleton(),
                   builder: (_) => _buildSplitCard(),
                 ),
@@ -502,7 +531,7 @@ class _TodayScreenState extends State<TodayScreen> {
         // ── 3. This week ──────────────────────────────────────────────────────
         // No training days (or the days stream hasn't loaded yet): no strip.
         if (_rotationLoaded && _dayList.isNotEmpty)
-          StaggeredEntrance(
+          _TodaySection(
             index: 2,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -519,7 +548,7 @@ class _TodayScreenState extends State<TodayScreen> {
           ),
 
         // ── 4. Stat tiles ──────────────────────────────────────────────────────
-        StaggeredEntrance(
+        _TodaySection(
           index: 3,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -554,7 +583,7 @@ class _TodayScreenState extends State<TodayScreen> {
         ),
 
         // ── 5. Recent PRs ──────────────────────────────────────────────────────
-        StaggeredEntrance(
+        _TodaySection(
           index: 4,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -569,7 +598,7 @@ class _TodayScreenState extends State<TodayScreen> {
         ),
 
         // ── 6. Weekly volume ───────────────────────────────────────────────────
-        StaggeredEntrance(
+        _TodaySection(
           index: 5,
           child: ColoredBox(
             color: tokens.bg,
@@ -659,6 +688,7 @@ class _TodayScreenState extends State<TodayScreen> {
       selectedIndex: _heroIndex(),
       onSelectedChanged: (i) => setState(() => _selectedIndex = i),
       onStart: widget.onStart,
+      starting: widget.starting,
     );
     if (_allDays.isEmpty || _dayList.isNotEmpty) return card;
     return Column(
@@ -1171,6 +1201,33 @@ class _GreetingHeader extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// One of Today's sections, with its staggered entrance unless it mounts
+/// while Today is hidden under the live workout route (its tickers off): a
+/// section brought into the list there, by the hero changing under cover,
+/// would otherwise fade in as the route uncovers it. The choice holds while
+/// the section is mounted.
+class _TodaySection extends StatefulWidget {
+  const _TodaySection({required this.index, required this.child});
+
+  final int index;
+  final Widget child;
+
+  @override
+  State<_TodaySection> createState() => _TodaySectionState();
+}
+
+class _TodaySectionState extends State<_TodaySection> {
+  bool? _enter;
+
+  @override
+  Widget build(BuildContext context) {
+    final enter = _enter ??= TickerMode.valuesOf(context).enabled;
+    return enter
+        ? StaggeredEntrance(index: widget.index, child: widget.child)
+        : widget.child;
   }
 }
 

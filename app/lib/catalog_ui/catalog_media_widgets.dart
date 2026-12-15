@@ -26,6 +26,7 @@ class CatalogArtworkThumbnail extends StatelessWidget {
       height: height,
       child: _ArtworkFrame(
         asset: artwork.asset,
+        shape: GlyphRevealShape.none,
         cacheWidth: artworkThumbnailCacheWidth(
           width,
           MediaQuery.devicePixelRatioOf(context),
@@ -59,6 +60,7 @@ class CatalogArtworkDetails extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) => _ArtworkFrame(
             asset: artwork.asset,
+            shape: GlyphRevealShape.wave,
             showErrorLabel: true,
             cacheWidth:
                 (constraints.maxWidth * MediaQuery.devicePixelRatioOf(context))
@@ -71,13 +73,17 @@ class CatalogArtworkDetails extends StatelessWidget {
   );
 }
 
-/// A decoding image shows a static glyph box in its own rectangle, then
-/// dissolves in on the first frame. A cached (synchronous) image shows at once;
-/// a failed one goes straight to the caller's error builder.
+/// A decoding image goes through the shared [GlyphReveal]: a decode within
+/// the grace shows the image at once; a longer one shows a static glyph box
+/// in its own rectangle, which a large image dissolves from with the
+/// centre-out wave and a thumbnail ([GlyphRevealShape.none]) simply
+/// replaces. A cached (synchronous) image shows at once; a failed one goes
+/// straight to the caller's error builder.
 Widget _decoding(
   Widget image,
   int? frame,
   bool sync, {
+  required GlyphRevealShape shape,
   required Color cover,
   Color? ink,
   Color? highlight,
@@ -85,6 +91,7 @@ Widget _decoding(
     ? image
     : GlyphReveal(
         loading: frame == null,
+        shape: shape,
         cover: cover,
         highlight: highlight,
         // Decodes are short: a static field, no sweep loop per thumbnail.
@@ -100,11 +107,15 @@ Widget _decoding(
 class _ArtworkFrame extends StatelessWidget {
   const _ArtworkFrame({
     required this.asset,
+    required this.shape,
     required this.cacheWidth,
     this.showErrorLabel = false,
   });
 
   final String asset;
+
+  /// How the image appears after a decode that outlasts the grace.
+  final GlyphRevealShape shape;
   final int cacheWidth;
   final bool showErrorLabel;
 
@@ -126,6 +137,7 @@ class _ArtworkFrame extends StatelessWidget {
           child,
           frame,
           sync,
+          shape: shape,
           cover: Colors.black,
           ink: Colors.white70,
           highlight: Colors.white,

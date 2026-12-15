@@ -17,6 +17,7 @@ import '../session/resume.dart';
 import '../session/session_manager.dart';
 import '../settings/settings_service.dart';
 import '../store/local_store.dart';
+import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../units/unit_service.dart';
 import '../util/dates.dart';
@@ -248,7 +249,12 @@ Future<void> showFreshSessionLimit(
 }
 
 /// Pushes the session route for the manager's active controller (no-op if
-/// none or already open). Shared by start, mini-bar tap and notification tap.
+/// none, or a workout route is already open or still opening). Shared by
+/// start, mini-bar tap and notification tap. The route reports its state to
+/// [SessionManager.routeState] as it opens and closes. A request made while
+/// the route is closing waits for it to close and then opens it, once: a
+/// second request meanwhile does nothing, and the open is dropped if the
+/// workout has ended or the context is gone by then.
 /// [onOpened] runs at the end of the first frame after the route's opening
 /// transition has finished (or ended early because the route closed), so
 /// never before the screen's first frame, and at once when no route is
@@ -259,14 +265,21 @@ Future<void> openActiveSession(
   VoidCallback? onOpened,
 }) async {
   final controller = manager.active;
-  if (controller == null || manager.screenOpen) {
+  if (controller != null &&
+      manager.routeState.value == WorkoutRouteState.closing) {
+    return _openAfterClose(context, manager, onOpened);
+  }
+  if (controller == null ||
+      manager.screenOpen ||
+      manager.routeState.value != WorkoutRouteState.closed) {
     onOpened?.call();
     return;
   }
 
-  // Reduced motion opens and closes the workout at once: zero durations
-  // and, should a frame still run the transition, no fade or slide.
+  // Reduced motion opens and closes the workout at once: zero durations,
+  // and the page at rest should a frame still run the transition.
   final route = _WorkoutRoute(
+    manager: manager,
     transitionDuration: Motion.of(context, Motion.slow),
     reverseTransitionDuration: Motion.of(context, Motion.base),
     pageBuilder: (_, __, ___) =>
@@ -274,20 +287,6 @@ Future<void> openActiveSession(
           value: controller,
           child: const ActiveSessionScreen(),
         ),
-    transitionsBuilder: (context, anim, __, child) {
-      if (MediaQuery.disableAnimationsOf(context)) return child;
-      final curved = CurvedAnimation(parent: anim, curve: Motion.curve);
-      return FadeTransition(
-        opacity: curved,
-        child: SlideTransition(
-          position: Tween(
-            begin: const Offset(0, 0.06),
-            end: Offset.zero,
-          ).animate(curved),
-          child: child,
-        ),
-      );
-    },
   );
   final popped = Navigator.of(context, rootNavigator: true).push<void>(route);
   if (onOpened != null) {
@@ -301,24 +300,116 @@ Future<void> openActiveSession(
   await popped;
 }
 
-/// The live workout's route. [opened] completes once its opening transition
-/// has finished, or stopped because the route closed first.
+/// The managers with an open waiting for their route to close.
+final _waitingToOpen = Expando<bool>('workout open waiting for the route');
+
+/// Waits for the closing workout route of [manager] to report closed, then
+/// opens the active workout. Dropped, with [onOpened] called at once, when a
+/// request is already waiting, when the route is not closed next (it opened
+/// again), or when the workout has ended or [context] is gone. A manager
+/// disposed while the route closes never reports it closed (only the
+/// teardown of the runtime does that, and nothing is left to open then).
+Future<void> _openAfterClose(
+  BuildContext context,
+  SessionManager manager,
+  VoidCallback? onOpened,
+) async {
+  if (_waitingToOpen[manager] == true) {
+    onOpened?.call();
+    return;
+  }
+  _waitingToOpen[manager] = true;
+  final state = manager.routeState;
+  final settled = Completer<void>();
+  void changed() {
+    if (state.value == WorkoutRouteState.closing || settled.isCompleted) return;
+    settled.complete();
+  }
+
+  state.addListener(changed);
+  try {
+    await settled.future;
+  } finally {
+    state.removeListener(changed);
+    _waitingToOpen[manager] = null;
+  }
+  // The closed route's screen is disposed in the next frame.
+  await WidgetsBinding.instance.endOfFrame;
+  if (state.value != WorkoutRouteState.closed ||
+      manager.active == null ||
+      !context.mounted) {
+    onOpened?.call();
+    return;
+  }
+  await openActiveSession(context, manager, onOpened: onOpened);
+}
+
+/// The live workout's route: it enters and leaves as a pushed page does
+/// ([SurfacePageTransitionsBuilder]: in on [Motion.surfaceCurve] over
+/// [Motion.slow], out on [Motion.exitCurve] over [Motion.base]), and tells
+/// [manager] its state from its own animation. [opened] completes once its
+/// opening transition has finished, or stopped because the route closed
+/// first.
 class _WorkoutRoute extends PageRouteBuilder<void> {
   _WorkoutRoute({
+    required this.manager,
     required super.transitionDuration,
     required super.reverseTransitionDuration,
     required super.pageBuilder,
-    required super.transitionsBuilder,
   });
+
+  final SessionManager manager;
 
   final _opened = Completer<void>();
   Future<void> get opened => _opened.future;
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => const SurfacePageTransitionsBuilder().buildTransitions(
+    this,
+    context,
+    animation,
+    secondaryAnimation,
+    child,
+  );
+
+  @override
+  AnimationController createAnimationController() =>
+      super.createAnimationController()..addStatusListener(_report);
+
+  /// The last state this route reported.
+  WorkoutRouteState _state = WorkoutRouteState.closed;
+
+  void _report(AnimationStatus status) {
+    _state = switch (status) {
+      AnimationStatus.forward => WorkoutRouteState.opening,
+      AnimationStatus.completed => WorkoutRouteState.open,
+      AnimationStatus.reverse => WorkoutRouteState.closing,
+      AnimationStatus.dismissed => WorkoutRouteState.closed,
+    };
+    manager.setRouteState(_state);
+  }
 
   @override
   TickerFuture didPush() => super.didPush()
     ..whenCompleteOrCancel(() {
       if (!_opened.isCompleted) _opened.complete();
     });
+
+  /// A route replaced while open (Finish hands over to the summary) leaves
+  /// without running its exit: it reports closed as it goes.
+  @override
+  void dispose() {
+    if (_state != WorkoutRouteState.closed) {
+      _state = WorkoutRouteState.closed;
+      manager.setRouteState(_state);
+    }
+    super.dispose();
+  }
 }
 
 /// Restores the finished workout [sessionId] as the live workout, without

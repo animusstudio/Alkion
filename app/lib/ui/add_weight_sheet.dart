@@ -23,6 +23,7 @@ import '../util/number_input.dart';
 import '../widgets/stepper.dart';
 import '../widgets/w_dialog.dart';
 import 'history_discard_dialog.dart';
+import '../widgets/w_sheet.dart';
 
 /// The bodyweight the sheet accepts, inclusive, in the DISPLAY [unit]:
 /// 20 to 500 kg, or 44 to 1100 lb. Save converts the value to kg with
@@ -74,17 +75,14 @@ Future<void> showAddWeightSheet(
     }
   }
   if (!context.mounted) return;
-  await showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: context.tokens.overlay,
+  await showWSheet<void>(
+    context,
+    useSafeArea: false,
     // The sheet drags itself, so a changed sheet can ask before closing
-    // (the route's own drag pops without asking).
+    // (the route's own drag pops without asking), and so moves its own
+    // surface.
     enableDrag: false,
-    sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
-        ? AnimationStyle.noAnimation
-        : null,
+    ownSurface: true,
     builder: (_) => _AddWeightSheet(selected: chosen, date: date),
   );
 }
@@ -498,227 +496,196 @@ class _AddWeightSheetState extends State<_AddWeightSheet>
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
-          child: Container(
-            decoration: BoxDecoration(
-              color: tokens.surface,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(AppRadius.sheet),
-              ),
-              border: Border(
-                top: BorderSide(color: tokens.lineStrong, width: 1),
-              ),
-            ),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Grabber
-                Container(
-                  width: 38,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: tokens.lineStrong,
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
+          child: WSheetSurface(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Grabber
+                  Container(
+                    width: 38,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: tokens.lineStrong,
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                    ),
                   ),
-                ),
 
-                // Header row
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      editing ? l.bodyweightEditTitle : l.bodyweightLogTitle,
-                      style: WorkoutType.display(
-                        size: 22,
-                        weight: FontWeight.w500,
-                        color: tokens.text,
-                      ),
-                    ),
-                    // The entry's own date when editing, today when logging.
-                    Text(
-                      fmtDate(
-                        widget.date,
-                        Localizations.localeOf(context).toLanguageTag(),
-                        weekday: true,
-                      ),
-                      style: WorkoutType.body(size: 14, color: tokens.dim),
-                    ),
-                  ],
-                ),
-
-                // Stepper + value row
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 24),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  // Header row
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      // Minus button
-                      StepperButton(
-                        icon: AlkionGlyph.minus,
-                        semanticLabel: l.a11yDecrease(l.bodyweightTitle),
-                        onTap: () => _bump(-1),
+                      Text(
+                        editing ? l.bodyweightEditTitle : l.bodyweightLogTitle,
+                        style: WorkoutType.display(
+                          size: 22,
+                          weight: FontWeight.w500,
+                          color: tokens.text,
+                        ),
                       ),
-                      const SizedBox(width: 12),
+                      // The entry's own date when editing, today when logging.
+                      Text(
+                        fmtDate(
+                          widget.date,
+                          Localizations.localeOf(context).toLanguageTag(),
+                          weekday: true,
+                        ),
+                        style: WorkoutType.body(size: 14, color: tokens.dim),
+                      ),
+                    ],
+                  ),
 
-                      // Value display
-                      SizedBox(
-                        width: 150,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.baseline,
-                          textBaseline: TextBaseline.alphabetic,
-                          children: [
-                            // Flexible (not a fixed width) so the number always
-                            // gets a bounded, finite main-axis constraint from the
-                            // Row regardless of how wide the unit label ends up —
-                            // a TextField's internal single-line Scrollable throws
-                            // if given an unbounded width, and an unwrapped Text
-                            // can overflow the 150px box.
-                            Flexible(
-                              child: _editing
-                                  ? TextField(
-                                      controller: _editCtrl,
-                                      focusNode: _focusNode,
-                                      autofocus: true,
-                                      textAlign: TextAlign.center,
-                                      textInputAction: TextInputAction.done,
-                                      keyboardType:
-                                          const TextInputType.numberWithOptions(
-                                            decimal: true,
-                                          ),
-                                      inputFormatters: [
-                                        // A whole-string predicate, NOT
-                                        // FilteringTextInputFormatter.allow with an
-                                        // anchored pattern: that treats
-                                        // non-matching text as entirely banned and
-                                        // WIPES the field instead of rejecting the
-                                        // edit.
-                                        TextInputFormatter.withFunction((
-                                          oldValue,
-                                          newValue,
-                                        ) {
-                                          // No sign: a bodyweight is never
-                                          // negative.
-                                          final ok = RegExp(
-                                            r'^\d*[.,]?\d*$',
-                                          ).hasMatch(newValue.text);
-                                          return ok ? newValue : oldValue;
-                                        }),
-                                      ],
-                                      onSubmitted: (_) => _commitEdit(),
-                                      style: WorkoutType.mono(
-                                        size: 40,
-                                        weight: FontWeight.w400,
-                                        color: tokens.text,
-                                      ),
-                                      decoration: const InputDecoration(
-                                        isDense: true,
-                                        border: InputBorder.none,
-                                        contentPadding: EdgeInsets.zero,
-                                      ),
-                                    )
-                                  : GestureDetector(
-                                      onTap: _beginEdit,
-                                      // FittedBox (not just Flexible/ellipsis) so a
-                                      // wide lb value ("388.8") stays fully visible
-                                      // at larger text scales instead of
-                                      // ellipsizing — the TextField branch above
-                                      // must stay bare, it manages its own
-                                      // scrolling.
-                                      behavior: HitTestBehavior.opaque,
-                                      child: ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          minHeight: 64,
+                  // Stepper + value row
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        // Minus button
+                        StepperButton(
+                          icon: AlkionGlyph.minus,
+                          semanticLabel: l.a11yDecrease(l.bodyweightTitle),
+                          onTap: () => _bump(-1),
+                        ),
+                        const SizedBox(width: 12),
+
+                        // Value display
+                        SizedBox(
+                          width: 150,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              // Flexible (not a fixed width) so the number always
+                              // gets a bounded, finite main-axis constraint from the
+                              // Row regardless of how wide the unit label ends up —
+                              // a TextField's internal single-line Scrollable throws
+                              // if given an unbounded width, and an unwrapped Text
+                              // can overflow the 150px box.
+                              Flexible(
+                                child: _editing
+                                    ? TextField(
+                                        controller: _editCtrl,
+                                        focusNode: _focusNode,
+                                        autofocus: true,
+                                        textAlign: TextAlign.center,
+                                        textInputAction: TextInputAction.done,
+                                        keyboardType:
+                                            const TextInputType.numberWithOptions(
+                                              decimal: true,
+                                            ),
+                                        inputFormatters: [
+                                          // A whole-string predicate, NOT
+                                          // FilteringTextInputFormatter.allow with an
+                                          // anchored pattern: that treats
+                                          // non-matching text as entirely banned and
+                                          // WIPES the field instead of rejecting the
+                                          // edit.
+                                          TextInputFormatter.withFunction((
+                                            oldValue,
+                                            newValue,
+                                          ) {
+                                            // No sign: a bodyweight is never
+                                            // negative.
+                                            final ok = RegExp(
+                                              r'^\d*[.,]?\d*$',
+                                            ).hasMatch(newValue.text);
+                                            return ok ? newValue : oldValue;
+                                          }),
+                                        ],
+                                        onSubmitted: (_) => _commitEdit(),
+                                        style: WorkoutType.mono(
+                                          size: 40,
+                                          weight: FontWeight.w400,
+                                          color: tokens.text,
                                         ),
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: Text(
-                                            _val?.toStringAsFixed(1) ?? '—',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: WorkoutType.mono(
-                                              size: 40,
-                                              weight: FontWeight.w400,
-                                              color: tokens.text,
+                                        decoration: const InputDecoration(
+                                          isDense: true,
+                                          border: InputBorder.none,
+                                          contentPadding: EdgeInsets.zero,
+                                        ),
+                                      )
+                                    : GestureDetector(
+                                        onTap: _beginEdit,
+                                        // FittedBox (not just Flexible/ellipsis) so a
+                                        // wide lb value ("388.8") stays fully visible
+                                        // at larger text scales instead of
+                                        // ellipsizing — the TextField branch above
+                                        // must stay bare, it manages its own
+                                        // scrolling.
+                                        behavior: HitTestBehavior.opaque,
+                                        child: ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            minHeight: 64,
+                                          ),
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Text(
+                                              _val?.toStringAsFixed(1) ?? '—',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: WorkoutType.mono(
+                                                size: 40,
+                                                weight: FontWeight.w400,
+                                                color: tokens.text,
+                                              ),
                                             ),
                                           ),
                                         ),
                                       ),
-                                    ),
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              unit,
-                              style: WorkoutType.mono(
-                                size: 16,
-                                color: tokens.dim,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 4),
+                              Text(
+                                unit,
+                                style: WorkoutType.mono(
+                                  size: 16,
+                                  color: tokens.dim,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
 
-                      const SizedBox(width: 12),
-                      // Plus button
-                      StepperButton(
-                        icon: AlkionGlyph.add,
-                        semanticLabel: l.a11yIncrease(l.bodyweightTitle),
-                        onTap: () => _bump(1),
-                      ),
-                    ],
-                  ),
-                ),
-
-                if (showHint)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Text(
-                      l.bodyweightRangeHint(
-                        fmtBodyweight(range.min),
-                        fmtBodyweight(range.max),
-                        unit,
-                      ),
-                      key: const Key('bodyweight-range-hint'),
-                      textAlign: TextAlign.center,
-                      style: WorkoutType.body(size: 13, color: tokens.dim),
+                        const SizedBox(width: 12),
+                        // Plus button
+                        StepperButton(
+                          icon: AlkionGlyph.add,
+                          semanticLabel: l.a11yIncrease(l.bodyweightTitle),
+                          onTap: () => _bump(1),
+                        ),
+                      ],
                     ),
                   ),
 
-                // Save button
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: TextButton(
-                    style: TextButton.styleFrom(
-                      backgroundColor: tokens.action,
-                      disabledBackgroundColor: tokens.surface3,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.control),
-                      ),
-                      padding: EdgeInsets.zero,
-                    ),
-                    onPressed: canSave ? _save : null,
-                    child: Text(
-                      l.bodyweightSaveEntry,
-                      style: WorkoutType.body(
-                        size: 16,
-                        weight: FontWeight.w500,
-                        color: canSave ? tokens.onAction : tokens.faint,
+                  if (showHint)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        l.bodyweightRangeHint(
+                          fmtBodyweight(range.min),
+                          fmtBodyweight(range.max),
+                          unit,
+                        ),
+                        key: const Key('bodyweight-range-hint'),
+                        textAlign: TextAlign.center,
+                        style: WorkoutType.body(size: 13, color: tokens.dim),
                       ),
                     ),
-                  ),
-                ),
-                if (editing) ...[
-                  const SizedBox(height: 8),
+
+                  // Save button
                   SizedBox(
                     width: double.infinity,
-                    height: 48,
+                    height: 52,
                     child: TextButton(
                       style: TextButton.styleFrom(
+                        backgroundColor: tokens.action,
+                        disabledBackgroundColor: tokens.surface3,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(
                             AppRadius.control,
@@ -726,19 +693,45 @@ class _AddWeightSheetState extends State<_AddWeightSheet>
                         ),
                         padding: EdgeInsets.zero,
                       ),
-                      onPressed: _canDelete ? _delete : null,
+                      onPressed: canSave ? _save : null,
                       child: Text(
-                        l.bodyweightDeleteEntry,
+                        l.bodyweightSaveEntry,
                         style: WorkoutType.body(
-                          size: 15,
+                          size: 16,
                           weight: FontWeight.w500,
-                          color: _canDelete ? tokens.danger : tokens.faint,
+                          color: canSave ? tokens.onAction : tokens.faint,
                         ),
                       ),
                     ),
                   ),
+                  if (editing) ...[
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.control,
+                            ),
+                          ),
+                          padding: EdgeInsets.zero,
+                        ),
+                        onPressed: _canDelete ? _delete : null,
+                        child: Text(
+                          l.bodyweightDeleteEntry,
+                          style: WorkoutType.body(
+                            size: 15,
+                            weight: FontWeight.w500,
+                            color: _canDelete ? tokens.danger : tokens.faint,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

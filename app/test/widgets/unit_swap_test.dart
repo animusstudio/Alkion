@@ -92,4 +92,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(find.byKey(const Key('card'))).width, 800);
   });
+
+  group('motion', () {
+    const frame = Duration(microseconds: 8333);
+    Widget build(String unit, String text) => MaterialApp(
+      home: UnitSwap(unitKey: unit, child: Text(text)),
+    );
+    double opacity(WidgetTester tester, String text) => tester
+        .widget<FadeTransition>(
+          find
+              .ancestor(
+                of: find.text(text),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+
+    testWidgets('the old value leaves at once on the exit curve', (
+      tester,
+    ) async {
+      await tester.pumpWidget(build('kg', '100 kg'));
+      await tester.pumpWidget(build('lb', '220 lb'));
+      final first = opacity(tester, '100 kg');
+      await tester.pump(frame);
+      final second = opacity(tester, '100 kg');
+      expect(first, 1);
+      expect(second, lessThan(.8));
+      expect(
+        second,
+        closeTo(
+          1 -
+              Motion.curve.transform(
+                frame.inMicroseconds / Motion.fast.inMicroseconds,
+              ),
+          .01,
+        ),
+      );
+      await tester.pump(Motion.fast);
+      expect(find.text('100 kg'), findsNothing);
+      expect(opacity(tester, '220 lb'), 1);
+    });
+
+    testWidgets('under reduced motion it swaps in one frame', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures.allOn;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      await tester.pumpWidget(build('kg', '100 kg'));
+      await tester.pumpWidget(build('lb', '220 lb'));
+      await tester.pump();
+      expect(find.text('100 kg'), findsNothing);
+      expect(opacity(tester, '220 lb'), 1);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+  });
 }

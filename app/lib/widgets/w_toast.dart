@@ -71,7 +71,7 @@ const Duration kToastAccessibleActionDuration = Duration(seconds: 10);
 /// the text stays `tokens.text`. A tap on the card or a sideways swipe hides it. [action] adds one button
 /// that runs its callback once; the toast still ends after [duration]
 /// (default three seconds, at least [kToastAccessibleActionDuration] for an
-/// action under accessible navigation). It shows and hides at [Motion.sheet]
+/// action under accessible navigation). It shows and hides at [Motion.toast]
 /// speed, instantly under reduced motion. Raised from a tab page it clears
 /// the tab bar ([ToastTabBarClearance]). Returns null when no messenger is
 /// available.
@@ -93,7 +93,7 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? showWToast(
       shownFor < kToastAccessibleActionDuration) {
     shownFor = kToastAccessibleActionDuration;
   }
-  final style = Motion.sheet(context);
+  final style = Motion.toast(context);
   if (!_sameSpeed(_toastStyles[messenger], style)) {
     // A style with other durations makes the messenger dispose and replace
     // its one SnackBar controller (Flutter 3.44 `_didUpdateAnimationStyle`),

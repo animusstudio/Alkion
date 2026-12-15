@@ -6,6 +6,24 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Motion: host checks and owner comparison, 2026-12-15
+
+[Plan](../plans/2026-12-14-motion.md), branch `feat/motion-20261214`, code at `30471cf2`.
+
+- PASS on the host at `e8449d1f`: `make -C app test` (5,621 passed, 19 skipped),
+  `make -C app analyze`, `make -C app format`; at `30471cf2` the settle tests and analyze.
+  One review per task (T1 to T8) with the fixes re-checked. Rebuild budgets of the fast
+  navigation plan hold unchanged.
+- Owner comparison on the Android 17 phone, private build of `a54c02bb` with three
+  switches: sections open on the spring, the loading reveal steps once per tick, tab
+  changes settle. The other variants are removed.
+- Known, from the same comparison: the settle on a tab change does not look smooth. The
+  phone shows 7 to 9 frames in its 120 ms, most over 8.3 ms on the raster side. The cost
+  is in drawing the tab screens, not in the settle, and has its own plan.
+- Not checked on a device after the removal commit (it changes no chosen behaviour); the
+  body figure's native surface under the settle transform; the open items in the plan's
+  notes.
+
 ## Startup and draft saving: host checks and phone record, 2026-12-15
 
 [Plan](../plans/2026-12-14-startup-draft-saving.md) and

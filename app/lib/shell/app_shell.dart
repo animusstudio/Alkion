@@ -16,6 +16,7 @@ import '../ui/today_screen.dart';
 import '../session/session_manager.dart';
 import '../theme/motion.dart';
 import '../theme/workout_canvas.dart';
+import '../widgets/settle.dart';
 import '../widgets/w_toast.dart';
 import 'back_dispatch.dart';
 import 'session_launcher.dart' as launcher;
@@ -43,10 +44,15 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell>
+    with SingleTickerProviderStateMixin {
   /// The current tab. Only what shows the selection listens to it, so a tab
   /// switch rebuilds neither the shell nor the mounted tabs.
   final _tab = ValueNotifier<int>(0);
+
+  /// The marker's position and the content's settle for a tab change, one
+  /// clock for both. Its ticker runs only while a change moves.
+  late final _settle = SettleClock(vsync: this, slot: WTabBar.slotOf(0));
   late final List<_TabVisible> _visible = [
     for (var i = 0; i < 5; i++) _TabVisible(_tab, i),
   ];
@@ -56,6 +62,49 @@ class _AppShellState extends State<AppShell> {
   /// Whether the ambient canvas layer shows: on Today, and on Plan outside
   /// its editors.
   final _ambient = ValueNotifier<bool>(true);
+
+  SessionManager? _manager;
+
+  /// Whether a workout runs with its screen closed, as the shell shows it:
+  /// the indicator and the room kept for it on the tabs other than Today.
+  /// It changes only while the workout route covers the shell
+  /// ([CoveredValue]).
+  CoveredValue<bool>? _away;
+
+  /// What the tab content's top inset follows.
+  Listenable? _inset;
+
+  /// From a Start tap until the workout's screen has opened, or the start
+  /// has ended without one: Today's Start control shows it is busy and a
+  /// second start is ignored.
+  final _starting = ValueNotifier<bool>(false);
+
+  /// A start that returns to Today once its screen covers the shell.
+  bool _homeWhenOpen = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final manager = Provider.of<SessionManager>(context, listen: false);
+    if (identical(manager, _manager)) return;
+    _manager?.routeState.removeListener(_routeChanged);
+    _away?.dispose();
+    _manager = manager..routeState.addListener(_routeChanged);
+    final away = _away = CoveredValue<bool>(
+      manager,
+      (m) => m.active != null && m.routeState.value != WorkoutRouteState.open,
+    );
+    _inset = Listenable.merge([_tab, away]);
+  }
+
+  void _routeChanged() {
+    if (_manager?.routeState.value != WorkoutRouteState.open) return;
+    _starting.value = false;
+    if (_homeWhenOpen) {
+      _homeWhenOpen = false;
+      _selectTab(0);
+    }
+  }
 
   @override
   void initState() {
@@ -102,7 +151,11 @@ class _AppShellState extends State<AppShell> {
     }
     _tab.removeListener(_syncAmbient);
     _tab.dispose();
+    _settle.dispose();
     _ambient.dispose();
+    _manager?.routeState.removeListener(_routeChanged);
+    _away?.dispose();
+    _starting.dispose();
     super.dispose();
   }
 
@@ -115,6 +168,7 @@ class _AppShellState extends State<AppShell> {
       onOpenExercise: _openExercise,
       onOpenProfile: _openProfile,
       onResume: _resume,
+      starting: _starting,
       auth: widget.auth,
     ),
     ProgressScreen(
@@ -142,14 +196,24 @@ class _AppShellState extends State<AppShell> {
       const SizedBox.shrink(),
   ];
 
-  /// Today hero Start button: start the given (or custom) session; return to Today.
+  /// Today hero Start button: start the given (or custom) session; return to
+  /// Today, under the workout's screen once it covers the shell, or after a
+  /// start that opened none.
   Future<void> _start(DayTemplate? day) async {
+    if (_starting.value) return;
+    _starting.value = true;
+    _homeWhenOpen = true;
     var openPlan = false;
-    await launcher.startSession(
-      context,
-      template: day,
-      onOpenPlan: () => openPlan = true,
-    );
+    try {
+      await launcher.startSession(
+        context,
+        template: day,
+        onOpenPlan: () => openPlan = true,
+      );
+    } finally {
+      _homeWhenOpen = false;
+      if (mounted) _starting.value = false;
+    }
     if (mounted) {
       _selectTab(openPlan ? 3 : 0);
     }
@@ -185,6 +249,15 @@ class _AppShellState extends State<AppShell> {
         _profileOpened = true;
         _tabs = null;
       });
+    }
+    if (index != _tab.value) {
+      // A tab changed under the workout's screen shows at once, and is not
+      // moving when the screen leaves.
+      final seen = _manager!.routeState.value == WorkoutRouteState.closed;
+      _settle.moveTo(
+        WTabBar.slotOf(index),
+        duration: seen ? Motion.of(context, Motion.fast) : Duration.zero,
+      );
     }
     _tab.value = index;
   }
@@ -235,10 +308,7 @@ class _AppShellState extends State<AppShell> {
       ToastTabBarClearance(child: _buildShell(context));
 
   Widget _buildShell(BuildContext context) {
-    // A workout runs and its screen is closed: the indicator may show.
-    final workoutAway = context.select<SessionManager, bool>(
-      (m) => m.active != null && !m.screenOpen,
-    );
+    final away = _away!;
     final tabs = _tabs ??= _buildTabs();
     return PopScope(
       canPop: false,
@@ -253,17 +323,20 @@ class _AppShellState extends State<AppShell> {
               WorkoutCanvas(ambient: ambient, child: child!),
           child: Stack(
             children: [
-              ValueListenableBuilder<int>(
-                valueListenable: _tab,
-                builder: (context, index, _) => _TabFade(
-                  index: index,
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      top: workoutAway && index != 0 ? 60 : 0,
+              ListenableBuilder(
+                listenable: _inset!,
+                builder: (context, _) {
+                  final index = _tab.value;
+                  return SettleTransform(
+                    clock: _settle,
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        top: away.value && index != 0 ? 60 : 0,
+                      ),
+                      child: IndexedStack(index: index, children: tabs),
                     ),
-                    child: IndexedStack(index: index, children: tabs),
-                  ),
-                ),
+                  );
+                },
               ),
               // An opaque strip under the status bar, so scrolled content
               // doesn't run behind the clock and icons.
@@ -281,17 +354,17 @@ class _AppShellState extends State<AppShell> {
               ),
               // Workout-in-progress indicator: compact, top-right, on every
               // tab EXCEPT Today (index 0), where the resume hero covers it.
-              ValueListenableBuilder<int>(
-                valueListenable: _tab,
-                builder: (context, index, _) {
-                  if (!workoutAway || index == 0) {
+              ListenableBuilder(
+                listenable: _inset!,
+                builder: (context, _) {
+                  if (!away.value || _tab.value == 0) {
                     return const SizedBox.shrink();
                   }
                   return Builder(
                     builder: (context) {
                       final manager = context.watch<SessionManager>();
                       final c = manager.active;
-                      if (c == null || manager.screenOpen) {
+                      if (c == null) {
                         return const SizedBox.shrink();
                       }
                       return Positioned(
@@ -313,8 +386,11 @@ class _AppShellState extends State<AppShell> {
                 alignment: Alignment.bottomCenter,
                 child: ValueListenableBuilder<int>(
                   valueListenable: _tab,
-                  builder: (context, index, _) =>
-                      WTabBar(currentIndex: index, onTab: _selectTab),
+                  builder: (context, index, _) => WTabBar(
+                    currentIndex: index,
+                    onTab: _selectTab,
+                    position: _settle,
+                  ),
                 ),
               ),
             ],
@@ -350,43 +426,4 @@ class _TabVisible extends ChangeNotifier implements ValueListenable<bool> {
     _tab.removeListener(_changed);
     super.dispose();
   }
-}
-
-/// Soft-cut between tabs: quickly fades the (state-preserving) IndexedStack
-/// back in whenever the index changes.
-class _TabFade extends StatefulWidget {
-  const _TabFade({required this.index, required this.child});
-  final int index;
-  final Widget child;
-
-  @override
-  State<_TabFade> createState() => _TabFadeState();
-}
-
-class _TabFadeState extends State<_TabFade>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: Motion.fast,
-    value: 1.0,
-  );
-
-  @override
-  void didUpdateWidget(_TabFade old) {
-    super.didUpdateWidget(old);
-    if (old.index != widget.index &&
-        !MediaQuery.of(context).disableAnimations) {
-      _c.forward(from: 0.35);
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      FadeTransition(opacity: _c, child: widget.child);
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:alkion/theme/motion.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/l10n/app_localizations.dart';
@@ -15,6 +16,7 @@ import 'package:alkion/widgets/fit_label.dart';
 import '../support/l10n_harness.dart';
 import '../support/icon_finders.dart';
 import '../support/layout_expect.dart';
+import '../support/fold_trace.dart';
 
 const _ex = Exercise(
   id: 'lc',
@@ -750,6 +752,8 @@ void main() {
     await tester.pumpWidget(steady());
     expect(frameCallbacks(tester), 0);
     await tester.pumpWidget(steady(showRestRow: true));
+    // The rest row folds in; once it is open nothing ticks.
+    await tester.pump(Motion.springSettle);
     expect(frameCallbacks(tester), 0);
 
     await tester.pumpWidget(steady(restStart: _now, restTotal: 90));
@@ -832,4 +836,36 @@ void main() {
       }
     });
   }
+
+  testWidgets('the rest row folds in with the first logged set, the line '
+      'under the header moving only with it', (tester) async {
+    await tester.pumpWidget(steady());
+    final folds = foldsIn(find.byType(SessionHeader));
+    // The header's last child, its bottom hairline.
+    final bottom = find
+        .descendant(
+          of: find.byType(SessionHeader),
+          matching: find.byType(Container),
+        )
+        .last;
+    final samples = await traceFolds(
+      tester,
+      folds: folds,
+      neighbour: bottom,
+      change: () => tester.pumpWidget(steady(restStart: _now, restTotal: 90)),
+    );
+    expectFoldsAlone(samples);
+
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        FakeAccessibilityFeatures.allOn;
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(steady());
+    await tester.pumpWidget(steady(showRestRow: true));
+    expect(
+      tester.getSize(folds.first).height + tester.getSize(folds.last).height,
+      samples.last.folds,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }
