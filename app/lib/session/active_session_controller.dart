@@ -1174,8 +1174,8 @@ class SessionDraft {
 /// One selection upgrade [ActiveSessionController.buildFromTemplate] left
 /// for [ActiveSessionController.upgradeSelections]: the bundle and the first
 /// slot selection it was requested for, and each block built on an older
-/// selection with the same muscle resolution key, with that selection and
-/// its slot's targets.
+/// selection with the same muscle resolution key, with that selection, its
+/// slot's targets and the block as built ([_upgradeFingerprint]).
 final class _PendingUpgrade {
   _PendingUpgrade(this.bundle, this.request);
   final CatalogBundle bundle;
@@ -1186,9 +1186,15 @@ final class _PendingUpgrade {
           BlockState block,
           CatalogSelectionEvidence selection,
           Map<String, CatalogMetricEvidence> targets,
+          String fingerprint,
         })
       >[];
 }
+
+/// Everything [block] holds but whether it is expanded, which only shows or
+/// hides it.
+String _upgradeFingerprint(BlockState block) =>
+    jsonEncode(block.toJson()..remove('expanded'));
 
 // ── ActiveSessionController ──────────────────────────────────────────────────
 
@@ -1700,6 +1706,7 @@ class ActiveSessionController extends ChangeNotifier {
             block: block,
             selection: selection,
             targets: catalogTargets[i],
+            fingerprint: _upgradeFingerprint(block),
           ));
         }
         continue;
@@ -1730,6 +1737,7 @@ class ActiveSessionController extends ChangeNotifier {
     _pendingUpgrades
       ..clear()
       ..addAll(pending.values);
+    _setsEdited.clear();
     _draft = SessionDraft(
       templateId: template.id,
       name: template.name,
@@ -1743,19 +1751,37 @@ class ActiveSessionController extends ChangeNotifier {
   /// The selection upgrades [buildFromTemplate] left because they write.
   final _pendingUpgrades = <_PendingUpgrade>[];
 
+  /// Blocks a set was added to, removed from or restored to since the
+  /// build, until [upgradeSelections] has run.
+  final _setsEdited = Set<BlockState>.identity();
+
   /// Commits the selection upgrades [buildFromTemplate] left, as the build
   /// before the live screen did: one new context revision per older
   /// selection whose current catalog assessment is compatible. Each block
   /// built on that older selection whose sets are still the untouched
   /// prefilled ones then takes the upgraded selection, its load reference
   /// and its dependencies, so the workout equals one built after the
-  /// upgrade. A block the user already changed keeps its older selection,
-  /// which stays committed and valid. Runs once; a failure leaves the
-  /// workout as built and the next start upgrades again.
+  /// upgrade. A block the user changed in any way since the build (a set
+  /// added, removed or restored, even if undone, or any value, log or
+  /// evidence of its own) keeps its older selection for all of its sets,
+  /// which stays committed and valid. Nothing changes in memory once the
+  /// workout is disposed or its finish has begun. Runs once; a failure
+  /// leaves the workout as built and the next start upgrades again.
   Future<void> upgradeSelections(SessionRepository sessionRepo) async {
     final pending = List.of(_pendingUpgrades);
     _pendingUpgrades.clear();
     if (pending.isEmpty) return;
+    try {
+      await _upgradeSelections(sessionRepo, pending);
+    } finally {
+      _setsEdited.clear();
+    }
+  }
+
+  Future<void> _upgradeSelections(
+    SessionRepository sessionRepo,
+    List<_PendingUpgrade> pending,
+  ) async {
     final repository = CatalogExecutionRepository.local(sessionRepo.db);
     final owned = <CatalogOwnedSelection>[];
     for (final upgrade in pending) {
@@ -1786,12 +1812,12 @@ class ActiveSessionController extends ChangeNotifier {
     if (_disposed || draft == null || finishPending) return;
     var changed = false;
     for (final (index, upgrade) in pending.indexed) {
-      for (final (:block, :selection, :targets) in upgrade.blocks) {
+      for (final (:block, :selection, :targets, :fingerprint)
+          in upgrade.blocks) {
         if (!draft.blocks.contains(block) ||
             !identical(block.catalogSelection, selection) ||
-            block.warmupSets.length != block.resolved.warmupSets ||
-            block.workingSets.length != block.resolved.workSets ||
-            block.allSets.any((set) => set.done || set.catalogTouched)) {
+            _setsEdited.contains(block) ||
+            _upgradeFingerprint(block) != fingerprint) {
           continue;
         }
         final fresh = buildCatalogBlock(
@@ -2308,6 +2334,7 @@ class ActiveSessionController extends ChangeNotifier {
       }
     }
     (isWarmup ? block.warmupSets : block.workingSets).add(added);
+    _setsEdited.add(block);
     _structureEdited = true;
     _closeRirPrompt();
     notifyListeners();
@@ -2360,6 +2387,7 @@ class ActiveSessionController extends ChangeNotifier {
     if (_focusedSetId == set.id) {
       _focusedSetId = null;
     }
+    _setsEdited.add(block);
     _structureEdited = true;
     _closeRirPrompt();
     notifyListeners();
@@ -2376,6 +2404,7 @@ class ActiveSessionController extends ChangeNotifier {
     }
     final list = set.isWarmup ? block.warmupSets : block.workingSets;
     list.insert(index.clamp(0, list.length), set);
+    _setsEdited.add(block);
     _closeRirPrompt();
     notifyListeners();
   }
