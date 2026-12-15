@@ -1,5 +1,6 @@
 # Alkion development and qualified driver handoff
 
+2026-12-15 · [Frame cost on the tab screens](../plans/2026-12-15-frame-cost.md) · Approved.
 2026-12-14 · [Motion](../plans/2026-12-14-motion.md) · Approved.
 2026-12-14 · [Startup and draft saving](../plans/2026-12-14-startup-draft-saving.md) · Approved.
 2026-12-14 · [Startup and draft saving specification](../specs/2026-12-14-startup-draft-saving.md) · Approved.
