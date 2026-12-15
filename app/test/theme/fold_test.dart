@@ -453,6 +453,52 @@ void main() {
     }
   });
 
+  testWidgets('a fold out of the tree does not follow its old ticker mode', (
+    tester,
+  ) async {
+    var shown = true;
+    late StateSetter rebuild;
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: StatefulBuilder(
+          builder: (context, setState) {
+            rebuild = setState;
+            return TickerMode(
+              enabled: true,
+              child: Column(
+                children: [
+                  if (shown)
+                    Fold(open: true, child: const SizedBox(height: 40)),
+                  // Builds during layout, after the fold above has left the
+                  // tree but before the frame unmounts it: the ticker mode
+                  // changes while the fold is inactive.
+                  LayoutBuilder(
+                    builder: (context, _) {
+                      if (!shown) {
+                        final notifier = TickerMode.getValuesNotifier(context);
+                        (notifier as ValueNotifier<TickerModeData>).value =
+                            const TickerModeData(
+                              enabled: false,
+                              forceFrames: false,
+                            );
+                      }
+                      return const SizedBox(height: 10);
+                    },
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    rebuild(() => shown = false);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(Fold), findsNothing);
+  });
+
   testWidgets('heightAt tells, before a frame lays out, the height the fold '
       'takes in it', (tester) async {
     await tester.pumpWidget(host(open: false));
