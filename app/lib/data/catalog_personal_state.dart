@@ -39,39 +39,46 @@ final class CatalogPersonalStateStore {
   final LocalDatabase db;
   String _key(String digest) => 'exercise-discovery:$digest:shared';
   Future<CatalogPersonalState> load({required String bundleDigest}) =>
-      db.readTransaction((tx) async {
-        final row = await tx.localState(
-          LocalStateKind.catalogSelection,
-          _key(bundleDigest),
-        );
-        if (row == null) {
-          return CatalogPersonalState(revision: 0, favorites: {}, recents: []);
-        }
-        final json = decodeCatalogBytes(row['payload_bytes']!);
-        catalogEvidenceKeys(json, {
-          'format',
-          'version',
-          'bundleDigest',
-          'scope',
-          'favorites',
-          'recents',
-          'labels',
-        });
-        if (json['format'] != 'alkion-personal-catalog' ||
-            json['version'] != 1 ||
-            json['bundleDigest'] != bundleDigest ||
-            json['scope'] != 'shared') {
-          throw const StoreException('catalog_personal_state_preserved');
-        }
-        return CatalogPersonalState(
-          revision: row['revision'] as int,
-          favorites: (json['favorites'] as List).cast<String>().toSet(),
-          recents: (json['recents'] as List)
-              .map((r) => Map<String, Object?>.from(r as Map))
-              .toList(),
-          labels: Map<String, String>.from(json['labels'] as Map),
-        );
-      });
+      db.readTransaction((tx) => loadIn(tx, bundleDigest: bundleDigest));
+
+  /// [load] inside the read [tx].
+  Future<CatalogPersonalState> loadIn(
+    LocalRead tx, {
+    required String bundleDigest,
+  }) async {
+    final row = await tx.localState(
+      LocalStateKind.catalogSelection,
+      _key(bundleDigest),
+    );
+    if (row == null) {
+      return CatalogPersonalState(revision: 0, favorites: {}, recents: []);
+    }
+    final json = decodeCatalogBytes(row['payload_bytes']!);
+    catalogEvidenceKeys(json, {
+      'format',
+      'version',
+      'bundleDigest',
+      'scope',
+      'favorites',
+      'recents',
+      'labels',
+    });
+    if (json['format'] != 'alkion-personal-catalog' ||
+        json['version'] != 1 ||
+        json['bundleDigest'] != bundleDigest ||
+        json['scope'] != 'shared') {
+      throw const StoreException('catalog_personal_state_preserved');
+    }
+    return CatalogPersonalState(
+      revision: row['revision'] as int,
+      favorites: (json['favorites'] as List).cast<String>().toSet(),
+      recents: (json['recents'] as List)
+          .map((r) => Map<String, Object?>.from(r as Map))
+          .toList(),
+      labels: Map<String, String>.from(json['labels'] as Map),
+    );
+  }
+
   PreparedCatalogPersonalState prepare({
     required String bundleDigest,
     required int expectedRevision,
