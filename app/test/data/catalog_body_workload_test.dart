@@ -741,6 +741,8 @@ void main() {
           sessionRepo: SessionRepository.local(db),
           currentBundle: bundle,
         );
+        // The launcher upgrades once the live screen is open.
+        await controller.upgradeSelections(SessionRepository.local(db));
         final frozen =
             controller.draft.blocks.single.workingSets.first.catalog!.selection;
         expect(frozen.musclePinDigest, isNot(owned.selection.musclePinDigest));

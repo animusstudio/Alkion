@@ -56,6 +56,8 @@ Future<void> startSession(
     return;
   }
   ActiveSessionController? unregisteredController;
+  ActiveSessionController? registered;
+  final sessionRepo = SessionRepository.local(database);
   var launchReleased = false;
   try {
     // This committed read is the fresh-launch admission. Once admitted, a later
@@ -85,7 +87,6 @@ Future<void> startSession(
     await store.load();
     final controller = ActiveSessionController(draftStore: store);
     unregisteredController = controller;
-    final sessionRepo = SessionRepository.local(database);
 
     if (admittedTemplate != null) {
       while (true) {
@@ -129,6 +130,7 @@ Future<void> startSession(
     await controller.flushPersistence();
     manager.register(controller);
     unregisteredController = null; // SessionManager now owns the controller.
+    registered = controller;
   } on FreshPrescriptionUnavailableException catch (error) {
     if (context.mounted) {
       await showFreshPrescriptionUnavailable(
@@ -155,10 +157,16 @@ Future<void> startSession(
     if (!launchReleased) manager.endLaunch();
   }
 
+  // The selection upgrade the build left writes once the live screen is
+  // open (or at once without a screen to open).
+  void upgrade() => unawaited(
+    registered!.upgradeSelections(sessionRepo).catchError((Object _) {}),
+  );
   if (!context.mounted) {
+    upgrade();
     return;
   }
-  await openActiveSession(context, manager);
+  await openActiveSession(context, manager, onOpened: upgrade);
 }
 
 Future<void> _showPlanRefusal(
@@ -227,42 +235,68 @@ Future<void> showFreshSessionLimit(
 
 /// Pushes the session route for the manager's active controller (no-op if
 /// none or already open). Shared by start, mini-bar tap and notification tap.
+/// [onOpened] runs once the route's opening transition has finished (or
+/// ended early because the route closed), and at once when no route is
+/// pushed.
 Future<void> openActiveSession(
   BuildContext context,
-  SessionManager manager,
-) async {
+  SessionManager manager, {
+  VoidCallback? onOpened,
+}) async {
   final controller = manager.active;
   if (controller == null || manager.screenOpen) {
+    onOpened?.call();
     return;
   }
 
   // Reduced motion opens and closes the workout at once: zero durations
   // and, should a frame still run the transition, no fade or slide.
-  await Navigator.of(context, rootNavigator: true).push<void>(
-    PageRouteBuilder<void>(
-      transitionDuration: Motion.of(context, Motion.slow),
-      reverseTransitionDuration: Motion.of(context, Motion.base),
-      pageBuilder: (_, __, ___) =>
-          ChangeNotifierProvider<ActiveSessionController>.value(
-            value: controller,
-            child: const ActiveSessionScreen(),
-          ),
-      transitionsBuilder: (context, anim, __, child) {
-        if (MediaQuery.disableAnimationsOf(context)) return child;
-        final curved = CurvedAnimation(parent: anim, curve: Motion.curve);
-        return FadeTransition(
-          opacity: curved,
-          child: SlideTransition(
-            position: Tween(
-              begin: const Offset(0, 0.06),
-              end: Offset.zero,
-            ).animate(curved),
-            child: child,
-          ),
-        );
-      },
-    ),
+  final route = _WorkoutRoute(
+    transitionDuration: Motion.of(context, Motion.slow),
+    reverseTransitionDuration: Motion.of(context, Motion.base),
+    pageBuilder: (_, __, ___) =>
+        ChangeNotifierProvider<ActiveSessionController>.value(
+          value: controller,
+          child: const ActiveSessionScreen(),
+        ),
+    transitionsBuilder: (context, anim, __, child) {
+      if (MediaQuery.disableAnimationsOf(context)) return child;
+      final curved = CurvedAnimation(parent: anim, curve: Motion.curve);
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween(
+            begin: const Offset(0, 0.06),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        ),
+      );
+    },
   );
+  final popped = Navigator.of(context, rootNavigator: true).push<void>(route);
+  if (onOpened != null) unawaited(route.opened.then((_) => onOpened()));
+  await popped;
+}
+
+/// The live workout's route. [opened] completes once its opening transition
+/// has finished, or stopped because the route closed first.
+class _WorkoutRoute extends PageRouteBuilder<void> {
+  _WorkoutRoute({
+    required super.transitionDuration,
+    required super.reverseTransitionDuration,
+    required super.pageBuilder,
+    required super.transitionsBuilder,
+  });
+
+  final _opened = Completer<void>();
+  Future<void> get opened => _opened.future;
+
+  @override
+  TickerFuture didPush() => super.didPush()
+    ..whenCompleteOrCancel(() {
+      if (!_opened.isCompleted) _opened.complete();
+    });
 }
 
 /// Restores the finished workout [sessionId] as the live workout, without
