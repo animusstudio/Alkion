@@ -11,10 +11,13 @@ bool sameValues(List<Object?>? a, List<Object?> b) {
 }
 
 /// Builds [builder] and returns that same widget while [inputs] hold the
-/// same values ([sameValues]) and no inherited widget it read changed, so the
-/// framework skips the subtree when the parent rebuilds.
+/// same values ([sameValues]), so the framework skips the subtree when the
+/// parent rebuilds.
 ///
-/// [inputs] must name everything [builder] reads that is not inherited.
+/// A kept subtree follows inherited values only through its own context: a
+/// widget it builds that reads the theme or the language itself still
+/// rebuilds when they change, but what [builder] reads is not followed.
+/// [inputs] must name everything [builder] reads.
 class KeepBuilt extends StatefulWidget {
   const KeepBuilt({super.key, required this.inputs, required this.builder});
 
@@ -28,12 +31,6 @@ class KeepBuilt extends StatefulWidget {
 class _KeepBuiltState extends State<KeepBuilt> {
   Widget? _built;
   List<Object?>? _inputs;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _built = null;
-  }
 
   @override
   Widget build(BuildContext context) {
