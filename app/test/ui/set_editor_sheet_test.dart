@@ -1,3 +1,5 @@
+import 'package:alkion/theme/motion.dart';
+import '../support/fold_trace.dart';
 import 'dart:convert';
 import 'dart:ui' show Tristate;
 import 'package:alkion/data/exercise_repository.dart';
@@ -1135,4 +1137,32 @@ void main() {
       });
     });
   }
+
+  testWidgets('the editing card of a set folds under its line, the next line '
+      'moving only with it', (tester) async {
+    await tester.pumpWidget(
+      sheet(FakeSessionRepository(), [_set('s1'), _set('s2')]),
+    );
+    final fold = find.byType(Fold).first;
+    final next = find.byKey(const Key('set-line-s2'));
+    expectFoldsAlone(
+      await traceFolds(
+        tester,
+        folds: fold,
+        neighbour: next,
+        anchor: find.byKey(const Key('set-line-s1')),
+        change: () => tester.tap(find.byKey(const Key('set-line-s1'))),
+      ),
+    );
+    expectFoldsAlone(
+      await traceFolds(
+        tester,
+        folds: fold,
+        neighbour: next,
+        anchor: find.byKey(const Key('set-line-s1')),
+        change: () => tester.tap(find.byKey(const Key('set-line-s1'))),
+      ),
+    );
+    await tester.pumpAndSettle();
+  });
 }
