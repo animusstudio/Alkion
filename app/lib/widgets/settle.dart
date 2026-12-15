@@ -21,19 +21,12 @@ import '../theme/motion.dart';
 /// scheduled at rest, and a zero duration (reduced motion, or a change the
 /// user cannot see) reaches the final state in one notification.
 class SettleClock extends ChangeNotifier implements ValueListenable<double> {
-  SettleClock({
-    required TickerProvider vsync,
-    int slot = 0,
-    this.distance = Motion.settleDistance,
-  }) : _slot = slot,
-       _from = slot.toDouble(),
-       _controller = AnimationController(vsync: vsync, value: 1) {
+  SettleClock({required TickerProvider vsync, int slot = 0})
+    : _slot = slot,
+      _from = slot.toDouble(),
+      _controller = AnimationController(vsync: vsync, value: 1) {
     _controller.addListener(notifyListeners);
   }
-
-  /// The content's starting offset in dp; zero settles nothing and leaves
-  /// the cut.
-  final double distance;
 
   final AnimationController _controller;
   int _slot;
@@ -54,7 +47,7 @@ class SettleClock extends ChangeNotifier implements ValueListenable<double> {
 
   /// The content's offset in dp: positive while it still sits on the later
   /// side of where it rests.
-  double get offset => _direction * distance * (1 - _eased);
+  double get offset => _direction * Motion.settleDistance * (1 - _eased);
 
   /// Moves to [slot] over [duration]; a zero duration cuts. A move to the
   /// slot already shown does nothing.

@@ -9,8 +9,7 @@ import '../support/settle_trace.dart';
 
 // The settle clock and the transform that follows it: cut, settle from the
 // side the change came from, a marker that retargets from where it is, a
-// transform that neither rebuilds nor lays out its child, and a distance of
-// zero that leaves the plain cut with the moving marker.
+// transform that neither rebuilds nor lays out its child.
 
 /// Counts how often it is laid out.
 class _Probe extends SingleChildRenderObjectWidget {
@@ -35,14 +34,12 @@ class _RenderProbe extends RenderProxyBox {
 
 class _Host extends StatefulWidget {
   const _Host({
-    this.distance = Motion.settleDistance,
     this.textDirection = TextDirection.ltr,
     this.builds,
     this.layouts,
     this.onTap,
   });
 
-  final double distance;
   final TextDirection textDirection;
   final List<int>? builds;
   final List<int>? layouts;
@@ -53,11 +50,7 @@ class _Host extends StatefulWidget {
 }
 
 class HostState extends State<_Host> with SingleTickerProviderStateMixin {
-  late final clock = SettleClock(
-    vsync: this,
-    slot: 1,
-    distance: widget.distance,
-  );
+  late final clock = SettleClock(vsync: this, slot: 1);
   final notified = <double>[];
 
   @override
@@ -195,23 +188,6 @@ void main() {
     expect(tester.getTopLeft(_content).dx, -Motion.settleDistance);
     await tester.pump(Motion.fast * 2);
     expect(tester.getTopLeft(_content).dx, 0);
-  });
-
-  testWidgets('a distance of zero leaves the plain cut and the moving '
-      'marker', (tester) async {
-    final state = await _mount(tester, const _Host(distance: 0));
-    final clock = state.clock;
-    clock.moveTo(3, duration: Motion.fast);
-    var last = 1.0;
-    for (var i = 0; i < 20; i++) {
-      await tester.pump(settleFrame);
-      expect(clock.offset, 0, reason: 'frame $i');
-      expect(tester.getTopLeft(_content).dx, 0, reason: 'frame $i');
-      expect(clock.value, greaterThanOrEqualTo(last), reason: 'frame $i');
-      last = clock.value;
-    }
-    expect(clock.value, 3);
-    expect(Motion.settleDistance, greaterThan(0), reason: 'the shipped value');
   });
 
   testWidgets('a second change retargets the marker from where it is', (

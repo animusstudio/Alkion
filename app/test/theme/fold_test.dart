@@ -530,17 +530,10 @@ void main() {
     expect(predicted.last, isNull, reason: 'at rest');
   });
 
-  test('the curve driver takes base on the shared curve, and the spring '
-      'driver settles', () {
-    final curve = foldSimulation(FoldDriver.curve, 0, 100, 0);
-    final half = Motion.base.inMicroseconds / 2e6;
-    expect(curve.x(half), closeTo(100 * Motion.curve.transform(.5), 1e-9));
-    expect(curve.isDone(Motion.base.inMicroseconds / 1e6), isTrue);
-    expect(curve.x(1), 100);
-    final spring = foldSimulation(FoldDriver.spring, 0, 386, 0);
+  test('the fold spring settles at its target', () {
+    final spring = foldSimulation(0, 386, 0);
     expect(spring.isDone(.5), isTrue);
     expect(spring.x(.5), 386);
-    expect(Motion.foldDriver, FoldDriver.spring);
   });
 }
 
