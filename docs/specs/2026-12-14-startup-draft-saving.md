@@ -51,8 +51,9 @@ and returns them as a result; only an injected loader can throw, and such a thro
 runtime open. Inside the load the reader hashes every file once and decodes the four data
 files once; building the bundle from bytes (`lib/catalog/catalog_public_bundle.dart`) then
 hashes and decodes `catalog.json`, `muscles.json` (3.3 MB) and the browse file again, decodes
-the scope registry again and computes the catalog execution hash twice: about 250 ms, two
-thirds of the load.
+the scope registry again and computes the catalog execution hash twice. The analysis put that
+at about 250 ms, two thirds of the load; measured when the work was done it is about 60 ms
+(45 to 85) of a load of 0.35 to 0.4 s on the host.
 
 **Draft saving.** Every change reaches listeners through `ActiveSessionController.notifyListeners`,
 which copies the draft and re-arms a one second debounce. `SessionManager._onControllerChange`

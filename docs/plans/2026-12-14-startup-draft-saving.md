@@ -108,8 +108,8 @@ device install or publication without the owner's word.
 | --- | --- | --- | --- |
 | Design review | Done | `178a2322`, `74ee1cf3`, `0ff159cd` | REVISE on the first draft; three saving findings on the second; PASS on the third |
 | T1 Store open detector | Done | `3ac18ca9`..`f47cbb5c`, `1f2a768b`..`deab3e22` | PASS with minors, fixed; re-check PASS with minors |
-| T2 Catalog check | In review | `391fc0dc`..`9dfd0e53` | |
-| T3 Draft saving | Fixes open | `383d44e1`, `c4a21bca` | PASS with minors: no lost logged set or unbounded value found; one test gap on a log during a timed write; the logged cue can be late |
+| T2 Catalog check | Fixes open | `391fc0dc`..`9dfd0e53` | PASS with minors: same checks, order, catalog and refusals; test gaps on the relaunch guard and the wiring |
+| T3 Draft saving | Fix re-check open | `383d44e1`, `c4a21bca`, `cb4311dc`..`ebd36326` | PASS with minors, fixed |
 | T4 Phone record | Open | | |
 
 Notes:
@@ -160,4 +160,13 @@ Notes:
   estimated. Started early, the first open of an empty profile takes 341 ms against 375 ms;
   the overlap is bounded by the store open, which T1 made short.
 
-Next: the T2 review and the T3 fixes, then the final review and the phone record.
+- T3 fixes: a set logged while any save is writing is pinned by store tests; the logged cue
+  follows the write that contains the logged set (a tick 60 ms after the log no longer
+  delays it); a refused save on leaving the screen is reported once; the timed interval
+  has its own name. The live rebuild counts are unchanged.
+- T2 review: 18 checks walked old against new; the record passes on the unchanged code at
+  `391fc0dc` and was not edited after; a relaunch after a failure before the open must
+  load afresh and had no test. On a first start the loaded catalog is held until the
+  first-start screen is replaced.
+
+Next: the T2 fixes and the T3 fix re-check, then the final review and the phone record.
