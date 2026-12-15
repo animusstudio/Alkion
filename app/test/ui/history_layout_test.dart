@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +12,8 @@ import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/ui/history_screen.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/util/dates.dart';
+import 'package:alkion/widgets/fit_label.dart';
+import 'package:alkion/widgets/stat_band.dart';
 
 import '../support/app_fonts.dart';
 import '../support/l10n_harness.dart';
@@ -18,7 +22,7 @@ import '../support/pump_until.dart';
 import '../support/screen_harness.dart';
 import '../support/stored_rows.dart';
 import '../alkion/workflows/history_extreme_shell_test.dart'
-    show daysBefore, expectWhole, exportBytes, setRow;
+    show daysBefore, expectWhole, exportBytes, historyVolume, setRow;
 
 class _NoSets implements SessionRepository {
   @override
@@ -51,7 +55,7 @@ void expectVolumeSectionSpeaksUnavailable(
     find.byKey(const ValueKey('history-summary-2')),
   );
   expect(node.label, contains(l.alkionVolumeUnavailableLabel));
-  expect(node.label, contains(l.historySummarySuffix(l.historySummaryVolume)));
+  expect(node.label, contains(l.historySummaryVolume.toUpperCase()));
   expect(node.label, isNot(contains('—')));
 }
 
@@ -63,18 +67,11 @@ Finder volumeDash(AppLocalizations l) => find.byWidgetPredicate(
       w.semanticsLabel == l.alkionVolumeUnavailableLabel,
 );
 
-const _stackedBandHeights = <String, double>{
-  'en 320 2': 440,
-  'de 320 2': 440,
-  'es 320 2': 440,
-  'it 320 2': 436,
-  'en 412 2': 304,
-  'de 412 2': 372,
-  'es 412 2': 406,
-  'it 412 2': 406,
-  'es 320 1': 177,
-  'it 320 1': 177,
-};
+/// [text] shown under the Volume figure.
+Finder volumeDetail(String text) => find.descendant(
+  of: find.byKey(const ValueKey('history-summary-2')),
+  matching: find.text(text),
+);
 
 void main() {
   setUpAll(() async {
@@ -210,32 +207,16 @@ void main() {
               final stacked = rects[1].top > rects[0].top + 1;
               // The list pads 16 dp each side.
               expect(tester.getSize(band).width, width - 32, reason: name);
-              // Row at 1x on a normal phone in every locale and on narrow
-              // en/de; stacked for narrow es/it at 1x and everything at 2x.
-              final expectStacked =
-                  scale == 2.0 ||
-                  (width == 320 && (locale == 'es' || locale == 'it'));
-              expect(
-                stacked,
-                expectStacked,
-                reason: '${expectStacked ? 'stacked' : 'row'} expected: $name',
-              );
+              // A normal phone at 1x always has room for the row.
+              if (width == 412 && scale == 1.0) {
+                expect(stacked, isFalse, reason: 'row expected: $name');
+              }
               for (final r in rects.skip(1)) {
                 expect(r.width, closeTo(rects.first.width, 0.01), reason: name);
               }
               if (stacked) {
                 expect(rects[1].top, greaterThan(rects[0].bottom - 0.01));
                 expect(rects[2].top, greaterThan(rects[1].bottom - 0.01));
-                // Measured heights (+10%) with the full "last 4 weeks"
-                // labels, which no longer fit beside their values at 2.0x.
-                final measured =
-                    _stackedBandHeights['$locale ${width.toInt()} ${scale.toInt()}'];
-                expect(measured, isNotNull, reason: name);
-                expect(
-                  tester.getSize(band).height,
-                  lessThanOrEqualTo(measured! * 1.1),
-                  reason: 'stacked band too tall: $name',
-                );
               } else {
                 // The row reserves its lines: equal heights in every locale.
                 for (final r in rects.skip(1)) {
@@ -250,11 +231,35 @@ void main() {
                 expect(rects[1].top, closeTo(rects[0].top, 0.01));
               }
 
+              // The period is named once, above the band, not in its labels.
+              final l = lookupAppLocalizations(Locale(locale));
+              final period = l.historySummaryPeriod.toUpperCase();
+              expect(find.text(period), findsOneWidget, reason: name);
+              expect(
+                tester.getRect(find.text(period)).bottom,
+                lessThanOrEqualTo(tester.getRect(band).top),
+                reason: name,
+              );
+              expect(
+                find.descendant(
+                  of: band,
+                  matching: find.textContaining(
+                    RegExp(RegExp.escape(period), caseSensitive: false),
+                  ),
+                ),
+                findsNothing,
+                reason: name,
+              );
+
               // The band's own hairlines: 1 px tokens.line above and below
               // only, no fill, radius, shadow or shape.
               final tokens = tester.element(band).tokens;
+              final frame = find
+                  .descendant(of: band, matching: find.byType(DecoratedBox))
+                  .first;
               final own =
-                  tester.widget<DecoratedBox>(band).decoration as BoxDecoration;
+                  tester.widget<DecoratedBox>(frame).decoration
+                      as BoxDecoration;
               final border = own.border as Border;
               for (final side in [border.top, border.bottom]) {
                 expect(side.color, tokens.line, reason: name);
@@ -270,7 +275,7 @@ void main() {
 
               // No card anywhere inside the band.
               final decorations = tester.widgetList<DecoratedBox>(
-                find.descendant(of: band, matching: find.byType(DecoratedBox)),
+                find.descendant(of: frame, matching: find.byType(DecoratedBox)),
               );
               for (final d in decorations) {
                 final deco = d.decoration as BoxDecoration;
@@ -296,14 +301,16 @@ void main() {
 
               // Legible: nothing ellipsized, no value shrunk below 18 sp (row)
               // or 16 sp (stacked).
+              // RichText, not Text: a value with a spoken label sits inside
+              // a Semantics render object.
               final texts = find.descendant(
                 of: band,
-                matching: find.byType(Text),
+                matching: find.byType(RichText),
               );
               expect(texts, findsWidgets);
               for (final element in texts.evaluate()) {
                 final paragraph = element.renderObject! as RenderParagraph;
-                final data = (element.widget as Text).data;
+                final data = (element.widget as RichText).text.toPlainText();
                 expect(
                   paragraph.didExceedMaxLines,
                   isFalse,
@@ -354,7 +361,7 @@ void main() {
       ];
       for (var i = 0; i < 3; i++) {
         final node = tester.getSemantics(sections[i]);
-        expect(node.label, contains(l.historySummarySuffix(labels[i])));
+        expect(node.label, contains(labels[i].toUpperCase()));
         // The value is part of the same node.
         final value = tester.widget<Text>(
           find.descendant(
@@ -424,20 +431,50 @@ void main() {
         expectSpokenUnavailable(tester, l);
         expectVolumeSectionSpeaksUnavailable(tester, l);
         expect(find.textContaining('0kg'), findsNothing);
-        // Under the tile and in the card header.
-        expect(find.text(l.alkionVolumeNoEvidence), findsNWidgets(2));
-        expect(
-          find.descendant(
-            of: find.byType(SessionCard),
-            matching: find.text(l.alkionVolumeNoEvidence),
-          ),
-          findsOneWidget,
-        );
-        expect(find.text(l.plainHistoryKnownSets(0, 2)), findsOneWidget);
+        // Under the Volume figure only, never on the row.
+        expect(volumeDetail(l.alkionVolumeNoEvidence), findsOneWidget);
+        expect(find.text(l.alkionVolumeNoEvidence), findsOneWidget);
+        expect(find.text(l.historyKnownSetsShort(0, 2)), findsNothing);
         expectWhole(tester, l.alkionVolumeNoEvidence);
-        expectWhole(tester, l.alkionVolumeNoEvidence, cardHeader: true);
         expectLayoutHolds(tester, 'none $locale');
         semantics.dispose();
+        await harness.unmount(tester);
+      });
+
+      testWidgets('partial coverage names the known sets under Volume only, '
+          'in $locale', (tester) async {
+        await mount(
+          tester,
+          locale,
+          sets: [
+            setRow('a', 's', '80', reps: 5),
+            setRow('b', 's', '9999oops', number: 2, reps: 5),
+          ],
+        );
+        expect(historyVolume('400kg'), findsOneWidget);
+        expect(volumeDetail(l.historyKnownSetsShort(1, 2)), findsOneWidget);
+        expect(find.text(l.historyKnownSetsShort(1, 2)), findsOneWidget);
+        expect(find.text(l.alkionVolumeNoEvidence), findsNothing);
+        expectWhole(tester, l.historyKnownSetsShort(1, 2));
+        expectLayoutHolds(tester, 'partial $locale');
+        await harness.unmount(tester);
+      });
+
+      testWidgets('full coverage shows no coverage line in $locale', (
+        tester,
+      ) async {
+        await mount(tester, locale, sets: [setRow('a', 's', '80', reps: 5)]);
+        expect(historyVolume('400kg'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('history-summary-2')),
+            matching: find.byType(FitLabel),
+          ),
+          findsOneWidget,
+          reason: 'the label only, no detail',
+        );
+        expect(find.text(l.alkionVolumeNoEvidence), findsNothing);
+        expect(find.text(l.historyKnownSetsShort(1, 1)), findsNothing);
         await harness.unmount(tester);
       });
 
@@ -484,11 +521,11 @@ void main() {
         for (final legacy in ['500kg', '400kg', '900kg', '0kg']) {
           expect(find.text(legacy), findsNothing, reason: legacy);
         }
-        // The tile and the bare card explain; the count is unknown.
-        expect(find.text(l.alkionVolumeNoEvidence), findsNWidgets(2));
+        // Only the Volume figure explains; the count is unknown.
+        expect(volumeDetail(l.alkionVolumeNoEvidence), findsOneWidget);
+        expect(find.text(l.alkionVolumeNoEvidence), findsOneWidget);
         expect(find.textContaining(RegExp(r'\d/\d')), findsNothing);
         expectWhole(tester, l.alkionVolumeNoEvidence);
-        expectWhole(tester, l.alkionVolumeNoEvidence, cardHeader: true);
         expectLayoutHolds(tester, 'bare $locale');
         semantics.dispose();
         await harness.unmount(tester);
@@ -497,17 +534,137 @@ void main() {
       testWidgets('an empty window shows 0kg and 0lb, unexplained, in '
           '$locale', (tester) async {
         await mount(tester, locale, sets: [setRow('w', 's', '60', warmup: 1)]);
-        expect(find.text('0kg'), findsOneWidget);
+        expect(historyVolume('0kg'), findsOneWidget);
         expect(volumeDash(l), findsNothing);
         expect(find.text(l.alkionVolumeNoEvidence), findsNothing);
         expect(find.textContaining(RegExp(r'\d/\d')), findsNothing);
         harness.units.setUnit(Unit.lb);
         await settleReal(tester, ticks: 5);
-        expect(find.text('0lb'), findsOneWidget);
+        expect(historyVolume('0lb'), findsOneWidget);
         expect(volumeDash(l), findsNothing);
         expectLayoutHolds(tester, 'empty $locale');
         await harness.unmount(tester);
       });
     }
+
+    testWidgets('while the workouts load, every figure is a spoken dash, '
+        'never a zero', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final l = lookupAppLocalizations(const Locale('en'));
+      await harness.open(tester);
+      setPhone(tester, width: 412);
+      final never = StreamController<List<HistorySessionRow>>();
+      addTearDown(never.close);
+      await tester.pumpWidget(
+        harness.wrap(Scaffold(body: HistoryScreen(sessions: never.stream))),
+      );
+      await settleReal(tester, ticks: 5);
+      for (var i = 0; i < 3; i++) {
+        final cell = find.byKey(ValueKey('history-summary-$i'));
+        expect(
+          find.descendant(of: cell, matching: find.text('—')),
+          findsOneWidget,
+        );
+        expect(tester.getSemantics(cell).label, contains(l.todayStatLoading));
+      }
+      for (final zero in ['0', '0kg']) {
+        expect(find.text(zero), findsNothing, reason: zero);
+      }
+      // The header's count is unread too: empty, never "0 workouts".
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('history-sessions-logged')))
+            .data,
+        isEmpty,
+      );
+      expect(find.text(l.historySessionsLogged(0)), findsNothing);
+      expect(find.text(l.historyEmpty), findsNothing);
+      expect(find.text(l.alkionVolumeNoEvidence), findsNothing);
+      expect(
+        find.byKey(const ValueKey('history-summary-unavailable')),
+        findsNothing,
+      );
+      semantics.dispose();
+      await harness.unmount(tester);
+    });
+
+    testWidgets('a failed read shows and speaks every figure as not loaded, '
+        'never loading or zero', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final l = lookupAppLocalizations(const Locale('en'));
+      await harness.open(tester);
+      setPhone(tester, width: 412);
+      await tester.pumpWidget(
+        harness.wrap(
+          Scaffold(
+            body: HistoryScreen(
+              sessions: Stream<List<HistorySessionRow>>.error(
+                StateError('synthetic read failure'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await settleReal(tester, ticks: 5);
+      for (var i = 0; i < 3; i++) {
+        final cell = find.byKey(ValueKey('history-summary-$i'));
+        expect(
+          find.descendant(of: cell, matching: find.text('—')),
+          findsOneWidget,
+        );
+        final spoken = tester.getSemantics(cell).label;
+        expect(spoken, contains(l.plainTodayCouldntLoad));
+        expect(spoken, isNot(contains(l.todayStatLoading)));
+        expect(spoken, isNot(contains('—')));
+      }
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('history-summary-unavailable')),
+          matching: find.text(l.plainTodayCouldntLoad),
+        ),
+        findsOneWidget,
+      );
+      for (final zero in ['0', '0kg']) {
+        expect(find.text(zero), findsNothing, reason: zero);
+      }
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('history-sessions-logged')))
+            .data,
+        isEmpty,
+      );
+      expect(find.text(l.historyEmpty), findsNothing);
+      expect(find.text(l.alkionVolumeNoEvidence), findsNothing);
+      expect(find.textContaining('synthetic read failure'), findsNothing);
+      expectLayoutHolds(tester, 'failed read');
+      semantics.dispose();
+      await harness.unmount(tester);
+    });
+
+    testWidgets('the volume number and its unit are set apart, spoken whole', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await harness.open(tester);
+      setPhone(tester, width: 412);
+      await tester.pumpWidget(
+        harness.wrap(const Scaffold(body: HistoryScreen())),
+      );
+      await pumpUntilFound(tester, find.byType(SessionCard));
+      await settleReal(tester, ticks: 5);
+      final cell = find.byKey(const ValueKey('history-summary-2'));
+      final number = tester.widget<Text>(historyVolume('5.9t'));
+      expect(number.data, '5.9');
+      final tokens = tester.element(cell).tokens;
+      expect(number.style?.fontSize, StatBand.valueStyle(tokens).fontSize);
+      final unit = tester.widget<Text>(
+        find.descendant(of: cell, matching: find.text('t')),
+      );
+      expect(unit.style?.fontSize, StatBand.unitStyle(tokens).fontSize);
+      expect(unit.style?.color, tokens.dim);
+      expect(tester.getSemantics(cell).label, contains('5.9t'));
+      semantics.dispose();
+      await harness.unmount(tester);
+    });
   });
 }

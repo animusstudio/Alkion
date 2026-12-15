@@ -167,7 +167,6 @@ class _AppShellState extends State<AppShell> {
                       ),
                       if (_profileOpened)
                         ProfileScreen(
-                          embedded: true,
                           onClose: () => _selectTab(0),
                           onLogout: widget.onLogout,
                           auth: widget.auth,

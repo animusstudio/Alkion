@@ -49,6 +49,15 @@ String fmtVolume(double kg, Unit unit) {
   return unit == Unit.lb ? '${n}k lb' : '${n}t';
 }
 
+/// [fmtVolume]'s own string split into its number and its unit ("1.5" and
+/// "t", "3.3" and "k lb", "850" and "kg"), for a figure that sets the unit
+/// apart. Not a second formatter: `value + unit` is exactly [fmtVolume].
+({String value, String unit}) fmtVolumeParts(double kg, Unit unit) {
+  final shown = fmtVolume(kg, unit);
+  final number = RegExp(r'^-?[0-9.]+').firstMatch(shown)!.group(0)!;
+  return (value: number, unit: shown.substring(number.length));
+}
+
 /// A count as a comma-grouped whole number ("1,483", "900"), matching
 /// `toLocaleString('en-US')`. Display only: never an edit seed.
 String fmtCount(double v) {

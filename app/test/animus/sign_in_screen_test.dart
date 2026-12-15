@@ -494,6 +494,19 @@ void main() {
         _ => 'This sign-in needs your browser.',
       };
       expect(find.text(message), findsOneWidget);
+      // The message sits on the page: no bordered panel around it.
+      expect(
+        find.ancestor(
+          of: find.byKey(const Key('animus-sign-in-end')),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is DecoratedBox &&
+                w.decoration is BoxDecoration &&
+                (w.decoration as BoxDecoration).border != null,
+          ),
+        ),
+        findsNothing,
+      );
       expect(find.text('Close'), findsOneWidget);
       if (end == AnimusSignInEnd.unsupported) {
         expect(find.text('Continue in browser'), findsOneWidget);

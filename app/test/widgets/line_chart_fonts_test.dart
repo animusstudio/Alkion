@@ -31,8 +31,8 @@ Future<Finder> _pumpChart(WidgetTester tester) async {
       home: Scaffold(
         body: LineChart(
           series: [
-            (date: '2026-06-01', value: 80, reps: 5, isPr: false),
-            (date: '2026-06-08', value: 82.5, reps: 5, isPr: true),
+            (date: '2026-06-01', value: 80, reps: 5),
+            (date: '2026-06-08', value: 82.5, reps: 5),
           ],
           unit: 'kg',
           formatValue: fmtBodyweight,

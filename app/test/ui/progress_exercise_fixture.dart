@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:alkion/catalog/catalog.dart';
@@ -15,13 +14,13 @@ import 'package:alkion/store/local_store.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/units/unit_service.dart';
+import 'package:alkion/widgets/stat_band.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
 
-import '../catalog/catalog_fixture.dart';
 import '../support/app_fonts.dart';
 import '../support/screen_harness.dart';
 
@@ -53,7 +52,15 @@ class ProgressCatalogFixture {
   Zone get zone => _zone;
   LocalDatabase get database => RealZoneDatabase(runtime.store, _zone);
 
-  Future<void> open(WidgetTester tester, {Unit unit = Unit.kg}) async {
+  /// Opens the runtime over the synthetic catalog; [artwork] adds the
+  /// variation with reviewed artwork, [targetGroups] a reviewed browse
+  /// classification (see [syntheticCatalogBundle]).
+  Future<void> open(
+    WidgetTester tester, {
+    Unit unit = Unit.kg,
+    bool artwork = false,
+    Map<String, Set<String>>? targetGroups,
+  }) async {
     await tester.runAsync(() async {
       _zone = Zone.current;
       _temporary = await Directory.systemTemp.createTemp(
@@ -61,8 +68,9 @@ class ProgressCatalogFixture {
       );
       runtime = await AlkionRuntime.open(
         Directory('${_temporary.path}/dev.animusstudio.alkion.dev'),
-        catalogBundle: CatalogBundle.fromJsonString(
-          jsonEncode(syntheticCatalog()),
+        catalogBundle: syntheticCatalogBundle(
+          artwork: artwork,
+          targetGroups: targetGroups,
         ),
       );
       if (unit == Unit.lb) {
@@ -213,6 +221,13 @@ class ProgressCatalogFixture {
       ),
     ),
   );
+
+  /// The value of the cell labelled [label] in the stat band [band].
+  static String bandValue(WidgetTester tester, Key band, String label) => tester
+      .widget<StatBand>(find.byKey(band))
+      .cells
+      .firstWhere((c) => c.label == label)
+      .value;
 
   Future<void> close(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox.shrink());

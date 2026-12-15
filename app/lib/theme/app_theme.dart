@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'press_feedback.dart';
 import 'tokens.dart';
 import 'typography.dart';
 
@@ -15,6 +16,13 @@ ThemeData buildTheme(Brightness brightness, Color accent) {
     scaffoldBackgroundColor: tokens.bg,
     extensions: [tokens],
     textTheme: WorkoutType.spaceTextTheme,
+    // One press state (see press_feedback.dart): no ripple, a neutral
+    // highlight while pressed or hovered, the accent for keyboard focus.
+    splashFactory: NoSplash.splashFactory,
+    splashColor: Colors.transparent,
+    highlightColor: pressHighlight(tokens),
+    hoverColor: pressHighlight(tokens),
+    focusColor: focusHighlight(tokens),
     colorScheme: ColorScheme(
       brightness: brightness,
       primary: tokens.action,
@@ -88,7 +96,7 @@ ThemeData buildTheme(Brightness brightness, Color accent) {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.control),
         ),
-      ),
+      ).copyWith(overlayColor: pressOverlay(tokens)),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
@@ -98,7 +106,10 @@ ThemeData buildTheme(Brightness brightness, Color accent) {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.control),
         ),
-      ),
+      ).copyWith(overlayColor: pressOverlay(tokens)),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: ButtonStyle(overlayColor: pressOverlay(tokens)),
     ),
     // Every SnackBar floats as a flat card like the app's other cards: a
     // `surface2` fill with a 1dp `line` border. It is dismissed sideways,

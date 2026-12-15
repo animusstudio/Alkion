@@ -8,14 +8,18 @@ import 'package:alkion/ui/bodyweight_view.dart';
 import 'package:alkion/ui/progress_exercise.dart';
 import 'package:alkion/ui/progress_muscles.dart';
 import 'package:alkion/ui/progress_overview.dart';
+import 'package:alkion/ui/progress_period.dart';
 import 'package:alkion/ui/progress_screen.dart';
 import 'package:alkion/ui/progress_segments.dart';
+import 'package:alkion/widgets/text_motion.dart';
 import 'package:flutter/material.dart';
 import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../data/progress_period_bins_test.dart'
-    show musclesRow, musclesSnapshot, musclesToday;
+    show musclesResolutions, musclesRow, musclesSnapshot, musclesToday;
+import 'package:alkion/data/progress_weeks.dart';
+import 'package:alkion/widgets/dot_chart.dart';
 import '../support/layout_expect.dart';
 import '../support/screen_harness.dart';
 import 'progress_exercise_fixture.dart';
@@ -86,6 +90,37 @@ class _FailingSets extends RealZoneDatabase {
   }
 }
 
+/// A never-ending, re-listenable PR stream with no PRs over [window].
+Stream<ProgressPrWeeks> _noPrs(ProgressWindow window) => Stream.multi(
+  (controller) =>
+      controller.add(ProgressPrWeeks(window: window, counts: const {})),
+);
+
+String _scope(WidgetTester tester) => tester
+    .widget<Text>(
+      find.descendant(
+        of: find.byKey(const Key('progress-scope')),
+        matching: find.byType(Text),
+      ),
+    )
+    .data!
+    .replaceAll('\u00A0', ' ');
+
+int _overviewWeeks(WidgetTester tester) =>
+    tester.widget<DotColumns>(find.byType(DotColumns)).values.length;
+
+/// The period option of [weeks] in [owner]'s section: both sections use
+/// the same period row and keys.
+Finder _periodOption(String owner, int weeks) => find.descendant(
+  of: find.byKey(ValueKey('progress-section-body-$owner')),
+  matching: find.byKey(ProgressPeriodTabs.optionKey(weeks)),
+);
+
+Future<void> _period(WidgetTester tester, String owner, int weeks) async {
+  await tester.tap(_periodOption(owner, weeks));
+  await settleReal(tester, ticks: 5);
+}
+
 bool _musclesVisible(WidgetTester tester) => tester
     .widget<ProgressMusclesSection>(
       find.byType(ProgressMusclesSection, skipOffstage: false),
@@ -112,7 +147,7 @@ void main() {
     ]);
     expect(_shown(tester), ProgressSection.overview);
     expect(find.byKey(const Key('progress-overview-empty')), findsOneWidget);
-    expect(find.text('No sessions in the last 12 weeks'), findsOneWidget);
+    expect(find.text('No workouts in the last 12 weeks'), findsOneWidget);
     // Sections are built on first visit.
     expect(
       find.byType(ProgressMusclesSection, skipOffstage: false),
@@ -162,26 +197,20 @@ void main() {
       await settleReal(tester, ticks: 20);
     }
 
-    String selectorTitle() => tester
-        .widgetList<Text>(
-          find.descendant(
-            of: find.byKey(const Key('progress-exercise-selector')),
-            matching: find.byType(Text),
-          ),
-        )
-        .map((t) => t.data ?? '')
-        .join(' | ');
+    String exerciseName() => tester
+        .widget<RevealText>(find.byKey(const Key('progress-exercise-name')))
+        .text;
 
     await pump(curl.exerciseId, 1);
     expect(_shown(tester), ProgressSection.exercise);
-    expect(selectorTitle(), contains('Neutral'));
+    expect(exerciseName(), 'Curl');
 
-    // Away and back: the Exercise section keeps the target's setup.
+    // Away and back: the Exercise section keeps the target's exercise.
     await _show(tester, ProgressSection.overview);
     expect(_shown(tester), ProgressSection.overview);
     await _show(tester, ProgressSection.exercise);
     expect(_shown(tester), ProgressSection.exercise);
-    expect(selectorTitle(), contains('Neutral'));
+    expect(exerciseName(), 'Curl');
 
     // The same Today row again, while another section shows.
     await _show(tester, ProgressSection.muscles);
@@ -191,7 +220,7 @@ void main() {
     // Another exercise target opens on that exercise.
     await pump(press.exerciseId, 3);
     expect(_shown(tester), ProgressSection.exercise);
-    expect(selectorTitle(), isNot(contains('Neutral')));
+    expect(exerciseName(), 'Shoulder press');
 
     // The bodyweight target opens Bodyweight, and the switcher still works.
     await pump(bwId, 4);
@@ -200,7 +229,7 @@ void main() {
     expect(_shown(tester), ProgressSection.overview);
     await _show(tester, ProgressSection.exercise);
     expect(_shown(tester), ProgressSection.exercise);
-    expect(selectorTitle(), isNot(contains('Neutral')));
+    expect(exerciseName(), 'Shoulder press');
     await _show(tester, ProgressSection.bodyweight);
     expect(_shown(tester), ProgressSection.bodyweight);
     expect(tester.takeException(), isNull);
@@ -230,7 +259,7 @@ void main() {
     // Overview: choose an older week.
     await tester.tap(find.byKey(const Key('progress-overview-weeks')));
     await settleReal(tester, ticks: 3);
-    final weekBefore = tester
+    String selectedWeek() => tester
         .widgetList<Text>(
           find.descendant(
             of: find.byKey(const Key('progress-overview-selected-week')),
@@ -239,29 +268,25 @@ void main() {
         )
         .map((t) => t.data)
         .join();
+    final weekBefore = selectedWeek();
     expect(weekBefore, isNot(contains('23 Nov')));
 
     await _show(tester, ProgressSection.muscles);
     expect(_musclesVisible(tester), isTrue);
-    final period4 = find.byKey(const ValueKey('progress-muscles-period-4'));
+    await _show(tester, ProgressSection.overview);
+    expect(_musclesVisible(tester), isFalse);
+    expect(selectedWeek(), weekBefore, reason: 'the chosen week is kept');
+
+    await _show(tester, ProgressSection.muscles);
+    final period4 = _periodOption('muscles', 4);
     await tester.tap(period4);
     await settleReal(tester, ticks: 5);
     expect(_isSelected(tester, period4), isTrue);
 
+    // The period is shared: Overview shows 4 weeks too.
     await _show(tester, ProgressSection.overview);
     expect(_musclesVisible(tester), isFalse);
-    expect(
-      tester
-          .widgetList<Text>(
-            find.descendant(
-              of: find.byKey(const Key('progress-overview-selected-week')),
-              matching: find.byType(Text),
-            ),
-          )
-          .map((t) => t.data)
-          .join(),
-      weekBefore,
-    );
+    expect(_isSelected(tester, _periodOption('overview', 4)), isTrue);
     await _show(tester, ProgressSection.exercise);
     expect(_musclesVisible(tester), isFalse);
     await _show(tester, ProgressSection.bodyweight);
@@ -280,6 +305,369 @@ void main() {
     await pump();
     expect(_musclesVisible(tester), isTrue);
     expect(_isSelected(tester, period4), isTrue);
+    expect(tester.takeException(), isNull);
+    await f.close(tester);
+  });
+
+  testWidgets('a title and a scope line name what is on screen, and the '
+      'scope follows the period (A4)', (tester) async {
+    final f = ProgressCatalogFixture();
+    await f.open(tester);
+    setPhone(tester, width: 412);
+    final rows = [musclesRow('p1', '2026-11-16')];
+    await tester.pumpWidget(
+      f.wrap(
+        ProgressScreen(
+          now: _now,
+          bodySurface: SurfaceProbe().build,
+          watchSnapshots: (w) =>
+              _steady(ProgressSetsSnapshot.ready(window: w, rows: rows)),
+          watchPrWeeks: _noPrs,
+        ),
+      ),
+    );
+    await settleReal(tester, ticks: 10);
+    expect(find.text('Progress'), findsOneWidget);
+    // Monday 7 September to Sunday 29 November.
+    expect(_scope(tester), 'Last 12 weeks · 7 Sep – 29 Nov');
+    await _period(tester, 'overview', 4);
+    expect(_scope(tester), 'Last 4 weeks · 2 Nov – 29 Nov');
+    await _show(tester, ProgressSection.muscles);
+    expect(_scope(tester), 'Last 4 weeks · 2 Nov – 29 Nov');
+    await _period(tester, 'muscles', 26);
+    expect(_scope(tester), 'Last 26 weeks · 1 Jun – 29 Nov');
+    await _show(tester, ProgressSection.exercise);
+    expect(_scope(tester), 'All time');
+    await _show(tester, ProgressSection.bodyweight);
+    expect(_scope(tester), 'All time');
+    await _show(tester, ProgressSection.overview);
+    expect(_scope(tester), 'Last 26 weeks · 1 Jun – 29 Nov');
+    expect(tester.takeException(), isNull);
+    await f.close(tester);
+  });
+
+  testWidgets('Overview and Muscles share one period, 12 by default; only '
+      '52 weeks reads wider, and what is shown stays while it loads (A5)', (
+    tester,
+  ) async {
+    final f = ProgressCatalogFixture();
+    await f.open(tester);
+    setPhone(tester, width: 412, height: 1600);
+    final windows = <ProgressWindow>[], prWindows = <ProgressWindow>[];
+    final wide = StreamController<ProgressSetsSnapshot>.broadcast();
+    addTearDown(wide.close);
+    final rows = [
+      musclesRow('p1', '2026-11-16'),
+      // Inside 52 weeks, outside 26.
+      musclesRow('p-old', '2026-02-02', session: 'old'),
+    ];
+    ProgressSetsSnapshot ready(ProgressWindow w) => ProgressSetsSnapshot.ready(
+      window: w,
+      rows: [
+        for (final row in rows)
+          if (w.contains(row.day)) row,
+      ],
+      recorded: musclesResolutions,
+    );
+    await tester.pumpWidget(
+      f.wrap(
+        ProgressScreen(
+          now: _now,
+          bodySurface: SurfaceProbe().build,
+          watchSnapshots: (w) {
+            windows.add(w);
+            return w.weekCount == progressMaxWeeks
+                ? wide.stream
+                : _steady(ready(w));
+          },
+          watchPrWeeks: (w) {
+            prWindows.add(w);
+            return _noPrs(w);
+          },
+        ),
+      ),
+    );
+    await settleReal(tester, ticks: 10);
+    // Default: 12 weeks over the 26-week read.
+    expect(windows.map((w) => w.weekCount), [progressReadWeeks]);
+    expect(prWindows, windows);
+    expect(_overviewWeeks(tester), 12);
+    expect(_isSelected(tester, _periodOption('overview', 12)), isTrue);
+
+    // Overview to Muscles, and back: one period, no new read.
+    await _period(tester, 'overview', 26);
+    expect(_overviewWeeks(tester), 26);
+    await _show(tester, ProgressSection.muscles);
+    final muscles26 = _periodOption('muscles', 26);
+    expect(_isSelected(tester, muscles26), isTrue);
+    await _period(tester, 'muscles', 4);
+    await _show(tester, ProgressSection.overview);
+    expect(_isSelected(tester, _periodOption('overview', 4)), isTrue);
+    expect(_overviewWeeks(tester), 4);
+    expect(windows, hasLength(1));
+
+    // 52 weeks: one wider read ending in the same week. Until it arrives
+    // the 4 weeks stay on screen, with no loading state.
+    await _period(tester, 'overview', 52);
+    expect(windows.map((w) => w.weekCount), [26, 52]);
+    expect(windows.last.lastWeek, windows.first.lastWeek);
+    expect(prWindows, windows);
+    expect(_isSelected(tester, _periodOption('overview', 52)), isTrue);
+    expect(_overviewWeeks(tester), 4);
+    expect(find.byKey(const Key('progress-overview-loading')), findsNothing);
+    expect(_scope(tester), startsWith('Last 4 weeks'));
+
+    wide.add(ready(windows.last));
+    await settleReal(tester, ticks: 5);
+    expect(_overviewWeeks(tester), 52);
+    // Across New Year both dates name their year.
+    expect(_scope(tester), 'Last 52 weeks · 1 Dec 2025 – 29 Nov 2026');
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('progress-overview-tile-workouts')),
+        matching: find.text('2'),
+      ),
+      findsOneWidget,
+      reason: 'the older workout is counted',
+    );
+    // Muscles follows, over the same read.
+    await _show(tester, ProgressSection.muscles);
+    expect(_isSelected(tester, _periodOption('muscles', 52)), isTrue);
+    expect(
+      find.byKey(const ValueKey('progress-muscles-week-51')),
+      findsOneWidget,
+    );
+
+    // Shorter again: no new read.
+    await _period(tester, 'muscles', 12);
+    await _show(tester, ProgressSection.overview);
+    expect(_overviewWeeks(tester), 12);
+    expect(windows, hasLength(2));
+    expect(tester.takeException(), isNull);
+    await f.close(tester);
+  });
+
+  testWidgets('a failed wider read shows the unavailable state; the next '
+      'period choice reads again, the shorter one over the default read (A5)', (
+    tester,
+  ) async {
+    final f = ProgressCatalogFixture();
+    await f.open(tester);
+    setPhone(tester, width: 412);
+    final windows = <ProgressWindow>[];
+    ProgressSetsSnapshot ready(ProgressWindow w) => ProgressSetsSnapshot.ready(
+      window: w,
+      rows: [musclesRow('p1', '2026-11-16')],
+    );
+    await tester.pumpWidget(
+      f.wrap(
+        ProgressScreen(
+          now: _now,
+          watchSnapshots: (w) {
+            windows.add(w);
+            // The first wider read fails as the store's watch does
+            // (unavailable, then the stream ends); any later one arrives.
+            final firstWide =
+                w.weekCount == progressMaxWeeks &&
+                windows.where((r) => r.weekCount == progressMaxWeeks).length ==
+                    1;
+            if (!firstWide) return _steady(ready(w));
+            return Stream.multi(
+              (c) => c
+                ..add(ProgressSetsSnapshot.unavailable(w))
+                ..close(),
+            );
+          },
+          watchPrWeeks: _noPrs,
+        ),
+      ),
+    );
+    await settleReal(tester, ticks: 10);
+    await _period(tester, 'overview', 52);
+    expect(
+      find.byKey(const Key('progress-overview-unavailable')),
+      findsOneWidget,
+    );
+    expect(find.byType(DotColumns), findsNothing);
+    expect(_scope(tester), startsWith('Last 52 weeks'));
+
+    // 12 weeks: the tap is the retry, over the default read the user had.
+    await _period(tester, 'overview', 12);
+    expect(windows.map((w) => w.weekCount), [26, 52, 26]);
+    expect(
+      find.byKey(const Key('progress-overview-unavailable')),
+      findsNothing,
+    );
+    expect(_overviewWeeks(tester), 12);
+    expect(_scope(tester), startsWith('Last 12 weeks'));
+
+    // 52 again reads again, and this time it arrives.
+    await _period(tester, 'overview', 52);
+    expect(windows.map((w) => w.weekCount), [26, 52, 26, 52]);
+    expect(_overviewWeeks(tester), 52);
+    expect(_scope(tester), startsWith('Last 52 weeks'));
+    expect(tester.takeException(), isNull);
+    await f.close(tester);
+  });
+
+  testWidgets('a failed PR read is read again on the next period choice', (
+    tester,
+  ) async {
+    final f = ProgressCatalogFixture();
+    await f.open(tester);
+    setPhone(tester, width: 412, height: 1600);
+    final prWindows = <ProgressWindow>[];
+    await tester.pumpWidget(
+      f.wrap(
+        ProgressScreen(
+          now: _now,
+          watchSnapshots: (w) => _steady(
+            ProgressSetsSnapshot.ready(
+              window: w,
+              rows: [musclesRow('p1', '2026-11-16')],
+            ),
+          ),
+          watchPrWeeks: (w) {
+            prWindows.add(w);
+            if (prWindows.length == 1) {
+              return Stream.multi(
+                (c) => c.addError(const StoreException('profile_in_use')),
+              );
+            }
+            return Stream.multi(
+              (c) => c.add(
+                ProgressPrWeeks(window: w, counts: const {'2026-11-16': 1}),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await settleReal(tester, ticks: 10);
+    Finder prTile(String text) => find.descendant(
+      of: find.byKey(const ValueKey('progress-overview-tile-prs')),
+      matching: find.text(text),
+    );
+    expect(prTile('—'), findsOneWidget);
+    await _period(tester, 'overview', 4);
+    expect(prWindows, hasLength(2));
+    expect(prWindows.last, prWindows.first, reason: 'the same window');
+    expect(prTile('1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await f.close(tester);
+  });
+
+  testWidgets('tapping the chosen period again retries a failed read: the '
+      'snapshots, then the PR weeks alone', (tester) async {
+    final f = ProgressCatalogFixture();
+    await f.open(tester);
+    setPhone(tester, width: 412, height: 1600);
+    final windows = <ProgressWindow>[], prWindows = <ProgressWindow>[];
+    await tester.pumpWidget(
+      f.wrap(
+        ProgressScreen(
+          now: _now,
+          watchSnapshots: (w) {
+            windows.add(w);
+            // The default read fails as the store's watch does.
+            if (windows.length == 1) {
+              return Stream.multi(
+                (c) => c
+                  ..add(ProgressSetsSnapshot.unavailable(w))
+                  ..close(),
+              );
+            }
+            return _steady(
+              ProgressSetsSnapshot.ready(
+                window: w,
+                rows: [musclesRow('p1', '2026-11-16')],
+              ),
+            );
+          },
+          watchPrWeeks: (w) {
+            prWindows.add(w);
+            // The first two PR reads fail.
+            if (prWindows.length <= 2) {
+              return Stream.multi(
+                (c) => c.addError(const StoreException('profile_in_use')),
+              );
+            }
+            return Stream.multi(
+              (c) => c.add(
+                ProgressPrWeeks(window: w, counts: const {'2026-11-16': 1}),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await settleReal(tester, ticks: 10);
+    expect(
+      find.byKey(const Key('progress-overview-unavailable')),
+      findsOneWidget,
+    );
+    expect(
+      _isSelected(tester, find.byKey(ProgressPeriodTabs.optionKey(12))),
+      isTrue,
+    );
+    Finder prTile(String text) => find.descendant(
+      of: find.byKey(const ValueKey('progress-overview-tile-prs')),
+      matching: find.text(text),
+    );
+
+    // 12 again: the snapshots are read again (and the PR weeks with them).
+    await _period(tester, 'overview', 12);
+    expect(windows, hasLength(2));
+    expect(_overviewWeeks(tester), 12);
+    expect(prWindows, hasLength(2));
+    expect(prTile('—'), findsOneWidget);
+
+    // 12 again: only the failed PR weeks are read again.
+    await _period(tester, 'overview', 12);
+    expect(windows, hasLength(2));
+    expect(prWindows, hasLength(3));
+    expect(prTile('1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await f.close(tester);
+  });
+
+  testWidgets('tapping the chosen period again in a healthy state reads '
+      'nothing and keeps the selected week', (tester) async {
+    final f = ProgressCatalogFixture();
+    await f.open(tester);
+    setPhone(tester, width: 412, height: 1600);
+    final windows = <ProgressWindow>[], prWindows = <ProgressWindow>[];
+    await tester.pumpWidget(
+      f.wrap(
+        ProgressScreen(
+          now: _now,
+          watchSnapshots: (w) {
+            windows.add(w);
+            return _steady(
+              ProgressSetsSnapshot.ready(
+                window: w,
+                rows: [musclesRow('p1', '2026-11-16')],
+              ),
+            );
+          },
+          watchPrWeeks: (w) {
+            prWindows.add(w);
+            return _noPrs(w);
+          },
+        ),
+      ),
+    );
+    await settleReal(tester, ticks: 10);
+    await tester.tap(
+      find.byKey(const ValueKey('progress-overview-week-5')),
+      warnIfMissed: false,
+    );
+    await settleReal(tester, ticks: 3);
+    expect(tester.widget<DotColumns>(find.byType(DotColumns)).selected, 5);
+    await _period(tester, 'overview', 12);
+    expect(windows, hasLength(1));
+    expect(prWindows, hasLength(1));
+    expect(tester.widget<DotColumns>(find.byType(DotColumns)).selected, 5);
     expect(tester.takeException(), isNull);
     await f.close(tester);
   });
@@ -455,7 +843,14 @@ void main() {
     await _show(tester, ProgressSection.muscles);
     expect(db.watches, 3);
     expect(find.byKey(const Key('progress-muscles-unavailable')), findsNothing);
-    expect(find.byKey(const Key('progress-muscles-coverage')), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w.key == const Key('progress-muscles-regions') ||
+            w.key == const Key('progress-muscles-no-attributed'),
+      ),
+      findsOneWidget,
+    );
 
     // Overview shares the recovered stream: no further read.
     await _show(tester, ProgressSection.overview);
@@ -583,6 +978,10 @@ void main() {
           expect(_shown(tester), section);
           final where = 'Progress ${section.name} $name';
           expectNoSplitWords(tester, within: switcher, where: where);
+          // The title and scope line stay compact at any text size (A4).
+          final header = find.byKey(const Key('progress-header'));
+          expectNoSplitWords(tester, within: header, where: where);
+          expect(tester.getSize(header).height, lessThan(130), reason: where);
           // Every segment is a whole 48 dp target inside the gutters.
           for (final s in ProgressSection.values) {
             final rect = tester.getRect(_segment(s));
@@ -596,6 +995,15 @@ void main() {
             where,
           );
         }
+        // The longest scope line: 52 weeks across New Year names both years.
+        await _show(tester, ProgressSection.overview);
+        await _period(tester, 'overview', 52);
+        await settleReal(tester, ticks: 10);
+        expect(_scope(tester), contains('2025'));
+        final header = find.byKey(const Key('progress-header'));
+        final where = 'Progress 52 weeks $name';
+        expectNoSplitWords(tester, within: header, where: where);
+        expect(tester.getSize(header).height, lessThan(130), reason: where);
         await f.close(tester);
       });
     }

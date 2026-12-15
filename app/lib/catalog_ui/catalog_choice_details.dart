@@ -6,6 +6,7 @@ import '../settings/settings_service.dart';
 import '../theme/alkion_icon.dart';
 import '../catalog/catalog.dart';
 import '../catalog/catalog_artwork.dart';
+import 'catalog_artwork_edition.dart';
 import 'catalog_media_widgets.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
@@ -59,11 +60,10 @@ Future<String?> showCatalogChoiceDetails(
           final membership = index.bundle.browse?.variants[variant?.id];
           final reviewed = membership?.status == 'reviewed';
           final showsTarget = reviewed && membership!.targetGroups.isNotEmpty;
-          final edition =
-              context.watch<SettingsService?>()?.bodyStyle == 'female'
-              ? CatalogArtworkEdition.female
-              : CatalogArtworkEdition.male;
-          final artwork = catalogArtworkForVariant(variant, edition: edition);
+          final artwork = catalogArtworkForVariant(
+            variant,
+            edition: watchArtworkEdition(context),
+          );
           String names(Set<String> keys) => index.browseGroups
               .where((group) => keys.contains(group.key))
               .map(index.groupLabel)

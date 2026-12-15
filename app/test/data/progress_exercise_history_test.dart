@@ -126,7 +126,7 @@ void main() {
       (await db.get('SELECT revision FROM $table WHERE id=?', [id]))['revision']
           as int;
 
-  test('logged days and the last date skip deleted sessions, sets and '
+  test('logged workouts and the last date skip deleted sessions, sets and '
       'contexts, warm-ups and unqualified dates; added setups are numbered '
       'by creation order', () async {
     // Created first, but sorts last by id.
@@ -191,16 +191,28 @@ void main() {
     expect(byId.keys, {standard.contextId, older.contextId, newer.contextId});
 
     final std = byId[standard.contextId]!;
-    expect(std.loggedDays, 2);
+    expect(std.workouts, [
+      (sessionId: 's1', date: '2026-11-02'),
+      (sessionId: 's2', date: '2026-11-10'),
+    ]);
+    expect(std.workoutCount, 2);
     expect(std.lastDate, '2026-11-10');
     final o = byId[older.contextId]!;
-    expect(o.loggedDays, 1);
+    expect(o.workouts, [(sessionId: 's4', date: '2026-11-18')]);
+    expect(o.workoutCount, 1);
     expect(o.lastDate, '2026-11-18');
     final n = byId[newer.contextId]!;
-    expect(n.loggedDays, 0);
+    expect(n.workouts, isEmpty);
+    expect(n.workoutCount, 0);
     expect(n.lastDate, isNull);
     expect(n.hasData, isFalse);
-    expect(lastTrainedSetup(setups)?.contextId, older.contextId);
+    // The exercise's workouts: those of its machines taken together.
+    expect(progressLoggedWorkouts(setups), (
+      workouts: 3,
+      lastDate: '2026-11-18',
+    ));
+    expect(o.trainedAfter(std), isTrue);
+    expect(n.trainedAfter(o), isFalse);
 
     for (final s in setups) {
       expect(s.createdAt, isNotNull, reason: s.contextId);
@@ -213,6 +225,48 @@ void main() {
     expect(numbers, {older.contextId: 2, newer.contextId: 3});
   });
 
+  test(
+    'a workout that used two machines counts once for the exercise and '
+    'once under each machine; two workouts on one day count as two',
+    () async {
+      final second = await addSetup('ctx-second');
+      ({String id, CatalogSelectionEvidence selection, bool warmup}) set(
+        String id,
+        CatalogSelectionEvidence selection,
+      ) => (id: id, selection: selection, warmup: false);
+      await finish('s1', '2026-11-02', [
+        set('s1-a', standard),
+        set('s1-b', second),
+      ]);
+      await finish('s2', '2026-11-02', [set('s2-a', standard)]);
+      await finish('s3', '2026-11-05', [set('s3-a', second)]);
+      await finish('s4', '2026-11-09', [set('s4-a', standard)]);
+
+      final setups = await ProgressExerciseHistory.local(
+        db,
+      ).watchSetups().first.timeout(const Duration(seconds: 5));
+      final byId = {for (final s in setups) s.contextId: s};
+      expect(byId[standard.contextId]!.workouts, [
+        (sessionId: 's1', date: '2026-11-02'),
+        (sessionId: 's2', date: '2026-11-02'),
+        (sessionId: 's4', date: '2026-11-09'),
+      ]);
+      expect(byId[second.contextId]!.workouts, [
+        (sessionId: 's1', date: '2026-11-02'),
+        (sessionId: 's3', date: '2026-11-05'),
+      ]);
+      expect(progressLoggedWorkouts(setups), (
+        workouts: 4,
+        lastDate: '2026-11-09',
+      ));
+      expect(progressLoggedWorkouts([byId[second.contextId]!]), (
+        workouts: 2,
+        lastDate: '2026-11-05',
+      ));
+      expect(progressLoggedWorkouts(const []), (workouts: 0, lastDate: null));
+    },
+  );
+
   test('another profile reads none of these rows', () async {
     await finish('s1', '2026-11-02', [
       (id: 's1-a', selection: standard, warmup: false),
@@ -220,7 +274,7 @@ void main() {
     final own = await ProgressExerciseHistory.local(
       db,
     ).watchSetups().first.timeout(const Duration(seconds: 5));
-    expect(own.single.loggedDays, 1);
+    expect(own.single.workoutCount, 1);
     final other = await ProgressExerciseHistory.local(
       _OtherProfile(db),
     ).watchSetups().first.timeout(const Duration(seconds: 5));

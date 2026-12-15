@@ -15,7 +15,11 @@ import 'catalog_body_workload_test.dart' show configure;
 
 /// Monday 2026-11-23: the newest week is 2026-11-23..29.
 final musclesToday = DateTime(2026, 11, 23);
-final musclesWindow = ProgressWindow.ending(musclesToday);
+// The widest read, so every period of [progressPeriods] fits.
+final musclesWindow = ProgressWindow.ending(
+  musclesToday,
+  weeks: progressMaxWeeks,
+);
 
 CatalogMuscleProfile _profile(
   List<

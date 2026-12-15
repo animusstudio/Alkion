@@ -3,9 +3,13 @@ import 'dart:async';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/ui/training_preferences_sheet.dart';
+import 'package:alkion/widgets/plan_form.dart';
+import 'package:alkion/widgets/text_tabs.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/layout_expect.dart';
 import '../support/screen_harness.dart';
 
 /// Real SQLite underneath; only a gate or a refusal is injected.
@@ -34,7 +38,12 @@ void main() {
   late _GatedPreferences database;
   late SettingsService settings;
 
-  Future<void> openSheet(WidgetTester tester) async {
+  Future<void> openSheet(
+    WidgetTester tester, {
+    double width = 412,
+    double textScale = 1,
+    Locale locale = const Locale('en'),
+  }) async {
     await harness.open(tester);
     await tester.runAsync(() async {
       database = _GatedPreferences(harness.database);
@@ -42,9 +51,10 @@ void main() {
       await settings.load();
     });
     addTearDown(settings.dispose);
-    setPhone(tester, width: 412);
+    setPhone(tester, width: width, textScale: textScale);
     await tester.pumpWidget(
       harness.wrap(
+        locale: locale,
         Builder(
           builder: (context) => Scaffold(
             body: TextButton(
@@ -136,6 +146,110 @@ void main() {
       expect(reopened.restCompoundSeconds, 210);
       reopened.dispose();
     });
+    await harness.unmount(tester);
+  });
+
+  testWidgets('rep entry and RIR controls are text tabs that write their '
+      'choice', (tester) async {
+    await openSheet(tester);
+    expect(find.byWidgetPredicate((w) => w is ChipSelect), findsNothing);
+    final rep = find.byKey(const Key('training-rep-entry'));
+    final rir = find.byKey(const Key('training-rir-controls'));
+    expect(tester.widget<TextTabs<RepEntry>>(rep).selected, settings.repEntry);
+    expect(
+      tester.widget<TextTabs<RirControls>>(rir).selected,
+      settings.rirControls,
+    );
+    final rangeBefore = settings.repEntry;
+    final next = rangeBefore == RepEntry.fixed ? 'range' : 'fixed';
+    await tester.tap(find.byKey(ValueKey('training-rep-entry-$next')));
+    await settleReal(tester, ticks: 10);
+    expect(settings.repEntry.name, next);
+    expect(tester.widget<TextTabs<RepEntry>>(rep).selected.name, next);
+    await tester.runAsync(() async {
+      final reopened = SettingsService.local(harness.database);
+      await reopened.load();
+      expect(reopened.repEntry.name, next);
+      reopened.dispose();
+    });
+    await harness.unmount(tester);
+  });
+
+  testWidgets('a tab tap while a write runs selects nothing', (tester) async {
+    await openSheet(tester);
+    final rir = settings.rirControls;
+    database.gate = (await tester.runAsync(() async => Completer<void>()))!;
+    final next = settings.repEntry == RepEntry.fixed ? 'range' : 'fixed';
+    await tester.tap(find.byKey(ValueKey('training-rep-entry-$next')));
+    await tester.pump();
+    final writes = database.writes;
+    final other = rir == RirControls.off ? 'show' : 'off';
+    await tester.tap(find.byKey(ValueKey('training-rir-controls-$other')));
+    await tester.pump();
+    expect(database.writes, writes, reason: 'the second tap is ignored');
+    await tester.runAsync(() async => database.gate!.complete());
+    await settleReal(tester, ticks: 10);
+    expect(settings.repEntry.name, next);
+    expect(settings.rirControls, rir);
+    await harness.unmount(tester);
+  });
+
+  for (final code in ['en', 'de', 'it']) {
+    testWidgets('the heading and tabs fit whole at 320dp 2.0x $code', (
+      tester,
+    ) async {
+      await openSheet(tester, width: 320, textScale: 2, locale: Locale(code));
+      for (final key in const [
+        Key('training-preferences-heading'),
+        Key('training-preferences-hint'),
+        Key('training-rep-entry'),
+        Key('training-rir-controls'),
+      ]) {
+        final tabs = find.byKey(key);
+        await tester.ensureVisible(tabs);
+        await tester.pump();
+        expect(tester.takeException(), isNull, reason: '$key $code');
+        expectNoSplitWords(tester, within: tabs, where: '$key $code');
+        for (final p in tester.renderObjectList<RenderParagraph>(
+          find.descendant(of: tabs, matching: find.byType(RichText)),
+        )) {
+          expect(
+            p.didExceedMaxLines,
+            isFalse,
+            reason: '"${p.text.toPlainText()}" is cut short ($code)',
+          );
+        }
+        final rect = tester.getRect(tabs);
+        expect(rect.right, lessThanOrEqualTo(320), reason: '$key $code');
+      }
+      await harness.unmount(tester);
+    });
+  }
+
+  testWidgets('each tab field is named once to a screen reader', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await openSheet(tester);
+    for (final (key, name) in const [
+      (Key('training-rep-entry'), 'Rep entry'),
+      (Key('training-rir-controls'), 'RIR controls'),
+    ]) {
+      final named = find.bySemanticsLabel(
+        RegExp('^${RegExp.escape(name)}\$', caseSensitive: false),
+      );
+      expect(named, findsOneWidget, reason: name);
+      // The one node is the tabs' group, which holds the options.
+      final group = tester.getSemantics(find.byKey(key));
+      expect(group.label, name);
+      final options = <String>[];
+      group.visitChildren((child) {
+        options.add(child.label);
+        return true;
+      });
+      expect(options, hasLength(2), reason: name);
+    }
+    semantics.dispose();
     await harness.unmount(tester);
   });
 }

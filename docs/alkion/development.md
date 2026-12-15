@@ -1,5 +1,6 @@
 # Alkion development and qualified driver handoff
 
+2026-12-11 · [History and Progress UI](../plans/2026-12-11-history-progress-ui.md) · Done.
 2026-12-06 · [Catalog workouts in History volume](../plans/2026-12-06-catalog-history-volume.md) · Approved.
 2026-12-05 · [Muscle resolution off the UI isolate](../plans/2026-12-05-startup-muscle-resolve.md) · Done.
 2026-12-05 · [Storage footprint](../plans/2026-12-05-storage-footprint.md) · Approved.
@@ -177,16 +178,37 @@ test APK accepts `ALKION_NOTIFICATION_TRACE=1` for `alkion-notif` logcat
 markers. Every ARB key must be used by app
 code in all four locales (`test/l10n/unused_keys_test.dart`).
 
-Since the 2026-11-23 [Progress redesign](../plans/2026-11-23-progress-redesign.md),
-Progress has four sections behind one switcher: Overview (default), Muscles,
-Exercise and Bodyweight; Today's PR and Bodyweight rows open their section.
-It reads catalog set evidence only. Muscles counts sets per region from the
-v2 muscle profile recorded with each set (D1), so it may differ from Today's
-weekly volume, which uses exercise groups. Its heatmap bins are the
-per-workout bins scaled by the period length (4, 12 or 26 Monday weeks), as
-set counts, not activation. The Muscles body mounts only while that section
-is shown on the current tab. The owner device check (WebView body per visit,
-colours and legend wording) is pending.
+Since the 2026-11-23 [Progress redesign](../plans/2026-11-23-progress-redesign.md)
+and the 2026-12-11 [History and Progress UI](../plans/2026-12-11-history-progress-ui.md),
+Progress has a title, a line naming the scope on screen (the period and its
+dates, or all time) and four sections behind one switcher: Overview (default),
+Muscles, Exercise and Bodyweight; Today's PR and Bodyweight rows open their
+section. It reads catalog set evidence only. Overview and Muscles share one
+period of 4, 12, 26 or 52 weeks (default 12, kept while the app runs, not
+stored); the read stays at 26 weeks until 52 is chosen, and the content on
+screen stays while a wider period loads. Exercise and Bodyweight are all-time.
+Overview draws working sets per week as dot columns (choosing a column shows
+that week's workouts, working sets and PRs as text) above six tiles for the
+period: workouts, working sets, active weeks, PRs, exercises and the busiest
+week; PRs count as History does, one per exercise and machine per workout.
+Muscles opens on the body with Primary/All and Front/Back toggles, the legend,
+the count of sets not attributed (when any) and all 13 regions ranked by set
+count with a dot bar; a region opens its weekly trend in place, and an info
+sheet holds how sets are counted. It counts sets per region from the v2 muscle
+profile recorded with each set (D1), so it may differ from Today's weekly
+volume, which uses exercise groups; no total across regions is shown. Its
+heatmap bins are the per-workout bins scaled by the period length, as set
+counts, not activation. The Muscles body mounts only while that section is
+shown on the current tab. Exercise has two levels: a header for the exercise
+across its variations and machines (artwork, primary muscles, workouts
+logged), then, when more than one variation or machine is logged, a selector
+for the one whose line, stats and log are shown; lines are never merged.
+Both the exercise and the variation pickers show artwork. Bodyweight is a
+chart, the shared stat band and the log with no boxes. History is flat rows
+between hairlines under a four-week summary band, and a workout opens in place
+to one full-width row per exercise with its sets in logged order. The owner
+device check (press feel, dot charts, the Muscles toggles over the body, both
+pickers, the Profile band) is pending.
 
 Capture evidence checkers remain available; old capture-production and release
 routes remain disabled. The bespoke Android campaign framework is retired;

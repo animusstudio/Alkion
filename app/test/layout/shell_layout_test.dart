@@ -20,6 +20,7 @@ import 'package:alkion/ui/targets_tab.dart';
 import 'package:alkion/ui/today_screen.dart';
 import 'package:alkion/theme/alkion_icon.dart';
 
+import '../support/layout_expect.dart';
 import '../support/screen_harness.dart';
 
 void main() {
@@ -176,6 +177,18 @@ void main() {
         ),
         where: 'Progress $name',
       );
+      // The title and the scope line sit above the switcher (A4).
+      final header = find.byKey(const Key('progress-header'));
+      expect(
+        find.descendant(
+          of: header,
+          matching: find.text(
+            AppLocalizations.of(tester.element(header)).progressTitle,
+          ),
+        ),
+        findsOneWidget,
+      );
+      expectNoSplitWords(tester, within: header, where: 'Progress $name');
       await expectLayoutHoldsWhileScrolling(
         tester,
         find.byType(ProgressScreen),

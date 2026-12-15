@@ -383,7 +383,7 @@ void main() {
         h.wrap(Scaffold(body: TrainingPreferencesSheet(settings: h.settings))),
       );
       await settleReal(tester);
-      await tester.tap(find.text('Fixed reps'));
+      await tester.tap(find.byKey(const ValueKey('training-rep-entry-fixed')));
       await settleReal(tester);
       await tester.runAsync(() async {
         final settings = SettingsService.local(h.database);
@@ -558,7 +558,7 @@ void main() {
         h.wrap(Scaffold(body: TrainingPreferencesSheet(settings: settings))),
       );
       await settleReal(tester);
-      await tester.tap(find.text('Rep range'));
+      await tester.tap(find.byKey(const ValueKey('training-rep-entry-range')));
       await settleReal(tester);
       expect(find.text("Couldn't save"), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);

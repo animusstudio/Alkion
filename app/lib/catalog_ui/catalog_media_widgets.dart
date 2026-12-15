@@ -8,25 +8,39 @@ import '../widgets/glyph_loading.dart';
 
 /// Decorative: the selection row already speaks the full exercise identity.
 class CatalogArtworkThumbnail extends StatelessWidget {
-  const CatalogArtworkThumbnail({super.key, required this.artwork});
+  const CatalogArtworkThumbnail({
+    super.key,
+    required this.artwork,
+    this.width = 52,
+    this.height = 56,
+  });
 
   final CatalogExerciseArtwork artwork;
+  final double width;
+  final double height;
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
     child: SizedBox(
-      width: 52,
-      height: 56,
+      width: width,
+      height: height,
       child: _ArtworkFrame(
         asset: artwork.asset,
-        cacheWidth: (52 * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(
-          1,
-          192,
+        cacheWidth: artworkThumbnailCacheWidth(
+          width,
+          MediaQuery.devicePixelRatioOf(context),
         ),
       ),
     ),
   );
 }
+
+/// The decode width of a thumbnail [width] dp wide: its physical width,
+/// capped at 192 px for list thumbnails (52 dp and smaller, as before) and at
+/// 384 px for larger ones such as the Exercise header, so neither is upscaled
+/// on a dense screen.
+int artworkThumbnailCacheWidth(double width, double devicePixelRatio) =>
+    (width * devicePixelRatio).ceil().clamp(1, width <= 52 ? 192 : 384);
 
 /// One recognition still has no position controls or playback.
 class CatalogArtworkDetails extends StatelessWidget {

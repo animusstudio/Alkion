@@ -610,7 +610,7 @@ Future<Map<String, Object?>> _reads(
           ).watchSetups().first)
             {
               'selection': setup.selection.toJson(),
-              'loggedDays': setup.loggedDays,
+              'workoutCount': setup.workoutCount,
               'lastDate': setup.lastDate,
             },
         ],

@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/settings/settings_service.dart';
 
-/// [initialsOf] is shared by the Profile avatar and the Today greeting avatar,
-/// so they always show the same letters for a given profile name.
+/// [initialsOf] gives the Today greeting avatar its letters for a profile
+/// name.
 void main() {
   group('initialsOf', () {
     test('single word → first letter, uppercased', () {

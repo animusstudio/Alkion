@@ -25,6 +25,7 @@ import 'catalog_muscle_explorer.dart';
 import 'catalog_equipment_icon.dart';
 import 'catalog_choice_details.dart';
 import 'catalog_floating_header.dart';
+import 'catalog_artwork_edition.dart';
 import 'catalog_media_widgets.dart';
 
 /// The explicit Close/Back paths protect pending occurrences. Modal drag and
@@ -1063,9 +1064,7 @@ class _CatalogPickerState extends State<CatalogPicker> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context), state = widget.state;
-    final edition = context.watch<SettingsService?>()?.bodyStyle == 'female'
-        ? CatalogArtworkEdition.female
-        : CatalogArtworkEdition.male;
+    final edition = watchArtworkEdition(context);
     final index = _results.index, labels = _results.labels;
     final result = _results.result;
     final recent = _results.recent;

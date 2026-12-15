@@ -486,7 +486,6 @@ class SplitDayCard extends StatelessWidget {
         minimumSize: const Size(48, 48),
         padding: EdgeInsets.zero,
         alignment: Alignment.centerLeft,
-        overlayColor: tokens.focus.withValues(alpha: .16),
         backgroundColor: tokens.bg,
       ),
       onPressed: onTap,

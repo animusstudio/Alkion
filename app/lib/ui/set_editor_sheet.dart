@@ -15,6 +15,7 @@ import '../session/set_values_editor.dart';
 import '../theme/app_theme.dart';
 import '../theme/alkion_icon.dart';
 import '../theme/motion.dart';
+import '../theme/press_feedback.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import '../units/unit_service.dart';
@@ -752,7 +753,7 @@ class _SetEditorSheetState extends State<SetEditorSheet> {
                     style: TextButton.styleFrom(
                       minimumSize: const Size(48, 48),
                       foregroundColor: tokens.danger,
-                    ),
+                    ).copyWith(overlayColor: pressOverlay(tokens)),
                     child: Text(l.commonDiscard),
                   ),
                 ),
