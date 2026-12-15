@@ -6,6 +6,7 @@ import 'package:alkion/data/progress_sets.dart';
 import 'package:alkion/data/progress_weeks.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/theme/app_theme.dart';
+import 'package:alkion/theme/motion.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/ui/progress_heatmap.dart';
 import 'package:alkion/ui/progress_muscles.dart';
@@ -602,10 +603,17 @@ void main() {
         const ValueKey('progress-muscles-trend-triceps'),
       );
       // Its fold is its entrance: nothing in it fades.
-      void noFade() => expect(
-        find.descendant(of: trend, matching: find.byType(Opacity)),
-        findsNothing,
-      );
+      void noFade() {
+        final fold = find.ancestor(of: trend, matching: find.byType(Fold));
+        for (final type in [Opacity, FadeTransition, AnimatedOpacity]) {
+          expect(
+            find.descendant(of: fold, matching: find.byType(type)),
+            findsNothing,
+            reason: 'a $type on the trend',
+          );
+        }
+      }
+
       noFade();
       final state = tester.element(trend);
       final rows = tester.element(
