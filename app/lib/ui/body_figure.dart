@@ -11,11 +11,11 @@ import '../data/muscles.dart';
 import '../l10n/app_localizations.dart';
 import '../settings/settings_service.dart';
 import '../theme/app_theme.dart';
-import '../theme/motion.dart';
 import '../theme/typography.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/glyph_loading.dart';
 import 'character_body.dart';
+import '../widgets/w_sheet.dart';
 
 /// The caller supplies authoritative values; artwork never owns workout data.
 /// Saved workouts show their recorded assessment.
@@ -26,16 +26,9 @@ Future<void> showBodyWorkloadSheet(
 }) async {
   final settings = context.read<SettingsService?>();
   Widget content() => _WorkloadSheet(workload: workload());
-  await showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: context.tokens.surface,
-    barrierColor: context.tokens.overlay,
-    sheetAnimationStyle: AnimationStyle(
-      duration: Motion.of(context, Motion.base),
-      reverseDuration: Motion.of(context, Motion.fast),
-    ),
+  await showWSheet<void>(
+    context,
+    tall: true,
     builder: (_) => ChangeNotifierProvider<SettingsService?>.value(
       value: settings,
       child: changes == null

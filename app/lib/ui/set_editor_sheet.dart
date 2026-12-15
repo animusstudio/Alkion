@@ -674,14 +674,7 @@ class _SetEditorSheetState extends State<SetEditorSheet> {
       },
       child: Padding(
         padding: EdgeInsets.only(bottom: bottomInset),
-        child: Container(
-          decoration: BoxDecoration(
-            color: tokens.surface,
-            border: Border(top: BorderSide(color: tokens.line)),
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(AppRadius.sheet),
-            ),
-          ),
+        child: Padding(
           padding: EdgeInsets.fromLTRB(
             16,
             14,

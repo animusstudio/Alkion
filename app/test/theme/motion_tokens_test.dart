@@ -97,9 +97,6 @@ void main() {
     expect(style.reverseDuration, Motion.base);
     expect(style.curve, isNull);
     expect(style.reverseCurve, isNull);
-    final same = await _style(tester, Motion.sheet);
-    expect(same.duration, style.duration);
-    expect(same.reverseDuration, style.reverseDuration);
   });
 
   testWidgets('the toast has zero duration under reduced motion', (

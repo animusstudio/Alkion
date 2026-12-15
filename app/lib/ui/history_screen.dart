@@ -39,6 +39,7 @@ import '../catalog_ui/catalog_set_format.dart';
 import '../domain/catalog_execution.dart';
 import '../widgets/glyph_loading.dart';
 import 'slot_summary.dart' show SlotThumbnail;
+import '../widgets/w_sheet.dart';
 
 /// The History tab: a four-week summary band, then flat workout rows grouped
 /// by ISO week, each opening in place to its exercises and sets.
@@ -1138,12 +1139,11 @@ class _ExerciseBlocksState extends State<_ExerciseBlocks> {
       block = fresh;
     }
     if (block.sets.first.catalog != null) {
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
+      await showWSheet<void>(
+        context,
+        tall: true,
         isDismissible: false,
         enableDrag: false,
-        useSafeArea: true,
         builder: (_) => CatalogHistoryEditor(
           sessionId: widget.session.id,
           block: block,
@@ -1159,10 +1159,9 @@ class _ExerciseBlocksState extends State<_ExerciseBlocks> {
     if (exercise == null) {
       return;
     }
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
+    await showWSheet<void>(
+      context,
+      useSafeArea: false,
       builder: (_) => SetEditorSheet(
         block: block,
         exercise: exercise,
@@ -1255,12 +1254,11 @@ class _ExerciseBlocksState extends State<_ExerciseBlocks> {
       topReps: 0,
       isPr: false,
     );
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
+    await showWSheet<void>(
+      context,
+      tall: true,
       isDismissible: false,
       enableDrag: false,
-      useSafeArea: true,
       builder: (_) => CatalogHistoryEditor(
         sessionId: widget.session.id,
         block: block,
