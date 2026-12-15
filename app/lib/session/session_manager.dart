@@ -65,8 +65,29 @@ class SessionManager extends ChangeNotifier with WidgetsBindingObserver {
       } else {
         notifyListeners();
       }
-      // The rest-end schedule depends on whether the screen is open.
-      _refreshInBackground();
+      // The rest-end schedule depends on whether the screen is open. Leaving
+      // the screen (minimise or back) first saves owed work at once.
+      if (v) {
+        _refreshInBackground();
+      } else {
+        unawaited(_flushActive().whenComplete(_refreshInBackground));
+      }
+    }
+  }
+
+  /// Saves the active workout's owed work (a value tick waiting for its
+  /// timed save, in particular) without waiting for the timer, and reports
+  /// a failure. Nothing to do while a Finish is pending: it saves owed work
+  /// before its commit.
+  Future<void> _flushActive() async {
+    final c = _active;
+    if (c == null || _disposed || c.finishPending || !c.persistenceOwed) {
+      return;
+    }
+    try {
+      await c.flushPersistence();
+    } catch (error) {
+      _reportPersistence(error);
     }
   }
 
@@ -538,7 +559,7 @@ class SessionManager extends ChangeNotifier with WidgetsBindingObserver {
   void Function(Object error)? onPersistenceError;
 
   /// Hears that a failure this owner reported has been resolved without an
-  /// explicit flush: today, a later debounced autosave landing after a failed
+  /// explicit flush: today, a later timed autosave landing after a failed
   /// one. It names the failure it clears, so the listener can leave any
   /// newer failure from another source in place.
   void Function(Object error)? onPersistenceCleared;
@@ -674,6 +695,14 @@ class SessionManager extends ChangeNotifier with WidgetsBindingObserver {
     }
     if (!c.hasSession) {
       clear();
+      return;
+    }
+    // A value tick feeds nothing the notification shows, and the controller
+    // saves it within a second on its own: no flush, no refresh, and the
+    // callback epoch stays, so a refresh under way for an earlier event
+    // still lands.
+    if (c.notifyingValueTick) {
+      notifyListeners();
       return;
     }
     final epoch = ++_callbackEpoch;

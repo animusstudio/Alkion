@@ -868,6 +868,93 @@ void main() {
     await _teardown(tester);
   });
 
+  // A moving value on a set that is not logged reaches the controller as a
+  // value tick (saved by its timed save); on a logged set it stays an
+  // immediate change.
+  for (final logged in [false, true]) {
+    testWidgets('the weight ruler reports '
+        '${logged ? 'immediate changes on a logged set' : 'value ticks'}', (
+      tester,
+    ) async {
+      final controller = ActiveSessionController();
+      final s0 = SetState(
+        id: 's0',
+        weightKg: 100,
+        reps: 8,
+        rir: 1,
+        isWarmup: false,
+        done: logged,
+      );
+      final s1 = SetState(
+        id: 's1',
+        weightKg: 120,
+        reps: 8,
+        rir: 1,
+        isWarmup: false,
+        done: false,
+      );
+      controller.seedForTest(
+        _draftWith([
+          _block(warm: [], work: [s0, s1]),
+        ]),
+      );
+      if (logged) controller.focusSet(s0);
+      await tester.pumpWidget(_harness(controller));
+      await tester.pump(const Duration(milliseconds: 400));
+      final heard = <bool>[];
+      controller.addListener(() => heard.add(controller.notifyingValueTick));
+      await tester.timedDrag(
+        find.byKey(const Key('live-weight')),
+        const Offset(-2 * RulerPicker.defaultItemExtent, 0),
+        const Duration(milliseconds: 800),
+      );
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(s0.weightKg, 102);
+      expect(heard, isNotEmpty);
+      expect(heard, everyElement(!logged));
+      expect(tester.takeException(), isNull);
+      await _teardown(tester);
+    });
+
+    testWidgets('the catalog load ruler reports '
+        '${logged ? 'immediate changes on a logged set' : 'value ticks'}', (
+      tester,
+    ) async {
+      real.setPhone(tester, width: 412);
+      final controller = ActiveSessionController();
+      addTearDown(controller.dispose);
+      final a = _typedSet(
+        'typed-a',
+        _typedEvidence(load: '60', unit: 'kg'),
+        done: logged,
+      );
+      final b = _typedSet('typed-b', _typedEvidence(context: 'Machine B'));
+      final block = _block(warm: [], work: [a, b])
+        ..catalogSelection = a.catalog!.selection;
+      controller.seedForTest(_draftWith([block]));
+      if (logged) controller.focusSet(a);
+      await tester.pumpWidget(_harness(controller));
+      await tester.pump(const Duration(milliseconds: 400));
+      final heard = <bool>[];
+      controller.addListener(() => heard.add(controller.notifyingValueTick));
+      await tester.timedDrag(
+        find.byKey(const Key('catalog-ruler-reported_load')),
+        const Offset(-2 * RulerPicker.defaultItemExtent, 0),
+        const Duration(milliseconds: 800),
+      );
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(a.catalog!.metrics['reported_load']!.raw, isNot('60'));
+      expect(heard, isNotEmpty);
+      expect(heard, everyElement(!logged));
+      expect(tester.takeException(), isNull);
+      await _teardown(tester);
+    });
+  }
+
   testWidgets('long-pressing a block header opens exercise reordering', (
     tester,
   ) async {
