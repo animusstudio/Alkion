@@ -51,6 +51,7 @@ void main() {
               key: const ValueKey('e1'),
               block: b,
               unit: UnitService(),
+              now: DateTime.now(),
               liveSetId: null,
               rirPromptSetId: null,
               onFocusSet: (_, __) {},

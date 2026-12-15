@@ -148,14 +148,18 @@ VerifiedPublicCatalog _read(
   if (files.keys.any((p) => p != _manifestPath && !listed.containsKey(p))) {
     throw const CatalogFormatException('Bundle file not listed in manifest');
   }
+  // Each file is hashed here only; the digests passed on are these.
+  final digests = <String, String>{};
   for (final MapEntry(key: path, value: digest) in listed.entries) {
     final bytes = files[path];
     if (bytes == null) {
       throw CatalogFormatException('Listed bundle file missing: $path');
     }
-    if (_sha256(bytes) != digest) {
+    final actual = catalogFileSha256(bytes);
+    if (actual != digest) {
       throw CatalogFormatException('File digest mismatch: $path');
     }
+    digests[path] = actual;
   }
   final exportDigest = manifest['export_digest'] as String;
   if (publicCatalogExportDigest(listed) != exportDigest) {
@@ -163,13 +167,14 @@ VerifiedPublicCatalog _read(
   }
   final approval = PublicCatalogApproval(
     exportDigest: exportDigest,
-    manifestSha256: _sha256(manifestBytes),
+    manifestSha256: catalogFileSha256(manifestBytes),
   );
   if (expectedApproval != null && expectedApproval != approval) {
     throw const CatalogFormatException('Approval pair mismatch');
   }
 
-  // Data files: present, strict and canonical. Schema copies: unchanged.
+  // Data files: present, strict and canonical, each decoded here only.
+  // Schema copies: unchanged.
   final data = <String, Map<String, dynamic>>{};
   for (final path in _dataPaths) {
     if (!listed.containsKey(path)) {
@@ -201,18 +206,28 @@ VerifiedPublicCatalog _read(
   if (!publicBrowseSchema.accepts(browse)) {
     throw const CatalogFormatException('Browse violates its schema');
   }
-  _checkLineage(manifest, listed, catalog, muscles, scopes, browse);
+  final executionHash = _checkLineage(
+    manifest,
+    listed,
+    catalog,
+    muscles,
+    scopes,
+    browse,
+  );
 
-  final bundle = CatalogBundle.fromBytes(
-    files[_catalogPath]!,
+  // The models are built from the values decoded above; the builders
+  // neither hash nor decode a file.
+  final bundle = CatalogBundle.fromDecoded(
+    (value: catalog, sha256: digests[_catalogPath]!),
     expectedSha256: listed[_catalogPath],
-    muscleBundleBytes: files[_musclePath],
-    trustedScopeRegistryBytes: files[_scopesPath],
-    browseBytes: files[_browsePath],
+    muscleBundle: (value: muscles, sha256: digests[_musclePath]!),
+    trustedScopeRegistry: scopes,
+    browse: (value: browse, sha256: digests[_browsePath]!),
     browseSha256: listed[_browsePath],
     browseRevision: manifest['browse_classification_revision'] as String,
     sourceSha256:
         _object(manifest['source_artifacts'])['catalog_sha256'] as String,
+    executionCatalogSha256: executionHash,
   );
   _checkReachable(muscles, scopes);
   _checkVocabulary(catalog);
@@ -226,7 +241,8 @@ VerifiedPublicCatalog _read(
 
 /// Manifest lineage, with no legacy fields: revisions, the execution digest,
 /// the muscle and scope registry references, the browse binding and counts.
-void _checkLineage(
+/// Returns the catalog's execution hash, computed once here.
+String _checkLineage(
   Map<String, dynamic> manifest,
   Map<String, String> listed,
   Map<String, dynamic> catalog,
@@ -249,8 +265,9 @@ void _checkLineage(
 
   final binding = _object(muscles['catalog_binding']);
   final execution = manifest['execution_catalog_sha256'];
+  final executionHash = catalogExecutionCatalogHash(catalog);
   require(
-    execution == catalogExecutionCatalogHash(catalog) &&
+    execution == executionHash &&
         execution == binding['execution_catalog_sha256'] &&
         binding['catalog_revision'] == catalog['catalog_revision'],
     'Manifest execution digest mismatch',
@@ -309,6 +326,7 @@ void _checkLineage(
       'Manifest editorial status mismatch: $key',
     );
   }
+  return executionHash;
 }
 
 /// Every claim is cited by a relationship, every source by a claim and every
@@ -540,7 +558,7 @@ int _codePointOrder(int unit) =>
 
 Object? _decode(List<int> bytes, String path) {
   try {
-    return jsonDecode(utf8.decode(bytes));
+    return catalogFileJson(bytes);
   } on FormatException {
     throw CatalogFormatException('Invalid JSON: $path');
   }

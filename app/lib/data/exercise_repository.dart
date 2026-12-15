@@ -177,21 +177,32 @@ class ExerciseRepository {
       (throw const StoreException('legacy_repository_unavailable'));
   Stream<List<Exercise>> watchCatalog() => reListenable(
     () => db
-        .watch(
-          'SELECT * FROM exercises WHERE profile_id=? AND deleted=0 AND is_template IS NOT 1 ORDER BY name,id',
-          parameters: [db.profileId],
-        )
+        .watch(_allSql, parameters: [db.profileId])
         .map((rows) => rows.map(Exercise.fromRow).toList()),
   );
+  static const _byIdSql =
+      'SELECT * FROM exercises WHERE profile_id=? AND id=? AND deleted=0';
+  static const _allSql =
+      'SELECT * FROM exercises WHERE profile_id=? AND deleted=0 AND is_template IS NOT 1 ORDER BY name,id';
+
   Future<Exercise?> byId(String id) async {
-    final row = await db.getOptional(
-      'SELECT * FROM exercises WHERE profile_id=? AND id=? AND deleted=0',
-      [db.profileId, id],
-    );
+    final row = await db.getOptional(_byIdSql, [db.profileId, id]);
+    return row == null ? null : Exercise.fromRow(row);
+  }
+
+  /// [byId] inside the read [tx].
+  Future<Exercise?> byIdIn(LocalRead tx, String id) async {
+    final row = await tx.getOptional(_byIdSql, [tx.profileId, id]);
     return row == null ? null : Exercise.fromRow(row);
   }
 
   Future<List<Exercise>> all() => watchCatalog().first;
+
+  /// [all] inside the read [tx].
+  Future<List<Exercise>> allIn(LocalRead tx) async => [
+    for (final row in await tx.getAll(_allSql, [tx.profileId]))
+      Exercise.fromRow(row),
+  ];
 
   PreparedDomainAction prepareExercise(
     ExerciseDraft draft, {

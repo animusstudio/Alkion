@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' show max;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:provider/provider.dart';
 
 import '../data/bodyweight_repository.dart';
@@ -93,6 +93,8 @@ class TodayScreen extends StatefulWidget {
     this.onOpenPlan,
     this.auth,
     this.visible = true,
+    this.visibility,
+    this.clock,
   });
 
   /// Called when the user taps Start on a SplitCard slide.
@@ -112,7 +114,17 @@ class TodayScreen extends StatefulWidget {
   /// Its session-expired flag drives the sync-paused banner, and the
   /// banner's sign-in-again flow logs in through it.
   final Object? auth;
+
+  /// Whether Today is the shell's current tab. A [visibility] listenable,
+  /// when given, must also be true; the shell passes one so that showing
+  /// and hiding the tab does not rebuild the screen.
   final bool visible;
+  final ValueListenable<bool>? visibility;
+
+  /// The current time for the calendar day, the week and "days ago";
+  /// [DateTime.now] when null (tests fix it). The resume hero's clock and
+  /// rest countdown always read the real time its workout started from.
+  final DateTime Function()? clock;
 
   @override
   State<TodayScreen> createState() => _TodayScreenState();
@@ -237,9 +249,31 @@ class _TodayScreenState extends State<TodayScreen> {
   late final Stream<WeeklyMuscleVolume> _volumeStream;
   late final Stream<List<MuscleTarget>> _targetsStream;
 
+  /// The calendar day the last build showed (the date line, "days ago").
+  String? _shownDay;
+
+  DateTime _now() => widget.clock?.call() ?? DateTime.now();
+
+  /// Shown again by the shell: rebuilds once if the day changed since the
+  /// last build, as the date line and the "days ago" labels read it.
+  void _visibilityChanged() {
+    if (widget.visibility?.value != true) return;
+    if (_shownDay != isoDate(_now())) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(TodayScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.visibility, widget.visibility)) {
+      oldWidget.visibility?.removeListener(_visibilityChanged);
+      widget.visibility?.addListener(_visibilityChanged);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    widget.visibility?.addListener(_visibilityChanged);
     _workloadDatabase = context.read<LocalDatabase>();
     _workloadToken = _workloadDatabase.token;
     _stats = StatsRepository.local(context.read<LocalDatabase>());
@@ -252,7 +286,7 @@ class _TodayScreenState extends State<TodayScreen> {
     // One mount-time week boundary, shared by the stat/volume streams and the
     // week strip so they never disagree (a week rollover with the app open is
     // corrected on the next launch).
-    _weekStart = weekStart(DateTime.now());
+    _weekStart = weekStart(_now());
     _bwStream = _bw.watchSeriesAsc();
     _dateCoverageStream = _stats.watchDateCoverage();
     _setsWeekStream = _stats.watchSetsThisWeek(weekStart: _weekStart);
@@ -356,6 +390,7 @@ class _TodayScreenState extends State<TodayScreen> {
 
   @override
   void dispose() {
+    widget.visibility?.removeListener(_visibilityChanged);
     _sessionsSub?.cancel();
     _daysSub?.cancel();
     _workloadCatalogSub?.cancel();
@@ -383,14 +418,26 @@ class _TodayScreenState extends State<TodayScreen> {
     final l = AppLocalizations.of(context);
     // Reactive unit service — rebuild whenever unit changes.
     final units = context.watch<UnitService>();
-    // Reactive session manager — swap the hero to a resume card when active.
-    final manager = context.watch<SessionManager>();
+    // Only what this build shows of the workout manager: which workout is
+    // active and what its title reads from it. The manager also notifies on
+    // every set and rest change; the hero and the volume card follow the
+    // workout themselves.
+    final (active, _, _) = context
+        .select<SessionManager, (ActiveSessionController?, String?, String?)>(
+          (m) => (
+            m.active,
+            m.active?.draftOrNull?.templateId,
+            m.active?.draftOrNull?.name,
+          ),
+        );
+    final hasActive = active != null;
     final tokens = context.tokens;
     final localeName = Localizations.localeOf(context).toLanguageTag();
-    final now = DateTime.now();
+    final now = _now();
+    _shownDay = isoDate(now);
 
-    final activeName = manager.hasActive
-        ? resumeSessionTitle(manager.active!, _allDays, l)
+    final activeName = hasActive
+        ? resumeSessionTitle(active, _allDays, l)
         : null;
     final header = todayHeaderLine(
       l,
@@ -417,7 +464,7 @@ class _TodayScreenState extends State<TodayScreen> {
                 color: tokens.bg,
                 child: _GreetingHeader(
                   dateLabel: header,
-                  inProgress: manager.hasActive,
+                  inProgress: hasActive,
                   onTapProfile: widget.onOpenProfile,
                 ),
               ),
@@ -432,9 +479,9 @@ class _TodayScreenState extends State<TodayScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (manager.hasActive)
+              if (hasActive)
                 _ResumeHero(
-                  controller: manager.active!,
+                  controller: active,
                   dayList: _allDays,
                   onResume: widget.onResume,
                 )
@@ -465,7 +512,7 @@ class _TodayScreenState extends State<TodayScreen> {
                   child: SectionLabel(label: l.todayThisWeek),
                 ),
                 const SizedBox(height: 10),
-                _buildWeekStrip(_weekStart, manager.hasActive),
+                _buildWeekStrip(_weekStart, hasActive),
                 const SizedBox(height: 24),
               ],
             ),
@@ -526,7 +573,7 @@ class _TodayScreenState extends State<TodayScreen> {
           index: 5,
           child: ColoredBox(
             color: tokens.bg,
-            child: _buildWeeklyVolume(tokens, manager.active),
+            child: _buildWeeklyVolume(tokens, active),
           ),
         ),
       ],
@@ -606,6 +653,7 @@ class _TodayScreenState extends State<TodayScreen> {
     final card = SplitCard(
       workload: _selectedWorkload(),
       visible: widget.visible,
+      visibility: widget.visibility,
       days: entries,
       nextIndex: _nextIndex(),
       selectedIndex: _heroIndex(),
@@ -852,11 +900,11 @@ class _TodayScreenState extends State<TodayScreen> {
       builder: (context, volSnap) {
         return StreamBuilder<List<MuscleTarget>>(
           stream: _targetsStream,
-          // Always a ListenableBuilder (empty merge with no workout), so the
-          // bars keep their state when a workout starts or ends.
-          builder: (context, targetSnap) => ListenableBuilder(
+          // Always the same follower (an empty merge with no workout), so
+          // the bars keep their state when a workout starts or ends.
+          builder: (context, targetSnap) => _FollowWhileShown(
             listenable: Listenable.merge([?active]),
-            builder: (context, _) => _weeklyVolumeContent(
+            builder: (context) => _weeklyVolumeContent(
               context,
               tokens,
               volSnap,
@@ -875,8 +923,7 @@ class _TodayScreenState extends State<TodayScreen> {
   int _draftDoneSets(SessionDraft? draft) {
     if (draft == null) return 0;
     final date =
-        draft.sessionDate ??
-        (draft.sessionId == null ? isoDate(DateTime.now()) : '');
+        draft.sessionDate ?? (draft.sessionId == null ? isoDate(_now()) : '');
     if (date.compareTo(isoDate(_weekStart)) < 0) return 0;
     var count = 0;
     for (final block in draft.blocks) {
@@ -916,7 +963,7 @@ class _TodayScreenState extends State<TodayScreen> {
           : DraftVolume.of(
               draft,
               weekStart: _weekStart,
-              now: DateTime.now(),
+              now: _now(),
               targets: catalog.targets,
             ),
     );
@@ -980,6 +1027,73 @@ class _TodayScreenState extends State<TodayScreen> {
   }
 }
 
+/// Rebuilds [builder] when [listenable] notifies, only while this route is on
+/// screen: while another route covers it (the live workout) its tickers are
+/// off and the notifications are not followed. Shown again, it rebuilds at
+/// once, so what it shows is current on the first frame.
+class _FollowWhileShown extends StatefulWidget {
+  const _FollowWhileShown({required this.listenable, required this.builder});
+
+  final Listenable listenable;
+  final WidgetBuilder builder;
+
+  @override
+  State<_FollowWhileShown> createState() => _FollowWhileShownState();
+}
+
+class _FollowWhileShownState extends State<_FollowWhileShown> {
+  ValueListenable<TickerModeData>? _mode;
+  bool _following = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final mode = TickerMode.getValuesNotifier(context);
+    if (identical(mode, _mode)) return;
+    _mode?.removeListener(_shownChanged);
+    _mode = mode..addListener(_shownChanged);
+    _follow(mode.value.enabled);
+  }
+
+  @override
+  void didUpdateWidget(_FollowWhileShown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_following && oldWidget.listenable != widget.listenable) {
+      oldWidget.listenable.removeListener(_changed);
+      widget.listenable.addListener(_changed);
+    }
+  }
+
+  void _follow(bool follow) {
+    if (follow == _following) return;
+    _following = follow;
+    if (follow) {
+      widget.listenable.addListener(_changed);
+    } else {
+      widget.listenable.removeListener(_changed);
+    }
+  }
+
+  void _shownChanged() {
+    final shown = _mode!.value.enabled;
+    if (shown == _following) return;
+    _follow(shown);
+    if (shown) setState(() {});
+  }
+
+  void _changed() => setState(() {});
+
+  @override
+  void dispose() {
+    _mode?.removeListener(_shownChanged);
+    _follow(false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context);
+}
+
 // ── Greeting header ───────────────────────────────────────────────────────────
 
 class _GreetingHeader extends StatelessWidget {
@@ -997,7 +1111,9 @@ class _GreetingHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final tokens = context.tokens;
-    final initials = context.watch<SettingsService>().profileInitials;
+    final initials = context.select<SettingsService, String>(
+      (s) => s.profileInitials,
+    );
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -1270,10 +1386,42 @@ class _ResumeHero extends StatefulWidget {
 
 class _ResumeHeroState extends State<_ResumeHero> {
   Timer? _ticker;
+
+  /// Whether this route is on screen (its tickers are on): false while
+  /// another route covers it, such as the live workout.
+  ValueListenable<TickerModeData>? _mode;
+  bool get _isShown => _mode?.value.enabled ?? true;
+  bool _wasShown = true;
+
   @override
-  void initState() {
-    super.initState();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final mode = TickerMode.getValuesNotifier(context);
+    if (identical(mode, _mode)) return;
+    _mode?.removeListener(_shownChanged);
+    _mode = mode..addListener(_shownChanged);
+    _wasShown = _isShown;
+    _syncTicker();
+  }
+
+  /// The clock ticks once a second only while the hero is on screen; shown
+  /// again, it rebuilds at once with the current time.
+  void _shownChanged() {
+    final shown = _isShown;
+    if (shown == _wasShown) return;
+    _wasShown = shown;
+    _syncTicker();
+    if (shown) setState(() {});
+  }
+
+  void _syncTicker() {
+    final shown = _isShown;
+    if (!shown) {
+      _ticker?.cancel();
+      _ticker = null;
+      return;
+    }
+    _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) {
         setState(() {});
       }
@@ -1282,6 +1430,7 @@ class _ResumeHeroState extends State<_ResumeHero> {
 
   @override
   void dispose() {
+    _mode?.removeListener(_shownChanged);
     _ticker?.cancel();
     super.dispose();
   }

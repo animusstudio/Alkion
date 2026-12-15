@@ -181,8 +181,9 @@ rather than just before. Each covered table is hashed once per covered
 state.
 
 `LocalStore.open` also keeps its whole-file work off the UI isolate: its
-preflight (hashes, inspection copy, WAL and integrity checks) runs in a
-worker, and migration 8's row digests on the connection's own worker
+preflight (inspection copy, WAL checks, byte comparisons of the store with
+its copy and integrity checks) runs in a worker, and migration 8's row
+digests on the connection's own worker
 ([storage](storage.md#where-the-open-work-runs)). So opening the previous
 generation in a replace restore, and the launch after any restore, no
 longer block input.
