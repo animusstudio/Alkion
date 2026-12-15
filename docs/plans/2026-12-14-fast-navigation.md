@@ -1,6 +1,6 @@
 # Fast navigation
 
-Status: Approved by the owner 2026-12-14 (Standard lane). Branch `perf/fast-navigation-20261214`, stacked on the
+Status: **Done** 2026-12-15. Approved by the owner 2026-12-14 (Standard lane). Branch `perf/fast-navigation-20261214`, stacked on the
 [History and Progress UI](2026-12-11-history-progress-ui.md) branch and delivered after it.
 First of three plans from the 2026-12-14 performance and motion analyses; the others are
 startup and draft saving (Full lane) and motion.
