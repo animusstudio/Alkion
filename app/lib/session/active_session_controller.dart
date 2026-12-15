@@ -1207,16 +1207,27 @@ String _upgradeFingerprint(BlockState block) =>
 /// that Provider-wired widgets rebuild automatically.
 typedef _RestState = ({DateTime? start, int total, DateTime? endedAt});
 
+/// Creates the timer of a timed draft save: [Timer.new] in the app.
+typedef SaveTimerFactory =
+    Timer Function(Duration duration, void Function() callback);
+
 class ActiveSessionController extends ChangeNotifier {
-  /// [draftStore] enables debounced autosave of the in-progress draft (used
-  /// for resume-on-launch). Null (e.g. in unit tests) disables persistence.
-  ActiveSessionController({DraftStore? draftStore}) : _draftStore = draftStore;
+  /// [draftStore] enables autosave of the in-progress draft (used for
+  /// resume-on-launch). Null (e.g. in unit tests) disables persistence.
+  /// [saveTimer] lets a test drive the timed save's clock.
+  ActiveSessionController({
+    DraftStore? draftStore,
+    @visibleForTesting SaveTimerFactory? saveTimer,
+  }) : _draftStore = draftStore,
+       _createSaveTimer = saveTimer ?? Timer.new;
 
   /// Adopts a previously persisted draft (resume-on-launch / crash recovery).
   ActiveSessionController.fromDraft(
     SessionDraft draft, {
     DraftStore? draftStore,
+    @visibleForTesting SaveTimerFactory? saveTimer,
   }) : _draftStore = draftStore,
+       _createSaveTimer = saveTimer ?? Timer.new,
        _draft = draft {
     restStart = draft.restStart;
     restTotal = draft.restTotal;
@@ -1229,24 +1240,37 @@ class ActiveSessionController extends ChangeNotifier {
   }
 
   final DraftStore? _draftStore;
-  Timer? _saveDebounce;
+  final SaveTimerFactory _createSaveTimer;
+
+  /// The armed timed save, if any, and the save epoch it was armed in.
+  Timer? _saveTimer;
+  int _saveTimerEpoch = -1;
 
   /// The store the draft autosaves to, or null when it is not persisted.
   DraftStore? get draftStore => _draftStore;
 
-  /// Autosave debounce window (exposed for tests).
+  /// How long after it is armed the timed save runs (exposed for tests).
   static const saveDebounce = Duration(seconds: 1);
 
   SessionDraft? _draft;
 
-  /// Fences autosaves: each scheduling, flush, finish, discard and
-  /// notification action moves it on, and an autosave whose epoch is no longer current never writes —
-  /// not even one whose timer already fired and is waiting for admission.
+  /// Fences autosaves: each immediate change, flush, finish, discard,
+  /// notification action and dispose moves it on, and an autosave whose
+  /// epoch is no longer current never writes — not even one whose timer
+  /// already fired and is waiting for admission. A value tick leaves it
+  /// alone, so the timed save it shares is never dropped by a later tick.
   int _saveEpoch = 0;
 
-  /// A mutation happened while callbacks were frozen (or an autosave
-  /// failed), so its save is still owed.
+  /// A change is not saved yet: it waits for the timed save or a flush,
+  /// happened while callbacks were frozen, or its save failed.
   bool _savePending = false;
+
+  /// Counts value ticks. A save that took its copy before a tick leaves
+  /// [_savePending] set, because the tick does not move [_saveEpoch].
+  int _valueTicks = 0;
+
+  /// True while listeners hear a value tick ([valueChanged]).
+  bool _valueTick = false;
   bool _notificationActionPending = false;
   List<_RestState Function(_RestState)>? _notificationRestEdits;
   bool get notificationActionUncertain =>
@@ -1264,10 +1288,51 @@ class ActiveSessionController extends ChangeNotifier {
   ValueListenable<bool> get callbacksFrozenListenable => _callbacksFrozen;
   final _callbacksFrozen = ValueNotifier<bool>(false);
 
+  /// An immediate change: every listener hears it, and the owning
+  /// `SessionManager` saves it at once.
   @override
   void notifyListeners() {
     _scheduleSave();
-    super.notifyListeners();
+    _notify();
+  }
+
+  /// Notifies listeners without scheduling a save. [valueTick] is what
+  /// [notifyingValueTick] reads while they run; a notification nested in a
+  /// value tick's listeners is still immediate unless it says otherwise.
+  void _notify({bool valueTick = false}) {
+    final outer = _valueTick;
+    _valueTick = valueTick;
+    try {
+      super.notifyListeners();
+    } finally {
+      _valueTick = outer;
+    }
+  }
+
+  /// Whether the notification listeners are hearing is a value tick: a value
+  /// of a set that is not logged moved while no Finish is pending. The
+  /// timed save covers it within [saveDebounce], so the owning
+  /// `SessionManager` neither flushes nor refreshes the notification for it.
+  bool get notifyingValueTick => _valueTick;
+
+  /// A value of [set] changed: a moving ruler, a typed value or an RIR chip
+  /// in the live editor, already applied by the caller. While [set] is not
+  /// logged and no Finish is pending this is a value tick: listeners hear it
+  /// with [notifyingValueTick] set, the save is owed and the timed save is
+  /// armed unless it is armed already, so a continuous drag saves its newest
+  /// value at most once per [saveDebounce] and never later than that after
+  /// a tick. Otherwise it is an immediate change like any other.
+  void valueChanged(SetState set) {
+    if (set.done || finishPending) {
+      notifyListeners();
+      return;
+    }
+    if (_draftStore != null && _draft != null) {
+      _savePending = true;
+      _valueTicks++;
+      _armTimedSave();
+    }
+    _notify(valueTick: true);
   }
 
   void _scheduleSave() {
@@ -1276,24 +1341,47 @@ class ActiveSessionController extends ChangeNotifier {
     if (store == null || d == null || finishPending) {
       return;
     }
-    _saveDebounce?.cancel();
-    _saveDebounce = null;
-    final epoch = ++_saveEpoch;
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    ++_saveEpoch;
+    _savePending = true;
     if (callbacksFrozen) {
-      _savePending = true;
       return;
     }
-    // Copied now: the autosave writes the state it was scheduled for.
-    _armSave(store, snapshot(), epoch);
+    _armTimedSave();
+  }
+
+  /// Arms the timed save in the current save epoch unless it is armed
+  /// already: a later value tick never pushes it back. It copies the state
+  /// when it runs, so it writes the newest values.
+  void _armTimedSave() {
+    if (_draftStore == null || _draft == null) return;
+    if ((_saveTimer?.isActive ?? false) && _saveTimerEpoch == _saveEpoch) {
+      return;
+    }
+    _saveTimer?.cancel();
+    final epoch = _saveTimerEpoch = _saveEpoch;
+    _saveTimer = _createSaveTimer(saveDebounce, () => _timedSave(epoch));
+  }
+
+  /// Waits until no save queued on the persistence tail is left (tests).
+  @visibleForTesting
+  Future<void> persistenceWorkIdle() async {
+    Future<void> seen;
+    do {
+      seen = _persistenceTail;
+      await seen;
+      await Future<void>.delayed(Duration.zero);
+    } while (!identical(seen, _persistenceTail));
   }
 
   Object? persistenceError;
 
-  /// Hears a failed debounced autosave, which has no caller to rethrow to.
+  /// Hears a failed timed autosave, which has no caller to rethrow to.
   /// The owning `SessionManager` sets it while this controller is active.
   void Function(Object error)? onAutosaveError;
 
-  /// Hears a debounced autosave that landed, so a failure reported through
+  /// Hears a timed autosave that landed, so a failure reported through
   /// [onAutosaveError] can be withdrawn.
   void Function()? onAutosaveSaved;
   Future<void> _persistenceTail = Future.value();
@@ -1358,49 +1446,51 @@ class ActiveSessionController extends ChangeNotifier {
     return SessionDraft.fromJson(json);
   }
 
-  void _armSave(DraftStore store, SessionDraft copy, int epoch) {
-    _savePending = true;
-    _saveDebounce = Timer(saveDebounce, () {
-      if (epoch != _saveEpoch || callbacksFrozen || _pendingFinish != null) {
-        return;
-      }
-      _persistenceTail = _persistenceTail.then((_) async {
-        if (epoch != _saveEpoch || callbacksFrozen || _pendingFinish != null) {
-          return;
-        }
-        var reconciled = false;
-        try {
-          final uncertain = notificationActionUncertain;
-          reconciled = await _reconcileNotificationAction(store);
-          final saved = uncertain ? snapshot() : copy;
-          if (store.pending != null) {
-            await store.save(saved);
-          }
-          if (epoch != _saveEpoch) {
-            return;
-          }
-          await store.save(saved);
-          if (epoch == _saveEpoch) {
+  /// The timed save armed in [epoch]. Superseded when the epoch moved on (an
+  /// immediate change, flush, finish, discard, notification action or
+  /// dispose, each of which saves or cancels the owed work itself). Held
+  /// while callbacks are frozen: the work stays owed and is armed again when
+  /// they unfreeze; a pending Finish saves it before its commit. Copies the
+  /// state when it runs. A failure is reported and leaves the work owed for
+  /// the next save.
+  void _timedSave(int epoch) {
+    final store = _draftStore;
+    if (store == null || epoch != _saveEpoch || callbacksFrozen) return;
+    _persistenceTail = _persistenceTail.then((_) async {
+      if (epoch != _saveEpoch || callbacksFrozen) return;
+      var reconciled = false;
+      try {
+        reconciled = await _reconcileNotificationAction(store);
+        if (!_savePending && store.pending == null) return;
+        // Settle an older save that failed with its frozen bytes first.
+        if (store.pending != null) await store.save(snapshot());
+        if (epoch != _saveEpoch || callbacksFrozen) return;
+        if (_savePending) {
+          final ticks = _valueTicks;
+          await store.save(snapshot());
+          if (epoch == _saveEpoch && ticks == _valueTicks) {
             _savePending = false;
           }
-          persistenceError = null;
-          onAutosaveSaved?.call();
-        } catch (e) {
-          persistenceError = e;
-          _savePending = true;
-          onAutosaveError?.call(e);
-        } finally {
-          if (reconciled) super.notifyListeners();
         }
-      });
+        persistenceError = null;
+        onAutosaveSaved?.call();
+      } catch (e) {
+        persistenceError = e;
+        _savePending = true;
+        onAutosaveError?.call(e);
+      } finally {
+        if (reconciled) _notify();
+      }
     });
   }
 
-  /// Lifecycle/transfer/backup/close barrier. Failures leave exact work owed.
+  /// Lifecycle/transfer/backup/close barrier. Saves every owed change, an
+  /// owed value tick included, and cancels the timed save. Failures leave
+  /// exact work owed.
   Future<void> flushPersistence() {
     final finishing = _finishInFlight;
     if (finishing != null) return finishing.then<void>((_) {});
-    _saveDebounce?.cancel();
+    _saveTimer?.cancel();
     final epoch = ++_saveEpoch;
     final work = _persistenceTail.then<void>((_) async {
       final store = _draftStore;
@@ -1423,15 +1513,16 @@ class ActiveSessionController extends ChangeNotifier {
             throw const StoreException('finish_retry_required');
           }
         }
+        final ticks = _valueTicks;
         await store.save(snapshot());
-        if (epoch == _saveEpoch) _savePending = false;
+        if (epoch == _saveEpoch && ticks == _valueTicks) _savePending = false;
         persistenceError = null;
       } catch (error) {
         persistenceError = error;
         _savePending = true;
         rethrow;
       } finally {
-        if (reconciled) super.notifyListeners();
+        if (reconciled) _notify();
       }
     });
     // Every explicit flush and autosave shares one tail. Keep the returned
@@ -1477,7 +1568,7 @@ class ActiveSessionController extends ChangeNotifier {
     }
     _notificationActionPending = true;
     _callbacksFrozen.value = true;
-    _saveDebounce?.cancel();
+    _saveTimer?.cancel();
     final epoch = ++_saveEpoch;
     final previous = store.pendingNotificationIntent;
     if (previous == null) _beginNotificationRest();
@@ -1488,8 +1579,11 @@ class ActiveSessionController extends ChangeNotifier {
         adopted = reconciled?.change != null;
         if (_savePending || store.pending != null) {
           if (store.pending != null) await store.save(snapshot());
+          final ticks = _valueTicks;
           await store.save(snapshot());
-          if (epoch == _saveEpoch) _savePending = false;
+          if (epoch == _saveEpoch && ticks == _valueTicks) {
+            _savePending = false;
+          }
         }
         if (finishPending || _draft == null) {
           return null;
@@ -1508,11 +1602,13 @@ class ActiveSessionController extends ChangeNotifier {
       } finally {
         _notificationActionPending = false;
         _callbacksFrozen.value = callbacksFrozen;
+        // Callbacks unfreeze: work still owed (a value moved meanwhile, or
+        // a failed save) gets the timed save again.
         if (_savePending) _scheduleSave();
         if (!notificationActionUncertain) {
           _notificationRestEdits = null;
         }
-        if (adopted) super.notifyListeners();
+        if (adopted) _notify();
       }
     });
     _persistenceTail = work.then<void>((_) {}, onError: (Object error) {});
@@ -1524,7 +1620,7 @@ class ActiveSessionController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _saveDebounce?.cancel();
+    _saveTimer?.cancel();
     _saveEpoch++;
     _callbacksFrozen.dispose();
     super.dispose();
@@ -2256,11 +2352,15 @@ class ActiveSessionController extends ChangeNotifier {
   /// by the UI and this method propagates the rebuild).
   void markChanged() => notifyListeners();
 
+  /// Stores [text] as [set]'s [metric]. With [asValueChange] (the live
+  /// editor's ruler, typed value or removal) listeners hear it through
+  /// [valueChanged]; otherwise it is an immediate change.
   void updateCatalogMetric(
     SetState set,
     String metric,
     String text, {
     String? unit,
+    bool asValueChange = false,
   }) {
     final evidence = set.catalog;
     if (evidence == null) throw const StoreException('catalog_set_required');
@@ -2279,7 +2379,11 @@ class ActiveSessionController extends ChangeNotifier {
       },
     );
     set.catalogTouched = true;
-    notifyListeners();
+    if (asValueChange) {
+      valueChanged(set);
+    } else {
+      notifyListeners();
+    }
   }
 
   /// Appends one new occurrence and preserves all prior pending/logged sets,
@@ -2647,6 +2751,11 @@ class ActiveSessionController extends ChangeNotifier {
   PreparedDomainAction? get pendingFinish => _pendingFinish;
   bool get finishPending => _pendingFinish != null;
 
+  /// The prepared Finish saves the draft once before its commit: a change
+  /// (a value tick in particular) was still owed when it prepared. Its draft
+  /// revision counts that save.
+  bool _finishSaveOwed = false;
+
   PreparedDomainAction prepareFinish(
     WorkoutRepository repository, {
     DateTime? at,
@@ -2789,15 +2898,20 @@ class ActiveSessionController extends ChangeNotifier {
           )
           as Map<String, dynamic>,
     );
+    // An owed change is saved once before the commit (see _commitFinish),
+    // after any uncertain earlier save settles: the commit expects both.
+    final saveOwed = _savePending;
     _pendingFinish = repository.prepareFinish(
       write: write,
       baseRevision: d.localRevision ?? 0,
       setBases: d.setBases,
       recovery: recovery,
       recoverySelections: recoverySelections.values,
-      draftRevision: store.pending == null
-          ? store.persistedRevision
-          : store.pending!.expectedRevision + 1,
+      draftRevision:
+          (store.pending == null
+              ? store.persistedRevision
+              : store.pending!.expectedRevision + 1) +
+          (saveOwed ? 1 : 0),
       draftId: d.draftId,
       finishTimeEvidence: d.sessionId == null
           ? {
@@ -2814,10 +2928,11 @@ class ActiveSessionController extends ChangeNotifier {
             dependency.operationId: dependency,
       }.values.toList(),
     );
-    _saveDebounce?.cancel();
+    _finishSaveOwed = saveOwed;
+    _saveTimer?.cancel();
     _saveEpoch++;
     _callbacksFrozen.value = true;
-    super.notifyListeners();
+    _notify();
     return _pendingFinish!;
   }
 
@@ -2852,6 +2967,15 @@ class ActiveSessionController extends ChangeNotifier {
     if (store?.pending != null) {
       await store!.save(snapshot());
     }
+    // The change owed when Finish prepared, so the stored draft equals the
+    // workout while the Finish is pending or has failed. Cleared first: a
+    // failed save stays as the store's pending save, which a retry settles
+    // above.
+    if (_finishSaveOwed) {
+      _finishSaveOwed = false;
+      await store!.save(snapshot());
+      _savePending = false;
+    }
     await repository.commitPrepared(intent);
     // Only successfully awaited COMMIT or exact-byte replay adopts success.
     _lastFinished = finished;
@@ -2860,7 +2984,7 @@ class ActiveSessionController extends ChangeNotifier {
     _pendingFinish = null;
     _pendingRecovery = null;
     _callbacksFrozen.value = false;
-    _saveDebounce?.cancel();
+    _saveTimer?.cancel();
     _saveEpoch++;
     _savePending = false;
     _draft = null;
@@ -2870,7 +2994,7 @@ class ActiveSessionController extends ChangeNotifier {
     _logRest = null;
     _focusedSetId = null;
     _rirPromptSetId = null;
-    super.notifyListeners();
+    _notify();
     return intent.action.target.id;
   }
 
@@ -2887,16 +3011,22 @@ class ActiveSessionController extends ChangeNotifier {
     if (_pendingFinish != null) {
       throw const StoreException('finish_retry_required');
     }
-    _saveDebounce?.cancel();
+    _saveTimer?.cancel();
     _saveEpoch++;
     await _persistenceTail;
     final store = _draftStore;
     if (store != null) {
-      await _reconcileNotificationAction(store);
-      if (store.pending != null) {
-        await store.save(snapshot());
+      try {
+        await _reconcileNotificationAction(store);
+        if (store.pending != null) {
+          await store.save(snapshot());
+        }
+        await store.clear();
+      } catch (_) {
+        // The workout stays: work still owed gets the timed save again.
+        if (_savePending && !callbacksFrozen) _armTimedSave();
+        rethrow;
       }
-      await store.clear();
     }
     _draft = null;
     restStart = null;
@@ -2906,7 +3036,7 @@ class ActiveSessionController extends ChangeNotifier {
     _focusedSetId = null;
     _rirPromptSetId = null;
     _savePending = false;
-    super.notifyListeners();
+    _notify();
   }
 }
 
