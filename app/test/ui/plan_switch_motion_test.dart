@@ -20,7 +20,12 @@ double _opacity(WidgetTester tester, Finder child) => tester
     .opacity
     .value;
 
+/// [_opacity], or 0 when [child] is not built.
+double _shown(WidgetTester tester, Finder child) =>
+    child.evaluate().isEmpty ? 0 : _opacity(tester, child);
+
 final _list = find.byKey(const ValueKey('list-split'));
+final _day = find.byType(DayView);
 final _dayLoading = find.byKey(const ValueKey('day-view-loading'));
 final _dayContent = find.byKey(const ValueKey('day-view-content'));
 
@@ -89,6 +94,82 @@ void main() {
     expect(_opacity(tester, dayView), lessThan(1));
     await settleReal(tester, ticks: 6);
     expect(_opacity(tester, dayView), 1);
+    await harness.unmount(tester);
+  });
+
+  /// Pumps [frames] frames, checking in each one that the list and the day
+  /// view are never both above half; returns the worst frame's lower
+  /// opacity.
+  Future<double> trace(WidgetTester tester, int frames, String label) async {
+    var worst = 0.0;
+    for (var i = 0; i < frames; i++) {
+      final list = _shown(tester, _list), day = _shown(tester, _day);
+      expect(
+        list > .5 && day > .5,
+        isFalse,
+        reason: '$label, frame $i: list $list, day $day',
+      );
+      final lower = list < day ? list : day;
+      if (lower > worst) worst = lower;
+      await tester.pump(_frame);
+    }
+    return worst;
+  }
+
+  final card = find.byWidgetPredicate(
+    (w) => w is SplitDayCard && w.name == longDay,
+  );
+  PlanScreenState plan(WidgetTester tester) =>
+      tester.state<PlanScreenState>(find.byType(PlanScreen));
+
+  // Early, mid, at 100 ms and late into the entrance.
+  const reversals = [2, 6, 12, 20];
+
+  testWidgets('list to day, reversed at any point, never shows both above '
+      'half', (tester) async {
+    await openList(tester);
+    await scrollIntoView(tester, find.byType(SplitTab), card);
+    for (final k in reversals) {
+      await tester.tap(card);
+      await tester.pump();
+      var worst = await trace(tester, k, 'to day, reversed at $k');
+      expect(await plan(tester).requestClose(), isTrue);
+      await tester.pump();
+      final after = await trace(tester, 40, 'back to list after $k');
+      if (after > worst) worst = after;
+      expect(_day, findsNothing, reason: 'reversed at $k');
+      expect(_shown(tester, _list), 1, reason: 'reversed at $k');
+      await settleReal(tester, ticks: 2);
+    }
+    await harness.unmount(tester);
+  });
+
+  testWidgets('day to list, reversed at any point, never shows both above '
+      'half', (tester) async {
+    await openList(tester);
+    await scrollIntoView(tester, find.byType(SplitTab), card);
+    for (final k in reversals) {
+      await tester.tap(card);
+      await _untilBuilt(tester, _dayContent);
+      await settleReal(tester, ticks: 6);
+      expect(_list, findsNothing);
+      expect(await plan(tester).requestClose(), isTrue);
+      await tester.pump();
+      // The list reads its days again; wait for the card without moving
+      // the clock, so the trace starts on the first frame of the swap.
+      await _untilBuilt(tester, card);
+      await tester.ensureVisible(card);
+      await tester.pump();
+      var worst = await trace(tester, k, 'to list, reversed at $k');
+      await tester.tap(card, warnIfMissed: false);
+      await tester.pump();
+      final after = await trace(tester, 40, 'back to day after $k');
+      if (after > worst) worst = after;
+      expect(_list, findsNothing, reason: 'reversed at $k');
+      expect(_shown(tester, _day), 1, reason: 'reversed at $k');
+      expect(await plan(tester).requestClose(), isTrue);
+      await settleReal(tester, ticks: 4);
+    }
     await harness.unmount(tester);
   });
 
