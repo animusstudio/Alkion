@@ -67,7 +67,8 @@ Counts are for the synthetic year with all tabs and Progress sections visited.
   stays under 300, the remainder being the segment control's own tap animation and focus
   handling, which the motion plan replaces.
 - A6 Opening a History workout makes at most 3 store calls and shows the same sets.
-- A7 Starting a workout makes at most 5 store calls and no write before the live screen opens.
+- A7 Starting a workout makes at most 5 store calls and no write before the live screen opens
+  other than the draft save, which D4 leaves to the startup and draft saving plan.
   The started workout equals today's (slots, loads, selections), and an older selection is still
   upgraded, after the screen is open.
 - A8 Launch reads the catalog state in one read transaction, and History's full read does not run
@@ -139,9 +140,9 @@ long Exercise and Bodyweight logs.
 | --- | --- | --- | --- |
 | T1 Measurement hooks | Done | `d8a1c39d`..`5af254ac`, `1eb161af` | PASS with minors, fixed |
 | T2 Shell, theme, sections | Done | `16d1c7f4`..`91a50903`, `4675a8b5`..`52d994cf` | Findings fixed; re-check PASS with minors |
-| T3 Live screen scope | Fix re-check open | `430be28b`, `0bc8c238`, `b3085745`, `ad993777` | PASS with minors, fixed |
-| T4 Reads in one transaction | Open | | |
-| T5 Shared small costs | Open | | |
+| T3 Live screen scope | Done | `430be28b`, `0bc8c238`, `b3085745`, `ad993777` | PASS with minors, fixed; re-check PASS with minors |
+| T4 Reads in one transaction | Fix re-check open | `52d1e419`..`7ea35f32`, `3af082b4`..`30d2ca52` | PASS with minors, fixed |
+| T5 Shared small costs | Done | `7b5f5e82`, `fe1e1860` | PASS with minors, none to fix |
 | T6 After record | Open | | |
 
 Notes:
@@ -161,8 +162,32 @@ Notes:
   profile tasks without the opt-in is checked by reading only: no make route reaches it.
 - For the motion plan: of the last-set cost, 78 rebuilds are set entrances inside blocks that
   are still folded and about 55 are the toast animating again on the covered shell.
-- Open, small: a test that Today follows the workout again after being uncovered; a variant
-  change on the live screen has no scope test; Today's week boundary is fixed at mount, as
-  before.
+- Open, small: a variant change on the live screen has no scope test; Today's week boundary
+  is fixed at mount, as before. The two tests owed for Today after an uncover and for a
+  midnight passed in the background are in (`8ccc1fd8`, `3cae0ec1`).
+  A day label can lag by up to a second after midnight or a long background stay.
+- Host counts after T4 (small synthetic fixtures): opening a History workout 1 store call
+  (was 28); starting a workout of eight slots 4 calls (was 26), the draft save being the
+  only write before the screen; the catalog state at launch 1 call (was 12, growing with
+  the number of exercises); History's full read starts when History is first shown.
+- After T4 an older selection is upgraded once the opening transition ends. On the first
+  start after a catalog update the prefilled values of an untouched block can change at
+  that moment, to what the earlier build showed from the start.
 
-Next: the T3 fix re-check and T4.
+- After T5 the three base text styles are built once (459 styles took 459 font-package
+  calls before, 3 after), and the search index for the language in use is built in the
+  first frame with no animation running after Today shows, not in the picker's first
+  frame. The scheduler's idle priority is not used: with an animation running it re-arms
+  itself without pause.
+
+- T4 review fixes: the selection upgrade starts after the live screen's first frame in
+  every motion setting; a block edited in any way before it lands stays wholly on its older
+  selection; a failed upgrade is reported and leaves the workout usable; sets that share a
+  selection key across a renamed context get the dependencies they had before. A workout
+  killed before the upgrade lands stays on its older selection, which is valid.
+  `800dac99` alone leaves one test file not compiling; `6e47cabb` repairs it.
+- T5 review: the index build runs once in the frame in which the last startup animation
+  ends and blocks it for the build's length. T6 measures that frame on the phone; if it
+  shows, the build is sliced or moved off the main isolate as a follow-up.
+
+Next: the T4 fix re-check, the full suite, then the phone record.

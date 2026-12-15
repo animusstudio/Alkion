@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:uuid/uuid.dart';
 
 import '../catalog/catalog.dart';
@@ -57,15 +58,37 @@ class CatalogRuntimeState extends ChangeNotifier {
   CatalogIndex index(String locale) {
     _requireActive();
     _activateLocale(locale);
-    return _indexes.putIfAbsent(
-      locale,
-      () => CatalogIndex(
+    return _indexes.putIfAbsent(locale, () {
+      _indexBuilds++;
+      return CatalogIndex(
         bundle,
         locale: locale,
         profileId: indexProfileId,
         generation: _token.generation,
-      ),
-    );
+      );
+    });
+  }
+
+  int _indexBuilds = 0;
+
+  /// How many indexes have been built, in all locales.
+  @visibleForTesting
+  int get indexBuilds => _indexBuilds;
+
+  /// Builds the index for [locale] at the first frame boundary at which
+  /// nothing animates, so a screen that needs it later finds it ready. A
+  /// screen that asks first builds it itself and this then finds it built; a
+  /// state that was disposed or replaced meanwhile builds nothing. Reads and
+  /// writes nothing in the store. Call it from a frame callback: it waits for
+  /// the animations that are running, whose frames drive the retries.
+  void buildIndexWhenIdle(String locale) {
+    final scheduler = SchedulerBinding.instance;
+    if (!active) return;
+    if (scheduler.transientCallbackCount > 0) {
+      scheduler.addPostFrameCallback((_) => buildIndexWhenIdle(locale));
+      return;
+    }
+    index(locale);
   }
 
   List<Exercise> get ownedExercises => List.unmodifiable(_owned.values);
@@ -137,12 +160,37 @@ class CatalogRuntimeState extends ChangeNotifier {
     return choice;
   }
 
+  /// Reads the personal state, every owned exercise, its selections and
+  /// their dependencies in one read transaction, then fills the caches.
   Future<void> initialize() async {
-    for (final locale in ['shared']) {
+    final exerciseRepository = ExerciseRepository.local(database);
+    final (saved, owned) = await database.readTransaction((tx) async {
       final saved = await CatalogPersonalStateStore.local(
         database,
-      ).load(bundleDigest: bundle.digest);
-      _requireActive();
+      ).loadIn(tx, bundleDigest: bundle.digest);
+      final owned =
+          <
+            (
+              Exercise,
+              List<(CatalogSelectionEvidence, List<OperationDependency>)>,
+            )
+          >[];
+      for (final exercise in await exerciseRepository.allIn(tx)) {
+        owned.add((
+          exercise,
+          [
+            for (final selection in await repository.selectionsForExerciseIn(
+              tx,
+              exercise.id,
+            ))
+              (selection, await catalogSelectionDependencies(tx, selection)),
+          ],
+        ));
+      }
+      return (saved, owned);
+    });
+    _requireActive();
+    for (final locale in ['shared']) {
       final memory = _PersonalMemory(saved.revision);
       for (final reference in saved.recents) {
         // An older build's owned-exercise choice is dropped silently.
@@ -159,17 +207,9 @@ class CatalogRuntimeState extends ChangeNotifier {
         _memories[presentationLocale] = memory;
       }
     }
-    final all = await ExerciseRepository.local(database).all();
-    _requireActive();
-    for (final exercise in all) {
-      final selections = await repository.selectionsForExercise(exercise.id);
-      _requireActive();
+    for (final (exercise, selections) in owned) {
       _owned[exercise.id] = exercise;
-      for (final selection in selections) {
-        final dependencies = await repository.dependenciesForSelection(
-          selection,
-        );
-        _requireActive();
+      for (final (selection, dependencies) in selections) {
         final choice = choiceForSelection(selection, exercise: exercise);
         _results[choice.key] = CatalogOwnedSelection(
           exercise: exercise,

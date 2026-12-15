@@ -488,13 +488,17 @@ class SessionRepository {
     );
   }
 
-  /// One session row, or null if it no longer exists.
-  Future<SessionSummaryRow?> sessionById(String id) async {
-    final row = await db.getOptional(
+  static const _sessionByIdSql =
       'SELECT id, date, split_label, day_template_id, original_day_id, duration_min, revision '
-      'FROM sessions WHERE deleted=0 AND id = ?',
-      [id],
-    );
+      'FROM sessions WHERE deleted=0 AND id = ?';
+
+  /// One session row, or null if it no longer exists.
+  Future<SessionSummaryRow?> sessionById(String id) async =>
+      _observeSession(id, await db.getOptional(_sessionByIdSql, [id]));
+
+  /// [row], the [_sessionByIdSql] row of session [id], recording its
+  /// revision as the base of later edits.
+  SessionSummaryRow? _observeSession(String id, Map<String, dynamic>? row) {
     if (row != null && row['revision'] is int) {
       _sessionBases[id] = row['revision'] as int;
     }
@@ -510,37 +514,58 @@ class SessionRepository {
   /// order the exercises were done in. Sessions from older builds numbered
   /// sets per exercise (every exercise starts at 1); those ties fall back to
   /// exercise_id, the order they always showed in.
+  ///
+  /// One read transaction reads the rows, the selections their evidence
+  /// names, the dependencies of each distinct selection (for later edits)
+  /// and the session itself.
   Future<List<LoggedSet>> setsForSession(String sessionId) async {
-    final rows = await db.getAll(
-      '$workoutOrderSelect WHERE s.deleted=0 AND s.session_id = ? '
-      'ORDER BY first_set, s.exercise_id, s.set_number',
-      [sessionId],
-    );
-    if (rows.any(
-      (row) => row['catalog_set_bytes'] != null || row['block_id'] != null,
-    )) {
-      rows.sort((a, b) {
-        final order = (a['set_number'] as int).compareTo(
-          b['set_number'] as int,
-        );
-        return order != 0
-            ? order
-            : (a['id'] as String).compareTo(b['id'] as String);
-      });
-    }
-    final catalog = catalogSetResolverFor(db);
-    await catalog.resolve(rows.map((row) => row['catalog_set_bytes']));
+    final (rows, catalog, dependencies, session) = await db.readTransaction((
+      tx,
+    ) async {
+      final rows = await tx.getAll(
+        '$workoutOrderSelect WHERE s.deleted=0 AND s.session_id = ? '
+        'ORDER BY first_set, s.exercise_id, s.set_number',
+        [sessionId],
+      );
+      if (rows.any(
+        (row) => row['catalog_set_bytes'] != null || row['block_id'] != null,
+      )) {
+        rows.sort((a, b) {
+          final order = (a['set_number'] as int).compareTo(
+            b['set_number'] as int,
+          );
+          return order != 0
+              ? order
+              : (a['id'] as String).compareTo(b['id'] as String);
+        });
+      }
+      // The pins every row names are loaded once here; decoding a row, in
+      // this transaction or after it, then reads only that cache.
+      final catalog = catalogSetResolver(tx);
+      await catalog.resolve(rows.map((row) => row['catalog_set_bytes']));
+      // The dependencies of a key are those of its last row's selection: two
+      // rows can share a key across context revisions (a setup renamed
+      // between them), and a later edit of either depends on the last.
+      final selections = <String, CatalogSelectionEvidence>{};
+      for (final row in rows) {
+        if (row['catalog_set_bytes'] case final bytes?) {
+          final selection = catalog.decode(bytes).selection;
+          selections[selection.compatibilityKey] = selection;
+        }
+      }
+      final dependencies = {
+        for (final MapEntry(:key, value: selection) in selections.entries)
+          key: await catalogSelectionDependencies(tx, selection),
+      };
+      final session = await tx.getOptional(_sessionByIdSql, [sessionId]);
+      return (rows, catalog, dependencies, session);
+    });
     for (final row in rows) {
       _observedSets[row['id'] as String] = Map.from(row);
       _observedCatalog[row['id'] as String] = catalog;
-      if (row['catalog_set_bytes'] != null) {
-        await preloadCatalogDependencies(
-          catalog.decode(row['catalog_set_bytes']!).selection,
-        );
-      }
     }
-    final session = await sessionById(sessionId);
-    if (session == null) {
+    _catalogDependencies.addAll(dependencies);
+    if (_observeSession(sessionId, session) == null) {
       throw const StoreException('deleted_target');
     }
     return [for (final row in rows) LoggedSet.fromRow(row, catalog: catalog)];

@@ -685,4 +685,33 @@ void main() {
     );
     await live.end(tester);
   });
+
+  testWidgets('a midnight passed in the background shows on the first frame '
+      'back', (tester) async {
+    final live = _Live(
+      now: DateTime(2030, 3, 10, 23, 59, 58),
+      lastSession: '2030-03-09',
+    );
+    await live.mount(tester);
+    final reference = find.byKey(const Key('catalog-last-reference'));
+    expect(_shown(tester, reference), endsWith(' · ${_l.sessionYesterday}'));
+    final manager = tester
+        .element(find.byType(ActiveSessionScreen))
+        .read<SessionManager>();
+    void lifecycle(AppLifecycleState state) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+      manager.didChangeAppLifecycleState(state);
+    }
+
+    lifecycle(AppLifecycleState.paused);
+    addTearDown(() => lifecycle(AppLifecycleState.resumed));
+    expect(manager.appForeground, isFalse);
+    await live.second(tester);
+    await live.second(tester); // 00:00 on 11 March, in the background
+    await live.second(tester);
+    lifecycle(AppLifecycleState.resumed);
+    await tester.pump(); // the first frame back, before the next tick
+    expect(_shown(tester, reference), endsWith(' · ${_l.sessionDaysAgo(2)}'));
+    await live.end(tester);
+  });
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../catalog_ui/catalog_scope.dart';
 import '../data/models.dart';
 import '../theme/app_theme.dart';
 import '../ui/history_screen.dart';
@@ -60,6 +61,17 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
     _tab.addListener(_syncAmbient);
+    // After Today's first frame the catalog's search index for the language
+    // in use is built when nothing animates, so the exercise picker's first
+    // frame finds it ready. Reading the scope without depending on it keeps
+    // the shell from rebuilding when the catalog state notifies.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context
+          .getInheritedWidgetOfExactType<CatalogScope>()
+          ?.notifier
+          ?.buildIndexWhenIdle(Localizations.localeOf(context).languageCode);
+    });
   }
 
   void _syncAmbient() {
