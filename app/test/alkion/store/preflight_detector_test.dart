@@ -1,0 +1,739 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:alkion/domain/evidence.dart';
+import 'package:alkion/identity/alkion_profile.dart';
+import 'package:alkion/store/local_store.dart';
+import 'package:alkion/store/schema.dart';
+import 'package:crypto/crypto.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqlite3/sqlite3.dart' as sqlite;
+
+import '../../support/backup_proof.dart' as proof;
+import '../../support/bulk_store.dart';
+
+// Startup and draft saving spec, S1 to S3 (A1 to A7): the open preflight
+// captures main, WAL and SHM by copy, validates the copied WAL and compares
+// each store file with its capture, in bounded chunks, at two checkpoints.
+// Every race is driven through the preflight hook on the worker isolate,
+// never by timing: the hook runs the steps a test leaves beside the store
+// and records each point it reached with the store files' state there.
+
+const _chunk = preflightComparisonChunk;
+const _changed = 'inspection_source_changed';
+const _suffixes = ['', '-wal', '-shm'];
+
+Matcher _category(String category) => throwsA(
+  isA<StoreException>().having((e) => e.category, 'category', category),
+);
+
+String _fileName(String suffix) => switch (suffix) {
+  '' => 'main file',
+  '-wal' => 'WAL',
+  _ => 'SHM',
+};
+
+// ── The hook ────────────────────────────────────────────────────────────
+
+String _planPath(String source) => '$source.plan.json';
+String _logPath(String source) => '$source.log.jsonl';
+
+/// One change the hook makes when the preflight reaches [point]: [action]
+/// on the store file with [suffix], on the source or on its capture.
+Map<String, Object?> _step(
+  PreflightPoint point,
+  String action, {
+  String suffix = '',
+  bool capture = false,
+  int offset = 0,
+}) => {
+  'point': point.name,
+  'action': action,
+  'suffix': suffix,
+  'capture': capture,
+  'offset': offset,
+};
+
+/// Runs the steps planned for [point], then records the point, the
+/// inspection directory, its entries and the store files' state.
+void _planHook(String source, String inspection, PreflightPoint point) {
+  final plan = File(_planPath(source));
+  if (!plan.existsSync()) {
+    return;
+  }
+  for (final step
+      in (jsonDecode(plan.readAsStringSync()) as List)
+          .cast<Map<String, dynamic>>()) {
+    if (step['point'] == point.name) {
+      _apply(step, source, inspection);
+    }
+  }
+  final entries = Directory(inspection).existsSync()
+      ? [
+          for (final entry in Directory(inspection).listSync())
+            p.basename(entry.path),
+        ]
+      : <String>[];
+  File(_logPath(source)).writeAsStringSync(
+    '${jsonEncode({'point': point.name, 'inspection': inspection, 'entries': entries..sort(), 'left': _state(source)})}\n',
+    mode: FileMode.append,
+    flush: true,
+  );
+}
+
+void _apply(Map<String, dynamic> step, String source, String inspection) {
+  final suffix = step['suffix'] as String;
+  final target = step['capture'] == true
+      ? preflightCapturePath(inspection, suffix)
+      : '$source$suffix';
+  switch (step['action'] as String) {
+    case 'flip':
+      final file = File(target).openSync(mode: FileMode.append);
+      try {
+        final at = step['offset'] as int;
+        final offset = at < 0 ? file.lengthSync() + at : at;
+        file.setPositionSync(offset);
+        final byte = file.readByteSync();
+        file
+          ..setPositionSync(offset)
+          ..writeByteSync(byte ^ 0xff)
+          ..flushSync();
+      } finally {
+        file.closeSync();
+      }
+    case 'grow':
+      File(target).writeAsBytesSync([0x5a], mode: FileMode.append, flush: true);
+    case 'shrink':
+      final file = File(target).openSync(mode: FileMode.append);
+      try {
+        file.truncateSync(file.lengthSync() - 1);
+      } finally {
+        file.closeSync();
+      }
+    case 'delete':
+      File(target).deleteSync();
+    case 'create':
+      File(target).writeAsBytesSync(List.filled(4096, 0x5a), flush: true);
+    case 'replace':
+      // A different file of the same length, renamed into place.
+      final bytes = File(target).readAsBytesSync();
+      File('$target.other')
+        ..writeAsBytesSync([for (final b in bytes) b ^ 0x01], flush: true)
+        ..renameSync(target);
+    case 'symlink':
+      // A link to a file with the same bytes: only the type tells it apart.
+      final linked = File(target).copySync('$target.linked');
+      File(target).deleteSync();
+      Link(target).createSync(linked.path);
+    case 'directory':
+      File(target).deleteSync();
+      Directory(target).createSync();
+    case 'unreadable':
+      Process.runSync('chmod', ['000', target]);
+    case 'block':
+      // The copy's destination is taken by a directory, so the copy fails.
+      Directory(target).createSync();
+    case 'removeInspection':
+      Directory(inspection).deleteSync(recursive: true);
+    case 'newerVersion':
+      // SQLite's user_version header field, a valid change of equal length.
+      final file = File(target).openSync(mode: FileMode.append);
+      try {
+        file
+          ..setPositionSync(60)
+          ..writeFromSync(
+            Uint8List(4)
+              ..buffer.asByteData().setUint32(0, currentSchemaVersion + 1),
+          )
+          ..flushSync();
+      } finally {
+        file.closeSync();
+      }
+    default:
+      throw StateError('unknown step ${step['action']}');
+  }
+}
+
+/// The type and bytes of each store file at [source].
+Map<String, String> _state(String source) => {
+  for (final suffix in [..._suffixes, '-journal'])
+    suffix: switch (FileSystemEntity.typeSync(
+      '$source$suffix',
+      followLinks: false,
+    )) {
+      FileSystemEntityType.notFound => 'absent',
+      FileSystemEntityType.file =>
+        'file ${sha256.convert(File('$source$suffix').readAsBytesSync())}',
+      FileSystemEntityType.link =>
+        'link ${Link('$source$suffix').targetSync()}',
+      final other => '$other',
+    },
+};
+
+void _remove(String path) {
+  switch (FileSystemEntity.typeSync(path, followLinks: false)) {
+    case FileSystemEntityType.notFound:
+      return;
+    case FileSystemEntityType.directory:
+      Directory(path).deleteSync(recursive: true);
+    case FileSystemEntityType.link:
+      Link(path).deleteSync();
+    default:
+      File(path).deleteSync();
+  }
+}
+
+// ── Fixtures ────────────────────────────────────────────────────────────
+
+/// Rows committed only to the WAL of [_Fixture.build] with a WAL.
+const _walRows = 24;
+
+/// A closed synthetic profile whose files the tests change and restore.
+final class _Fixture {
+  _Fixture._(this.profile, this.path, this.pristine);
+  final AlkionProfile profile;
+  final String path;
+  final Map<String, Uint8List> pristine;
+
+  /// With [wal], the main file, the WAL and the SHM each span more than two
+  /// comparison chunks and end in a tail shorter than one. The WAL holds
+  /// [_walRows] committed rows that the main file does not, as an idle
+  /// producer leaves them; the SHM is arbitrary bytes, which no real SHM
+  /// is. Without [wal], only the main file exists.
+  static Future<_Fixture> build(Directory root, {required bool wal}) async {
+    final store = await proof.openStore(root);
+    final profile = store.profile, path = store.path;
+    try {
+      await proof.seedBeforeBackup(store);
+      await addSyntheticBulk(store, 4 * _chunk);
+    } finally {
+      await store.close();
+    }
+    if (wal) {
+      final producer = sqlite.sqlite3.open(path);
+      final Map<String, Uint8List> saved;
+      try {
+        producer
+          ..execute('PRAGMA journal_mode=WAL')
+          ..execute('PRAGMA wal_autocheckpoint=0')
+          ..execute('BEGIN');
+        final random = Random(3);
+        for (var i = 0; i < _walRows; i++) {
+          producer.execute('INSERT INTO catalog_pins VALUES(?,?,?,?,?,?,?,?)', [
+            profile.profileId,
+            'synthetic-wal',
+            'wal-pin-$i',
+            'wal-digest-$i',
+            'synthetic',
+            syntheticJson(random, 6 * 1024),
+            localBytes({}),
+            '2026-12-14T00:00:00Z',
+          ]);
+        }
+        producer.execute('COMMIT');
+        saved = {
+          for (final suffix in ['', '-wal'])
+            suffix: File('$path$suffix').readAsBytesSync(),
+        };
+      } finally {
+        producer.close();
+      }
+      for (final entry in saved.entries) {
+        File('$path${entry.key}').writeAsBytesSync(entry.value, flush: true);
+      }
+      final random = Random(5);
+      File('$path-shm').writeAsBytesSync([
+        for (var i = 0; i < 2 * _chunk + 777; i++) random.nextInt(256),
+      ], flush: true);
+    }
+    final pristine = {
+      for (final suffix in _suffixes)
+        if (File('$path$suffix').existsSync())
+          suffix: File('$path$suffix').readAsBytesSync(),
+    };
+    expect(pristine.keys, wal ? _suffixes : ['']);
+    for (final entry in pristine.entries) {
+      final length = entry.value.length;
+      expect(length, greaterThan(2 * _chunk), reason: entry.key);
+      expect(length % _chunk, isNot(0), reason: '${entry.key} has a tail');
+    }
+    return _Fixture._(profile, path, pristine);
+  }
+
+  int length(String suffix) => pristine[suffix]!.length;
+
+  /// Restores the pristine store files and removes every plan, log and
+  /// file a step left.
+  void reset() {
+    for (final suffix in [..._suffixes, '-journal']) {
+      _remove('$path$suffix');
+      _remove('$path$suffix.linked');
+      _remove('$path$suffix.other');
+    }
+    for (final entry in pristine.entries) {
+      File('$path${entry.key}').writeAsBytesSync(entry.value, flush: true);
+    }
+    _remove(_planPath(path));
+    _remove(_logPath(path));
+  }
+
+  void plan(List<Map<String, Object?>> steps) =>
+      File(_planPath(path)).writeAsStringSync(jsonEncode(steps), flush: true);
+
+  List<Map<String, dynamic>> log() => [
+    for (final line in File(_logPath(path)).readAsLinesSync())
+      jsonDecode(line) as Map<String, dynamic>,
+  ];
+
+  List<String> points() => [for (final entry in log()) entry['point']];
+
+  Future<LocalStore> open() => LocalStore.open(
+    profile: profile,
+    expectedProfileId: profile.profileId,
+    schema: remoteRecoverySchemaRegistry(),
+    preflightHook: _planHook,
+  );
+
+  /// Plans [steps], expects the open to refuse with [category] (or to throw
+  /// what [matcher] matches) and checks A7: every store file is as the
+  /// hook last left it, and no inspection directory remains.
+  Future<List<String>> expectRefused(
+    List<Map<String, Object?>> steps,
+    String category, {
+    Matcher? matcher,
+  }) async {
+    plan(steps);
+    await expectLater(open(), matcher ?? _category(category));
+    final log = this.log();
+    expect(_state(path), log.last['left'], reason: 'source left as it was');
+    for (final entry in log) {
+      expect(
+        Directory(entry['inspection'] as String).existsSync(),
+        isFalse,
+        reason: 'inspection directory removed',
+      );
+    }
+    return points();
+  }
+}
+
+const _allPoints = [
+  'beforeMainCopy',
+  'beforeWalCopy',
+  'beforeShmCopy',
+  'captureComplete',
+  'beforeFinalCheckpoint',
+];
+
+/// The two checkpoints: a change at capture complete lands before the first
+/// one, a change before the final checkpoint lands between the two.
+const _checkpoints = [
+  PreflightPoint.captureComplete,
+  PreflightPoint.beforeFinalCheckpoint,
+];
+
+/// Offsets A2 names, from a file's length.
+final _positions = <(String, int Function(int length))>[
+  ('the first byte', (length) => 0),
+  ('the last byte of the first chunk', (length) => _chunk - 1),
+  ('the first byte of the second chunk', (length) => _chunk),
+  (
+    'a byte in the tail shorter than a chunk',
+    (length) => length - (length % _chunk) ~/ 2,
+  ),
+  ('the last byte', (length) => length - 1),
+];
+
+void main() {
+  late Directory temp;
+  late _Fixture full;
+  late _Fixture mainOnly;
+  setUpAll(() async {
+    temp = await Directory.systemTemp.createTemp('alkion-preflight-detector-');
+    full = await _Fixture.build(
+      Directory(p.join(temp.path, 'full')),
+      wal: true,
+    );
+    mainOnly = await _Fixture.build(
+      Directory(p.join(temp.path, 'main-only')),
+      wal: false,
+    );
+  });
+  setUp(() {
+    full.reset();
+    mainOnly.reset();
+  });
+  tearDownAll(() async {
+    if (temp.existsSync()) await temp.delete(recursive: true);
+  });
+
+  group('a healthy store', () {
+    test('opens through every hook point in order, with the WAL-only rows '
+        '(A1)', () async {
+      full.plan([]);
+      final store = await full.open();
+      try {
+        expect(
+          (await store.get(
+            "SELECT COUNT(*) FROM catalog_pins WHERE namespace='synthetic-wal'",
+          )).values.single,
+          _walRows,
+        );
+      } finally {
+        await store.close();
+      }
+      expect(full.points(), _allPoints);
+      for (final entry in full.log()) {
+        expect(Directory(entry['inspection'] as String).existsSync(), isFalse);
+      }
+    });
+
+    test('with committed WAL frames and an SHM of arbitrary bytes opens: '
+        'SQLite inspects the capture with its own SHM and never touches the '
+        'copied one (A5)', () async {
+      full.plan([]);
+      final store = await full.open();
+      try {
+        expect(
+          (await store.get(
+            "SELECT COUNT(*) FROM catalog_pins WHERE namespace='synthetic-wal'",
+          )).values.single,
+          _walRows,
+        );
+      } finally {
+        await store.close();
+      }
+      final atFinal = full.log().singleWhere(
+        (entry) => entry['point'] == 'beforeFinalCheckpoint',
+      );
+      final inspection = atFinal['inspection'] as String;
+      // The final checkpoint, which passed, compared the copied SHM with
+      // the source byte for byte after SQLite closed its reader.
+      expect(
+        atFinal['entries'],
+        [
+          p.basename(preflightCapturePath(inspection, '')),
+          p.basename(preflightCapturePath(inspection, '-wal')),
+          'alkion.sqlite-shm',
+          p.basename(preflightCapturePath(inspection, '-shm')),
+        ]..sort(),
+      );
+      expect(
+        p.basename(preflightCapturePath(inspection, '-shm')),
+        isNot('alkion.sqlite-shm'),
+      );
+    });
+
+    test('the preflight reads no store file whole and hashes none (A1)', () {
+      final source = File('lib/store/local_store.dart').readAsStringSync();
+      final start = source.indexOf('  static void _preflight(');
+      final end = source.indexOf('  /// Spec D1, read-only.');
+      expect(start, greaterThan(0));
+      expect(end, greaterThan(start));
+      final preflight = source.substring(start, end);
+      for (final banned in ['sha256', 'readAsBytes', '.convert(']) {
+        expect(preflight, isNot(contains(banned)), reason: banned);
+      }
+    });
+  });
+
+  group('a byte changed in the source refuses (A2)', () {
+    for (final suffix in _suffixes) {
+      for (final (position, offset) in _positions) {
+        for (final point in _checkpoints) {
+          test('${_fileName(suffix)}, $position, at ${point.name}', () async {
+            final at = offset(full.length(suffix));
+            final points = await full.expectRefused([
+              _step(point, 'flip', suffix: suffix, offset: at),
+            ], _changed);
+            expect(points, _allPoints);
+          });
+        }
+      }
+    }
+  });
+
+  group('a source file that changes length, appears, disappears or is '
+      'replaced refuses (A3)', () {
+    for (final suffix in _suffixes) {
+      for (final action in [
+        'grow',
+        'shrink',
+        'delete',
+        'replace',
+        'symlink',
+        'directory',
+      ]) {
+        for (final point in _checkpoints) {
+          test('${_fileName(suffix)}: $action at ${point.name}', () async {
+            await full.expectRefused([
+              _step(point, action, suffix: suffix),
+            ], _changed);
+          });
+        }
+      }
+    }
+    for (final suffix in ['-wal', '-shm']) {
+      for (final point in _checkpoints) {
+        test('${_fileName(suffix)} that was absent appears at '
+            '${point.name}', () async {
+          await mainOnly.expectRefused([
+            _step(point, 'create', suffix: suffix),
+          ], _changed);
+        });
+      }
+    }
+  });
+
+  group('a captured copy changed, truncated, deleted or unreadable before a '
+      'checkpoint refuses (A4)', () {
+    for (final suffix in _suffixes) {
+      for (final action in ['flip', 'shrink', 'delete', 'unreadable']) {
+        for (final point in _checkpoints) {
+          test(
+            '${_fileName(suffix)} capture: $action at ${point.name}',
+            () async {
+              if (action == 'unreadable' && _canReadModeZero(temp)) {
+                markTestSkipped('the test process can read a mode-000 file');
+                return;
+              }
+              await full.expectRefused([
+                _step(
+                  point,
+                  action,
+                  suffix: suffix,
+                  capture: true,
+                  offset: _chunk,
+                ),
+              ], _changed);
+            },
+          );
+        }
+      }
+    }
+    for (final point in _checkpoints) {
+      test('the whole inspection directory removed at ${point.name} fails '
+          'the open; nothing proceeds on a partial capture', () async {
+        // The capture is gone, so the checkpoint refuses; removing the
+        // already removed directory then fails as the documented cleanup
+        // error, which reaches the caller instead.
+        await full.expectRefused(
+          [_step(point, 'removeInspection')],
+          _changed,
+          matcher: throwsA(isA<FileSystemException>()),
+        );
+        full.reset();
+        await (await full.open()).close();
+      });
+    }
+  });
+
+  group('a source change before or during the capture', () {
+    for (final (suffix, point) in [
+      ('', PreflightPoint.beforeMainCopy),
+      ('-wal', PreflightPoint.beforeWalCopy),
+      ('-shm', PreflightPoint.beforeShmCopy),
+    ]) {
+      for (final action in ['grow', 'shrink']) {
+        test('${_fileName(suffix)}: $action before its copy leaves a copy '
+            'of another length, refused at once', () async {
+          final points = await full.expectRefused([
+            _step(point, action, suffix: suffix),
+          ], _changed);
+          expect(
+            points,
+            _allPoints.sublist(0, _allPoints.indexOf(point.name) + 1),
+          );
+        });
+      }
+    }
+
+    test('main file changed after its copy, before the WAL copy, is refused '
+        'at the first checkpoint', () async {
+      final points = await full.expectRefused([
+        _step(PreflightPoint.beforeWalCopy, 'flip', offset: _chunk),
+      ], _changed);
+      expect(points, _allPoints);
+    });
+
+    test('WAL changed after its copy, before the SHM copy, is refused at '
+        'the first checkpoint', () async {
+      final points = await full.expectRefused([
+        _step(PreflightPoint.beforeShmCopy, 'flip', suffix: '-wal', offset: -1),
+      ], _changed);
+      expect(points, _allPoints);
+    });
+
+    test('SHM changed with equal length before its copy is copied whole and '
+        'opens', () async {
+      full.plan([
+        _step(PreflightPoint.beforeShmCopy, 'flip', suffix: '-shm', offset: 5),
+      ]);
+      final store = await full.open();
+      await store.close();
+      expect(full.points(), _allPoints);
+    });
+
+    test('main file changed with equal length before its copy is inspected '
+        'as changed: refused as newer_schema_preserved', () async {
+      // Main only: with a WAL, SQLite would read page 1 from the WAL.
+      final points = await mainOnly.expectRefused([
+        _step(PreflightPoint.beforeMainCopy, 'newerVersion'),
+      ], 'newer_schema_preserved');
+      expect(points, _allPoints);
+    });
+
+    test('WAL removed before its copy fails the copy: no capture, so no '
+        'final checkpoint', () async {
+      final points = await full.expectRefused([
+        _step(PreflightPoint.beforeWalCopy, 'delete', suffix: '-wal'),
+      ], 'corrupt_schema_preserved');
+      expect(points, ['beforeMainCopy', 'beforeWalCopy']);
+    });
+  });
+
+  group('refusal precedence (A6)', () {
+    void malformWal() =>
+        File('${full.path}-wal').writeAsBytesSync(List.filled(64, 0x5a));
+
+    test('a malformed WAL is refused as corrupt_wal_preserved, validated '
+        'from the capture, and the final checkpoint still runs', () async {
+      malformWal();
+      final points = await full.expectRefused([], 'corrupt_wal_preserved');
+      expect(points, _allPoints);
+    });
+
+    test('a failure to copy comes before corrupt_wal_preserved, and without '
+        'a capture no final checkpoint runs', () async {
+      malformWal();
+      final points = await full.expectRefused([
+        _step(
+          PreflightPoint.beforeWalCopy,
+          'block',
+          suffix: '-wal',
+          capture: true,
+        ),
+      ], 'corrupt_schema_preserved');
+      expect(points, ['beforeMainCopy', 'beforeWalCopy']);
+    });
+
+    test('a source change replaces corrupt_wal_preserved', () async {
+      malformWal();
+      await full.expectRefused([
+        _step(PreflightPoint.captureComplete, 'flip', offset: -1),
+      ], _changed);
+    });
+
+    test('the final checkpoint replaces newer_schema_preserved', () async {
+      await mainOnly.expectRefused([
+        _step(PreflightPoint.beforeMainCopy, 'newerVersion'),
+        _step(PreflightPoint.beforeFinalCheckpoint, 'flip', offset: -1),
+      ], _changed);
+    });
+
+    for (final (name, category, sql) in <(String, String, String)>[
+      (
+        'an altered schema shape',
+        'unknown_schema_preserved',
+        'CREATE TABLE synthetic_extra(id TEXT)',
+      ),
+      (
+        'another installation',
+        'foreign_profile',
+        "UPDATE profile_state SET installation_id='foreign-installation'",
+      ),
+      (
+        'a foreign-key violation',
+        'corrupt_schema_preserved',
+        "INSERT INTO sets(profile_id,id,kind,revision) SELECT profile_id,'orphan-set','workoutSet',1 FROM profile_state",
+      ),
+    ]) {
+      test(
+        '$name keeps $category, and the final checkpoint replaces it',
+        () async {
+          final native = sqlite.sqlite3.open(mainOnly.path);
+          try {
+            native
+              ..execute('PRAGMA foreign_keys=OFF')
+              ..execute(sql);
+          } finally {
+            native.close();
+          }
+          expect(File('${mainOnly.path}-wal').existsSync(), isFalse);
+          await mainOnly.expectRefused([], category);
+          _remove(_logPath(mainOnly.path));
+          await mainOnly.expectRefused([
+            _step(PreflightPoint.beforeFinalCheckpoint, 'flip', offset: -1),
+          ], _changed);
+        },
+      );
+    }
+  });
+
+  group('pool recovery runs the same detector (A7)', () {
+    for (final (point, offset) in [
+      (PreflightPoint.captureComplete, _chunk),
+      (PreflightPoint.beforeFinalCheckpoint, -1),
+    ]) {
+      test('a main file byte changed at ${point.name} refuses; admission '
+          'stays closed until an explicit recover', () async {
+        final store = await mainOnly.open();
+        try {
+          final phases = <RecoveryPhase>[];
+          final events = store.recoveryEvents.listen(phases.add);
+          mainOnly.plan([_step(point, 'flip', offset: offset)]);
+          // A statement error takes the preserved close/reopen route.
+          await expectLater(
+            store.writeTransaction(
+              (tx) => tx.execute('INSERT INTO synthetic_missing VALUES(1)'),
+            ),
+            _category(_changed),
+          );
+          expect(store.admission, StoreAdmission.closed);
+          expect(phases.last, RecoveryPhase.failed);
+          final log = mainOnly.log();
+          expect(log.last['point'], 'beforeFinalCheckpoint');
+          expect(_state(mainOnly.path), log.last['left']);
+          for (final entry in log) {
+            expect(
+              Directory(entry['inspection'] as String).existsSync(),
+              isFalse,
+            );
+          }
+          // Undo the change and let an explicit retry recover.
+          _remove(_planPath(mainOnly.path));
+          _apply(
+            _step(point, 'flip', offset: offset),
+            mainOnly.path,
+            log.last['inspection'] as String,
+          );
+          await store.recover();
+          expect(store.admission, StoreAdmission.open);
+          expect(phases.last, RecoveryPhase.ready);
+          await events.cancel();
+        } finally {
+          await store.close();
+        }
+      });
+    }
+  });
+}
+
+/// Whether this process reads a mode-000 file (as root does), which makes
+/// an unreadable capture impossible to stage.
+bool _canReadModeZero(Directory temp) {
+  final probe = File(p.join(temp.path, 'mode-zero-probe'))
+    ..writeAsBytesSync([1]);
+  Process.runSync('chmod', ['000', probe.path]);
+  try {
+    probe.openSync().closeSync();
+    return true;
+  } on FileSystemException {
+    return false;
+  } finally {
+    probe.deleteSync();
+  }
+}
