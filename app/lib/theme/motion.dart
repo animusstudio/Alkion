@@ -663,7 +663,11 @@ class RenderFold extends RenderProxyBox {
       ancestor = ancestor.parent;
     }
     _outer = ancestor as RenderFold?;
-    if (_simulation != null) markNeedsLayout();
+    if (_simulation == null) return;
+    // A motion cut short by a detach (a reparent mid-fold) resumes here.
+    markNeedsLayout();
+    final ticker = _ticker;
+    if (ticker != null && !ticker.isActive) ticker.start();
   }
 
   @override

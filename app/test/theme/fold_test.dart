@@ -339,6 +339,47 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('a fold moved to another parent mid-way keeps opening', (
+    tester,
+  ) async {
+    final key = GlobalKey();
+    Widget moved({required bool open, required bool wrapped}) {
+      final fold = Fold(
+        key: key,
+        open: open,
+        child: const SizedBox(height: 300),
+      );
+      return Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: wrapped
+              ? Padding(padding: EdgeInsets.zero, child: fold)
+              : fold,
+        ),
+      );
+    }
+
+    await tester.pumpWidget(moved(open: false, wrapped: false));
+    await tester.pumpWidget(moved(open: true, wrapped: false));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(frame);
+    }
+    final before = foldHeight(tester);
+    expect(before, inExclusiveRange(0, 300));
+    await tester.pumpWidget(moved(open: true, wrapped: true));
+    var last = foldHeight(tester);
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(frame);
+      final height = foldHeight(tester);
+      expect(height, greaterThanOrEqualTo(last));
+      expect(height - last, lessThanOrEqualTo(300 * .06));
+      last = height;
+    }
+    expect(last, 300, reason: 'the reparented fold finished opening');
+    expect(idle(tester), isTrue);
+  });
+
   test('the curve driver takes base on the shared curve, and the spring '
       'driver settles', () {
     final curve = foldSimulation(FoldDriver.curve, 0, 100, 0);
