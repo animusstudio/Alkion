@@ -14,6 +14,7 @@ import '../theme/motion.dart';
 import '../theme/typography.dart';
 import '../theme/tokens.dart';
 import '../widgets/fit_label.dart';
+import '../widgets/prescription_controls.dart';
 import '../widgets/state_motion.dart';
 import '../widgets/text_motion.dart';
 import '../widgets/w_action_sheet.dart';
@@ -2231,6 +2232,7 @@ class _CustomExerciseFormState extends State<_CustomExerciseForm> {
   late final _name = TextEditingController(text: widget.query);
   late String _profile = widget.state.bundle.measurementProfiles.keys.first;
   final _groups = <String>{};
+  bool _groupsOpen = false;
   @override
   void dispose() {
     _name.dispose();
@@ -2297,55 +2299,63 @@ class _CustomExerciseFormState extends State<_CustomExerciseForm> {
               },
             ),
             const SizedBox(height: 16),
-            ExpansionTile(
+            TrainingDisclosure(
               key: const Key('catalog-custom-groups'),
-              tilePadding: EdgeInsets.zero,
-              title: Text(l.catalogPersonalGroups),
-              subtitle: Text(
-                _groups.isEmpty
-                    ? l.catalogUnclassified
-                    : _groups
-                          .map(
-                            (g) => index.groupLabel(
-                              widget.state.bundle.browse!.groups[g]!,
-                            ),
-                          )
-                          .join(', '),
-              ),
-              children: [
-                Text(
-                  l.catalogPersonalGroupsHint,
-                  style: WorkoutType.body(size: 14, color: context.tokens.dim),
-                ),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    for (final g in index.browseGroups.where(
-                      (g) => g.kind == 'muscle',
-                    ))
-                      FilterChip(
-                        chipAnimationStyle: Motion.chip(context),
-                        key: ValueKey('catalog-custom-group-${g.key}'),
-                        avatar: CatalogGroupIcon(
-                          group: g.key,
-                          color: _groups.contains(g.key)
-                              ? context.tokens.bg
-                              : null,
+              label: l.catalogPersonalGroups,
+              hint: _groups.isEmpty
+                  ? l.catalogUnclassified
+                  : _groups
+                        .map(
+                          (g) => index.groupLabel(
+                            widget.state.bundle.browse!.groups[g]!,
+                          ),
+                        )
+                        .join(', '),
+              expanded: _groupsOpen,
+              onTap: () => setState(() => _groupsOpen = !_groupsOpen),
+            ),
+            Fold(
+              open: _groupsOpen,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    l.catalogPersonalGroupsHint,
+                    style: WorkoutType.body(
+                      size: 14,
+                      color: context.tokens.dim,
+                    ),
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      for (final g in index.browseGroups.where(
+                        (g) => g.kind == 'muscle',
+                      ))
+                        FilterChip(
+                          chipAnimationStyle: Motion.chip(context),
+                          key: ValueKey('catalog-custom-group-${g.key}'),
+                          avatar: CatalogGroupIcon(
+                            group: g.key,
+                            color: _groups.contains(g.key)
+                                ? context.tokens.bg
+                                : null,
+                          ),
+                          label: Text(index.groupLabel(g)),
+                          selected: _groups.contains(g.key),
+                          onSelected: (v) => setState(() {
+                            if (v) {
+                              _groups.add(g.key);
+                            } else {
+                              _groups.remove(g.key);
+                            }
+                          }),
                         ),
-                        label: Text(index.groupLabel(g)),
-                        selected: _groups.contains(g.key),
-                        onSelected: (v) => setState(() {
-                          if (v) {
-                            _groups.add(g.key);
-                          } else {
-                            _groups.remove(g.key);
-                          }
-                        }),
-                      ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 16),
             FilledButton(
