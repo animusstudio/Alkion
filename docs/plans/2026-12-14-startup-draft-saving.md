@@ -46,7 +46,8 @@ reviewed against the same startup record.
   copies when it fires; the save before finish preparation. Owns
   `lib/session/session_manager.dart`, the save scheduling in
   `lib/session/active_session_controller.dart`, the two call sites in
-  `lib/session/active_session_screen.dart`, their tests and the notification mirror tests.
+  `lib/session/active_session_screen.dart`, the logged cue in
+  `lib/session/confirmed_set_feedback.dart`, their tests and the notification mirror tests.
   Full lane. Checks: write-count tests for A13 and A14, the end-and-reopen tests for A15 on a
   real SQLite store, lifecycle tests for A16, the mirror cases of A17.
 - **T4 Phone record.** The coordinator repeats the cold start and ruler drag records with the
@@ -108,8 +109,9 @@ device install or publication without the owner's word.
 | --- | --- | --- | --- |
 | Design review | Done | `178a2322`, `74ee1cf3`, `0ff159cd` | REVISE on the first draft; three saving findings on the second; PASS on the third |
 | T1 Store open detector | Done | `3ac18ca9`..`f47cbb5c`, `1f2a768b`..`deab3e22` | PASS with minors, fixed; re-check PASS with minors |
-| T2 Catalog check | Fixed; checked in the final review | `391fc0dc`..`9dfd0e53`, `2492db81`..`2be61d42` | PASS with minors, fixed (tests and documents only) |
-| T3 Draft saving | Fix re-check open | `383d44e1`, `c4a21bca`, `cb4311dc`..`ebd36326` | PASS with minors, fixed |
+| T2 Catalog check | Done; final review fixes open | `391fc0dc`..`9dfd0e53`, `2492db81`..`2be61d42` | PASS with minors, fixed (tests and documents only) |
+| T3 Draft saving | Done; final review tests open | `383d44e1`, `c4a21bca`, `cb4311dc`..`ebd36326` | PASS with minors, fixed; re-check PASS with minors |
+| Final review | Fixes open | `5f18c985`..`15f1fef2` | PASS with findings to fix before delivery |
 | T4 Phone record | Open | | |
 
 Notes:
@@ -144,9 +146,9 @@ Notes:
   existence check that keeps a cleanup error when the directory is still there.
 - T3 on the host, with a notification active: a ten second drag of 100 ticks makes 10 draft
   saves and no notification post (was 100 saves and 100 posts); a logged set writes as
-  before. Nothing watches the stored draft row, so no screen lags. Open from T3: the
-  logged cue polls owed saves and can be late if another ruler moves within about 120 ms
-  of a log; typed values and the effort chip on an unlogged set count as value ticks.
+  before. Nothing watches the stored draft row, so no screen lags. Found in T3 and closed by its
+  fixes: the logged cue polled owed saves and could be late if another ruler moved within
+  about 120 ms of a log. Typed values and the effort chip on an unlogged set count as value ticks.
 
 - T3 review: the bound is one second plus the write itself; 38 mutations, 29 killed, 7
   redundant guards, 2 test gaps to close. Typed values, removing an optional metric and the
@@ -175,4 +177,28 @@ Notes:
   own checks are tested. `main()` and the two connection choices pass the started load by
   source text only: driving them needs a seam the app does not have.
 
-Next: the T3 fix re-check, the integrated checks and the final review, then the phone record.
+- T3 re-check: nothing to fix; six scratch tests on real SQLite agree with the committed
+  ones and the rebuild counts are unchanged. Held by reading only: the cue's count is taken
+  when the state is copied, and a replayed draft is not treated as current.
+- Integrated checks at `15f1fef2`: `make -C app test` → 5,406 passed, 19 skipped;
+  `make -C app alkion-store-recovery` → PASS (36 cases); `make -C app analyze` and
+  `make -C app format` → clean.
+- Final review of `5f18c985`..`15f1fef2`: no defect found that loses a logged set, opens a
+  changed store or accepts a refused catalog; A1 to A18 each have a test that matches
+  their words. To fix: the tests that keep the store check off the UI isolate no longer
+  fail when it is moved onto it (the work is now too short for their threshold); the A1
+  source test's name claims more than it scans (WAL validation still reads the captured
+  WAL whole, as before this change); two launch tests need a root guard and a cleanup that
+  cannot mask a failure; two catalog entry points reached only from tests are unmarked;
+  the timing log's `store` and `catalog` phases now overlap, so the phone record needs the
+  load's own duration. Tests to add: a timed write held across the selection upgrade, and
+  a typed value driven as a tick on the screen. Left as recorded: the end of the app in
+  A15 is a close and reopen on the host, not a killed process; A16 drives the session
+  manager, not the runtime's observer; no runtime-level backup or close test has a value
+  owed.
+- For the owner, residual: a kill during a drag can lose up to about a second of an
+  unlogged set's edits plus one write; a failed timed save is retried on the next tick,
+  the next immediate event or leaving the app; a full or trimmed cache refuses the open
+  and leaves the store untouched; the gain on a phone is not measured.
+
+Next: the final review fixes and their re-check, the acceptance record, then the phone record.
