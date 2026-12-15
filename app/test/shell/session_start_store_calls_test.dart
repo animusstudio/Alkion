@@ -247,18 +247,22 @@ final class _Launch {
   late SessionManager manager;
   late DayTemplate day;
 
-  /// Store calls counted when the manager registered the workout and when
-  /// the live screen first showed. Writes are every write transaction,
-  /// domain actions only the applied ones: the draft save that precedes
-  /// registration (plan D4) is a write but no domain action.
+  /// Store calls counted when the manager registered the workout and at
+  /// the end of the live screen's first frame. Writes are every write
+  /// transaction, domain actions only the applied ones: the draft save that
+  /// precedes registration (plan D4) is a write but no domain action.
   int? atRegister, actionsAtRegister, atScreen, writesAtScreen, actionsAtScreen;
+
+  /// Every store call in order, with `register` where the manager took the
+  /// workout and `screen` after the live screen's first frame.
+  final events = <String>[];
 
   int get _actions => counter.calls.entries
       .where((e) => e.key.startsWith('apply '))
       .fold(0, (n, e) => n + e.value);
 
   Future<void> mount(WidgetTester tester, {int starts = 1}) async {
-    counter = StoreCallCounter(harness.database);
+    counter = StoreCallCounter(harness.database, log: events);
     await tester.runAsync(() async {
       manager = SessionManager(draftStore: DraftStore.local(counter));
       day = (await DayTemplateRepository.local(
@@ -269,7 +273,19 @@ final class _Launch {
       if (manager.hasActive && atRegister == null) {
         atRegister = counter.total;
         actionsAtRegister = _actions;
+        events.add('register');
       }
+    });
+    // Runs after each frame's build, layout and paint.
+    var noting = true;
+    addTearDown(() => noting = false);
+    tester.binding.addPersistentFrameCallback((_) {
+      if (!noting || atScreen != null) return;
+      if (find.byType(ActiveSessionScreen).evaluate().isEmpty) return;
+      atScreen = counter.total;
+      writesAtScreen = counter.writeTransactions;
+      actionsAtScreen = _actions;
+      events.add('screen');
     });
     addTearDown(() => manager.active?.dispose());
     addTearDown(manager.dispose);
@@ -296,34 +312,36 @@ final class _Launch {
     await settleReal(tester, ticks: 3);
   }
 
-  /// Taps Start and pumps until the live screen shows, noting the counts at
-  /// its first frame, then lets the start finish.
+  /// Taps Start and pumps until the live screen has drawn its first frame.
   Future<void> start(WidgetTester tester) async {
     counter.reset();
+    events.clear();
     atRegister = actionsAtRegister = null;
+    atScreen = writesAtScreen = actionsAtScreen = null;
     await tester.tap(find.text('Start'));
-    for (
-      var i = 0;
-      i < 400 && find.byType(ActiveSessionScreen).evaluate().isEmpty;
-      i++
-    ) {
+    for (var i = 0; i < 400 && atScreen == null; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 2)),
       );
       await tester.pump(const Duration(milliseconds: 1));
     }
     expect(find.byType(ActiveSessionScreen), findsOneWidget);
-    atScreen = counter.total;
-    writesAtScreen = counter.writeTransactions;
-    actionsAtScreen = _actions;
+    expect(atScreen, isNotNull);
   }
 
-  /// Before the live screen showed, nothing was written but the draft save
-  /// that precedes registration.
+  /// Before the live screen's first frame, nothing was written but the
+  /// draft save that precedes registration, and after registration the
+  /// store was asked nothing at all.
   void expectOnlyDraftWrite() {
     expect(actionsAtRegister, 0, reason: counter.summary());
     expect(actionsAtScreen, 0, reason: counter.summary());
     expect(writesAtScreen, lessThanOrEqualTo(1), reason: counter.summary());
+    final register = events.indexOf('register');
+    final screen = events.indexOf('screen');
+    expect(register, isNonNegative, reason: '$events');
+    expect(screen, greaterThan(register), reason: '$events');
+    expect(events.sublist(register + 1, screen), isEmpty, reason: '$events');
+    expect(atScreen, atRegister);
   }
 
   /// Waits until the store has answered everything asked of it so far.
@@ -403,69 +421,87 @@ void main() {
     await harness.unmount(tester);
   });
 
-  testWidgets('an older selection is upgraded after the live screen opens, '
-      'and the workout ends as the build that upgraded first', (tester) async {
-    final old = SyntheticMuscleCatalog();
-    final current = SyntheticMuscleCatalog(previous: old, role: 'secondary');
-    final bundle = current.load();
-    await harness.open(
-      tester,
-      catalog: bundle,
-      seed: (d) => seedOlderDay(d, old),
-    );
-    final launch = _Launch(harness);
-    await launch.mount(tester);
-    await launch.start(tester);
-    expect(
-      launch.atRegister,
-      lessThanOrEqualTo(5),
-      reason: launch.counter.summary(),
-    );
-    launch.expectOnlyDraftWrite();
-    // While the screen's opening transition runs, the upgrade waits.
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
-    );
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(launch.counter.total, launch.atScreen, reason: 'mid-transition');
-    expect(launch.counter.writeTransactions, launch.writesAtScreen);
-    await launch.storeIdle(tester);
-    expect(
-      launch.counter.calls.keys.where((k) => k.startsWith('apply catalog')),
-      isNotEmpty,
-      reason: 'the upgrade committed: ${launch.counter.summary()}',
-    );
-    final controller = launch.manager.active!;
-    final block = controller.draft.blocks.single;
-    expect(block.catalogSelection!.bundleDigest, bundle.digest);
-    late List<BlockState> expected;
-    await tester.runAsync(() async {
-      expected = await referenceBuild(
-        launch.day,
-        harness.database,
-        currentBundle: bundle,
+  for (final reduced in [false, true]) {
+    testWidgets('an older selection is upgraded after the live screen opens, '
+        'and the workout ends as the build that upgraded first'
+        '${reduced ? ' (reduced motion)' : ''}', (tester) async {
+      if (reduced) {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            FakeAccessibilityFeatures.allOn;
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
+      }
+      final old = SyntheticMuscleCatalog();
+      final current = SyntheticMuscleCatalog(previous: old, role: 'secondary');
+      final bundle = current.load();
+      await harness.open(
+        tester,
+        catalog: bundle,
+        seed: (d) => seedOlderDay(d, old),
       );
-    });
-    expect(comparable(block), comparable(expected.single));
+      final launch = _Launch(harness);
+      await launch.mount(tester);
+      await launch.start(tester);
+      expect(
+        launch.atRegister,
+        lessThanOrEqualTo(5),
+        reason: launch.counter.summary(),
+      );
+      launch.expectOnlyDraftWrite();
+      if (!reduced) {
+        // While the screen's opening transition runs, the upgrade waits.
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(launch.counter.total, launch.atScreen, reason: 'mid-transition');
+        expect(launch.counter.writeTransactions, launch.writesAtScreen);
+      }
+      await launch.storeIdle(tester);
+      expect(
+        launch.counter.calls.keys.where((k) => k.startsWith('apply catalog')),
+        isNotEmpty,
+        reason: 'the upgrade committed: ${launch.counter.summary()}',
+      );
+      final screen = launch.events.indexOf('screen');
+      expect(
+        launch.events.indexWhere((e) => e.startsWith('apply catalog')),
+        greaterThan(screen),
+        reason: '${launch.events}',
+      );
+      final controller = launch.manager.active!;
+      final block = controller.draft.blocks.single;
+      expect(block.catalogSelection!.bundleDigest, bundle.digest);
+      late List<BlockState> expected;
+      await tester.runAsync(() async {
+        expected = await referenceBuild(
+          launch.day,
+          harness.database,
+          currentBundle: bundle,
+        );
+      });
+      expect(comparable(block), comparable(expected.single));
 
-    // The next start finds the context current: still no write.
-    await launch.discard(tester);
-    await launch.start(tester);
-    expect(launch.atRegister, lessThanOrEqualTo(5));
-    launch.expectOnlyDraftWrite();
-    await launch.storeIdle(tester);
-    expect(
-      launch.counter.calls.keys.where((k) => k.startsWith('apply catalog')),
-      isEmpty,
-      reason: launch.counter.summary(),
-    );
-    expect(
-      comparable(launch.manager.active!.draft.blocks.single),
-      comparable(expected.single),
-    );
-    await launch.discard(tester);
-    await harness.unmount(tester);
-  });
+      // The next start finds the context current: still no write.
+      await launch.discard(tester);
+      await launch.start(tester);
+      expect(launch.atRegister, lessThanOrEqualTo(5));
+      launch.expectOnlyDraftWrite();
+      await launch.storeIdle(tester);
+      expect(
+        launch.counter.calls.keys.where((k) => k.startsWith('apply catalog')),
+        isEmpty,
+        reason: launch.counter.summary(),
+      );
+      expect(
+        comparable(launch.manager.active!.draft.blocks.single),
+        comparable(expected.single),
+      );
+      await launch.discard(tester);
+      await harness.unmount(tester);
+    });
+  }
 
   testWidgets('a second start while the first is in flight is refused', (
     tester,
