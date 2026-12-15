@@ -6,7 +6,10 @@ import '../theme/app_theme.dart';
 /// is a still dot, because the framework's spinner keeps turning whatever the
 /// system setting says.
 class RowSpinner extends StatelessWidget {
-  const RowSpinner({super.key});
+  const RowSpinner({super.key, this.color});
+
+  /// The mark's colour; the dim text colour when null.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -18,7 +21,7 @@ class RowSpinner extends StatelessWidget {
             dimension: 6,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: context.tokens.dim,
+                color: color ?? context.tokens.dim,
                 shape: BoxShape.circle,
               ),
             ),
@@ -31,7 +34,7 @@ class RowSpinner extends StatelessWidget {
       height: 14,
       child: CircularProgressIndicator(
         strokeWidth: 2,
-        color: context.tokens.dim,
+        color: color ?? context.tokens.dim,
       ),
     );
   }
