@@ -35,7 +35,9 @@ void markTimingMain() {
   _sinceMain.start();
 }
 
-/// The measured phases of the runtime open, in log order.
+/// The measured phases of the runtime open, in log order. `catalog` is the
+/// open's wait for the bundled catalog: the first open's load starts at
+/// process start, so it counts only what is still left when the open asks.
 enum OpenPhase {
   store('store'),
   catalog('catalog'),
