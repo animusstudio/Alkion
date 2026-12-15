@@ -59,7 +59,7 @@ class ProgressSegments extends StatefulWidget {
 class _ProgressSegmentsState extends State<ProgressSegments> {
   late List<ValueNotifier<bool>> _selected = _notifiers();
 
-  /// Where the marker sits when the owner gives no position.
+  /// Where the marker sits when the parent gives no [position].
   late final _resting = ValueNotifier<double>(_selectedIndex());
 
   /// The group and its segments, so the marker finds their boxes when it

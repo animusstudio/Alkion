@@ -44,7 +44,7 @@ class WTabBar extends StatefulWidget {
 class _WTabBarState extends State<WTabBar> {
   late final _selected = ValueNotifier<int>(widget.currentIndex);
 
-  /// Where the marker sits when the owner gives no position.
+  /// Where the marker sits when the parent gives no [position].
   late final _resting = ValueNotifier<double>(
     WTabBar.slotOf(widget.currentIndex).toDouble(),
   );
