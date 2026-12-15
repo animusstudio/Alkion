@@ -3,9 +3,37 @@ import 'press_feedback.dart';
 import 'tokens.dart';
 import 'typography.dart';
 
-/// Build a [ThemeData] with [WorkoutTokens] wired as a [ThemeExtension].
-/// Material's text theme is [WorkoutType.spaceTextTheme].
+/// Themes already built, by brightness and accent, oldest first.
+final _themes = <(Brightness, Color), ThemeData>{};
+
+/// How many themes [buildTheme] keeps: one per brightness and offered accent.
+/// A colour outside [accents] (a test, an older stored value) evicts the
+/// oldest theme instead of growing the cache.
+@visibleForTesting
+final themeCacheLimit = Brightness.values.length * accents.length;
+
+/// Empties the theme cache, so a test starts from no built themes.
+@visibleForTesting
+void clearThemeCache() => _themes.clear();
+
+/// The [ThemeData] for [brightness] and [accent], with [WorkoutTokens] wired
+/// as a [ThemeExtension]. Material's text theme is
+/// [WorkoutType.spaceTextTheme].
+///
+/// Equal arguments return the identical instance. Two separately built
+/// themes are never equal (component themes hold closures), and
+/// `MaterialApp` animates between unequal themes, so a new instance for the
+/// same inputs would replay the theme change.
 ThemeData buildTheme(Brightness brightness, Color accent) {
+  final key = (brightness, accent);
+  final cached = _themes[key];
+  if (cached != null) return cached;
+  final theme = _themes[key] = _createTheme(brightness, accent);
+  if (_themes.length > themeCacheLimit) _themes.remove(_themes.keys.first);
+  return theme;
+}
+
+ThemeData _createTheme(Brightness brightness, Color accent) {
   final tokens = brightness == Brightness.dark
       ? WorkoutTokens.dark(accent)
       : WorkoutTokens.light(accent);

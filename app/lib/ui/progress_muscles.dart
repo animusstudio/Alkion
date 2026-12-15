@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -50,7 +51,9 @@ import 'progress_period.dart';
 ///
 /// [visible] must be true only while this section is on screen: the Progress
 /// tab is the shell's current tab AND Muscles is the selected section. While
-/// false the native body is unmounted (see [ProgressHeatmap]).
+/// false the native body is unmounted (see [ProgressHeatmap]). A
+/// [visibility] listenable, when given, must also be true; only the body
+/// follows its changes, the rest of the section is not rebuilt.
 class ProgressMusclesSection extends StatefulWidget {
   const ProgressMusclesSection({
     super.key,
@@ -60,6 +63,7 @@ class ProgressMusclesSection extends StatefulWidget {
     this.shownWeeks,
     this.onWeeksChanged,
     required this.visible,
+    this.visibility,
     this.bodySurface,
   }) : assert(
          (window == null) == (snapshots == null),
@@ -72,6 +76,7 @@ class ProgressMusclesSection extends StatefulWidget {
   final int? shownWeeks;
   final ValueChanged<int>? onWeeksChanged;
   final bool visible;
+  final ValueListenable<bool>? visibility;
 
   /// Replaces the native body (tests).
   final ProgressBodySurfaceBuilder? bodySurface;
@@ -323,15 +328,25 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection> {
     } else {
       children.addAll([
         const SizedBox(height: 4),
-        _inset(
-          ProgressHeatmap(
+        _inset(switch (widget.visibility) {
+          null => ProgressHeatmap(
             counts: view.periodCounts,
             weeks: weeks,
             visible: widget.visible,
             surface: widget.bodySurface,
             trailing: role,
           ),
-        ),
+          final visibility => ValueListenableBuilder<bool>(
+            valueListenable: visibility,
+            builder: (context, shown, _) => ProgressHeatmap(
+              counts: view.periodCounts,
+              weeks: weeks,
+              visible: widget.visible && shown,
+              surface: widget.bodySurface,
+              trailing: role,
+            ),
+          ),
+        }),
         const SizedBox(height: 4),
         // The line keeps its slot when it is not shown, so a role or period
         // change that adds or removes it remounts nothing below it.

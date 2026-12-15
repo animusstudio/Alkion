@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../catalog_ui/catalog_scope.dart';
 import '../data/models.dart';
 import '../theme/app_theme.dart';
 import '../ui/history_screen.dart';
@@ -31,20 +33,114 @@ class AppShell extends StatefulWidget {
   /// The authenticated user store — forwarded to ProfileScreen for email display.
   final Object? auth;
 
+  /// The current time Today, Progress and History read for their calendar
+  /// day, weeks and windows; null reads [DateTime.now]. Tests fix it so a
+  /// run cannot cross midnight or a week boundary.
+  @visibleForTesting
+  static DateTime Function()? clock;
+
   @override
   State<AppShell> createState() => _AppShellState();
 }
 
 class _AppShellState extends State<AppShell> {
-  int _index = 0;
+  /// The current tab. Only what shows the selection listens to it, so a tab
+  /// switch rebuilds neither the shell nor the mounted tabs.
+  final _tab = ValueNotifier<int>(0);
+  late final List<_TabVisible> _visible = [
+    for (var i = 0; i < 5; i++) _TabVisible(_tab, i),
+  ];
   bool _profileOpened = false;
   bool _planEditorOpen = false;
-  String? _progressTarget;
 
-  /// Bumped per Today target, so a repeated target still opens its section.
-  int _progressRequest = 0;
+  /// Whether the ambient canvas layer shows: on Today, and on Plan outside
+  /// its editors.
+  final _ambient = ValueNotifier<bool>(true);
+
+  @override
+  void initState() {
+    super.initState();
+    _tab.addListener(_syncAmbient);
+    // After Today's first frame the catalog's search index for the language
+    // in use is built when nothing animates, so the exercise picker's first
+    // frame finds it ready. Reading the scope without depending on it keeps
+    // the shell from rebuilding when the catalog state notifies.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context
+          .getInheritedWidgetOfExactType<CatalogScope>()
+          ?.notifier
+          ?.buildIndexWhenIdle(Localizations.localeOf(context).languageCode);
+    });
+  }
+
+  void _syncAmbient() {
+    final index = _tab.value;
+    _ambient.value = index == 0 || (index == 3 && !_planEditorOpen);
+  }
 
   final _planKey = GlobalKey<PlanScreenState>();
+  final _progressKey = GlobalKey<ProgressScreenState>();
+
+  /// The tab screens, built once (and again only when the shell's own
+  /// arguments change), so the IndexedStack keeps identical children.
+  List<Widget>? _tabs;
+
+  @override
+  void didUpdateWidget(AppShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.auth, widget.auth) ||
+        oldWidget.onLogout != widget.onLogout) {
+      _tabs = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final visible in _visible) {
+      visible.dispose();
+    }
+    _tab.removeListener(_syncAmbient);
+    _tab.dispose();
+    _ambient.dispose();
+    super.dispose();
+  }
+
+  List<Widget> _buildTabs() => [
+    TodayScreen(
+      visibility: _visible[0],
+      clock: AppShell.clock,
+      onStart: _start,
+      onOpenPlan: _openPlan,
+      onOpenExercise: _openExercise,
+      onOpenProfile: _openProfile,
+      onResume: _resume,
+      auth: widget.auth,
+    ),
+    ProgressScreen(
+      key: _progressKey,
+      visibility: _visible[1],
+      clock: AppShell.clock,
+    ),
+    HistoryScreen(
+      onOpenProfile: _openProfile,
+      visibility: _visible[2],
+      clock: AppShell.clock,
+    ),
+    PlanScreen(
+      key: _planKey,
+      onStartDay: _start,
+      onEditorChanged: _planEditorChanged,
+    ),
+    if (_profileOpened)
+      ProfileScreen(
+        onClose: _openToday,
+        onLogout: widget.onLogout,
+        auth: widget.auth,
+      )
+    else
+      const SizedBox.shrink(),
+  ];
 
   /// Today hero Start button: start the given (or custom) session; return to Today.
   Future<void> _start(DayTemplate? day) async {
@@ -55,37 +151,79 @@ class _AppShellState extends State<AppShell> {
       onOpenPlan: () => openPlan = true,
     );
     if (mounted) {
-      setState(() => _index = openPlan ? 3 : 0);
+      _selectTab(openPlan ? 3 : 0);
     }
+  }
+
+  void _resume() {
+    final m = context.read<SessionManager>();
+    launcher.openActiveSession(context, m);
+  }
+
+  void _planEditorChanged(bool open) {
+    _planEditorOpen = open;
+    _syncAmbient();
   }
 
   /// Switches to the Progress tab with the given exercise or bodyweight target.
   void _openExercise(String exId) {
-    setState(() {
-      _progressTarget = exId;
-      _progressRequest++;
-      _index = 1;
-    });
+    _progressKey.currentState?.openTarget(exId);
+    _selectTab(1);
   }
+
+  void _openToday() => _selectTab(0);
+
+  void _openPlan() => _selectTab(3);
 
   /// The avatar and bottom destination share the same Profile tab.
   void _openProfile() => _selectTab(4);
 
-  void _selectTab(int index) => setState(() {
-    _index = index;
-    if (index == 4) _profileOpened = true;
-  });
+  void _selectTab(int index) {
+    if (index == 4 && !_profileOpened) {
+      // Profile is built on its first visit; the other tabs keep theirs.
+      setState(() {
+        _profileOpened = true;
+        _tabs = null;
+      });
+    }
+    _tab.value = index;
+  }
 
   /// Back on Today while a Plan editor holds unsaved edits: shows the
   /// editor and asks, and finishes the exit only if the edits are discarded.
   Future<void> _confirmExit() async {
-    setState(() => _index = 3);
+    _selectTab(3);
     final closed = await _planKey.currentState?.requestClose() ?? false;
     if (!mounted) {
       return;
     }
     if (closed) {
       SystemNavigator.pop();
+    }
+  }
+
+  void _onPop(bool didPop, Object? _) {
+    if (didPop) {
+      return;
+    }
+    final index = _tab.value;
+    final tabHandled =
+        index == 3 && (_planKey.currentState?.handleBack() ?? false);
+    switch (decideBack(
+      tabHandled: tabHandled,
+      tabIndex: index,
+      // The hidden tab's typed values are already committed: it lost
+      // focus when it was left.
+      planEditsAtRisk: _planKey.currentState?.hasUnsavedEdits ?? false,
+    )) {
+      case BackAction.none:
+        break;
+      case BackAction.goHome:
+        _selectTab(0);
+      case BackAction.confirmExit:
+        unawaited(_confirmExit());
+      case BackAction.exit:
+        SystemNavigator.pop();
     }
   }
 
@@ -97,83 +235,33 @@ class _AppShellState extends State<AppShell> {
       ToastTabBarClearance(child: _buildShell(context));
 
   Widget _buildShell(BuildContext context) {
-    final manager = context.watch<SessionManager>();
-    final reserveIndicator =
-        manager.active != null && !manager.screenOpen && _index != 0;
+    // A workout runs and its screen is closed: the indicator may show.
+    final workoutAway = context.select<SessionManager, bool>(
+      (m) => m.active != null && !m.screenOpen,
+    );
+    final tabs = _tabs ??= _buildTabs();
     return PopScope(
       canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) {
-          return;
-        }
-        final tabHandled =
-            _index == 3 && (_planKey.currentState?.handleBack() ?? false);
-        switch (decideBack(
-          tabHandled: tabHandled,
-          tabIndex: _index,
-          // The hidden tab's typed values are already committed: it lost
-          // focus when it was left.
-          planEditsAtRisk: _planKey.currentState?.hasUnsavedEdits ?? false,
-        )) {
-          case BackAction.none:
-            break;
-          case BackAction.goHome:
-            setState(() => _index = 0);
-          case BackAction.confirmExit:
-            unawaited(_confirmExit());
-          case BackAction.exit:
-            SystemNavigator.pop();
-        }
-      },
+      onPopInvokedWithResult: _onPop,
       child: Scaffold(
         extendBody: true,
-        body: WorkoutCanvas(
-          ambient: _index == 0 || (_index == 3 && !_planEditorOpen),
+        // Each part that shows the current tab listens to it on its own, so
+        // a tab switch rebuilds only those parts.
+        body: ValueListenableBuilder<bool>(
+          valueListenable: _ambient,
+          builder: (context, ambient, child) =>
+              WorkoutCanvas(ambient: ambient, child: child!),
           child: Stack(
             children: [
-              _TabFade(
-                index: _index,
-                child: Padding(
-                  padding: EdgeInsets.only(top: reserveIndicator ? 60 : 0),
-                  child: IndexedStack(
-                    index: _index,
-                    children: [
-                      TodayScreen(
-                        visible: _index == 0,
-                        onStart: _start,
-                        onOpenPlan: () => _selectTab(3),
-                        onOpenExercise: _openExercise,
-                        onOpenProfile: _openProfile,
-                        onResume: () {
-                          final m = context.read<SessionManager>();
-                          launcher.openActiveSession(context, m);
-                        },
-                        auth: widget.auth,
-                      ),
-                      ProgressScreen(
-                        initialTarget: _progressTarget,
-                        targetRequest: _progressRequest,
-                        visible: _index == 1,
-                      ),
-                      HistoryScreen(onOpenProfile: _openProfile),
-                      PlanScreen(
-                        key: _planKey,
-                        onStartDay: _start,
-                        onEditorChanged: (open) {
-                          if (_planEditorOpen != open) {
-                            setState(() => _planEditorOpen = open);
-                          }
-                        },
-                      ),
-                      if (_profileOpened)
-                        ProfileScreen(
-                          onClose: () => _selectTab(0),
-                          onLogout: widget.onLogout,
-                          auth: widget.auth,
-                        )
-                      else
-                        const SizedBox.shrink(),
-                    ],
+              ValueListenableBuilder<int>(
+                valueListenable: _tab,
+                builder: (context, index, _) => _TabFade(
+                  index: index,
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      top: workoutAway && index != 0 ? 60 : 0,
+                    ),
+                    child: IndexedStack(index: index, children: tabs),
                   ),
                 ),
               ),
@@ -191,36 +279,76 @@ class _AppShellState extends State<AppShell> {
                   ),
                 ),
               ),
-              // Workout-in-progress indicator: compact, top-right, on every tab
-              // EXCEPT Today (index 0), where the resume hero covers it.
-              Builder(
-                builder: (context) {
-                  final manager = context.watch<SessionManager>();
-                  final c = manager.active;
-                  if (c == null || manager.screenOpen || _index == 0) {
+              // Workout-in-progress indicator: compact, top-right, on every
+              // tab EXCEPT Today (index 0), where the resume hero covers it.
+              ValueListenableBuilder<int>(
+                valueListenable: _tab,
+                builder: (context, index, _) {
+                  if (!workoutAway || index == 0) {
                     return const SizedBox.shrink();
                   }
-                  return Positioned(
-                    top: MediaQuery.paddingOf(context).top + 8,
-                    right: 16,
-                    child: SessionIndicator(
-                      startedAt: c.draft.startedAt,
-                      restStart: c.restStart,
-                      restTotal: c.restTotal,
-                      onTap: () => launcher.openActiveSession(context, manager),
-                    ),
+                  return Builder(
+                    builder: (context) {
+                      final manager = context.watch<SessionManager>();
+                      final c = manager.active;
+                      if (c == null || manager.screenOpen) {
+                        return const SizedBox.shrink();
+                      }
+                      return Positioned(
+                        top: MediaQuery.paddingOf(context).top + 8,
+                        right: 16,
+                        child: SessionIndicator(
+                          startedAt: c.draft.startedAt,
+                          restStart: c.restStart,
+                          restTotal: c.restTotal,
+                          onTap: () =>
+                              launcher.openActiveSession(context, manager),
+                        ),
+                      );
+                    },
                   );
                 },
               ),
               Align(
                 alignment: Alignment.bottomCenter,
-                child: WTabBar(currentIndex: _index, onTab: _selectTab),
+                child: ValueListenableBuilder<int>(
+                  valueListenable: _tab,
+                  builder: (context, index, _) =>
+                      WTabBar(currentIndex: index, onTab: _selectTab),
+                ),
               ),
             ],
           ),
         ),
       ),
     );
+  }
+}
+
+/// Whether one tab is the current one: notifies only when that changes.
+class _TabVisible extends ChangeNotifier implements ValueListenable<bool> {
+  _TabVisible(this._tab, this._index) : _value = _tab.value == _index {
+    _tab.addListener(_changed);
+  }
+
+  final ValueListenable<int> _tab;
+  final int _index;
+  bool _value;
+
+  @override
+  bool get value => _value;
+
+  void _changed() {
+    final value = _tab.value == _index;
+    if (value == _value) return;
+    _value = value;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _tab.removeListener(_changed);
+    super.dispose();
   }
 }
 

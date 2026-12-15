@@ -167,12 +167,12 @@ void main() {
               find.byType(SessionHeader),
             );
             expect(
-              header.nextLabel,
+              header.nextLabel.value,
               restNextLabel(l, runtime!.units, next),
               reason: where,
             );
             expect(
-              header.nextLabel.contains(next.block.exercise.name),
+              header.nextLabel.value.contains(next.block.exercise.name),
               !next.block.allSets.any((set) => set.done),
               reason: where,
             );

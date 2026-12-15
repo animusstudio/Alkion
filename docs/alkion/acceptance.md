@@ -6,6 +6,27 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Fast navigation: host checks and phone record, 2026-12-15
+
+[Plan](../plans/2026-12-14-fast-navigation.md), branch `perf/fast-navigation-20261214` @
+`3cae0ec1`.
+
+- PASS on the host: `make -C app test` (5,109 passed, 19 skipped), `make -C app analyze`,
+  `make -C app format`. One review per task. Rebuild and store call budgets are asserted
+  by host tests (plan A2 to A8).
+- Phone record (plan A11): Android 17 phone at 120 Hz, the synthetic year, local release
+  builds with the timing flag at `5af254ac` (before) and `863f284f` (after). Worst build,
+  median of three scripted runs: workout start 165.0 ms before, 52.1 after; ruler drag
+  36.1 ms before, 4.9 after; set log 47.7 ms before, 16.9 after. One pass: History 34.0 ms
+  before, 17.8 after; Progress sections 114.7 ms before, 51.0 after. No crash, ANR or
+  error screen.
+- Unchanged by this plan: cold start (open total about 2.3 s on both builds) and raster
+  times, which miss the 8.3 ms of a 120 Hz frame on the tab screens (9 to 20 ms). The
+  50 ms build on a tab change is the first visit to Profile after a launch.
+- Limits: one pass for the steps outside the live workout; the phone ran some live
+  workout runs at 60 Hz and the mode was not logged per run, so frame counts are not
+  compared.
+
 ## History and Progress UI — 2026-12-15
 
 [Plan](../plans/2026-12-11-history-progress-ui.md), branch `feat/history-progress-ui-20261211`,

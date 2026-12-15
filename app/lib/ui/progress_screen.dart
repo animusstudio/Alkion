@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -14,6 +15,7 @@ import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
+import '../util/dates.dart';
 import '../widgets/fit_label.dart';
 import 'bodyweight_view.dart';
 import 'progress_exercise.dart';
@@ -40,12 +42,16 @@ enum ProgressSection { overview, muscles, exercise, bodyweight }
 /// still lands on it. The target never pins the screen: the switcher reaches
 /// every section afterwards.
 ///
-/// [visible] is whether the Progress tab is the shell's current tab. Nothing
-/// is built and nothing is read until it is first true (the shell's
-/// IndexedStack builds every tab at launch). A section is then built the
-/// first time it is shown and kept, with its own period, role, region, metric
-/// and scroll choices, while another section is shown. The Muscles body is
-/// mounted only while [visible] is true AND Muscles is shown.
+/// Whether the Progress tab is the shell's current tab is read from
+/// [visibility] when given, else from [visible]. The shell passes a
+/// listenable, so showing and hiding the tab does not rebuild the screen,
+/// and opens a target with [ProgressScreenState.openTarget], which acts as a
+/// new [initialTarget] and [targetRequest] do. Nothing is built and nothing
+/// is read until the tab is first shown (the shell's IndexedStack builds
+/// every tab at launch). A section is then built the first time it is shown
+/// and kept, with its own period, role, region, metric and scroll choices,
+/// while another section is shown. The Muscles body is mounted only while
+/// the tab is shown AND Muscles is shown.
 ///
 /// Overview and Muscles share one period (4, 12, 26 or 52 weeks, default 12,
 /// kept while the screen lives, never stored) and one snapshot stream over
@@ -64,12 +70,19 @@ enum ProgressSection { overview, muscles, exercise, bodyweight }
 /// - the tab becomes visible in a later week than the window's newest week.
 ///
 /// At the same moments a failed PR-weeks read alone is read again.
+///
+/// A section shown again is the widget built for it before, so switching
+/// sections or returning to the tab rebuilds only the switcher, and the
+/// header when its scope line changes. A section is built anew when what it
+/// shows changes, and once when the calendar day has changed since it was
+/// built (its dates and windows read the day).
 class ProgressScreen extends StatefulWidget {
   const ProgressScreen({
     super.key,
     this.initialTarget,
     this.targetRequest = 0,
     this.visible = true,
+    this.visibility,
     this.now,
     this.clock,
     this.bodySurface,
@@ -80,6 +93,10 @@ class ProgressScreen extends StatefulWidget {
   final String? initialTarget;
   final int targetRequest;
   final bool visible;
+
+  /// Whether the Progress tab is the shell's current tab; when given it is
+  /// read instead of [visible].
+  final ValueListenable<bool>? visibility;
 
   /// A fixed day the Overview, Muscles and Bodyweight windows end on (tests).
   /// Null reads [clock], or [DateTime.now], each time a window is made.
@@ -106,7 +123,7 @@ class ProgressScreen extends StatefulWidget {
   final Stream<ProgressPrWeeks> Function(ProgressWindow window)? watchPrWeeks;
 
   @override
-  State<ProgressScreen> createState() => _ProgressScreenState();
+  State<ProgressScreen> createState() => ProgressScreenState();
 }
 
 ProgressSection? _sectionFor(String? target) => switch (target) {
@@ -118,10 +135,24 @@ ProgressSection? _sectionFor(String? target) => switch (target) {
 bool _readsSnapshots(ProgressSection section) =>
     section == ProgressSection.overview || section == ProgressSection.muscles;
 
-class _ProgressScreenState extends State<ProgressScreen>
+class ProgressScreenState extends State<ProgressScreen>
     with SingleTickerProviderStateMixin {
   late ProgressSection _section;
   final _built = <ProgressSection>{};
+
+  /// Each built section's widget and the inputs it was built from.
+  final _sections = <ProgressSection, (Object?, Widget)>{};
+
+  /// The calendar day the sections were last built for.
+  String? _sectionsDay;
+
+  /// The header last built and the inputs it was built from, so a section
+  /// change that keeps the title and scope does not rebuild it.
+  (Object?, Widget)? _header;
+
+  /// Whether the Muscles body may show: the tab is visible and Muscles is
+  /// the selected section.
+  final _musclesVisible = ValueNotifier<bool>(false);
 
   /// The exercise the Exercise section opens on, and a generation that
   /// rebuilds it fresh for each new exercise target.
@@ -156,17 +187,54 @@ class _ProgressScreenState extends State<ProgressScreen>
 
   DateTime _clock() => widget.now ?? widget.clock?.call() ?? DateTime.now();
 
+  bool get _visible => widget.visibility?.value ?? widget.visible;
+
   @override
   void initState() {
     super.initState();
     _fade = AnimationController(vsync: this, value: 1);
     _section = ProgressSection.overview;
-    _applyTarget();
-    if (widget.visible) _show();
+    widget.visibility?.addListener(_visibilityChanged);
+    _applyTarget(widget.initialTarget);
+    if (_visible) _show();
+    _syncMusclesVisible();
   }
 
-  void _applyTarget() {
-    final target = widget.initialTarget;
+  void _syncMusclesVisible() =>
+      _musclesVisible.value = _visible && _section == ProgressSection.muscles;
+
+  /// The shell showed or hid the tab. Showing it runs what a return runs;
+  /// the screen rebuilds only when that changed something it shows.
+  void _visibilityChanged() {
+    if (_visible) {
+      final before = _shownState;
+      _show(returning: true);
+      if (before != _shownState || _sectionsDay != isoDate(_clock())) {
+        setState(() {});
+      }
+    }
+    _syncMusclesVisible();
+  }
+
+  /// What [_show] may change; the objects compare by identity.
+  (Object?, Object?, int, int, Object?) get _shownState =>
+      (_snapshots, _prWeeks, _snapshotGeneration, _built.length, _overview);
+
+  /// Opens [target] as a new [ProgressScreen.initialTarget] and
+  /// [ProgressScreen.targetRequest] do: [bwId] opens Bodyweight, anything
+  /// else the Exercise section on that exercise. While the tab is hidden the
+  /// section is built when the tab is next shown.
+  void openTarget(String target) {
+    final from = _section;
+    setState(() {
+      _applyTarget(target);
+      if (_visible) _show();
+    });
+    _syncMusclesVisible();
+    if (_section != from) _playFade();
+  }
+
+  void _applyTarget(String? target) {
     _section = _sectionFor(target) ?? _section;
     if (target != null && target != bwId) {
       _exerciseTarget = target;
@@ -347,19 +415,27 @@ class _ProgressScreenState extends State<ProgressScreen>
         widget.initialTarget != null &&
         (widget.targetRequest != oldWidget.targetRequest ||
             widget.initialTarget != oldWidget.initialTarget);
-    final returning = widget.visible && !oldWidget.visible;
+    if (!identical(widget.visibility, oldWidget.visibility)) {
+      oldWidget.visibility?.removeListener(_visibilityChanged);
+      widget.visibility?.addListener(_visibilityChanged);
+    }
+    final wasVisible = oldWidget.visibility?.value ?? oldWidget.visible;
+    final returning = _visible && !wasVisible;
     final from = _section;
-    if (targeted) _applyTarget();
-    if (widget.visible && (targeted || returning)) {
+    if (targeted) _applyTarget(widget.initialTarget);
+    if (_visible && (targeted || returning)) {
       _show(returning: returning);
     }
+    _syncMusclesVisible();
     if (_section != from) _playFade();
   }
 
   @override
   void dispose() {
+    widget.visibility?.removeListener(_visibilityChanged);
     _stopWidening();
     _fade.dispose();
+    _musclesVisible.dispose();
     super.dispose();
   }
 
@@ -379,6 +455,7 @@ class _ProgressScreenState extends State<ProgressScreen>
       _section = section;
       _show();
     });
+    _syncMusclesVisible();
     if (section != from) _playFade();
   }
 
@@ -390,57 +467,76 @@ class _ProgressScreenState extends State<ProgressScreen>
         ProgressSection.bodyweight => l.progressSectionBodyweight,
       };
 
-  /// Overview and Muscles do not scroll by themselves. Muscles insets its
-  /// own content ([horizontal] 0), so its rows reach the screen edges.
-  Widget _scrolling(
-    BuildContext context,
-    Widget child, {
-    double horizontal = 16,
-  }) => SingleChildScrollView(
-    padding: EdgeInsets.fromLTRB(
-      horizontal,
-      8,
-      horizontal,
-      bottomNavInset(context),
-    ),
-    child: child,
-  );
+  /// The widget built for [section] from [inputs] before, or a new one from
+  /// [build] when the inputs differ.
+  Widget _held(
+    ProgressSection section,
+    Object? inputs,
+    Widget Function() build,
+  ) {
+    final held = _sections[section];
+    if (held != null && held.$1 == inputs) return held.$2;
+    final built = build();
+    _sections[section] = (inputs, built);
+    return built;
+  }
 
-  Widget _child(BuildContext context, ProgressSection section) {
+  Widget _child(ProgressSection section, String day) {
     if (!_built.contains(section)) return const SizedBox.shrink();
+    final now = widget.now ?? widget.clock?.call();
     return switch (section) {
-      ProgressSection.overview => _scrolling(
-        context,
-        ProgressOverviewSection(
-          key: ValueKey('progress-overview-$_snapshotGeneration'),
-          source: _overview,
-          weeks: _weeks,
-          shownWeeks: _shownWeeks,
-          onWeeksChanged: _choosePeriod,
+      ProgressSection.overview => _held(
+        section,
+        (day, _snapshotGeneration, _overview, _weeks, _shownWeeks),
+        () => _SectionScroll(
+          child: ProgressOverviewSection(
+            key: ValueKey('progress-overview-$_snapshotGeneration'),
+            source: _overview,
+            weeks: _weeks,
+            shownWeeks: _shownWeeks,
+            onWeeksChanged: _choosePeriod,
+          ),
         ),
       ),
-      ProgressSection.muscles => _scrolling(
-        context,
-        ProgressMusclesSection(
-          key: ValueKey('progress-muscles-$_snapshotGeneration'),
-          window: _window,
-          snapshots: _snapshots?.stream,
-          weeks: _weeks,
-          shownWeeks: _shownWeeks,
-          onWeeksChanged: _choosePeriod,
-          visible: widget.visible && _section == ProgressSection.muscles,
-          bodySurface: widget.bodySurface,
+      ProgressSection.muscles => _held(
+        section,
+        (
+          day,
+          _snapshotGeneration,
+          _window,
+          _snapshots,
+          _weeks,
+          _shownWeeks,
+          widget.bodySurface,
         ),
-        horizontal: 0,
+        () => _SectionScroll(
+          horizontal: 0,
+          child: ProgressMusclesSection(
+            key: ValueKey('progress-muscles-$_snapshotGeneration'),
+            window: _window,
+            snapshots: _snapshots?.stream,
+            weeks: _weeks,
+            shownWeeks: _shownWeeks,
+            onWeeksChanged: _choosePeriod,
+            visible: true,
+            visibility: _musclesVisible,
+            bodySurface: widget.bodySurface,
+          ),
+        ),
       ),
-      ProgressSection.exercise => ProgressExerciseSection(
-        key: ValueKey('progress-exercise-$_exerciseGeneration'),
-        initialExerciseId: _exerciseTarget,
-        now: widget.now ?? widget.clock?.call(),
+      ProgressSection.exercise => _held(
+        section,
+        (day, _exerciseGeneration, _exerciseTarget, now),
+        () => ProgressExerciseSection(
+          key: ValueKey('progress-exercise-$_exerciseGeneration'),
+          initialExerciseId: _exerciseTarget,
+          now: now,
+        ),
       ),
-      ProgressSection.bodyweight => BodyweightView(
-        now: widget.now ?? widget.clock?.call(),
-      ),
+      ProgressSection.bodyweight => _held(section, (
+        day,
+        now,
+      ), () => BodyweightView(now: now)),
     };
   }
 
@@ -457,17 +553,24 @@ class _ProgressScreenState extends State<ProgressScreen>
     final l = AppLocalizations.of(context);
     final t = context.tokens;
     final top = MediaQuery.paddingOf(context).top;
+    final day = _sectionsDay = isoDate(_clock());
+    final headerInputs = (l.progressTitle, _scope(l), t, top);
+    final heldHeader = _header;
+    final header = heldHeader != null && heldHeader.$1 == headerInputs
+        ? heldHeader.$2
+        : Padding(
+            padding: EdgeInsets.fromLTRB(16, top + 12, 16, 0),
+            child: _ProgressHeader(
+              title: headerInputs.$1,
+              scope: headerInputs.$2,
+              tokens: t,
+            ),
+          );
+    _header = (headerInputs, header);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(16, top + 12, 16, 0),
-          child: _ProgressHeader(
-            title: l.progressTitle,
-            scope: _scope(l),
-            tokens: t,
-          ),
-        ),
+        header,
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
           child: ProgressSegments(
@@ -498,7 +601,7 @@ class _ProgressScreenState extends State<ProgressScreen>
                   for (final section in ProgressSection.values)
                     KeyedSubtree(
                       key: ValueKey('progress-section-body-${section.name}'),
-                      child: _child(context, section),
+                      child: _child(section, day),
                     ),
                 ],
               ),
@@ -508,6 +611,26 @@ class _ProgressScreenState extends State<ProgressScreen>
       ],
     );
   }
+}
+
+/// Overview and Muscles do not scroll by themselves. Muscles insets its own
+/// content ([horizontal] 0), so its rows reach the screen edges.
+class _SectionScroll extends StatelessWidget {
+  const _SectionScroll({required this.child, this.horizontal = 16});
+
+  final Widget child;
+  final double horizontal;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: EdgeInsets.fromLTRB(
+      horizontal,
+      8,
+      horizontal,
+      bottomNavInset(context),
+    ),
+    child: child,
+  );
 }
 
 /// The page title and the scope line under it. Both stay above the scrolling

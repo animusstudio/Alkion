@@ -265,8 +265,11 @@ void main() {
           bundle.variantByKey('loaded_$kind').id,
         );
         await state.materialize(choice, exercises, locale: 'en');
-        final stored = (await state.repository.selectionsForExercise(
-          state.selectionFor(choice)!.exerciseId,
+        final stored = (await runtime.store.readTransaction(
+          (tx) => state.repository.selectionsForExerciseIn(
+            tx,
+            state.selectionFor(choice)!.exerciseId,
+          ),
         )).single;
         expect(
           (stored.resistanceSource, stored.loadConvention),
