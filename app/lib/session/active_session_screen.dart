@@ -1463,7 +1463,9 @@ class _LiveBlockState extends State<_LiveBlock>
         commitPendingInput();
         host._openSetMenu(controller, block, set);
       },
-      onSetChanged: (_, __) => controller.markChanged(),
+      // A ruler, typed value or RIR chip of the live card: a value change of
+      // that set, saved on the timed save while the set is not logged.
+      onSetChanged: (_, set) => controller.valueChanged(set),
       onRir: (_, s, v) => controller.setRirFromPrompt(s, v),
       onMarkNotDone: (_, s) => host._undo(controller, s),
       onRemoveSet: (b, s) => host._removeSet(controller, b, s),
@@ -1508,7 +1510,13 @@ class _LiveCatalogEditorState extends State<_LiveCatalogEditor>
       unit: widget.unit,
       enabled: _enabled,
       onMetricChanged: (metric, text, quantityUnit) =>
-          controller.updateCatalogMetric(set, metric, text, unit: quantityUnit),
+          controller.updateCatalogMetric(
+            set,
+            metric,
+            text,
+            unit: quantityUnit,
+            asValueChange: true,
+          ),
     );
   }
 }

@@ -1,11 +1,57 @@
+import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:meta/meta.dart';
 
 import 'catalog_browse.dart';
 import 'catalog_muscle.dart';
 import 'muscle_schema.dart';
 export 'catalog_browse.dart';
+
+/// The work of the catalog loads run inside [run]: SHA-256 passes and JSON
+/// decodes per file byte list, keyed by identity, and catalog execution
+/// hashes. Only tests install one; each isolate and zone has its own.
+final class CatalogLoadCounter {
+  final hashes = HashMap<List<int>, int>.identity();
+  final decodes = HashMap<List<int>, int>.identity();
+  var executionHashes = 0;
+
+  /// Runs [body] with this counter receiving the catalog work it does.
+  @visibleForTesting
+  T run<T>(T Function() body) =>
+      runZoned(body, zoneValues: {_counterKey: this});
+
+  static final _counterKey = Object();
+  static CatalogLoadCounter? get _current =>
+      Zone.current[_counterKey] as CatalogLoadCounter?;
+}
+
+/// The SHA-256 of one catalog file's [bytes], as lowercase hex.
+String catalogFileSha256(List<int> bytes) {
+  final counter = CatalogLoadCounter._current;
+  if (counter != null) counter.hashes[bytes] = (counter.hashes[bytes] ?? 0) + 1;
+  return sha256.convert(bytes).toString();
+}
+
+/// The JSON value of one catalog file's strict UTF-8 [bytes]; throws
+/// [FormatException] as [utf8] and [jsonDecode] do.
+Object? catalogFileJson(List<int> bytes) {
+  final counter = CatalogLoadCounter._current;
+  if (counter != null) {
+    counter.decodes[bytes] = (counter.decodes[bytes] ?? 0) + 1;
+  }
+  return jsonDecode(utf8.decode(bytes));
+}
+
+/// Records one catalog execution hash for an installed counter.
+void countCatalogExecutionHash() =>
+    CatalogLoadCounter._current?.executionHashes++;
+
+/// A catalog file read once: the object decoded from its bytes and the
+/// SHA-256 of those same bytes.
+typedef CatalogDecodedFile = ({Map<String, dynamic> value, String sha256});
 
 /// The public catalog projection (`catalog.json`, contract C1).
 const catalogPublicFormat = 'alkion-public-exercise-catalog';
@@ -293,12 +339,14 @@ class CatalogBundle {
   List<CatalogVariant> variantsForFamily(String familyId) =>
       List.unmodifiable(variants.values.where((v) => v.familyId == familyId));
 
+  @visibleForTesting
   factory CatalogBundle.fromJsonString(String text, {String? expectedSha256}) =>
       CatalogBundle.fromBytes(
         utf8.encode(text),
         expectedSha256: expectedSha256,
       );
 
+  @visibleForTesting
   factory CatalogBundle.fromBytes(
     List<int> bytes, {
     String? expectedSha256,
@@ -309,12 +357,104 @@ class CatalogBundle {
     List<int>? muscleBundleBytes,
     List<int>? trustedScopeRegistryBytes,
   }) {
-    final digest = sha256.convert(bytes).toString();
+    final digest = catalogFileSha256(bytes);
     if (expectedSha256 != null && expectedSha256 != digest) {
       throw const CatalogFormatException('Catalog digest mismatch');
     }
+    return CatalogBundle._read(
+      () => catalogObject(catalogFileJson(bytes), 'catalog'),
+      digest,
+      readMuscles:
+          muscleBundleBytes == null || trustedScopeRegistryBytes == null
+          ? null
+          : (root) => CatalogMuscleBundle.fromBytes(
+              muscleBundleBytes,
+              root,
+              trustedScopeRegistryBytes,
+              digest,
+            ),
+      readBrowse: browseBytes == null
+          ? null
+          : (revision, variants) => CatalogBrowse.fromBytes(
+              browseBytes,
+              catalogDigest: digest,
+              catalogRevision: revision,
+              catalogVariants: variants,
+              sourceSha256: sourceSha256 ?? '',
+              expectedSha256: browseSha256 ?? '',
+              expectedRevision: browseRevision ?? '',
+            ),
+    );
+  }
+
+  /// The bundle [CatalogBundle.fromBytes] reads, built from files the caller
+  /// has hashed and decoded once each: [catalog], [muscleBundle] and
+  /// [browse] carry the object decoded from a file and the SHA-256 of the
+  /// same bytes, [trustedScopeRegistry] the decoded registry. Every check of
+  /// `fromBytes` runs in the same order, and the decoded values are only
+  /// read. [executionCatalogSha256] is [catalogExecutionCatalogHash] of the
+  /// catalog value when the caller has computed it in this load; otherwise
+  /// it is computed here.
+  factory CatalogBundle.fromDecoded(
+    CatalogDecodedFile catalog, {
+    String? expectedSha256,
+    CatalogDecodedFile? browse,
+    String? browseSha256,
+    String? browseRevision,
+    String? sourceSha256,
+    CatalogDecodedFile? muscleBundle,
+    Map<String, dynamic>? trustedScopeRegistry,
+    String? executionCatalogSha256,
+  }) {
+    final digest = catalog.sha256;
+    if (expectedSha256 != null && expectedSha256 != digest) {
+      throw const CatalogFormatException('Catalog digest mismatch');
+    }
+    return CatalogBundle._read(
+      () => catalog.value,
+      digest,
+      readMuscles: muscleBundle == null || trustedScopeRegistry == null
+          ? null
+          : (root) => CatalogMuscleBundle.fromDecoded(
+              muscleBundle.value,
+              digest: muscleBundle.sha256,
+              catalog: root,
+              trustedScopeRegistry: trustedScopeRegistry,
+              catalogDigest: digest,
+              executionCatalogSha256: executionCatalogSha256,
+            ),
+      readBrowse: browse == null
+          ? null
+          : (revision, variants) => CatalogBrowse.fromDecoded(
+              browse.value,
+              digest: browse.sha256,
+              catalogDigest: digest,
+              catalogRevision: revision,
+              catalogVariants: variants,
+              sourceSha256: sourceSha256 ?? '',
+              expectedSha256: browseSha256 ?? '',
+              expectedRevision: browseRevision ?? '',
+            ),
+    );
+  }
+
+  /// The checks and models of both entry points. [decode] yields the decoded
+  /// catalog, [readMuscles] reads the public muscle files against it (null
+  /// when they were not supplied) and [readBrowse] reads the optional browse
+  /// file against the variants; a browse refusal only marks it `invalid`.
+  static CatalogBundle _read(
+    Map<String, dynamic> Function() decode,
+    String digest, {
+    required CatalogMuscleBundle Function(Map<String, dynamic> root)?
+    readMuscles,
+    required CatalogBrowse Function(
+      String revision,
+      Map<String, CatalogVariant> variants,
+    )?
+    readBrowse,
+  }) {
     try {
-      final root = catalogObject(jsonDecode(utf8.decode(bytes)), 'catalog');
+      final root = decode();
       final format = root['format'];
       final schemaVersion = root['schema_version'];
       final public = format == catalogPublicFormat && schemaVersion == 1;
@@ -324,18 +464,11 @@ class CatalogBundle {
       }
       if (public) {
         publicCatalogSchema.validate(root);
-        if (muscleBundleBytes == null || trustedScopeRegistryBytes == null) {
+        if (readMuscles == null) {
           throw const CatalogFormatException('Public muscle files required');
         }
       }
-      final assessed = public
-          ? CatalogMuscleBundle.fromBytes(
-              muscleBundleBytes!,
-              root,
-              trustedScopeRegistryBytes!,
-              digest,
-            )
-          : null;
+      final assessed = public ? readMuscles!(root) : null;
       final revision = catalogString(
         root['catalog_revision'],
         'catalog_revision',
@@ -673,17 +806,9 @@ class CatalogBundle {
       }
       CatalogBrowse? browse;
       String? browseUnavailableReason = 'missing';
-      if (browseBytes != null) {
+      if (readBrowse != null) {
         try {
-          browse = CatalogBrowse.fromBytes(
-            browseBytes,
-            catalogDigest: digest,
-            catalogRevision: revision,
-            catalogVariants: variants,
-            sourceSha256: sourceSha256 ?? '',
-            expectedSha256: browseSha256 ?? '',
-            expectedRevision: browseRevision ?? '',
-          );
+          browse = readBrowse(revision, variants);
           browseUnavailableReason = null;
         } on Object {
           browseUnavailableReason = 'invalid';
@@ -766,6 +891,7 @@ class CatalogBundle {
       throw CatalogFormatException('Malformed catalog: ${e.runtimeType}');
     }
   }
+
   bool targetMatches(String kind, String id, CatalogVariant v) =>
       switch (kind) {
         'variant' => v.id == id,

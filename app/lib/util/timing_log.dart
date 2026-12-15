@@ -35,7 +35,11 @@ void markTimingMain() {
   _sinceMain.start();
 }
 
-/// The measured phases of the runtime open, in log order.
+/// The measured phases of the runtime open, in log order. `catalog` is the
+/// open's wait for the bundled catalog: the first open's load starts at
+/// process start and runs while the store opens, so it counts only what is
+/// still left when the open asks. The load's own duration has its own line,
+/// [startedCatalogLoadLine].
 enum OpenPhase {
   store('store'),
   catalog('catalog'),
@@ -100,6 +104,42 @@ final class OpenPhases {
     _sink(line);
     return line;
   }
+}
+
+bool _startedCatalogTimed = false;
+
+/// The line of the catalog load started in `main`: its own duration, from
+/// its start to its end. The `open` line's `catalog` phase is only the part
+/// of it the open still waited for.
+String startedCatalogLoadLine(int micros) =>
+    '$timingLogPrefix started-catalog-load duration=${_ms(micros)}';
+
+/// [load] as a loader that logs [startedCatalogLoadLine] when the load ends,
+/// whether it returns or throws. Its result, error and stack trace pass
+/// through unchanged, and nothing of them is logged. [nowMicros] is a
+/// monotonic clock in microseconds; [sink] receives the line.
+Future<T> Function() timedStartedCatalogLoad<T>(
+  Future<T> Function() load, {
+  int Function()? nowMicros,
+  TimingSink? sink,
+}) => () async {
+  final now = nowMicros ?? OpenPhases._stopwatchClock();
+  final start = now();
+  try {
+    return await load();
+  } finally {
+    (sink ?? _print)(startedCatalogLoadLine(now() - start));
+  }
+};
+
+/// [load] timed by [timedStartedCatalogLoad] for the first call of this
+/// process when timing is on; [load] itself otherwise.
+Future<T> Function() timeStartedCatalogLoadIfEnabled<T>(
+  Future<T> Function() load,
+) {
+  if (!timingLogEnabled || _startedCatalogTimed) return load;
+  _startedCatalogTimed = true;
+  return timedStartedCatalogLoad(load);
 }
 
 /// The shell's first-frame line: time since `main` and since the runtime
