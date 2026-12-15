@@ -35,4 +35,28 @@ void main() {
       WorkoutTokens.dark(accents[1]).accent,
     );
   });
+
+  test('every brightness and offered accent stays cached; one more colour '
+      'evicts only the oldest theme', () {
+    clearThemeCache();
+    final keys = [
+      for (final brightness in Brightness.values)
+        for (final accent in accents) (brightness, accent),
+    ];
+    expect(keys, hasLength(themeCacheLimit));
+    final built = {for (final (b, a) in keys) (b, a): buildTheme(b, a)};
+    for (final (b, a) in keys) {
+      expect(identical(buildTheme(b, a), built[(b, a)]), isTrue);
+    }
+
+    buildTheme(Brightness.dark, const Color(0xFF3D7BFF));
+    final (oldestBrightness, oldestAccent) = keys.first;
+    for (final (b, a) in keys.skip(1)) {
+      expect(identical(buildTheme(b, a), built[(b, a)]), isTrue);
+    }
+    expect(
+      identical(buildTheme(oldestBrightness, oldestAccent), built[keys.first]),
+      isFalse,
+    );
+  });
 }
