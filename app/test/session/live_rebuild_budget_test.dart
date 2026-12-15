@@ -36,11 +36,12 @@ const _logBudget = 300;
 
 /// Logging the last set of an exercise over all its frames. Past the frame
 /// it is logged in (held to [_logBudget]), animations rebuild one small
-/// builder each per frame: the finished exercise's spring collapse and the
-/// next one's spring expansion (about 40 frames each), the one-shot entrance
-/// of the blocks the collapse brings into the list's build range and of
-/// their sets (hidden in their collapsed blocks), the toast in both the live
-/// and the covered shell scaffold, and the confirmation line.
+/// builder each per frame: the chevrons of the finished exercise's fold and
+/// the next one's (about 40 frames each; the folds themselves only relay
+/// out), the one-shot entrance of the blocks the collapse brings into the
+/// list's build range and of their sets (hidden in their collapsed blocks),
+/// the toast in both the live and the covered shell scaffold, and the
+/// confirmation line.
 const _logCeiling = 450;
 
 const _variants = [
@@ -196,7 +197,7 @@ final class _Counts {
   /// The app's widgets a rebuild is charged to.
   static const _owners = {
     'Reveal',
-    'SpringExpansion',
+    'Fold',
     'SetLine',
     'LiveSetCard',
     'ExerciseBlock',

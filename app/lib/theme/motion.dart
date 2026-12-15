@@ -347,87 +347,6 @@ class UnitSwap extends StatelessWidget {
   }
 }
 
-/// Interruptible exercise disclosure. Retargets from the current height and
-/// velocity; hidden contents retain identity without painting or hit testing.
-class SpringExpansion extends StatefulWidget {
-  const SpringExpansion({
-    super.key,
-    required this.expanded,
-    required this.child,
-  });
-  final bool expanded;
-  final Widget child;
-  @override
-  State<SpringExpansion> createState() => _SpringExpansionState();
-}
-
-class _SpringExpansionState extends State<SpringExpansion>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  bool _reduce = false;
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController.unbounded(
-      vsync: this,
-      value: widget.expanded ? 1 : 0,
-    );
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _reduce = MediaQuery.of(context).disableAnimations;
-    if (_reduce) {
-      _controller.stop();
-      _controller.value = widget.expanded ? 1 : 0;
-    }
-  }
-
-  @override
-  void didUpdateWidget(SpringExpansion oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.expanded == widget.expanded) return;
-    final target = widget.expanded ? 1.0 : 0.0;
-    if (_reduce) {
-      _controller.stop();
-      _controller.value = target;
-    } else {
-      _controller.animateWith(
-        SpringSimulation(
-          Motion.spring(),
-          _controller.value,
-          target,
-          _controller.velocity,
-          snapToEnd: true,
-        ),
-      );
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _controller,
-    child: widget.child,
-    builder: (context, child) => Offstage(
-      offstage: !widget.expanded && !_controller.isAnimating,
-      child: ClipRect(
-        child: Align(
-          alignment: Alignment.topCenter,
-          heightFactor: _controller.value.clamp(0.0, 1.0),
-          child: child,
-        ),
-      ),
-    ),
-  );
-}
-
 /// The two motions a [Fold] can run on (see [Motion.foldDriver]).
 enum FoldDriver {
   /// The exercise-expansion spring, [Motion.spring]. A retarget keeps the
@@ -535,7 +454,7 @@ class _CurveSimulation extends Simulation {
 /// render object, so a moving fold relays out but rebuilds nothing.
 ///
 /// Once closed the child is dropped, unless [maintainState] keeps it mounted
-/// offstage with its tickers muted. While closing, it takes no pointers and
+/// offstage, where it neither paints nor takes pointers. While closing, it takes no pointers and
 /// is left out of the semantics tree. Under reduced motion the fold reaches
 /// its final height in the frame it changes. Pair it with [FoldChevron].
 class Fold extends StatefulWidget {
@@ -592,12 +511,7 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
         ),
       );
     }
-    if (widget.maintainState) {
-      child = Offstage(
-        offstage: !_shown,
-        child: TickerMode(enabled: _shown, child: child!),
-      );
-    }
+    if (widget.maintainState) child = Offstage(offstage: !_shown, child: child);
     return _FoldBox(
       open: widget.open,
       animate: animate,
