@@ -107,7 +107,7 @@ Integrated checks before delivery: `make -C app analyze`, `make -C app format`, 
 
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
-| T1 Measurement | Done, with gaps listed below | `87f8f087`, `a2654a57` | Review open |
+| T1 Measurement | Done, with gaps listed below | `87f8f087`, `a2654a57` | PASS with minors, none to fix |
 | T2 Fixes | Proposed; waits for the owner | | |
 | T3 After record | Open | | |
 
@@ -151,4 +151,9 @@ Notes:
   main thread during a Today change (so the mechanism behind the body view's cost is likely,
   not shown), and whether stating a frame rate changes the mode.
 
-Next: the review of the T1 code; the owner's word on T2a to T2d.
+- T1 review: with the flag off nothing is marked, registered or scheduled, and the tests show
+  it; the four call sites behave as before. To confirm on the phone with the next record:
+  that the first logged frame follows the tap (the mark and the frame report take their
+  frame numbers from two engine sources).
+
+Next: the owner's word on T2a to T2d.
