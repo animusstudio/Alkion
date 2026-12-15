@@ -195,47 +195,129 @@ void main() {
     });
   }
 
-  testWidgets('a drag during the transfer stops the following at once and '
-      'is never fought', (tester) async {
+  /// The open calves trend closes above the tapped biceps, mid-list: the
+  /// follower scrolls up each frame to keep biceps still.
+  Future<List<_Frame>> calvesToBiceps(
+    WidgetTester tester, {
+    int frames = 60,
+    Map<int, Future<void> Function()> atFrame = const {},
+  }) => _transfer(
+    tester,
+    open: WorkloadMuscle.calves,
+    tap: WorkloadMuscle.biceps,
+    place: _Place.middle,
+    frames: frames,
+    atFrame: atFrame,
+  );
+
+  testWidgets('a row pressed mid-transfer stays under the finger in every '
+      'frame of the press, and the tap it becomes keeps it there', (
+    tester,
+  ) async {
+    await phone(tester);
+    late TestGesture press;
+    late double pressedAt;
+    final held = <double>[];
+    // Back sits above the closing calves trend: following biceps would
+    // scroll it down by the trend's step each frame.
+    final samples = await calvesToBiceps(
+      tester,
+      frames: 90,
+      atFrame: {
+        4: () async {
+          pressedAt = tester.getTopLeft(_row(WorkloadMuscle.back)).dy;
+          press = await tester.startGesture(
+            tester.getCenter(_row(WorkloadMuscle.back)),
+          );
+        },
+        for (var i = 5; i < 16; i++)
+          i: () async =>
+              held.add(tester.getTopLeft(_row(WorkloadMuscle.back)).dy),
+        16: () async => press.up(),
+      },
+    );
+    expect(held, everyElement(moreOrLessEquals(pressedAt, epsilon: .5)));
+    // The tap landed: back opens, and stays where the finger left it.
+    expect(
+      samples.skip(5),
+      everyElement(
+        predicate<_Frame>(
+          (f) => (f.rows[WorkloadMuscle.back]! - pressedAt).abs() <= .5,
+        ),
+      ),
+    );
+    final order = shownOrder(tester);
+    expect(
+      samples.last.folds[order.indexOf(WorkloadMuscle.back)],
+      greaterThan(100),
+    );
+    expect(tester.binding.transientCallbackCount, 0);
+  });
+
+  testWidgets('a press that becomes a drag stops the following at once: the '
+      'offset then moves with the finger only', (tester) async {
     await phone(tester);
     late TestGesture drag;
     final pixels = <double>[];
-    final samples = await _transfer(
+    final rows = <double>[];
+    final moves = <int>{for (var i = 8; i <= 20; i += 2) i};
+    // The press is on biceps, the followed row itself, below the closing
+    // trend; its first move passes the drag slop.
+    final samples = await calvesToBiceps(
       tester,
-      open: WorkloadMuscle.calves,
-      tap: WorkloadMuscle.biceps,
-      place: _Place.middle,
       atFrame: {
         5: () async {
-          drag = await tester.startGesture(const Offset(200, 300));
-          pixels.add(_position(tester).pixels);
+          drag = await tester.startGesture(
+            tester.getCenter(_row(WorkloadMuscle.biceps)),
+          );
         },
-        for (final i in [8, 10, 12, 14, 16])
+        for (var i = 6; i < 40; i++)
           i: () async {
             pixels.add(_position(tester).pixels);
-            await drag.moveBy(const Offset(0, -12));
+            rows.add(tester.getTopLeft(_row(WorkloadMuscle.biceps)).dy);
+            if (moves.contains(i)) await drag.moveBy(const Offset(0, -24));
           },
       },
     );
-    final position = _position(tester);
-    // Down at frame 5, held still until frame 8: the offset did not move,
-    // though the trend above kept closing.
-    expect(pixels[1], pixels[0]);
-    expect(samples[8].folds, isNot(samples[6].folds));
-    // Each move scrolls by the finger only, towards it; nothing pulls back
-    // between moves.
-    for (var i = 2; i < pixels.length; i++) {
-      expect(pixels[i], greaterThanOrEqualTo(pixels[i - 1]));
-      expect(pixels[i] - pixels[i - 1], lessThanOrEqualTo(12 + 1e-6));
+    // Held before the drag: the pressed row stays under the finger.
+    expect(
+      rows[0],
+      moreOrLessEquals(samples.first.rows[WorkloadMuscle.biceps]!, epsilon: .5),
+    );
+    expect(rows[1], moreOrLessEquals(rows[0], epsilon: .5));
+    // From the first move on, the offset changes only on the frames after a
+    // move, by no more than the finger moved, and never back.
+    for (var k = 3; k < pixels.length; k++) {
+      final step = pixels[k] - pixels[k - 1];
+      if (!moves.contains(k + 6 - 1)) {
+        expect(step, 0, reason: 'frame ${k + 6}: moved without the finger');
+      } else {
+        expect(step, inInclusiveRange(0, 24 + 1e-6));
+      }
     }
-    final held = position.pixels;
-    for (var i = 0; i < 30; i++) {
-      await tester.pump(foldFrame);
-    }
-    expect(position.pixels, held, reason: 'no compensation after the drag');
+    expect(pixels.last, greaterThan(pixels.first + 24));
     await drag.up();
     await tester.pumpAndSettle();
     expect(tester.binding.transientCallbackCount, 0);
+  });
+
+  testWidgets('a touch outside the region list mid-transfer leaves the '
+      'following on: the tapped row stays still', (tester) async {
+    await phone(tester);
+    final samples = await calvesToBiceps(
+      tester,
+      atFrame: {
+        5: () async {
+          final list = tester.getTopLeft(
+            find.byKey(const Key('progress-muscles-regions')),
+          );
+          final point = Offset(200, list.dy - 40);
+          expect(point.dy, greaterThan(0), reason: 'above the list, on screen');
+          await tester.tapAt(point);
+        },
+      },
+    );
+    _expectStill(samples, WorkloadMuscle.biceps);
   });
 
   testWidgets('a region change that starts while the last follower winds '
@@ -348,8 +430,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a section hidden mid-transfer settles its folds at once and '
-      'holds no ticker; shown again, nothing replays', (tester) async {
+  testWidgets('a section hidden mid-transfer stops following, settles its '
+      'folds at once and holds no ticker; shown again, nothing replays', (
+    tester,
+  ) async {
     await phone(tester);
     final shown = ValueNotifier(true);
     addTearDown(shown.dispose);
@@ -366,21 +450,27 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+    await tapRegion(tester, WorkloadMuscle.calves);
+    final position = _position(tester);
+    position.jumpTo(position.maxScrollExtent / 2);
+    await tester.pump();
     final order = shownOrder(tester);
-    final closing = order.indexOf(WorkloadMuscle.chest);
-    final opening = order.indexOf(WorkloadMuscle.triceps);
+    final closing = order.indexOf(WorkloadMuscle.calves);
+    final opening = order.indexOf(WorkloadMuscle.biceps);
     final trend = _folds(tester)[closing];
-    await tester.tap(_row(WorkloadMuscle.triceps));
+    await tester.tap(_row(WorkloadMuscle.biceps));
     for (var i = 0; i < 4; i++) {
       await tester.pump(foldFrame);
     }
     expect(_folds(tester)[closing], inExclusiveRange(0, trend));
     expect(tester.binding.transientCallbackCount, greaterThan(0));
 
+    final pixels = position.pixels;
     shown.value = false;
     await tester.pump(foldFrame);
     expect(_folds(tester)[closing], 0);
     expect(_folds(tester)[opening], greaterThan(100));
+    expect(position.pixels, pixels, reason: 'nothing followed while hidden');
     // One more frame drops the closed trend; then nothing is scheduled.
     await tester.pump();
     expect(tester.binding.hasScheduledFrame, isFalse);
@@ -390,8 +480,8 @@ void main() {
     final rest = _folds(tester);
     await tester.pump(foldFrame);
     expect(_folds(tester), rest);
+    expect(position.pixels, pixels);
     expect(tester.binding.transientCallbackCount, 0);
-    expect(find.byType(Fold), findsWidgets);
   });
 }
 
