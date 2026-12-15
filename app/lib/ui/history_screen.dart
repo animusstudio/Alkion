@@ -200,11 +200,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
             final catalog = catalogSnap.data ?? [];
             final catalogMap = {for (final e in catalog) e.id: e};
 
-            // The first visit reads the workouts: the shared reveal shows
-            // the screen at once when they arrive within the grace, and
+            // The first visit reads the workouts: the title shows from the
+            // first frame; below it the shared reveal shows the summary and
+            // the rows at once when they arrive within the grace, and
             // otherwise a skeleton that the centre-out wave uncovers.
             return GlyphReveal(
               loading: !sessionSnap.hasData && !sessionSnap.hasError,
+              fromMark: true,
+              semanticLabel: AppLocalizations.of(context).todayStatLoading,
               skeleton: const _HistorySkeleton(),
               child: _buildBody(
                 context,
@@ -302,6 +305,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
     Widget inset(Widget child, {double top = 0}) =>
         Padding(padding: EdgeInsets.fromLTRB(16, top, 16, 0), child: child);
 
+    // What the read fills in: covered, with the summary's top edge where the
+    // first visit's reveal begins.
+    Widget read(Widget child, {Key? key, bool top = false}) =>
+        GlyphRevealMark(key: key, top: top, child: child);
+
     // ── Build ────────────────────────────────────────────────────────────────
     // No horizontal padding: workout rows run edge to edge so their press
     // highlight does; everything else, hairlines included, is inset 16 dp.
@@ -322,62 +330,75 @@ class _HistoryScreenState extends State<HistoryScreen> {
             tokens: tokens,
           ),
         ),
-        inset(
-          _Summary(
-            window: recent,
-            units: units,
-            state: sessionsFailed
-                ? _SummaryState.failed
-                : sessionsLoaded
-                ? _SummaryState.read
-                : _SummaryState.loading,
-            tokens: tokens,
+        read(
+          top: true,
+          inset(
+            _Summary(
+              window: recent,
+              units: units,
+              state: sessionsFailed
+                  ? _SummaryState.failed
+                  : sessionsLoaded
+                  ? _SummaryState.read
+                  : _SummaryState.loading,
+              tokens: tokens,
+            ),
+            top: 26,
           ),
-          top: 26,
         ),
 
         if (sessions.any((s) => !s.dateAvailable))
-          inset(
-            Text(
-              l.alkionDateWindowUnavailable(
-                sessions.where((s) => !s.dateAvailable).length,
+          read(
+            inset(
+              Text(
+                l.alkionDateWindowUnavailable(
+                  sessions.where((s) => !s.dateAvailable).length,
+                ),
+                style: WorkoutType.mono(size: 12, color: tokens.faint),
               ),
-              style: WorkoutType.mono(size: 12, color: tokens.faint),
+              top: 8,
             ),
-            top: 8,
           ),
         // Empty state
         if (sessionsLoaded && !sessionsFailed && sessions.isEmpty)
-          inset(
-            Center(
-              child: Text(
-                l.historyEmpty,
-                style: WorkoutType.body(size: 13, color: tokens.faint),
+          read(
+            inset(
+              Center(
+                child: Text(
+                  l.historyEmpty,
+                  style: WorkoutType.body(size: 13, color: tokens.faint),
+                ),
               ),
+              top: 24,
             ),
-            top: 24,
           ),
 
         // Week sections
         for (final wk in weekKeys) ...[
-          inset(_WeekHeader(weekKey: wk, tokens: tokens), top: 26),
+          read(
+            key: ValueKey(('week', wk)),
+            inset(_WeekHeader(weekKey: wk, tokens: tokens), top: 26),
+          ),
           for (final session in groups[wk]!)
-            SessionCard(
-              key: ValueKey(session.id),
-              session: session,
-              onOpenProfile: widget.onOpenProfile,
-              catalogMap: catalogMap,
-              catalogLoaded: catalogLoaded,
-              sessionRepo: _sessionRepo,
-              units: units,
-              resumeState: resumeStateFor(
-                activeSessionId: activeSessionId,
-                lastFinished: lastFinished,
-                sessionId: session.id,
-                now: now,
+            read(
+              key: ValueKey(('row', session.id)),
+              SessionCard(
+                key: ValueKey(session.id),
+                session: session,
+                onOpenProfile: widget.onOpenProfile,
+                catalogMap: catalogMap,
+                catalogLoaded: catalogLoaded,
+                sessionRepo: _sessionRepo,
+                units: units,
+                resumeState: resumeStateFor(
+                  activeSessionId: activeSessionId,
+                  lastFinished: lastFinished,
+                  sessionId: session.id,
+                  now: now,
+                ),
+                onResume: () => _onResume(session.id),
+                onDeleted: () => manager.forgetFinished(session.id),
               ),
-              onResume: () => _onResume(session.id),
-              onDeleted: () => manager.forgetFinished(session.id),
             ),
         ],
       ],
@@ -385,23 +406,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 }
 
-/// History's shape while its first read runs: the title and count, the
-/// summary band, then a week of workout rows.
+/// History's shape below its title while its first read runs: the summary
+/// band, then a week of workout rows.
 class _HistorySkeleton extends StatelessWidget {
   const _HistorySkeleton();
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(
-      16,
-      8 + MediaQuery.paddingOf(context).top,
-      16,
-      0,
-    ),
-    child: const GlyphSkeleton.blocks([
-      GlyphBlock(28, widthFactor: .4),
-      GlyphBlock(14, widthFactor: .3, gap: 8),
-      GlyphBlock(12, widthFactor: .35, gap: 26),
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.fromLTRB(16, 26, 16, 0),
+    child: GlyphSkeleton.blocks([
+      GlyphBlock(12, widthFactor: .35),
       GlyphBlock(48, gap: 8),
       GlyphBlock(12, widthFactor: .3, gap: 26),
       GlyphBlock(52, gap: 12),
@@ -518,7 +532,8 @@ class _Header extends StatelessWidget {
 
 /// Whether the summary's workouts are read.
 enum _SummaryState {
-  /// Not yet: every figure is a `—` spoken as loading.
+  /// Not yet: every figure is a `—`, covered by the first visit's reveal,
+  /// which says it is loading.
   loading,
 
   /// The read failed: every figure is a `—` spoken, and shown, as not

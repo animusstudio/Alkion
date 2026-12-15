@@ -290,6 +290,7 @@ class GlyphReveal extends StatefulWidget {
     this.highlight,
     this.semanticLabel,
     this.revealOnMount = false,
+    this.fromMark = false,
     @visibleForTesting this.front,
   }) : builder = null;
 
@@ -304,7 +305,8 @@ class GlyphReveal extends StatefulWidget {
     this.semanticLabel,
     @visibleForTesting this.front,
   }) : child = null,
-       revealOnMount = false;
+       revealOnMount = false,
+       fromMark = false;
 
   final bool loading;
   final Widget skeleton;
@@ -321,6 +323,13 @@ class GlyphReveal extends StatefulWidget {
   /// Spoken while loading; null when the surrounding UI already says it.
   final String? semanticLabel;
   final bool revealOnMount;
+
+  /// Whether the cover, the skeleton and the front start at the top of the
+  /// [child]'s [GlyphRevealMark] with `top` set instead of at the top of the
+  /// child. What sits above that mark (a screen's title) shows from the first
+  /// frame and stays interactive; only the marked parts are kept from
+  /// pointers and semantics while covered.
+  final bool fromMark;
 
   /// How the front advances; [Motion.revealFront] when null.
   final RevealFront? front;
@@ -345,6 +354,50 @@ class GlyphReveal extends StatefulWidget {
   State<GlyphReveal> createState() => _GlyphRevealState();
 }
 
+/// Marks part of a [GlyphReveal.fromMark] child as loading content: while
+/// the reveal covers it, it takes no pointer and is not announced. The mark
+/// with [top] set is where the cover, the skeleton and the front begin; use
+/// it once per reveal. Outside such a reveal it does nothing.
+class GlyphRevealMark extends StatelessWidget {
+  const GlyphRevealMark({super.key, this.top = false, required this.child});
+
+  final bool top;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<_RevealScope>();
+    final covered = scope?.covered ?? false;
+    final link = top ? scope?.link : null;
+    return IgnorePointer(
+      ignoring: covered,
+      child: ExcludeSemantics(
+        excluding: covered,
+        child: link == null
+            ? child
+            : CompositedTransformTarget(link: link, child: child),
+      ),
+    );
+  }
+}
+
+/// Whether a reveal's content is covered, and the link its layer follows
+/// when it starts at a [GlyphRevealMark].
+class _RevealScope extends InheritedWidget {
+  const _RevealScope({
+    required this.covered,
+    required this.link,
+    required super.child,
+  });
+
+  final bool covered;
+  final LayerLink? link;
+
+  @override
+  bool updateShouldNotify(_RevealScope old) =>
+      covered != old.covered || link != old.link;
+}
+
 enum _Phase {
   /// Loading within the grace: the space is held, nothing is painted.
   pending,
@@ -361,6 +414,7 @@ enum _Phase {
 }
 
 class _GlyphRevealState extends State<GlyphReveal> {
+  final _link = LayerLink();
   final _field = _GlyphField();
   final _grid = _RevealGridCache();
   late _Phase _phase;
@@ -530,10 +584,14 @@ class _GlyphRevealState extends State<GlyphReveal> {
             // Kept content under the cover or the skeleton cannot be seen, so
             // it takes no pointer and is not announced; the front opens it.
             child: IgnorePointer(
-              ignoring: loading,
+              ignoring: loading && !widget.fromMark,
               child: ExcludeSemantics(
-                excluding: loading,
-                child: RepaintBoundary(child: built),
+                excluding: loading && !widget.fromMark,
+                child: _RevealScope(
+                  covered: loading,
+                  link: widget.fromMark ? _link : null,
+                  child: RepaintBoundary(child: built),
+                ),
               ),
             ),
           );
@@ -545,20 +603,34 @@ class _GlyphRevealState extends State<GlyphReveal> {
       );
     }
     final cover = widget.cover ?? tokens.bg;
-    Widget overlay(Widget child) => Positioned.fill(
-      key: GlyphReveal.overlayKey,
-      child: speak(IgnorePointer(child: RepaintBoundary(child: child))),
-    );
+    Widget overlay(Widget child) {
+      final layer = speak(IgnorePointer(child: RepaintBoundary(child: child)));
+      return Positioned.fill(
+        key: GlyphReveal.overlayKey,
+        child: widget.fromMark
+            // Moved down to the mark, and gone while the mark is not painted
+            // (scrolled away).
+            ? CompositedTransformFollower(
+                link: _link,
+                showWhenUnlinked: false,
+                child: layer,
+              )
+            : layer,
+      );
+    }
+
     final Widget? layer = switch (phase) {
       _Phase.shown => null,
       _Phase.pending => overlay(ColoredBox(color: cover)),
       _Phase.skeleton => overlay(ColoredBox(color: cover, child: skeleton)),
       _Phase.revealing => overlay(_dissolve(context, cover, skeleton)),
     };
-    return Stack(
+    final stack = Stack(
       fit: StackFit.passthrough,
       children: [content, if (layer != null) layer],
     );
+    // A layer moved down to the mark reaches past the bottom edge.
+    return widget.fromMark ? ClipRect(child: stack) : stack;
   }
 
   /// The moving front. It runs on the clock of the shape's longest dissolve

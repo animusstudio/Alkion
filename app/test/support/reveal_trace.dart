@@ -66,18 +66,21 @@ RevealSample sampleReveal(WidgetTester tester, {Finder? of}) {
 }
 
 /// Pumps [frames] 120 Hz frames, sampling the reveal under [of] after each;
-/// [atFrame] runs before the frame of that index is pumped.
+/// [atFrame] runs before the frame of that index is pumped; [onFrame] after
+/// each frame is sampled.
 Future<List<RevealSample>> traceReveal(
   WidgetTester tester, {
   int frames = 90,
   Finder? of,
   Map<int, Future<void> Function()> atFrame = const {},
+  void Function()? onFrame,
 }) async {
   final samples = <RevealSample>[];
   for (var i = 0; i < frames; i++) {
     await atFrame[i]?.call();
     await tester.pump(revealFrame);
     samples.add(sampleReveal(tester, of: of));
+    onFrame?.call();
   }
   return samples;
 }
