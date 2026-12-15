@@ -17,6 +17,7 @@ import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import '../util/dates.dart';
 import '../widgets/fit_label.dart';
+import '../widgets/settle.dart';
 import 'bodyweight_view.dart';
 import 'progress_exercise.dart';
 import 'progress_heatmap.dart' show ProgressBodySurfaceBuilder;
@@ -159,7 +160,9 @@ class ProgressScreenState extends State<ProgressScreen>
   String? _exerciseTarget;
   int _exerciseGeneration = 0;
 
-  late final AnimationController _fade;
+  /// The section control's marker and the content's settle for a section
+  /// change, one clock for both. Its ticker runs only while a change moves.
+  late final SettleClock _settle;
 
   // Shared by Overview and Muscles; null until one of them is first shown.
   // [_connect] replaces them together and bumps [_snapshotGeneration], which
@@ -192,10 +195,10 @@ class ProgressScreenState extends State<ProgressScreen>
   @override
   void initState() {
     super.initState();
-    _fade = AnimationController(vsync: this, value: 1);
     _section = ProgressSection.overview;
     widget.visibility?.addListener(_visibilityChanged);
     _applyTarget(widget.initialTarget);
+    _settle = SettleClock(vsync: this, slot: _section.index);
     if (_visible) _show();
     _syncMusclesVisible();
   }
@@ -212,6 +215,9 @@ class ProgressScreenState extends State<ProgressScreen>
       if (before != _shownState || _sectionsDay != isoDate(_clock())) {
         setState(() {});
       }
+    } else {
+      // Hidden: nothing left moving.
+      _settle.snap();
     }
     _syncMusclesVisible();
   }
@@ -231,7 +237,7 @@ class ProgressScreenState extends State<ProgressScreen>
       if (_visible) _show();
     });
     _syncMusclesVisible();
-    if (_section != from) _playFade();
+    if (_section != from) _moveSettle();
   }
 
   void _applyTarget(String? target) {
@@ -422,32 +428,31 @@ class ProgressScreenState extends State<ProgressScreen>
     final wasVisible = oldWidget.visibility?.value ?? oldWidget.visible;
     final returning = _visible && !wasVisible;
     final from = _section;
+    if (wasVisible && !_visible) _settle.snap();
     if (targeted) _applyTarget(widget.initialTarget);
     if (_visible && (targeted || returning)) {
       _show(returning: returning);
     }
     _syncMusclesVisible();
-    if (_section != from) _playFade();
+    if (_section != from) _moveSettle();
   }
 
   @override
   void dispose() {
     widget.visibility?.removeListener(_visibilityChanged);
     _stopWidening();
-    _fade.dispose();
+    _settle.dispose();
     _musclesVisible.dispose();
     super.dispose();
   }
 
-  void _playFade() {
-    final duration = Motion.of(context, Motion.fast);
-    if (duration == Duration.zero) {
-      _fade.value = 1;
-      return;
-    }
-    _fade.duration = duration;
-    _fade.forward(from: .35);
-  }
+  /// Moves the marker and the content to the section now shown: over
+  /// [Motion.fast] while the tab is shown, at once while it is hidden (a
+  /// section opened for a target moves with the tab change).
+  void _moveSettle() => _settle.moveTo(
+    _section.index,
+    duration: _visible ? Motion.of(context, Motion.fast) : Duration.zero,
+  );
 
   void _select(ProgressSection section) {
     final from = _section;
@@ -456,7 +461,7 @@ class ProgressScreenState extends State<ProgressScreen>
       _show();
     });
     _syncMusclesVisible();
-    if (section != from) _playFade();
+    if (section != from) _moveSettle();
   }
 
   String _label(AppLocalizations l, ProgressSection section) =>
@@ -576,6 +581,7 @@ class ProgressScreenState extends State<ProgressScreen>
           child: ProgressSegments(
             key: const Key('progress-sections'),
             label: l.progressSectionsLabel,
+            position: _settle,
             options: [
               for (final section in ProgressSection.values)
                 (
@@ -593,8 +599,8 @@ class ProgressScreenState extends State<ProgressScreen>
           child: MediaQuery.removePadding(
             context: context,
             removeTop: true,
-            child: FadeTransition(
-              opacity: _fade,
+            child: SettleTransform(
+              clock: _settle,
               child: IndexedStack(
                 index: _section.index,
                 children: [

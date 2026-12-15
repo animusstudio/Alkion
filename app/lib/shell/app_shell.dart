@@ -16,6 +16,7 @@ import '../ui/today_screen.dart';
 import '../session/session_manager.dart';
 import '../theme/motion.dart';
 import '../theme/workout_canvas.dart';
+import '../widgets/settle.dart';
 import '../widgets/w_toast.dart';
 import 'back_dispatch.dart';
 import 'session_launcher.dart' as launcher;
@@ -43,10 +44,15 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell>
+    with SingleTickerProviderStateMixin {
   /// The current tab. Only what shows the selection listens to it, so a tab
   /// switch rebuilds neither the shell nor the mounted tabs.
   final _tab = ValueNotifier<int>(0);
+
+  /// The marker's position and the content's settle for a tab change, one
+  /// clock for both. Its ticker runs only while a change moves.
+  late final _settle = SettleClock(vsync: this, slot: WTabBar.slotOf(0));
   late final List<_TabVisible> _visible = [
     for (var i = 0; i < 5; i++) _TabVisible(_tab, i),
   ];
@@ -145,6 +151,7 @@ class _AppShellState extends State<AppShell> {
     }
     _tab.removeListener(_syncAmbient);
     _tab.dispose();
+    _settle.dispose();
     _ambient.dispose();
     _manager?.routeState.removeListener(_routeChanged);
     _away?.dispose();
@@ -243,6 +250,15 @@ class _AppShellState extends State<AppShell> {
         _tabs = null;
       });
     }
+    if (index != _tab.value) {
+      // A tab changed under the workout's screen shows at once, and is not
+      // moving when the screen leaves.
+      final seen = _manager!.routeState.value == WorkoutRouteState.closed;
+      _settle.moveTo(
+        WTabBar.slotOf(index),
+        duration: seen ? Motion.of(context, Motion.fast) : Duration.zero,
+      );
+    }
     _tab.value = index;
   }
 
@@ -311,11 +327,8 @@ class _AppShellState extends State<AppShell> {
                 listenable: _inset!,
                 builder: (context, _) {
                   final index = _tab.value;
-                  return _TabFade(
-                    index: index,
-                    // A tab changed under the workout's screen shows at once.
-                    fade:
-                        _manager!.routeState.value == WorkoutRouteState.closed,
+                  return SettleTransform(
+                    clock: _settle,
                     child: Padding(
                       padding: EdgeInsets.only(
                         top: away.value && index != 0 ? 60 : 0,
@@ -373,8 +386,11 @@ class _AppShellState extends State<AppShell> {
                 alignment: Alignment.bottomCenter,
                 child: ValueListenableBuilder<int>(
                   valueListenable: _tab,
-                  builder: (context, index, _) =>
-                      WTabBar(currentIndex: index, onTab: _selectTab),
+                  builder: (context, index, _) => WTabBar(
+                    currentIndex: index,
+                    onTab: _selectTab,
+                    position: _settle,
+                  ),
                 ),
               ),
             ],
@@ -410,50 +426,4 @@ class _TabVisible extends ChangeNotifier implements ValueListenable<bool> {
     _tab.removeListener(_changed);
     super.dispose();
   }
-}
-
-/// Soft-cut between tabs: quickly fades the (state-preserving) IndexedStack
-/// back in whenever the index changes, unless [fade] is off.
-class _TabFade extends StatefulWidget {
-  const _TabFade({
-    required this.index,
-    required this.fade,
-    required this.child,
-  });
-  final int index;
-  final bool fade;
-  final Widget child;
-
-  @override
-  State<_TabFade> createState() => _TabFadeState();
-}
-
-class _TabFadeState extends State<_TabFade>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: Motion.fast,
-    value: 1.0,
-  );
-
-  @override
-  void didUpdateWidget(_TabFade old) {
-    super.didUpdateWidget(old);
-    if (old.index == widget.index) return;
-    if (widget.fade && !MediaQuery.of(context).disableAnimations) {
-      _c.forward(from: 0.35);
-    } else {
-      _c.value = 1;
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      FadeTransition(opacity: _c, child: widget.child);
 }
