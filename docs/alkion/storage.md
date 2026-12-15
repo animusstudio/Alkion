@@ -53,9 +53,11 @@ exists, and its refusal replaces any refusal from inspection. The comparison
 reads both files in 64 KiB chunks and holds neither in memory; no store file is
 hashed. A capture lost from temporary storage is a refusal, never an
 acceptance, and so is an inspection directory gone from temporary storage: it
-is refused as a changed source, and its absence at cleanup is not an error. A
-source file that cannot be read at a checkpoint keeps its file system error
-form (see below). Inspection opens the copy
+is refused as a changed source once the capture exists, and its absence at
+cleanup is not an error. A source file that cannot be read at the last
+comparison keeps its file system error form (see below); one that cannot be
+read at the first comparison only is refused as `corrupt_schema_preserved`.
+Inspection opens the copy
 READONLY, observing committed WAL. It never uses an immutable main-only
 inspection. SQLite can create disposable sidecars on the copy, including its own
 SHM; original paths are untouched. The inspection directory is removed after

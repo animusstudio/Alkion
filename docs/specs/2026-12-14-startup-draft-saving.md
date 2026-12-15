@@ -82,8 +82,9 @@ them.
   file absent from the inventory is still absent. The comparison reads bounded chunks and holds neither file in
   memory. A capture that is missing or unreadable at a checkpoint refuses with the same code,
   and so does an inspection directory that is gone: its absence at cleanup is not an error,
-  so the refusal stands. A source that cannot be read at a checkpoint keeps its file system
-  error form, as before.
+  so the refusal stands. A source that cannot be read at the final checkpoint keeps its file
+  system error form, as before; one that cannot be read at the first checkpoint only is
+  refused as `corrupt_schema_preserved`.
   *Why this is not weaker:* the digest existed only to detect a change of the source during
   inspection, and byte equality with what was inspected decides that exactly. A change that
   reaches the source before the capture of that file completes is either copied whole, so the
