@@ -437,14 +437,9 @@ void main() {
         () => _navigator(tester).canPop(),
       );
       final fromHistory = await _trace(tester, frames: 50);
-      // History's own row follows the workout it now resumes (its actions
-      // change); the shell around it holds still.
-      _expectStill(
-        [...resuming, ...fromHistory],
-        row,
-        'resume from History',
-        chromeOnly: true,
-      );
+      // The row takes the workout it now resumes (its actions change) only
+      // under the route: History, the row included, holds still.
+      _expectStill([...resuming, ...fromHistory], row, 'resume from History');
       expectStates([
         WorkoutRouteState.opening,
         WorkoutRouteState.open,
