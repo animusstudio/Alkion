@@ -107,9 +107,9 @@ device install or publication without the owner's word.
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
 | Design review | Done | `178a2322`, `74ee1cf3`, `0ff159cd` | REVISE on the first draft; three saving findings on the second; PASS on the third |
-| T1 Store open detector | Fixes open | `3ac18ca9`..`f47cbb5c` | PASS with minors: no window found where a changed source opens; test and document gaps |
+| T1 Store open detector | Fix re-check open | `3ac18ca9`..`f47cbb5c`, `1f2a768b`..`deab3e22` | PASS with minors, fixed |
 | T2 Catalog check | Open | | |
-| T3 Draft saving | Open | | |
+| T3 Draft saving | In progress | | |
 | T4 Phone record | Open | | |
 
 Notes:
@@ -132,4 +132,10 @@ Notes:
   The specification now names the five hook points, the code a failed copy reports, and a
   vanished inspection directory as a refusal rather than a cleanup error.
 
-Next: the T1 fixes and their re-check, then T3 after fast navigation's T4 is merged in.
+- T1 fixes: an inspection directory already gone at cleanup leaves the refusal standing; the
+  captured WAL is told from the source WAL by tests in both directions; SHM lengths around
+  a word and a chunk and replaced captures are committed tests (214 in the detector file).
+- Fast navigation is merged in again through its T4 fixes before T3, which shares the
+  workout controller with it.
+
+Next: the T1 fix re-check and T3, then T2.
