@@ -454,9 +454,10 @@ class _CurveSimulation extends Simulation {
 /// render object, so a moving fold relays out but rebuilds nothing.
 ///
 /// Once closed the child is dropped, unless [maintainState] keeps it mounted
-/// offstage, where it neither paints nor takes pointers. While closing, it takes no pointers and
-/// is left out of the semantics tree. Under reduced motion the fold reaches
-/// its final height in the frame it changes. Pair it with [FoldChevron].
+/// offstage, where it neither paints nor takes pointers. While closing, it
+/// takes no pointers and is left out of the semantics tree. Under reduced
+/// motion the fold reaches its final height in the frame it changes. Pair it
+/// with [FoldChevron].
 class Fold extends StatefulWidget {
   const Fold({
     super.key,
@@ -629,10 +630,6 @@ class RenderFold extends RenderProxyBox {
   /// Whether the last layout was of an open fold.
   bool _laidOutOpen = false;
   final _clip = LayerHandle<ClipRectLayer>();
-
-  /// Whether a motion is under way.
-  @visibleForTesting
-  bool get moving => _simulation != null;
 
   static Duration get _now => SchedulerBinding.instance.currentFrameTimeStamp;
 
