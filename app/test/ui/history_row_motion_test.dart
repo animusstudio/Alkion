@@ -332,6 +332,45 @@ void main() {
     expect(_rows(tester), hasLength(5));
   });
 
+  testWidgets('a row whose workout changes while it closes keeps its sets '
+      'until its fold has closed', (tester) async {
+    await phone(tester);
+    final repo = _Sessions(_sets);
+    await tester.pumpWidget(_list(repo));
+    await tester.tap(_header);
+    await tester.pumpAndSettle();
+    final rest = _height(tester);
+    await tester.tap(_header);
+    final heights = [rest];
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(frame);
+      heights.add(_height(tester));
+    }
+    // A watch emission mid-collapse: a new row object, one exercise fewer.
+    repo.sets = _sets.where((s) => s.exerciseId != 'ex4').toList();
+    await tester.pumpWidget(_list(repo, first: _row('A', '23')));
+    heights.add(_height(tester));
+    for (var i = 0; i < 60; i++) {
+      if (_height(tester) > 0) {
+        expect(_rows(tester), hasLength(5), reason: 'closing frame $i');
+      }
+      await tester.pump(frame);
+      heights.add(_height(tester));
+    }
+    expect(heights.last, 0);
+    for (var i = 1; i < heights.length; i++) {
+      final step = heights[i] - heights[i - 1];
+      expect(step, lessThanOrEqualTo(0), reason: '$heights');
+      expect(step, greaterThanOrEqualTo(-rest * .06), reason: '$heights');
+    }
+    expect(repo.loads, 1);
+    // Opened again, it reads the changed workout.
+    await tester.tap(_header);
+    await tester.pumpAndSettle();
+    expect(repo.loads, 2);
+    expect(_rows(tester), hasLength(4));
+  });
+
   testWidgets('a closed row whose workout changed opens to the new sets only, '
       'never the old ones first', (tester) async {
     await phone(tester);

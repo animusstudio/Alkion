@@ -754,8 +754,9 @@ class _SessionCardState extends State<SessionCard> {
         // Quiet: the open row keeps its blocks until the new ones arrive.
         _read();
       } else {
-        // A closed row forgets them, so its next open shows only what the
-        // new read returns, never the old sets first.
+        // A closed or closing row forgets them, so its next open shows only
+        // what the new read returns, never the old sets first. A closing
+        // fold still shows the content it was last given.
         _blocks = null;
         _failed = false;
         _reading = null;
@@ -971,22 +972,26 @@ class _SessionCardState extends State<SessionCard> {
       children: [
         Listener(onPointerDown: _pointerDown, child: header),
         // ── The open workout, in place under its row ─────────────────────
+        // Given nothing once closing, the fold keeps showing what the open
+        // row last built until it has closed, whatever the row forgets.
         Fold(
           open: _expanded,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: AnimusWorkoutSendPanel(
-                  key: ValueKey('animus-send-${session.id}'),
-                  sessionId: session.id,
-                  onOpenProfile: widget.onOpenProfile,
-                ),
-              ),
-              _openBody(),
-            ],
-          ),
+          child: _expanded
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: AnimusWorkoutSendPanel(
+                        key: ValueKey('animus-send-${session.id}'),
+                        sessionId: session.id,
+                        onOpenProfile: widget.onOpenProfile,
+                      ),
+                    ),
+                    _openBody(),
+                  ],
+                )
+              : null,
         ),
         // The row's hairline; an open workout ends with it instead.
         Padding(
