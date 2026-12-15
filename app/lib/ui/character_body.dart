@@ -588,6 +588,7 @@ class _CharacterBodyState extends State<CharacterBody>
             // Flutter overlay above the platform view.
             GlyphReveal(
               loading: _status == CharacterBodyStatus.loading,
+              shape: GlyphRevealShape.wave,
               cover: widget.background,
               highlight: widget.neutral,
               // The key predates the plain box; other tests find it by name.

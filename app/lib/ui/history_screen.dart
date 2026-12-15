@@ -200,17 +200,24 @@ class _HistoryScreenState extends State<HistoryScreen> {
             final catalog = catalogSnap.data ?? [];
             final catalogMap = {for (final e in catalog) e.id: e};
 
-            return _buildBody(
-              context,
-              tokens,
-              units,
-              sessions,
-              catalogMap,
-              activeSessionId,
-              lastFinished,
-              catalogLoaded: catalogSnap.hasData,
-              sessionsLoaded: sessionSnap.hasData,
-              sessionsFailed: sessionSnap.hasError,
+            // The first visit reads the workouts: the shared reveal shows
+            // the screen at once when they arrive within the grace, and
+            // otherwise a skeleton that the centre-out wave uncovers.
+            return GlyphReveal(
+              loading: !sessionSnap.hasData && !sessionSnap.hasError,
+              skeleton: const _HistorySkeleton(),
+              child: _buildBody(
+                context,
+                tokens,
+                units,
+                sessions,
+                catalogMap,
+                activeSessionId,
+                lastFinished,
+                catalogLoaded: catalogSnap.hasData,
+                sessionsLoaded: sessionSnap.hasData,
+                sessionsFailed: sessionSnap.hasError,
+              ),
             );
           },
         );
@@ -376,6 +383,32 @@ class _HistoryScreenState extends State<HistoryScreen> {
       ],
     );
   }
+}
+
+/// History's shape while its first read runs: the title and count, the
+/// summary band, then a week of workout rows.
+class _HistorySkeleton extends StatelessWidget {
+  const _HistorySkeleton();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(
+      16,
+      8 + MediaQuery.paddingOf(context).top,
+      16,
+      0,
+    ),
+    child: const GlyphSkeleton.blocks([
+      GlyphBlock(28, widthFactor: .4),
+      GlyphBlock(14, widthFactor: .3, gap: 8),
+      GlyphBlock(12, widthFactor: .35, gap: 26),
+      GlyphBlock(48, gap: 8),
+      GlyphBlock(12, widthFactor: .3, gap: 26),
+      GlyphBlock(52, gap: 12),
+      GlyphBlock(52, gap: 24),
+      GlyphBlock(52, gap: 24),
+    ]),
+  );
 }
 
 /// The sessions in History's four-week window at [now]: from local midnight
@@ -768,11 +801,6 @@ class _SessionCardState extends State<SessionCard> {
   /// carry set changes no aggregate shows.
   bool _current = false;
 
-  /// Set when this open's load outlasted [Motion.grace]: the skeleton shows
-  /// and the content dissolves in. A load within the grace shows neither.
-  bool _covered = false;
-  Timer? _grace;
-
   bool get _loading => !widget.catalogLoaded || _blocks == null && !_failed;
 
   @override
@@ -792,12 +820,6 @@ class _SessionCardState extends State<SessionCard> {
         _reading = null;
       }
     }
-  }
-
-  @override
-  void dispose() {
-    _grace?.cancel();
-    super.dispose();
   }
 
   /// Reads the workout's sets. A press starts it on pointer-down, so the
@@ -838,16 +860,7 @@ class _SessionCardState extends State<SessionCard> {
   void _toggle() {
     final open = !_expanded;
     if (open && !_current) _read();
-    _grace?.cancel();
-    setState(() {
-      _expanded = open;
-      _covered = false;
-    });
-    if (open && _loading) {
-      _grace = Timer(Motion.grace, () {
-        if (mounted && _expanded && _loading) setState(() => _covered = true);
-      });
-    }
+    setState(() => _expanded = open);
   }
 
   @override
@@ -1032,18 +1045,13 @@ class _SessionCardState extends State<SessionCard> {
     );
   }
 
-  /// The open workout's exercises: nothing for [Motion.grace] while they
-  /// load (a space of the skeleton's height, so the fold keeps moving), then
-  /// the skeleton, dissolving into them when they arrive. Exercises that
-  /// arrive within the grace show at once.
+  /// The open workout's exercises, through the shared [GlyphReveal]: for
+  /// [Motion.grace] while they load, the skeleton's space unpainted (so the
+  /// fold keeps moving); then the skeleton, swept away top-down when they
+  /// arrive. Exercises that arrive within the grace show at once. The reveal
+  /// mounts with the open row, so a re-opened row that kept its exercises
+  /// shows them at once.
   Widget _openBody() {
-    final loading = _loading;
-    if (loading && !_covered) {
-      return SizedBox(
-        key: const Key('history-session-pending'),
-        height: _skeletonHeight,
-      );
-    }
     Widget blocks(BuildContext context) => _ExerciseBlocks(
       session: widget.session,
       blocks: _blocks ?? const [],
@@ -1055,11 +1063,11 @@ class _SessionCardState extends State<SessionCard> {
       onResume: widget.onResume,
       onDeleted: widget.onDeleted,
     );
-    if (!_covered) return Builder(builder: blocks);
     return GlyphReveal.builder(
       // Until the catalog resolves an exercise cannot be told from a
       // deleted one, so the rows stay a skeleton.
-      loading: loading,
+      loading: _loading,
+      shape: GlyphRevealShape.sweep,
       skeleton: const Padding(
         key: Key('history-session-loading'),
         padding: EdgeInsets.symmetric(
@@ -1082,13 +1090,6 @@ const _skeletonBlocks = [
   GlyphBlock(12, widthFactor: .7, gap: 8),
 ];
 const double _skeletonPadding = 12;
-
-/// The skeleton's height, held by the open row while a load is in its
-/// grace period.
-final double _skeletonHeight = _skeletonBlocks.fold(
-  2 * _skeletonPadding,
-  (sum, block) => sum + block.gap + block.height,
-);
 
 /// A workout row's minimum height.
 const double _rowMinHeight = 76;

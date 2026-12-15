@@ -518,6 +518,7 @@ class _TodayScreenState extends State<TodayScreen> {
                 // is no layout jump when the rotation arrives.
                 GlyphReveal.builder(
                   loading: !_rotationLoaded,
+                  shape: GlyphRevealShape.sweep,
                   skeleton: const _SplitCardSkeleton(),
                   builder: (_) => _buildSplitCard(),
                 ),
