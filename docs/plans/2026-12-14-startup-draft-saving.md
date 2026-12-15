@@ -107,9 +107,9 @@ device install or publication without the owner's word.
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
 | Design review | Done | `178a2322`, `74ee1cf3`, `0ff159cd` | REVISE on the first draft; three saving findings on the second; PASS on the third |
-| T1 Store open detector | Fix re-check open | `3ac18ca9`..`f47cbb5c`, `1f2a768b`..`deab3e22` | PASS with minors, fixed |
-| T2 Catalog check | Open | | |
-| T3 Draft saving | In progress | | |
+| T1 Store open detector | Done | `3ac18ca9`..`f47cbb5c`, `1f2a768b`..`deab3e22` | PASS with minors, fixed; re-check PASS with minors |
+| T2 Catalog check | In progress | | |
+| T3 Draft saving | In review | `383d44e1`, `c4a21bca` | |
 | T4 Phone record | Open | | |
 
 Notes:
@@ -138,4 +138,14 @@ Notes:
 - Fast navigation is merged in again through its T4 fixes before T3, which shares the
   workout controller with it.
 
-Next: the T1 fix re-check and T3, then T2.
+- T1 re-check: 20 cases of the inspection directory removed or replaced at each hook point
+  all refused and left nothing behind. The wording on a source that cannot be read is
+  corrected: it keeps its file system error at the last comparison only. Untested: the
+  existence check that keeps a cleanup error when the directory is still there.
+- T3 on the host, with a notification active: a ten second drag of 100 ticks makes 10 draft
+  saves and no notification post (was 100 saves and 100 posts); a logged set writes as
+  before. Nothing watches the stored draft row, so no screen lags. Open from T3: the
+  logged cue polls owed saves and can be late if another ruler moves within about 120 ms
+  of a log; typed values and the effort chip on an unlogged set count as value ticks.
+
+Next: the T3 review and T2.
