@@ -275,7 +275,10 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection>
     }
     _anchor = region;
     final follower = _follower ??= createTicker(_follow);
-    if (!follower.isActive) follower.start();
+    // A follower still winding down from the last change starts over, so
+    // its first frame, before the new folds move, cannot end it.
+    if (follower.isActive) follower.stop();
+    follower.start();
   }
 
   void _stopFollowing() {
