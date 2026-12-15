@@ -80,6 +80,7 @@ class ExerciseBlock extends StatefulWidget {
     super.key,
     required this.block,
     required this.unit,
+    required this.now,
     required this.liveSetId,
     required this.rirPromptSetId,
     this.liveCardKey,
@@ -101,6 +102,10 @@ class ExerciseBlock extends StatefulWidget {
   final bool showRir, showRepRange;
   final BlockState block;
   final UnitService unit;
+
+  /// The current time, which the live card's last-session reference counts
+  /// days from.
+  final DateTime now;
 
   /// The workout's live set id; when it belongs to this block that set renders
   /// as the [LiveSetCard] and the block renders expanded.
@@ -435,6 +440,7 @@ class _ExerciseBlockState extends State<ExerciseBlock>
         workIndex: workIdx,
         lastTop: block.lastTop,
         lastTopUnavailable: block.lastTopUnavailable,
+        now: widget.now,
         unit: widget.unit,
         showRir: widget.showRir,
         repRange:

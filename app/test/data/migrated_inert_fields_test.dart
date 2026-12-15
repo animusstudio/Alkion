@@ -237,6 +237,7 @@ void main() {
           child: ExerciseBlock(
             block: buildBlock(resolved: slot(exercise)),
             unit: UnitService(),
+            now: DateTime.now(),
             liveSetId: null,
             rirPromptSetId: null,
             onFocusSet: (_, __) {},

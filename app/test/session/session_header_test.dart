@@ -89,6 +89,13 @@ final _draft = SessionDraft(
   blocks: const [],
 );
 
+/// The header's wall clock: 1:02 into the workout.
+final _now = DateTime(2026, 9, 24, 16, 1, 2);
+DateTime _clock() => _now;
+
+/// The screen's one-second ticks; these headers show a fixed time.
+final _ticks = ChangeNotifier();
+
 void main() {
   late int adds, skips, menus, mins;
   setUp(() => adds = skips = menus = mins = 0);
@@ -119,7 +126,6 @@ void main() {
       textDirection: direction,
       child: SessionHeader(
         draft: _draft,
-        elapsed: const Duration(minutes: 1, seconds: 2),
         doneWork: 1,
         totalWork: 14,
         prCount: 0,
@@ -127,7 +133,9 @@ void main() {
         restTotal: restTotal,
         restEndedAt: restEndedAt,
         showRestRow: showRestRow,
-        nextLabel: nextLabel,
+        nextLabel: ValueNotifier(nextLabel),
+        ticks: _ticks,
+        now: _clock,
         onMinimize: () => mins++,
         onMenu: () => menus++,
         onAdd30s: () => adds++,
@@ -173,7 +181,7 @@ void main() {
   testWidgets('resting: countdown, next line and 48dp chips that fire', (
     tester,
   ) async {
-    await tester.pumpWidget(header(restStart: DateTime.now(), restTotal: 90));
+    await tester.pumpWidget(header(restStart: _now, restTotal: 90));
     expect(find.text('REST'), findsOneWidget);
     expect(
       tester.widget<Text>(find.byKey(const Key('rest-clock'))).data,
@@ -198,7 +206,7 @@ void main() {
       await tester.pumpWidget(
         header(
           showRestRow: true,
-          restEndedAt: DateTime.now().subtract(const Duration(seconds: 84)),
+          restEndedAt: _now.subtract(const Duration(seconds: 84)),
         ),
       );
       expect(find.text('RESTED'), findsOneWidget);
@@ -226,7 +234,7 @@ void main() {
       await tester.pumpWidget(
         header(
           showRestRow: true,
-          restStart: DateTime.now().subtract(const Duration(seconds: 100)),
+          restStart: _now.subtract(const Duration(seconds: 100)),
           restTotal: 90,
         ),
       );
@@ -241,14 +249,14 @@ void main() {
     await tester.pumpWidget(
       header(
         showRestRow: true,
-        restEndedAt: DateTime.now().add(const Duration(minutes: 5)),
+        restEndedAt: _now.add(const Duration(minutes: 5)),
       ),
     );
     expect(find.text('0:00'), findsOneWidget);
     await tester.pumpWidget(
       header(
         showRestRow: true,
-        restEndedAt: DateTime.now().subtract(const Duration(hours: 3)),
+        restEndedAt: _now.subtract(const Duration(hours: 3)),
       ),
     );
     expect(find.text('99:59'), findsOneWidget);
@@ -289,7 +297,7 @@ void main() {
             final resting = await heightOf(
               header(
                 showRestRow: true,
-                restStart: DateTime.now(),
+                restStart: _now,
                 restTotal: 180,
                 locale: locale,
               ),
@@ -297,9 +305,7 @@ void main() {
             final rested = await heightOf(
               header(
                 showRestRow: true,
-                restEndedAt: DateTime.now().subtract(
-                  const Duration(seconds: 84),
-                ),
+                restEndedAt: _now.subtract(const Duration(seconds: 84)),
                 locale: locale,
               ),
             );
@@ -336,7 +342,7 @@ void main() {
           textScaler: TextScaler.linear(1.3),
         ),
         child: header(
-          restStart: DateTime.now(),
+          restStart: _now,
           restTotal: 180,
           locale: const Locale('de'),
         ),
@@ -359,7 +365,7 @@ void main() {
     await tester.pumpWidget(
       MediaQuery(
         data: const MediaQueryData(size: Size(392, 800)),
-        child: header(restStart: DateTime.now(), restTotal: 90),
+        child: header(restStart: _now, restTotal: 90),
       ),
     );
     final next = find.text('Next · Lying leg curl · Set 1 · 40kg × 8');
@@ -375,7 +381,7 @@ void main() {
       await tester.pumpWidget(
         MediaQuery(
           data: const MediaQueryData(size: Size(392, 800)),
-          child: header(restStart: DateTime.now(), restTotal: 90),
+          child: header(restStart: _now, restTotal: 90),
         ),
       );
       for (final key in const [Key('rest-add'), Key('rest-skip')]) {
@@ -397,7 +403,7 @@ void main() {
           MediaQuery(
             data: MediaQueryData(size: Size(width, 800)),
             child: header(
-              restStart: DateTime.now(),
+              restStart: _now,
               restTotal: 90,
               locale: const Locale('de'),
             ),
@@ -428,7 +434,7 @@ void main() {
     await tester.pumpWidget(
       MediaQuery(
         data: const MediaQueryData(size: Size(412, 800)),
-        child: header(restStart: DateTime.now(), restTotal: 90),
+        child: header(restStart: _now, restTotal: 90),
       ),
     );
     final clock = find.byKey(const Key('rest-clock'));
@@ -446,7 +452,7 @@ void main() {
   testWidgets('remaining line and endpoint use the current rest total', (
     tester,
   ) async {
-    final start = DateTime.now().subtract(const Duration(seconds: 36));
+    final start = _now.subtract(const Duration(seconds: 36));
     Future<void> expectScale(
       int total,
       String endpoint,
@@ -504,7 +510,7 @@ void main() {
           ),
           child: header(
             showRestRow: true,
-            restStart: DateTime.now(),
+            restStart: _now,
             restTotal: 90,
             locale: Locale(code),
             nextLabel: label,
@@ -652,7 +658,6 @@ void main() {
     home: Scaffold(
       body: SessionHeader(
         draft: _draft,
-        elapsed: Duration.zero,
         doneWork: 3,
         totalWork: 12,
         prCount: 0,
@@ -660,7 +665,9 @@ void main() {
         restTotal: restTotal,
         restEndedAt: restEndedAt,
         showRestRow: showRestRow || restStart != null,
-        nextLabel: 'Next',
+        nextLabel: ValueNotifier('Next'),
+        ticks: _ticks,
+        now: _clock,
         onMinimize: () {},
         onMenu: () {},
         onAdd30s: () {},
@@ -672,7 +679,7 @@ void main() {
   testWidgets('with animations on the rest fill moves between second ticks', (
     tester,
   ) async {
-    await tester.pumpWidget(steady(restStart: DateTime.now(), restTotal: 90));
+    await tester.pumpWidget(steady(restStart: _now, restTotal: 90));
     final clock = tester.widget<Text>(find.byKey(const Key('rest-clock'))).data;
     final first = fillOf(tester);
     expect(frameCallbacks(tester), greaterThan(0));
@@ -702,7 +709,7 @@ void main() {
   });
 
   testWidgets('+30s retargets the moving fill at once', (tester) async {
-    final start = DateTime.now().subtract(const Duration(seconds: 45));
+    final start = _now.subtract(const Duration(seconds: 45));
     await tester.pumpWidget(steady(restStart: start, restTotal: 90));
     await tester.pump(const Duration(milliseconds: 100));
     expect(fillOf(tester), closeTo(45 / 90, 0.01));
@@ -719,7 +726,7 @@ void main() {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         FakeAccessibilityFeatures.allOn;
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-    final start = DateTime.now();
+    final start = _now;
     await tester.pumpWidget(steady(restStart: start, restTotal: 90));
     expect(fillOf(tester), 1.0);
     expect(frameCallbacks(tester), 0);
@@ -745,18 +752,16 @@ void main() {
     await tester.pumpWidget(steady(showRestRow: true));
     expect(frameCallbacks(tester), 0);
 
-    await tester.pumpWidget(steady(restStart: DateTime.now(), restTotal: 90));
+    await tester.pumpWidget(steady(restStart: _now, restTotal: 90));
     expect(frameCallbacks(tester), greaterThan(0));
     // Rest over (Skip, or the countdown reached 0): the stepped row returns.
-    await tester.pumpWidget(
-      steady(showRestRow: true, restEndedAt: DateTime.now()),
-    );
+    await tester.pumpWidget(steady(showRestRow: true, restEndedAt: _now));
     // Hiding +30s/Skip moves focus, whose one-off rebuild lands next frame.
     await tester.pump();
     expect(frameCallbacks(tester), 0);
 
     // A covered route disables its tickers; the line stops and resumes.
-    final start = DateTime.now();
+    final start = _now;
     Widget gated(bool enabled) => TickerMode(
       enabled: enabled,
       child: steady(restStart: start, restTotal: 90),
@@ -777,7 +782,7 @@ void main() {
     // Inside the second before the screen ticker stops a finished rest.
     await tester.pumpWidget(
       steady(
-        restStart: DateTime.now().subtract(const Duration(milliseconds: 90500)),
+        restStart: _now.subtract(const Duration(milliseconds: 90500)),
         restTotal: 91,
       ),
     );
@@ -803,11 +808,7 @@ void main() {
       expect(progress.style?.color, tokens.dim);
 
       await tester.pumpWidget(
-        steady(
-          restStart: DateTime.now(),
-          restTotal: 90,
-          brightness: brightness,
-        ),
+        steady(restStart: _now, restTotal: 90, brightness: brightness),
       );
       expect(fillColorOf(tester), tokens.accentText);
       expect(

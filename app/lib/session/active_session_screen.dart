@@ -66,8 +66,9 @@ import 'weekly_volume_sheet.dart';
 class ActiveSessionScreen extends StatefulWidget {
   const ActiveSessionScreen({super.key});
 
-  /// The wall clock the screen's elapsed time, rest countdown and rest
-  /// haptics read. Tests replace it to move time without waiting.
+  /// The wall clock the screen's elapsed time, rest countdown, rest haptics
+  /// and "days ago" labels read. Tests replace it to move time without
+  /// waiting.
   @visibleForTesting
   static DateTime Function() clock = DateTime.now;
 
@@ -81,6 +82,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
   /// Fires once a second, for what shows the time: the header's clocks and
   /// the logged-set confirmation's checks. Nothing else rebuilds per second.
   final _ticks = _SecondTicks();
+
+  /// The calendar day of [ActiveSessionScreen.clock], checked on each tick:
+  /// the blocks' "days ago" labels follow it.
+  final _day = ValueNotifier<String>(isoDate(ActiveSessionScreen.clock()));
 
   // Captured references so the ticker/dispose can reach the manager and
   // controller without a BuildContext.
@@ -120,6 +125,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
       // alert. Guards consumed here re-arm if the rest is still running.
       // Still tick: a screen visible but not resumed (notification shade,
       // split screen) keeps its countdown and elapsed time moving.
+      _day.value = isoDate(ActiveSessionScreen.clock());
       if (!(_manager?.appForeground ?? true)) {
         _tickHapticFired = _buzzHapticFired = true;
         _ticks.tick();
@@ -230,6 +236,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     _ticker?.cancel();
     _manager?.screenOpen = false;
     _ticks.dispose();
+    _day.dispose();
     _logFeedback.dispose();
     super.dispose();
   }
@@ -1041,6 +1048,9 @@ class _LiveHeaderState extends State<_LiveHeader>
     with _ControllerListener<_LiveHeader> {
   final _next = ValueNotifier<String>('');
   List<Object?>? _shown;
+
+  /// The inherited inputs of the Next label, read in [didChangeDependencies]
+  /// (which runs before the first build and before any controller change).
   late AppLocalizations _l;
   late UnitService _unit;
   CatalogRuntimeState? _catalog;
@@ -1085,23 +1095,28 @@ class _LiveHeaderState extends State<_LiveHeader>
     controller.finishPending,
   ];
 
-  String _nextLabel() =>
-      widget.host._restNextLabel(_catalog, controller, _l, _unit);
+  void _updateNext() =>
+      _next.value = widget.host._restNextLabel(_catalog, controller, _l, _unit);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _l = AppLocalizations.of(context);
+    _unit = Provider.of<UnitService>(context);
+    _catalog = CatalogScope.maybeOf(context);
+    _updateNext();
+  }
 
   @override
   void onChange() {
-    _next.value = _nextLabel();
+    _updateNext();
     if (!sameValues(_shown, _inputs())) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
-    _l = AppLocalizations.of(context);
-    _unit = context.watch<UnitService>();
-    _catalog = CatalogScope.maybeOf(context);
     final c = controller;
     _shown = _inputs();
-    _next.value = _nextLabel();
     final host = widget.host;
     // +30s and Skip are unavailable until a pending save settles.
     return ValueListenableBuilder<bool>(
@@ -1119,8 +1134,7 @@ class _LiveHeaderState extends State<_LiveHeader>
             restTotal: c.restTotal,
             restEndedAt: c.restEndedAt,
             showRestRow: c.hasLoggedSet,
-            nextLabel: _next.value,
-            nextLabels: _next,
+            nextLabel: _next,
             ticks: host._ticks,
             now: ActiveSessionScreen.clock,
             onMinimize: _onMinimize,
@@ -1270,6 +1284,18 @@ class _LiveBlockState extends State<_LiveBlock>
   Widget? _built;
 
   @override
+  void initState() {
+    super.initState();
+    widget.host._day.addListener(onChange);
+  }
+
+  @override
+  void dispose() {
+    widget.host._day.removeListener(onChange);
+    super.dispose();
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _built = null;
@@ -1278,6 +1304,10 @@ class _LiveBlockState extends State<_LiveBlock>
   @override
   void didUpdateWidget(_LiveBlock oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.host, widget.host)) {
+      oldWidget.host._day.removeListener(onChange);
+      widget.host._day.addListener(onChange);
+    }
     if (!identical(oldWidget.block, widget.block) ||
         !identical(oldWidget.host, widget.host) ||
         oldWidget.reorderable != widget.reorderable) {
@@ -1285,12 +1315,14 @@ class _LiveBlockState extends State<_LiveBlock>
     }
   }
 
-  /// Everything the block's widgets read from the workout.
+  /// Everything the block's widgets read from the workout, and the day its
+  /// "days ago" labels count from.
   List<Object?> _inputs() {
     final block = widget.block;
     final live = controller.liveSet?.set;
     final prompt = controller.rirPromptSetId;
     return [
+      widget.host._day.value,
       controller.finishPending,
       block.expanded,
       block.catalogSelection,
@@ -1354,8 +1386,10 @@ class _LiveBlockState extends State<_LiveBlock>
     final controller = this.controller;
     final host = widget.host;
     final block = widget.block;
+    final now = ActiveSessionScreen.clock();
     return _built = ExerciseBlock(
       block: block,
+      now: now,
       showRir: showRir,
       showRepRange: showRepRange,
       unit: unit,
@@ -1418,7 +1452,7 @@ class _LiveBlockState extends State<_LiveBlock>
             key: const Key('catalog-last-reference'),
             [
               l.catalogLastRef(values),
-              if (date != null) localizedDaysAgo(l, date),
+              if (date != null) localizedDaysAgo(l, date, now: now),
             ].join(' · '),
             maxLines: 2,
             style: WorkoutType.body(size: 12, color: tokens.dim),
@@ -1481,8 +1515,8 @@ class _LiveCatalogEditorState extends State<_LiveCatalogEditor>
 
 /// The pinned log bar under the logged-set confirmation line. The
 /// confirmation re-checks the save state on every change of the workout and
-/// every second, as it did when the whole screen rebuilt; the bar itself is
-/// rebuilt only when its label or action changes.
+/// every second; the bar itself is rebuilt only when its label or action
+/// changes.
 class _LiveLogBar extends StatefulWidget {
   const _LiveLogBar({required this.host, required this.finishing});
 

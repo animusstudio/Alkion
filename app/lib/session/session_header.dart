@@ -54,7 +54,6 @@ class SessionHeader extends StatelessWidget {
   const SessionHeader({
     super.key,
     required this.draft,
-    this.elapsed,
     required this.doneWork,
     required this.totalWork,
     required this.prCount,
@@ -63,21 +62,16 @@ class SessionHeader extends StatelessWidget {
     required this.showRestRow,
     this.restEndedAt,
     required this.nextLabel,
-    this.nextLabels,
     required this.onMinimize,
     required this.onMenu,
     required this.onAdd30s,
     required this.onSkip,
     this.restExtensionAvailable = true,
-    this.ticks,
-    this.now = DateTime.now,
+    required this.ticks,
+    required this.now,
   });
 
   final SessionDraft draft;
-
-  /// The elapsed time shown; null counts it from the draft's start on
-  /// [now], refreshed on each of [ticks].
-  final Duration? elapsed;
   final int doneWork;
   final int totalWork;
   final int prCount;
@@ -89,11 +83,9 @@ class SessionHeader extends StatelessWidget {
 
   /// When the last rest ended, for the rested count-up; null when unknown.
   final DateTime? restEndedAt;
-  final String nextLabel;
 
-  /// When given, the Next line follows it instead of [nextLabel], so a
-  /// changed label rebuilds that line alone.
-  final ValueListenable<String>? nextLabels;
+  /// The Next line's text; a change rebuilds that line alone.
+  final ValueListenable<String> nextLabel;
   final VoidCallback onMinimize;
   final VoidCallback onMenu;
   final VoidCallback onAdd30s;
@@ -106,8 +98,8 @@ class SessionHeader extends StatelessWidget {
 
   /// Fires once a second: the elapsed time, the rest countdown or rested
   /// count-up and the remaining line follow it without rebuilding the rest
-  /// of the header. Null: they show the time of the header's last build.
-  final Listenable? ticks;
+  /// of the header.
+  final Listenable ticks;
 
   /// The wall clock the time readouts are computed from.
   final DateTime Function() now;
@@ -143,17 +135,16 @@ class SessionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ticks = this.ticks ?? const _NoTicks();
     // Whether a rest runs is the one time-dependent input that changes the
     // header's layout, so only its change rebuilds the whole header.
     return _TimeSelect<bool>(
       ticks: ticks,
       select: () => restStart != null && _remainingAt(now()) > 0,
-      builder: (context, resting) => _build(context, ticks, resting),
+      builder: (context, resting) => _build(context, resting),
     );
   }
 
-  Widget _build(BuildContext context, Listenable ticks, bool resting) {
+  Widget _build(BuildContext context, bool resting) {
     final tokens = context.tokens;
     final l = AppLocalizations.of(context);
     final prText = prCount > 0 ? l.sessionPrCount(prCount) : '';
@@ -283,8 +274,7 @@ class SessionHeader extends StatelessWidget {
                       _TimeSelect<int>(
                         ticks: ticks,
                         select: () =>
-                            (elapsed ?? now().difference(draft.startedAt))
-                                .inSeconds,
+                            now().difference(draft.startedAt).inSeconds,
                         builder: (context, seconds) => Text(
                           '${seconds ~/ 60}:'
                           '${(seconds % 60).toString().padLeft(2, '0')}',
@@ -446,7 +436,7 @@ class SessionHeader extends StatelessWidget {
                     )
                   else
                     ValueListenableBuilder<String>(
-                      valueListenable: nextLabels ?? _FixedLabel(nextLabel),
+                      valueListenable: nextLabel,
                       builder: (context, label, _) => FitLabel(
                         label,
                         maxLines: 2,
@@ -644,7 +634,7 @@ class _RestRemainingLine extends StatefulWidget {
     required this.stepped,
     required this.track,
     required this.fill,
-    this.now = DateTime.now,
+    required this.now,
   });
 
   final DateTime start;
@@ -845,26 +835,6 @@ class _TimeSelectState<T> extends State<_TimeSelect<T>> {
     _value = widget.select();
     return widget.builder(context, _value);
   }
-}
-
-/// No ticks: a header without them shows the time of its last build.
-class _NoTicks implements Listenable {
-  const _NoTicks();
-  @override
-  void addListener(VoidCallback listener) {}
-  @override
-  void removeListener(VoidCallback listener) {}
-}
-
-/// A Next line that never changes, for a header given a plain label.
-class _FixedLabel implements ValueListenable<String> {
-  const _FixedLabel(this.value);
-  @override
-  final String value;
-  @override
-  void addListener(VoidCallback listener) {}
-  @override
-  void removeListener(VoidCallback listener) {}
 }
 
 /// A fraction that never changes, for the line outside a fluid rest.
