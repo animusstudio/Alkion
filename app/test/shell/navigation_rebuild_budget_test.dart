@@ -501,12 +501,19 @@ void main() {
         )
         .properties
         .selected!;
+    // On Today wherever its list is scrolled (starting a workout scrolls it).
+    Finder onToday(Finder finder) => find.descendant(
+      of: find.byType(TodayScreen),
+      matching: finder,
+      skipOffstage: false,
+    );
+    final resume = onToday(find.text('Resume workout', skipOffstage: false));
     expect(find.byType(SessionIndicator), findsNothing);
     await app.minimisedWorkout(tester);
     // Today shows the resume hero instead of the indicator.
     expect(selected(0), isTrue);
     expect(find.byType(SessionIndicator), findsNothing);
-    expect(find.text('Resume workout'), findsOneWidget);
+    expect(resume, findsOneWidget);
     for (final index in [1, 2, 3, 4]) {
       await app.tab(tester, index);
       expect(selected(index), isTrue);
@@ -518,8 +525,11 @@ void main() {
     await settleReal(tester, ticks: 10);
     expect(find.byType(SessionIndicator), findsNothing);
     await app.tab(tester, 0);
-    expect(find.text('Resume workout'), findsNothing);
-    expect(find.byKey(const Key('today-start')), findsOneWidget);
+    expect(resume, findsNothing);
+    expect(
+      onToday(find.byKey(const Key('today-start'), skipOffstage: false)),
+      findsOneWidget,
+    );
     await app.close(tester);
   });
 
