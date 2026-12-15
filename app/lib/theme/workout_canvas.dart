@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
@@ -11,10 +12,20 @@ import 'typography.dart';
 /// Quiet material in app margins; reading surfaces stay solid. ASCII motion is
 /// an explicit Today/Plan opt-in. Other hosts retain static square material.
 class WorkoutCanvas extends StatefulWidget {
-  const WorkoutCanvas({super.key, required this.child, this.ambient = false});
+  const WorkoutCanvas({
+    super.key,
+    required this.child,
+    this.ambient = false,
+    this.covered,
+  });
 
   final Widget child;
   final bool ambient;
+
+  /// True while [child] covers the whole canvas with an opaque fill: the
+  /// material is then not painted at all. Only the canvas's own layer
+  /// listens to it, so a change rebuilds nothing else. Null: never covered.
+  final ValueListenable<bool>? covered;
 
   @override
   State<WorkoutCanvas> createState() => _WorkoutCanvasState();
@@ -133,33 +144,41 @@ class _WorkoutCanvasState extends State<WorkoutCanvas>
   }
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: context.tokens.bg,
-    child: Stack(
-      fit: StackFit.passthrough,
-      children: [
-        Positioned.fill(
-          child: IgnorePointer(
-            child: ExcludeSemantics(
-              child: FadeTransition(
-                opacity: _motionEnabled
-                    ? _opacity
-                    : AlwaysStoppedAnimation(widget.ambient ? .018 : .25),
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    painter: widget.ambient
-                        ? _ascii
-                        : _DotPainter(context.tokens.grid),
-                  ),
-                ),
-              ),
-            ),
-          ),
+  Widget build(BuildContext context) {
+    Widget material = FadeTransition(
+      opacity: _motionEnabled
+          ? _opacity
+          : AlwaysStoppedAnimation(widget.ambient ? .018 : .25),
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: widget.ambient ? _ascii : _DotPainter(context.tokens.grid),
         ),
-        widget.child,
-      ],
-    ),
-  );
+      ),
+    );
+    final covered = widget.covered;
+    if (covered != null) {
+      // Offstage keeps the layer (and its recorded picture) for when the
+      // canvas shows again; it only stops painting it.
+      material = ValueListenableBuilder<bool>(
+        valueListenable: covered,
+        builder: (context, covered, child) =>
+            Offstage(offstage: covered, child: child),
+        child: material,
+      );
+    }
+    return ColoredBox(
+      color: context.tokens.bg,
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(child: ExcludeSemantics(child: material)),
+          ),
+          widget.child,
+        ],
+      ),
+    );
+  }
 }
 
 /// One bounded picture per size/theme/font generation. Only its composited
@@ -228,18 +247,48 @@ class _AsciiPainter extends CustomPainter {
   bool shouldRepaint(_AsciiPainter oldDelegate) => oldDelegate.color != color;
 }
 
+/// The static square grid: a [_dot] dp square every [_pitch] dp from the
+/// top left, in one draw call. Square-capped points [_dot] wide centred on
+/// each square rasterise exactly as one filled rectangle per square would
+/// (`test/theme/workout_canvas_pixels_test.dart`). Nothing is held: the
+/// points are made when the layer repaints (a new size or colour), not per
+/// frame.
 class _DotPainter extends CustomPainter {
   const _DotPainter(this.color);
   final Color color;
 
+  static const double _pitch = 24;
+  static const double _dot = 1.5;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color;
-    for (double y = 0; y < size.height; y += 24) {
-      for (double x = 0; x < size.width; x += 24) {
-        canvas.drawRect(Rect.fromLTWH(x, y, 1.5, 1.5), paint);
+    // The same stepping the grid has always used, so the count never
+    // differs from one square per step by a rounding of the division.
+    var columns = 0;
+    for (double x = 0; x < size.width; x += _pitch) {
+      columns++;
+    }
+    var rows = 0;
+    for (double y = 0; y < size.height; y += _pitch) {
+      rows++;
+    }
+    if (columns == 0 || rows == 0) return;
+    final points = Float32List(columns * rows * 2);
+    var i = 0;
+    for (var y = 0; y < rows; y++) {
+      for (var x = 0; x < columns; x++) {
+        points[i++] = x * _pitch + _dot / 2;
+        points[i++] = y * _pitch + _dot / 2;
       }
     }
+    canvas.drawRawPoints(
+      ui.PointMode.points,
+      points,
+      Paint()
+        ..color = color
+        ..strokeWidth = _dot
+        ..strokeCap = StrokeCap.square,
+    );
   }
 
   @override
