@@ -1,5 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 
 /// Shared motion; live gesture settling and expansion use a restrained spring.
 class Motion {
@@ -60,6 +64,11 @@ class Motion {
 
   /// The turn of a disclosure chevron beside its row.
   static const chevronTurn = Duration(milliseconds: 150);
+
+  /// What moves every [Fold] and [FoldChevron]: the exercise-expansion
+  /// spring, or [base] on [curve]. One constant, so the two can be compared
+  /// on a phone.
+  static const foldDriver = FoldDriver.spring;
 
   /// The fade of the native character view when its state changes.
   static const bodyFadeCurve = Curves.easeOutCubic;
@@ -420,4 +429,503 @@ class _SpringExpansionState extends State<SpringExpansion>
       ),
     ),
   );
+}
+
+/// The two motions a [Fold] can run on (see [Motion.foldDriver]).
+enum FoldDriver {
+  /// The exercise-expansion spring, [Motion.spring]. A retarget keeps the
+  /// current velocity.
+  spring,
+
+  /// [Motion.base] on [Motion.curve]. A retarget starts a new curve from the
+  /// current height.
+  curve,
+}
+
+/// A fold's motion from [from] to [to], leaving with [velocity] in units per
+/// second, on [driver]. It never passes [to]: a spring's overshoot is cut
+/// off and the motion ends where it first reaches [to], as an expansion
+/// does when its content is clipped. [unit] is one pixel in the
+/// simulation's units, the precision of that end.
+Simulation foldSimulation(
+  FoldDriver driver,
+  double from,
+  double to,
+  double velocity, {
+  double unit = 1,
+}) {
+  final tolerance = Tolerance(distance: unit / 2, velocity: unit * 30);
+  return _Bounded(
+    switch (driver) {
+      FoldDriver.spring => SpringSimulation(
+        Motion.spring(),
+        from,
+        to,
+        velocity,
+        snapToEnd: true,
+        tolerance: tolerance,
+      ),
+      FoldDriver.curve => _CurveSimulation(from, to, tolerance),
+    },
+    from: from,
+    to: to,
+    unit: unit,
+  );
+}
+
+/// [inner] stopped at [to]: done from the moment it reaches it.
+class _Bounded extends Simulation {
+  _Bounded(
+    this.inner, {
+    required this.from,
+    required this.to,
+    required this.unit,
+  }) : super(tolerance: inner.tolerance);
+
+  final Simulation inner;
+  final double from, to, unit;
+
+  bool _reached(double time) {
+    final x = inner.x(time);
+    return from <= to ? x >= to - unit / 2 : x <= to + unit / 2;
+  }
+
+  @override
+  double x(double time) => _reached(time) ? to : inner.x(time);
+
+  @override
+  double dx(double time) => _reached(time) ? 0 : inner.dx(time);
+
+  @override
+  bool isDone(double time) => _reached(time) || inner.isDone(time);
+}
+
+/// [Motion.base] on [Motion.curve] from [from] to [to].
+class _CurveSimulation extends Simulation {
+  _CurveSimulation(this.from, this.to, Tolerance tolerance)
+    : super(tolerance: tolerance);
+
+  final double from, to;
+  static final _seconds =
+      Motion.base.inMicroseconds / Duration.microsecondsPerSecond;
+
+  @override
+  double x(double time) =>
+      from +
+      (to - from) * Motion.curve.transform((time / _seconds).clamp(0, 1));
+
+  @override
+  double dx(double time) {
+    if (time >= _seconds) return 0;
+    const h = 1e-4;
+    final a = (time - h).clamp(0.0, _seconds), b = time + h;
+    return (x(b) - x(a)) / (b - a);
+  }
+
+  @override
+  bool isDone(double time) => time >= _seconds;
+}
+
+/// The one in-place disclosure: [child] opens under whatever is above it and
+/// closes back up, its height moving on [Motion.foldDriver].
+///
+/// The child stays mounted and clipped while the height moves; a collapse is
+/// the expansion reversed, with the content still in it, and a reversal
+/// mid-way continues from the current height (and, on the spring, the
+/// current velocity). When the child's own height changes while open (a
+/// skeleton replaced by content) the fold retargets from where it is. Nothing
+/// under the fold animates on its own clock: the height is driven by the
+/// render object, so a moving fold relays out but rebuilds nothing.
+///
+/// Once closed the child is dropped, unless [maintainState] keeps it mounted
+/// offstage with its tickers muted. While closing, it takes no pointers and
+/// is left out of the semantics tree. Under reduced motion the fold reaches
+/// its final height in the frame it changes. Pair it with [FoldChevron].
+class Fold extends StatefulWidget {
+  const Fold({
+    super.key,
+    required this.open,
+    required this.child,
+    this.maintainState = false,
+  });
+
+  final bool open;
+  final Widget child;
+  final bool maintainState;
+
+  @override
+  State<Fold> createState() => _FoldState();
+}
+
+class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
+  /// Whether [Fold.child] is mounted and shown: from the first frame of an
+  /// expansion until a collapse has finished.
+  late bool _shown = widget.open;
+
+  @override
+  void didUpdateWidget(Fold oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.open) _shown = true;
+  }
+
+  void _closed() {
+    if (mounted && !widget.open && _shown) setState(() => _shown = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final animate = !MediaQuery.disableAnimationsOf(context);
+    if (!animate && !widget.open) _shown = false;
+    Widget? child;
+    if (_shown || widget.maintainState) {
+      child = ExcludeSemantics(
+        excluding: !widget.open,
+        child: IgnorePointer(ignoring: !widget.open, child: widget.child),
+      );
+    }
+    if (widget.maintainState) {
+      child = Offstage(
+        offstage: !_shown,
+        child: TickerMode(enabled: _shown, child: child!),
+      );
+    }
+    return _FoldBox(
+      open: widget.open,
+      animate: animate,
+      vsync: this,
+      onClosed: _closed,
+      child: child,
+    );
+  }
+}
+
+class _FoldBox extends SingleChildRenderObjectWidget {
+  const _FoldBox({
+    required this.open,
+    required this.animate,
+    required this.vsync,
+    required this.onClosed,
+    super.child,
+  });
+
+  final bool open, animate;
+  final TickerProvider vsync;
+  final VoidCallback onClosed;
+
+  @override
+  RenderFold createRenderObject(BuildContext context) => RenderFold(
+    open: open,
+    animate: animate,
+    vsync: vsync,
+    onClosed: onClosed,
+  );
+
+  @override
+  void updateRenderObject(BuildContext context, RenderFold renderObject) {
+    renderObject
+      ..open = open
+      ..animate = animate
+      ..vsync = vsync
+      ..onClosed = onClosed;
+  }
+}
+
+/// The render object of a [Fold]. It lays its child out at the child's own
+/// height and sizes itself to the fold's current height, clipping the rest.
+///
+/// The target height is known only during layout (the child's height when
+/// open, zero when closed), so a new target is picked up there: the motion
+/// restarts from the height and velocity at this frame's time stamp and a
+/// ticker is started for the following frames. Layout never notifies a
+/// listener, so nothing is marked dirty while this object lays out. Without
+/// [animate] the height is the target, at once, and no ticker runs.
+class RenderFold extends RenderProxyBox {
+  RenderFold({
+    required bool open,
+    required bool animate,
+    required TickerProvider vsync,
+    this.onClosed,
+  }) : _open = open,
+       _animate = animate,
+       _vsync = vsync;
+
+  /// Called after a frame in which the fold rests closed with a child.
+  VoidCallback? onClosed;
+
+  bool get open => _open;
+  bool _open;
+  set open(bool value) {
+    if (value == _open) return;
+    _open = value;
+    markNeedsLayout();
+  }
+
+  bool get animate => _animate;
+  bool _animate;
+  set animate(bool value) {
+    if (value == _animate) return;
+    _animate = value;
+    markNeedsLayout();
+  }
+
+  TickerProvider _vsync;
+  set vsync(TickerProvider value) {
+    if (identical(value, _vsync)) return;
+    _vsync = value;
+    final ticker = _ticker;
+    if (ticker == null) return;
+    final active = ticker.isActive;
+    ticker.dispose();
+    _ticker = value.createTicker(_tick);
+    if (active) _ticker!.start();
+  }
+
+  Ticker? _ticker;
+
+  /// The motion under way, started at [_start], towards [_to].
+  Simulation? _simulation;
+  Duration _start = Duration.zero;
+
+  /// The height the fold is heading for, or rests at; null before the first
+  /// layout.
+  double? _to;
+
+  bool _closedQueued = false;
+  final _clip = LayerHandle<ClipRectLayer>();
+
+  /// Whether a motion is under way.
+  @visibleForTesting
+  bool get moving => _simulation != null;
+
+  static Duration get _now => SchedulerBinding.instance.currentFrameTimeStamp;
+
+  double _seconds(Duration now) =>
+      (now - _start).inMicroseconds / Duration.microsecondsPerSecond;
+
+  void _tick(Duration _) {
+    markNeedsLayout();
+    final simulation = _simulation;
+    if (simulation == null || simulation.isDone(_seconds(_now))) {
+      _ticker?.stop();
+    }
+  }
+
+  void _stop() {
+    _simulation = null;
+    _ticker?.stop();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    if (_simulation != null) markNeedsLayout();
+  }
+
+  @override
+  void detach() {
+    _ticker?.stop();
+    super.detach();
+  }
+
+  @override
+  void dispose() {
+    _clip.layer = null;
+    _ticker?.dispose();
+    _ticker = null;
+    super.dispose();
+  }
+
+  BoxConstraints get _childConstraints =>
+      constraints.copyWith(minHeight: 0, maxHeight: double.infinity);
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    var width = constraints.minWidth;
+    var childHeight = 0.0;
+    if (child != null) {
+      child.layout(_childConstraints, parentUsesSize: true);
+      width = child.size.width;
+      childHeight = child.size.height;
+    }
+    final target = _open ? childHeight : 0.0;
+    final double height;
+    final to = _to;
+    if (to == null || !_animate) {
+      _stop();
+      _to = target;
+      height = target;
+    } else {
+      final now = _now;
+      var current = to;
+      var velocity = 0.0;
+      final simulation = _simulation;
+      if (simulation != null) {
+        final t = _seconds(now);
+        if (simulation.isDone(t)) {
+          _stop();
+        } else {
+          current = math.max(0, simulation.x(t));
+          velocity = simulation.dx(t);
+        }
+      }
+      if (target != to) {
+        _simulation = foldSimulation(
+          Motion.foldDriver,
+          current,
+          target,
+          velocity,
+        );
+        _start = now;
+        _to = target;
+        final ticker = _ticker ??= _vsync.createTicker(_tick);
+        if (!ticker.isActive) ticker.start();
+      }
+      height = current;
+    }
+    size = constraints.constrain(Size(width, height));
+    if (!_open && _simulation == null && child != null) _queueClosed();
+  }
+
+  void _queueClosed() {
+    if (_closedQueued) return;
+    _closedQueued = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _closedQueued = false;
+      if (attached && !_open && _simulation == null) onClosed?.call();
+    }, debugLabel: 'Fold.closed');
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final child = this.child;
+    if (child == null) return constraints.constrain(Size.zero);
+    final size = child.getDryLayout(
+      constraints.copyWith(minHeight: 0, maxHeight: double.infinity),
+    );
+    return constraints.constrain(Size(size.width, _open ? size.height : 0));
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      _open ? super.computeMinIntrinsicHeight(width) : 0;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      _open ? super.computeMaxIntrinsicHeight(width) : 0;
+
+  bool get _clipped {
+    final child = this.child;
+    return child != null &&
+        (size.height < child.size.height || size.width < child.size.width);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child == null || size.isEmpty) {
+      _clip.layer = null;
+      return;
+    }
+    if (!_clipped) {
+      _clip.layer = null;
+      context.paintChild(child, offset);
+      return;
+    }
+    _clip.layer = context.pushClipRect(
+      needsCompositing,
+      offset,
+      Offset.zero & size,
+      super.paint,
+      oldLayer: _clip.layer,
+    );
+  }
+
+  @override
+  Rect? describeApproximatePaintClip(RenderObject child) =>
+      _clipped ? Offset.zero & size : null;
+}
+
+/// A disclosure chevron that turns by [turns] as its [Fold] opens, on the
+/// same driver and from the same frame, and turns back as it closes. Under
+/// reduced motion it is at its final angle at once.
+class FoldChevron extends StatefulWidget {
+  const FoldChevron({
+    super.key,
+    required this.open,
+    required this.child,
+    this.turns = .25,
+  });
+
+  final bool open;
+  final Widget child;
+  final double turns;
+
+  @override
+  State<FoldChevron> createState() => _FoldChevronState();
+}
+
+class _FoldChevronState extends State<FoldChevron>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController.unbounded(
+      vsync: this,
+      value: widget.open ? 1 : 0,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+      _controller.value = widget.open ? 1 : 0;
+    }
+  }
+
+  @override
+  void didUpdateWidget(FoldChevron oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.open == widget.open) return;
+    final target = widget.open ? 1.0 : 0.0;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+      _controller.value = target;
+      return;
+    }
+    _controller.animateWith(
+      foldSimulation(
+        Motion.foldDriver,
+        _controller.value,
+        target,
+        _controller.velocity,
+        unit: 1 / 100,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RotationTransition(
+    turns: _controller.drive(_Turn(widget.turns)),
+    child: widget.child,
+  );
+}
+
+/// The open fraction, its overshoot cut off, as a number of turns.
+class _Turn extends Animatable<double> {
+  const _Turn(this.turns);
+  final double turns;
+
+  @override
+  double transform(double t) => t.clamp(0.0, 1.0) * turns;
 }
