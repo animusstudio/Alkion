@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show PointMode;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
@@ -309,6 +310,25 @@ class DotColumnsPainter extends CustomPainter {
     final slot = size.width / count;
     final per = DotColumns.dotsPerColumn(size.width, count);
     final columnWidth = per * dotPitch - (dotPitch - dotSize);
+    final lefts = [
+      for (var i = 0; i < count; i++)
+        (i * slot + (slot - columnWidth) / 2).roundToDouble(),
+    ];
+    // One draw call per colour needs dots that share no device pixel, so
+    // their order cannot show. Within a column they are 2 dp apart; columns
+    // narrower than their dots plus 1 dp (a chart far narrower than a
+    // phone) are drawn one dot at a time in the original order instead.
+    // (1 dp is at least one device pixel at every phone density.)
+    var apart = true;
+    for (var i = 1; i < count && apart; i++) {
+      apart = lefts[i] - lefts[i - 1] >= columnWidth + 1;
+    }
+    final dots = rows * per;
+    final emptyDots = _DotBatch(apart ? count * dots : 0);
+    final litDots = _DotBatch(apart ? count * dots : 0);
+    final accentDots = _DotBatch(apart ? dots : 0);
+    final halfDots = _DotBatch(apart && per == 1 ? count : 0);
+    final accentHalf = _DotBatch(apart && per == 1 ? 1 : 0);
     final emptyPaint = Paint()..color = empty;
     for (var i = 0; i < count; i++) {
       final on = i == selected;
@@ -317,28 +337,42 @@ class DotColumnsPainter extends CustomPainter {
       final halfPaint = per == 1
           ? (Paint()..color = color.withValues(alpha: color.a * halfAlpha))
           : litPaint;
-      final x0 = (i * slot + (slot - columnWidth) / 2).roundToDouble();
+      final x0 = lefts[i];
       final (:full, :half) = i < visible
           ? dotLitRows(values[i], max, rows)
           : (full: 0, half: false);
       for (var r = 0; r < rows; r++) {
         final y = (rows - 1 - r) * dotPitch + (dotPitch - dotSize) / 2;
         for (var c = 0; c < per; c++) {
+          final x = x0 + c * dotPitch;
+          final _DotBatch batch;
           final Paint paint;
           if (r < full) {
+            batch = on ? accentDots : litDots;
             paint = litPaint;
           } else if (half && r == full && (per == 1 || (c + r).isEven)) {
+            batch = per == 1
+                ? (on ? accentHalf : halfDots)
+                : (on ? accentDots : litDots);
             paint = halfPaint;
           } else {
+            batch = emptyDots;
             paint = emptyPaint;
           }
-          canvas.drawRect(
-            Rect.fromLTWH(x0 + c * dotPitch, y, dotSize, dotSize),
-            paint,
-          );
+          if (apart) {
+            batch.add(x, y);
+          } else {
+            canvas.drawRect(Rect.fromLTWH(x, y, dotSize, dotSize), paint);
+          }
         }
       }
     }
+    if (!apart) return;
+    emptyDots.draw(canvas, empty);
+    litDots.draw(canvas, lit);
+    accentDots.draw(canvas, accent);
+    halfDots.draw(canvas, lit.withValues(alpha: lit.a * halfAlpha));
+    accentHalf.draw(canvas, accent.withValues(alpha: accent.a * halfAlpha));
   }
 
   @override
@@ -442,16 +476,17 @@ class DotBarPainter extends CustomPainter {
     final columns = DotBar.columnsFor(size.width);
     final all = DotBar.litColumns(value, max, columns);
     final on = math.min(all, visible ?? all);
-    final emptyPaint = Paint()..color = empty;
-    final litPaint = Paint()..color = lit;
+    // Two rows of [columns] dots 2 dp apart: lit columns first, then the
+    // empty ones, one draw call each.
+    final litDots = _DotBatch(on * 2);
+    final emptyDots = _DotBatch((columns - on) * 2);
     for (var c = 0; c < columns; c++) {
       for (var r = 0; r < 2; r++) {
-        canvas.drawRect(
-          Rect.fromLTWH(c * dotPitch, r * dotPitch, dotSize, dotSize),
-          c < on ? litPaint : emptyPaint,
-        );
+        (c < on ? litDots : emptyDots).add(c * dotPitch, r * dotPitch);
       }
     }
+    litDots.draw(canvas, lit);
+    emptyDots.draw(canvas, empty);
   }
 
   @override
@@ -461,4 +496,35 @@ class DotBarPainter extends CustomPainter {
       old.empty != empty ||
       old.lit != lit ||
       old.visible != visible;
+}
+
+/// The [dotSize] squares of one colour, drawn in one call: a square-capped
+/// point [dotSize] wide centred on each square covers exactly the pixels
+/// a filled [dotSize] rectangle there does, anti-aliased edges included
+/// (`test/widgets/dot_chart_pixels_test.dart`).
+class _DotBatch {
+  _DotBatch(int capacity) : _points = Float32List(capacity * 2);
+
+  final Float32List _points;
+  int _length = 0;
+
+  /// Adds the square whose top left corner is at ([left], [top]).
+  void add(double left, double top) {
+    _points[_length++] = left + dotSize / 2;
+    _points[_length++] = top + dotSize / 2;
+  }
+
+  void draw(Canvas canvas, Color color) {
+    if (_length == 0) return;
+    canvas.drawRawPoints(
+      PointMode.points,
+      _length == _points.length
+          ? _points
+          : Float32List.sublistView(_points, 0, _length),
+      Paint()
+        ..color = color
+        ..strokeWidth = dotSize
+        ..strokeCap = StrokeCap.square,
+    );
+  }
 }

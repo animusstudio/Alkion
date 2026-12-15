@@ -1,3 +1,5 @@
+import 'dart:ui' show PointMode;
+
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/motion.dart';
 import 'package:alkion/theme/tokens.dart';
@@ -69,8 +71,9 @@ RenderObject _paintBox<T>(WidgetTester tester) => tester.renderObject(
   find.descendant(of: find.byType(T), matching: find.byType(CustomPaint)),
 );
 
-/// The colour (as ARGB; paint stores float32 channels) of every rectangle
-/// [box] paints, in order.
+/// The colour (as ARGB; paint stores float32 channels) of every dot [box]
+/// paints, in order: a rectangle is one dot, a batch of square-capped
+/// points one dot per point.
 List<int> _rectColors(RenderObject box) {
   final colors = <int>[];
   expect(
@@ -78,6 +81,14 @@ List<int> _rectColors(RenderObject box) {
     paints..everything((method, arguments) {
       if (method == #drawRect) {
         colors.add((arguments[1] as Paint).color.toARGB32());
+      }
+      if (method == #drawRawPoints) {
+        final paint = arguments[2] as Paint;
+        expect(arguments[0], PointMode.points);
+        expect(paint.strokeWidth, dotSize);
+        expect(paint.strokeCap, StrokeCap.square);
+        final points = (arguments[1] as List<double>).length ~/ 2;
+        colors.addAll(List.filled(points, paint.color.toARGB32()));
       }
       return true;
     }),
