@@ -42,15 +42,16 @@ enum ProgressSection { overview, muscles, exercise, bodyweight }
 /// still lands on it. The target never pins the screen: the switcher reaches
 /// every section afterwards.
 ///
-/// [visible] is whether the Progress tab is the shell's current tab; a
-/// [visibility] listenable replaces it, so the shell can show and hide the
-/// tab without rebuilding it. A later target arrives through
-/// [ProgressScreenState.openTarget] the same way. Nothing
-/// is built and nothing is read until it is first true (the shell's
-/// IndexedStack builds every tab at launch). A section is then built the
-/// first time it is shown and kept, with its own period, role, region, metric
-/// and scroll choices, while another section is shown. The Muscles body is
-/// mounted only while [visible] is true AND Muscles is shown.
+/// Whether the Progress tab is the shell's current tab is read from
+/// [visibility] when given, else from [visible]. The shell passes a
+/// listenable, so showing and hiding the tab does not rebuild the screen,
+/// and opens a target with [ProgressScreenState.openTarget], which acts as a
+/// new [initialTarget] and [targetRequest] do. Nothing is built and nothing
+/// is read until the tab is first shown (the shell's IndexedStack builds
+/// every tab at launch). A section is then built the first time it is shown
+/// and kept, with its own period, role, region, metric and scroll choices,
+/// while another section is shown. The Muscles body is mounted only while
+/// the tab is shown AND Muscles is shown.
 ///
 /// Overview and Muscles share one period (4, 12, 26 or 52 weeks, default 12,
 /// kept while the screen lives, never stored) and one snapshot stream over
@@ -72,9 +73,9 @@ enum ProgressSection { overview, muscles, exercise, bodyweight }
 ///
 /// A section shown again is the widget built for it before, so switching
 /// sections or returning to the tab rebuilds only the switcher, and the
-/// header when its scope line changes. Each section is built anew when what it shows changes, and once
-/// when the calendar day has changed since it was built (its dates and
-/// windows read the day).
+/// header when its scope line changes. A section is built anew when what it
+/// shows changes, and once when the calendar day has changed since it was
+/// built (its dates and windows read the day).
 class ProgressScreen extends StatefulWidget {
   const ProgressScreen({
     super.key,

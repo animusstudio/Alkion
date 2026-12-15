@@ -8,8 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/screen_harness.dart';
 
-// The shell no longer rebuilds History on a tab switch, so History refreshes
-// what it reads from the clock itself each time it is shown again.
+// History reads the clock when it builds and, each time the shell shows it
+// again, rebuilds only if what it read is out of date: the recent window's
+// day, or whether the last finished workout may still be resumed.
 
 HistorySessionRow _row(String id, DateTime day) => HistorySessionRow(
   id: id,
