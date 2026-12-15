@@ -1,8 +1,7 @@
 # Frame cost on the tab screens
 
 Status: Approved by the owner 2026-12-15 (Standard lane) as the follow-up of the fast navigation
-phone record, measurement first. The fixes (T2) are written here after T1 and need the owner's
-word before they start. Branch `perf/frame-cost-20261215`, stacked on the
+phone record, measurement first. The owner approved the fixes T2a to T2d on 2026-12-15, after T1. Branch `perf/frame-cost-20261215`, stacked on the
 [motion](2026-12-14-motion.md) branch and delivered after it. `lib/` and `test/` paths are relative
 to `app/`.
 
@@ -108,7 +107,10 @@ Integrated checks before delivery: `make -C app analyze`, `make -C app format`, 
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
 | T1 Measurement | Done, with gaps listed below | `87f8f087`, `a2654a57` | PASS with minors, none to fix |
-| T2 Fixes | Proposed; waits for the owner | | |
+| T2a Body view | Probe builds ready; waits for the phone | | |
+| T2b High rate | Probe build ready; waits for the phone | | |
+| T2c Ambient canvas | Done | `09b770d5` | Open |
+| T2d Dot charts | Done | `f8f0b05a` | Open |
 | T3 After record | Open | | |
 
 Notes:
@@ -156,4 +158,23 @@ Notes:
   that the first logged frame follows the tap (the mark and the frame report take their
   frame numbers from two engine sources).
 
-Next: the owner's word on T2a to T2d.
+- T2a, from the embedding's source before any probe: the platform thread cannot be run apart
+  from Flutter's UI thread on this Flutter version (the manifest entry is refused at launch),
+  so that part of T2a is dropped. A second cause was found in the framework: while the settle
+  moves the body view, its position is sent to the native side after every frame, which lays
+  the native view out again on the main thread. The probe therefore compares: holding those
+  position messages until the settle ends, holding the body's own update until then, both,
+  and the other way of composing native views that the embedding offers.
+- T2c (`09b770d5`): the dot grid is one draw call (702 before at phone size) and the canvas
+  is not painted under Profile, or under Plan's day view and editors, once a tab change has
+  stopped and no workout is minimised. Old and new canvas are equal byte for byte at two
+  sizes, two pixel ratios and both themes, also after each input changes. The glyph field
+  was already one recorded picture and is left as it is.
+- T2d (`f8f0b05a`): at most five draw calls per chart and two per bar (864 and 68 before),
+  equal byte for byte for every chart in use, mid-sweep included; a chart whose columns
+  would overlap draws dot by dot as before. `drawRawPoints` was the only batched call equal
+  to the old one on both test renderers.
+- Checks at `f8f0b05a`: `make -C app test` → 5,661 passed, 19 skipped; `make -C app analyze`
+  → no issues; `make -C app format` → 0 changed. The tab change budget is unchanged.
+
+Next: the review of T2c and T2d; the T2a and T2b probes when the owner frees the phone.
