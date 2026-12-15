@@ -177,9 +177,9 @@ const _initialLoad = '30';
 
 /// One live workout over a disposable store: a press with three working
 /// sets (the first logged, with a rest running) and, with [second], a row.
-/// With [upgrade] the workout is built from a day whose curl is on an older
-/// catalog selection, left untouched for [ActiveSessionController
-/// .upgradeSelections], and the press follows it. The controller is
+/// With [upgrade] the workout is built from a day with two curl slots on an
+/// older catalog selection, left untouched for [ActiveSessionController
+/// .upgradeSelections], and the press follows them. The controller is
 /// registered with its manager, its draft saved.
 final class _World {
   _World._(this.temp, this.store, this.db, this.drafts, this.clock);
@@ -239,13 +239,14 @@ final class _World {
           name: 'Synthetic workout',
           position: 0,
           slots: [
-            Slot(
-              exerciseId: curl.exercise.id,
-              position: 0,
-              workSets: 2,
-              warmupSets: 0,
-              catalog: curl.selection,
-            ),
+            for (var position = 0; position < 2; position++)
+              Slot(
+                exerciseId: curl.exercise.id,
+                position: position,
+                workSets: 2,
+                warmupSets: 0,
+                catalog: curl.selection,
+              ),
           ],
         ),
         exerciseRepo: ExerciseRepository.local(store),
@@ -657,6 +658,57 @@ void main() {
         }
       });
     }
+
+    test('a timed write held across the selection upgrade: the upgrade is '
+        'written by its own flush once it lands, and a block ticked before '
+        'keeps its older selection', () async {
+      final w = await world(upgrade: true);
+      final curls = [
+        for (final b in w.c.draft.blocks)
+          if (b.exercise.id == w.curl!.exercise.id) b,
+      ];
+      expect(curls, hasLength(2));
+      final [untouched, ticked] = curls;
+      final older = ticked.catalogSelection!.bundleDigest;
+      expect(untouched.catalogSelection!.bundleDigest, older);
+      // A tick on the second curl: its block is no longer the one built.
+      final set = ticked.workingSets.first;
+      w.c.updateCatalogMetric(set, 'reported_load', '12', asValueChange: true);
+      // Its timed write is held in the store while the upgrade runs.
+      final hold = w.db.holdWrite();
+      await w.clock.advance(_second, pumpEventQueue);
+      await hold.entered.future;
+      final at = w.clock.now;
+      final heard = <bool>[];
+      w.c.addListener(() => heard.add(w.c.notifyingValueTick));
+      await w.c.upgradeSelections(SessionRepository.local(w.store));
+      expect(heard, [false], reason: 'one immediate change');
+      expect(untouched.catalogSelection!.bundleDigest, isNot(older));
+      expect(ticked.catalogSelection!.bundleDigest, older);
+      expect(set.catalog!.selection.bundleDigest, older);
+      expect(w.drafts.saves, [at], reason: 'only the held timed write');
+      hold.release();
+      await w.settle();
+      expect(w.clock.now, at);
+      // The held timed write, then the upgrade's flush: none lost, none
+      // twice.
+      expect(w.drafts.saves, [at, at]);
+      expect(w.db.writes, [at, at]);
+      expect(w.c.persistenceOwed, isFalse);
+      await w.expectStoredEqualsMemory();
+      final stored = [
+        for (final b in (await w.stored())!.blocks)
+          if (b.exercise.id == w.curl!.exercise.id) b,
+      ];
+      expect(stored[0].catalogSelection!.bundleDigest, isNot(older));
+      expect(stored[1].catalogSelection!.bundleDigest, older);
+      expect(
+        stored[1].workingSets.first.catalog!.metrics['reported_load']!.raw,
+        '12',
+      );
+      await w.advance(_second * 2);
+      expect(w.drafts.saves, hasLength(2));
+    });
 
     test('the selection upgrade after the first frame is written at once '
         'with a value save pending', () async {
