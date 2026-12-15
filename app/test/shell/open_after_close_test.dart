@@ -135,4 +135,34 @@ void main() {
     expect(tester.takeException(), isNull);
     await harness.unmount(tester);
   });
+
+  testWidgets('a route that reports closed and then opens again within one '
+      'frame ends the request once and does not open a second route', (
+    tester,
+  ) async {
+    final (manager, states) = await open(tester);
+    final context = _navigator(tester).context;
+    _navigator(tester).pop();
+    await tester.pump(_frame);
+    await tester.pump(_frame);
+    expect(manager.routeState.value, WorkoutRouteState.closing);
+    var opened = 0;
+    openActiveSession(context, manager, onOpened: () => opened++);
+    // Two reports before the request wakes.
+    manager.setRouteState(WorkoutRouteState.closed);
+    manager.setRouteState(WorkoutRouteState.opening);
+    await settleReal(tester, ticks: 3);
+    expect(tester.takeException(), isNull);
+    expect(opened, 1, reason: 'dropped, and reported once');
+    expect(states.take(3), [
+      WorkoutRouteState.closing,
+      WorkoutRouteState.closed,
+      WorkoutRouteState.opening,
+    ]);
+    await settleReal(tester, ticks: 10);
+    await tester.runAsync(() async {
+      await manager.active?.discard();
+    });
+    await harness.unmount(tester);
+  });
 }
