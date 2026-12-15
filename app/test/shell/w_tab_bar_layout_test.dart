@@ -61,15 +61,27 @@ void main() {
             tester.widget<AlkionIcon>(icon).color,
             i == 1 ? tokens.text : tokens.dim,
           );
-          final circle = tester.widget<Container>(
-            find.ancestor(of: icon, matching: find.byType(Container)).first,
-          );
-          final decoration = circle.decoration! as BoxDecoration;
-          expect(decoration.shape, BoxShape.circle);
-          expect(
-            decoration.color,
-            i == 1 ? tokens.surface2 : Colors.transparent,
-          );
+          if (i == 1) {
+            // The marker is one circle behind the selected icon (the bar's
+            // border and top padding are 5 dp).
+            final at = tester.getCenter(icon);
+            expect(
+              tester.renderObject(
+                find
+                    .descendant(
+                      of: find.byType(WTabBar),
+                      matching: find.byType(CustomPaint),
+                    )
+                    .first,
+              ),
+              paints..circle(
+                x: at.dx - tester.getTopLeft(find.byType(WTabBar)).dx,
+                y: at.dy - tester.getTopLeft(find.byType(WTabBar)).dy - 5,
+                radius: 20,
+                color: tokens.surface2,
+              ),
+            );
+          }
           final text = tester.widget<Text>(
             find.descendant(of: tab, matching: find.byType(Text)),
           );

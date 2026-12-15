@@ -68,6 +68,12 @@ class Motion {
   /// on a phone.
   static const foldDriver = FoldDriver.spring;
 
+  /// How far, in dp, the content of a tab or Progress section change starts
+  /// from the side it came from and settles to rest over [fast]. Zero turns
+  /// the settle off and leaves the plain cut and the moving marker, so the
+  /// two can be compared on a phone.
+  static const settleDistance = 12.0;
+
   /// The fade of the native character view when its state changes.
   static const bodyFadeCurve = Curves.easeOutCubic;
 

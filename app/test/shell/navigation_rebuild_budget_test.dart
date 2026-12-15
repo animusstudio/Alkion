@@ -437,6 +437,7 @@ void main() {
           ),
         );
       });
+      debugPrint('tab $from to $to: ${counted.rebuilds} rebuilds');
       expect(
         counted.rebuilds,
         lessThanOrEqualTo(_tabBudget),
@@ -482,6 +483,7 @@ void main() {
         reason: '$screen rebuilt: ${app.summary}',
       );
     }
+    debugPrint('notification: ${counted.rebuilds} rebuilds');
     expect(counted.rebuilds, lessThanOrEqualTo(80), reason: app.summary);
     await app.close(tester);
   });
@@ -601,6 +603,10 @@ void main() {
           tester,
           () => tapSection(to),
           frames: 1,
+        );
+        debugPrint(
+          '${from.name} to ${to.name}: ${change.rebuilds} rebuilds in the '
+          'change frame',
         );
         expect(
           change.rebuilds,
