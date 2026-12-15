@@ -742,12 +742,55 @@ void main() {
     void malformWal() =>
         File('${full.path}-wal').writeAsBytesSync(List.filled(64, 0x5a));
 
-    test('a malformed WAL is refused as corrupt_wal_preserved, validated '
-        'from the capture, and the final checkpoint still runs', () async {
+    test('a malformed WAL is refused as corrupt_wal_preserved, and the final '
+        'checkpoint still runs', () async {
       malformWal();
       final points = await full.expectRefused([], 'corrupt_wal_preserved');
       expect(points, _allPoints);
     });
+
+    // Which WAL is validated: the first byte of the WAL's magic flipped
+    // makes that file malformed, in the source or in its capture, at a point
+    // before the validation. Undone before the final checkpoint, which would
+    // otherwise refuse either way, so the code shows which file was read.
+    for (final point in [
+      PreflightPoint.beforeShmCopy,
+      PreflightPoint.captureComplete,
+    ]) {
+      test('a source WAL malformed at ${point.name}, after its copy, beside a '
+          'well-formed capture is refused by the first comparison, not as '
+          'corrupt_wal_preserved', () async {
+        final points = await full.expectRefused([
+          _step(point, 'flip', suffix: '-wal'),
+          _step(PreflightPoint.beforeFinalCheckpoint, 'flip', suffix: '-wal'),
+        ], _changed);
+        expect(points, _allPoints);
+        expect(_state(full.path), full.pristineState());
+      });
+
+      test('a captured WAL malformed at ${point.name} beside a well-formed '
+          'source is refused as corrupt_wal_preserved', () async {
+        final points = await full.expectRefused([
+          _step(point, 'flip', suffix: '-wal', capture: true),
+          _step(
+            PreflightPoint.beforeFinalCheckpoint,
+            'flip',
+            suffix: '-wal',
+            capture: true,
+          ),
+        ], 'corrupt_wal_preserved');
+        expect(points, _allPoints);
+        expect(_state(full.path), full.pristineState());
+      });
+
+      test('a captured WAL malformed at ${point.name} and left so: the final '
+          'checkpoint replaces corrupt_wal_preserved', () async {
+        final points = await full.expectRefused([
+          _step(point, 'flip', suffix: '-wal', capture: true),
+        ], _changed);
+        expect(points, _allPoints);
+      });
+    }
 
     test('a failure to copy comes before corrupt_wal_preserved, and without '
         'a capture no final checkpoint runs', () async {
