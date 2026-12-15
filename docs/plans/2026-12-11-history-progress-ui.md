@@ -1,6 +1,6 @@
 # History and Progress UI, and one press, stat and box language
 
-Status: **Approved** by the owner 2026-12-11 (Standard lane), as proposed. Implemented and reviewed
+Status: **Done**. Approved by the owner 2026-12-11 (Standard lane), as proposed. Implemented and reviewed
 2026-12-12. The owner checked T1 to T7 on the phone on 2026-12-14, accepted them and asked for Profile
 to follow the same rules (D13, A14, T8); the owner accepted Profile on the phone on 2026-12-15 and
 approved publication. Branch `feat/history-progress-ui-20261211`. `lib/` and `test/`
