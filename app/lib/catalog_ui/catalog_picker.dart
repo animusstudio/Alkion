@@ -27,6 +27,7 @@ import 'catalog_choice_details.dart';
 import 'catalog_floating_header.dart';
 import 'catalog_artwork_edition.dart';
 import 'catalog_media_widgets.dart';
+import '../widgets/w_sheet.dart';
 
 /// The explicit Close/Back paths protect pending occurrences. Modal drag and
 /// barrier dismissal are disabled so neither can bypass the same decision.
@@ -41,15 +42,11 @@ Future<List<CatalogChoice>?> showCatalogPicker(
   Set<String> inDayChoiceKeys = const {},
 }) {
   final settings = context.read<SettingsService?>();
-  return showModalBottomSheet<List<CatalogChoice>>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
+  return showWSheet<List<CatalogChoice>>(
+    context,
+    tall: true,
     isDismissible: false,
     enableDrag: false,
-    backgroundColor: context.tokens.surface,
-    barrierColor: context.tokens.overlay,
-    sheetAnimationStyle: Motion.sheet(context),
     builder: (_) => ChangeNotifierProvider<SettingsService?>.value(
       value: settings,
       child: CatalogPicker(
@@ -569,12 +566,8 @@ class _CatalogPickerState extends State<CatalogPicker> {
   }
 
   Future<void> _create() async {
-    final choice = await showModalBottomSheet<CatalogChoice>(
-      context: context,
-      isScrollControlled: true,
-      sheetAnimationStyle: Motion.sheet(context),
-      useSafeArea: true,
-      backgroundColor: context.tokens.surface,
+    final choice = await showWSheet<CatalogChoice>(
+      context,
       builder: (_) => _CustomExerciseForm(
         query: _search.text,
         state: widget.state,
@@ -639,13 +632,9 @@ class _CatalogPickerState extends State<CatalogPicker> {
 
   Future<void> _filters() async {
     _searchFocus.unfocus();
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      sheetAnimationStyle: Motion.sheet(context),
-      useSafeArea: true,
-      backgroundColor: context.tokens.surface,
-      barrierColor: context.tokens.overlay,
+    await showWSheet<void>(
+      context,
+      tall: true,
       builder: (sheetContext) => StatefulBuilder(
         builder: (context, refresh) {
           final l = AppLocalizations.of(context);
@@ -2392,13 +2381,7 @@ String catalogMetricLabel(AppLocalizations l, String metric, {String? unit}) =>
     };
 
 Future<String?> showCatalogSetupNickname(BuildContext context) =>
-    showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      sheetAnimationStyle: Motion.sheet(context),
-      useSafeArea: true,
-      builder: (_) => const _SetupNicknameForm(),
-    );
+    showWSheet<String>(context, builder: (_) => const _SetupNicknameForm());
 
 class _SetupNicknameForm extends StatefulWidget {
   const _SetupNicknameForm();

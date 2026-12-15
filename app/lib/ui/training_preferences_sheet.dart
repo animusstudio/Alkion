@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../settings/settings_service.dart';
 import '../theme/app_theme.dart';
-import '../theme/motion.dart';
-import '../theme/tokens.dart';
 import '../widgets/fit_label.dart';
 import '../theme/typography.dart';
 import '../widgets/plan_form.dart';
@@ -11,22 +9,15 @@ import '../widgets/stepper.dart';
 import '../widgets/pending_input.dart';
 import '../widgets/prescription_controls.dart';
 import '../widgets/text_tabs.dart';
+import '../widgets/w_sheet.dart';
 
 Future<void> showTrainingPreferencesSheet(
   BuildContext context,
   SettingsService settings,
-) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  backgroundColor: context.tokens.surface,
-  barrierColor: context.tokens.overlay,
-  shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
-  ),
-  sheetAnimationStyle: AnimationStyle(
-    duration: Motion.of(context, Motion.base),
-    reverseDuration: Motion.of(context, Motion.fast),
-  ),
+) => showWSheet<void>(
+  context,
+  tall: true,
+  useSafeArea: false,
   builder: (_) => ListenableBuilder(
     listenable: settings,
     builder: (_, _) => TrainingPreferencesSheet(settings: settings),

@@ -15,15 +15,19 @@ import '../widgets/glyph_loading.dart';
 import '../widgets/volume_bars.dart';
 import 'active_session_controller.dart';
 import 'live_weekly_volume.dart';
+import '../widgets/w_sheet.dart';
 
 /// Opens the live workout's weekly volume: this week's finished sets plus
 /// the workout in progress, updating while the sheet is open.
+///
+/// The sheet's height follows its rows, and a sheet keeps one height while
+/// it slides, so it opens once the first counts are read, or after
+/// [Motion.grace] with its loading lines if the read takes longer.
 Future<void> showWeeklyVolumeSheet(
   BuildContext context, {
   required ActiveSessionController controller,
   required LocalDatabase? database,
-}) {
-  final tokens = context.tokens;
+}) async {
   // One week boundary and one subscription per open sheet, made here and
   // never in build (re-listen rule).
   final week = weekStart(DateTime.now());
@@ -35,23 +39,38 @@ Future<void> showWeeklyVolumeSheet(
   final targets = database == null
       ? null
       : MuscleTargetRepository.local(database).watchTargets();
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: tokens.surface,
-    barrierColor: tokens.overlay,
-    sheetAnimationStyle: AnimationStyle(
-      duration: Motion.of(context, Motion.base),
-      reverseDuration: Motion.of(context, Motion.fast),
-    ),
+  final first = volume == null || targets == null
+      ? null
+      : await _firstCounts(volume, targets);
+  if (!context.mounted) return;
+  await showWSheet<void>(
+    context,
     builder: (_) => WeeklyVolumeSheet(
       controller: controller,
       weekStart: week,
       volume: volume,
       targets: targets,
+      initialVolume: first?.$1,
+      initialTargets: first?.$2,
     ),
   );
+}
+
+/// The first value of each stream, or null when either fails or takes
+/// longer than [Motion.grace].
+Future<(WeeklyMuscleVolume, List<MuscleTarget>)?> _firstCounts(
+  Stream<WeeklyMuscleVolume> volume,
+  Stream<List<MuscleTarget>> targets,
+) async {
+  try {
+    final values = await (
+      volume.first,
+      targets.first,
+    ).wait.timeout(Motion.grace);
+    return values;
+  } catch (_) {
+    return null;
+  }
 }
 
 class WeeklyVolumeSheet extends StatefulWidget {
@@ -61,6 +80,8 @@ class WeeklyVolumeSheet extends StatefulWidget {
     required this.weekStart,
     required this.volume,
     required this.targets,
+    this.initialVolume,
+    this.initialTargets,
   });
 
   final ActiveSessionController controller;
@@ -72,6 +93,11 @@ class WeeklyVolumeSheet extends StatefulWidget {
   /// then says volume is unavailable.
   final Stream<WeeklyMuscleVolume>? volume;
   final Stream<List<MuscleTarget>>? targets;
+
+  /// What the streams are known to hold when the sheet opens, shown from its
+  /// first frame.
+  final WeeklyMuscleVolume? initialVolume;
+  final List<MuscleTarget>? initialTargets;
 
   @override
   State<WeeklyVolumeSheet> createState() => _WeeklyVolumeSheetState();
@@ -119,9 +145,11 @@ class _WeeklyVolumeSheetState extends State<WeeklyVolumeSheet> {
                   ? _message(l.todayVolumeUnavailable)
                   : StreamBuilder<WeeklyMuscleVolume>(
                       stream: widget.volume,
+                      initialData: widget.initialVolume,
                       builder: (context, volume) =>
                           StreamBuilder<List<MuscleTarget>>(
                             stream: widget.targets,
+                            initialData: widget.initialTargets,
                             builder: (context, targets) =>
                                 _content(context, volume, targets),
                           ),

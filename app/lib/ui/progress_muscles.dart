@@ -21,6 +21,7 @@ import '../widgets/section_label.dart';
 import 'body_figure.dart' show workloadRegionLabel;
 import 'progress_heatmap.dart';
 import 'progress_period.dart';
+import '../widgets/w_sheet.dart';
 
 /// Progress's Muscles section (A8, A9): data first. The period row, a header
 /// with an info button, the body coloured by the period's set counts with a
@@ -501,17 +502,9 @@ Future<void> showProgressMusclesInfo(
   required int weeks,
   int? unattributedSets,
 }) {
-  final tokens = context.tokens;
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: tokens.surface,
-    barrierColor: tokens.overlay,
-    sheetAnimationStyle: AnimationStyle(
-      duration: Motion.of(context, Motion.base),
-      reverseDuration: Motion.of(context, Motion.fast),
-    ),
+  return showWSheet<void>(
+    context,
+    tall: true,
     builder: (_) =>
         _MusclesInfoSheet(weeks: weeks, unattributedSets: unattributedSets),
   );

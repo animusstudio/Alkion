@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/icon_finders.dart';
 import '../../support/screen_harness.dart';
+import '../../support/sheet_motion_expect.dart';
 
 /// Production SQLite for every attempt; only the outcome is faulted. Before
 /// COMMIT a statement breaks a deferred foreign key, so nothing lands;
@@ -897,6 +898,8 @@ void main() {
       await tester.tap(row);
       await settleReal(tester, ticks: 10);
       expect(find.byType(CatalogHistoryEditor), findsOneWidget);
+      // Add exercise opens the editor on the one sheet helper, tall.
+      expectHelperSheet(tester, tall: true, reason: 'History add exercise');
       for (final (metric, value) in [
         ('reported_load', '20'),
         ('repetitions', '5'),

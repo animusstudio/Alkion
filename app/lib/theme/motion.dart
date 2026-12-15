@@ -82,10 +82,8 @@ class Motion {
   /// wave visibly crosses the whole 500 ms. [curve] is unchanged elsewhere.
   static const revealCurve = Cubic(0.3, 0.2, 0.5, 1);
 
-  /// The timing existing sheets share until they move to [sheetStyle].
-  static AnimationStyle sheet(BuildContext context) => _even(context);
-
-  /// The toast's own timing, so it keeps its pace when sheets change.
+  /// The toast's show and hide timing: [base] each way, zero under reduced
+  /// motion. It names no curve, so the SnackBar keeps its own.
   static AnimationStyle toast(BuildContext context) => _even(context);
 
   static AnimationStyle _even(BuildContext context) => AnimationStyle(
