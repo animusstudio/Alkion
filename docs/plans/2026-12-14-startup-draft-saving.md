@@ -108,7 +108,7 @@ device install or publication without the owner's word.
 | --- | --- | --- | --- |
 | Design review | Done | `178a2322`, `74ee1cf3`, `0ff159cd` | REVISE on the first draft; three saving findings on the second; PASS on the third |
 | T1 Store open detector | Done | `3ac18ca9`..`f47cbb5c`, `1f2a768b`..`deab3e22` | PASS with minors, fixed; re-check PASS with minors |
-| T2 Catalog check | Fixes open | `391fc0dc`..`9dfd0e53` | PASS with minors: same checks, order, catalog and refusals; test gaps on the relaunch guard and the wiring |
+| T2 Catalog check | Fixed; checked in the final review | `391fc0dc`..`9dfd0e53`, `2492db81`..`2be61d42` | PASS with minors, fixed (tests and documents only) |
 | T3 Draft saving | Fix re-check open | `383d44e1`, `c4a21bca`, `cb4311dc`..`ebd36326` | PASS with minors, fixed |
 | T4 Phone record | Open | | |
 
@@ -169,4 +169,10 @@ Notes:
   load afresh and had no test. On a first start the loaded catalog is held until the
   first-start screen is replaced.
 
-Next: the T2 fixes and the T3 fix re-check, then the final review and the phone record.
+- T2 fixes: a launch that fails before any open, then Try again, loads afresh (tested); the
+  first open claims the started load also when it fails before the catalog (tested); a
+  source test keeps raw decodes and hashes out of `lib/catalog`; the decoded entry points'
+  own checks are tested. `main()` and the two connection choices pass the started load by
+  source text only: driving them needs a seam the app does not have.
+
+Next: the T3 fix re-check, the integrated checks and the final review, then the phone record.
