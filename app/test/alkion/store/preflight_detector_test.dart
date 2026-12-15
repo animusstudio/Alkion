@@ -561,87 +561,87 @@ void main() {
     }
   });
 
-  group(
-    'a captured copy changed, grown, truncated, deleted or unreadable before a '
-    'checkpoint refuses (A4)',
-    () {
-      for (final suffix in _suffixes) {
-        for (final action in [
-          'flip',
-          'grow',
-          'shrink',
-          'delete',
-          'unreadable',
-        ]) {
-          for (final point in _checkpoints) {
-            test(
-              '${_fileName(suffix)} capture: $action at ${point.name}',
-              () async {
-                if (action == 'unreadable' && _canReadModeZero(temp)) {
-                  markTestSkipped('the test process can read a mode-000 file');
-                  return;
-                }
-                await full.expectRefused([
-                  _step(
-                    point,
-                    action,
-                    suffix: suffix,
-                    capture: true,
-                    offset: _chunk,
-                  ),
-                ], _changed);
-              },
-            );
-          }
+  group('a captured copy changed, grown, truncated, deleted, unreadable or '
+      'replaced by a link to identical bytes or a directory before a checkpoint '
+      'refuses (A4)', () {
+    for (final suffix in _suffixes) {
+      for (final action in [
+        'flip',
+        'grow',
+        'shrink',
+        'delete',
+        'unreadable',
+        'symlink',
+        'directory',
+      ]) {
+        for (final point in _checkpoints) {
+          test(
+            '${_fileName(suffix)} capture: $action at ${point.name}',
+            () async {
+              if (action == 'unreadable' && _canReadModeZero(temp)) {
+                markTestSkipped('the test process can read a mode-000 file');
+                return;
+              }
+              await full.expectRefused([
+                _step(
+                  point,
+                  action,
+                  suffix: suffix,
+                  capture: true,
+                  offset: _chunk,
+                ),
+              ], _changed);
+            },
+          );
         }
       }
-      for (final point in _checkpoints) {
-        test('the whole inspection directory removed at ${point.name} '
-            'refuses; its absence at cleanup is no error', () async {
-          // The capture is gone, so the checkpoint refuses, and the cleanup
-          // of a directory that no longer exists leaves that refusal.
-          final points = await full.expectRefused([
-            _step(point, 'removeInspection'),
-          ], _changed);
-          expect(points, _allPoints);
-          // The store files were never touched and the profile was released.
-          expect(_state(full.path), full.pristineState());
-          File(_planPath(full.path)).deleteSync();
-          await (await full.open()).close();
-        });
-      }
-
-      test('a cleanup that fails on an inspection directory that still exists '
-          'keeps its file system error form', () async {
-        if (_canReadModeZero(temp)) {
-          markTestSkipped('the test process can remove a mode-000 directory');
-          return;
-        }
-        full.plan([
-          _step(PreflightPoint.beforeFinalCheckpoint, 'lockInspection'),
-        ]);
-        Object outcome;
-        try {
-          await (await full.open()).close();
-          outcome = 'opened';
-        } catch (error) {
-          outcome = error;
-        } finally {
-          final inspection = full.log().last['inspection'] as String;
-          if (Directory(inspection).existsSync()) {
-            Process.runSync('chmod', ['700', p.join(inspection, _locked)]);
-            Directory(inspection).deleteSync(recursive: true);
-          }
-        }
-        // The final checkpoint passed; removing the directory did not.
-        expect(outcome, isA<PathAccessException>());
-        expect(full.points(), _allPoints);
+    }
+    for (final point in _checkpoints) {
+      test('the whole inspection directory removed at ${point.name} '
+          'refuses; its absence at cleanup is no error', () async {
+        // The capture is gone, so the checkpoint refuses, and the cleanup
+        // of a directory that no longer exists leaves that refusal.
+        final points = await full.expectRefused([
+          _step(point, 'removeInspection'),
+        ], _changed);
+        expect(points, _allPoints);
+        // The store files were never touched and the profile was released.
         expect(_state(full.path), full.pristineState());
         File(_planPath(full.path)).deleteSync();
         await (await full.open()).close();
       });
-    },
-  );
+    }
+
+    test('a cleanup that fails on an inspection directory that still exists '
+        'keeps its file system error form', () async {
+      if (_canReadModeZero(temp)) {
+        markTestSkipped('the test process can remove a mode-000 directory');
+        return;
+      }
+      full.plan([
+        _step(PreflightPoint.beforeFinalCheckpoint, 'lockInspection'),
+      ]);
+      Object outcome;
+      try {
+        await (await full.open()).close();
+        outcome = 'opened';
+      } catch (error) {
+        outcome = error;
+      } finally {
+        final inspection = full.log().last['inspection'] as String;
+        if (Directory(inspection).existsSync()) {
+          Process.runSync('chmod', ['700', p.join(inspection, _locked)]);
+          Directory(inspection).deleteSync(recursive: true);
+        }
+      }
+      // The final checkpoint passed; removing the directory did not.
+      expect(outcome, isA<PathAccessException>());
+      expect(full.points(), _allPoints);
+      expect(_state(full.path), full.pristineState());
+      File(_planPath(full.path)).deleteSync();
+      await (await full.open()).close();
+    });
+  });
 
   group('a source that cannot be read at a checkpoint keeps its file system '
       'error form (S1)', () {
@@ -671,6 +671,52 @@ void main() {
         File(_planPath(full.path)).deleteSync();
         await (await full.open()).close();
       });
+    }
+  });
+
+  group('SHM lengths around a word and a chunk: a byte flipped in the source '
+      'or the capture refuses, an unchanged SHM opens', () {
+    void writeShm(int length) {
+      final random = Random(length);
+      File('${full.path}-shm').writeAsBytesSync([
+        for (var i = 0; i < length; i++) random.nextInt(256),
+      ], flush: true);
+    }
+
+    for (final length in [0, 1, 7, 8, 9, _chunk - 1, _chunk, _chunk + 1]) {
+      test('$length bytes, unchanged, opens', () async {
+        writeShm(length);
+        full.plan([]);
+        await (await full.open()).close();
+        expect(full.points(), _allPoints);
+      });
+      // An empty SHM has no byte to flip; one that grows stands in for it.
+      final changes = length == 0
+          ? [('grows', 'grow', 0)]
+          : {
+              for (final offset in {0, length - 1})
+                ('byte $offset flipped', 'flip', offset),
+            };
+      for (final (change, action, offset) in changes) {
+        for (final capture in [false, true]) {
+          for (final point in _checkpoints) {
+            test('$length bytes, ${capture ? 'capture' : 'source'} $change at '
+                '${point.name}', () async {
+              writeShm(length);
+              final points = await full.expectRefused([
+                _step(
+                  point,
+                  action,
+                  suffix: '-shm',
+                  capture: capture,
+                  offset: offset,
+                ),
+              ], _changed);
+              expect(points, _allPoints);
+            });
+          }
+        }
+      }
     }
   });
 
