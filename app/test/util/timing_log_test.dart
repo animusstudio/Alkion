@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:alkion/catalog/catalog_loader.dart';
 import 'package:alkion/util/timing_log.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,6 +26,11 @@ void main() {
     test('the timing flag is off without the define', () {
       expect(timingLogEnabled, isFalse);
       expect(OpenPhases.startIfEnabled(), isNull);
+    });
+
+    test('the started catalog load is passed on untimed', () {
+      Future<CatalogInput> load() async => const CatalogInput();
+      expect(identical(timeStartedCatalogLoadIfEnabled(load), load), isTrue);
     });
 
     test('no timings callback is registered and nothing is logged', () {
@@ -114,6 +120,79 @@ void main() {
         'alkion-timing shell-first-frame since-main=1.2ms',
       );
     });
+  });
+
+  group('started catalog load', () {
+    test('logs its own duration under its own name when it ends; the result '
+        'passes through', () async {
+      var now = 1000;
+      final lines = <String>[];
+      final pending = Completer<CatalogInput>();
+      const input = CatalogInput(unavailable: true);
+      final load = timedStartedCatalogLoad(
+        () => pending.future,
+        nowMicros: () => now,
+        sink: lines.add,
+      )();
+      await Future<void>.delayed(Duration.zero);
+      expect(lines, isEmpty, reason: 'nothing before the load ends');
+      now = 319250;
+      pending.complete(input);
+      expect(await load, same(input));
+      expect(lines, ['alkion-timing started-catalog-load duration=318.3ms']);
+    });
+
+    test('a load that fails logs its duration and nothing of the failure; the '
+        'error and stack trace pass through', () async {
+      var now = 0;
+      final lines = <String>[];
+      final failure = StateError('synthetic failure detail');
+      final stack = StackTrace.current;
+      final load = timedStartedCatalogLoad<CatalogInput>(
+        () async {
+          now = 2500;
+          Error.throwWithStackTrace(failure, stack);
+        },
+        nowMicros: () => now,
+        sink: lines.add,
+      );
+      Object? caught;
+      StackTrace? caughtStack;
+      try {
+        await load();
+      } on Object catch (error, trace) {
+        (caught, caughtStack) = (error, trace);
+      }
+      expect(caught, same(failure));
+      expect(caughtStack.toString(), stack.toString());
+      expect(lines, ['alkion-timing started-catalog-load duration=2.5ms']);
+    });
+
+    for (final fails in [false, true]) {
+      test('a started load nobody takes still logs its duration '
+          '(fails: $fails)', () async {
+        final lines = <String>[], unhandled = <Object>[];
+        var now = 0;
+        runZonedGuarded(
+          () => StartedCatalogLoad(
+            timedStartedCatalogLoad(
+              () async {
+                await Future<void>.delayed(Duration.zero);
+                now = 40000;
+                if (fails) throw StateError('synthetic failure detail');
+                return const CatalogInput(unavailable: true);
+              },
+              nowMicros: () => now,
+              sink: lines.add,
+            ),
+          ),
+          (error, _) => unhandled.add(error),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(lines, ['alkion-timing started-catalog-load duration=40.0ms']);
+        expect(unhandled, isEmpty);
+      });
+    }
   });
 
   group('frame summary', () {

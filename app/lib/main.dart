@@ -483,8 +483,10 @@ Future<void> main() async {
   GoogleFonts.config.allowRuntimeFetching = false;
   // The bundled catalog check needs only the assets, so it starts before the
   // support root and the store and runs while they open; the first runtime
-  // open takes its result.
-  final catalog = StartedCatalogLoad(_loadApprovedCatalog);
+  // open takes its result. The timing build logs its own duration.
+  final catalog = StartedCatalogLoad(
+    timeStartedCatalogLoadIfEnabled(_loadApprovedCatalog),
+  );
   await startAlkion(startedCatalog: catalog);
 }
 
