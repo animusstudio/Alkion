@@ -108,8 +108,8 @@ device install or publication without the owner's word.
 | --- | --- | --- | --- |
 | Design review | Done | `178a2322`, `74ee1cf3`, `0ff159cd` | REVISE on the first draft; three saving findings on the second; PASS on the third |
 | T1 Store open detector | Done | `3ac18ca9`..`f47cbb5c`, `1f2a768b`..`deab3e22` | PASS with minors, fixed; re-check PASS with minors |
-| T2 Catalog check | In progress | | |
-| T3 Draft saving | In review | `383d44e1`, `c4a21bca` | |
+| T2 Catalog check | In review | `391fc0dc`..`9dfd0e53` | |
+| T3 Draft saving | Fixes open | `383d44e1`, `c4a21bca` | PASS with minors: no lost logged set or unbounded value found; one test gap on a log during a timed write; the logged cue can be late |
 | T4 Phone record | Open | | |
 
 Notes:
@@ -148,4 +148,16 @@ Notes:
   logged cue polls owed saves and can be late if another ruler moves within about 120 ms
   of a log; typed values and the effort chip on an unlogged set count as value ticks.
 
-Next: the T3 review and T2.
+- T3 review: the bound is one second plus the write itself; 38 mutations, 29 killed, 7
+  redundant guards, 2 test gaps to close. Typed values, removing an optional metric and the
+  effort chip on an unlogged set share the one second window with the ruler; the owner is
+  told. The logged cue waits on any owed save, so a tick within about 100 ms of a log delays
+  it; it is to follow the logged set's own save.
+- T2 on the host (test runner, real bundle): each file hashed and decoded once (the three
+  large files were hashed and decoded twice); the load takes a median of 292 ms (was 352
+  to 376); 50 accepted catalogs and 488 refusals equal the record taken before the change.
+  The duplicated work measured about 60 ms, not the 250 ms the specification's background
+  estimated. Started early, the first open of an empty profile takes 341 ms against 375 ms;
+  the overlap is bounded by the store open, which T1 made short.
+
+Next: the T2 review and the T3 fixes, then the final review and the phone record.
