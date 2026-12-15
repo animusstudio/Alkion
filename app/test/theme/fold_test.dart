@@ -411,6 +411,48 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('a chevron settles with its fold while its ticker mode is off', (
+    tester,
+  ) async {
+    Widget pair(bool open, {required bool enabled}) => TickerMode(
+      enabled: enabled,
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Column(
+          children: [
+            FoldChevron(
+              open: open,
+              child: const SizedBox(width: 16, height: 16),
+            ),
+            Fold(open: open, child: const SizedBox(height: 386)),
+          ],
+        ),
+      ),
+    );
+    double turns() => tester
+        .widget<RotationTransition>(find.byType(RotationTransition))
+        .turns
+        .value;
+    await tester.pumpWidget(pair(false, enabled: true));
+    await tester.pumpWidget(pair(true, enabled: true));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(frame);
+    }
+    expect(turns(), inExclusiveRange(0, .25));
+    await tester.pumpWidget(pair(true, enabled: false));
+    expect(foldHeight(tester), 386);
+    expect(turns(), .25, reason: 'at its final angle with its fold');
+    await tester.pumpWidget(pair(false, enabled: false));
+    expect(foldHeight(tester), 0);
+    expect(turns(), 0);
+    // Shown again, nothing turns late.
+    await tester.pumpWidget(pair(false, enabled: true));
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(frame);
+      expect(turns(), 0);
+    }
+  });
+
   testWidgets('heightAt tells, before a frame lays out, the height the fold '
       'takes in it', (tester) async {
     await tester.pumpWidget(host(open: false));

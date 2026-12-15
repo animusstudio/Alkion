@@ -871,7 +871,8 @@ class RenderFold extends RenderProxyBox {
 
 /// A disclosure chevron that turns by [turns] as its [Fold] opens, on the
 /// same driver and from the same frame, and turns back as it closes. Under
-/// reduced motion it is at its final angle at once.
+/// reduced motion, and while its [TickerMode] is disabled, it is at its
+/// final angle at once, as its fold is at its final height.
 class FoldChevron extends StatefulWidget {
   const FoldChevron({
     super.key,
@@ -901,13 +902,50 @@ class _FoldChevronState extends State<FoldChevron>
     );
   }
 
+  /// The ambient ticker mode, followed without rebuilding the chevron.
+  ValueListenable<TickerModeData>? _tickerMode;
+
+  /// Whether the chevron must be at its final angle rather than turn.
+  bool get _settles =>
+      MediaQuery.disableAnimationsOf(context) ||
+      !(_tickerMode?.value.enabled ?? true);
+
+  void _settle() {
+    _controller.stop();
+    _controller.value = widget.open ? 1 : 0;
+  }
+
+  void _followTickerMode() {
+    final notifier = TickerMode.getValuesNotifier(context);
+    if (identical(notifier, _tickerMode)) return;
+    _tickerMode?.removeListener(_tickerModeChanged);
+    _tickerMode = notifier..addListener(_tickerModeChanged);
+  }
+
+  void _tickerModeChanged() {
+    if (_settles) _settle();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _controller.stop();
-      _controller.value = widget.open ? 1 : 0;
-    }
+    _followTickerMode();
+    if (_settles) _settle();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _followTickerMode();
+    if (_settles) _settle();
+  }
+
+  /// Not listened to while out of the tree; [activate] listens again.
+  @override
+  void deactivate() {
+    _tickerMode?.removeListener(_tickerModeChanged);
+    _tickerMode = null;
+    super.deactivate();
   }
 
   @override
@@ -915,7 +953,7 @@ class _FoldChevronState extends State<FoldChevron>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.open == widget.open) return;
     final target = widget.open ? 1.0 : 0.0;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (_settles) {
       _controller.stop();
       _controller.value = target;
       return;
@@ -933,6 +971,7 @@ class _FoldChevronState extends State<FoldChevron>
 
   @override
   void dispose() {
+    _tickerMode?.removeListener(_tickerModeChanged);
     _controller.dispose();
     super.dispose();
   }
