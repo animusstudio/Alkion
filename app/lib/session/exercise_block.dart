@@ -334,12 +334,15 @@ class _ExerciseBlockState extends State<ExerciseBlock>
                             vertical: 14,
                             horizontal: 4,
                           ),
-                          child: AlkionIcon(
-                            showSets
-                                ? AlkionGlyph.chevronUp
-                                : AlkionGlyph.chevronDown,
-                            size: 20,
-                            color: tokens.dim,
+                          // Down when closed, turning up with the sets.
+                          child: FoldChevron(
+                            open: showSets,
+                            turns: .5,
+                            child: AlkionIcon(
+                              AlkionGlyph.chevronDown,
+                              size: 20,
+                              color: tokens.dim,
+                            ),
                           ),
                         ),
                         // Kept between the block's rebuilds; the tap reads the
@@ -398,8 +401,10 @@ class _ExerciseBlockState extends State<ExerciseBlock>
           ),
 
           // ── Sets ───────────────────────────────────────────────────────
-          SpringExpansion(
-            expanded: showSets,
+          // Collapsed sets stay mounted, offstage, so they keep their state.
+          Fold(
+            open: showSets,
+            maintainState: true,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
               child: Column(
