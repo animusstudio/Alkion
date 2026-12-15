@@ -1,8 +1,9 @@
 # History and Progress UI, and one press, stat and box language
 
-Status: **Approved** by the owner 2026-12-11 (Standard lane), as proposed. Implemented and reviewed
+Status: **Done**. Approved by the owner 2026-12-11 (Standard lane), as proposed. Implemented and reviewed
 2026-12-12. The owner checked T1 to T7 on the phone on 2026-12-14, accepted them and asked for Profile
-to follow the same rules (D13, A14, T8). Branch `feat/history-progress-ui-20261211`. `lib/` and `test/`
+to follow the same rules (D13, A14, T8); the owner accepted Profile on the phone on 2026-12-15 and
+approved publication. Branch `feat/history-progress-ui-20261211`. `lib/` and `test/`
 paths are relative to `app/`.
 
 ## Outcome
@@ -261,4 +262,7 @@ passed, 16 skipped, 0 failed.
 - Checks at `457c58b5`, with T8: `make -C app analyze` → clean; `make -C app format` → 0 changed;
   `make -C app test TEST=--concurrency=2` → 5027 passed, 19 skipped, 0 failed.
 
-Next: a private dev APK at this head for the owner's Profile check, then publication.
+- Owner device check, 2026-12-15, private dev APK at `e049b4bb` over the synthetic year: Profile
+  accepted ("profile looks good"). Publication approved the same day.
+
+Next: publication; the follow-ups of the UI consistency review stay open.
