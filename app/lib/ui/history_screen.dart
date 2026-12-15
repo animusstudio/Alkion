@@ -723,7 +723,8 @@ class _SessionCardState extends State<SessionCard> {
   bool _expanded = false;
 
   /// The workout's exercise blocks as last read. They outlive a collapse, so
-  /// a re-opened row neither reads nor reveals again.
+  /// a re-opened row neither reads nor reveals again, until a new row object
+  /// replaces this one.
   List<ExerciseBlockData>? _blocks;
 
   /// The last read failed: the open row shows only its actions.
@@ -749,8 +750,16 @@ class _SessionCardState extends State<SessionCard> {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.session, widget.session)) {
       _current = false;
-      // Quiet: the open row keeps its blocks until the new ones arrive.
-      if (_expanded) _read();
+      if (_expanded) {
+        // Quiet: the open row keeps its blocks until the new ones arrive.
+        _read();
+      } else {
+        // A closed row forgets them, so its next open shows only what the
+        // new read returns, never the old sets first.
+        _blocks = null;
+        _failed = false;
+        _reading = null;
+      }
     }
   }
 
