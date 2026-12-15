@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../theme/alkion_icon.dart';
-import '../theme/motion.dart';
 import '../theme/typography.dart';
 import '../util/clock_format.dart';
 import '../theme/tokens.dart';
@@ -10,6 +9,8 @@ import '../l10n/app_localizations.dart';
 
 /// Compact "workout in progress" pill, top-right on non-Today tabs. Shows live
 /// elapsed (accent rest countdown while resting). Tap → reopen the session.
+/// It has no entrance of its own: it shows with its tab, and the shell adds
+/// it under the workout's screen as that starts to close.
 class SessionIndicator extends StatefulWidget {
   const SessionIndicator({
     super.key,
@@ -54,44 +55,42 @@ class _SessionIndicatorState extends State<SessionIndicator> {
       if (restRemaining < 0) restRemaining = 0;
     }
     final resting = restRemaining > 0;
-    return Reveal(
-      child: Semantics(
-        button: true,
-        label: AppLocalizations.of(context).todayResumeWorkout,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: widget.onTap,
-            borderRadius: BorderRadius.circular(AppRadius.control),
-            focusColor: tokens.focus.withValues(alpha: 0.25),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 48),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: tokens.surface2,
-                borderRadius: BorderRadius.circular(AppRadius.control),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AlkionIcon(
-                    AlkionGlyph.workout,
-                    size: 18,
-                    color: tokens.accentText,
+    return Semantics(
+      button: true,
+      label: AppLocalizations.of(context).todayResumeWorkout,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: widget.onTap,
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          focusColor: tokens.focus.withValues(alpha: 0.25),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: tokens.surface2,
+              borderRadius: BorderRadius.circular(AppRadius.control),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AlkionIcon(
+                  AlkionGlyph.workout,
+                  size: 18,
+                  color: tokens.accentText,
+                ),
+                const SizedBox(width: 7),
+                Text(
+                  resting
+                      ? fmtClock(Duration(seconds: restRemaining))
+                      : fmtClock(now.difference(widget.startedAt)),
+                  style: WorkoutType.mono(
+                    size: 12,
+                    weight: FontWeight.w400,
+                    color: resting ? tokens.accentText : tokens.dim,
                   ),
-                  const SizedBox(width: 7),
-                  Text(
-                    resting
-                        ? fmtClock(Duration(seconds: restRemaining))
-                        : fmtClock(now.difference(widget.startedAt)),
-                    style: WorkoutType.mono(
-                      size: 12,
-                      weight: FontWeight.w400,
-                      color: resting ? tokens.accentText : tokens.dim,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

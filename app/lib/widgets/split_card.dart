@@ -10,7 +10,9 @@ import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import '../util/dates.dart';
+import '../theme/press_feedback.dart';
 import 'fit_label.dart';
+import 'row_spinner.dart';
 import 'text_motion.dart';
 
 // ── DaySlide ──────────────────────────────────────────────────────────────────
@@ -427,9 +429,14 @@ class SplitCard extends StatefulWidget {
     this.workload,
     this.visible = true,
     this.visibility,
+    this.starting,
   });
 
   final WorkoutWorkload? workload;
+
+  /// While true the Start button is busy: it holds its pressed look, shows
+  /// a spinner and takes no taps.
+  final ValueListenable<bool>? starting;
   final bool visible;
 
   /// When given, must also be true for the shown slide's body to show; only
@@ -543,6 +550,68 @@ class _SplitCardState extends State<SplitCard> {
     }
   }
 
+  /// The Start button; [busy] holds the pressed highlight over its plate,
+  /// adds a spinner at its end and ignores taps.
+  Widget _startButton(
+    String label,
+    Color background,
+    Color ink, {
+    required bool busy,
+  }) {
+    final tokens = context.tokens;
+    return GlitchTap(
+      enabled: !busy,
+      child: IgnorePointer(
+        ignoring: busy,
+        child: FilledButton(
+          key: const Key('today-start'),
+          onPressed: _onStart,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(double.infinity, 56),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            backgroundColor: busy
+                ? Color.alphaBlend(pressHighlight(tokens), background)
+                : background,
+            foregroundColor: ink,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.control),
+            ),
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: GlitchLabel(
+                      label,
+                      fit: true,
+                      maxLines: 2,
+                      style: WorkoutType.body(
+                        size: 16,
+                        weight: FontWeight.w500,
+                        color: ink,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (busy)
+                PositionedDirectional(
+                  end: 0,
+                  child: RowSpinner(
+                    key: const Key('today-start-busy'),
+                    color: ink,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
@@ -631,43 +700,14 @@ class _SplitCardState extends State<SplitCard> {
                       ),
                       const SizedBox(height: _startGap),
                       // ── Start button ─────────────────────────────────────────
-                      GlitchTap(
-                        child: FilledButton(
-                          key: const Key('today-start'),
-                          onPressed: _onStart,
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(double.infinity, 56),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
-                            ),
-                            backgroundColor: btnBg,
-                            foregroundColor: btnInk,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.control,
-                              ),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Flexible(
-                                child: GlitchLabel(
-                                  btnLabel,
-                                  fit: true,
-                                  maxLines: 2,
-                                  style: WorkoutType.body(
-                                    size: 16,
-                                    weight: FontWeight.w500,
-                                    color: btnInk,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+                      if (widget.starting case final starting?)
+                        ValueListenableBuilder<bool>(
+                          valueListenable: starting,
+                          builder: (context, busy, _) =>
+                              _startButton(btnLabel, btnBg, btnInk, busy: busy),
+                        )
+                      else
+                        _startButton(btnLabel, btnBg, btnInk, busy: false),
                     ],
                   ),
                 ),
