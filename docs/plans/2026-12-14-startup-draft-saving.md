@@ -107,7 +107,7 @@ device install or publication without the owner's word.
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
 | Design review | Done | `178a2322`, `74ee1cf3`, `0ff159cd` | REVISE on the first draft; three saving findings on the second; PASS on the third |
-| T1 Store open detector | In review | `3ac18ca9`..`f47cbb5c` | |
+| T1 Store open detector | Fixes open | `3ac18ca9`..`f47cbb5c` | PASS with minors: no window found where a changed source opens; test and document gaps |
 | T2 Catalog check | Open | | |
 | T3 Draft saving | Open | | |
 | T4 Phone record | Open | | |
@@ -126,4 +126,10 @@ Notes:
   system can trim it during an open is not confirmed. A capture that disappears is refused
   and the store bytes stay untouched.
 
-Next: the T1 review, then T3 after fast navigation's T4 is merged in.
+- T1 review, 2026-12-15: the reviewer's own 2,420 cases over file lengths, positions and both
+  checkpoints all refused or opened as specified; 21 mutations, two survivors that are
+  second safeguards. Its host timing of the synthetic year: median 60 ms against 563 ms.
+  The specification now names the five hook points, the code a failed copy reports, and a
+  vanished inspection directory as a refusal rather than a cleanup error.
+
+Next: the T1 fixes and their re-check, then T3 after fast navigation's T4 is merged in.

@@ -80,7 +80,10 @@ them.
   `inspection_source_changed` unless each file present in the inventory is still a regular
   file, not a link, with the same length and with bytes equal to its captured copy, and each
   file absent from the inventory is still absent. The comparison reads bounded chunks and holds neither file in
-  memory. A capture that is missing or unreadable at a checkpoint refuses with the same code.
+  memory. A capture that is missing or unreadable at a checkpoint refuses with the same code,
+  and so does an inspection directory that is gone: its absence at cleanup is not an error,
+  so the refusal stands. A source that cannot be read at a checkpoint keeps its file system
+  error form, as before.
   *Why this is not weaker:* the digest existed only to detect a change of the source during
   inspection, and byte equality with what was inspected decides that exactly. A change that
   reaches the source before the capture of that file completes is either copied whole, so the
@@ -90,13 +93,15 @@ them.
   that are inspected and compared. One precedence changes: a failure to copy now comes before
   `corrupt_wal_preserved`. Every other check, its order and its code are unchanged, the final
   checkpoint's refusal still replaces an inspection refusal, and it runs if and only if the
-  capture exists. Error forms across the worker boundary stay as documented. The inspection
+  capture exists. It follows that a copy that fails, or a source file that is gone before its
+  copy, reports `corrupt_schema_preserved` with no comparison, also when the source changed
+  meanwhile; the open is refused either way and no caller treats the two codes differently. Error forms across the worker boundary stay as documented. The inspection
   directory is removed also after a refusal. A refused store is never modified.
 - **S3 The refusal gets tests.** The preflight takes an optional test-only callback as a
   parameter, passed through the open and the pool recovery path to the worker; it is null in
   production. It is a top-level function that receives the source path, the inspection path
-  and the point reached (capture complete, before the final checkpoint), so a test can change
-  the source or the capture there. The storage document's list of what the worker receives
+  and the point reached (before each of the three copies, capture complete, before the final
+  checkpoint), so a test can change the source or the capture there. The storage document's list of what the worker receives
   gains it. The recovery tool's existing case moves onto this callback so it no longer depends
   on timing.
 - **S4 The catalog load starts at process start (owner).** It is consumed where it is awaited
