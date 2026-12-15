@@ -1,5 +1,6 @@
 import 'package:alkion/theme/motion.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// One 120 Hz frame.
@@ -378,6 +379,67 @@ void main() {
     }
     expect(last, 300, reason: 'the reparented fold finished opening');
     expect(idle(tester), isTrue);
+  });
+
+  testWidgets('a fold whose ticker mode turns off mid-way settles at once '
+      'and runs no ticker', (tester) async {
+    Widget muted(bool open, {required bool enabled}) => TickerMode(
+      enabled: enabled,
+      child: host(open: open),
+    );
+    await tester.pumpWidget(muted(false, enabled: true));
+    await tester.pumpWidget(muted(true, enabled: true));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(frame);
+    }
+    expect(foldHeight(tester), inExclusiveRange(0, 386));
+    await tester.pumpWidget(muted(true, enabled: false));
+    expect(foldHeight(tester), 386);
+    // The frame already asked for by the last tick runs empty.
+    await tester.pump(frame);
+    expect(idle(tester), isTrue);
+    // Closed while off: the body goes in the same frame.
+    await tester.pumpWidget(muted(false, enabled: false));
+    expect(foldHeight(tester), 0);
+    expect(find.byKey(_body), findsNothing);
+    expect(idle(tester), isTrue);
+    // Back on, it animates again.
+    await tester.pumpWidget(muted(false, enabled: true));
+    await tester.pumpWidget(muted(true, enabled: true));
+    await tester.pump(frame);
+    expect(foldHeight(tester), inExclusiveRange(0, 386));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('heightAt tells, before a frame lays out, the height the fold '
+      'takes in it', (tester) async {
+    await tester.pumpWidget(host(open: false));
+    final fold = tester.renderObject<RenderFold>(
+      find.descendant(
+        of: find.byType(Fold),
+        matching: find.byWidgetPredicate(
+          (w) => w.runtimeType.toString() == '_FoldBox',
+        ),
+      ),
+    );
+    await tester.pumpWidget(host(open: true));
+    final predicted = <double?>[];
+    final laidOut = <double>[];
+    for (var i = 0; i < 60; i++) {
+      // A frame callback runs before the frame's layout, as a follower's
+      // ticker does.
+      SchedulerBinding.instance.scheduleFrameCallback(
+        (_) => predicted.add(
+          fold.heightAt(SchedulerBinding.instance.currentFrameTimeStamp),
+        ),
+      );
+      await tester.pump(frame);
+      laidOut.add(foldHeight(tester));
+    }
+    final moving = predicted.whereType<double>().length;
+    expect(moving, greaterThan(20));
+    expect(predicted.take(moving), laidOut.take(moving));
+    expect(predicted.last, isNull, reason: 'at rest');
   });
 
   test('the curve driver takes base on the shared curve, and the spring '
