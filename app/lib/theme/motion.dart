@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
@@ -456,8 +457,9 @@ class _CurveSimulation extends Simulation {
 /// Once closed the child is dropped, unless [maintainState] keeps it mounted
 /// offstage, where it neither paints nor takes pointers. While closing, it
 /// takes no pointers and is left out of the semantics tree. Under reduced
-/// motion the fold reaches its final height in the frame it changes. Pair it
-/// with [FoldChevron].
+/// motion, and while its [TickerMode] is disabled (a hidden section or page),
+/// the fold reaches its final height in the frame it changes and runs no
+/// ticker. Pair it with [FoldChevron].
 class Fold extends StatefulWidget {
   const Fold({
     super.key,
@@ -486,6 +488,42 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
   /// The last child given, shown while a fold given null closes.
   Widget? _last;
 
+  /// The ambient ticker mode, followed without rebuilding the fold.
+  ValueListenable<TickerModeData>? _tickerMode;
+
+  bool get _ticking => _tickerMode?.value.enabled ?? true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _followTickerMode();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _followTickerMode();
+  }
+
+  @override
+  void dispose() {
+    _tickerMode?.removeListener(_tickerModeChanged);
+    super.dispose();
+  }
+
+  void _followTickerMode() {
+    final notifier = TickerMode.getValuesNotifier(context);
+    if (identical(notifier, _tickerMode)) return;
+    _tickerMode?.removeListener(_tickerModeChanged);
+    // The build that follows passes the new mode on.
+    _tickerMode = notifier..addListener(_tickerModeChanged);
+  }
+
+  void _tickerModeChanged() {
+    final box = context.findRenderObject();
+    if (box is RenderFold) box.ticking = _ticking;
+  }
+
   @override
   void didUpdateWidget(Fold oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -499,7 +537,7 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final animate = !MediaQuery.disableAnimationsOf(context);
-    if (!animate && !widget.open) _shown = false;
+    if ((!animate || !_ticking) && !widget.open) _shown = false;
     final given = widget.child ?? _last;
     _last = _shown || widget.maintainState ? given : null;
     Widget? child;
@@ -516,6 +554,7 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
     return _FoldBox(
       open: widget.open,
       animate: animate,
+      ticking: _ticking,
       vsync: this,
       onClosed: _closed,
       child: child,
@@ -527,12 +566,13 @@ class _FoldBox extends SingleChildRenderObjectWidget {
   const _FoldBox({
     required this.open,
     required this.animate,
+    required this.ticking,
     required this.vsync,
     required this.onClosed,
     super.child,
   });
 
-  final bool open, animate;
+  final bool open, animate, ticking;
   final TickerProvider vsync;
   final VoidCallback onClosed;
 
@@ -540,6 +580,7 @@ class _FoldBox extends SingleChildRenderObjectWidget {
   RenderFold createRenderObject(BuildContext context) => RenderFold(
     open: open,
     animate: animate,
+    ticking: ticking,
     vsync: vsync,
     onClosed: onClosed,
   );
@@ -549,6 +590,7 @@ class _FoldBox extends SingleChildRenderObjectWidget {
     renderObject
       ..open = open
       ..animate = animate
+      ..ticking = ticking
       ..vsync = vsync
       ..onClosed = onClosed;
   }
@@ -562,7 +604,8 @@ class _FoldBox extends SingleChildRenderObjectWidget {
 /// restarts from the height and velocity at this frame's time stamp and a
 /// ticker is started for the following frames. Layout never notifies a
 /// listener, so nothing is marked dirty while this object lays out. Without
-/// [animate] the height is the target, at once, and no ticker runs.
+/// [animate], or while not [ticking], the height is the target, at once, and
+/// no ticker runs.
 ///
 /// A fold nested in an open, resting fold moves it too: while a fold inside
 /// is moving, this one follows its child's height frame for frame instead of
@@ -571,10 +614,12 @@ class RenderFold extends RenderProxyBox {
   RenderFold({
     required bool open,
     required bool animate,
+    bool ticking = true,
     required TickerProvider vsync,
     this.onClosed,
   }) : _open = open,
        _animate = animate,
+       _ticking = ticking,
        _vsync = vsync;
 
   /// Called when a collapse ends, before the frame it ends in builds, or
@@ -594,6 +639,16 @@ class RenderFold extends RenderProxyBox {
   set animate(bool value) {
     if (value == _animate) return;
     _animate = value;
+    markNeedsLayout();
+  }
+
+  /// Whether the fold's ticker mode lets it animate: false while what holds
+  /// it is hidden.
+  bool get ticking => _ticking;
+  bool _ticking;
+  set ticking(bool value) {
+    if (value == _ticking) return;
+    _ticking = value;
     markNeedsLayout();
   }
 
@@ -632,6 +687,17 @@ class RenderFold extends RenderProxyBox {
   final _clip = LayerHandle<ClipRectLayer>();
 
   static Duration get _now => SchedulerBinding.instance.currentFrameTimeStamp;
+
+  /// The height this fold lays out at [time], a frame time stamp, if nothing
+  /// retargets it first; null while it rests. Read before layout, it says
+  /// how far the fold will move in that frame.
+  double? heightAt(Duration time) {
+    final simulation = _simulation;
+    final to = _to;
+    if (simulation == null || to == null) return null;
+    final t = _seconds(time);
+    return simulation.isDone(t) ? to : math.max(0.0, simulation.x(t));
+  }
 
   double _seconds(Duration now) =>
       (now - _start).inMicroseconds / Duration.microsecondsPerSecond;
@@ -701,7 +767,10 @@ class RenderFold extends RenderProxyBox {
     final to = _to;
     final previous = hasSize ? size.height : null;
     final resting = _laidOutOpen && _simulation == null && to == previous;
-    if (to == null || !_animate || _innerMoved && _open && resting) {
+    if (to == null ||
+        !_animate ||
+        !_ticking ||
+        _innerMoved && _open && resting) {
       _stop();
       _to = target;
       height = target;
