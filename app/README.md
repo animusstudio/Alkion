@@ -128,10 +128,11 @@ one decimal) and counts:
 
 - `alkion-timing open total=1712.4ms store=1203.0ms catalog=402.1ms catalog-state=61.0ms rest=46.3ms`:
   once per process, when the first runtime open finishes. `store` is the
-  profile and store open, `catalog` the bundled catalog load and check,
-  `catalog-state` the catalog runtime state, `rest` everything else in the
-  open (settings, recovery, sessions, notifications). The parts add up to
-  `total`.
+  profile and store open, `catalog` the open's wait for the bundled catalog
+  load and check (it starts at process start, so this counts only what is
+  still left when the open needs the catalog), `catalog-state` the catalog
+  runtime state, `rest` everything else in the open (settings, recovery,
+  sessions, notifications). The parts add up to `total`.
 - `alkion-timing shell-first-frame since-main=1834.2ms after-open=95.3ms`:
   once, at the end of the first frame after the app shell is presented,
   counted from the start of `main` and from the end of the open.
