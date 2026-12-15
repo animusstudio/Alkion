@@ -6,9 +6,13 @@ import 'package:alkion/store/local_store.dart';
 /// transaction runs on its own context are part of that one call. An
 /// [apply] counts as a write transaction, which is what it commits.
 final class StoreCallCounter implements LocalDatabase {
-  StoreCallCounter(this.inner);
+  StoreCallCounter(this.inner, {this.log});
 
   final LocalDatabase inner;
+
+  /// When given, receives every counted call (and each watch) in the order
+  /// the calls were made, keyed as in [calls].
+  final List<String>? log;
 
   /// `getAll`, `get` and `getOptional` calls.
   int oneShotReads = 0;
@@ -36,6 +40,7 @@ final class StoreCallCounter implements LocalDatabase {
   void _note(String call) {
     final key = call.replaceAll(RegExp(r'\s+'), ' ').trim();
     calls[key] = (calls[key] ?? 0) + 1;
+    log?.add(key);
   }
 
   /// The counts and the [count] most frequent calls, for a failure message.

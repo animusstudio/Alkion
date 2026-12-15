@@ -235,8 +235,9 @@ Future<void> showFreshSessionLimit(
 
 /// Pushes the session route for the manager's active controller (no-op if
 /// none or already open). Shared by start, mini-bar tap and notification tap.
-/// [onOpened] runs once the route's opening transition has finished (or
-/// ended early because the route closed), and at once when no route is
+/// [onOpened] runs at the end of the first frame after the route's opening
+/// transition has finished (or ended early because the route closed), so
+/// never before the screen's first frame, and at once when no route is
 /// pushed.
 Future<void> openActiveSession(
   BuildContext context,
@@ -275,7 +276,14 @@ Future<void> openActiveSession(
     },
   );
   final popped = Navigator.of(context, rootNavigator: true).push<void>(route);
-  if (onOpened != null) unawaited(route.opened.then((_) => onOpened()));
+  if (onOpened != null) {
+    // Under reduced motion the opening ends before the screen's first frame.
+    unawaited(
+      route.opened
+          .then((_) => WidgetsBinding.instance.endOfFrame)
+          .then((_) => onOpened()),
+    );
+  }
   await popped;
 }
 
