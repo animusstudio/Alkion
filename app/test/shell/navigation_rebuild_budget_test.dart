@@ -794,6 +794,15 @@ void main() {
     expect(liveShown, greaterThan(liveBefore));
     await settleReal(tester, ticks: 10);
     expect(_weeklyLive(tester), liveShown);
+
+    // Shown again, Today follows the workout again: a set logged without
+    // the live screen, as a notification action would, shows in the weekly
+    // volume on the next frame.
+    _fillLive(controller);
+    expect(controller.logLiveSet(showRir: false), isNotNull);
+    await tester.pump();
+    expect(_weeklyLive(tester), greaterThan(liveShown));
+    await settleReal(tester, ticks: 10);
     await app.close(tester);
   });
 }
