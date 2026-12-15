@@ -505,6 +505,14 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
     _followTickerMode();
   }
 
+  /// Not listened to while out of the tree; [activate] listens again.
+  @override
+  void deactivate() {
+    _tickerMode?.removeListener(_tickerModeChanged);
+    _tickerMode = null;
+    super.deactivate();
+  }
+
   @override
   void dispose() {
     _tickerMode?.removeListener(_tickerModeChanged);
