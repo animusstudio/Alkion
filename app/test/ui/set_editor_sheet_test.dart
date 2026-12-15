@@ -688,16 +688,21 @@ void main() {
 
   testWidgets('the chevron points down while the card is open', (tester) async {
     await tester.pumpWidget(sheet(FakeSessionRepository(), [_set('s1')]));
-    AlkionGlyph glyph() => tester
-        .widget<AlkionIcon>(find.byKey(const Key('set-chevron-s1')))
-        .glyph;
-    expect(glyph(), AlkionGlyph.chevronRight);
+    final chevron = find.byKey(const Key('set-chevron-s1'));
+    double turns() => tester
+        .widget<RotationTransition>(
+          find.ancestor(of: chevron, matching: find.byType(RotationTransition)),
+        )
+        .turns
+        .value;
+    expect(tester.widget<AlkionIcon>(chevron).glyph, AlkionGlyph.chevronRight);
+    expect(turns(), 0);
     await tester.tap(find.byKey(const Key('set-line-s1')));
     await tester.pumpAndSettle();
-    expect(glyph(), AlkionGlyph.chevronDown);
+    expect(turns(), .25, reason: 'a quarter turn: down');
     await tester.tap(find.byKey(const Key('set-line-s1')));
     await tester.pumpAndSettle();
-    expect(glyph(), AlkionGlyph.chevronRight);
+    expect(turns(), 0);
   });
 
   testWidgets('Delete set is a button to screen readers', (tester) async {

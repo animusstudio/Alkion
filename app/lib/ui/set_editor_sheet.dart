@@ -925,10 +925,8 @@ class _SetEntry extends StatelessWidget {
           open: open,
           onTap: onTap,
         ),
-        AnimatedSize(
-          duration: Motion.of(context, Motion.base),
-          curve: Motion.curve,
-          alignment: Alignment.topCenter,
+        Fold(
+          open: open,
           child: open
               ? AbsorbPointer(
                   absorbing: locked,
@@ -942,7 +940,7 @@ class _SetEntry extends StatelessWidget {
                     onDelete: onDelete,
                   ),
                 )
-              : const SizedBox(width: double.infinity),
+              : null,
         ),
       ],
     );
@@ -950,7 +948,7 @@ class _SetEntry extends StatelessWidget {
 }
 
 /// The read-only line: index/W, `{weight}{unit} × {reps}`, `RIR n` for
-/// working sets, trailing chevron (down while its card is open). A
+/// working sets, trailing chevron (turned down while its card is open). A
 /// 48dp-tall tap target as a whole. Visual
 /// reference: `SetLine` in `session/set_line.dart` (not reused directly —
 /// its API is session-specific).
@@ -1068,11 +1066,17 @@ class _SetLineRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              AlkionIcon(
-                open ? AlkionGlyph.chevronDown : AlkionGlyph.chevronRight,
-                key: Key('set-chevron-${set.id}'),
-                size: 22,
-                color: tokens.faint,
+              FoldChevron(
+                open: open,
+                turns: Directionality.of(context) == TextDirection.rtl
+                    ? -0.25
+                    : 0.25,
+                child: AlkionIcon(
+                  AlkionGlyph.chevronRight,
+                  key: Key('set-chevron-${set.id}'),
+                  size: 22,
+                  color: tokens.faint,
+                ),
               ),
             ],
           ),
