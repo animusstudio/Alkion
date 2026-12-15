@@ -671,10 +671,25 @@ void main() {
           route.transitionDuration,
           reduced ? Duration.zero : const Duration(milliseconds: 300),
         );
-        expect(
+        // Reduced motion: the page is at rest from its first frame and the
+        // route is open at once; otherwise it is still rising.
+        final slide = tester.widget<SlideTransition>(
           find.ancestor(of: screen, matching: find.byType(SlideTransition)),
-          reduced ? findsNothing : findsWidgets,
         );
+        final fade = tester.widget<FadeTransition>(
+          find
+              .ancestor(of: screen, matching: find.byType(FadeTransition))
+              .first,
+        );
+        if (reduced) {
+          expect(slide.position.value, Offset.zero);
+          expect(fade.opacity.value, 1);
+          expect(manager.routeState.value, WorkoutRouteState.open);
+        } else {
+          expect(slide.position.value.dy, greaterThan(0));
+          expect(fade.opacity.value, lessThan(1));
+          expect(manager.routeState.value, WorkoutRouteState.opening);
+        }
         await _teardown(tester);
       });
     }

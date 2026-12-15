@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:isolate';
 import 'dart:ui' show IsolateNameServer;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -28,6 +29,89 @@ String? notificationNextName(ActiveSessionController c) {
       next.block.exercise.name;
 }
 
+/// Where the live workout's route is: [opening] and [closing] while its
+/// transition runs, [open] once it fully covers what is under it. Under
+/// reduced motion it goes from [closed] to [open] and back with no step in
+/// between.
+enum WorkoutRouteState { closed, opening, open, closing }
+
+/// The route state, heard after the frame when it changes while widgets
+/// build (a route disposed while the tree is finalised).
+class _RouteStateNotifier extends ChangeNotifier
+    implements ValueListenable<WorkoutRouteState> {
+  WorkoutRouteState _value = WorkoutRouteState.closed;
+  bool _disposed = false;
+
+  @override
+  WorkoutRouteState get value => _value;
+
+  void set(WorkoutRouteState value) {
+    if (value == _value || _disposed) return;
+    _value = value;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (!_disposed) notifyListeners();
+      });
+    } else {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
+/// What a view under the live workout route shows of [SessionManager]: the
+/// value [read] gives, except that it holds while the route is opening, so
+/// what the route fades in over never changes while it can be seen. A route
+/// state change is taken at once (the route still covers what is under it
+/// as it starts to close); a manager change is taken at the start of the
+/// next frame, so a workout registered and opened in one turn is first seen
+/// opening, never registered with its route still closed.
+class CoveredValue<T> extends ChangeNotifier implements ValueListenable<T> {
+  CoveredValue(this._manager, this._read) : _value = _read(_manager) {
+    _manager.addListener(_managerChanged);
+    _manager.routeState.addListener(_update);
+  }
+
+  final SessionManager _manager;
+  final T Function(SessionManager manager) _read;
+  T _value;
+  int? _frame;
+
+  @override
+  T get value => _value;
+
+  void _managerChanged() {
+    _frame ??= SchedulerBinding.instance.scheduleFrameCallback((_) {
+      _frame = null;
+      _update();
+    });
+  }
+
+  void _update() {
+    if (_manager.routeState.value == WorkoutRouteState.opening) return;
+    final value = _read(_manager);
+    if (value == _value) return;
+    _value = value;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    if (_frame case final id?) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(id);
+    }
+    _manager.removeListener(_managerChanged);
+    _manager.routeState.removeListener(_update);
+    super.dispose();
+  }
+}
+
 /// The owner's wake-up port (spec D6). [opening] only records an owed drain;
 /// [immediate] queues a drain per wake-up; [closing] ignores wake-ups while
 /// the port stays registered.
@@ -50,6 +134,15 @@ class SessionManager extends ChangeNotifier with WidgetsBindingObserver {
   ActiveSessionController? _active;
   ActiveSessionController? get active => _active;
   bool get hasActive => _active != null;
+
+  /// The live workout route's state, set by the launcher from the route's
+  /// own animation. What shows under the route (the shell, Today) changes
+  /// only while it is [WorkoutRouteState.open] or as it starts closing,
+  /// when the route still covers it. Nothing here depends on it.
+  ValueListenable<WorkoutRouteState> get routeState => _routeState;
+  final _routeState = _RouteStateNotifier();
+  void setRouteState(WorkoutRouteState value) => _routeState.set(value);
+
   bool _screenOpen = false;
   bool get screenOpen => _screenOpen;
   set screenOpen(bool v) {
@@ -856,6 +949,7 @@ class SessionManager extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void dispose() {
     _disposed = true;
+    _routeState.dispose();
     _callbackEpoch++;
     _expiry?.cancel();
     WidgetsBinding.instance.removeObserver(this);
