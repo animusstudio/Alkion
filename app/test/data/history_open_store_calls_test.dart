@@ -102,7 +102,7 @@ Map<String, Object?> describe(LoggedSet set) => {
 };
 
 /// How long a read may take before the test fails instead of hanging.
-const _patience = Duration(seconds: 20);
+const _patience = Duration(seconds: 10);
 
 /// The dependencies a History edit of each set carried when every set row
 /// loaded its own: per compatibility key, those of the key's last row.
