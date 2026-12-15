@@ -223,8 +223,9 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection>
   /// so from the tap on, [_follow] moves the scroll offset by what those
   /// folds are about to move in each frame, before that frame lays out: the
   /// row stays still, clamped to the scroll range, so at the top or the end
-  /// of the list the rows move by the folds' own steps instead. Any touch,
-  /// wheel or scroll by someone else ends the following at once.
+  /// of the list the rows move by the folds' own steps instead. A press on
+  /// another row keeps that row still instead ([_pointer]); a drag, fling,
+  /// wheel or trackpad scroll ends the following at once.
   ///
   /// Under reduced motion the folds reach their heights in the next frame,
   /// so the offset moves by the closing height above together with the
@@ -247,7 +248,7 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection>
     });
     if (position == null || !position.hasPixels) return;
     if (!settles) {
-      _startFollowing(region);
+      _startFollowing(region, position);
     } else if (closing > 0) {
       position.jumpTo(
         (position.pixels - closing).clamp(
@@ -269,14 +270,22 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection>
     return box is RenderFold && box.attached && box.hasSize ? box : null;
   }
 
-  void _startFollowing(WorkloadMuscle region) {
+  /// The scroll position [_scrolling] listens to while following.
+  ScrollPosition? _followed;
+
+  /// Follows from [region]'s row. Always takes effect: a follower still
+  /// winding down from the last change starts over, so its first frame,
+  /// before the new folds move, cannot end it.
+  void _startFollowing(WorkloadMuscle region, ScrollPosition position) {
     if (_anchor == null) {
       GestureBinding.instance.pointerRouter.addGlobalRoute(_pointer);
     }
+    if (!identical(position, _followed)) {
+      _followed?.isScrollingNotifier.removeListener(_scrolling);
+      _followed = position..isScrollingNotifier.addListener(_scrolling);
+    }
     _anchor = region;
     final follower = _follower ??= createTicker(_follow);
-    // A follower still winding down from the last change starts over, so
-    // its first frame, before the new folds move, cannot end it.
     if (follower.isActive) follower.stop();
     follower.start();
   }
@@ -285,16 +294,42 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection>
     if (_anchor == null) return;
     _anchor = null;
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_pointer);
+    _followed?.isScrollingNotifier.removeListener(_scrolling);
+    _followed = null;
     _follower?.stop();
   }
 
-  /// The user takes the list: a touch, a wheel or a trackpad.
+  /// A drag or a fling took the list: it is the user's from now on.
+  void _scrolling() {
+    if (_followed?.isScrollingNotifier.value ?? false) _stopFollowing();
+  }
+
+  /// A press on a region row (or its trend) keeps that row under the finger
+  /// until the press lands or becomes a drag; a press anywhere else leaves
+  /// the following as it is. A wheel or a trackpad scroll ends it.
   void _pointer(PointerEvent event) {
-    if (event is PointerDownEvent ||
-        event is PointerSignalEvent ||
-        event is PointerPanZoomStartEvent) {
+    if (event is PointerSignalEvent || event is PointerPanZoomStartEvent) {
       _stopFollowing();
+    } else if (event is PointerDownEvent) {
+      final pressed = _regionAt(event.position);
+      if (pressed != null) _anchor = pressed;
     }
+  }
+
+  /// The region whose row or trend fold is under [point], a global position.
+  WorkloadMuscle? _regionAt(Offset point) {
+    bool under(RenderBox? box) {
+      if (box == null || !box.attached || !box.hasSize) return false;
+      return (box.localToGlobal(Offset.zero) & box.size).contains(point);
+    }
+
+    for (final region in WorkloadMuscle.values) {
+      final row = _rowKeys[region]!.currentContext?.findRenderObject();
+      if (under(row is RenderBox ? row : null) || under(_fold(region))) {
+        return region;
+      }
+    }
+    return null;
   }
 
   /// One frame of following, before the frame lays out: the folds above the
@@ -302,12 +337,9 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection>
   /// offset moves with them. Stops once no fold moves.
   void _follow(Duration elapsed) {
     final anchor = _anchor;
-    final position = Scrollable.maybeOf(context)?.position;
+    final position = _followed;
     final anchorTop = anchor == null ? null : _top(_rowKeys[anchor]!);
-    if (position == null ||
-        !position.hasPixels ||
-        position.isScrollingNotifier.value ||
-        anchorTop == null) {
+    if (position == null || !position.hasPixels || anchorTop == null) {
       _stopFollowing();
       return;
     }
