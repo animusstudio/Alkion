@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:alkion/data/active_session_draft.dart';
 import 'package:alkion/data/catalog_execution_repository.dart';
+import 'package:alkion/data/exercise_repository.dart';
+import 'package:alkion/data/models.dart' show DayTemplate, Slot;
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
@@ -18,6 +20,7 @@ import 'package:alkion/store/local_store.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 
+import '../catalog/muscle_fixture.dart';
 import '../support/recording_notification.dart';
 import '../support/screen_harness.dart' show FixtureDatabase, RealZoneDatabase;
 
@@ -174,7 +177,10 @@ const _initialLoad = '30';
 
 /// One live workout over a disposable store: a press with three working
 /// sets (the first logged, with a rest running) and, with [second], a row.
-/// The controller is registered with its manager, its draft saved.
+/// With [upgrade] the workout is built from a day whose curl is on an older
+/// catalog selection, left untouched for [ActiveSessionController
+/// .upgradeSelections], and the press follows it. The controller is
+/// registered with its manager, its draft saved.
 final class _World {
   _World._(this.temp, this.store, this.db, this.drafts, this.clock);
 
@@ -186,6 +192,7 @@ final class _World {
   late final ActiveSessionController c;
   late final SessionManager manager;
   late final CatalogOwnedSelection press, row;
+  CatalogOwnedSelection? curl;
   RecordingNotification? mirror;
   final errors = <Object>[];
   final cleared = <Object>[];
@@ -193,6 +200,7 @@ final class _World {
   static Future<_World> open({
     bool notifications = false,
     bool second = false,
+    bool upgrade = false,
   }) async {
     final temp = await Directory.systemTemp.createTemp('alkion-draft-value-');
     final store = await FixtureDatabase.open(temp, catalog: true);
@@ -214,8 +222,39 @@ final class _World {
       draftStore: w.drafts,
       saveTimer: clock.create,
     );
-    c.seedEmpty(name: 'Synthetic workout', focus: '');
     final sessions = SessionRepository.local(store);
+    if (upgrade) {
+      final old = SyntheticMuscleCatalog();
+      final current = SyntheticMuscleCatalog(previous: old, role: 'secondary');
+      final curl = w.curl = await catalog.commitPrepared(
+        await catalog.prepareSelection(
+          bundle: old.load(),
+          variantId: SyntheticMuscleCatalog.variantId,
+          displayLabel: 'Synthetic curl',
+        ),
+      );
+      await c.buildFromTemplate(
+        DayTemplate(
+          id: 'synthetic-day',
+          name: 'Synthetic workout',
+          position: 0,
+          slots: [
+            Slot(
+              exerciseId: curl.exercise.id,
+              position: 0,
+              workSets: 2,
+              warmupSets: 0,
+              catalog: curl.selection,
+            ),
+          ],
+        ),
+        exerciseRepo: ExerciseRepository.local(store),
+        sessionRepo: sessions,
+        currentBundle: current.load(),
+      );
+    } else {
+      c.seedEmpty(name: 'Synthetic workout', focus: '');
+    }
     await c.addCatalogBlock(
       w.press.exercise,
       w.press.selection,
@@ -229,6 +268,7 @@ final class _World {
       );
     }
     for (final block in c.draft.blocks) {
+      if (block.exercise.id == w.curl?.exercise.id) continue;
       while (block.workingSets.length < 3) {
         c.addSet(block);
       }
@@ -238,6 +278,7 @@ final class _World {
       }
     }
     final first = w.logged;
+    c.focusSet(first);
     c.logLiveSet();
     c.startRestAfterLog(first, 90);
     await c.flushPersistence();
@@ -256,7 +297,9 @@ final class _World {
     return w;
   }
 
-  BlockState get block => c.draft.blocks.first;
+  /// The press: the first block holding its exercise.
+  BlockState get block =>
+      c.draft.blocks.firstWhere((b) => b.exercise.id == press.exercise.id);
   SetState get logged => block.workingSets[0];
   SetState get moving => block.workingSets[1];
   SetState get next => block.workingSets[2];
@@ -336,11 +379,20 @@ final class _World {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final worlds = <_World>[];
-  Future<_World> world({bool notifications = false, bool second = false}) =>
-      _World.open(
-        notifications: notifications,
-        second: second,
-      ).then((w) => worlds..add(w)).then((_) => worlds.last);
+  Future<_World> world({
+    bool notifications = false,
+    bool second = false,
+    bool upgrade = false,
+  }) async {
+    final w = await _World.open(
+      notifications: notifications,
+      second: second,
+      upgrade: upgrade,
+    );
+    worlds.add(w);
+    return w;
+  }
+
   tearDown(() async {
     for (final w in worlds) {
       await w.close();
@@ -491,6 +543,10 @@ void main() {
           w.logged.reps = 9;
           w.c.valueChanged(w.logged);
         },
+        'catalog value without the value flag': () =>
+            w.c.updateCatalogMetric(w.next, 'repetitions', '9'),
+        'toggle done': () => w.c.toggleDone(w.block, w.next),
+        'mark not done': () => w.c.markNotDone(w.next),
         'start rest': () => w.c.startRest(60),
         'add rest': () => w.c.addRestTime(30),
         'stop rest': () => w.c.stopRest(),
@@ -505,6 +561,11 @@ void main() {
         'catalog selection': () => w.c.appendCatalogSet(row, w.press.selection),
         'move exercise': () => w.c.moveBlock(row, -1),
         'move exercise to': () => w.c.moveBlockTo(0, 1),
+        'add block': () => w.c.addBlock(
+          w.row.exercise,
+          sessionRepo: SessionRepository.local(w.store),
+          allowRepeat: true,
+        ),
         'add exercise': () async {
           final catalog = CatalogExecutionRepository.local(w.store);
           final owned = await catalog.commitPrepared(
@@ -521,7 +582,6 @@ void main() {
           );
         },
         'remove exercise': () => w.c.removeBlock(w.c.draft.blocks.last),
-        'any other change': () => w.c.markChanged(),
       };
       var i = 0;
       for (final MapEntry(key: name, value: event) in events.entries) {
@@ -539,6 +599,88 @@ void main() {
         await w.advance(_second * 2);
         expect(w.drafts.saves, isEmpty, reason: '$name: not written again');
       }
+    });
+
+    // A write that copied before an immediate change must not settle it:
+    // the change's own flush still writes it.
+    for (final (during, event) in [
+      ('a timed save', 'a set logged'),
+      ('a timed save', 'a set added'),
+      ('an immediate save', 'a set logged'),
+      ('a notification action save', 'a set logged'),
+    ]) {
+      test('$event while $during is writing is written by its own flush, '
+          'with no time elapsed', () async {
+        final w = await world();
+        final token = during == 'a notification action save'
+            ? (await w.drafts.notificationToken())!
+            : null;
+        await w.settle();
+        final hold = w.db.holdWrite();
+        Future<Object?>? action;
+        w.tick('61');
+        switch (during) {
+          case 'a timed save':
+            await w.clock.advance(_second, pumpEventQueue);
+          case 'an immediate save':
+            w.c.focusSet(w.next);
+          default:
+            // A step past the next one: refused, so nothing is adopted.
+            action = w.c.applyNotificationIntent(
+              _intent(token!, step: token.step + 2),
+            );
+        }
+        await hold.entered.future;
+        final at = w.clock.now;
+        final set = w.c.liveSet!.set;
+        final sets = w.block.allSets.length;
+        if (event == 'a set logged') {
+          w.c.logLiveSet();
+        } else {
+          w.c.addSet(w.block);
+        }
+        hold.release();
+        await action;
+        await w.settle();
+        expect(w.clock.now, at);
+        await w.expectStoredEqualsMemory();
+        final stored = (await w.stored())!.blocks.firstWhere(
+          (b) => b.exercise.id == w.press.exercise.id,
+        );
+        if (event == 'a set logged') {
+          expect(
+            stored.allSets.singleWhere((s) => s.id == set.id).done,
+            isTrue,
+          );
+        } else {
+          expect(stored.allSets, hasLength(sets + 1));
+        }
+      });
+    }
+
+    test('the selection upgrade after the first frame is written at once '
+        'with a value save pending', () async {
+      final w = await world(upgrade: true);
+      final curl = w.c.draft.blocks.firstWhere(
+        (b) => b.exercise.id == w.curl!.exercise.id,
+      );
+      final before = curl.catalogSelection!.bundleDigest;
+      final heard = <bool>[];
+      w.c.addListener(() => heard.add(w.c.notifyingValueTick));
+      w.tick('61');
+      await w.advance(_ms(300));
+      expect(w.drafts.saves, isEmpty);
+      final at = w.clock.now;
+      await w.c.upgradeSelections(SessionRepository.local(w.store));
+      await w.settle();
+      expect(curl.catalogSelection!.bundleDigest, isNot(before));
+      expect(heard, [true, false], reason: 'the tick, then one immediate');
+      expect(w.drafts.saves, isNotEmpty);
+      expect(w.drafts.saves, everyElement(at));
+      await w.expectStoredEqualsMemory();
+      final saves = w.drafts.saves.length;
+      await w.advance(_second * 2);
+      expect(w.drafts.saves, hasLength(saves));
     });
 
     test('ticks, then Finish succeeds: the value is saved once before the '
@@ -713,6 +855,28 @@ void main() {
       });
     }
 
+    test('leaving the screen while a failed Finish waits reports nothing '
+        'more', () async {
+      final w = await world();
+      w.manager.screenOpen = true;
+      await w.settle();
+      w.tick('61');
+      // The Finish's own save of the owed value fails: the Finish waits for
+      // a retry with that save owed.
+      w.db.refuseWrites = true;
+      await expectLater(
+        w.c.commitFinish(WorkoutRepository.local(w.db)),
+        throwsA(isA<StoreException>()),
+      );
+      await w.settle();
+      expect(w.c.finishPending, isTrue);
+      expect(w.c.persistenceOwed, isTrue);
+      final reported = List.of(w.errors);
+      w.manager.screenOpen = false;
+      await w.settle();
+      expect(w.errors, reported);
+    });
+
     test('discard clears the draft and the pending value is never written '
         'after it', () async {
       final w = await world();
@@ -876,6 +1040,47 @@ void main() {
       await w.manager.flushPersistence();
       expect(await w.storedLoad(w.moving.id), '70');
       expect(w.c.persistenceOwed, isFalse);
+    });
+
+    for (final notifications in [false, true]) {
+      test('leaving the screen with a refused save reports it once '
+          '(${notifications ? 'with' : 'without'} a notification)', () async {
+        final w = await world(notifications: notifications);
+        w.manager.screenOpen = true;
+        await w.settle();
+        w.tick('70');
+        w.db.refuseWrites = true;
+        w.manager.screenOpen = false;
+        await w.settle();
+        expect(w.errors, hasLength(1));
+        expect(w.errors.single, isA<StoreException>());
+        expect(w.c.persistenceOwed, isTrue);
+      });
+    }
+
+    test('a set logged after it stays an owed immediate change until the '
+        'write holding the set lands', () async {
+      final w = await world();
+      w.db.refuseWrites = true;
+      w.tick('70');
+      expect(w.c.persistenceOwed, isTrue);
+      expect(w.c.immediateChangeOwed, isFalse, reason: 'only a tick');
+      await w.advance(_second);
+      expect(w.drafts.pending, isNotNull);
+      w.db.refuseWrites = false;
+      // The re-commit of the failed write passes; the write of the current
+      // state, which holds the logged set, is held.
+      final hold = w.db.holdWrite(skip: 1);
+      final set = w.c.liveSet!.set;
+      w.c.logLiveSet();
+      await hold.entered.future;
+      expect(w.c.immediateChangeOwed, isTrue);
+      hold.release();
+      await w.settle();
+      expect(w.c.immediateChangeOwed, isFalse);
+      await w.expectStoredEqualsMemory();
+      final stored = (await w.stored())!.blocks.single.allSets;
+      expect(stored.singleWhere((s) => s.id == set.id).done, isTrue);
     });
 
     test('a later tick retries it on the next timed save and clears the '
