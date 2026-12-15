@@ -94,6 +94,7 @@ class TodayScreen extends StatefulWidget {
     this.auth,
     this.visible = true,
     this.visibility,
+    this.clock,
   });
 
   /// Called when the user taps Start on a SplitCard slide.
@@ -119,6 +120,11 @@ class TodayScreen extends StatefulWidget {
   /// and hiding the tab does not rebuild the screen.
   final bool visible;
   final ValueListenable<bool>? visibility;
+
+  /// The current time for the calendar day, the week and "days ago";
+  /// [DateTime.now] when null (tests fix it). The resume hero's clock and
+  /// rest countdown always read the real time its workout started from.
+  final DateTime Function()? clock;
 
   @override
   State<TodayScreen> createState() => _TodayScreenState();
@@ -246,11 +252,13 @@ class _TodayScreenState extends State<TodayScreen> {
   /// The calendar day the last build showed (the date line, "days ago").
   String? _shownDay;
 
+  DateTime _now() => widget.clock?.call() ?? DateTime.now();
+
   /// Shown again by the shell: rebuilds once if the day changed since the
   /// last build, as the date line and the "days ago" labels read it.
   void _visibilityChanged() {
     if (widget.visibility?.value != true) return;
-    if (_shownDay != isoDate(DateTime.now())) setState(() {});
+    if (_shownDay != isoDate(_now())) setState(() {});
   }
 
   @override
@@ -278,7 +286,7 @@ class _TodayScreenState extends State<TodayScreen> {
     // One mount-time week boundary, shared by the stat/volume streams and the
     // week strip so they never disagree (a week rollover with the app open is
     // corrected on the next launch).
-    _weekStart = weekStart(DateTime.now());
+    _weekStart = weekStart(_now());
     _bwStream = _bw.watchSeriesAsc();
     _dateCoverageStream = _stats.watchDateCoverage();
     _setsWeekStream = _stats.watchSetsThisWeek(weekStart: _weekStart);
@@ -425,7 +433,7 @@ class _TodayScreenState extends State<TodayScreen> {
     final hasActive = active != null;
     final tokens = context.tokens;
     final localeName = Localizations.localeOf(context).toLanguageTag();
-    final now = DateTime.now();
+    final now = _now();
     _shownDay = isoDate(now);
 
     final activeName = hasActive
@@ -915,8 +923,7 @@ class _TodayScreenState extends State<TodayScreen> {
   int _draftDoneSets(SessionDraft? draft) {
     if (draft == null) return 0;
     final date =
-        draft.sessionDate ??
-        (draft.sessionId == null ? isoDate(DateTime.now()) : '');
+        draft.sessionDate ?? (draft.sessionId == null ? isoDate(_now()) : '');
     if (date.compareTo(isoDate(_weekStart)) < 0) return 0;
     var count = 0;
     for (final block in draft.blocks) {
@@ -956,7 +963,7 @@ class _TodayScreenState extends State<TodayScreen> {
           : DraftVolume.of(
               draft,
               weekStart: _weekStart,
-              now: DateTime.now(),
+              now: _now(),
               targets: catalog.targets,
             ),
     );
