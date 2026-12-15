@@ -362,9 +362,12 @@ class PlanScreenState extends State<PlanScreen> {
     }
 
     return AnimatedSwitcher(
-      duration: Motion.of(context, Motion.planSwitch),
+      // The incoming child fades in over base; the outgoing one leaves at
+      // once over fast, so the two are never both above half opacity.
+      duration: Motion.of(context, Motion.base),
+      reverseDuration: Motion.of(context, Motion.fast),
       switchInCurve: Motion.curve,
-      switchOutCurve: Motion.curve,
+      switchOutCurve: Motion.exitCurve,
       transitionBuilder: (child, anim) => FadeTransition(
         opacity: anim,
         child: SlideTransition(
