@@ -232,4 +232,4 @@ Notes:
   compared; the first cold run after the install of the after build was not a cold start
   and is left out. No crash, ANR or error screen.
 
-Next: delivery with the branches this one stacks on.
+Next: nothing in this plan; the frame cost plan of 2026-12-15 carries the follow-up.
