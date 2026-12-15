@@ -339,12 +339,14 @@ class CatalogBundle {
   List<CatalogVariant> variantsForFamily(String familyId) =>
       List.unmodifiable(variants.values.where((v) => v.familyId == familyId));
 
+  @visibleForTesting
   factory CatalogBundle.fromJsonString(String text, {String? expectedSha256}) =>
       CatalogBundle.fromBytes(
         utf8.encode(text),
         expectedSha256: expectedSha256,
       );
 
+  @visibleForTesting
   factory CatalogBundle.fromBytes(
     List<int> bytes, {
     String? expectedSha256,
