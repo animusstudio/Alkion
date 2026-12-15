@@ -196,4 +196,25 @@ void main() {
     expect(tester.takeException(), isNull);
     await fixture.close(tester);
   });
+
+  testWidgets('the content\'s semantics rectangles are on the content once '
+      'a section has settled, from either side', (tester) async {
+    final handle = tester.ensureSemantics();
+    final fixture = await _open(tester);
+    for (final section in [
+      ProgressSection.exercise,
+      ProgressSection.muscles,
+      ProgressSection.bodyweight,
+      ProgressSection.overview,
+    ]) {
+      await _go(tester, section);
+      expectFullWidthNodesOn(
+        tester,
+        _content,
+        reason: '${section.name} at rest',
+      );
+    }
+    handle.dispose();
+    await fixture.close(tester);
+  });
 }
