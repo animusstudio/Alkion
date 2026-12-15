@@ -28,7 +28,7 @@ observed: 2026-11-11
 
 [Plan](../plans/2026-12-14-startup-draft-saving.md) and
 [specification](../specs/2026-12-14-startup-draft-saving.md), branch
-`perf/startup-draft-saving-20261214` @ `7d47975f`. Host checks (Linux, synthetic stores and
+`perf/startup-draft-saving-20261214`, code at `7d47975f`. Host checks (Linux, synthetic stores and
 the bundled catalog) and a phone record of the cold start and the ruler drag.
 
 - Phone record: Android 17 phone at 120 Hz, the synthetic year, local release builds with
@@ -86,6 +86,7 @@ the bundled catalog) and a phone record of the cold start and the ruler drag.
 - Limits: one pass for the steps outside the live workout; the phone ran some live
   workout runs at 60 Hz and the mode was not logged per run, so frame counts are not
   compared.
+
 ## History and Progress UI — 2026-12-15
 
 [Plan](../plans/2026-12-11-history-progress-ui.md), branch `feat/history-progress-ui-20261211`,
