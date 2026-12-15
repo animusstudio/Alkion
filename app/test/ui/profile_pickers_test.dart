@@ -263,6 +263,52 @@ void main() {
   );
 
   for (final brightness in Brightness.values) {
+    testWidgets('a pressed accent swatch paints the neutral highlight in '
+        '${brightness.name}', (tester) async {
+      await harness.open(tester);
+      setPhone(tester, width: 412);
+      final theme = buildTheme(brightness, accents[1]);
+      final tokens = theme.extension<WorkoutTokens>()!;
+      await tester.pumpWidget(
+        harness.wrap(
+          Theme(
+            data: theme,
+            child: ProfileScreen(onClose: () {}),
+          ),
+        ),
+      );
+      await settleReal(tester);
+      final swatch = find.byKey(const ValueKey('profile-accent-3'));
+      await scrollIntoView(tester, find.byType(ProfileScreen), swatch);
+      final overlay = tester.widget<IconButton>(swatch).style!.overlayColor!;
+      expect(
+        overlay.resolve({WidgetState.pressed}),
+        tokens.text.withValues(alpha: .075),
+      );
+      expect(
+        overlay.resolve({WidgetState.focused}),
+        tokens.focus.withValues(alpha: .16),
+      );
+      final material = Material.of(
+        tester.element(
+          find.descendant(of: swatch, matching: find.byType(InkWell)),
+        ),
+      );
+      final gesture = await tester.startGesture(tester.getCenter(swatch));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        material,
+        paints..rect(color: tokens.text.withValues(alpha: .075)),
+      );
+      await gesture.cancel();
+      await tester.pump();
+      await harness.unmount(tester);
+    });
+  }
+
+  for (final brightness in Brightness.values) {
     testWidgets(
       'all six accent choices remain usable and persisted at 320dp 2x in ${brightness.name}',
       (tester) async {
@@ -291,8 +337,22 @@ void main() {
           final bounds = tester.getRect(swatch(i));
           expect(bounds.width, greaterThanOrEqualTo(48));
           expect(bounds.height, greaterThanOrEqualTo(48));
-          expect(bounds.left, greaterThanOrEqualTo(16));
-          expect(bounds.right, lessThanOrEqualTo(304));
+          // The target may reach into the inset but stays on screen; the dot
+          // itself stays in the 16 dp content column.
+          expect(bounds.left, greaterThanOrEqualTo(0));
+          expect(bounds.right, lessThanOrEqualTo(320));
+          final dot = tester.getRect(
+            find.descendant(of: swatch(i), matching: find.byType(Container)),
+          );
+          expect(dot.width, 28);
+          expect(dot.left, greaterThanOrEqualTo(16));
+          expect(dot.right, lessThanOrEqualTo(304));
+          // The first dot of each line sits on the text edge, in line with
+          // the "Accent" label above.
+          if (i == 0) {
+            expect(dot.left, 16);
+            expect(dot.left, tester.getTopLeft(find.text('Accent')).dx);
+          }
           await tester.tap(swatch(i));
           await settleReal(tester, ticks: 2);
           expect(harness.settings.accent, accents[i]);

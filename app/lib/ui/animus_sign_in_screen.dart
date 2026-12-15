@@ -225,7 +225,7 @@ class _Heading extends StatelessWidget {
   }
 }
 
-/// The surface the fields and messages sit on, as on the Profile panel.
+/// The surface a sign-in form's fields and their problem line sit on.
 class _Panel extends StatelessWidget {
   const _Panel({required this.children});
   final List<Widget> children;
@@ -499,17 +499,14 @@ class _EndStep extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _Heading(l.animusSignInTitle),
-        _Panel(
-          children: [
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                message,
-                key: const Key('animus-sign-in-end'),
-                style: WorkoutType.body(size: 16, color: tokens.text),
-              ),
-            ),
-          ],
+        // A message, not an input: it sits on the page without a box.
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            message,
+            key: const Key('animus-sign-in-end'),
+            style: WorkoutType.body(size: 16, color: tokens.text),
+          ),
         ),
         const SizedBox(height: AppSpacing.lg),
         if (browser)

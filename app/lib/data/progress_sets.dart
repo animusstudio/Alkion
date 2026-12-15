@@ -21,8 +21,11 @@ import 're_listenable.dart';
 // aggregate. Sets without catalog evidence are never read, so they can never
 // become progress rows. Bucketing lives in `progress_weeks.dart`.
 
-/// The longest Progress period, and the default window to read once.
-const progressMaxWeeks = 26;
+/// The longest Progress period: the widest window ever read.
+const progressMaxWeeks = 52;
+
+/// The window Progress reads until a period longer than it is chosen.
+const progressReadWeeks = 26;
 
 /// Which muscle profile a saved set is counted with.
 ///
@@ -76,13 +79,20 @@ final class ProgressWindow {
   /// week boundary, so the window does not move while a screen is open.
   factory ProgressWindow.ending(
     DateTime today, {
-    int weeks = progressMaxWeeks,
+    int weeks = progressReadWeeks,
   }) {
     if (weeks < 1) throw ArgumentError.value(weeks, 'weeks');
     final current = progressWeekStart(
       isoDate(DateTime(today.year, today.month, today.day)),
     );
     return ProgressWindow._(progressAddWeeks(current, 1 - weeks), weeks);
+  }
+
+  /// The [weeks] weeks ending with this window's newest week, so a wider
+  /// read never moves the week the screen ends on.
+  ProgressWindow widened(int weeks) {
+    if (weeks < 1) throw ArgumentError.value(weeks, 'weeks');
+    return ProgressWindow._(progressAddWeeks(lastWeek, 1 - weeks), weeks);
   }
 
   /// Monday of the oldest week, `yyyy-MM-dd`.
@@ -233,6 +243,53 @@ parseProgressSetRows(
   return (rows: rows, excluded: excluded);
 }
 
+/// Rows the read and watch paths handle in one event-loop turn: the
+/// synchronous evidence parse and decode yield between runs of this many
+/// rows, so a long window never holds the UI isolate for the whole read
+/// (A13).
+const progressRowsPerTurn = 128;
+
+/// Lets queued work (timers, input, frames) run before the next run of rows.
+Future<void> _nextTurn() => Future<void>.delayed(Duration.zero);
+
+/// [CatalogSetResolver.resolve] over the evidence of [raw], [progressRowsPerTurn]
+/// rows per turn.
+Future<void> _resolveInTurns(
+  CatalogSetResolver catalog,
+  List<Map<String, dynamic>> raw,
+) async {
+  for (var i = 0; i < raw.length; i += progressRowsPerTurn) {
+    if (i > 0) await _nextTurn();
+    await catalog.resolve(
+      raw
+          .skip(i)
+          .take(progressRowsPerTurn)
+          .map((row) => row['catalog_set_bytes']),
+    );
+  }
+}
+
+/// [parseProgressSetRows] in runs of [progressRowsPerTurn] rows with a turn
+/// of the event loop between them: the same rows in the same order.
+Future<({List<ProgressSetRow> rows, List<ProgressExcludedSet> excluded})>
+_parseInTurns(
+  List<Map<String, dynamic>> raw,
+  CatalogSetResolver catalog,
+) async {
+  final rows = <ProgressSetRow>[];
+  final excluded = <ProgressExcludedSet>[];
+  for (var i = 0; i < raw.length; i += progressRowsPerTurn) {
+    if (i > 0) await _nextTurn();
+    final part = parseProgressSetRows(
+      raw.skip(i).take(progressRowsPerTurn),
+      catalog: catalog,
+    );
+    rows.addAll(part.rows);
+    excluded.addAll(part.excluded);
+  }
+  return (rows: rows, excluded: excluded);
+}
+
 /// Counts the candidate session dates of [progressUnqualifiedSql] that are
 /// not qualified calendar days. The SQL prefilter is a superset; this decides.
 int countUnqualifiedSessions(Iterable<Object?> dates) => dates
@@ -339,7 +396,7 @@ class ProgressSetsRepository {
         window.endExclusive,
       ]);
       final catalog = catalogSetResolver(tx);
-      await catalog.resolve(raw.map((row) => row['catalog_set_bytes']));
+      await _resolveInTurns(catalog, raw);
       return (
         raw,
         await tx.getAll(progressUnqualifiedSql, [tx.profileId]),
@@ -347,7 +404,7 @@ class ProgressSetsRepository {
       );
     }, expected: token);
     requireWorkloadToken(db, token);
-    final parsed = parseProgressSetRows(raw, catalog: catalog);
+    final parsed = await _parseInTurns(raw, catalog);
     final current = await _resolve(parsed.rows, currentBundle);
     requireWorkloadToken(db, token);
     return ProgressSetsSnapshot.ready(
@@ -382,8 +439,8 @@ class ProgressSetsRepository {
           .asyncMap((raw) async {
             requireWorkloadToken(db, token);
             final catalog = catalogSetResolverFor(db, expected: token);
-            await catalog.resolve(raw.map((row) => row['catalog_set_bytes']));
-            final parsed = parseProgressSetRows(raw, catalog: catalog);
+            await _resolveInTurns(catalog, raw);
+            final parsed = await _parseInTurns(raw, catalog);
             final dates = await db.getAll(progressUnqualifiedSql, [
               db.profileId,
             ]);

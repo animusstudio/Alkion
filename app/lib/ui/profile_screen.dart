@@ -22,6 +22,7 @@ import '../widgets/pending_input.dart';
 import '../theme/app_theme.dart';
 import '../theme/alkion_icon.dart';
 import '../theme/motion.dart';
+import '../theme/press_feedback.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import '../units/unit_service.dart';
@@ -30,6 +31,8 @@ import '../util/error_message.dart';
 import '../widgets/alkion_brand.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/plan_form.dart';
+import '../widgets/stat_band.dart';
+import '../widgets/text_tabs.dart';
 import '../widgets/w_action_sheet.dart';
 import '../widgets/w_dialog.dart';
 import '../widgets/w_toast.dart';
@@ -37,170 +40,24 @@ import '../recovery/recovery_host.dart';
 import 'alkion_recovery/recovery_format.dart';
 import 'alkion_recovery/recovery_screen.dart';
 import 'animus_connection_panel.dart';
+import 'profile_rows.dart';
 import 'training_preferences_sheet.dart';
 
-// ── Group + Row helpers ─────────────────────────────────────────────────────
+// ── Quick-stats band ──────────────────────────────────────────────────────────
 
-class _Group extends StatelessWidget {
-  const _Group({super.key, required this.label, required this.children});
+/// Whether a figure's source is read.
+enum _StatsState {
+  /// Not yet: the figure is a `—` spoken as loading.
+  loading,
 
-  final String label;
-  final List<Widget> children;
+  /// The read failed: the figure is a `—` spoken, and shown, as not loaded.
+  failed,
 
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 2, bottom: 8),
-            child: FitLabel(
-              label.toUpperCase(),
-              maxLines: 2,
-              style: WorkoutType.body(
-                size: 12,
-                weight: FontWeight.w500,
-                color: tokens.dim,
-              ),
-            ),
-          ),
-          Container(
-            // No clipBehavior: the rounded fill + border come from the
-            // decoration, and the children (transparent rows, interior
-            // dividers) never paint into the corners — so an anti-aliased clip
-            // does no visual work here. It only forces an offscreen clip layer,
-            // which Impeller's raster cache mis-composites as a stale gray box
-            // at the wrong scroll position (the reported artifact).
-            decoration: BoxDecoration(
-              color: tokens.surface,
-              border: Border.all(color: tokens.line),
-              borderRadius: BorderRadius.circular(AppRadius.panel),
-            ),
-            child: Column(
-              children: [
-                for (int i = 0; i < children.length; i++) ...[
-                  children[i],
-                  if (i < children.length - 1)
-                    Divider(height: 1, thickness: 1, color: tokens.line),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  /// Read: the figure.
+  read,
 }
 
-class _Row extends StatelessWidget {
-  const _Row({
-    required this.icon,
-    required this.title,
-    this.sub,
-    this.right,
-    this.control = false,
-    this.onTap,
-  });
-
-  final AlkionGlyph icon;
-  final String title;
-  final String? sub;
-  final Widget? right;
-
-  final bool control;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    Widget row = Padding(
-      padding: const EdgeInsets.all(16),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final stackControl =
-              control &&
-              (constraints.maxWidth < 320 ||
-                  MediaQuery.textScalerOf(context).scale(14) > 20);
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: tokens.surface2,
-                  borderRadius: BorderRadius.circular(AppRadius.control),
-                ),
-                child: AlkionIcon(icon, size: 18, color: tokens.dim),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    FitLabel(
-                      title,
-                      maxLines: 2,
-                      style: WorkoutType.body(
-                        size: 16,
-                        weight: FontWeight.w500,
-                        color: tokens.text,
-                      ),
-                    ),
-                    if (sub != null) ...[
-                      const SizedBox(height: 4),
-                      FitLabel(
-                        sub!,
-                        maxLines: 3,
-                        style: WorkoutType.body(size: 12, color: tokens.dim),
-                      ),
-                    ],
-                    if (stackControl && right != null) ...[
-                      const SizedBox(height: 12),
-                      right!,
-                    ],
-                  ],
-                ),
-              ),
-              if (right != null && !stackControl) ...[
-                const SizedBox(width: 8),
-                // Capped so a wide control (chips, a long sync status at large
-                // text) wraps inside its slot instead of squeezing the title to
-                // nothing or overflowing the row.
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: constraints.maxWidth * 0.6,
-                  ),
-                  child: right!,
-                ),
-              ],
-            ],
-          );
-        },
-      ),
-    );
-
-    if (onTap != null) {
-      row = Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: onTap,
-          focusColor: tokens.focus.withValues(alpha: 0.2),
-          child: row,
-        ),
-      );
-    }
-
-    return row;
-  }
-}
-
-// ── Quick-stats card ──────────────────────────────────────────────────────────
-
-/// Quick-stats row (sessions / PRs / bodyweight).
+/// Quick-stats band (workouts / PRs / bodyweight).
 ///
 /// A StatefulWidget so its DB watch-streams are created ONCE in field
 /// initializers and cached — never in `build()`. Creating a single-subscription
@@ -209,7 +66,10 @@ class _Row extends StatelessWidget {
 /// in a release build that uncaught error renders as a gray ErrorWidget over
 /// the top of the screen (the reported "infinite gray box").
 class _QuickStats extends StatefulWidget {
-  const _QuickStats();
+  const _QuickStats({this.sessions, this.bodyweight});
+
+  final Stream<List<HistorySessionRow>>? sessions;
+  final Stream<List<BodyweightEntry>>? bodyweight;
 
   @override
   State<_QuickStats> createState() => _QuickStatsState();
@@ -217,173 +77,130 @@ class _QuickStats extends StatefulWidget {
 
 class _QuickStatsState extends State<_QuickStats> {
   late final Stream<List<HistorySessionRow>> _sessions =
+      widget.sessions ??
       SessionRepository.local(
         context.read<LocalDatabase>(),
       ).watchSessionStats();
   late final Stream<List<BodyweightEntry>> _bodyweight =
+      widget.bodyweight ??
       BodyweightRepository.local(
         context.read<LocalDatabase>(),
       ).watchSeriesAsc();
 
+  static _StatsState _stateOf(AsyncSnapshot<Object?> snap) => snap.hasError
+      ? _StatsState.failed
+      : snap.hasData
+      ? _StatsState.read
+      : _StatsState.loading;
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final tokens = context.tokens;
     final unitService = context.watch<UnitService>();
 
     return StreamBuilder<List<HistorySessionRow>>(
       stream: _sessions,
       builder: (context, sessionSnap) {
-        final sessions = sessionSnap.data ?? [];
-        final sessionCount = sessions.length.toString();
-        final prCount = sessions
-            .fold<int>(0, (sum, s) => sum + s.prCount)
-            .toString();
+        final sessionState = _stateOf(sessionSnap);
+        final sessions = sessionSnap.data ?? const <HistorySessionRow>[];
 
         return StreamBuilder<List<BodyweightEntry>>(
           stream: _bodyweight,
           builder: (context, bwSnap) {
-            final bwEntries = bwSnap.data ?? [];
+            final bwState = _stateOf(bwSnap);
+            final bwEntries = bwSnap.data ?? const <BodyweightEntry>[];
             final uncertainDay = bwEntries
                 .where((e) => !e.dateAvailable)
                 .firstOrNull;
             final current = bwEntries.isEmpty || uncertainDay != null
                 ? null
                 : bwEntries.last.weightKg;
-            final bwText = current == null || !current.isFinite
-                ? '–'
-                : '${unitService.fmtBw(current)}${unitService.uLabel}';
+            final bwKnown = current != null && current.isFinite;
 
-            return LayoutBuilder(
-              builder: (context, constraints) {
-                final stacked =
-                    constraints.maxWidth < 360 &&
-                    MediaQuery.textScalerOf(context).scale(12) > 18;
-                final cards = <Widget>[
-                  _StatCard(
-                    label: l.profileStatSessions,
-                    value: sessionCount,
-                    horizontal: stacked,
+            // Spoken instead of an unread figure's `—`.
+            String? unread(_StatsState state) => switch (state) {
+              _StatsState.loading => l.todayStatLoading,
+              _StatsState.failed => l.plainTodayCouldntLoad,
+              _StatsState.read => null,
+            };
+
+            StatCell count(int i, String label, _StatsState state, int value) {
+              final read = state == _StatsState.read;
+              return StatCell(
+                key: ValueKey('profile-stat-$i'),
+                label: label,
+                value: read ? '$value' : '—',
+                semanticsLabel: unread(state),
+              );
+            }
+
+            final bwRead = bwState == _StatsState.read;
+            final bwDetail = bwRead && !bwKnown && bwEntries.isNotEmpty
+                ? uncertainDay != null ||
+                          qualifiedCalendarDate(bwEntries.last.date) == null
+                      ? l.plainTodayNoDate
+                      : l.alkionUnavailableOn(
+                          fmtDate(bwEntries.last.date, l.localeName),
+                        )
+                : null;
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                UnitSwap(
+                  unitKey: unitService.unit,
+                  child: StatBand(
+                    key: const ValueKey('profile-stats-band'),
+                    cells: [
+                      count(
+                        0,
+                        l.profileStatSessions,
+                        sessionState,
+                        sessions.length,
+                      ),
+                      count(
+                        1,
+                        l.profileStatPrs,
+                        sessionState,
+                        sessions.fold<int>(0, (sum, s) => sum + s.prCount),
+                      ),
+                      StatCell(
+                        key: const ValueKey('profile-stat-2'),
+                        label: l.profileStatBodyweight,
+                        value: bwRead && bwKnown
+                            ? unitService.fmtBw(current)
+                            : '—',
+                        unit: bwRead && bwKnown ? unitService.uLabel : null,
+                        // An unknown figure speaks why: the detail line says
+                        // it for a dated entry; none yet says so here.
+                        semanticsLabel:
+                            unread(bwState) ??
+                            (bwKnown
+                                ? null
+                                : bwDetail != null
+                                ? ''
+                                : l.bodyweightEmpty),
+                        detail: bwDetail,
+                      ),
+                    ],
                   ),
-                  _StatCard(
-                    label: l.profileStatPrs,
-                    value: prCount,
-                    horizontal: stacked,
+                ),
+                if (sessionState == _StatsState.failed ||
+                    bwState == _StatsState.failed) ...[
+                  const SizedBox(height: 8),
+                  FitLabel(
+                    l.plainTodayCouldntLoad,
+                    key: const ValueKey('profile-stats-unavailable'),
+                    maxLines: 2,
+                    style: WorkoutType.body(size: 12, color: tokens.dim),
                   ),
-                  UnitSwap(
-                    unitKey: unitService.unit,
-                    child: _StatCard(
-                      label: l.profileStatBodyweight,
-                      value: bwText,
-                      horizontal: stacked,
-                      detail: current == null && bwEntries.isNotEmpty
-                          ? uncertainDay != null ||
-                                    qualifiedCalendarDate(
-                                          bwEntries.last.date,
-                                        ) ==
-                                        null
-                                ? l.plainTodayNoDate
-                                : l.alkionUnavailableOn(
-                                    fmtDate(bwEntries.last.date, l.localeName),
-                                  )
-                          : null,
-                    ),
-                  ),
-                ];
-                return stacked
-                    ? Column(
-                        children: [
-                          for (var i = 0; i < cards.length; i++) ...[
-                            if (i > 0) const SizedBox(height: 8),
-                            cards[i],
-                          ],
-                        ],
-                      )
-                    : Row(
-                        children: [
-                          for (var i = 0; i < cards.length; i++) ...[
-                            if (i > 0) const SizedBox(width: 8),
-                            Expanded(child: cards[i]),
-                          ],
-                        ],
-                      );
-              },
+                ],
+              ],
             );
           },
         );
       },
-    );
-  }
-}
-
-class _StatCard extends StatelessWidget {
-  const _StatCard({
-    required this.label,
-    required this.value,
-    this.detail,
-    this.horizontal = false,
-  });
-
-  final String label;
-  final String value;
-  final String? detail;
-  final bool horizontal;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final number = FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Text(
-        value,
-        maxLines: 1,
-        style: WorkoutType.mono(
-          size: 22,
-          weight: FontWeight.w400,
-          color: tokens.text,
-        ),
-      ),
-    );
-    final caption = Column(
-      crossAxisAlignment: horizontal
-          ? CrossAxisAlignment.start
-          : CrossAxisAlignment.center,
-      children: [
-        FitLabel(
-          label,
-          maxLines: 2,
-          style: WorkoutType.body(
-            size: 12,
-            weight: FontWeight.w500,
-            color: tokens.dim,
-          ),
-        ),
-        if (detail != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: FitLabel(
-              detail!,
-              maxLines: 3,
-              style: WorkoutType.body(size: 12, color: tokens.dim),
-            ),
-          ),
-      ],
-    );
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: tokens.surface,
-        border: Border.all(color: tokens.line),
-        borderRadius: BorderRadius.circular(AppRadius.panel),
-      ),
-      child: horizontal
-          ? Row(
-              children: [
-                Expanded(child: caption),
-                const SizedBox(width: 12),
-                Flexible(child: number),
-              ],
-            )
-          : Column(children: [number, const SizedBox(height: 8), caption]),
     );
   }
 }
@@ -431,28 +248,36 @@ UserMessage exportFailureMessage(AppLocalizations l, Object error) {
       : mapped;
 }
 
-/// Profile & Settings, embedded as a shell destination or opened standalone.
+/// Profile & Settings, the shell's Profile destination.
 ///
 /// Exposes:
 ///   • Editable profile name → SettingsService
 ///   • Training line (first workout month · training days) from the local DB
-///   • Quick stats (Sessions / PRs / Bodyweight) from the local DB
-///   • Units chip (kg / lb) → UnitService
-///   • Theme chip (Dark / Light) and all stored accent choices
+///   • Quick stats (Workouts / PRs / Bodyweight) from the local DB
+///   • Weight unit tabs (kg / lb) → UnitService
+///   • Theme tabs (Dark / Light) and all stored accent choices
 ///   • Backup/restore and workout-history sharing
+///
+/// The title scrolls with the page; settings are labelled groups of hairline
+/// rows (`profile_rows.dart`).
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
     super.key,
     required this.onClose,
-    this.embedded = false,
     this.onLogout,
     this.auth,
+    @visibleForTesting this.statSessions,
+    @visibleForTesting this.statBodyweight,
   });
 
+  /// Kept for the shell's call; Profile draws no back control of its own.
   final VoidCallback onClose;
-  final bool embedded;
   final Future<void> Function()? onLogout;
   final Object? auth;
+
+  /// Replace the quick stats' own watch streams.
+  final Stream<List<HistorySessionRow>>? statSessions;
+  final Stream<List<BodyweightEntry>>? statBodyweight;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -539,9 +364,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   // ── Helpers ────────────────────────────────────────────────────────────────
-
-  // Shared with the Today greeting avatar via [initialsOf] so they never diverge.
-  String _initials(String name) => initialsOf(name);
 
   void _submitName(SettingsService settings) {
     final trimmed = _nameCtrl.text.trim();
@@ -760,284 +582,207 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final tokens = context.tokens;
     final l = AppLocalizations.of(context);
 
+    Widget inset(Widget child, {double top = 0}) => Padding(
+      padding: EdgeInsets.fromLTRB(profileInset, top, profileInset, 0),
+      child: child,
+    );
+
+    // No horizontal padding: settings rows run edge to edge so their press
+    // highlight does; everything else, hairlines included, is inset 16 dp.
+    // The title scrolls with the page, as History's does.
     return Scaffold(
       body: ColoredBox(
         color: tokens.bg,
-        child: Column(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            0,
+            8 + MediaQuery.paddingOf(context).top,
+            0,
+            bottomNavInset(context),
+          ),
           children: [
-            // ── Header ────────────────────────────────────────────────────────
-            Container(
-              decoration: BoxDecoration(
-                color: tokens.bg,
-                border: Border(bottom: BorderSide(color: tokens.line)),
-              ),
-              child: SafeArea(
-                bottom: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                  child: Row(
-                    children: [
-                      if (!widget.embedded)
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(48, 48),
-                            padding: EdgeInsets.zero,
-                            alignment: Alignment.centerLeft,
-                            overlayColor: tokens.focus.withValues(alpha: .16),
-                          ),
-                          onPressed: widget.onClose,
-                          child: Semantics(
-                            label: l.commonBack,
-                            excludeSemantics: true,
-                            child: SizedBox(
-                              width: 48,
-                              height: 48,
-                              child: Center(
-                                child: Container(
-                                  width: 36,
-                                  height: 36,
-                                  decoration: BoxDecoration(
-                                    border: Border.all(color: tokens.line),
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadius.control,
-                                    ),
-                                    color: tokens.surface2,
-                                  ),
-                                  child: AlkionIcon(
-                                    AlkionGlyph.back,
-                                    size: 18,
-                                    color: tokens.dim,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (!widget.embedded) const SizedBox(width: 12),
-                      Expanded(
-                        child: FitLabel(
-                          l.profileTitle,
-                          maxLines: 2,
-                          style: WorkoutType.display(
-                            size: widget.embedded ? 28 : 22,
-                            weight: FontWeight.w500,
-                            color: tokens.text,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+            inset(
+              Text(
+                l.profileTitle,
+                key: const Key('profile-title'),
+                style: WorkoutType.display(size: 28, color: tokens.text),
               ),
             ),
 
-            // ── Scrollable body ───────────────────────────────────────────────
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  24,
-                  16,
-                  widget.embedded
-                      ? bottomNavInset(context)
-                      : 32 + MediaQuery.viewPaddingOf(context).bottom,
+            // ── Name and training line ──────────────────────────────────────
+            inset(_buildProfileHeader(settings, tokens), top: 8),
+
+            // ── Quick stats ─────────────────────────────────────────────────
+            inset(
+              _QuickStats(
+                sessions: widget.statSessions,
+                bodyweight: widget.statBodyweight,
+              ),
+              top: 24,
+            ),
+
+            // ── Bodyweight ──────────────────────────────────────────────────
+            ProfileGroup(
+              label: l.profileGroupBodyweight,
+              children: [
+                ProfileRow(
+                  key: const Key('profile-goal'),
+                  title: l.profileGoal,
+                  value: _goalLabel(l, settings.bodyweightGoal),
+                  opens: true,
+                  onTap: () => _pickGoal(context, settings),
                 ),
+              ],
+            ),
+
+            // ── Appearance ──────────────────────────────────────────────────
+            ProfileGroup(
+              label: l.profileGroupAppearance,
+              children: [
+                ProfileTabsRow<Unit>(
+                  key: const Key('profile-weight-unit'),
+                  title: l.profileWeightUnit,
+                  tabs: TextTabs<Unit>(
+                    semanticsLabel: l.profileWeightUnit,
+                    options: [
+                      for (final u in Unit.values)
+                        TextTab(
+                          key: ValueKey('profile-unit-${u.name}'),
+                          value: u,
+                          label: u == Unit.kg ? 'kg' : 'lb',
+                        ),
+                    ],
+                    selected: unitService.unit,
+                    onSelected: (u) =>
+                        showWriteFailures(context, unitService.setUnit(u)),
+                    // The chosen unit again writes again: a retry after a
+                    // failed write.
+                    onReselected: (u) =>
+                        showWriteFailures(context, unitService.setUnit(u)),
+                  ),
+                ),
+                ProfileTabsRow<String>(
+                  key: const Key('profile-theme'),
+                  title: l.profileTheme,
+                  tabs: TextTabs<String>(
+                    semanticsLabel: l.profileTheme,
+                    style: TextTabStyle.word,
+                    options: [
+                      TextTab(
+                        key: const ValueKey('profile-theme-dark'),
+                        value: 'dark',
+                        label: l.profileThemeDark,
+                      ),
+                      TextTab(
+                        key: const ValueKey('profile-theme-light'),
+                        value: 'light',
+                        label: l.profileThemeLight,
+                      ),
+                    ],
+                    selected: settings.mode,
+                    onSelected: (m) =>
+                        showWriteFailures(context, settings.setMode(m)),
+                    onReselected: (m) =>
+                        showWriteFailures(context, settings.setMode(m)),
+                  ),
+                ),
+                _buildAccent(settings, tokens),
+                ProfileRow(
+                  key: const Key('profile-body-style'),
+                  title: l.bodyArtworkStyle,
+                  value: settings.bodyStyle == 'female'
+                      ? l.bodyFemaleArtwork
+                      : l.bodyMaleArtwork,
+                  opens: true,
+                  onTap: () => _pickBodyStyle(settings),
+                ),
+                ProfileRow(
+                  key: const Key('profile-language'),
+                  title: l.settingsLanguage,
+                  value: _languageLabel(context, settings.localeOverride),
+                  opens: true,
+                  onTap: () => _pickLanguage(context, settings),
+                ),
+              ],
+            ),
+
+            // ── Training ────────────────────────────────────────────────────
+            ProfileGroup(
+              label: l.profileGroupTraining,
+              children: [
+                ProfileRow(
+                  key: const Key('profile-training-preferences'),
+                  title: l.trainingPreferences,
+                  sub: l.plainProfileTrainingHint,
+                  opens: true,
+                  onTap: () => showTrainingPreferencesSheet(context, settings),
+                ),
+              ],
+            ),
+
+            const AnimusConnectionPanel(),
+
+            // ── Data ────────────────────────────────────────────────────────
+            ProfileGroup(
+              key: const Key('profile-data-actions'),
+              label: l.profileGroupData,
+              children: [
+                ProfileRow(
+                  key: const Key('profile-backup'),
+                  title: l.alkionBackupRestore,
+                  sub: !_lastBackupKnown
+                      ? l.alkionBackupRestoreSub
+                      : _lastBackup == null
+                      ? l.alkionBackupNone
+                      : l.alkionBackupLast(
+                          fmtRecoveryDateTime(_lastBackup!, l.localeName),
+                        ),
+                  opens: true,
+                  onTap: () => Navigator.of(context)
+                      .push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              AlkionRecoveryScreen(flush: _flushBoundary),
+                        ),
+                      )
+                      .then((_) => _loadLastBackup()),
+                ),
+                ProfileRow(
+                  key: const Key('profile-export'),
+                  title: l.exportHistory,
+                  sub: l.exportHistorySub,
+                  trailing: _exportingHistory ? const _RowSpinner() : null,
+                  onTap: _exportingHistory ? null : _exportHistory,
+                ),
+              ],
+            ),
+
+            // ── Version footer ───────────────────────────────────────────────
+            inset(
+              Column(
                 children: [
-                  // ── Profile header ──────────────────────────────────────────
-                  _buildProfileHeader(settings, tokens),
-
-                  const SizedBox(height: 24),
-
-                  // ── Quick stats ─────────────────────────────────────────────
-                  const _QuickStats(),
-
-                  const SizedBox(height: 24),
-
-                  // ── Bodyweight ──────────────────────────────────────────────
-                  _Group(
-                    label: l.profileGroupBodyweight,
-                    children: [
-                      _Row(
-                        icon: AlkionGlyph.scale,
-                        title: l.profileGoal,
-                        sub: _goalLabel(l, settings.bodyweightGoal),
-                        right: AlkionIcon(
-                          AlkionGlyph.chevronRight,
-                          size: 16,
-                          color: tokens.faint,
-                        ),
-                        onTap: () => _pickGoal(context, settings),
-                      ),
-                    ],
-                  ),
-
-                  // ── Appearance ──────────────────────────────────────────────
-                  _Group(
-                    label: l.profileGroupAppearance,
-                    children: [
-                      _Row(
-                        icon: AlkionGlyph.scale,
-                        title: l.profileWeightUnit,
-                        sub: l.profileWeightUnitSub,
-                        control: true,
-                        right: ChipSelect<Unit>(
-                          items: Unit.values,
-                          selected: unitService.unit,
-                          labelOf: (u) => u == Unit.kg ? 'kg' : 'lb',
-                          onSelect: (u) => showWriteFailures(
-                            context,
-                            unitService.setUnit(u),
-                          ),
-                        ),
-                      ),
-
-                      _Row(
-                        icon: settings.mode == 'dark'
-                            ? AlkionGlyph.flame
-                            : AlkionGlyph.energy,
-                        title: l.profileTheme,
-                        control: true,
-                        right: ChipSelect<String>(
-                          items: const ['dark', 'light'],
-                          selected: settings.mode,
-                          labelOf: (m) => m == 'dark'
-                              ? l.profileThemeDark
-                              : l.profileThemeLight,
-                          onSelect: (m) =>
-                              showWriteFailures(context, settings.setMode(m)),
-                        ),
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _Row(
-                            icon: AlkionGlyph.target,
-                            title: l.profileAccent,
-                            sub: l.profileAccentSub,
-                            right: null,
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                            child: _buildAccentSwatches(settings, tokens),
-                          ),
-                        ],
-                      ),
-                      _Row(
-                        icon: AlkionGlyph.profile,
-                        title: l.bodyArtworkStyle,
-                        sub: settings.bodyStyle == 'female'
-                            ? l.bodyFemaleArtwork
-                            : l.bodyMaleArtwork,
-                        right: AlkionIcon(
-                          AlkionGlyph.chevronRight,
-                          size: 16,
-                          color: tokens.faint,
-                        ),
-                        onTap: () => _pickBodyStyle(settings),
-                      ),
-                      _Row(
-                        icon: AlkionGlyph.language,
-                        title: l.settingsLanguage,
-                        sub: _languageLabel(context, settings.localeOverride),
-                        right: AlkionIcon(
-                          AlkionGlyph.chevronRight,
-                          size: 16,
-                          color: tokens.faint,
-                        ),
-                        onTap: () => _pickLanguage(context, settings),
-                      ),
-                    ],
-                  ),
-
-                  _Group(
-                    label: l.trainingPreferences,
-                    children: [
-                      _Row(
-                        icon: AlkionGlyph.settings,
-                        title: l.trainingPreferences,
-                        sub: l.plainProfileTrainingHint,
-                        right: AlkionIcon(
-                          AlkionGlyph.chevronRight,
-                          size: 16,
-                          color: tokens.faint,
-                        ),
-                        onTap: () =>
-                            showTrainingPreferencesSheet(context, settings),
-                      ),
-                    ],
-                  ),
-
-                  const AnimusConnectionPanel(),
-
-                  // ── Data ────────────────────────────────────────────────────
-                  _Group(
-                    key: const Key('profile-data-actions'),
-                    label: l.profileGroupData,
-                    children: [
-                      _Row(
-                        icon: AlkionGlyph.refresh,
-                        title: l.alkionBackupRestore,
-                        sub: !_lastBackupKnown
-                            ? l.alkionBackupRestoreSub
-                            : _lastBackup == null
-                            ? l.alkionBackupNone
-                            : l.alkionBackupLast(
-                                fmtRecoveryDateTime(_lastBackup!, l.localeName),
-                              ),
-                        onTap: () => Navigator.of(context)
-                            .push(
-                              MaterialPageRoute<void>(
-                                builder: (_) =>
-                                    AlkionRecoveryScreen(flush: _flushBoundary),
-                              ),
-                            )
-                            .then((_) => _loadLastBackup()),
-                      ),
-                      _Row(
-                        icon: AlkionGlyph.history,
-                        title: l.exportHistory,
-                        sub: l.exportHistorySub,
-                        right: _exportingHistory ? const _RowSpinner() : null,
-                        onTap: _exportingHistory ? null : _exportHistory,
-                      ),
-                    ],
-                  ),
-
-                  // ── Version footer ───────────────────────────────────────────
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Column(
-                      children: [
-                        const AlkionBrandLockup(compact: true),
-                        const SizedBox(height: 8),
-                        // No version text while it loads: never a bare "Alkion v".
-                        if (_version.isNotEmpty)
-                          Text(
-                            l.plainProfileVersion(_version),
-                            key: const Key('profile-version'),
-                            textAlign: TextAlign.center,
-                            style: WorkoutType.body(
-                              size: 12,
-                              color: tokens.dim,
-                            ),
-                          ),
-                        // The build type is for support, not the front page.
-                        WDetailsDisclosure(
-                          alignment: CrossAxisAlignment.center,
-                          child: Text(
-                            l.plainProfileBuild(AlkionIdentity.displayName),
-                            key: const Key('profile-build'),
-                            style: WorkoutType.body(
-                              size: 12,
-                              color: tokens.dim,
-                            ),
-                          ),
-                        ),
-                      ],
+                  const AlkionBrandLockup(compact: true),
+                  const SizedBox(height: 8),
+                  // No version text while it loads: never a bare "Alkion v".
+                  if (_version.isNotEmpty)
+                    Text(
+                      l.plainProfileVersion(_version),
+                      key: const Key('profile-version'),
+                      textAlign: TextAlign.center,
+                      style: WorkoutType.body(size: 12, color: tokens.dim),
+                    ),
+                  // The build type is for support, not the front page.
+                  WDetailsDisclosure(
+                    alignment: CrossAxisAlignment.center,
+                    child: Text(
+                      l.plainProfileBuild(AlkionIdentity.displayName),
+                      key: const Key('profile-build'),
+                      style: WorkoutType.body(size: 12, color: tokens.dim),
                     ),
                   ),
                 ],
               ),
+              top: 32,
             ),
           ],
         ),
@@ -1047,6 +792,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   // ── Sub-builders ──────────────────────────────────────────────────────────
 
+  /// The name, editable in place, over the training line.
   Widget _buildProfileHeader(SettingsService settings, WorkoutTokens tokens) {
     final l = AppLocalizations.of(context);
     final training = _training;
@@ -1058,166 +804,167 @@ class _ProfileScreenState extends State<ProfileScreen> {
             firstSessionDate: training.firstSessionDate,
             dayCount: training.dayCount,
           );
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Local identity uses a neutral surface; workout data owns the accent.
-        Container(
-          width: 66,
-          height: 66,
-          decoration: BoxDecoration(
-            color: tokens.surface2,
-            border: Border.all(color: tokens.line),
-            shape: BoxShape.circle,
+        if (_editingName)
+          TextInput(
+            controller: _nameCtrl,
+            placeholder: l.profileNamePlaceholder,
+            onChanged: (_) => setState(() {}),
+          )
+        else
+          TextButton(
+            key: const Key('profile-name'),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              padding: EdgeInsets.zero,
+              alignment: Alignment.centerLeft,
+            ),
+            onPressed: () => setState(() => _editingName = true),
+            child: Semantics(
+              label: l.profileEditName,
+              excludeSemantics: true,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: FitLabel(
+                        settings.profileName,
+                        maxLines: 2,
+                        style: WorkoutType.display(
+                          size: 20,
+                          weight: FontWeight.w500,
+                          color: tokens.text,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    AlkionIcon(AlkionGlyph.edit, size: 16, color: tokens.faint),
+                  ],
+                ),
+              ),
+            ),
           ),
-          alignment: Alignment.center,
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: FittedBox(
-              child: Text(
-                _initials(settings.profileName),
-                style: WorkoutType.display(
-                  size: 26,
+        if (_editingName) ...[
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () => _submitName(settings),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                foregroundColor: tokens.text,
+              ),
+              child: FitLabel(
+                l.profileSaveName,
+                maxLines: 2,
+                style: WorkoutType.body(
+                  size: 14,
                   weight: FontWeight.w500,
                   color: tokens.text,
                 ),
               ),
             ),
           ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (_editingName)
-                TextInput(
-                  controller: _nameCtrl,
-                  placeholder: l.profileNamePlaceholder,
-                  onChanged: (_) => setState(() {}),
-                )
-              else
-                TextButton(
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    padding: EdgeInsets.zero,
-                    alignment: Alignment.centerLeft,
-                    overlayColor: tokens.focus.withValues(alpha: .16),
-                  ),
-                  onPressed: () => setState(() => _editingName = true),
-                  child: Semantics(
-                    label: l.profileEditName,
-                    excludeSemantics: true,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      child: Row(
-                        children: [
-                          Flexible(
-                            child: FitLabel(
-                              settings.profileName,
-                              maxLines: 2,
-                              style: WorkoutType.display(
-                                size: 22,
-                                weight: FontWeight.w500,
-                                color: tokens.text,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          AlkionIcon(
-                            AlkionGlyph.edit,
-                            size: 16,
-                            color: tokens.faint,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              if (_editingName) ...[
-                const SizedBox(height: 6),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    onPressed: () => _submitName(settings),
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                      foregroundColor: tokens.text,
-                    ),
-                    child: FitLabel(
-                      l.profileSaveName,
-                      maxLines: 2,
-                      style: WorkoutType.body(
-                        size: 14,
-                        weight: FontWeight.w500,
-                        color: tokens.text,
-                      ),
-                    ),
-                  ),
-                ),
-              ] else if (trainingLine != null) ...[
-                const SizedBox(height: 3),
-                Text(
-                  trainingLine,
-                  key: const Key('profile-training-line'),
-                  style: WorkoutType.body(size: 12, color: tokens.dim),
-                ),
-              ],
-            ],
+        ] else if (trainingLine != null)
+          Text(
+            trainingLine,
+            key: const Key('profile-training-line'),
+            style: WorkoutType.body(size: 14, color: tokens.dim),
           ),
-        ),
       ],
     );
   }
 
-  Widget _buildAccentSwatches(SettingsService settings, WorkoutTokens tokens) {
+  /// The accent label, then the swatches: 28 dp dots in 48 dp targets with
+  /// no box around them; the chosen one carries the check.
+  Widget _buildAccent(SettingsService settings, WorkoutTokens tokens) {
     final l = AppLocalizations.of(context);
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: accents.asMap().entries.map((entry) {
-        final n = entry.key + 1;
-        final color = entry.value;
-        final isSelected = settings.accent == color;
-        return Semantics(
-          button: true,
-          selected: isSelected,
-          label: l.profileAccentOption(n),
-          excludeSemantics: true,
-          onTap: () => showWriteFailures(context, settings.setAccent(color)),
-          child: IconButton(
-            key: ValueKey('profile-accent-$n'),
-            onPressed: () =>
-                showWriteFailures(context, settings.setAccent(color)),
-            style: IconButton.styleFrom(
-              minimumSize: const Size(48, 48),
-              fixedSize: const Size(48, 48),
-              padding: const EdgeInsets.all(8),
-              focusColor: tokens.focus.withValues(alpha: 0.25),
-              side: BorderSide(color: isSelected ? tokens.text : tokens.line),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.control),
-              ),
-            ),
-            icon: Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: color),
-              child: isSelected
-                  ? AlkionIcon(
-                      AlkionGlyph.check,
-                      size: 18,
-                      color: color.computeLuminance() > 0.179
-                          ? const Color(0xFF000000)
-                          : const Color(0xFFFFFFFF),
-                    )
-                  : null,
-            ),
+    return Column(
+      key: const Key('profile-accent'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(profileInset, 16, profileInset, 0),
+          child: FitLabel(
+            l.profileAccent,
+            maxLines: 2,
+            style: profileRowTitleStyle(context),
           ),
-        );
-      }).toList(),
+        ),
+        Padding(
+          // Each 48 dp target reaches past its 28 dp dot by [_swatchBleed],
+          // into the inset, so the dots line up with the text edge.
+          padding: const EdgeInsets.fromLTRB(
+            profileInset - _swatchBleed,
+            4,
+            profileInset - _swatchBleed,
+            8,
+          ),
+          child: Wrap(
+            children: [
+              for (final (i, color) in accents.indexed)
+                _swatch(
+                  n: i + 1,
+                  color: color,
+                  selected: settings.accent == color,
+                  label: l.profileAccentOption(i + 1),
+                  onTap: () =>
+                      showWriteFailures(context, settings.setAccent(color)),
+                  tokens: tokens,
+                ),
+            ],
+          ),
+        ),
+        const ProfileHairline(),
+      ],
     );
   }
+
+  Widget _swatch({
+    required int n,
+    required Color color,
+    required bool selected,
+    required String label,
+    required VoidCallback onTap,
+    required WorkoutTokens tokens,
+  }) => Semantics(
+    button: true,
+    selected: selected,
+    label: label,
+    excludeSemantics: true,
+    onTap: onTap,
+    child: IconButton(
+      key: ValueKey('profile-accent-$n'),
+      onPressed: onTap,
+      style: IconButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        fixedSize: const Size(48, 48),
+        padding: const EdgeInsets.all(_swatchBleed),
+        shape: const CircleBorder(),
+      ).copyWith(overlayColor: pressOverlay(tokens)),
+      icon: Container(
+        width: 28,
+        height: 28,
+        decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+        child: selected
+            ? AlkionIcon(
+                AlkionGlyph.check,
+                size: 18,
+                color: color.computeLuminance() > 0.179
+                    ? const Color(0xFF000000)
+                    : const Color(0xFFFFFFFF),
+              )
+            : null,
+      ),
+    ),
+  );
 }
+
+/// Space between an accent dot and the edge of its 48 dp target.
+const double _swatchBleed = (48 - 28) / 2;
 
 class _RowSpinner extends StatelessWidget {
   const _RowSpinner();

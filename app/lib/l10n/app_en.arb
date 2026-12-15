@@ -417,14 +417,16 @@
   "historySummarySessions": "Workouts",
   "historySummaryPrs": "PRs",
   "historySummaryVolume": "Volume",
-  "historySummarySuffix": "{label} · last 4 weeks",
-  "@historySummarySuffix": {
+  "historySummaryPeriod": "Last 4 weeks",
+  "historyPrCount": "{count, plural, =1{1 PR} other{{count} PRs}}",
+  "@historyPrCount": {
     "placeholders": {
-      "label": {
-        "type": "String"
+      "count": {
+        "type": "int"
       }
     }
   },
+  "historySetPr": "PR",
   "historyWeekOf": "WEEK OF {date}",
   "@historyWeekOf": {
     "placeholders": {
@@ -433,15 +435,7 @@
       }
     }
   },
-  "historyWeekSessions": "{count, plural, =1{1 workout} other{{count} workouts}}",
-  "@historyWeekSessions": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "historyExerciseCountShort": "{count, plural, =1{1 exercise} other{{count} exercises}}",
+  "historyExerciseCountShort": "{count, plural, =1{1\u00a0exercise} other{{count}\u00a0exercises}}",
   "@historyExerciseCountShort": {
     "placeholders": {
       "count": {
@@ -459,17 +453,73 @@
   "historyResumeWorkout": "Resume workout",
   "historyResumeBlockedTitle": "Workout in progress",
   "historyResumeBlockedMessage": "Finish or discard your current workout before resuming another.",
-  "progressOverviewWeeksTitle": "Last {count} weeks",
-  "@progressOverviewWeeksTitle": {
+  "progressOverviewChartCaption": "Working sets per week",
+  "progressTitle": "Progress",
+  "progressScopePeriod": "Last {weeks} weeks · {from} – {to}",
+  "@progressScopePeriod": {
+    "placeholders": {
+      "weeks": {
+        "type": "int"
+      },
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "progressScopeAllTime": "All time",
+  "progressPeriodCaption": "Weeks",
+  "progressPeriodWeeks": "{weeks} weeks",
+  "@progressPeriodWeeks": {
+    "placeholders": {
+      "weeks": {
+        "type": "int"
+      }
+    }
+  },
+  "progressOverviewChartMax": "max {value}",
+  "@progressOverviewChartMax": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "progressOverviewPrs": "{count, plural, =1{1 PR} other{{count} PRs}}",
+  "@progressOverviewPrs": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "progressOverviewChartCaption": "Working sets per week",
-  "progressOverviewSessions": "{count, plural, =1{1 session} other{{count} sessions}}",
-  "@progressOverviewSessions": {
+  "progressOverviewNoWorkouts": "No workouts",
+  "progressOverviewTileWorkouts": "Workouts",
+  "progressOverviewTileWorkingSets": "Working sets",
+  "progressOverviewTileActiveWeeks": "Active weeks",
+  "progressOverviewTilePrs": "PRs",
+  "progressOverviewTileExercises": "Exercises",
+  "progressOverviewTileBusiestWeek": "Busiest week",
+  "progressOverviewPerWeek": "{value} per week",
+  "@progressOverviewPerWeek": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "progressOverviewPerWorkout": "{value} per workout",
+  "@progressOverviewPerWorkout": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "progressOverviewSetsUnit": "{count, plural, =1{set} other{sets}}",
+  "@progressOverviewSetsUnit": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -484,7 +534,6 @@
       }
     }
   },
-  "progressOverviewNoSessions": "No sessions",
   "progressOverviewWeekOf": "Week of {date}",
   "@progressOverviewWeekOf": {
     "placeholders": {
@@ -493,7 +542,7 @@
       }
     }
   },
-  "progressOverviewEmptyTitle": "No sessions in the last {count} weeks",
+  "progressOverviewEmptyTitle": "No workouts in the last {count} weeks",
   "@progressOverviewEmptyTitle": {
     "placeholders": {
       "count": {
@@ -501,8 +550,8 @@
       }
     }
   },
-  "progressOverviewEmptyBody": "Finish a workout and its sessions, sets and PRs appear here.",
-  "progressOverviewUnqualified": "{count, plural, =1{1 session without a valid date is not counted.} other{{count} sessions without a valid date are not counted.}}",
+  "progressOverviewEmptyBody": "Finish a workout and its sets and PRs appear here.",
+  "progressOverviewUnqualified": "{count, plural, =1{1 workout without a valid date is not counted.} other{{count} workouts without a valid date are not counted.}}",
   "@progressOverviewUnqualified": {
     "placeholders": {
       "count": {
@@ -512,67 +561,21 @@
   },
   "progressOverviewLoading": "Loading training weeks…",
   "progressOverviewUnavailable": "Training weeks unavailable. They could not be loaded.",
-  "progressOverviewRecentPrs": "Recent PRs",
-  "progressOverviewNoPrs": "No PRs in the last {count} weeks",
-  "@progressOverviewNoPrs": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "progressOverviewPrsLoading": "Loading recent PRs…",
-  "progressOverviewPrsUnavailable": "Recent PRs unavailable. They could not be loaded.",
-  "progressOverviewAddedSetup": "Added setup",
-  "progressOverviewSetupUnidentified": "Setup not identified",
+  "progressOverviewPrsUnavailable": "PRs unavailable",
   "progressMetricTopSet": "Top set",
   "progressMetricEst1rm": "Est. 1RM",
   "progressMetricVolume": "Volume",
   "progressMetricReps": "Reps",
   "progressMetricTopReps": "Top reps",
-  "progressTrend": "{metric} trend",
-  "@progressTrend": {
-    "placeholders": {
-      "metric": {
-        "type": "String"
-      }
-    }
-  },
-  "progressBySession": "{metric} by session",
-  "@progressBySession": {
-    "placeholders": {
-      "metric": {
-        "type": "String"
-      }
-    }
-  },
-  "progressSessionsCount": "{count, plural, =1{1 session} other{{count} sessions}}",
-  "@progressSessionsCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "progressNoSessions": "No sessions logged yet",
+  "progressMetricChoice": "Metric",
   "progressStatCurrent": "Current",
   "progressStatBest": "Best",
   "progressStat12wkDelta": "12wk Δ",
   "progressMusclesTitle": "Sets per muscle",
   "progressMusclesSource": "Counted from the catalog muscle profile saved with each set. Today's weekly volume uses exercise groups, so its numbers can differ.",
-  "progressMusclesPeriodLabel": "Period",
-  "progressMusclesPeriod": "{weeks} weeks",
-  "@progressMusclesPeriod": {
-    "placeholders": {
-      "weeks": {
-        "type": "int"
-      }
-    }
-  },
   "progressMusclesRoleLabel": "Muscle role",
   "progressMusclesRolePrimary": "Primary",
-  "progressMusclesRoleAny": "All roles",
-  "progressMusclesRoleHint": "All roles adds secondary and stabilizer sets. Warm-ups never count.",
+  "progressMusclesRoleAny": "All",
   "progressMusclesLoading": "Loading muscle counts…",
   "progressMusclesUnavailable": "Muscle counts could not be read.",
   "progressMusclesEmpty": "No workouts logged yet. Muscle counts appear after your first workout.",
@@ -585,18 +588,33 @@
     }
   },
   "progressMusclesNoAttributed": "No set in this period is attributed to a muscle region in this view.",
-  "progressMusclesCoverage": "{count, plural, =0{Muscle coverage is partial. Every set in this period is attributed to a muscle in this view.} =1{Muscle coverage is partial. 1 set in this period is not attributed to a muscle in this view.} other{Muscle coverage is partial. {count} sets in this period are not attributed to a muscle in this view.}}",
-  "@progressMusclesCoverage": {
+  "progressMusclesBodyView": "Body view",
+  "progressMusclesInfo": "How sets are counted",
+  "progressMusclesInfoSourceLead": "Source.",
+  "progressMusclesInfoRolesLead": "Roles.",
+  "progressMusclesInfoRoles": "Primary counts each set for the regions it works as a primary muscle. All adds secondary and stabilizer muscles. Warm-ups never count.",
+  "progressMusclesInfoOverlapLead": "Overlap.",
+  "progressMusclesInfoShadingLead": "Shading.",
+  "progressMusclesInfoCoverageLead": "Coverage.",
+  "progressMusclesInfoCoverage": "Partial. Sets without a muscle profile are not attributed, and neither are sets that work no region in this view (a stretch, or under Primary a set with no primary muscle).",
+  "progressMusclesInfoUnattributed": "{count, plural, =1{1\u00a0set in this period is not attributed in this view.} other{{count}\u00a0sets in this period are not attributed in this view.}}",
+  "@progressMusclesInfoUnattributed": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "progressMusclesRegionLabel": "Region",
-  "progressMusclesSharedNote": "A set that works several regions counts in each one, so region counts are never added up.",
-  "progressMusclesRegionChip": "{count, plural, =1{{region}, 1 set} other{{region}, {count} sets}}",
-  "@progressMusclesRegionChip": {
+  "progressMusclesUnattributed": "{count, plural, =1{1\u00a0set not attributed} other{{count}\u00a0sets not attributed}}",
+  "@progressMusclesUnattributed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "progressMusclesRegionSets": "{count, plural, =1{{region}, 1 set} other{{region}, {count} sets}}",
+  "@progressMusclesRegionSets": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -606,33 +624,22 @@
       }
     }
   },
-  "progressMusclesRegionPeriod": "{count, plural, =1{{region}: 1 set in {weeks} weeks} other{{region}: {count} sets in {weeks} weeks}}",
-  "@progressMusclesRegionPeriod": {
+  "progressMusclesRegionWeek": "{count, plural, =1{{region} · week of {date} · 1\u00a0set} other{{region} · week of {date} · {count}\u00a0sets}}",
+  "@progressMusclesRegionWeek": {
     "placeholders": {
       "count": {
         "type": "int"
       },
       "region": {
         "type": "String"
-      },
-      "weeks": {
-        "type": "int"
-      }
-    }
-  },
-  "progressMusclesChartCaption": "Working sets per week",
-  "progressMusclesWeekBar": "{count, plural, =1{Week of {date}: 1 set} other{Week of {date}: {count} sets}}",
-  "@progressMusclesWeekBar": {
-    "placeholders": {
-      "count": {
-        "type": "int"
       },
       "date": {
         "type": "String"
       }
     }
   },
-  "progressHeatmapTitle": "Body heatmap",
+  "progressMusclesSharedNote": "A set that works several regions counts in each one, so region counts are never added up.",
+  "progressMusclesChartCaption": "Working sets per week",
   "progressHeatmapLegendNote": "Shading shows working-set counts in the last {weeks} weeks, not muscle activation.",
   "@progressHeatmapLegendNote": {
     "placeholders": {
@@ -654,8 +661,7 @@
       }
     }
   },
-  "progressTrendNeedsMore": "Log one more session to see a trend",
-  "bodyweightTrend": "Bodyweight trend",
+  "progressTrendNeedsMore": "Log one more workout to see a trend",
   "bodyweightTitle": "Bodyweight",
   "bodyweightStatCurrent": "Current",
   "bodyweightStat30Day": "30-day",
@@ -709,7 +715,6 @@
   "profileStatPrs": "PRs",
   "profileStatBodyweight": "Bodyweight",
   "profileWeightUnit": "Weight unit",
-  "profileWeightUnitSub": "Applies everywhere",
   "profileGroupBodyweight": "Bodyweight",
   "profileGoal": "Goal",
   "goalCut": "Cut",
@@ -720,7 +725,6 @@
   "profileThemeDark": "Dark",
   "profileThemeLight": "Light",
   "profileAccent": "Accent",
-  "profileAccentSub": "App highlight color",
   "profileAccentOption": "Accent colour {n}",
   "@profileAccentOption": {
     "placeholders": {
@@ -744,14 +748,10 @@
   "navHistory": "History",
   "navPlan": "Plan",
   "profileGroupData": "Data",
-  "progressChange": "CHANGE",
+  "profileGroupTraining": "Training",
   "progressExerciseEmpty": "No exercise logged yet",
   "progressExerciseEmptyHint": "Log a workout and its exercises show their progress here.",
-  "progressExerciseSearchHint": "Search exercise, variant or setup",
-  "progressExerciseFamilies": "Exercises",
-  "progressExerciseVariants": "Variants",
-  "progressExerciseSetups": "Setups",
-  "progressExerciseLogged": "Logged",
+  "progressExerciseSearchHint": "Search your exercises",
   "progressExerciseNoMatch": "Nothing matches \"{query}\".",
   "@progressExerciseNoMatch": {
     "placeholders": {
@@ -760,31 +760,26 @@
       }
     }
   },
-  "progressExerciseDefaultSetup": "Standard setup",
-  "progressExerciseSetupNumber": "Setup {number}",
-  "@progressExerciseSetupNumber": {
-    "placeholders": {
-      "number": {
-        "type": "int"
-      }
-    }
-  },
-  "progressExerciseSetupCount": "{count, plural, =1{1 setup} other{{count} setups}}",
-  "@progressExerciseSetupCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "progressExerciseVariantCount": "{count, plural, =1{1 variant} other{{count} variants}}",
-  "@progressExerciseVariantCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
+  "progressExerciseNotLogged": "Not logged yet",
+  "progressExerciseVariationMachine": "Variation · machine",
+  "progressChooseVariation": "Choose variation and machine",
+  "progressExerciseWorkoutsLast": "{count, plural, =1{1\u00a0workout · last\u00a0{date}} other{{count}\u00a0workouts · last\u00a0{date}}}",
+  "@progressExerciseWorkoutsLast": {"placeholders": {"count": {"type": "int"}, "date": {"type": "String"}}},
+  "progressExerciseLast": "last\u00a0{date}",
+  "@progressExerciseLast": {"placeholders": {"date": {"type": "String"}}},
+  "progressExerciseVariationsLast": "{count, plural, =1{1\u00a0variation · last\u00a0{date}} other{{count}\u00a0variations · last\u00a0{date}}}",
+  "@progressExerciseVariationsLast": {"placeholders": {"count": {"type": "int"}, "date": {"type": "String"}}},
+  "progressExerciseMachinesLast": "{count, plural, =1{1\u00a0machine · last\u00a0{date}} other{{count}\u00a0machines · last\u00a0{date}}}",
+  "@progressExerciseMachinesLast": {"placeholders": {"count": {"type": "int"}, "date": {"type": "String"}}},
+  "progressMachineStandard": "Standard",
+  "progressMachineNumber": "Machine {number}",
+  "@progressMachineNumber": {"placeholders": {"number": {"type": "int"}}},
+  "progressMachineAdded": "Added machine",
+  "progressByWorkout": "{metric} by workout",
+  "@progressByWorkout": {"placeholders": {"metric": {"type": "String"}}},
+  "progressWorkoutsCount": "{count, plural, =1{1\u00a0workout} other{{count}\u00a0workouts}}",
+  "@progressWorkoutsCount": {"placeholders": {"count": {"type": "int"}}},
+  "bodyweightTrendNeedsMore": "Log one more entry to see a trend",
   "progressExerciseDetailsUnavailable": "Catalog details unavailable",
   "progressSectionsLabel": "Progress sections",
   "progressSectionOverview": "Overview",
@@ -1999,9 +1994,9 @@
   "@plainHistoryResumeFailed": {
     "description": "Start of the resume-failure message; callers append the shared error mapping message."
   },
-  "plainHistoryKnownSets": "Based on {known} of {total} sets",
-  "@plainHistoryKnownSets": {
-    "description": "History caption when only some sets have a usable weight.",
+  "historyKnownSetsShort": "{total, plural, =1{{known} of 1\u00a0set} other{{known} of {total}\u00a0sets}}",
+  "@historyKnownSetsShort": {
+    "description": "Under History's Volume figure when only some sets have a usable weight: known of total.",
     "placeholders": {
       "known": {
         "type": "int"
@@ -2024,7 +2019,7 @@
       }
     }
   },
-  "plainHistoryDurationMinutes": "{minutes} min",
+  "plainHistoryDurationMinutes": "{minutes}\u00a0min",
   "@plainHistoryDurationMinutes": {
     "description": "Workout duration on a History card.",
     "placeholders": {

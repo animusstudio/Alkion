@@ -238,6 +238,195 @@ void main() {
     });
   });
 
+  group('periods and windows', () {
+    test('four periods up to 52 weeks; the default read is 26 weeks', () {
+      expect(progressPeriods, [4, 12, 26, 52]);
+      expect(progressDefaultWeeks, 12);
+      expect(progressMaxWeeks, 52);
+      expect(ProgressWindow.ending(today).weekCount, progressReadWeeks);
+      expect(progressReadWeeks, 26);
+    });
+
+    test('a widened window ends in the same week', () {
+      final read = ProgressWindow.ending(today);
+      final wide = read.widened(progressMaxWeeks);
+      expect(wide.weekCount, 52);
+      expect(wide.lastWeek, read.lastWeek);
+      expect(wide.firstWeek, '2025-12-01');
+      expect(wide, ProgressWindow.ending(today, weeks: 52));
+      expect(() => read.widened(0), throwsArgumentError);
+    });
+
+    test('a 52-week summary covers the whole wide window', () {
+      final wide = ProgressWindow.ending(today, weeks: 52);
+      final summary = progressWeeklySummary(
+        ProgressSetsSnapshot.ready(
+          window: wide,
+          rows: [row('a', '2025-12-01'), row('b', '2026-11-29')],
+        ),
+        weeks: 52,
+      );
+      expect(summary.weeks, hasLength(52));
+      expect(summary.weeks.first.workingSets, 1);
+      expect(summary.weeks.last.workingSets, 1);
+      expect(
+        () => progressWeeklySummary(
+          ProgressSetsSnapshot.ready(
+            window: ProgressWindow.ending(today),
+            rows: const [],
+          ),
+          weeks: 52,
+        ),
+        throwsRangeError,
+      );
+    });
+  });
+
+  group('overview figures', () {
+    CatalogSelectionEvidence variantOf(String exercise, String family) =>
+        CatalogSelectionEvidence(
+          exerciseId: exercise,
+          contextId: '$exercise-context',
+          contextRevision: 1,
+          profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+          displayLabel: 'Synthetic $exercise',
+          bindingId: 'binding-$exercise',
+          bindingRevision: 1,
+          familyId: family,
+          variantId: 'variant-$exercise',
+          variantRevision: 1,
+          bundleDigest: 'synthetic-digest',
+        );
+    ProgressSetRow of(
+      String id,
+      String day,
+      String session,
+      CatalogSelectionEvidence s,
+    ) => ProgressSetRow(
+      day: day,
+      sessionId: session,
+      setId: id,
+      exerciseId: s.exerciseId,
+      selection: s,
+    );
+    final window = ProgressWindow.ending(today);
+    final press = variantOf('press', 'family-a');
+    final incline = variantOf('incline', 'family-a');
+    final row = variantOf('row', 'family-b');
+    final sled = selection('sled-context'); // A custom exercise.
+
+    test('counts, ratios, active weeks, exercises by family and the '
+        'busiest week', () {
+      final snapshot = ProgressSetsSnapshot.ready(
+        window: window,
+        rows: [
+          of('a1', '2026-11-23', 'a', press),
+          of('a2', '2026-11-24', 'b', incline),
+          for (var i = 0; i < 3; i++) of('s$i', '2026-11-10', 'c', sled),
+          for (var i = 0; i < 3; i++) of('t$i', '2026-11-03', 'd', press),
+          // Outside the 4 weeks: neither counted nor an exercise.
+          of('o1', '2026-10-05', 'e', row),
+        ],
+      );
+      final summary = progressWeeklySummary(snapshot, weeks: 4);
+      expect(summary.exercises, 2, reason: 'family a and the custom sled');
+      final figures = progressOverviewFigures(
+        summary,
+        prs: ProgressPrWeeks(
+          window: window,
+          counts: {'2026-11-23': 2, '2026-11-09': 1, '2026-10-05': 9},
+        ),
+      );
+      expect(figures.weeks, 4);
+      expect(figures.workouts, 4);
+      expect(figures.workingSets, 8);
+      expect(figures.activeWeeks, 3);
+      expect(figures.exercises, 2);
+      expect(figures.prs, 3);
+      expect(figures.workoutsPerWeek, '1.0');
+      expect(figures.setsPerWorkout, 2);
+      // A tie goes to the newer week.
+      expect(figures.busiest!.weekStart, '2026-11-09');
+      expect(figures.busiest!.workingSets, 3);
+      // With all 12 weeks the October workout counts, family b with it.
+      final twelve = progressWeeklySummary(snapshot);
+      expect(twelve.exercises, 3);
+      expect(progressOverviewFigures(twelve).workoutsPerWeek, '0.4');
+    });
+
+    test('ratios round half up from integers', () {
+      ProgressOverviewFigures withSets(int workouts, int sets) {
+        final rows = [
+          for (var w = 0; w < workouts; w++)
+            for (var i = 0; i < (w == 0 ? sets - workouts + 1 : 1); i++)
+              of('w$w-$i', '2026-11-23', 'w$w', press),
+        ];
+        return progressOverviewFigures(
+          progressWeeklySummary(
+            ProgressSetsSnapshot.ready(window: window, rows: rows),
+          ),
+        );
+      }
+
+      expect(withSets(4, 10).setsPerWorkout, 3, reason: '2.5 rounds up');
+      expect(withSets(3, 10).setsPerWorkout, 3, reason: '3.33');
+      expect(withSets(3, 11).setsPerWorkout, 4, reason: '3.67');
+      // 6 / 12 is 0.5 exactly; 1 / 12 is 0.083.
+      expect(withSets(6, 6).workoutsPerWeek, '0.5');
+      expect(withSets(1, 1).workoutsPerWeek, '0.1');
+    });
+
+    test('a zero denominator or an unknown PR count is null, never zero', () {
+      final empty = progressWeeklySummary(
+        ProgressSetsSnapshot.ready(window: window, rows: const []),
+      );
+      final figures = progressOverviewFigures(empty);
+      expect(figures.workouts, 0);
+      expect(figures.setsPerWorkout, isNull);
+      expect(figures.busiest, isNull);
+      expect(figures.prs, isNull, reason: 'no PR read given');
+      // Warm-ups only: a workout, no working set, so no busiest week.
+      final warm = progressOverviewFigures(
+        progressWeeklySummary(
+          ProgressSetsSnapshot.ready(
+            window: window,
+            rows: const [],
+            excluded: [
+              ProgressExcludedSet(
+                day: '2026-11-23',
+                sessionId: 'w',
+                setId: 'w1',
+                reason: ProgressExclusion.warmup,
+              ),
+            ],
+          ),
+        ),
+        prs: ProgressPrWeeks(window: window, counts: const {}),
+      );
+      expect(warm.workouts, 1);
+      expect(warm.setsPerWorkout, 0);
+      expect(warm.busiest, isNull);
+      expect(warm.prs, 0, reason: 'read and none: a known zero');
+      // PR counts of a narrower read do not cover 12 weeks.
+      expect(
+        progressOverviewFigures(
+          empty,
+          prs: ProgressPrWeeks(
+            window: ProgressWindow.ending(today, weeks: 4),
+            counts: const {'2026-11-23': 1},
+          ),
+        ).prs,
+        isNull,
+      );
+      expect(
+        () => progressOverviewFigures(
+          progressWeeklySummary(ProgressSetsSnapshot.loading(window)),
+        ),
+        throwsStateError,
+      );
+    });
+  });
+
   group('muscles', () {
     final profile = _pressProfile();
     final key = selection('press-context').muscleResolutionKey;

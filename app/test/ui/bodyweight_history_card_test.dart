@@ -8,7 +8,7 @@ import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/ui/bodyweight_view.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/widgets/line_chart.dart';
-import 'package:alkion/widgets/progress_widgets.dart';
+import 'package:alkion/widgets/stat_band.dart';
 
 import '../support/l10n_harness.dart';
 import '../support/app_fonts.dart';
@@ -27,6 +27,9 @@ final _series = _entries([
   ('2026-09-24', 66.3), // −1
 ]);
 
+/// Today for the rows' dates: entries from 2026 read without a year.
+final _today = DateTime(2026, 10, 30);
+
 Color _colorOf(WidgetTester tester, String text) =>
     tester.widget<Text>(find.text(text)).style!.color!;
 
@@ -37,6 +40,7 @@ void main() {
       wrapL10n(
         SingleChildScrollView(
           child: BodyweightHistoryCard(
+            today: _today,
             entries: _series,
             unit: Unit.kg,
             goal: BodyweightGoal.maintain,
@@ -53,6 +57,7 @@ void main() {
       wrapL10n(
         SingleChildScrollView(
           child: BodyweightHistoryCard(
+            today: _today,
             entries: _series,
             unit: Unit.kg,
             goal: BodyweightGoal.cut,
@@ -70,6 +75,7 @@ void main() {
       wrapL10n(
         SingleChildScrollView(
           child: BodyweightHistoryCard(
+            today: _today,
             entries: _series,
             unit: Unit.kg,
             goal: BodyweightGoal.maintain,
@@ -89,6 +95,7 @@ void main() {
           child: SizedBox(
             width: 360,
             child: BodyweightHistoryCard(
+              today: _today,
               entries: _series,
               unit: Unit.kg,
               goal: BodyweightGoal.cut,
@@ -113,6 +120,7 @@ void main() {
       wrapL10n(
         SingleChildScrollView(
           child: BodyweightHistoryCard(
+            today: _today,
             entries: series,
             unit: Unit.kg,
             goal: BodyweightGoal.bulk,
@@ -134,6 +142,7 @@ void main() {
         wrapL10n(
           SingleChildScrollView(
             child: BodyweightHistoryCard(
+              today: _today,
               entries: series,
               unit: Unit.kg,
               goal: BodyweightGoal.bulk,
@@ -156,6 +165,7 @@ void main() {
         wrapL10n(
           SingleChildScrollView(
             child: BodyweightHistoryCard(
+              today: _today,
               entries: series,
               unit: Unit.kg,
               goal: BodyweightGoal.bulk,
@@ -191,6 +201,7 @@ void main() {
         wrapL10n(
           SingleChildScrollView(
             child: BodyweightHistoryCard(
+              today: _today,
               entries: series,
               unit: Unit.kg,
               goal: BodyweightGoal.maintain,
@@ -215,6 +226,7 @@ void main() {
             padding: const EdgeInsets.all(16),
             child: SingleChildScrollView(
               child: BodyweightHistoryCard(
+                today: _today,
                 // 1388.8 lb and 1489.9 lb.
                 entries: _entries([
                   ('2026-09-06', 1388.8 / UnitService.lbFactor),
@@ -253,7 +265,7 @@ void main() {
       },
     );
     await tester.pumpWidget(
-      harness.wrap(const Scaffold(body: BodyweightView())),
+      harness.wrap(Scaffold(body: BodyweightView(now: _today))),
     );
     final l = lookupAppLocalizations(const Locale('en'));
     await settleUntilFound(
@@ -264,7 +276,7 @@ void main() {
     expect(find.text(l.bodyweightEmpty), findsNothing);
     expect(find.text(l.bodyweightUnavailable), findsWidgets);
     expect(tester.widget<LineChart>(find.byType(LineChart)).series, isEmpty);
-    final stats = tester.widgetList<BigStat>(find.byType(BigStat)).toList();
+    final stats = tester.widget<StatBand>(find.byType(StatBand)).cells;
     expect(stats.map((stat) => stat.value), everyElement('—'));
     await scrollIntoView(
       tester,
@@ -311,7 +323,10 @@ void main() {
         },
       );
       await tester.pumpWidget(
-        harness.wrap(const Scaffold(body: BodyweightView()), locale: locale),
+        harness.wrap(
+          Scaffold(body: BodyweightView(now: _today)),
+          locale: locale,
+        ),
       );
       final l = lookupAppLocalizations(locale);
       await settleUntilFound(
@@ -372,10 +387,8 @@ void main() {
 
   group('bodyweightMonthBaseline', () {
     final now = DateTime(2026, 10, 30, 18, 45);
-    ({String date, double value, int reps, bool isPr}) rec(
-      String date,
-      double value,
-    ) => (date: date, value: value, reps: 0, isPr: false);
+    LineChartPoint rec(String date, double value) =>
+        (date: date, value: value, reps: 0);
 
     test('is the earliest entry in the window other than the current one', () {
       final series = [
@@ -455,6 +468,7 @@ void main() {
       wrapL10n(
         SingleChildScrollView(
           child: BodyweightHistoryCard(
+            today: _today,
             entries: _entries([('not-a-date', 80), ('2026-09-24', 66.3)]),
             unit: Unit.kg,
             goal: BodyweightGoal.maintain,
@@ -491,4 +505,93 @@ void main() {
     expect(opened, ['bw-2026-09-24']);
     handle.dispose();
   });
+
+  testWidgets(
+    'the section is flat: no card or bordered box, the figures in one band, '
+    'entries as edge-to-edge rows between hairlines',
+    (tester) async {
+      setPhone(tester, width: 412, height: 2400);
+      final harness = ScreenHarness();
+      addTearDown(harness.close);
+      addTearDown(() => harness.unmount(tester));
+      await harness.open(
+        tester,
+        seed: (database) async {
+          for (final (date, kg) in const [
+            ('2026-10-10', '81.4'),
+            ('2026-10-20', '80.9'),
+            ('2026-10-25', '80.2'),
+          ]) {
+            await database.execute(
+              'INSERT INTO bodyweight_logs (id, date, weight_kg) '
+              'VALUES (?, ?, ?)',
+              ['bw-$date', date, kg],
+            );
+          }
+        },
+      );
+      await tester.pumpWidget(
+        harness.wrap(
+          Scaffold(body: BodyweightView(now: DateTime(2026, 10, 30))),
+        ),
+      );
+      final l = lookupAppLocalizations(const Locale('en'));
+      await settleUntilFound(
+        tester,
+        find.byType(BodyweightHistoryCard),
+        where: 'the stored entries',
+      );
+      final view = find.byType(BodyweightView);
+      bool boxed(Decoration? d) =>
+          d is BoxDecoration &&
+          (d.borderRadius != null ||
+              (d.border is Border &&
+                  (d.border! as Border).top != BorderSide.none &&
+                  (d.border! as Border).left != BorderSide.none));
+      final boxes = find.descendant(
+        of: view,
+        matching: find.byWidgetPredicate(
+          (w) =>
+              (w is Container && boxed(w.decoration)) ||
+              (w is DecoratedBox && boxed(w.decoration)),
+        ),
+      );
+      expect(boxes, findsNothing);
+      expect(find.byType(Card), findsNothing);
+
+      // The figures sit in the one stat band.
+      final band = tester.widget<StatBand>(
+        find.byKey(const Key('bodyweight-stats')),
+      );
+      expect(band.cells, hasLength(3));
+      expect(find.byKey(const Key('bodyweight-summary')), findsOneWidget);
+
+      // Each dated entry is one button reaching the screen edges, with its
+      // content inset, followed by a hairline.
+      final card = find.byType(BodyweightHistoryCard);
+      final rows = find.descendant(of: card, matching: find.byType(InkWell));
+      expect(rows, findsNWidgets(3));
+      for (final row in rows.evaluate()) {
+        final rect = tester.getRect(find.byWidget(row.widget));
+        expect(rect.left, 0);
+        expect(rect.width, 412);
+        expect(rect.height, greaterThanOrEqualTo(48));
+      }
+      final date = tester.getRect(
+        find.text(fmtDate('2026-10-25', 'en', weekday: true)),
+      );
+      expect(date.left, 16);
+      final lines = find.descendant(
+        of: card,
+        matching: find.byWidgetPredicate(
+          (w) => w is SizedBox && w.height == 1 && w.child is ColoredBox,
+        ),
+      );
+      expect(lines, findsNWidgets(3));
+      expect(tester.getRect(lines.first).left, 16);
+      expect(tester.getRect(lines.first).right, 412 - 16);
+      expect(find.text(l.bodyweightEmpty), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

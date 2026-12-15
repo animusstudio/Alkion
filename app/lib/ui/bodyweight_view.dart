@@ -9,17 +9,16 @@ import '../settings/settings_service.dart';
 import '../store/local_store.dart';
 import '../theme/app_theme.dart';
 import '../theme/alkion_icon.dart';
-import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import '../units/unit_format.dart';
 import '../units/unit_service.dart';
 import '../util/dates.dart';
-import '../widgets/card.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/line_chart.dart';
-import '../widgets/progress_widgets.dart';
+import '../widgets/log_row.dart';
 import '../widgets/section_label.dart';
+import '../widgets/stat_band.dart';
 import 'add_weight_sheet.dart';
 import 'progress_change.dart';
 
@@ -78,137 +77,155 @@ class _BodyweightViewState extends State<BodyweightView> {
                 date: e.date,
                 value: UnitService.fromKg(e.weightKg!, unitService.unit),
                 reps: 0,
-                isPr: false,
               ),
             )
             .toList();
 
-        return ListView(
-          // Status-bar inset, mirroring the Progress screen's list padding.
-          padding: EdgeInsets.fromLTRB(
-            16,
-            8 + MediaQuery.paddingOf(context).top,
-            16,
-            bottomNavInset(context),
-          ),
-          children: [
-            // Header
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l.bodyweightTrend,
-                    style: WorkoutType.display(
-                      size: 28,
-                      weight: FontWeight.w500,
-                    ),
-                  ),
-                ],
+        return Material(
+          type: MaterialType.transparency,
+          child: ListView(
+            // Status-bar inset, mirroring the Progress screen's list padding.
+            // Rows reach the screen edges; everything else is inset 16 dp.
+            padding: EdgeInsets.fromLTRB(
+              0,
+              4 + MediaQuery.paddingOf(context).top,
+              0,
+              bottomNavInset(context),
+            ),
+            children: [
+              // What this section tracks; not a picker.
+              _BodyweightSummary(
+                title: l.bodyweightTitle,
+                // One count everywhere: every stored entry, readable or not.
+                subtitle: l.bodyweightEntriesCount(allEntries.length),
               ),
-            ),
+              const _Hairline(),
+              const SizedBox(height: 16),
 
-            // What this section tracks; not a picker.
-            _BodyweightSummary(
-              title: l.bodyweightTitle,
-              // One count everywhere: every stored entry, readable or not.
-              subtitle: l.bodyweightEntriesCount(allEntries.length),
-            ),
-            const SizedBox(height: 16),
-
-            // Chart
-            WCard(
-              padding: const EdgeInsets.fromLTRB(8, 16, 8, 10),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  LineChart(
-                    key: ValueKey('bw-$unit'),
-                    series: series,
-                    height: 210,
-                    unit: unit,
-                    showReps: false,
-                    formatValue: fmtBodyweight,
-                  ),
-                  if (series.length < 2)
-                    Text(
-                      allEntries.isEmpty
-                          ? l.bodyweightEmpty
-                          : series.isEmpty
-                          ? l.bodyweightUnavailable
-                          : l.progressTrendNeedsMore,
-                      textAlign: TextAlign.center,
-                      style: WorkoutType.body(
-                        size: 14,
-                        color: context.tokens.dim,
+              // Chart, on the page.
+              _inset(
+                Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    LineChart(
+                      key: ValueKey('bw-$unit'),
+                      series: series,
+                      height: 210,
+                      unit: unit,
+                      showReps: false,
+                      formatValue: fmtBodyweight,
+                    ),
+                    if (series.length < 2)
+                      FitLabel(
+                        allEntries.isEmpty
+                            ? l.bodyweightEmpty
+                            : series.isEmpty
+                            ? l.bodyweightUnavailable
+                            : l.bodyweightTrendNeedsMore,
+                        maxLines: 4,
+                        textAlign: TextAlign.center,
+                        style: WorkoutType.body(
+                          size: 14,
+                          color: context.tokens.dim,
+                        ),
                       ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            if (allEntries.any((entry) => !entry.dateAvailable))
-              Text(
-                l.plainHistoryUndatedEntries(
-                  allEntries.where((entry) => !entry.dateAvailable).length,
+                  ],
                 ),
-                style: WorkoutType.body(size: 12, color: context.tokens.faint),
               ),
-            // BigStat cards
-            _BwStatRow(
-              series: series,
-              unit: unit,
-              goal: goal,
-              now: widget.now,
-              currentAvailable:
-                  allEntries.isNotEmpty &&
-                  allEntries.last.weightKg != null &&
-                  allEntries.every((entry) => entry.dateAvailable),
-            ),
-            const SizedBox(height: 16),
+              const SizedBox(height: 16),
 
-            // Log today's weight button
-            _LogTodayButton(repo: _bwRepo),
-            const SizedBox(height: 24),
-
-            // History section
-            SectionLabel(label: l.plainHistoryEntries),
-            const SizedBox(height: 8),
-            if (allEntries.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 32),
-                child: Center(
-                  child: Text(
-                    l.bodyweightEmpty,
+              if (allEntries.any((entry) => !entry.dateAvailable)) ...[
+                _inset(
+                  FitLabel(
+                    l.plainHistoryUndatedEntries(
+                      allEntries.where((entry) => !entry.dateAvailable).length,
+                    ),
+                    maxLines: 4,
                     style: WorkoutType.body(
-                      size: 14,
+                      size: 12,
                       color: context.tokens.faint,
                     ),
                   ),
                 ),
-              )
-            else
-              BodyweightHistoryCard(
-                entries: allEntries,
-                unit: unitService.unit,
-                goal: goal,
-                expanded: _showAll,
-                onShowAll: () => setState(() => _showAll = true),
-                onEdit: (entry) => showAddWeightSheet(context, selected: entry),
+                const SizedBox(height: 8),
+              ],
+              // Figures
+              _inset(
+                _BwStats(
+                  series: series,
+                  unit: unit,
+                  goal: goal,
+                  now: widget.now,
+                  currentAvailable:
+                      allEntries.isNotEmpty &&
+                      allEntries.last.weightKg != null &&
+                      allEntries.every((entry) => entry.dateAvailable),
+                ),
               ),
-          ],
+              const SizedBox(height: 16),
+
+              // Log today's weight button
+              _inset(_LogTodayButton(repo: _bwRepo)),
+              const SizedBox(height: 24),
+
+              // History section
+              _inset(SectionLabel(label: l.plainHistoryEntries)),
+              const SizedBox(height: 4),
+              if (allEntries.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 32,
+                  ),
+                  child: Center(
+                    child: FitLabel(
+                      l.bodyweightEmpty,
+                      maxLines: 3,
+                      textAlign: TextAlign.center,
+                      style: WorkoutType.body(
+                        size: 14,
+                        color: context.tokens.faint,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                BodyweightHistoryCard(
+                  entries: allEntries,
+                  unit: unitService.unit,
+                  goal: goal,
+                  today: widget.now,
+                  expanded: _showAll,
+                  onShowAll: () => setState(() => _showAll = true),
+                  onEdit: (entry) =>
+                      showAddWeightSheet(context, selected: entry),
+                ),
+            ],
+          ),
         );
       },
     );
   }
 }
 
-// ── BwStatRow ─────────────────────────────────────────────────────────────────
+Widget _inset(Widget child) =>
+    Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: child);
 
-/// The section's header plate: the scale glyph, "Bodyweight" and the entry
-/// count. Static, because Bodyweight is a section, not a chosen exercise.
+/// A 1 dp `line` rule inset 16 dp.
+class _Hairline extends StatelessWidget {
+  const _Hairline();
+
+  @override
+  Widget build(BuildContext context) => _inset(
+    SizedBox(height: 1, child: ColoredBox(color: context.tokens.line)),
+  );
+}
+
+// ── Header and figures ───────────────────────────────────────────────────────
+
+/// The section's header: the scale glyph, "Bodyweight" and the entry count,
+/// on the page. Static, because Bodyweight is a section, not a chosen
+/// exercise.
 class _BodyweightSummary extends StatelessWidget {
   const _BodyweightSummary({required this.title, required this.subtitle});
 
@@ -218,14 +235,9 @@ class _BodyweightSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    return Container(
+    return Padding(
       key: const Key('bodyweight-summary'),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: tokens.surface,
-        borderRadius: BorderRadius.circular(AppRadius.panel),
-        border: Border.all(color: tokens.line),
-      ),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
       child: Row(
         children: [
           AlkionIcon(AlkionGlyph.scale, color: tokens.text, size: 24),
@@ -258,8 +270,9 @@ class _BodyweightSummary extends StatelessWidget {
   }
 }
 
-class _BwStatRow extends StatelessWidget {
-  const _BwStatRow({
+/// Current, the 30-day change and Lowest, in the shared stat band.
+class _BwStats extends StatelessWidget {
+  const _BwStats({
     required this.series,
     required this.unit,
     required this.goal,
@@ -267,7 +280,7 @@ class _BwStatRow extends StatelessWidget {
     this.now,
   });
 
-  final List<({String date, double value, int reps, bool isPr})> series;
+  final List<LineChartPoint> series;
   final String unit;
   final BodyweightGoal goal;
   final bool currentAvailable;
@@ -276,34 +289,22 @@ class _BwStatRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    Widget tile(
-      String label,
-      String value,
-      String? shownUnit, {
-      bool accent = false,
-    }) => WCard(
-      padding: const EdgeInsets.all(16),
-      child: UnitSwap(
-        unitKey: shownUnit ?? '',
-        child: BigStat(
-          label: label,
-          value: value,
-          unit: shownUnit,
-          accent: accent,
-        ),
-      ),
-    );
+    const key = Key('bodyweight-stats');
     if (series.isEmpty) {
-      return ProgressStatRow(
-        children: [
-          tile(l.bodyweightStatCurrent, '—', unit),
-          tile(l.bodyweightStat30Day, '—', unit),
-          tile(l.bodyweightStatLowest, '—', unit),
+      return StatBand(
+        key: key,
+        cells: [
+          for (final label in [
+            l.bodyweightStatCurrent,
+            l.bodyweightStat30Day,
+            l.bodyweightStatLowest,
+          ])
+            StatCell(label: label, value: '—', unit: unit),
         ],
       );
     }
 
-    // Rounded to what the cards show, so the delta is the change they read.
+    // Rounded to what the figures show, so the delta is the change they read.
     final last = roundBodyweight(series.last.value);
     final lowest = roundBodyweight(
       series.map((s) => s.value).reduce((a, b) => a < b ? a : b),
@@ -318,23 +319,28 @@ class _BwStatRow extends StatelessWidget {
         : signedChange(delta30, fmtBodyweight, l);
     final delta30Shown = currentAvailable && delta30 != null;
 
-    return ProgressStatRow(
-      children: [
-        tile(
-          l.bodyweightStatCurrent,
-          currentAvailable ? fmtBodyweight(last) : '—',
-          unit,
+    return StatBand(
+      key: key,
+      cells: [
+        StatCell(
+          label: l.bodyweightStatCurrent,
+          value: currentAvailable ? fmtBodyweight(last) : '—',
+          unit: unit,
         ),
-        tile(
-          l.bodyweightStat30Day,
-          delta30Shown ? delta30Label : '—',
-          delta30Shown && delta30Label != l.progressSame ? unit : null,
+        StatCell(
+          label: l.bodyweightStat30Day,
+          value: delta30Shown ? delta30Label : '—',
+          unit: delta30Shown && delta30Label != l.progressSame ? unit : null,
           accent:
               delta30Shown &&
               bodyweightDeltaTone(displayedBodyweightDelta(delta30), goal) ==
                   DeltaTone.good,
         ),
-        tile(l.bodyweightStatLowest, fmtBodyweight(lowest), unit),
+        StatCell(
+          label: l.bodyweightStatLowest,
+          value: fmtBodyweight(lowest),
+          unit: unit,
+        ),
       ],
     );
   }
@@ -345,8 +351,8 @@ class _BwStatRow extends StatelessWidget {
 /// current one (`series.last`). Null when there is none, so the change reads
 /// "—" instead of reaching outside the window. [now] defaults to
 /// [DateTime.now].
-({String date, double value, int reps, bool isPr})? bodyweightMonthBaseline(
-  List<({String date, double value, int reps, bool isPr})> series, {
+LineChartPoint? bodyweightMonthBaseline(
+  List<LineChartPoint> series, {
   DateTime? now,
 }) {
   final clock = now ?? DateTime.now();
@@ -396,14 +402,18 @@ class _LogTodayButton extends StatelessWidget {
   }
 }
 
-// ── HistoryCard ───────────────────────────────────────────────────────────────
+// ── Entries ──────────────────────────────────────────────────────────────────
 
-class BodyweightHistoryCard extends StatelessWidget {
+/// The bodyweight entries, newest first, as flat rows between hairlines:
+/// the date, the weight and the signed change from the previous readable
+/// entry. Rows reach their parent's edges; content is inset 16 dp.
+class BodyweightHistoryCard extends StatefulWidget {
   const BodyweightHistoryCard({
     super.key,
     required this.entries,
     required this.unit,
     required this.goal,
+    this.today,
     this.expanded = false,
     this.onShowAll,
     this.onEdit,
@@ -417,6 +427,10 @@ class BodyweightHistoryCard extends StatelessWidget {
   final Unit unit;
   final BodyweightGoal goal;
 
+  /// Today, for the dates: one from an earlier year carries its year.
+  /// Defaults to [DateTime.now].
+  final DateTime? today;
+
   /// Shows every row instead of the newest [collapsedRows].
   final bool expanded;
   final VoidCallback? onShowAll;
@@ -426,11 +440,19 @@ class BodyweightHistoryCard extends StatelessWidget {
   final ValueChanged<BodyweightEntry>? onEdit;
 
   @override
+  State<BodyweightHistoryCard> createState() => _BodyweightHistoryCardState();
+}
+
+class _BodyweightHistoryCardState extends State<BodyweightHistoryCard> {
+  /// The date column, measured again only when the dates change.
+  final _dateColumn = LogDateColumn();
+
+  @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final l = AppLocalizations.of(context);
     final localeName = Localizations.localeOf(context).toLanguageTag();
-    final unitLabel = unit == Unit.lb ? 'lb' : 'kg';
+    final unitLabel = widget.unit == Unit.lb ? 'lb' : 'kg';
 
     // Rounded to what the rows show, so a delta is the change between two
     // displayed weights. Each readable row compares with the previous
@@ -438,31 +460,44 @@ class BodyweightHistoryCard extends StatelessWidget {
     final shown = <double?>[];
     final previous = <double?>[];
     double? last;
-    for (final entry in entries) {
+    for (final entry in widget.entries) {
       final kg = entry.weightKg;
       final value = kg == null
           ? null
-          : roundBodyweight(UnitService.fromKg(kg, unit));
+          : roundBodyweight(UnitService.fromKg(kg, widget.unit));
       shown.add(value);
       previous.add(last);
       if (value != null) last = value;
     }
 
     // Newest first.
-    final collapsed = !expanded && entries.length > collapsedRows;
-    final count = collapsed ? collapsedRows : entries.length;
+    final collapsed =
+        !widget.expanded &&
+        widget.entries.length > BodyweightHistoryCard.collapsedRows;
+    final count = collapsed
+        ? BodyweightHistoryCard.collapsedRows
+        : widget.entries.length;
+    final day = widget.today ?? DateTime.now();
+    String dateOf(BodyweightEntry entry) => entry.dateAvailable
+        ? fmtDateInYear(entry.date, localeName, today: day, weekday: true)
+        : l.plainTodayNoDate;
+    final dates = [
+      for (var i = 0; i < count; i++)
+        dateOf(widget.entries[widget.entries.length - 1 - i]),
+    ];
+    final dateWidth = _dateColumn.width(context, dates);
     final rows = <Widget>[];
     for (var i = 0; i < count; i++) {
-      final index = entries.length - 1 - i;
+      final index = widget.entries.length - 1 - i;
       rows.add(
         _row(
           context,
-          entry: entries[index],
+          entry: widget.entries[index],
+          date: dates[i],
+          dateWidth: dateWidth,
           value: shown[index],
           prevValue: previous[index],
           unitLabel: unitLabel,
-          localeName: localeName,
-          divider: i < count - 1 || collapsed,
           tokens: tokens,
           l: l,
         ),
@@ -470,12 +505,7 @@ class BodyweightHistoryCard extends StatelessWidget {
     }
 
     return Material(
-      color: tokens.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.panel),
-        side: BorderSide(color: tokens.line),
-      ),
-      clipBehavior: Clip.antiAlias,
+      type: MaterialType.transparency,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -483,13 +513,13 @@ class BodyweightHistoryCard extends StatelessWidget {
           if (collapsed)
             TextButton(
               key: const Key('bodyweight-show-all'),
-              onPressed: onShowAll,
+              onPressed: widget.onShowAll,
               style: TextButton.styleFrom(
                 minimumSize: const Size(48, 48),
                 shape: const RoundedRectangleBorder(),
               ),
               child: Text(
-                l.bodyweightShowAll(entries.length),
+                l.bodyweightShowAll(widget.entries.length),
                 style: WorkoutType.body(
                   size: 14,
                   weight: FontWeight.w500,
@@ -505,111 +535,79 @@ class BodyweightHistoryCard extends StatelessWidget {
   Widget _row(
     BuildContext context, {
     required BodyweightEntry entry,
+    required String date,
+    required double dateWidth,
     required double? value,
     required double? prevValue,
     required String unitLabel,
-    required String localeName,
-    required bool divider,
     required WorkoutTokens tokens,
     required AppLocalizations l,
   }) {
     final diff = value != null && prevValue != null ? value - prevValue : null;
     final editable =
-        onEdit != null &&
+        widget.onEdit != null &&
         entry.dateAvailable &&
         entry.id != null &&
         entry.localRevision != null;
-    final content = Container(
-      constraints: const BoxConstraints(minHeight: 48),
-      decoration: BoxDecoration(
-        border: divider
-            ? Border(bottom: BorderSide(color: tokens.line, width: 1))
-            : null,
-      ),
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            entry.dateAvailable
-                ? fmtDate(entry.date, localeName, weekday: true)
-                : l.plainTodayNoDate,
-            style: WorkoutType.mono(size: 12, color: tokens.dim),
-            maxLines: 1,
-            softWrap: false,
-          ),
-          const SizedBox(height: 8),
-          Row(
+    return LogRow(
+      date: date,
+      dateWidth: dateWidth,
+      value: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text.rich(
+          TextSpan(
             children: [
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: value == null ? '—' : fmtBodyweight(value),
-                          style: WorkoutType.mono(
-                            size: 14,
-                            weight: FontWeight.w400,
-                            color: tokens.text,
-                          ),
-                        ),
-                        if (value != null)
-                          TextSpan(
-                            text: unitLabel,
-                            style: WorkoutType.mono(
-                              size: 12,
-                              color: tokens.faint,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
+              TextSpan(
+                text: value == null ? '—' : fmtBodyweight(value),
+                style: WorkoutType.mono(
+                  size: 14,
+                  weight: FontWeight.w400,
+                  color: tokens.text,
                 ),
               ),
-              const SizedBox(width: 12),
-              if (value == null)
-                Flexible(
-                  child: Text(
-                    l.bodyweightUnavailable,
-                    textAlign: TextAlign.end,
-                    style: WorkoutType.body(size: 12, color: tokens.faint),
-                  ),
-                )
-              else if (diff != null)
-                Text(
-                  signedChange(diff, fmtBodyweight, l),
-                  style: WorkoutType.mono(
-                    size: 12,
-                    weight: FontWeight.w400,
-                    color:
-                        bodyweightDeltaTone(
-                              displayedBodyweightDelta(diff),
-                              goal,
-                            ) ==
-                            DeltaTone.good
-                        ? tokens.accentText
-                        : tokens.dim,
-                  ),
+              if (value != null)
+                TextSpan(
+                  text: unitLabel,
+                  style: WorkoutType.mono(size: 12, color: tokens.faint),
                 ),
             ],
           ),
-        ],
-      ),
-    );
-    if (!editable) return content;
-    return MergeSemantics(
-      child: Semantics(
-        button: true,
-        onTapHint: l.bodyweightEditTitle,
-        child: InkWell(
-          onTap: () => onEdit!(entry),
-          focusColor: tokens.focus.withValues(alpha: .16),
-          child: content,
+          maxLines: 1,
+          softWrap: false,
         ),
       ),
+      change: value == null
+          ? Text(
+              l.bodyweightUnavailable,
+              textAlign: TextAlign.end,
+              style: WorkoutType.body(size: 12, color: tokens.faint),
+            )
+          : diff != null
+          ? FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(
+                signedChange(diff, fmtBodyweight, l),
+                maxLines: 1,
+                softWrap: false,
+                style: WorkoutType.mono(
+                  size: 12,
+                  weight: FontWeight.w400,
+                  color:
+                      bodyweightDeltaTone(
+                            displayedBodyweightDelta(diff),
+                            widget.goal,
+                          ) ==
+                          DeltaTone.good
+                      ? tokens.accentText
+                      : tokens.dim,
+                ),
+              ),
+            )
+          : null,
+      onTap: editable ? () => widget.onEdit!(entry) : null,
+      onTapHint: editable ? l.bodyweightEditTitle : null,
     );
   }
 }

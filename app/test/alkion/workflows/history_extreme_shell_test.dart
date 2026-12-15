@@ -207,6 +207,18 @@ Finder volumeDash(AppLocalizations l) => find.byWidgetPredicate(
       w.semanticsLabel == l.alkionVolumeUnavailableLabel,
 );
 
+/// History's Volume figure reading [shown] as `fmtVolume` writes it: the
+/// number in the value style (its unit set apart, small) and spoken whole.
+Finder historyVolume(String shown) => find.byWidgetPredicate(
+  (w) =>
+      w is Text &&
+      w.semanticsLabel == shown &&
+      w.data != null &&
+      w.data!.isNotEmpty &&
+      shown.startsWith(w.data!),
+  description: 'History volume $shown',
+);
+
 Finder inHistory(Finder finder) =>
     find.descendant(of: find.byType(HistoryScreen), matching: finder);
 
@@ -227,7 +239,7 @@ Finder summaryValue(AppLocalizations l, String label, String value) =>
     find.descendant(
       of: find
           .ancestor(
-            of: find.text(l.historySummarySuffix(label)),
+            of: find.text(label.toUpperCase()),
             matching: find.byType(Column),
           )
           .first,
@@ -377,7 +389,7 @@ void main() {
         setPhone(tester, width: 412, height: 1400);
         await showHistory(tester, h);
         await expandFirstCard(tester);
-        expect(inHistory(find.text('5000000000000t')), findsOneWidget);
+        expect(inHistory(historyVolume('5000000000000t')), findsOneWidget);
         expect(rowTexts(tester), ['5000000000000000kg ×1']);
         h.units.setUnit(Unit.lb);
         await settleReal(tester, ticks: 8);
@@ -387,13 +399,13 @@ void main() {
           findsOneWidget,
         );
         expect(
-          inHistory(find.text(_en.plainHistoryKnownSets(1, 1))),
+          inHistory(find.text(_en.historyKnownSetsShort(1, 1))),
           findsNothing,
         );
         expect(rowTexts(tester), ['— ×1']);
         h.units.setUnit(Unit.kg);
         await settleReal(tester, ticks: 8);
-        expect(inHistory(find.text('5000000000000t')), findsOneWidget);
+        expect(inHistory(historyVolume('5000000000000t')), findsOneWidget);
         expect(inHistory(volumeDash(_en)), findsNothing);
         expect(tester.takeException(), isNull);
       } finally {
@@ -436,7 +448,7 @@ void main() {
         setPhone(tester, width: 412, height: 1400);
         await showHistory(tester, h);
         // 10 × 3 + 300 + 700; the warm-up and day 29 stay out.
-        expect(inHistory(find.text('1t')), findsOneWidget);
+        expect(inHistory(historyVolume('1t')), findsOneWidget);
         expect(
           summaryValue(_en, _en.historySummarySessions, '2'),
           findsOneWidget,
@@ -460,12 +472,12 @@ void main() {
           );
         });
         await settleReal(tester, ticks: 10);
-        expect(inHistory(find.text('730kg')), findsOneWidget);
+        expect(inHistory(historyVolume('730kg')), findsOneWidget);
         await tester.runAsync(
           () => visibility(h.localDatabase, sessions['gone']!, restore: false),
         );
         await settleReal(tester, ticks: 10);
-        expect(inHistory(find.text('30kg')), findsOneWidget);
+        expect(inHistory(historyVolume('30kg')), findsOneWidget);
         expect(
           summaryValue(_en, _en.historySummarySessions, '1'),
           findsOneWidget,
@@ -520,11 +532,11 @@ void main() {
       expect(inHistory(find.text(_en.alkionVolumeNoEvidence)), findsNothing);
       // Neither the four-week line nor the card header counts a full set.
       expect(
-        inHistory(find.text(_en.plainHistoryKnownSets(1, 1))),
+        inHistory(find.text(_en.historyKnownSetsShort(1, 1))),
         findsNothing,
       );
       expect(
-        inHistory(find.text(_en.plainHistoryKnownSets(0, 1))),
+        inHistory(find.text(_en.historyKnownSetsShort(0, 1))),
         findsNothing,
       );
       expect(inHistory(find.textContaining(RegExp(r'\d/\d'))), findsNothing);
@@ -566,7 +578,7 @@ void main() {
         () => SessionRepository.local(database).watchSessionStats().first,
       );
       expect(row!.single.tonnageKg, double.infinity);
-      expect(find.text('400kg'), findsOneWidget);
+      expect(historyVolume('400kg'), findsOneWidget);
       expect(volumeDash(_en), findsNothing);
       expect(tester.takeException(), isNull);
     } finally {
@@ -603,7 +615,7 @@ void main() {
         expect(inHistory(volumeDash(l)), findsOneWidget);
         for (final text in [
           l.alkionVolumeOutOfRange('kg'),
-          l.plainHistoryKnownSets(5, 11),
+          l.historyKnownSetsShort(5, 11),
         ]) {
           await scrollIntoView(
             tester,
@@ -614,12 +626,27 @@ void main() {
         holds(tester, 'tile $locale');
         // Every new label wraps or shrinks whole; none hides the count.
         expectWhole(tester, l.alkionVolumeOutOfRange('kg'));
+        // Coverage sits under the Volume figure, never on a workout row.
+        expectWhole(tester, l.historyKnownSetsShort(5, 11));
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('history-summary-2')),
+            matching: find.text(l.historyKnownSetsShort(5, 11)),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(SessionCard),
+            matching: find.text(l.historyKnownSetsShort(5, 11)),
+          ),
+          findsNothing,
+        );
         await scrollIntoView(
           tester,
           find.byType(HistoryScreen),
           find.byType(SessionCard),
         );
-        expectWhole(tester, l.plainHistoryKnownSets(5, 11), cardHeader: true);
         await expandFirstCard(tester);
         await scrollIntoView(
           tester,
@@ -696,9 +723,24 @@ void main() {
             () => editLoad(h.localDatabase, workout, set, load),
           );
           await settleReal(tester, ticks: 10);
-          expect(inHistory(find.text(shown)), findsOneWidget, reason: shown);
-          final tile = tester.getRect(inHistory(find.text(shown)));
-          expect(tile.right, lessThanOrEqualTo(width), reason: shown);
+          expect(
+            inHistory(historyVolume(shown)),
+            findsOneWidget,
+            reason: shown,
+          );
+          // The number and its unit both stay on the screen.
+          final number = tester.widget<Text>(inHistory(historyVolume(shown)));
+          final unitText = find.descendant(
+            of: find.byKey(const ValueKey('history-summary-2')),
+            matching: find.text(shown.substring(number.data!.length)),
+          );
+          for (final part in [inHistory(historyVolume(shown)), unitText]) {
+            expect(
+              tester.getRect(part).right,
+              lessThanOrEqualTo(width),
+              reason: shown,
+            );
+          }
           holds(tester, '$shown $locale');
         }
       } finally {

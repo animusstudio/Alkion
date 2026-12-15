@@ -27,6 +27,7 @@ import 'package:provider/provider.dart';
 
 import '../support/app_fonts.dart';
 import '../support/screen_harness.dart';
+import '../ui/history_open_workout_test.dart' show seedOpenHistory;
 
 // Optional retained host evidence. No image is written without an explicitly
 // selected directory; this suite remains a pixel-rendering test in ordinary CI.
@@ -75,9 +76,15 @@ Widget _app(
   home: Material(child: home),
 );
 
-Future<ui.Image> _image(WidgetTester tester, Finder finder) async {
+Future<ui.Image> _image(
+  WidgetTester tester,
+  Finder finder, {
+  double pixelRatio = 1,
+}) async {
   final boundary = tester.renderObject<RenderRepaintBoundary>(finder);
-  return tester.runAsync(() => boundary.toImage(pixelRatio: 1)).then((v) => v!);
+  return tester
+      .runAsync(() => boundary.toImage(pixelRatio: pixelRatio))
+      .then((v) => v!);
 }
 
 Future<void> _capture(WidgetTester tester, String name) async {
@@ -87,7 +94,18 @@ Future<void> _capture(WidgetTester tester, String name) async {
   if (!directory.isAbsolute || directory.path == Directory.current.path) {
     throw StateError('ICONOIR_CAPTURE_DIR must be an explicit absolute path');
   }
-  final image = await _image(tester, find.byKey(_captureKey));
+  // Retained captures may be rendered denser for reading; pixel tests in
+  // this suite always use 1.
+  final ratio =
+      double.tryParse(
+        Platform.environment['ICONOIR_CAPTURE_PIXEL_RATIO'] ?? '',
+      ) ??
+      1;
+  final image = await _image(
+    tester,
+    find.byKey(_captureKey),
+    pixelRatio: ratio,
+  );
   try {
     await tester.runAsync(() async {
       await directory.create(recursive: true);
@@ -456,6 +474,70 @@ void main() {
         expect(find.byType(AlkionIcon), findsWidgets);
         expect(tester.takeException(), isNull);
         await _capture(tester, 'live-$suffix');
+        await harness.unmount(tester);
+      });
+    }
+
+    for (final c in [
+      (width: 412.0, textScale: 1.0, locale: const Locale('en')),
+      (width: 320.0, textScale: 2.0, locale: const Locale('de')),
+    ]) {
+      final suffix =
+          '$theme-${c.width.round()}-${c.textScale}-${c.locale.languageCode}';
+      testWidgets('History with a workout open $suffix', (tester) async {
+        final harness = ScreenHarness();
+        addTearDown(harness.close);
+        final bundle = syntheticCatalogBundle(artwork: true);
+        await harness.open(
+          tester,
+          catalog: bundle,
+          seed: (d) => seedOpenHistory(d, bundle),
+        );
+        setPhone(tester, width: c.width, textScale: c.textScale);
+        await tester.pumpWidget(
+          harness.wrap(
+            RepaintBoundary(
+              key: _captureKey,
+              child: Theme(
+                data: buildTheme(brightness, accents[0]),
+                child: const AppShell(),
+              ),
+            ),
+            locale: c.locale,
+          ),
+        );
+        await settleReal(tester, ticks: 12);
+        await openTab(tester, AlkionGlyph.history);
+        final open = find.byKey(const ValueKey('history-expand-open-today'));
+        await settleUntilFound(tester, open, where: 'History $suffix');
+        await _settleEntrances(tester);
+        await _capture(tester, 'history-list-$suffix');
+        await tester.ensureVisible(open);
+        await settleReal(tester, ticks: 3);
+        await tester.tap(open);
+        await settleUntilFound(
+          tester,
+          find.byType(SessionCardBody),
+          where: 'open workout $suffix',
+        );
+        await _settleEntrances(tester);
+        expect(
+          find.byKey(const Key('history-catalog-pr')),
+          findsWidgets,
+          reason: 'The capture shows a PR set',
+        );
+        // The open row at the top, its exercises below it.
+        await Scrollable.ensureVisible(tester.element(open));
+        await settleReal(tester, ticks: 5);
+        await _capture(tester, 'history-open-$suffix');
+        await scrollIntoView(
+          tester,
+          find.byType(HistoryScreen),
+          find.byKey(const ValueKey('history-delete-session')),
+        );
+        await _settleEntrances(tester);
+        await _capture(tester, 'history-open-actions-$suffix');
+        expect(tester.takeException(), isNull);
         await harness.unmount(tester);
       });
     }

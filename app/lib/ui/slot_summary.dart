@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../catalog/catalog_artwork.dart';
+import '../catalog_ui/catalog_artwork_edition.dart';
 import '../catalog_ui/catalog_media_widgets.dart';
 import '../catalog_ui/catalog_runtime_state.dart';
 import '../catalog_ui/catalog_scope.dart';
@@ -175,12 +176,13 @@ class SlotSummaryChips extends StatelessWidget {
 }
 
 /// The recognition art for a slot: the variant of its persisted selection,
-/// else the exercise's default catalog choice. Null for a legacy or custom
-/// exercise, or without a catalog scope.
+/// else the exercise's default catalog choice, in [edition]. Null for a
+/// legacy or custom exercise, or without a catalog scope.
 CatalogExerciseArtwork? slotArtwork(
   CatalogRuntimeState? scope, {
   required String exerciseId,
   CatalogSelectionEvidence? selection,
+  CatalogArtworkEdition edition = CatalogArtworkEdition.male,
 }) {
   if (scope == null) return null;
   final choice = selection != null
@@ -188,19 +190,31 @@ CatalogExerciseArtwork? slotArtwork(
       : scope.exercises[exerciseId];
   final variantId = choice?.variantId;
   if (variantId == null) return null;
-  return catalogArtworkForVariant(scope.bundle.variants[variantId]);
+  return catalogArtworkForVariant(
+    scope.bundle.variants[variantId],
+    edition: edition,
+  );
 }
 
-/// A 52 × 56 decorative thumbnail: the slot's art, or a neutral glyph tile of
-/// the same size so a missing artwork never leaves a hole.
+/// A decorative thumbnail, 52 × 56 unless sized: the slot's art in the
+/// edition the body style setting chooses, or a neutral glyph tile of the
+/// same size so a missing artwork never leaves a hole.
 class SlotThumbnail extends StatelessWidget {
-  const SlotThumbnail({super.key, required this.exerciseId, this.selection});
+  const SlotThumbnail({
+    super.key,
+    required this.exerciseId,
+    this.selection,
+    this.width = defaultWidth,
+    this.height = defaultHeight,
+  });
 
   final String exerciseId;
   final CatalogSelectionEvidence? selection;
+  final double width;
+  final double height;
 
-  static const width = 52.0;
-  static const height = 56.0;
+  static const defaultWidth = 52.0;
+  static const defaultHeight = 56.0;
 
   @override
   Widget build(BuildContext context) {
@@ -208,8 +222,15 @@ class SlotThumbnail extends StatelessWidget {
       CatalogScope.maybeOf(context),
       exerciseId: exerciseId,
       selection: selection,
+      edition: watchArtworkEdition(context),
     );
-    if (artwork != null) return CatalogArtworkThumbnail(artwork: artwork);
+    if (artwork != null) {
+      return CatalogArtworkThumbnail(
+        artwork: artwork,
+        width: width,
+        height: height,
+      );
+    }
     final t = context.tokens;
     return ExcludeSemantics(
       child: SizedBox(

@@ -29,8 +29,8 @@ void main() {
             width: 320,
             child: LineChart(
               series: const [
-                (date: '2026-09-01', value: 1474.0, reps: 5, isPr: false),
-                (date: '2026-09-08', value: 1482.5, reps: 5, isPr: false),
+                (date: '2026-09-01', value: 1474.0, reps: 5),
+                (date: '2026-09-08', value: 1482.5, reps: 5),
               ],
               // No unit and no reps: the chip holds only the formatter's string.
               unit: '',
@@ -95,13 +95,8 @@ void main() {
                   padding: const EdgeInsets.all(16),
                   child: LineChart(
                     series: const [
-                      (
-                        date: '2026-09-01',
-                        value: 1482.25,
-                        reps: 8,
-                        isPr: false,
-                      ),
-                      (date: '2026-10-01', value: 1482.75, reps: 9, isPr: true),
+                      (date: '2026-09-01', value: 1482.25, reps: 8),
+                      (date: '2026-10-01', value: 1482.75, reps: 9),
                     ],
                     unit: 'lb',
                     formatValue: (value) {
@@ -185,12 +180,7 @@ void main() {
                     index + 1,
                     1,
                   ).toIso8601String().substring(0, 10);
-                  return (
-                    date: date,
-                    value: 80.0 + index / 10,
-                    reps: 0,
-                    isPr: false,
-                  );
+                  return (date: date, value: 80.0 + index / 10, reps: 0);
                 }),
                 unit: 'kg',
                 showReps: false,

@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:provider/provider.dart';
@@ -16,8 +14,8 @@ import '../theme/alkion_icon.dart';
 import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
+import '../units/unit_format.dart';
 import '../units/unit_service.dart';
-import '../widgets/pressable.dart';
 import '../data/finished_session_store.dart';
 import '../session/resume.dart';
 import '../session/session_manager.dart';
@@ -28,9 +26,8 @@ import '../catalog_ui/catalog_scope.dart';
 import 'animus_workout_send.dart';
 import '../util/dates.dart';
 import '../util/group_by_week.dart';
-import '../widgets/card.dart';
 import '../widgets/fit_label.dart';
-import '../widgets/pr_badge.dart';
+import '../widgets/stat_band.dart';
 import '../util/error_message.dart';
 import '../widgets/w_dialog.dart';
 import '../widgets/w_toast.dart';
@@ -40,9 +37,10 @@ import 'history_discard_dialog.dart';
 import '../catalog_ui/catalog_set_format.dart';
 import '../domain/catalog_execution.dart';
 import '../widgets/glyph_loading.dart';
+import 'slot_summary.dart' show SlotThumbnail;
 
-/// The History tab — sessions grouped by ISO week, expandable to per-exercise
-/// top sets.
+/// The History tab: a four-week summary band, then flat workout rows grouped
+/// by ISO week, each opening in place to its exercises and sets.
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({
     super.key,
@@ -111,6 +109,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
               activeSessionId,
               lastFinished,
               catalogLoaded: catalogSnap.hasData,
+              sessionsLoaded: sessionSnap.hasData,
+              sessionsFailed: sessionSnap.hasError,
             );
           },
         );
@@ -178,116 +178,100 @@ class _HistoryScreenState extends State<HistoryScreen> {
     String? activeSessionId,
     FinishedSession? lastFinished, {
     bool catalogLoaded = true,
+    bool sessionsLoaded = true,
+    bool sessionsFailed = false,
   }) {
     // Capture the app-scoped owner before an owed delete can outlive this view.
     final manager = context.read<SessionManager>();
     final l = AppLocalizations.of(context);
-    // ── Header data ─────────────────────────────────────────────────────────
     final now = DateTime.now();
     final recent = historyWindow(sessions, now);
-
-    final monthPrs = recent.fold<int>(0, (sum, s) => sum + s.prCount);
-    // Exact evidence only: never the legacy tonnage, a clamp or a zero for
-    // unknown sets. Null means the tile shows an explained `—`.
-    final volume = historyWindowVolume(recent);
-    final monthVolumeKg = switch (volume?.state) {
-      null || HistoryVolumeState.none => null,
-      HistoryVolumeState.empty => 0.0,
-      _ => volume!.knownSum.displayKg(pounds: units.unit == Unit.lb),
-    };
-    final volumeNote = switch (volume?.state) {
-      null || HistoryVolumeState.none => l.alkionVolumeNoEvidence,
-      HistoryVolumeState.empty => null,
-      _ =>
-        monthVolumeKg == null ? l.alkionVolumeOutOfRange(units.uLabel) : null,
-    };
 
     // ── Week grouping ────────────────────────────────────────────────────────
     final groups = groupByWeek<HistorySessionRow>(sessions, (r) => r.date);
     final weekKeys = groups.keys.toList()
       ..sort((a, b) => b.compareTo(a)); // newest first
 
+    Widget inset(Widget child, {double top = 0}) =>
+        Padding(padding: EdgeInsets.fromLTRB(16, top, 16, 0), child: child);
+
     // ── Build ────────────────────────────────────────────────────────────────
+    // No horizontal padding: workout rows run edge to edge so their press
+    // highlight does; everything else, hairlines included, is inset 16 dp.
     return ListView(
       padding: EdgeInsets.fromLTRB(
-        16,
+        0,
         8 + MediaQuery.paddingOf(context).top,
-        16,
+        0,
         bottomNavInset(context),
       ),
       children: [
-        // Header
-        _Header(sessionCount: sessions.length, tokens: tokens),
-        const SizedBox(height: 18),
-
-        // 4-week summary
-        _SummaryRow(
-          sessionCount: recent.length,
-          prCount: monthPrs,
-          volumeDisplay: monthVolumeKg == null
-              ? '—'
-              : units.fmtVol(monthVolumeKg),
-          volumeSemantics: monthVolumeKg == null
-              ? l.alkionVolumeUnavailableLabel
-              : null,
-          tokens: tokens,
+        // An unread count is never shown as zero.
+        inset(
+          _Header(
+            sessionCount: sessionsLoaded && !sessionsFailed
+                ? sessions.length
+                : null,
+            tokens: tokens,
+          ),
         ),
-        const SizedBox(height: 8),
-        if (volume != null && volume.known != volume.total)
-          Text(
-            l.plainHistoryKnownSets(volume.known, volume.total),
-            style: WorkoutType.body(size: 12, color: tokens.faint),
+        inset(
+          _Summary(
+            window: recent,
+            units: units,
+            state: sessionsFailed
+                ? _SummaryState.failed
+                : sessionsLoaded
+                ? _SummaryState.read
+                : _SummaryState.loading,
+            tokens: tokens,
           ),
-        if (volumeNote != null)
-          FitLabel(
-            volumeNote,
-            maxLines: 4,
-            style: WorkoutType.mono(size: 12, color: tokens.faint),
-          ),
-        const SizedBox(height: 24),
+          top: 26,
+        ),
 
         if (sessions.any((s) => !s.dateAvailable))
-          Text(
-            AppLocalizations.of(context).alkionDateWindowUnavailable(
-              sessions.where((s) => !s.dateAvailable).length,
+          inset(
+            Text(
+              l.alkionDateWindowUnavailable(
+                sessions.where((s) => !s.dateAvailable).length,
+              ),
+              style: WorkoutType.mono(size: 12, color: tokens.faint),
             ),
-            style: WorkoutType.mono(size: 12, color: tokens.faint),
+            top: 8,
           ),
         // Empty state
-        if (sessions.isEmpty)
-          Center(
-            child: Text(
-              AppLocalizations.of(context).historyEmpty,
-              style: WorkoutType.body(size: 13, color: tokens.faint),
+        if (sessionsLoaded && !sessionsFailed && sessions.isEmpty)
+          inset(
+            Center(
+              child: Text(
+                l.historyEmpty,
+                style: WorkoutType.body(size: 13, color: tokens.faint),
+              ),
             ),
+            top: 24,
           ),
 
         // Week sections
         for (final wk in weekKeys) ...[
-          _WeekHeader(weekKey: wk, sessions: groups[wk]!, tokens: tokens),
-          const SizedBox(height: 10),
+          inset(_WeekHeader(weekKey: wk, tokens: tokens), top: 26),
           for (final session in groups[wk]!)
-            Padding(
+            SessionCard(
               key: ValueKey(session.id),
-              padding: const EdgeInsets.only(bottom: 12),
-              child: SessionCard(
-                session: session,
-                onOpenProfile: widget.onOpenProfile,
-                catalogMap: catalogMap,
-                catalogLoaded: catalogLoaded,
-                sessionRepo: _sessionRepo,
-                units: units,
-                resumeState: resumeStateFor(
-                  activeSessionId: activeSessionId,
-                  lastFinished: lastFinished,
-                  sessionId: session.id,
-                  now: now,
-                ),
-                onResume: () => _onResume(session.id),
-                onDeleted: () => manager.forgetFinished(session.id),
+              session: session,
+              onOpenProfile: widget.onOpenProfile,
+              catalogMap: catalogMap,
+              catalogLoaded: catalogLoaded,
+              sessionRepo: _sessionRepo,
+              units: units,
+              resumeState: resumeStateFor(
+                activeSessionId: activeSessionId,
+                lastFinished: lastFinished,
+                sessionId: session.id,
+                now: now,
               ),
+              onResume: () => _onResume(session.id),
+              onDeleted: () => manager.forgetFinished(session.id),
             ),
-          const SizedBox(height: 8),
         ],
       ],
     );
@@ -368,7 +352,9 @@ double? historyDisplayLoadKg(LoggedSet set, Unit unit) =>
 class _Header extends StatelessWidget {
   const _Header({required this.sessionCount, required this.tokens});
 
-  final int sessionCount;
+  /// Null until the workouts are read (or when they cannot be): the line
+  /// stays empty rather than reading as zero.
+  final int? sessionCount;
   final WorkoutTokens tokens;
 
   @override
@@ -383,7 +369,11 @@ class _Header extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          l.historySessionsLogged(sessionCount),
+          switch (sessionCount) {
+            final count? => l.historySessionsLogged(count),
+            null => '',
+          },
+          key: const ValueKey('history-sessions-logged'),
           style: WorkoutType.body(size: 14, color: tokens.dim),
         ),
       ],
@@ -393,380 +383,181 @@ class _Header extends StatelessWidget {
 
 // ── 4-week summary ────────────────────────────────────────────────────────────
 
-class _SummaryRow extends StatelessWidget {
-  const _SummaryRow({
-    required this.sessionCount,
-    required this.prCount,
-    required this.volumeDisplay,
-    this.volumeSemantics,
+/// Whether the summary's workouts are read.
+enum _SummaryState {
+  /// Not yet: every figure is a `—` spoken as loading.
+  loading,
+
+  /// The read failed: every figure is a `—` spoken, and shown, as not
+  /// loaded.
+  failed,
+
+  /// Read: the figures.
+  read,
+}
+
+/// The four-week summary: its period named once, then one [StatBand] with
+/// workouts, PRs and volume. Volume shows exact evidence only, never the
+/// legacy tonnage, a clamp or a zero for unknown sets; its detail line names
+/// the coverage by the rule a workout's coverage line used to follow.
+class _Summary extends StatelessWidget {
+  const _Summary({
+    required this.window,
+    required this.units,
+    required this.state,
     required this.tokens,
   });
 
-  final int sessionCount;
-  final int prCount;
-  final String volumeDisplay;
-
-  /// Spoken instead of an unavailable volume's `—`.
-  final String? volumeSemantics;
+  final List<HistorySessionRow> window;
+  final UnitService units;
+  final _SummaryState state;
   final WorkoutTokens tokens;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    // (label, displayValue, intValue?, semantics?) — intValue animates via
-    // CountUp when set.
-    final cards = <(String, String, int?, String?)>[
-      (l.historySummarySessions, '$sessionCount', sessionCount, null),
-      (l.historySummaryPrs, '$prCount', prCount, null),
-      (l.historySummaryVolume, volumeDisplay, null, volumeSemantics),
-    ];
-    // A flat band like Today's stat tiles: hairlines above and below, equal
-    // sections split by 1 px rules, no boxes. Three columns are used only when
-    // every label wraps at its natural size and every value stays readable;
-    // otherwise the sections stack (rules between) at natural height.
-    return LayoutBuilder(
-      builder: (context, box) {
-        final labelLines = _summaryRowLabelLines(context, box.maxWidth, [
-          for (final c in cards) (l.historySummarySuffix(c.$1), c.$2),
-        ]);
-        final stacked = labelLines == null;
-        final sections = [
-          for (var i = 0; i < cards.length; i++)
-            _SummarySection(
-              key: ValueKey('history-summary-$i'),
-              label: l.historySummarySuffix(cards[i].$1),
-              value: cards[i].$2,
-              intValue: cards[i].$3,
-              semanticsLabel: cards[i].$4,
-              tokens: tokens,
-              stacked: stacked,
-              labelLines: labelLines ?? 1,
-            ),
-        ];
-        Widget rule({required bool vertical}) => ColoredBox(
-          color: tokens.line,
-          child: SizedBox(
-            width: vertical ? 1 : null,
-            height: vertical ? null : 1,
-          ),
-        );
-        return DecoratedBox(
+    final workouts = window.length;
+    final prs = window.fold<int>(0, (sum, s) => sum + s.prCount);
+    // Null when a row carries no evidence: the volume is unknown.
+    final volume = historyWindowVolume(window);
+    final volumeKg = switch (volume?.state) {
+      null || HistoryVolumeState.none => null,
+      HistoryVolumeState.empty => 0.0,
+      _ => volume!.knownSum.displayKg(pounds: units.unit == Unit.lb),
+    };
+    // Exact evidence beyond what the unit can show.
+    final outOfRange =
+        volume != null &&
+        (volume.state == HistoryVolumeState.full ||
+            volume.state == HistoryVolumeState.partial) &&
+        volumeKg == null;
+
+    final read = state == _SummaryState.read;
+    // Spoken instead of an unread figure's `—`.
+    final unread = switch (state) {
+      _SummaryState.loading => l.todayStatLoading,
+      _SummaryState.failed => l.plainTodayCouldntLoad,
+      _SummaryState.read => null,
+    };
+    // The number in the value style, its unit small and dim; spoken whole.
+    final volumeParts = volumeKg == null
+        ? null
+        : fmtVolumeParts(volumeKg, units.unit);
+
+    StatCell count(int i, String label, int value) => StatCell(
+      key: ValueKey('history-summary-$i'),
+      label: label,
+      value: read ? '$value' : '—',
+      semanticsLabel: unread,
+      countTo: read ? value : null,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FitLabel(
+          l.historySummaryPeriod.toUpperCase(),
+          maxLines: 2,
+          style: StatBand.labelStyle(tokens),
+        ),
+        const SizedBox(height: 8),
+        StatBand(
           key: const ValueKey('history-summary-band'),
-          decoration: BoxDecoration(
-            border: Border.symmetric(
-              horizontal: BorderSide(color: tokens.line),
+          cells: [
+            count(0, l.historySummarySessions, workouts),
+            count(1, l.historySummaryPrs, prs),
+            StatCell(
+              key: const ValueKey('history-summary-2'),
+              label: l.historySummaryVolume,
+              value: read ? volumeParts?.value ?? '—' : '—',
+              unit: read ? volumeParts?.unit : null,
+              semanticsLabel:
+                  unread ??
+                  (volumeKg == null
+                      ? l.alkionVolumeUnavailableLabel
+                      : units.fmtVol(volumeKg)),
+              detail: read ? historyCoverageLine(l, volume) : null,
             ),
-          ),
-          child: stacked
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var i = 0; i < sections.length; i++) ...[
-                      if (i > 0) rule(vertical: false),
-                      sections[i],
-                    ],
-                  ],
-                )
-              : IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var i = 0; i < sections.length; i++) ...[
-                        if (i > 0) rule(vertical: true),
-                        Expanded(child: sections[i]),
-                      ],
-                    ],
-                  ),
-                ),
-        );
-      },
-    );
-  }
-}
-
-const double _summarySectionPad = 6;
-
-/// Smallest effective value size (sp) a three-column band may shrink to.
-const double _summaryMinValueSp = 18;
-
-/// Most lines a label may wrap into in the three-column band: "Workouts ·
-/// last 4 weeks" needs three in narrower columns.
-const int _summaryMaxLabelLines = 3;
-
-TextStyle _summaryValueStyle(WorkoutTokens tokens) =>
-    WorkoutType.mono(size: 22, weight: FontWeight.w400, color: tokens.text);
-
-TextStyle _summaryLabelStyle(WorkoutTokens tokens) =>
-    WorkoutType.mono(size: 12, color: tokens.faint, letterSpacing: 0.07 * 9.5);
-
-TextPainter _summaryPainter(
-  BuildContext context,
-  String text,
-  TextStyle style,
-) {
-  return TextPainter(
-    text: TextSpan(text: text, style: style),
-    textDirection: Directionality.of(context),
-    textScaler: MediaQuery.textScalerOf(context),
-  );
-}
-
-/// The label lines three equal columns reserve for [items] (label, value),
-/// or null when they do not hold them legibly: each label must wrap into at
-/// most [_summaryMaxLabelLines] lines at full size without breaking a word,
-/// and each value needs no more shrinking than [_summaryMinValueSp] allows.
-/// Every column reserves the lines of the longest label, at least two.
-int? _summaryRowLabelLines(
-  BuildContext context,
-  double maxWidth,
-  List<(String, String)> items,
-) {
-  final tokens = context.tokens;
-  final inner = (maxWidth - 2) / 3 - 2 * _summarySectionPad;
-  final scaler = MediaQuery.textScalerOf(context);
-  final neededFit = math.min(1.0, _summaryMinValueSp / scaler.scale(22));
-  var fits = true;
-  var lines = 2;
-  for (final (label, value) in items) {
-    for (final word in label.split(' ')) {
-      final p = _summaryPainter(context, word, _summaryLabelStyle(tokens))
-        ..layout();
-      if (p.width > inner + 0.01) fits = false;
-      p.dispose();
-    }
-    final wrapped = _summaryPainter(context, label, _summaryLabelStyle(tokens))
-      ..maxLines = _summaryMaxLabelLines
-      ..layout(maxWidth: inner);
-    if (wrapped.didExceedMaxLines) fits = false;
-    lines = math.max(lines, wrapped.computeLineMetrics().length);
-    wrapped.dispose();
-    final v = _summaryPainter(context, value, _summaryValueStyle(tokens))
-      ..maxLines = 1
-      ..layout();
-    if (inner < v.width * neededFit - 0.01) fits = false;
-    v.dispose();
-  }
-  return fits ? lines : null;
-}
-
-/// One section of the 4-week band. In the three-column row the value box and
-/// the label box have fixed heights (one value line, [labelLines] label
-/// lines, at the current text scale), so every section is the same height
-/// whatever the locale or value length. Stacked, a section is compact and natural-height:
-/// value and label on one line when they fit, else the label under the value.
-class _SummarySection extends StatelessWidget {
-  const _SummarySection({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.tokens,
-    required this.stacked,
-    this.intValue,
-    this.semanticsLabel,
-    this.labelLines = 2,
-  });
-
-  /// Label lines the three-column row reserves (the same in every section).
-  final int labelLines;
-
-  /// The whole label, suffix included.
-  final String label;
-  final String value;
-  final int? intValue;
-  final String? semanticsLabel;
-  final WorkoutTokens tokens;
-  final bool stacked;
-
-  @override
-  Widget build(BuildContext context) {
-    final intValue = this.intValue;
-    if (intValue != null) {
-      return CountUp(value: intValue, builder: (v) => _build(context, '$v'));
-    }
-    return _build(context, value);
-  }
-
-  static double _lineHeight(BuildContext context, TextStyle style) {
-    final painter = _summaryPainter(context, 'Ag', style)
-      ..maxLines = 1
-      ..layout();
-    final height = painter.height;
-    painter.dispose();
-    return height;
-  }
-
-  Widget _build(BuildContext context, String value) {
-    final valueStyle = _summaryValueStyle(tokens);
-    final labelStyle = _summaryLabelStyle(tokens);
-    Widget valueText() => Text(
-      value,
-      semanticsLabel: semanticsLabel,
-      maxLines: 1,
-      softWrap: false,
-      style: valueStyle,
-    );
-    Widget fittedValue() => SizedBox(
-      height: _lineHeight(context, valueStyle),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
-        child: valueText(),
-      ),
-    );
-    final Widget body;
-    if (stacked) {
-      body = LayoutBuilder(
-        builder: (context, box) {
-          final v = _summaryPainter(context, value, valueStyle)
-            ..maxLines = 1
-            ..layout();
-          final l = _summaryPainter(context, label, labelStyle)
-            ..maxLines = 1
-            ..layout();
-          final sideBySide = v.width + 12 + l.width <= box.maxWidth;
-          v.dispose();
-          l.dispose();
-          return sideBySide
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    valueText(),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        softWrap: false,
-                        style: labelStyle,
-                      ),
-                    ),
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    fittedValue(),
-                    FitLabel(label, maxLines: 2, style: labelStyle),
-                  ],
-                );
-        },
-      );
-    } else {
-      body = Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          fittedValue(),
-          const SizedBox(height: 6),
-          SizedBox(
-            height: _lineHeight(context, labelStyle) * labelLines,
-            width: double.infinity,
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: FitLabel(label, maxLines: labelLines, style: labelStyle),
-            ),
+          ],
+        ),
+        if (state == _SummaryState.failed) ...[
+          const SizedBox(height: 8),
+          FitLabel(
+            l.plainTodayCouldntLoad,
+            key: const ValueKey('history-summary-unavailable'),
+            maxLines: 2,
+            style: WorkoutType.body(size: 12, color: tokens.dim),
           ),
         ],
-      );
-    }
-    return MergeSemantics(
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: _summarySectionPad,
-          vertical: stacked ? 8 : 12,
-        ),
-        child: body,
-      ),
+        if (read && outOfRange) ...[
+          const SizedBox(height: 8),
+          FitLabel(
+            l.alkionVolumeOutOfRange(units.uLabel),
+            maxLines: 4,
+            style: WorkoutType.mono(size: 12, color: tokens.faint),
+          ),
+        ],
+      ],
     );
   }
 }
+
+/// History's coverage line for [evidence], shown under the Volume figure: a
+/// partial count names its known sets in short ("9 of 14 sets"); no known
+/// evidence, or none at all, says so; full or empty evidence needs no line.
+String? historyCoverageLine(
+  AppLocalizations l,
+  HistoryVolumeEvidence? evidence,
+) => switch (evidence?.state) {
+  null || HistoryVolumeState.none => l.alkionVolumeNoEvidence,
+  HistoryVolumeState.partial => l.historyKnownSetsShort(
+    evidence!.known,
+    evidence.total,
+  ),
+  _ => null,
+};
 
 // ── Week header ───────────────────────────────────────────────────────────────
 
+/// A week's label over a hairline. Its counts live in the rows below.
 class _WeekHeader extends StatelessWidget {
-  const _WeekHeader({
-    required this.weekKey,
-    required this.sessions,
-    required this.tokens,
-  });
+  const _WeekHeader({required this.weekKey, required this.tokens});
 
   final String weekKey;
-  final List<HistorySessionRow> sessions;
   final WorkoutTokens tokens;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final prs = sessions.fold<int>(0, (sum, s) => sum + s.prCount);
-    final countLabel =
-        l.historyWeekSessions(sessions.length) +
-        (prs > 0 ? l.sessionPrCount(prs) : '');
     final weekLabel = weekKey == unavailableCalendarBucket
-        ? l.plainTodayNoDate
+        ? l.plainTodayNoDate.toUpperCase()
         : l.historyWeekOf(
             fmtDate(
               weekKey,
               Localizations.localeOf(context).toLanguageTag(),
             ).toUpperCase(),
           );
-    final weekStyle = WorkoutType.body(
-      size: 12,
-      weight: FontWeight.w500,
-      color: tokens.faint,
-      letterSpacing: 0.08 * 11,
-    );
-    final countStyle = WorkoutType.body(size: 12, color: tokens.dim);
-
-    return Padding(
-      padding: const EdgeInsets.only(left: 2, right: 2),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final scaler = MediaQuery.textScalerOf(context);
-          final direction = Directionality.of(context);
-          double widthOf(String text, TextStyle style) {
-            final painter = TextPainter(
-              text: TextSpan(text: text, style: style),
-              textDirection: direction,
-              textScaler: scaler,
-              maxLines: 1,
-            )..layout();
-            final width = painter.width;
-            painter.dispose();
-            return width;
-          }
-
-          // Side by side when both fit with a 12 dp gap; otherwise the count
-          // drops to its own line instead of colliding with the week.
-          final sideBySide =
-              widthOf(weekLabel, weekStyle) +
-                  12 +
-                  widthOf(countLabel, countStyle) <=
-              constraints.maxWidth;
-          if (sideBySide) {
-            return Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(weekLabel, maxLines: 1, style: weekStyle),
-                Text(countLabel, maxLines: 1, style: countStyle),
-              ],
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              FitLabel(weekLabel, style: weekStyle, maxLines: 2),
-              const SizedBox(height: 2),
-              FitLabel(countLabel, style: countStyle, maxLines: 2),
-            ],
-          );
-        },
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FitLabel(weekLabel, maxLines: 2, style: StatBand.labelStyle(tokens)),
+        const SizedBox(height: 8),
+        _Hairline(tokens: tokens),
+      ],
     );
   }
 }
 
+/// A 1 dp `line` rule across its parent's width.
+class _Hairline extends StatelessWidget {
+  const _Hairline({required this.tokens});
+
+  final WorkoutTokens tokens;
+
+  @override
+  Widget build(BuildContext context) =>
+      SizedBox(height: 1, child: ColoredBox(color: tokens.line));
+}
 // ── SessionCard ───────────────────────────────────────────────────────────────
 
 /// Follow-up of a History delete, run as part of the same owed write
@@ -819,6 +610,9 @@ Future<void> deleteHistorySession(
   await write();
 }
 
+/// One History workout: a flat row between hairlines (date, name, one meta
+/// line, PR count, chevron) that opens in place to the workout's exercises
+/// and actions. No card: the name is kept for its callers and tests.
 class SessionCard extends StatefulWidget {
   const SessionCard({
     super.key,
@@ -870,289 +664,222 @@ class _SessionCardState extends State<SessionCard> {
         ? ''
         : DateFormat.MMM(localeName).format(date);
 
-    // Parse split_label into name + focus parts.
+    // The split label is "name · focus": the name heads the row, the focus
+    // opens its meta line.
     final label = session.splitLabel ?? '';
     final dotIdx = label.indexOf(' · ');
     final labelName = dotIdx >= 0 ? label.substring(0, dotIdx) : label;
-    final labelFocus = dotIdx >= 0 ? label.substring(dotIdx + 3) : null;
-    final coverageLine = _coverageLine(l, session.volumeEvidence);
+    final labelFocus = dotIdx >= 0 ? label.substring(dotIdx + 3).trim() : '';
+    final meta = [
+      if (labelFocus.isNotEmpty) labelFocus,
+      l.historyExerciseCountShort(session.exerciseCount),
+      if (session.durationMin case final minutes?)
+        l.plainHistoryDurationMinutes(minutes),
+    ].join(historyMetaSeparator);
+    final noteStyle = WorkoutType.body(size: 12, color: tokens.dim);
 
-    return PressableScale(
-      child: WCard(
+    final header = TextButton(
+      key: ValueKey('history-expand-${session.id}'),
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 48),
         padding: EdgeInsets.zero,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.radius),
-          child: Column(
-            children: [
-              // ── Tappable header ──────────────────────────────────────────────
-              TextButton(
-                key: ValueKey('history-expand-${session.id}'),
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                  padding: EdgeInsets.zero,
-                  alignment: Alignment.centerLeft,
-                  overlayColor: tokens.focus.withValues(alpha: .16),
-                ),
-                onPressed: () => setState(() => _expanded = !_expanded),
-
-                child: Semantics(
-                  expanded: _expanded,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 13,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            // Date block
-                            SizedBox(
-                              width: 44,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  // Scale down rather than wrap "28" at large text.
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      date?.day.toString() ?? '—',
-                                      maxLines: 1,
-                                      softWrap: false,
-                                      style: WorkoutType.mono(
-                                        size: 20,
-                                        weight: FontWeight.w400,
-                                        color: tokens.text,
-                                        letterSpacing: 0,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      monthLabel.toUpperCase(),
-                                      maxLines: 1,
-                                      softWrap: false,
-                                      style: WorkoutType.mono(
-                                        size: 12,
-                                        color: tokens.faint,
-                                        letterSpacing: 0.04 * 9.5,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-
-                            // Vertical divider
-                            Container(
-                              width: 1,
-                              height: 44,
-                              color: tokens.line,
-                              margin: const EdgeInsets.symmetric(
-                                horizontal: 13,
-                              ),
-                            ),
-
-                            // Middle: split label + meta row
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  // Split label
-                                  if (label.isEmpty)
-                                    Text(
-                                      '—',
-                                      style: WorkoutType.body(
-                                        size: 14.5,
-                                        weight: FontWeight.w500,
-                                        color: tokens.text,
-                                      ),
-                                    )
-                                  else
-                                    FitLabel.rich(
-                                      TextSpan(
-                                        children: [
-                                          TextSpan(
-                                            text: labelName,
-                                            style: WorkoutType.body(
-                                              size: 14.5,
-                                              weight: FontWeight.w500,
-                                              color: tokens.text,
-                                            ),
-                                          ),
-                                          if (labelFocus != null)
-                                            TextSpan(
-                                              text: ' · $labelFocus',
-                                              style: WorkoutType.body(
-                                                size: 14.5,
-                                                weight: FontWeight.w500,
-                                                color: tokens.faint,
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                      maxLines: 2,
-                                    ),
-                                  const SizedBox(height: 4),
-                                  if (!session.dateAvailable)
-                                    Text(
-                                      l.plainTodayNoDate,
-                                      style: WorkoutType.body(
-                                        size: 12,
-                                        color: tokens.faint,
-                                      ),
-                                    ),
-                                  if (session.orderUncertain)
-                                    Text(
-                                      l.alkionOrderUncertain,
-                                      style: WorkoutType.body(
-                                        size: 12,
-                                        color: tokens.faint,
-                                      ),
-                                    ),
-                                  // Meta — wraps to a second line instead of running
-                                  // under the PR badge at large text.
-                                  Wrap(
-                                    spacing: 12,
-                                    runSpacing: 2,
-                                    children: [
-                                      Text(
-                                        AppLocalizations.of(
-                                          context,
-                                        ).historyExerciseCountShort(
-                                          session.exerciseCount,
-                                        ),
-                                        style: WorkoutType.mono(
-                                          size: 12,
-                                          color: tokens.faint,
-                                        ),
-                                      ),
-                                      if (session.durationMin
-                                          case final minutes?)
-                                        Text(
-                                          l.plainHistoryDurationMinutes(
-                                            minutes,
-                                          ),
-                                          style: WorkoutType.mono(
-                                            size: 12,
-                                            color: tokens.faint,
-                                          ),
-                                        ),
-                                      // Undated: the "No date" line above
-                                      // says it, never the raw string.
-                                      if (session.dateAvailable)
-                                        Text(
-                                          localizedDaysAgo(l, session.date),
-                                          style: WorkoutType.mono(
-                                            size: 12,
-                                            color: tokens.faint,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-
-                            // PR badge (if any)
-                            if (session.prCount > 0) ...[
-                              const SizedBox(width: 8),
-                              const PRBadge(small: true),
-                            ],
-
-                            // Chevron
-                            const SizedBox(width: 8),
-                            AnimatedRotation(
-                              turns: _expanded
-                                  ? (Directionality.of(context) ==
-                                            TextDirection.rtl
-                                        ? -0.25
-                                        : 0.25)
-                                  : 0,
-                              duration: Motion.of(
-                                context,
-                                const Duration(milliseconds: 150),
-                              ),
-                              child: AlkionIcon(
-                                AlkionGlyph.chevronRight,
-                                size: 16,
-                                color: tokens.faint,
-                              ),
-                            ),
-                          ],
-                        ),
-                        // Its own full-width row: the header's middle column
-                        // is too narrow at large text to show the count whole.
-                        if (coverageLine != null) ...[
-                          const SizedBox(height: 8),
-                          FitLabel(
-                            coverageLine,
-                            maxLines: 2,
-                            style: WorkoutType.body(
-                              size: 12,
-                              color: tokens.faint,
-                            ),
+        alignment: Alignment.centerLeft,
+        // Square: the press highlight runs edge to edge like the row.
+        shape: const RoundedRectangleBorder(),
+      ),
+      onPressed: () => setState(() => _expanded = !_expanded),
+      child: Semantics(
+        expanded: _expanded,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: _rowMinHeight),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            child: Row(
+              children: [
+                // Date block
+                SizedBox(
+                  width: 44,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Scale down rather than wrap "28" at large text.
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          date?.day.toString() ?? '—',
+                          maxLines: 1,
+                          softWrap: false,
+                          style: WorkoutType.mono(
+                            size: 20,
+                            color: tokens.text,
+                            letterSpacing: 0,
                           ),
-                        ],
-                      ],
-                    ),
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          monthLabel.toUpperCase(),
+                          maxLines: 1,
+                          softWrap: false,
+                          style: WorkoutType.mono(
+                            size: 12,
+                            color: tokens.dim,
+                            letterSpacing: .4,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-
-              if (_expanded)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: AnimusWorkoutSendPanel(
-                    key: ValueKey('animus-send-${session.id}'),
-                    sessionId: session.id,
-                    onOpenProfile: widget.onOpenProfile,
+                // Vertical rule
+                Container(
+                  width: 1,
+                  height: 44,
+                  color: tokens.line,
+                  margin: const EdgeInsets.symmetric(horizontal: 13),
+                ),
+                // Name over one meta line
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FitLabel(
+                        labelName.isEmpty ? '—' : labelName,
+                        maxLines: 2,
+                        style: WorkoutType.body(
+                          size: 15.5,
+                          weight: FontWeight.w500,
+                          color: tokens.text,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      FitLabel(
+                        meta,
+                        maxLines: 3,
+                        style: WorkoutType.body(size: 12.5, color: tokens.dim),
+                      ),
+                      if (!session.dateAvailable)
+                        FitLabel(
+                          l.plainTodayNoDate,
+                          maxLines: 2,
+                          style: noteStyle,
+                        ),
+                      if (session.orderUncertain)
+                        FitLabel(
+                          l.alkionOrderUncertain,
+                          maxLines: 3,
+                          style: noteStyle,
+                        ),
+                    ],
                   ),
                 ),
-
-              // ── Expanded exercise blocks ──────────────────────────────────────
-              AnimatedSize(
-                duration: Motion.of(context, Motion.base),
-                curve: Motion.curve,
-                alignment: Alignment.topCenter,
-                child: _expanded
-                    ? _ExerciseBlocks(
-                        session: widget.session,
-                        catalogMap: widget.catalogMap,
-                        catalogLoaded: widget.catalogLoaded,
-                        sessionRepo: widget.sessionRepo,
-                        units: widget.units,
-                        resumeState: widget.resumeState,
-                        onResume: widget.onResume,
-                        onDeleted: widget.onDeleted,
-                      )
-                    : const SizedBox(width: double.infinity),
-              ),
-            ],
+                if (session.prCount > 0) ...[
+                  const SizedBox(width: 13),
+                  _PrCount(count: session.prCount, tokens: tokens),
+                ],
+                const SizedBox(width: 10),
+                AnimatedRotation(
+                  turns: _expanded
+                      ? (Directionality.of(context) == TextDirection.rtl
+                            ? -0.25
+                            : 0.25)
+                      : 0,
+                  duration: Motion.of(
+                    context,
+                    const Duration(milliseconds: 150),
+                  ),
+                  child: AlkionIcon(
+                    AlkionGlyph.chevronRight,
+                    size: 16,
+                    color: tokens.dim,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        if (_expanded)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: AnimusWorkoutSendPanel(
+              key: ValueKey('animus-send-${session.id}'),
+              sessionId: session.id,
+              onOpenProfile: widget.onOpenProfile,
+            ),
+          ),
+        // ── The open workout, in place under its row ─────────────────────
+        AnimatedSize(
+          duration: Motion.of(context, Motion.base),
+          curve: Motion.curve,
+          alignment: Alignment.topCenter,
+          child: _expanded
+              ? _ExerciseBlocks(
+                  session: widget.session,
+                  catalogMap: widget.catalogMap,
+                  catalogLoaded: widget.catalogLoaded,
+                  sessionRepo: widget.sessionRepo,
+                  units: widget.units,
+                  resumeState: widget.resumeState,
+                  onResume: widget.onResume,
+                  onDeleted: widget.onDeleted,
+                )
+              : const SizedBox(width: double.infinity),
+        ),
+        // The row's hairline; an open workout ends with it instead.
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: _Hairline(tokens: tokens),
+        ),
+      ],
+    );
   }
 }
 
-/// A card's History coverage line: a partial session names its known count;
-/// a session with no known evidence, or none at all, says so; a full or empty
-/// one shows nothing.
-String? _coverageLine(AppLocalizations l, HistoryVolumeEvidence? evidence) =>
-    switch (evidence?.state) {
-      null || HistoryVolumeState.none => l.alkionVolumeNoEvidence,
-      HistoryVolumeState.partial => l.plainHistoryKnownSets(
-        evidence!.known,
-        evidence.total,
+/// A workout row's minimum height.
+const double _rowMinHeight = 76;
+
+/// Joins the parts of a workout row's meta line. The no-break space keeps
+/// each dot with the part before it when the line wraps at large text.
+const historyMetaSeparator = '\u00a0· ';
+
+/// The accent PR glyph and count at a row's trailing edge, spoken as words.
+class _PrCount extends StatelessWidget {
+  const _PrCount({required this.count, required this.tokens});
+
+  final int count;
+  final WorkoutTokens tokens;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: AppLocalizations.of(context).historyPrCount(count),
+    child: ExcludeSemantics(
+      child: Row(
+        key: const Key('history-pr-count'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AlkionIcon(AlkionGlyph.energy, size: 14, color: tokens.accentText),
+          const SizedBox(width: 2),
+          Text(
+            '$count',
+            maxLines: 1,
+            softWrap: false,
+            style: WorkoutType.mono(size: 12, color: tokens.accentText),
+          ),
+        ],
       ),
-      _ => null,
-    };
+    ),
+  );
+}
 
 // ── Expanded exercise blocks ──────────────────────────────────────────────────
 
@@ -1516,7 +1243,6 @@ class _ExerciseBlocksState extends State<_ExerciseBlocks> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.tokens;
     return FutureBuilder<List<ExerciseBlockData>>(
       future: _future,
       builder: (context, snap) {
@@ -1529,7 +1255,6 @@ class _ExerciseBlocksState extends State<_ExerciseBlocks> {
           loading:
               !widget.catalogLoaded ||
               blocks == null && snap.connectionState == ConnectionState.waiting,
-          cover: tokens.surface,
           // Two exercise blocks: a name line over its set line.
           skeleton: Padding(
             key: const Key('history-session-loading'),
@@ -1559,8 +1284,8 @@ class _ExerciseBlocksState extends State<_ExerciseBlocks> {
   }
 }
 
-/// The expanded body of a [SessionCard]: the per-exercise rows plus the
-/// footer actions. Stateless and database-free. The footer renders even for a
+/// The open workout under a [SessionCard] row: one row per exercise, then
+/// the actions. Stateless and database-free. The actions render even for a
 /// session with no sets, so it can still be resumed or deleted.
 class SessionCardBody extends StatelessWidget {
   const SessionCardBody({
@@ -1591,77 +1316,78 @@ class SessionCardBody extends StatelessWidget {
     final tokens = context.tokens;
     final l = AppLocalizations.of(context);
     final edit = onEditExercise;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: Column(
-        children: [
-          Divider(color: tokens.line, height: 1, thickness: 1),
-          const SizedBox(height: 8),
-          for (final block in blocks)
-            Reveal(
-              key: ValueKey(block.sets.first.id),
-              child: _BlockRow(
-                block: block,
-                catalogMap: catalogMap,
-                units: units,
-                // A deleted exercise reads as such and is read-only.
-                onTap:
-                    edit == null ||
-                        block.sets.first.catalog == null &&
-                            !catalogMap.containsKey(block.exerciseId)
-                    ? null
-                    : () => edit(block),
-              ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final block in blocks)
+          Reveal(
+            key: ValueKey(block.sets.first.id),
+            child: _BlockRow(
+              block: block,
+              catalogMap: catalogMap,
+              units: units,
+              // A deleted exercise reads as such and is read-only.
+              onTap:
+                  edit == null ||
+                      block.sets.first.catalog == null &&
+                          !catalogMap.containsKey(block.exerciseId)
+                  ? null
+                  : () => edit(block),
             ),
-          if (blocks.any(
-            (b) =>
-                b.sets.first.catalog == null &&
-                historyDisplayLoadKg(historyTopSet(b.sets), units.unit) == null,
-          ))
-            SizedBox(
-              width: double.infinity,
-              child: FitLabel(
-                l.alkionLoadUnavailable,
-                maxLines: 6,
-                style: WorkoutType.body(size: 12, color: tokens.faint),
-              ),
+          ),
+        if (blocks.any(
+          (b) =>
+              b.sets.first.catalog == null &&
+              historyDisplayLoadKg(historyTopSet(b.sets), units.unit) == null,
+        ))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: FitLabel(
+              l.alkionLoadUnavailable,
+              maxLines: 6,
+              style: WorkoutType.body(size: 12, color: tokens.faint),
             ),
-          const SizedBox(height: 6),
-          if (resumeState != SessionResumeState.none)
-            _InlineAction(
-              key: const ValueKey('history-resume'),
-              icon: AlkionGlyph.play,
-              label: l.historyResumeWorkout,
-              color: tokens.text,
-              onTap: onResume,
-            ),
-          if (resumeState != SessionResumeState.inProgress) ...[
-            _InlineAction(
-              key: const ValueKey('history-add-exercise'),
-              icon: AlkionGlyph.add,
-              label: l.sessionAddExercise,
-              color: tokens.text,
-              onTap: onAddExercise,
-            ),
-            const SizedBox(height: 8),
-            Divider(color: tokens.line, height: 1, thickness: 1),
-            const SizedBox(height: 8),
-            _InlineAction(
-              key: const ValueKey('history-delete-session'),
-              icon: AlkionGlyph.delete,
-              label: l.historyDeleteSession,
-              color: tokens.danger,
-              onTap: onDeleteSession,
-              verticalPadding: 0,
-            ),
-          ],
-        ],
-      ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 22,
+            children: [
+              if (resumeState != SessionResumeState.none)
+                _InlineAction(
+                  key: const ValueKey('history-resume'),
+                  icon: AlkionGlyph.play,
+                  label: l.historyResumeWorkout,
+                  color: tokens.text,
+                  onTap: onResume,
+                ),
+              if (resumeState != SessionResumeState.inProgress) ...[
+                _InlineAction(
+                  key: const ValueKey('history-add-exercise'),
+                  icon: AlkionGlyph.add,
+                  label: l.sessionAddExercise,
+                  color: tokens.text,
+                  onTap: onAddExercise,
+                ),
+                _InlineAction(
+                  key: const ValueKey('history-delete-session'),
+                  icon: AlkionGlyph.delete,
+                  label: l.historyDeleteSession,
+                  color: tokens.danger,
+                  onTap: onDeleteSession,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
 
-/// A centred inline text action (icon + interface label) in the card footer.
+/// An inline text action (icon + interface label) in an open workout's
+/// action row, with a 48 dp target.
 class _InlineAction extends StatelessWidget {
   const _InlineAction({
     super.key,
@@ -1669,14 +1395,12 @@ class _InlineAction extends StatelessWidget {
     required this.label,
     required this.color,
     this.onTap,
-    this.verticalPadding = 6,
   });
 
   final AlkionGlyph icon;
   final String label;
   final Color color;
   final VoidCallback? onTap;
-  final double verticalPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -1685,38 +1409,34 @@ class _InlineAction extends StatelessWidget {
         minimumSize: const Size(48, 48),
         padding: EdgeInsets.zero,
         alignment: Alignment.centerLeft,
-        overlayColor: context.tokens.focus.withValues(alpha: .16),
       ),
       onPressed: onTap,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 48),
-        child: Center(
-          child: Padding(
-            padding: EdgeInsets.symmetric(vertical: verticalPadding),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AlkionIcon(icon, size: 16, color: color),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: FitLabel(
-                    label,
-                    style: WorkoutType.body(
-                      size: 12,
-                      weight: FontWeight.w500,
-                      color: color,
-                    ),
-                  ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AlkionIcon(icon, size: 16, color: color),
+            const SizedBox(width: 6),
+            Flexible(
+              child: FitLabel(
+                label,
+                style: WorkoutType.body(
+                  size: 12.5,
+                  weight: FontWeight.w500,
+                  color: color,
                 ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
+/// One exercise of an open workout: its artwork, its name and machine, and
+/// its sets flowing across the line in logged order.
 class _BlockRow extends StatelessWidget {
   const _BlockRow({
     required this.block,
@@ -1734,72 +1454,21 @@ class _BlockRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final l = AppLocalizations.of(context);
-    if (block.sets.first.catalog case final evidence?) {
-      return Semantics(
-        button: onTap != null,
-        child: _HistoryRowAction(
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // The stored catalog PR (its derived result, read only)
-                  // takes the legacy row's PR glyph.
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FitLabel(
-                          evidence.selection.displayLabel,
-                          maxLines: 3,
-                          style: WorkoutType.body(size: 14, color: tokens.text),
-                        ),
-                      ),
-                      if (block.sets.any((s) => !s.isWarmup && s.isPr)) ...[
-                        const SizedBox(width: 8),
-                        AlkionIcon(
-                          AlkionGlyph.energy,
-                          key: const Key('history-catalog-pr'),
-                          size: 16,
-                          color: tokens.accentText,
-                        ),
-                      ],
-                    ],
-                  ),
-                  if (evidence.selection.contextLabel.isNotEmpty)
-                    Text(
-                      evidence.selection.contextLabel,
-                      style: WorkoutType.body(size: 12, color: tokens.dim),
-                    ),
-                  const SizedBox(height: 8),
-                  for (final set in block.sets)
-                    CatalogSetText(
-                      set.catalog!,
-                      size: 12.5,
-                      weight: FontWeight.w400,
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
+    final nameStyle = WorkoutType.body(size: 14.5, color: tokens.text);
+    final catalog = block.sets.first.catalog;
+    final String name;
+    final String machine;
+    final Widget sets;
+    if (catalog != null) {
+      name = catalog.selection.displayLabel;
+      machine = catalog.selection.contextLabel;
+      sets = _CatalogSets(sets: block.sets);
+    } else {
+      final exercise = catalogMap[block.exerciseId];
+      name = exercise?.name ?? l.historyDeletedExercise;
+      machine = '';
+      sets = _TopSetLine(block: block, units: units);
     }
-    final exercise = catalogMap[block.exerciseId];
-    final isCompound = exercise?.compound ?? false;
-    final name = exercise?.name ?? l.historyDeletedExercise;
-    final dotColor = isCompound ? tokens.accentText : tokens.lineStrong;
-    // History's own selection; ExerciseBlockData.topWeight stays Summary's.
-    final top = historyTopSet(block.sets);
-    final topKg = historyDisplayLoadKg(top, units.unit);
-    final loadStyle = WorkoutType.mono(
-      size: 12.5,
-      weight: FontWeight.w400,
-      color: tokens.text,
-    );
-
     return Semantics(
       button: onTap != null,
       child: _HistoryRowAction(
@@ -1807,99 +1476,198 @@ class _BlockRow extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Column(
+            padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: dotColor,
-                        borderRadius: BorderRadius.circular(AppRadius.pill),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FitLabel(
-                        name,
-                        maxLines: 2,
-                        style: WorkoutType.body(
-                          size: 14,
-                          weight: FontWeight.w500,
-                          color: tokens.text,
-                        ),
-                      ),
-                    ),
-                    if (top.isPr) ...[
-                      const SizedBox(width: 8),
-                      AlkionIcon(
-                        AlkionGlyph.energy,
-                        size: 16,
-                        color: tokens.accentText,
-                      ),
-                    ],
-                    if (onTap != null) ...[
-                      const SizedBox(width: 8),
-                      AlkionIcon(
-                        AlkionGlyph.chevronRight,
-                        size: 16,
-                        color: tokens.dim,
-                      ),
-                    ],
-                  ],
+                SlotThumbnail(
+                  exerciseId: block.exerciseId,
+                  selection: catalog?.selection,
+                  width: 44,
+                  height: 48,
                 ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: RichText(
-                      textScaler: MediaQuery.textScalerOf(context),
-                      text: TextSpan(
-                        children: [
-                          if (topKg == null)
-                            TextSpan(
-                              text: '—',
-                              semanticsLabel: l.alkionLoadUnavailableLabel,
-                              style: loadStyle,
-                            )
-                          else ...[
-                            TextSpan(
-                              text: units.fmtWt(topKg),
-                              style: loadStyle,
-                            ),
-                            TextSpan(
-                              text: units.uLabel,
-                              style: WorkoutType.mono(
-                                size: 12,
-                                color: tokens.faint,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      FitLabel.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(text: name, style: nameStyle),
+                            if (machine.isNotEmpty)
+                              TextSpan(
+                                text: '  $machine',
+                                style: WorkoutType.body(
+                                  size: 12,
+                                  color: tokens.dim,
+                                ),
                               ),
-                            ),
                           ],
-                          TextSpan(
-                            text: top.repsAvailable ? ' ×${top.reps}' : ' ×—',
-                            semanticsLabel: top.repsAvailable
-                                ? null
-                                : ', ${l.alkionRepsUnavailableLabel}',
-                            style: WorkoutType.mono(
-                              size: 12.5,
-                              color: tokens.faint,
-                            ),
-                          ),
-                        ],
+                        ),
+                        maxLines: 3,
                       ),
-                    ),
+                      const SizedBox(height: 5),
+                      sets,
+                    ],
                   ),
                 ),
+                if (onTap != null) ...[
+                  const SizedBox(width: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: AlkionIcon(
+                      AlkionGlyph.chevronRight,
+                      size: 16,
+                      color: tokens.faint,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A typed exercise's sets in logged order, wrapping across the width. The
+/// unit is written once when every set shares it ([catalogSharedUnit]);
+/// otherwise each set keeps its full compact text. Values are the stored
+/// text. A stored PR set carries the accent PR glyph.
+class _CatalogSets extends StatelessWidget {
+  const _CatalogSets({required this.sets});
+
+  final List<LoggedSet> sets;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final l = AppLocalizations.of(context);
+    final runs = [for (final s in sets) catalogSetRuns(s.catalog!, l)];
+    final shared = catalogSharedUnit(runs);
+    final valueStyle = WorkoutType.mono(size: 12.5, color: tokens.text);
+    final unitStyle = WorkoutType.mono(size: 12, color: tokens.dim);
+    TextStyle style(CatalogSetRunRole role) => switch (role) {
+      CatalogSetRunRole.value => valueStyle,
+      CatalogSetRunRole.unit => unitStyle,
+      CatalogSetRunRole.separator => WorkoutType.mono(
+        size: 12,
+        color: tokens.faint,
+      ),
+    };
+    Widget item(LoggedSet set, List<CatalogSetRun> setRuns) {
+      final shown = shared == null ? setRuns : catalogRunsWithoutUnit(setRuns);
+      final text = Text.rich(
+        TextSpan(
+          children: shown.isEmpty
+              ? [TextSpan(text: '—', style: valueStyle)]
+              : [
+                  for (final run in shown)
+                    TextSpan(text: run.text, style: style(run.role)),
+                ],
+        ),
+        maxLines: 1,
+        softWrap: false,
+      );
+      // A set too wide for the line scales down as a whole; a number is
+      // never wrapped or cut.
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: !set.isWarmup && set.isPr
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  text,
+                  const SizedBox(width: 3),
+                  AlkionIcon(
+                    AlkionGlyph.energy,
+                    key: const Key('history-catalog-pr'),
+                    size: 14,
+                    color: tokens.accentText,
+                    semanticLabel: l.historySetPr,
+                  ),
+                ],
+              )
+            : text,
+      );
+    }
+
+    return Wrap(
+      spacing: 14,
+      runSpacing: 2,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (shared != null) Text(shared, maxLines: 1, style: unitStyle),
+        for (var i = 0; i < sets.length; i++) item(sets[i], runs[i]),
+      ],
+    );
+  }
+}
+
+/// A non-catalog exercise's selected set ([historyTopSet]): its load in the
+/// display unit, or a spoken `—` when unknown, and its reps.
+class _TopSetLine extends StatelessWidget {
+  const _TopSetLine({required this.block, required this.units});
+
+  final ExerciseBlockData block;
+  final UnitService units;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final l = AppLocalizations.of(context);
+    // History's own selection; ExerciseBlockData.topWeight stays Summary's.
+    final top = historyTopSet(block.sets);
+    final topKg = historyDisplayLoadKg(top, units.unit);
+    final loadStyle = WorkoutType.mono(size: 12.5, color: tokens.text);
+    return Row(
+      children: [
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: RichText(
+              textScaler: MediaQuery.textScalerOf(context),
+              text: TextSpan(
+                children: [
+                  if (topKg == null)
+                    TextSpan(
+                      text: '—',
+                      semanticsLabel: l.alkionLoadUnavailableLabel,
+                      style: loadStyle,
+                    )
+                  else ...[
+                    TextSpan(text: units.fmtWt(topKg), style: loadStyle),
+                    TextSpan(
+                      text: units.uLabel,
+                      style: WorkoutType.mono(size: 12, color: tokens.dim),
+                    ),
+                  ],
+                  TextSpan(
+                    text: top.repsAvailable ? ' ×${top.reps}' : ' ×—',
+                    semanticsLabel: top.repsAvailable
+                        ? null
+                        : ', ${l.alkionRepsUnavailableLabel}',
+                    style: WorkoutType.mono(size: 12.5, color: tokens.faint),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (top.isPr) ...[
+          const SizedBox(width: 3),
+          AlkionIcon(
+            AlkionGlyph.energy,
+            size: 14,
+            color: tokens.accentText,
+            semanticLabel: l.historySetPr,
+          ),
+        ],
+      ],
     );
   }
 }
@@ -1920,7 +1688,8 @@ class _HistoryRowAction extends StatelessWidget {
         minimumSize: const Size(48, 48),
         padding: EdgeInsets.zero,
         alignment: Alignment.centerLeft,
-        overlayColor: context.tokens.focus.withValues(alpha: .16),
+        // Square and full width, like the workout row.
+        shape: const RoundedRectangleBorder(),
       ),
       child: child,
     );

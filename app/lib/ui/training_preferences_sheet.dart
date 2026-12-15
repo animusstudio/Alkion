@@ -10,6 +10,7 @@ import '../widgets/plan_form.dart';
 import '../widgets/stepper.dart';
 import '../widgets/pending_input.dart';
 import '../widgets/prescription_controls.dart';
+import '../widgets/text_tabs.dart';
 
 Future<void> showTrainingPreferencesSheet(
   BuildContext context,
@@ -41,6 +42,9 @@ class TrainingPreferencesSheet extends StatefulWidget {
 }
 
 class _TrainingPreferencesSheetState extends State<TrainingPreferencesSheet> {
+  /// The largest text scale the heading follows, as the Progress title.
+  static const double headingMaxScale = 1.3;
+
   /// The longest rest either global default can be set to, in seconds.
   static const maxRestSeconds = 900;
 
@@ -122,30 +126,49 @@ class _TrainingPreferencesSheetState extends State<TrainingPreferencesSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              FitLabel(
-                l.trainingPreferences,
-                maxLines: 2,
-                style: WorkoutType.display(
-                  size: 22,
-                  color: context.tokens.text,
+              // As the Progress title: the heading follows the text scale
+              // up to a cap, then shrinks, so a long German compound fits.
+              MediaQuery.withClampedTextScaling(
+                maxScaleFactor: headingMaxScale,
+                child: FitLabel(
+                  l.trainingPreferences,
+                  key: const Key('training-preferences-heading'),
+                  maxLines: 2,
+                  style: WorkoutType.display(
+                    size: 22,
+                    color: context.tokens.text,
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
-              Text(
+              // Shrinks a little rather than split a long German word.
+              FitLabel(
                 l.trainingPreferencesHint,
+                key: const Key('training-preferences-hint'),
+                maxLines: 20,
                 style: WorkoutType.body(color: context.tokens.dim),
               ),
               const SizedBox(height: 24),
-              Field(
+              // While a write runs or after one failed, a tap on a tab
+              // selects nothing and the tabs keep their look.
+              _TabsField(
                 label: l.trainingRepEntry,
-                child: ChipSelect<RepEntry>(
-                  enabled: !_saving && _error == null,
-                  items: RepEntry.values,
+                tabs: TextTabs<RepEntry>(
+                  key: const Key('training-rep-entry'),
+                  semanticsLabel: l.trainingRepEntry,
+                  style: TextTabStyle.word,
+                  options: [
+                    for (final v in RepEntry.values)
+                      TextTab(
+                        key: ValueKey('training-rep-entry-${v.name}'),
+                        value: v,
+                        label: v == RepEntry.fixed
+                            ? l.trainingFixedReps
+                            : l.trainingRepRange,
+                      ),
+                  ],
                   selected: widget.settings.repEntry,
-                  labelOf: (v) => v == RepEntry.fixed
-                      ? l.trainingFixedReps
-                      : l.trainingRepRange,
-                  onSelect: (v) {
+                  onSelected: (v) {
                     if (!_saving && _error == null) {
                       commitPendingInput();
                       _write(() => widget.settings.setRepEntry(v));
@@ -153,15 +176,24 @@ class _TrainingPreferencesSheetState extends State<TrainingPreferencesSheet> {
                   },
                 ),
               ),
-              Field(
+              _TabsField(
                 label: l.trainingRirControls,
-                child: ChipSelect<RirControls>(
-                  enabled: !_saving && _error == null,
-                  items: RirControls.values,
+                tabs: TextTabs<RirControls>(
+                  key: const Key('training-rir-controls'),
+                  semanticsLabel: l.trainingRirControls,
+                  style: TextTabStyle.word,
+                  options: [
+                    for (final v in RirControls.values)
+                      TextTab(
+                        key: ValueKey('training-rir-controls-${v.name}'),
+                        value: v,
+                        label: v == RirControls.off
+                            ? l.trainingRirOff
+                            : l.trainingShow,
+                      ),
+                  ],
                   selected: widget.settings.rirControls,
-                  labelOf: (v) =>
-                      v == RirControls.off ? l.trainingRirOff : l.trainingShow,
-                  onSelect: (v) {
+                  onSelected: (v) {
                     if (!_saving && _error == null) {
                       commitPendingInput();
                       _write(() => widget.settings.setRirControls(v));
@@ -227,4 +259,39 @@ class _TrainingPreferencesSheetState extends State<TrainingPreferencesSheet> {
       ),
     );
   }
+}
+
+/// A [Field] whose child is a set of [TextTabs]: the visible label is left out
+/// of the semantics tree, because the tabs carry it as their group's spoken
+/// name, so a screen reader hears it once (as on Profile's tab rows).
+class _TabsField<T> extends StatelessWidget {
+  const _TabsField({required this.label, required this.tabs});
+
+  final String label;
+  final TextTabs<T> tabs;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ExcludeSemantics(
+          child: FitLabel(
+            label.toUpperCase(),
+            maxLines: 2,
+            // Field's label style.
+            style: WorkoutType.body(
+              size: 12,
+              weight: FontWeight.w500,
+              color: context.tokens.faint,
+              letterSpacing: 0.06 * 12,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        tabs,
+      ],
+    ),
+  );
 }

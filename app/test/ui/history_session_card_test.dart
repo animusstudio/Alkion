@@ -1,5 +1,6 @@
 import 'package:alkion/store/local_store.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:alkion/data/history_numeric_evidence.dart';
@@ -13,6 +14,9 @@ import 'package:alkion/data/session_writer.dart' show UnsavedEditors;
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/theme/alkion_icon.dart';
+import 'package:alkion/theme/app_theme.dart';
+import 'package:alkion/util/dates.dart';
+import 'package:alkion/widgets/card.dart';
 
 import '../support/app_fonts.dart';
 import '../support/l10n_harness.dart';
@@ -221,10 +225,16 @@ void main() {
       expect(find.text('Resume workout'), findsOneWidget);
       expect(addAction, findsOneWidget);
       expect(deleteAction, findsOneWidget);
-      expect(
-        tester.getTopLeft(resumeAction).dy,
-        lessThan(tester.getTopLeft(addAction).dy),
-      );
+      // One row, in reading order, when the width allows.
+      final rects = [
+        for (final a in [resumeAction, addAction, deleteAction])
+          tester.getRect(a),
+      ];
+      for (final r in rects.skip(1)) {
+        expect(r.center.dy, closeTo(rects.first.center.dy, 0.01));
+      }
+      expect(rects[0].right, lessThanOrEqualTo(rects[1].left));
+      expect(rects[1].right, lessThanOrEqualTo(rects[2].left));
 
       await tester.tap(resumeAction);
       expect(resumed, 1);
@@ -274,8 +284,227 @@ void main() {
     await tester.pumpWidget(card(FakeSessionRepository([logged(100)])));
     await tester.pumpAndSettle();
 
-    expect(find.text('40 min'), findsOneWidget);
-    expect(find.text('40m'), findsNothing);
+    expect(find.textContaining('40\u00a0min'), findsOneWidget);
+    expect(find.textContaining('40m'), findsNothing);
+  });
+
+  group('the workout row (A2)', () {
+    HistorySessionRow row({
+      String? label = 'Upper A · Push',
+      int? minutes = 40,
+      int prs = 0,
+      String date = '2026-09-23',
+    }) => HistorySessionRow(
+      localRevision: 1,
+      id: 'S',
+      date: date,
+      splitLabel: label,
+      durationMin: minutes,
+      exerciseCount: 3,
+      prCount: prs,
+      tonnageKg: 500,
+    );
+
+    testWidgets('shows the date, the name and one meta line', (tester) async {
+      await tester.pumpWidget(card(FakeSessionRepository([]), session: row()));
+      expect(find.text('23'), findsOneWidget);
+      expect(find.text('SEP'), findsOneWidget);
+      // The name alone; its focus opens the meta line.
+      expect(find.text('Upper A'), findsOneWidget);
+      expect(
+        find.text(
+          [
+            'Push',
+            '3\u00a0exercises',
+            '40\u00a0min',
+          ].join(historyMetaSeparator),
+        ),
+        findsOneWidget,
+      );
+      expect(historyMetaSeparator, '\u00a0· ');
+    });
+
+    testWidgets('a count stays with its noun when the meta line wraps '
+        '(320 dp, 2.0x, de)', (tester) async {
+      tester.view.physicalSize = const Size(640, 1800);
+      tester.view.devicePixelRatio = 2;
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final de = lookupAppLocalizations(const Locale('de'));
+      await tester.pumpWidget(
+        wrapL10n(
+          SingleChildScrollView(
+            child: SessionCard(
+              session: HistorySessionRow(
+                localRevision: 1,
+                id: 'S',
+                date: '2026-09-23',
+                splitLabel: 'Oberkörper · Brust und Schultern',
+                durationMin: 57,
+                exerciseCount: 1,
+                prCount: 2,
+                tonnageKg: 500,
+              ),
+              catalogMap: catalog,
+              sessionRepo: FakeSessionRepository([]),
+              units: UnitService(),
+            ),
+          ),
+          locale: const Locale('de'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final meta = [
+        'Brust und Schultern',
+        de.historyExerciseCountShort(1),
+        de.plainHistoryDurationMinutes(57),
+      ].join(historyMetaSeparator);
+      expect(de.historyExerciseCountShort(1), '1\u00a0Übung');
+      expect(de.plainHistoryDurationMinutes(57), '57\u00a0Min.');
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: find.text(meta), matching: find.byType(RichText)),
+      );
+      double lineOf(int offset) => paragraph
+          .getOffsetForCaret(TextPosition(offset: offset), Rect.zero)
+          .dy;
+      expect(
+        lineOf(meta.length - 1),
+        greaterThan(lineOf(0)),
+        reason: 'the line must wrap for this to prove anything',
+      );
+      // Every no-break space keeps both of its neighbours on one line.
+      for (var i = 0; i < meta.length; i++) {
+        if (meta[i] != '\u00a0') continue;
+        expect(lineOf(i - 1), lineOf(i + 1), reason: 'split at $i of "$meta"');
+      }
+      expect(tester.takeException(), isNull);
+      expectNoSplitWords(tester, within: find.byType(SessionCard));
+    });
+
+    testWidgets('the meta line skips the parts a workout lacks', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        card(
+          FakeSessionRepository([]),
+          session: row(label: 'Upper A', minutes: null),
+        ),
+      );
+      expect(find.text('Upper A'), findsOneWidget);
+      expect(find.text('3\u00a0exercises'), findsOneWidget);
+      await tester.pumpWidget(
+        card(FakeSessionRepository([]), session: row(label: null)),
+      );
+      expect(find.text('—'), findsOneWidget);
+      expect(
+        find.text(
+          ['3\u00a0exercises', '40\u00a0min'].join(historyMetaSeparator),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('carries the PR mark and count only with PRs', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final mark = find.byKey(const Key('history-pr-count'));
+      await tester.pumpWidget(card(FakeSessionRepository([]), session: row()));
+      expect(mark, findsNothing);
+      expect(findGlyph(AlkionGlyph.energy), findsNothing);
+      await tester.pumpWidget(
+        card(FakeSessionRepository([]), session: row(prs: 3)),
+      );
+      expect(mark, findsOneWidget);
+      expect(
+        find.descendant(of: mark, matching: findGlyph(AlkionGlyph.energy)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: mark, matching: find.text('3')),
+        findsOneWidget,
+      );
+      // Spoken as words in the row's one node, never a bare "3".
+      final header = tester.getSemantics(
+        find.byKey(const ValueKey('history-expand-S')),
+      );
+      expect(header.label, contains(l.historyPrCount(3)));
+      semantics.dispose();
+    });
+
+    testWidgets('shows no relative age and no coverage text', (tester) async {
+      final today = isoDate(DateTime.now());
+      for (final evidence in [
+        null,
+        historyVolumeOf([storedSet('x')]),
+        historyVolumeOf([storedSet('80'), storedSet('x')]),
+      ]) {
+        await tester.pumpWidget(
+          card(
+            FakeSessionRepository([]),
+            session: HistorySessionRow(
+              localRevision: 1,
+              id: 'S',
+              date: today,
+              splitLabel: 'Upper A',
+              exerciseCount: 1,
+              prCount: 0,
+              tonnageKg: 500,
+              volumeEvidence: evidence,
+            ),
+          ),
+        );
+        expect(find.textContaining(localizedDaysAgo(l, today)), findsNothing);
+        for (final coverage in [
+          l.alkionVolumeNoEvidence,
+          l.historyKnownSetsShort(0, 1),
+          l.historyKnownSetsShort(1, 2),
+        ]) {
+          expect(find.textContaining(coverage), findsNothing);
+        }
+      }
+    });
+
+    testWidgets('is flat: no card, clip or border; the press spans the width '
+        'and the hairline is inset 16 dp', (tester) async {
+      tester.view.physicalSize = const Size(412, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        card(FakeSessionRepository([]), session: row(prs: 1)),
+      );
+      final within = find.byType(SessionCard);
+      for (final type in [WCard, Card, ClipRRect]) {
+        expect(
+          find.descendant(of: within, matching: find.byType(type)),
+          findsNothing,
+          reason: '$type',
+        );
+      }
+      for (final box in tester.widgetList<DecoratedBox>(
+        find.descendant(of: within, matching: find.byType(DecoratedBox)),
+      )) {
+        final d = box.decoration;
+        if (d is BoxDecoration) {
+          expect(d.border, isNull);
+          expect(d.borderRadius, isNull);
+        }
+      }
+      final header = find.byKey(const ValueKey('history-expand-S'));
+      expect(tester.getRect(header).left, 0);
+      expect(tester.getRect(header).right, 412);
+      expect(tester.getSize(header).height, greaterThanOrEqualTo(76));
+      final style = tester.widget<TextButton>(header).style!;
+      expect(style.shape!.resolve({}), const RoundedRectangleBorder());
+      final hairline = tester
+          .widgetList<ColoredBox>(
+            find.descendant(of: within, matching: find.byType(ColoredBox)),
+          )
+          .where((b) => b.color == tester.element(within).tokens.line)
+          .map((b) => tester.getRect(find.byWidget(b)))
+          .where((r) => r.height == 1);
+      expect(hairline.single.left, 16);
+      expect(hairline.single.right, 412 - 16);
+    });
   });
 
   testWidgets('a confirmed Delete removes the session and reports it', (
@@ -490,37 +719,24 @@ void main() {
     });
   }
 
-  testWidgets('the header coverage line reads History evidence', (
-    tester,
-  ) async {
-    HistorySessionRow withSets(List<LoggedSet> sets) => HistorySessionRow(
-      localRevision: 1,
-      id: 'S',
-      date: '2026-09-23',
-      exerciseCount: 1,
-      prCount: 0,
-      tonnageKg: double.infinity,
-      volumeEvidence: historyVolumeOf(sets),
-    );
-    final repo = FakeSessionRepository([]);
-    final cases = <(HistorySessionRow, String?)>[
-      (sessionRow(), l.alkionVolumeNoEvidence),
-      (withSets([storedSet('NaN'), storedSet('')]), l.alkionVolumeNoEvidence),
+  test('the coverage line reads History evidence', () {
+    HistoryVolumeEvidence? of(List<LoggedSet>? sets) =>
+        sets == null ? null : historyVolumeOf(sets);
+    final cases = <(List<LoggedSet>?, String?)>[
+      // No evidence at all, and none known: said so.
+      (null, l.alkionVolumeNoEvidence),
+      ([storedSet('NaN'), storedSet('')], l.alkionVolumeNoEvidence),
+      // Partial: the known count.
       (
-        withSets([storedSet(List.filled(400, '9').join()), storedSet('x')]),
-        l.plainHistoryKnownSets(1, 2),
+        [storedSet(List.filled(400, '9').join()), storedSet('x')],
+        l.historyKnownSetsShort(1, 2),
       ),
-      (withSets([storedSet('80')]), null),
-      (withSets([]), null),
+      // Full or empty: no line.
+      ([storedSet('80')], null),
+      ([], null),
     ];
-    for (final (row, line) in cases) {
-      await tester.pumpWidget(card(repo, session: row));
-      for (final text in [
-        l.alkionVolumeNoEvidence,
-        l.plainHistoryKnownSets(1, 2),
-      ]) {
-        expect(find.text(text), text == line ? findsOneWidget : findsNothing);
-      }
+    for (final (sets, line) in cases) {
+      expect(historyCoverageLine(l, of(sets)), line, reason: '$sets');
     }
     expect(historyVolumeOf([]).state, HistoryVolumeState.empty);
   });
@@ -699,6 +915,25 @@ void main() {
       expect(find.text('15 reps'), findsOneWidget);
       expect(find.textContaining('Load (kg)'), findsNothing);
       expect(find.textContaining('Repetitions:'), findsNothing);
+    });
+
+    testWidgets('a set with no valid metric keeps the dash, in order', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        card(FakeSessionRepository([...sets, typedSet('t3', 3, {})])),
+      );
+      await expand(tester);
+      final texts = [
+        for (final t in tester.widgetList<Text>(
+          find.descendant(
+            of: find.byType(Wrap).first,
+            matching: find.byType(Text),
+          ),
+        ))
+          t.data ?? t.textSpan!.toPlainText(),
+      ];
+      expect(texts, ['142.5 kg × 12 · 30 s', '15 reps', '—']);
     });
 
     for (final code in ['en', 'de', 'it']) {
