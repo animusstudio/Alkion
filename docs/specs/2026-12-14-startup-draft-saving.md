@@ -2,7 +2,7 @@
 
 2026-12-14 · Full lane (store open integrity check, catalog verification, draft durability) · **Approved** by the owner on 2026-12-14. Design review passed after two revisions.
 Plan: [startup and draft saving](../plans/2026-12-14-startup-draft-saving.md).
-Source: the 2026-12-14 performance analysis. Owner decisions of 2026-12-14 are marked "owner".
+Source: a performance analysis of 2026-12-14, kept outside this tree. Owner decisions of 2026-12-14 are marked "owner".
 Baseline: the [History and Progress UI](../plans/2026-12-11-history-progress-ui.md) branch, schema version 8.
 
 ## Outcome
@@ -17,7 +17,7 @@ Baseline: the [History and Progress UI](../plans/2026-12-11-history-progress-ui.
 
 No stored byte, schema, refusal code or check is removed or weakened.
 
-## Current behavior
+## Behavior before this change
 
 **Store open.** The preflight in `lib/store/local_store.dart` runs on a worker isolate with
 ownership held. It refuses a main file shorter than a database header and any of the main
@@ -38,15 +38,15 @@ recovery tool behind `make -C app alkion-store-recovery` has one case, which cha
 byte of a 64 MiB main file as soon as the copy appears and relies on the hashing time for the
 change to land before a check.
 
-Cost on the host for the synthetic year (60 MB): the open takes 1.17 to 1.21 s, of which about
+Cost on the host for a 60 MB synthetic store: the open takes 1.17 to 1.21 s, of which about
 1.09 s is the three hash passes (361 to 382 ms each, pure Dart). Reading a file takes 9 ms, the
 copy 12 ms, `integrity_check` 18 ms. A chunked byte comparison of a file of that size with its
 copy takes 14 to 20 ms. The cost grows with the store, and each pass allocates the file size.
 
 **Catalog verification.** `lib/main.dart` runs, in order, the store open, the kept-generation
 local state, the settings loads, the loading mark (presented synchronously), then
-`loadBundledCatalog`. Nothing in the catalog load depends on the store. The load takes 0.4 to
-0.5 s on the host. The bundled loader catches its own errors, including those of its worker,
+`loadBundledCatalog`. Nothing in the catalog load depends on the store. The analysis measured the
+load at 0.4 to 0.5 s on the host. The bundled loader catches its own errors, including those of its worker,
 and returns them as a result; only an injected loader can throw, and such a throw fails the
 runtime open. Inside the load the reader hashes every file once and decodes the four data
 files once; building the bundle from bytes (`lib/catalog/catalog_public_bundle.dart`) then
@@ -75,7 +75,8 @@ them.
 - **S1 The detector compares bytes with the inspected copy (owner).** After the unsafe
   artifact check, the inventory of lengths and the size limit, the preflight copies main, WAL
   and SHM into the inspection directory, SHM under a name SQLite does not open. The capture
-  exists only when all three copies completed; a copy whose length differs from its inventory
+  exists only when every file in the inventory was copied (an absent WAL or SHM has no
+  copy); a copy whose length differs from its inventory
   length refuses at once with `inspection_source_changed`. Each of the two existing
   checkpoints (after the capture, and last in `finally`) refuses with
   `inspection_source_changed` unless each file present in the inventory is still a regular
@@ -129,7 +130,10 @@ them.
   commit, on the persistence tail, it saves a value save that is still owed, the way it
   settles an uncertain save today, so the stored draft equals memory while a finish is
   pending or has failed. `flushPersistence` keeps its meaning as the lifecycle, transfer,
-  backup and close barrier.
+  backup and close barrier. Leaving the live screen flushes owed work before the
+  notification refresh, and a flush that fails there is reported once and skips the
+  refresh. The "logged" cue waits for the write that holds the logged set, not for a
+  value save that a later tick owes.
 - **S7 The timed save is not pushed back and writes the newest state.** A value tick marks
   the save owed and arms the one second timer only when no timer is armed. It neither cancels
   an armed timer nor advances the save epoch; a timed save copies the state when it fires, so
