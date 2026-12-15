@@ -350,10 +350,6 @@ enum _Phase {
   /// minimum display.
   skeleton,
 
-  /// The content is laid out under the whole cover for one frame, so the
-  /// dissolve's length can follow its size.
-  covered,
-
   /// The front is moving.
   revealing,
 
@@ -372,9 +368,8 @@ class _GlyphRevealState extends State<GlyphReveal> {
   bool _shownLongEnough = false;
   bool _muted = false;
   bool _reduced = false;
+  bool _started = false;
   int _reveals = 0;
-  Duration _duration = Duration.zero;
-  int _steps = 1;
 
   @override
   void initState() {
@@ -382,7 +377,7 @@ class _GlyphRevealState extends State<GlyphReveal> {
     _phase = widget.loading
         ? _Phase.pending
         : widget.revealOnMount
-        ? _Phase.covered
+        ? _Phase.revealing
         : _Phase.shown;
   }
 
@@ -402,11 +397,9 @@ class _GlyphRevealState extends State<GlyphReveal> {
     }
     if (!_started) {
       _started = true;
-      if (_phase == _Phase.covered) _replaceSkeleton();
+      if (_phase == _Phase.revealing) _replaceSkeleton();
     }
   }
-
-  bool _started = false;
 
   /// A muted ticker mode stops every timer, and a finished load shows its
   /// content at once.
@@ -440,39 +433,15 @@ class _GlyphRevealState extends State<GlyphReveal> {
     });
   }
 
-  /// The load has ended and the shown skeleton has had its minimum display.
+  /// The load has ended and the shown skeleton has had its minimum display:
+  /// the front starts in this frame.
   void _replaceSkeleton() {
     if (!_animates || widget.shape == GlyphRevealShape.none) {
       _phase = _Phase.shown;
       return;
     }
-    _phase = _Phase.covered;
-    _measureSoon();
-  }
-
-  bool _measuring = false;
-
-  /// After the frame that lays the content out under the cover, starts the
-  /// dissolve with a length for that size.
-  void _measureSoon() {
-    if (_measuring) return;
-    _measuring = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _measuring = false;
-      if (!mounted || _phase != _Phase.covered) return;
-      final box = context.findRenderObject();
-      final size = box is RenderBox && box.hasSize ? box.size : Size.zero;
-      final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
-      final steps = size.isEmpty
-          ? 1
-          : _grid.of(size, GlyphReveal.cellSize(dpr), widget.shape).steps;
-      setState(() {
-        _steps = steps;
-        _duration = Motion.ticks(steps - 1);
-        _reveals++;
-        _phase = _Phase.revealing;
-      });
-    });
+    _phase = _Phase.revealing;
+    _reveals++;
   }
 
   @override
@@ -495,7 +464,7 @@ class _GlyphRevealState extends State<GlyphReveal> {
         _phase = _Phase.shown;
       case _Phase.skeleton:
         if (_shownLongEnough) _replaceSkeleton();
-      case _Phase.covered || _Phase.revealing || _Phase.shown:
+      case _Phase.revealing || _Phase.shown:
         break;
     }
   }
@@ -539,7 +508,7 @@ class _GlyphRevealState extends State<GlyphReveal> {
             key: const ValueKey(#glyphRevealContent),
             // Content that a dissolve will uncover takes no entrance of its
             // own.
-            covered: phase != _Phase.pending && phase != _Phase.shown,
+            covered: phase == _Phase.skeleton || phase == _Phase.revealing,
             child: RepaintBoundary(child: built),
           );
     if (content == null) {
@@ -557,8 +526,7 @@ class _GlyphRevealState extends State<GlyphReveal> {
     final Widget? layer = switch (phase) {
       _Phase.shown => null,
       _Phase.pending => overlay(ColoredBox(color: cover)),
-      _Phase.skeleton ||
-      _Phase.covered => overlay(ColoredBox(color: cover, child: skeleton)),
+      _Phase.skeleton => overlay(ColoredBox(color: cover, child: skeleton)),
       _Phase.revealing => overlay(_dissolve(context, cover, skeleton)),
     };
     return Stack(
@@ -567,54 +535,81 @@ class _GlyphRevealState extends State<GlyphReveal> {
     );
   }
 
+  /// The moving front. It runs on the clock of the shape's longest dissolve
+  /// and ends as soon as the cells of the content's own size are clear, so a
+  /// small box is done sooner and the length is known from this frame's
+  /// layout.
   Widget _dissolve(BuildContext context, Color cover, Widget skeleton) {
     final highlight = widget.highlight ?? context.tokens.text;
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
     final front = widget.front ?? Motion.revealFront;
-    final steps = _steps;
-    final duration = _duration;
+    final longest = Motion.ticks(_RevealGrid.longest(widget.shape) - 1);
     return EventProgress(
       event: _reveals,
       onMount: true,
-      duration: duration,
+      duration: longest,
       curve: Motion.stepCurve,
-      builder: (context, t) {
-        if (t >= 1) {
-          _finished();
-          return const SizedBox.shrink();
-        }
-        final at = front == RevealFront.stepped
-            ? math.min(Motion.tickAt(duration * t) + 1, steps) / steps
-            : t;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            ClipPath(
-              clipper: GlyphRevealClipper._(
-                progress: at,
-                shape: widget.shape,
-                mode: front,
-                dpr: dpr,
-                grid: _grid,
-              ),
-              child: ColoredBox(color: cover, child: skeleton),
-            ),
-            CustomPaint(
-              painter: _DissolvePainter(
-                progress: at,
-                shape: widget.shape,
-                mode: front,
-                field: _field,
-                grid: _grid,
-                highlight: highlight,
-                dpr: dpr,
-              ),
-            ),
-          ],
-        );
-      },
+      builder: (context, t) => LayoutBuilder(
+        builder: (context, box) {
+          final size = box.biggest;
+          final steps = size.isEmpty
+              ? 1
+              : _grid.of(size, GlyphReveal.cellSize(dpr), widget.shape).steps;
+          final elapsed = longest * t;
+          final at = t >= 1
+              ? 1.0
+              : front == RevealFront.stepped
+              ? math.min(Motion.tickAt(elapsed) + 1, steps) / steps
+              : math.min(
+                  1.0,
+                  steps <= 1
+                      ? 1.0
+                      : elapsed.inMicroseconds /
+                            Motion.ticks(steps - 1).inMicroseconds,
+                );
+          if (at >= 1) {
+            _finished();
+            return const SizedBox.shrink();
+          }
+          return _front(at, front, dpr, cover, highlight, skeleton);
+        },
+      ),
     );
   }
+
+  Widget _front(
+    double at,
+    RevealFront front,
+    double dpr,
+    Color cover,
+    Color highlight,
+    Widget skeleton,
+  ) => Stack(
+    fit: StackFit.expand,
+    children: [
+      ClipPath(
+        clipper: GlyphRevealClipper._(
+          progress: at,
+          shape: widget.shape,
+          mode: front,
+          dpr: dpr,
+          grid: _grid,
+        ),
+        child: ColoredBox(color: cover, child: skeleton),
+      ),
+      CustomPaint(
+        painter: _DissolvePainter(
+          progress: at,
+          shape: widget.shape,
+          mode: front,
+          field: _field,
+          grid: _grid,
+          highlight: highlight,
+          dpr: dpr,
+        ),
+      ),
+    ],
+  );
 }
 
 /// Holds its child's space; while [hidden] it neither paints, takes
@@ -1095,13 +1090,13 @@ class _RevealGrid {
   bool get empty => cols == 0 || rows == 0;
 
   /// [Motion.tick]s of a dissolve: two rings or rows per tick, so a small
-  /// card is done sooner than a whole screen, up to the shape's longest.
-  int get steps {
-    final longest = Motion.ticksIn(
-      shape == GlyphRevealShape.sweep ? Motion.revealSweep : Motion.reveal,
-    );
-    return ((span + 1) ~/ 2).clamp(2, longest);
-  }
+  /// card is done sooner than a whole screen, up to the shape's [longest].
+  int get steps => ((span + 1) ~/ 2).clamp(2, longest(shape));
+
+  /// The most [Motion.tick]s a dissolve of [shape] takes.
+  static int longest(GlyphRevealShape shape) => Motion.ticksIn(
+    shape == GlyphRevealShape.sweep ? Motion.revealSweep : Motion.reveal,
+  );
 
   /// The front at [progress] (0 to 1): the rings before it are uncovered.
   /// Stepped, it lies on a ring boundary.
