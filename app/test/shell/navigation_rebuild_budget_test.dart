@@ -150,6 +150,46 @@ final class _App {
   late AlkionRuntime runtime;
   final rebuilds = RebuildCounter();
 
+  /// Builds (first and again) since the last [reset], by the nearest owner:
+  /// a tab screen, the tab bar or the live workout screen, else the shell.
+  final owners = <String, int>{};
+  RebuildDirtyWidgetCallback? _previousHook;
+
+  static const _ownerTypes = {
+    'TodayScreen',
+    'ProgressScreen',
+    'HistoryScreen',
+    'PlanScreen',
+    'ProfileScreen',
+    'WTabBar',
+    'ActiveSessionScreen',
+  };
+
+  void _attribute(Element element, bool builtOnce) {
+    _previousHook?.call(element, builtOnce);
+    var owner = 'shell';
+    element.visitAncestorElements((ancestor) {
+      final type = ancestor.widget.runtimeType.toString();
+      if (!_ownerTypes.contains(type)) return true;
+      owner = type;
+      return false;
+    });
+    owners[owner] = (owners[owner] ?? 0) + 1;
+  }
+
+  void reset() {
+    rebuilds.reset();
+    owners.clear();
+  }
+
+  /// The counts and the owners that built most, for a failure message.
+  String get summary {
+    final entries = owners.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    return '${rebuilds.summary}; builds by owner: '
+        '${entries.map((e) => '${e.key}: ${e.value}').join(', ')}';
+  }
+
   Future<void> open(WidgetTester tester) async {
     setPhone(tester, width: 420, height: 933);
     await tester.runAsync(() async {
@@ -183,6 +223,8 @@ final class _App {
       await _seedTraining(runtime.store, bundle);
     });
     rebuilds.install();
+    _previousHook = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = _attribute;
     await tester.pumpWidget(
       AlkionApp(
         runtime: runtime,
@@ -193,6 +235,8 @@ final class _App {
   }
 
   Future<void> close(WidgetTester tester) async {
+    debugOnRebuildDirtyWidget = _previousHook;
+    _previousHook = null;
     rebuilds.uninstall();
     await tester.pumpWidget(const SizedBox());
     await settleReal(tester, ticks: 5);
@@ -245,8 +289,34 @@ final class _App {
     await settleReal(tester, ticks: 10);
   }
 
-  /// Pumps until a stretch of frames rebuilds nothing, so late reads from
-  /// earlier steps (a stream's first rows, a one-shot load) are not counted.
+  /// Pumps, a frame at a time with real time between frames, until [done]
+  /// completes. Store work started from the app runs in the test's fake
+  /// zone, so it needs both.
+  Future<void> pumpUntil(WidgetTester tester, Future<void> done) async {
+    var finished = false;
+    unawaited(done.whenComplete(() => finished = true));
+    for (var i = 0; i < 4000 && !finished; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(finished, isTrue, reason: 'the store answered');
+  }
+
+  /// Waits until the store has answered everything asked of it so far: the
+  /// preference writes, then a read queued behind every queued read, write
+  /// and watch result (the store runs them one at a time, in order).
+  Future<void> storeIdle(WidgetTester tester) async {
+    await pumpUntil(tester, runtime.settings.flushPersistence());
+    await pumpUntil(tester, runtime.units.flushPersistence());
+    await pumpUntil(tester, runtime.store.readTransaction((_) async {}));
+  }
+
+  /// Pumps until the store is idle and a stretch of frames after it rebuilds
+  /// nothing, so late reads from earlier steps (a stream's first rows, a
+  /// one-shot load) are not counted. Rebuilds alone are not enough: a queued
+  /// store answer can take longer than any stretch of quiet frames.
   ///
   /// With [allowTicking], the once-a-second workout clocks may rebuild: the
   /// stretch then only has to stay under a few dozen rebuilds.
@@ -255,11 +325,12 @@ final class _App {
     bool allowTicking = false,
   }) async {
     for (var i = 0; i < 40; i++) {
-      rebuilds.reset();
+      reset();
+      await storeIdle(tester);
       await settleReal(tester, ticks: 15);
       if (rebuilds.rebuilds <= (allowTicking ? 100 : 0)) return;
     }
-    fail('the app never went quiet: ${rebuilds.summary}');
+    fail('the app never went quiet: $summary');
   }
 
   /// Rebuilds caused by [action] and the [frames] 60 Hz frames after it
@@ -271,7 +342,7 @@ final class _App {
     bool quiet = true,
   }) async {
     if (quiet) await settleQuiet(tester);
-    rebuilds.reset();
+    reset();
     await action();
     for (var i = 0; i < frames; i++) {
       await tester.runAsync(
@@ -326,7 +397,7 @@ void main() {
       expect(
         counted.rebuilds,
         lessThanOrEqualTo(_tabBudget),
-        reason: 'tab $from to $to: ${counted.summary}',
+        reason: 'tab $from to $to: ${app.summary}',
       );
     }
     await app.close(tester);
@@ -364,10 +435,10 @@ void main() {
       expect(
         counted.rebuildsByType[screen],
         isNull,
-        reason: '$screen rebuilt: ${counted.summary}',
+        reason: '$screen rebuilt: ${app.summary}',
       );
     }
-    expect(counted.rebuilds, lessThanOrEqualTo(80), reason: counted.summary);
+    expect(counted.rebuilds, lessThanOrEqualTo(80), reason: app.summary);
     await app.close(tester);
   });
 
@@ -425,7 +496,7 @@ void main() {
       await tester.pump();
       expect(tester.hasRunningAnimations, isFalse);
     });
-    expect(counted.rebuilds, lessThan(_settingBudget), reason: counted.summary);
+    expect(counted.rebuilds, lessThan(_settingBudget), reason: app.summary);
     expect(identical(materialApp().theme, theme), isTrue);
 
     unawaited(settings.setAccent(const Color(0xFF3D7BFF)));
@@ -480,7 +551,7 @@ void main() {
         expect(
           change.rebuilds,
           lessThanOrEqualTo(_sectionBudget),
-          reason: '${from.name} to ${to.name}, first frame: ${change.summary}',
+          reason: '${from.name} to ${to.name}, first frame: ${app.summary}',
         );
 
         await app.section(tester, from);
@@ -491,7 +562,7 @@ void main() {
         expect(
           counted.rebuilds,
           lessThanOrEqualTo(_sectionCeiling),
-          reason: '${from.name} to ${to.name}: ${counted.summary}',
+          reason: '${from.name} to ${to.name}: ${app.summary}',
         );
         for (final other in ProgressSection.values) {
           if (other == from || other == to) continue;
