@@ -20,8 +20,15 @@ Future<void> _push(WidgetTester tester) async {
           body: TextButton(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) =>
-                    const Scaffold(body: SizedBox.expand(key: _page)),
+                builder: (_) => const Scaffold(
+                  body: SizedBox.expand(
+                    key: _page,
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: TextField(),
+                    ),
+                  ),
+                ),
               ),
             ),
             child: const Text('open'),
@@ -117,18 +124,34 @@ void main() {
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     await _push(tester);
     expect(_rise(tester), 0);
-    expect(
-      find.ancestor(
-        of: find.byKey(_page, skipOffstage: false),
-        matching: find.byType(FadeTransition, skipOffstage: false),
-      ),
-      findsNothing,
-    );
+    expect(_opacity(tester), 1);
     expect(tester.hasRunningAnimations, isFalse);
     _pop(tester);
     await tester.pump();
     expect(find.byKey(_page, skipOffstage: false), findsNothing);
     expect(tester.hasRunningAnimations, isFalse);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a page keeps its state when reduced motion changes', (
+    tester,
+  ) async {
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await _push(tester);
+    await tester.pump(Motion.slow);
+    final field = find.byType(TextField, skipOffstage: false);
+    await tester.enterText(field, 'kept');
+    final state = tester.state(field);
+    for (final features in [
+      FakeAccessibilityFeatures.allOn,
+      const FakeAccessibilityFeatures(),
+    ]) {
+      tester.platformDispatcher.accessibilityFeaturesTestValue = features;
+      await tester.pump();
+      expect(tester.state(field), same(state));
+      expect(find.text('kept'), findsOneWidget);
+      expect(_opacity(tester), 1);
+      expect(_rise(tester), 0);
+    }
   });
 }
