@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:alkion/theme/motion.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_repository.dart';
@@ -178,7 +179,7 @@ void main() {
         await tester.tap(find.text('open'));
         await settleReal(tester, ticks: 5);
         await tester.tap(find.byKey(const Key('set-line-s0')));
-        await settleReal(tester, ticks: 3);
+        await settleReal(tester, ticks: 8);
         // Every attempt fails until the "next flush" below.
         fault.remaining = 1000;
         await tester.tap(find.byKey(const Key('rir-2')));
@@ -201,7 +202,7 @@ void main() {
         }
 
         await tester.tap(find.byKey(const Key('set-line-s1')));
-        await settleReal(tester, ticks: 3);
+        await settleReal(tester, ticks: 8);
         await dismissFailure();
         await tester.tap(find.byKey(const Key('rir-3')));
         await tester.pump(const Duration(milliseconds: 450));
@@ -325,12 +326,18 @@ void main() {
   ) async => (await tester.runAsync(() => harness.database.store.getAll(sql)))!;
 
   Future<void> rir(WidgetTester tester, String set, int chip) async {
-    final open =
-        tester.widget<AlkionIcon>(find.byKey(Key('set-chevron-$set'))).glyph ==
-        AlkionGlyph.chevronDown;
+    final open = tester
+        .widget<FoldChevron>(
+          find.ancestor(
+            of: find.byKey(Key('set-chevron-$set')),
+            matching: find.byType(FoldChevron),
+          ),
+        )
+        .open;
     if (!open) {
       await tester.tap(find.byKey(Key('set-line-$set')));
-      await settleReal(tester, ticks: 3);
+      // Until the card has folded open.
+      await settleReal(tester, ticks: 8);
     }
     await tester.tap(find.byKey(Key('rir-$chip')));
     await tester.pump(const Duration(milliseconds: 450));
@@ -692,7 +699,7 @@ void main() {
       await tester.tap(find.byKey(const Key('add-set')));
       await settleReal(tester, ticks: 3);
       await tester.tap(find.byKey(const Key('set-line-s1')));
-      await settleReal(tester, ticks: 3);
+      await settleReal(tester, ticks: 8);
       await tester.tap(find.byKey(const Key('delete-set')));
       await settleReal(tester, ticks: 3);
       await tester.tap(find.text('Delete'));
