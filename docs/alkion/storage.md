@@ -36,16 +36,26 @@ program ignoring the lock is outside that barrier.
 Before configuring an existing database, the opener holds ownership and records
 the main/WAL/SHM existence and lengths. Total inspection input is bounded to
 512 MiB; oversized input is preserved and refused. Main, WAL and SHM are then
-copied into a fresh owned temporary inspection directory, the SHM under a name
-SQLite does not open. This capture exists only once every copy has its inventory
+copied into a fresh owned inspection directory in the system temporary
+directory, the SHM under a name SQLite does not open. On Android this is
+expected to be inside the app's own cache storage; that has not been verified
+on a device. This capture exists only once every copy has its inventory
 length; a copy of another length is refused at once as `inspection_source_changed`.
+A copy that fails, a source file gone before its copy, or a temporary directory
+that cannot be created is refused as `corrupt_schema_preserved` without a
+comparison, also when the source changed meanwhile.
 At two checkpoints, after the capture and last after inspection, each original
 file must still be a regular file, not a link, with its inventory length and
 bytes equal to its copy, and each file absent from the inventory must still be
 absent; otherwise, or when a copy is missing or unreadable, the open is refused
-as `inspection_source_changed`. The comparison reads both files in 64 KiB chunks
-and holds neither in memory; no store file is hashed. A capture lost from
-temporary storage is a refusal, never an acceptance. Inspection opens the copy
+as `inspection_source_changed`. The last comparison runs only when the capture
+exists, and its refusal replaces any refusal from inspection. The comparison
+reads both files in 64 KiB chunks and holds neither in memory; no store file is
+hashed. A capture lost from temporary storage is a refusal, never an
+acceptance, and so is an inspection directory gone from temporary storage: it
+is refused as a changed source, and its absence at cleanup is not an error. A
+source file that cannot be read at a checkpoint keeps its file system error
+form (see below). Inspection opens the copy
 READONLY, observing committed WAL. It never uses an immutable main-only
 inspection. SQLite can create disposable sidecars on the copy, including its own
 SHM; original paths are untouched. The inspection directory is removed after
@@ -95,9 +105,10 @@ or the preserved bytes.
 Errors keep their pre-worker form. Inside the checks, a `StoreException`
 keeps its category and any other error is refused as
 `corrupt_schema_preserved`. An error from the cleanup after the checks (the
-final checkpoint, closing the inspection reader, removing the inspection
-directory) keeps its own type and category: a `StoreException`
-`inspection_source_changed`, or a `FileSystemException`. The worker hands each
+final checkpoint, including reading the source there, closing the inspection
+reader, removing the inspection directory unless it is already gone) keeps
+its own type and category: a `StoreException` `inspection_source_changed`, or
+a `FileSystemException`. The worker hands each
 one to the caller as the same type. A worker that ends without a result or
 cannot start fails the open with an unclassified error, deliberately not a
 `StoreException`: a replace restore treats almost every store category as an
