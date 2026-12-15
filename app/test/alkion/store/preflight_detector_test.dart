@@ -138,6 +138,11 @@ void _apply(Map<String, dynamic> step, String source, String inspection) {
       Directory(target).createSync();
     case 'removeInspection':
       Directory(inspection).deleteSync(recursive: true);
+    case 'lockInspection':
+      // An entry the cleanup cannot remove, in a directory that stays.
+      final locked = Directory(p.join(inspection, _locked))..createSync();
+      File(p.join(locked.path, 'held')).writeAsBytesSync([1], flush: true);
+      Process.runSync('chmod', ['000', locked.path]);
     case 'newerVersion':
       // SQLite's user_version header field, a valid change of equal length.
       final file = File(target).openSync(mode: FileMode.append);
@@ -172,6 +177,9 @@ Map<String, String> _state(String source) => {
       final other => '$other',
     },
 };
+
+/// The entry `lockInspection` leaves in the inspection directory.
+const _locked = 'locked';
 
 void _remove(String path) {
   switch (FileSystemEntity.typeSync(path, followLinks: false)) {
@@ -581,22 +589,50 @@ void main() {
         }
       }
       for (final point in _checkpoints) {
-        test('the whole inspection directory removed at ${point.name} fails '
-            'the open; nothing proceeds on a partial capture', () async {
-          // The capture is gone, so the checkpoint refuses; removing the
-          // already removed directory then fails as the documented cleanup
-          // error, which reaches the caller instead.
-          await full.expectRefused(
-            [_step(point, 'removeInspection')],
-            _changed,
-            matcher: isA<FileSystemException>(),
-          );
+        test('the whole inspection directory removed at ${point.name} '
+            'refuses; its absence at cleanup is no error', () async {
+          // The capture is gone, so the checkpoint refuses, and the cleanup
+          // of a directory that no longer exists leaves that refusal.
+          final points = await full.expectRefused([
+            _step(point, 'removeInspection'),
+          ], _changed);
+          expect(points, _allPoints);
           // The store files were never touched and the profile was released.
           expect(_state(full.path), full.pristineState());
           File(_planPath(full.path)).deleteSync();
           await (await full.open()).close();
         });
       }
+
+      test('a cleanup that fails on an inspection directory that still exists '
+          'keeps its file system error form', () async {
+        if (_canReadModeZero(temp)) {
+          markTestSkipped('the test process can remove a mode-000 directory');
+          return;
+        }
+        full.plan([
+          _step(PreflightPoint.beforeFinalCheckpoint, 'lockInspection'),
+        ]);
+        Object outcome;
+        try {
+          await (await full.open()).close();
+          outcome = 'opened';
+        } catch (error) {
+          outcome = error;
+        } finally {
+          final inspection = full.log().last['inspection'] as String;
+          if (Directory(inspection).existsSync()) {
+            Process.runSync('chmod', ['700', p.join(inspection, _locked)]);
+            Directory(inspection).deleteSync(recursive: true);
+          }
+        }
+        // The final checkpoint passed; removing the directory did not.
+        expect(outcome, isA<PathAccessException>());
+        expect(full.points(), _allPoints);
+        expect(_state(full.path), full.pristineState());
+        File(_planPath(full.path)).deleteSync();
+        await (await full.open()).close();
+      });
     },
   );
 

@@ -481,7 +481,24 @@ final class LocalStore implements LocalDatabase {
           _checkCaptured(path, capture, lengths);
         }
       } finally {
-        inspection?.deleteSync(recursive: true);
+        if (inspection != null) {
+          _removeInspection(inspection);
+        }
+      }
+    }
+  }
+
+  /// Removes the inspection directory. One already gone from temporary
+  /// storage needs no removal: the checkpoint has refused for its lost
+  /// capture, and that refusal stands. Any other failure, or one on a
+  /// directory that still exists, keeps its file system error form.
+  static void _removeInspection(Directory inspection) {
+    try {
+      inspection.deleteSync(recursive: true);
+    } on PathNotFoundException {
+      if (FileSystemEntity.typeSync(inspection.path, followLinks: false) !=
+          FileSystemEntityType.notFound) {
+        rethrow;
       }
     }
   }
