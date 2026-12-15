@@ -36,6 +36,35 @@ final _rows = [
 
 final _history = find.byType(HistoryScreen);
 final _workout = find.byKey(const ValueKey('history-expand-inside'));
+final _title = find.text('History');
+
+/// The title is laid out, at full opacity, and above everything the reveal
+/// lays over the screen.
+void _expectTitle(WidgetTester tester, String when) {
+  expect(_title, findsOneWidget, reason: when);
+  var opacity = 1.0;
+  for (final e
+      in find
+          .ancestor(of: _title, matching: find.byWidgetPredicate((_) => true))
+          .evaluate()) {
+    final w = e.widget;
+    if (w is Opacity) opacity *= w.opacity;
+    if (w is FadeTransition) opacity *= w.opacity.value;
+    if (w is Visibility && !w.visible) opacity = 0;
+  }
+  expect(opacity, 1.0, reason: when);
+  final layer = find.descendant(
+    of: find.byKey(GlyphReveal.overlayKey),
+    matching: find.byType(IgnorePointer),
+  );
+  if (layer.evaluate().isNotEmpty) {
+    expect(
+      tester.getTopLeft(layer.first).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(_title).dy),
+      reason: '$when: the cover reaches over the title',
+    );
+  }
+}
 
 void main() {
   final harness = ScreenHarness();
@@ -70,12 +99,15 @@ void main() {
   }
 
   testWidgets('workouts read within the grace show at once, with no skeleton '
-      'and no dissolve', (tester) async {
+      'and no dissolve; the title shows in every frame', (tester) async {
     final sessions = await mount(tester);
+    _expectTitle(tester, 'first frame');
+    var frame = 0;
     final samples = await traceReveal(
       tester,
       of: _history,
       frames: 40,
+      onFrame: () => _expectTitle(tester, 'frame ${++frame}'),
       atFrame: {
         6: () async {
           sessions.add(_rows);
@@ -93,23 +125,33 @@ void main() {
     await harness.unmount(tester);
   });
 
-  testWidgets('a slower first read shows the skeleton for at least six ticks, '
-      'then the wave uncovers the screen', (tester) async {
+  testWidgets('a slower first read shows the skeleton below the title for '
+      'six full ticks, then the wave uncovers the list; the title shows in '
+      'every frame', (tester) async {
     final sessions = await mount(tester);
-    await tester.pump(Motion.grace + revealFrame);
-    expect(sampleReveal(tester, of: _history).skeleton, isTrue);
-    sessions.add(_rows);
-    await tester.pump();
-    final samples = await traceReveal(tester, of: _history, frames: 100);
+    _expectTitle(tester, 'first frame');
+    var frame = 0;
+    final samples = await traceReveal(
+      tester,
+      of: _history,
+      frames: 130,
+      onFrame: () => _expectTitle(tester, 'frame ${++frame}'),
+      atFrame: {
+        // Just past the grace: the skeleton is up.
+        14: () async => sessions.add(_rows),
+      },
+    );
+    final shown = samples.indexWhere((s) => s.skeleton);
     final uncovered = samples.indexWhere((s) => s.dissolving);
-    expect(uncovered, greaterThan(0));
-    // Shown in the frame at the grace's end, it is uncovered no sooner than
-    // six ticks later.
+    expect(shown, greaterThan(0));
+    expect(uncovered, greaterThan(shown));
+    // On screen from the frame that paints it, the skeleton stays six full
+    // ticks.
     expect(
-      revealFrame * (uncovered + 2),
+      revealFrame * (uncovered - shown),
       greaterThanOrEqualTo(Motion.skeletonMinimum),
     );
-    expect(samples.take(uncovered).every((s) => s.skeleton), isTrue);
+    expect(samples.sublist(shown, uncovered).every((s) => s.skeleton), isTrue);
     final fronts = [
       for (final s in samples)
         if (s.dissolving) s.front,
@@ -121,6 +163,28 @@ void main() {
     expect(samples.last.overlay, isFalse);
     expect(_workout, findsOneWidget);
     expect(tester.binding.transientCallbackCount, 0);
+    await harness.unmount(tester);
+  });
+
+  testWidgets('while the read is covered the title is announced and the '
+      'loading label is the one other node; the summary is announced once '
+      'shown', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final sessions = await mount(tester);
+    await tester.pump(Motion.grace + revealFrame);
+    expect(sampleReveal(tester, of: _history).skeleton, isTrue);
+    expect(find.bySemanticsLabel('History'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Loading')), findsOneWidget);
+    sessions.add(_rows);
+    await tester.pump();
+    await traceReveal(tester, of: _history, frames: 100);
+    expect(find.byKey(GlyphReveal.overlayKey), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('Loading')), findsNothing);
+    expect(
+      find.bySemanticsLabel(RegExp('workout', caseSensitive: false)),
+      findsWidgets,
+    );
+    semantics.dispose();
     await harness.unmount(tester);
   });
 

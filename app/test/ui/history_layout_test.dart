@@ -547,8 +547,10 @@ void main() {
       });
     }
 
-    testWidgets('while the workouts load, every figure is a spoken dash, '
-        'never a zero', (tester) async {
+    testWidgets('while the workouts load, every figure is a dash, never a '
+        'zero, covered by the reveal that alone says it is loading', (
+      tester,
+    ) async {
       final semantics = tester.ensureSemantics();
       final l = lookupAppLocalizations(const Locale('en'));
       await harness.open(tester);
@@ -565,8 +567,9 @@ void main() {
           find.descendant(of: cell, matching: find.text('—')),
           findsOneWidget,
         );
-        expect(tester.getSemantics(cell).label, contains(l.todayStatLoading));
       }
+      // The covered summary is not announced; the reveal's label is.
+      expect(find.bySemanticsLabel(RegExp(l.todayStatLoading)), findsOneWidget);
       for (final zero in ['0', '0kg']) {
         expect(find.text(zero), findsNothing, reason: zero);
       }
