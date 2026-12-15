@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:alkion/catalog/catalog.dart';
 import 'package:alkion/data/active_session_draft.dart';
@@ -529,5 +530,66 @@ void main() {
     expect(launch.manager.hasActive, isTrue);
     await launch.discard(tester);
     await harness.unmount(tester);
+  });
+
+  test('a block changed before the upgrade keeps its older selection, and '
+      'the upgrade still commits', () async {
+    final root = await Directory.systemTemp.createTemp('alkion-upgrade-');
+    final store = await FixtureDatabase.open(root, catalog: true);
+    final controllers = <ActiveSessionController>[];
+    try {
+      final old = SyntheticMuscleCatalog();
+      final current = SyntheticMuscleCatalog(previous: old, role: 'secondary');
+      final bundle = current.load();
+      await seedOlderDay(store, old);
+      final day = (await DayTemplateRepository.local(
+        store,
+      ).watchDays().first).single;
+      Future<ActiveSessionController> build() async {
+        final controller = ActiveSessionController();
+        controllers.add(controller);
+        await controller.buildFromTemplate(
+          day,
+          exerciseRepo: ExerciseRepository.local(store),
+          sessionRepo: SessionRepository.local(store),
+          currentBundle: bundle,
+        );
+        return controller;
+      }
+
+      final controller = await build();
+      final block = controller.draft.blocks.single;
+      final older = block.catalogSelection;
+      expect(older!.bundleDigest, isNot(bundle.digest));
+      block.workingSets.first.done = true;
+      await controller.upgradeSelections(SessionRepository.local(store));
+      expect(identical(block.catalogSelection, older), isTrue);
+      expect(
+        block.workingSets.map((s) => s.catalog!.selection.bundleDigest),
+        everyElement(older.bundleDigest),
+      );
+
+      // The context was upgraded: the next build takes it without a write.
+      final counter = StoreCallCounter(store);
+      final next = ActiveSessionController();
+      controllers.add(next);
+      await next.buildFromTemplate(
+        day,
+        exerciseRepo: ExerciseRepository.local(counter),
+        sessionRepo: SessionRepository.local(counter),
+        currentBundle: bundle,
+      );
+      expect(counter.total, 1, reason: counter.summary());
+      expect(
+        next.draft.blocks.single.catalogSelection!.bundleDigest,
+        bundle.digest,
+      );
+    } finally {
+      for (final c in controllers) {
+        c.dispose();
+      }
+      await store.close();
+      await root.delete(recursive: true);
+    }
   });
 }
