@@ -48,6 +48,21 @@ Future<void> _until(bool Function() done) async {
   }
 }
 
+/// Whether this process can read a mode-000 file in [temp] (it runs as
+/// root, say), so taking a mode away fails nothing.
+bool _ignoresFileModes(Directory temp) {
+  final probe = File('${temp.path}/mode-zero-probe')..writeAsBytesSync([1]);
+  Process.runSync('chmod', ['000', probe.path]);
+  try {
+    probe.openSync().closeSync();
+    return true;
+  } on FileSystemException {
+    return false;
+  } finally {
+    probe.deleteSync();
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -175,16 +190,25 @@ void main() {
       return temp;
     }
 
+    /// Closes every presented runtime and deletes [temp]. Each path in
+    /// [locked] gets its modes back first, so a test that failed while a
+    /// directory was locked reports only its own failure.
     Future<void> closeAll(
       WidgetTester tester,
       Directory? temp,
-      List<Widget> presented,
-    ) => tester.runAsync(() async {
-      for (final app in presented.whereType<AlkionApp>()) {
-        await app.runtime.close();
+      List<Widget> presented, {
+      List<String> locked = const [],
+    }) {
+      for (final path in locked) {
+        Process.runSync('chmod', ['700', path]);
       }
-      await temp?.delete(recursive: true);
-    });
+      return tester.runAsync(() async {
+        for (final app in presented.whereType<AlkionApp>()) {
+          await app.runtime.close();
+        }
+        await temp?.delete(recursive: true);
+      });
+    }
 
     testWidgets('the first open waits for the load started before it, shows '
         'the loading mark meanwhile, and a restore relaunch loads afresh', (
@@ -414,15 +438,20 @@ void main() {
       tester,
     ) async {
       final presented = <Widget>[];
+      final locked = <String>[];
       Directory? temp;
       try {
         await tester.runAsync(() async {
           temp = await existingProfile();
+          if (_ignoresFileModes(temp!)) {
+            markTestSkipped('the test process can read a mode-000 file');
+            return;
+          }
           final root = proof.supportRootOf(temp!);
           // An unreadable support root fails the launch before it reaches
           // a runtime open.
+          locked.add(root.path);
           Process.runSync('chmod', ['000', root.path]);
-          addTearDown(() => Process.runSync('chmod', ['700', root.path]));
           final loading = StartedCatalogLoad(
             () async => CatalogInput(bundle: startedBundle),
           );
@@ -453,7 +482,7 @@ void main() {
           );
         });
       } finally {
-        await closeAll(tester, temp, presented);
+        await closeAll(tester, temp, presented, locked: locked);
       }
     });
 
@@ -462,12 +491,17 @@ void main() {
       tester,
     ) async {
       final presented = <Widget>[];
+      final locked = <String>[];
       Directory? temp;
       try {
         await tester.runAsync(() async {
           temp = await Directory.systemTemp.createTemp(
             'alkion-started-catalog-retry-',
           );
+          if (_ignoresFileModes(temp!)) {
+            markTestSkipped('the test process can write a mode-555 directory');
+            return;
+          }
           final loading = StartedCatalogLoad(
             () async => CatalogInput(bundle: startedBundle),
           );
@@ -481,8 +515,8 @@ void main() {
           final firstStart = presented.single as AlkionFirstStartApp;
           // The runtime open cannot create the profile, so it fails before
           // the catalog and first start keeps its inline error.
+          locked.add(temp!.path);
           Process.runSync('chmod', ['555', temp!.path]);
-          addTearDown(() => Process.runSync('chmod', ['700', temp!.path]));
           await expectLater(
             firstStart.startLocal(),
             throwsA(isA<FileSystemException>()),
@@ -503,7 +537,7 @@ void main() {
           expect(loading.take(), isNull, reason: 'the failed open claimed it');
         });
       } finally {
-        await closeAll(tester, temp, presented);
+        await closeAll(tester, temp, presented, locked: locked);
       }
     });
 
