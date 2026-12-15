@@ -10,7 +10,7 @@ observed: 2026-11-11
 
 [Plan](../plans/2026-12-14-startup-draft-saving.md) and
 [specification](../specs/2026-12-14-startup-draft-saving.md), branch
-`perf/startup-draft-saving-20261214` @ `7d47975f`. Host checks (Linux, synthetic stores and
+`perf/startup-draft-saving-20261214`, code at `7d47975f`. Host checks (Linux, synthetic stores and
 the bundled catalog) and a phone record of the cold start and the ruler drag.
 
 - Phone record: Android 17 phone at 120 Hz, the synthetic year, local release builds with

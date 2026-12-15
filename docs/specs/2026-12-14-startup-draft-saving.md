@@ -1,6 +1,6 @@
 # Startup and draft saving
 
-2026-12-14 · Full lane (store open integrity check, catalog verification, draft durability) · **Approved** by the owner on 2026-12-14. Design review passed after two revisions.
+2026-12-14 · Full lane (store open integrity check, catalog verification, draft durability) · **Approved** by the owner on 2026-12-14, implemented 2026-12-15. Design review passed after two revisions.
 Plan: [startup and draft saving](../plans/2026-12-14-startup-draft-saving.md).
 Source: a performance analysis of 2026-12-14, kept outside this tree. Owner decisions of 2026-12-14 are marked "owner".
 Baseline: the [History and Progress UI](../plans/2026-12-11-history-progress-ui.md) branch, schema version 8.
