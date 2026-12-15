@@ -306,7 +306,9 @@ final _waitingToOpen = Expando<bool>('workout open waiting for the route');
 /// Waits for the closing workout route of [manager] to report closed, then
 /// opens the active workout. Dropped, with [onOpened] called at once, when a
 /// request is already waiting, when the route is not closed next (it opened
-/// again), or when the workout has ended or [context] is gone.
+/// again), or when the workout has ended or [context] is gone. A manager
+/// disposed while the route closes never reports it closed (only the
+/// teardown of the runtime does that, and nothing is left to open then).
 Future<void> _openAfterClose(
   BuildContext context,
   SessionManager manager,
@@ -320,7 +322,7 @@ Future<void> _openAfterClose(
   final state = manager.routeState;
   final settled = Completer<void>();
   void changed() {
-    if (state.value == WorkoutRouteState.closing) return;
+    if (state.value == WorkoutRouteState.closing || settled.isCompleted) return;
     settled.complete();
   }
 
