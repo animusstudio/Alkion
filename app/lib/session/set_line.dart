@@ -208,10 +208,8 @@ class SetLine extends StatelessWidget {
                 ],
               ),
             ),
-            AnimatedSize(
-              duration: Motion.of(context, Motion.base),
-              curve: Motion.curve,
-              alignment: Alignment.topCenter,
+            Fold(
+              open: strip,
               child: strip
                   // The whole strip absorbs taps, so one beside or below the
                   // chips (blank in two rows) never focuses the set. Kept out
@@ -246,7 +244,7 @@ class SetLine extends StatelessWidget {
                         ),
                       ),
                     )
-                  : const SizedBox(width: double.infinity),
+                  : null,
             ),
           ],
         ),

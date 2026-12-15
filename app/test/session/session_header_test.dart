@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:alkion/theme/motion.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/l10n/app_localizations.dart';
@@ -750,6 +751,8 @@ void main() {
     await tester.pumpWidget(steady());
     expect(frameCallbacks(tester), 0);
     await tester.pumpWidget(steady(showRestRow: true));
+    // The rest row folds in; once it is open nothing ticks.
+    await tester.pump(Motion.springSettle);
     expect(frameCallbacks(tester), 0);
 
     await tester.pumpWidget(steady(restStart: _now, restTotal: 90));
