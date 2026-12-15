@@ -1,7 +1,3 @@
-import 'dart:convert';
-
-import 'package:crypto/crypto.dart';
-
 import 'catalog_bundle.dart';
 
 /// Reviewed discovery membership, separate from anatomical evidence.
@@ -73,11 +69,57 @@ class CatalogBrowse {
     required String expectedSha256,
     required String expectedRevision,
   }) {
-    final digest = sha256.convert(bytes).toString();
+    final digest = catalogFileSha256(bytes);
     if (digest != expectedSha256) {
       throw const CatalogFormatException('Browse digest mismatch');
     }
-    final root = catalogObject(jsonDecode(utf8.decode(bytes)), 'browse');
+    return CatalogBrowse._verify(
+      catalogObject(catalogFileJson(bytes), 'browse'),
+      digest,
+      catalogDigest: catalogDigest,
+      catalogRevision: catalogRevision,
+      catalogVariants: catalogVariants,
+      sourceSha256: sourceSha256,
+      expectedRevision: expectedRevision,
+    );
+  }
+
+  /// The classification [CatalogBrowse.fromBytes] reads, from the browse
+  /// file [root] already decoded once and [digest], the SHA-256 of its
+  /// bytes. Every check runs in the same order, and [root] is only read.
+  factory CatalogBrowse.fromDecoded(
+    Map<String, dynamic> root, {
+    required String digest,
+    required String catalogDigest,
+    required String catalogRevision,
+    required Map<String, CatalogVariant> catalogVariants,
+    required String sourceSha256,
+    required String expectedSha256,
+    required String expectedRevision,
+  }) {
+    if (digest != expectedSha256) {
+      throw const CatalogFormatException('Browse digest mismatch');
+    }
+    return CatalogBrowse._verify(
+      root,
+      digest,
+      catalogDigest: catalogDigest,
+      catalogRevision: catalogRevision,
+      catalogVariants: catalogVariants,
+      sourceSha256: sourceSha256,
+      expectedRevision: expectedRevision,
+    );
+  }
+
+  static CatalogBrowse _verify(
+    Map<String, dynamic> root,
+    String digest, {
+    required String catalogDigest,
+    required String catalogRevision,
+    required Map<String, CatalogVariant> catalogVariants,
+    required String sourceSha256,
+    required String expectedRevision,
+  }) {
     void fields(Map<String, dynamic> row, Set<String> keys) {
       if (row.length != keys.length || !keys.containsAll(row.keys)) {
         throw const CatalogFormatException('Unsupported browse fields');
