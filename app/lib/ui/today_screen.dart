@@ -483,7 +483,7 @@ class _TodayScreenState extends State<TodayScreen> {
       ),
       children: [
         // ── 1. Greeting header ────────────────────────────────────────────────
-        StaggeredEntrance(
+        _TodaySection(
           index: 0,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -502,7 +502,7 @@ class _TodayScreenState extends State<TodayScreen> {
         ),
 
         // ── 2. SplitCard hero ─────────────────────────────────────────────────
-        StaggeredEntrance(
+        _TodaySection(
           index: 1,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -530,7 +530,7 @@ class _TodayScreenState extends State<TodayScreen> {
         // ── 3. This week ──────────────────────────────────────────────────────
         // No training days (or the days stream hasn't loaded yet): no strip.
         if (_rotationLoaded && _dayList.isNotEmpty)
-          StaggeredEntrance(
+          _TodaySection(
             index: 2,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -547,7 +547,7 @@ class _TodayScreenState extends State<TodayScreen> {
           ),
 
         // ── 4. Stat tiles ──────────────────────────────────────────────────────
-        StaggeredEntrance(
+        _TodaySection(
           index: 3,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -582,7 +582,7 @@ class _TodayScreenState extends State<TodayScreen> {
         ),
 
         // ── 5. Recent PRs ──────────────────────────────────────────────────────
-        StaggeredEntrance(
+        _TodaySection(
           index: 4,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -597,7 +597,7 @@ class _TodayScreenState extends State<TodayScreen> {
         ),
 
         // ── 6. Weekly volume ───────────────────────────────────────────────────
-        StaggeredEntrance(
+        _TodaySection(
           index: 5,
           child: ColoredBox(
             color: tokens.bg,
@@ -1200,6 +1200,33 @@ class _GreetingHeader extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// One of Today's sections, with its staggered entrance unless it mounts
+/// while Today is hidden under the live workout route (its tickers off): a
+/// section brought into the list there, by the hero changing under cover,
+/// would otherwise fade in as the route uncovers it. The choice holds while
+/// the section is mounted.
+class _TodaySection extends StatefulWidget {
+  const _TodaySection({required this.index, required this.child});
+
+  final int index;
+  final Widget child;
+
+  @override
+  State<_TodaySection> createState() => _TodaySectionState();
+}
+
+class _TodaySectionState extends State<_TodaySection> {
+  bool? _enter;
+
+  @override
+  Widget build(BuildContext context) {
+    final enter = _enter ??= TickerMode.valuesOf(context).enabled;
+    return enter
+        ? StaggeredEntrance(index: widget.index, child: widget.child)
+        : widget.child;
   }
 }
 
