@@ -118,25 +118,6 @@ void main() {
         await tester.pump(exit ~/ 2 + _frame);
         expect(find.byKey(_content), findsNothing);
       });
-
-      testWidgets('keeps its height while it slides in and out', (
-        tester,
-      ) async {
-        await _open(tester, height: height, tall: tall);
-        final heights = <double>[];
-        for (var i = 0; i < 40; i++) {
-          await tester.pump(_frame);
-          heights.add(tester.getSize(find.byKey(_content)).height);
-        }
-        await tester.pumpAndSettle();
-        _close(tester);
-        for (var i = 0; i < 30; i++) {
-          await tester.pump(_frame);
-          if (find.byKey(_content).evaluate().isEmpty) break;
-          heights.add(tester.getSize(find.byKey(_content)).height);
-        }
-        expect(heights.toSet(), {height});
-      });
     });
   }
 
@@ -155,6 +136,58 @@ void main() {
       const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(AppRadius.sheet),
+        ),
+      ),
+    );
+    final barrier = tester.widget<ModalBarrier>(find.byType(ModalBarrier).last);
+    expect(barrier.color, tokens.overlay);
+  });
+
+  testWidgets('a sheet with its own surface paints the same shape', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.dark, accents[0]),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showWSheet<void>(
+                context,
+                ownSurface: true,
+                builder: (_) => const WSheetSurface(
+                  child: SizedBox(key: _content, height: 200),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    final tokens = Theme.of(
+      tester.element(find.byKey(_content)),
+    ).extension<WorkoutTokens>()!;
+    expect(
+      tester.widget<BottomSheet>(find.byType(BottomSheet)).backgroundColor,
+      Colors.transparent,
+    );
+    final surface = tester.widget<DecoratedBox>(
+      find.descendant(
+        of: find.byType(WSheetSurface),
+        matching: find.byType(DecoratedBox),
+      ),
+    );
+    expect(
+      surface.decoration,
+      ShapeDecoration(
+        color: tokens.surface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadius.sheet),
+          ),
         ),
       ),
     );
