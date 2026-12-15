@@ -539,15 +539,18 @@ class SessionRepository {
               : (a['id'] as String).compareTo(b['id'] as String);
         });
       }
-      // Every selection the rows name is loaded here, so the resolver only
-      // decodes after the transaction ends.
+      // The pins every row names are loaded once here; decoding a row, in
+      // this transaction or after it, then reads only that cache.
       final catalog = catalogSetResolver(tx);
       await catalog.resolve(rows.map((row) => row['catalog_set_bytes']));
+      // The dependencies of a key are those of its last row's selection: two
+      // rows can share a key across context revisions (a setup renamed
+      // between them), and a later edit of either depends on the last.
       final selections = <String, CatalogSelectionEvidence>{};
       for (final row in rows) {
         if (row['catalog_set_bytes'] case final bytes?) {
           final selection = catalog.decode(bytes).selection;
-          selections.putIfAbsent(selection.compatibilityKey, () => selection);
+          selections[selection.compatibilityKey] = selection;
         }
       }
       final dependencies = {

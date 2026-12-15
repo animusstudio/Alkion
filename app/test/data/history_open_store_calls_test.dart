@@ -5,6 +5,7 @@ import 'package:alkion/catalog/catalog.dart';
 import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_repository.dart';
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -100,6 +101,36 @@ Map<String, Object?> describe(LoggedSet set) => {
   'history': set.historyLoadKg?.toString(),
 };
 
+/// How long a read may take before the test fails instead of hanging.
+const _patience = Duration(seconds: 20);
+
+/// The dependencies a History edit of each set carried when every set row
+/// loaded its own: per compatibility key, those of the key's last row.
+Future<Map<String, Set<String>>> referenceEditDependencies(
+  LocalDatabase db,
+  List<LoggedSet> sets,
+) async {
+  final last = <String, CatalogSelectionEvidence>{};
+  for (final set in sets) {
+    if (set.catalog case final evidence?) {
+      last[evidence.selection.compatibilityKey] = evidence.selection;
+    }
+  }
+  final executions = CatalogExecutionRepository.local(db);
+  final byKey = {
+    for (final MapEntry(:key, value: selection) in last.entries)
+      key: {
+        for (final d in await executions.dependenciesForSelection(selection))
+          d.operationId,
+      },
+  };
+  return {
+    for (final set in sets)
+      if (set.catalog case final evidence?)
+        set.id: byKey[evidence.selection.compatibilityKey]!,
+  };
+}
+
 void main() {
   late Directory root;
   late FixtureDatabase store;
@@ -112,7 +143,9 @@ void main() {
     counter = StoreCallCounter(store);
   });
   tearDown(() async {
-    await store.close();
+    // A read queued from inside a transaction would wait on the serial
+    // queue for ever: the close gives up rather than hang the suite.
+    await store.close().timeout(_patience, onTimeout: () {});
     await root.delete(recursive: true);
   });
 
@@ -170,5 +203,56 @@ void main() {
       ),
     );
     expect(counter.total, lessThanOrEqualTo(3), reason: counter.summary());
+  });
+
+  test('sets sharing a key across a renamed setup depend as when every row '
+      'loaded its own', () async {
+    final curl = owned[1];
+    final executions = CatalogExecutionRepository.local(store);
+    await executions.commitContextPrepared(
+      executions.prepareRenameContext(curl.selection, 'Renamed synthetic'),
+    );
+    final renamed = CatalogOwnedSelection(
+      exercise: curl.exercise,
+      selection: curl.selection.withContextLabel(
+        'Renamed synthetic',
+        curl.selection.contextRevision + 1,
+      ),
+    );
+    expect(renamed.selection.compatibilityKey, curl.selection.compatibilityKey);
+    await finishCatalogWorkout(store, 'renamed', DateTime(2026, 12, 9), [
+      (curl, '10', '10', false),
+      (curl, '11', '10', false),
+      (renamed, '12', '8', false),
+    ]);
+    final expectedSets = await referenceSets(store, 'renamed');
+    final expected = await referenceEditDependencies(store, expectedSets);
+    final first = {
+      for (final d in await executions.dependenciesForSelection(curl.selection))
+        d.operationId,
+    };
+    expect(expected.values.toSet(), hasLength(1));
+    expect(
+      expected.values.first,
+      isNot(first),
+      reason: 'the renamed revision depends on its rename',
+    );
+
+    final sessions = SessionRepository.local(counter);
+    counter.reset();
+    final sets = await sessions.setsForSession('renamed').timeout(_patience);
+    expect(counter.total, 1, reason: counter.summary());
+    expect(sets.map(describe).toList(), expectedSets.map(describe).toList());
+    for (final set in sets) {
+      final edit = sessions.prepareHistoryEdit('renamed', 1, {
+        'mode': 'edit',
+        'set': {'id': set.id, 'base': set.localRevision},
+      });
+      expect(
+        edit.action.dependencies.map((d) => d.operationId).toSet(),
+        expected[set.id],
+        reason: set.id,
+      );
+    }
   });
 }
