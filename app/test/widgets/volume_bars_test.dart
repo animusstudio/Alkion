@@ -41,6 +41,29 @@ String _count(WidgetTester tester, [int row = 0]) => tester
 
 void main() {
   setUpAll(preloadAppFonts);
+  testWidgets(
+    'each later bar grows 20 ms longer, so the bar at index ten takes 400 ms',
+    (tester) async {
+      await tester.pumpWidget(
+        wrapL10n(
+          VolumeBars(
+            rows: [
+              for (var i = 0; i < 11; i++)
+                (muscle: 'muscle $i', sets: 4 + i, target: 16),
+            ],
+          ),
+        ),
+      );
+      Duration grow(int row) => tester
+          .widget<TweenAnimationBuilder<double>>(
+            find.byKey(const Key('volume-done-fill')).at(row),
+          )
+          .duration;
+      expect(grow(1) - grow(0), const Duration(milliseconds: 20));
+      expect(grow(10), const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+    },
+  );
   testWidgets('the widest live count fits under inherited letter spacing', (
     tester,
   ) async {
