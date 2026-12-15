@@ -6,6 +6,25 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Fast navigation: host checks and phone record, 2026-12-15
+
+[Plan](../plans/2026-12-14-fast-navigation.md), branch `perf/fast-navigation-20261214` @
+`3cae0ec1`.
+
+- PASS on the host: `make -C app test` (5,109 passed, 19 skipped), `make -C app analyze`,
+  `make -C app format`. One review per task. Rebuild and store call budgets are asserted
+  by host tests (plan A2 to A8).
+- Phone record (plan A11): Android 17 phone at 120 Hz, the synthetic year, local release
+  builds with the timing flag at `5af254ac` (before) and `863f284f` (after), one pass per
+  step. Workout start: worst build 111.0 ms and 15 frames over 16.6 ms before, 3.4 ms and
+  none after. Ruler drag of 3 s: 196 frames drawn with a worst build of 83.2 ms before, 334
+  and 5.1 ms after. History: worst build 34.0 ms before, 17.8 after. Progress sections:
+  114.7 ms before, 51.0 after. No crash, ANR or error screen.
+- Unchanged by this plan: cold start (open total about 2.3 s on both builds) and raster
+  times. Still slow: tab changes, with a worst build near 50 ms on both builds.
+- Limits: one pass per step; the before pass of the live workout was driven by hand, so
+  its set log and later windows are not comparable.
+
 ## Wave 3 complete APK device check — 2026-12-11
 
 One owner-authorized phone check replaced the per-plan device checks of the store follow-ups,

@@ -129,10 +129,17 @@ Integrated checks before delivery: `make -C app analyze`, `make -C app format`, 
 
 ## Follow-ups, decided after T6
 
-History decode off the UI isolate or in slices (shares a query with the
-[catalog History volume](2026-12-06-catalog-history-volume.md) plan); shared watch streams;
-list-sized artwork; the body's first WebView; the ambient canvas opacity layer; picker fling;
-long Exercise and Bodyweight logs.
+Decided on the phone record of 2026-12-15 (task state notes):
+
+- Dropped for now: History decode off the UI isolate or in slices. Opening and scrolling
+  History on the synthetic year has a worst build of 17.8 ms after this plan (34.0 before).
+- Proposed next, as its own plan and with a profile trace first: tab changes. Their worst
+  build stays near 50 ms on every build (48.5 after, 58.6 before) and 16 frames of one pass
+  run over 16.6 ms. The record cannot say which of the listed costs causes it (the body's
+  first WebView, shared watch streams, the ambient canvas layer), so none of them gets a
+  number yet. A Progress section change is the second candidate (worst build 51.0 ms).
+- Not measured by this record, left unnumbered: list-sized artwork, picker fling, long
+  Exercise and Bodyweight logs, and the catalog index build frame noted at T5.
 
 ## Task state
 
@@ -143,7 +150,7 @@ long Exercise and Bodyweight logs.
 | T3 Live screen scope | Done | `430be28b`, `0bc8c238`, `b3085745`, `ad993777` | PASS with minors, fixed; re-check PASS with minors |
 | T4 Reads in one transaction | Done | `52d1e419`..`7ea35f32`, `3af082b4`..`30d2ca52` | PASS with minors, fixed; re-check PASS with minors |
 | T5 Shared small costs | Done | `7b5f5e82`, `fe1e1860` | PASS with minors, none to fix |
-| T6 After record | Open | | |
+| T6 After record | Done | Phone record of 2026-12-15, below | Not a code change |
 
 Notes:
 
@@ -195,4 +202,29 @@ Notes:
 - Left as is from the T4 re-check: the controller notes edited blocks also when no upgrade
   is pending (bounded by the number of blocks, dropped with the workout).
 
-Next: the phone record before and after (T6), with the owner's go-ahead.
+- Phone record, 2026-12-15 (A11): the owner's Android 17 phone at 120 Hz, animation scales
+  at 1, the synthetic year (183 workouts), local release builds with the timing flag, driven
+  over adb. Before is `5af254ac`, after is `863f284f`. One pass per step, so a difference
+  of a few frames means nothing.
+
+  | Step | Before | After |
+  | --- | --- | --- |
+  | Cold start, open total, median (range) | 2,332 ms (2,177 to 2,410), 5 runs | 2,295 ms (2,129 to 2,329), 4 runs |
+  | Cold start, catalog state | 180 ms (121 to 185) | 84 ms (50 to 109) |
+  | Tab changes: worst build, frames over 16.6 ms | 58.6 ms, 27 of 774 | 48.5 ms, 16 of 941 |
+  | History open and scroll: worst build, over 16.6 ms | 34.0 ms, 6 of 630 | 17.8 ms, 8 of 621 |
+  | Progress sections: worst build, over 16.6 ms | 114.7 ms, 14 of 321 | 51.0 ms, 10 of 335 |
+  | Workout start: frames, worst build, over 16.6 ms | 64, 111.0 ms, 15 | 11, 3.4 ms, 0 |
+  | Live workout idle, 3 s: frames, worst build | 96, 82.0 ms | 4, 4.9 ms |
+  | Ruler drag, 3 s: frames drawn, worst build | 196, 83.2 ms | 334, 5.1 ms |
+  | Set log and 2 s: worst build, over 16.6 ms | 99.0 ms, 8 of 103 | 21.6 ms, 3 of 55 |
+
+  Cold start is unchanged by this plan, as expected: store and catalog checks take about
+  1.0 and 1.1 s on both builds and belong to the startup plan. Limits: the before pass of
+  the live workout was driven by hand and a system banner delayed its end, so only its
+  workout start and drag rows compare fairly; raster times did not move (worst 26 to 47 ms
+  in every step on both builds); the first cold run after the install of the after build
+  was not a cold start and is left out. No crash, ANR or error screen.
+
+Next: delivery with the branches this one stacks on; the tab change follow-up needs the
+owner's word.
