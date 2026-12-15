@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:alkion/data/body_workload.dart';
 import 'package:alkion/theme/motion.dart';
 import 'package:alkion/ui/progress_muscles.dart';
@@ -299,6 +301,96 @@ void main() {
     await drag.up();
     await tester.pumpAndSettle();
     expect(tester.binding.transientCallbackCount, 0);
+  });
+
+  testWidgets('the follower listens to the list only while it follows', (
+    tester,
+  ) async {
+    await phone(tester);
+    // ignore: invalid_use_of_protected_member
+    bool listened() => _position(tester).isScrollingNotifier.hasListeners;
+    var during = false;
+    await calvesToBiceps(tester, atFrame: {2: () async => during = listened()});
+    expect(during, isTrue, reason: 'following');
+    expect(tester.binding.transientCallbackCount, 0, reason: 'followed out');
+    expect(listened(), isFalse, reason: 'stopped following');
+    // A second change adds one listener, not one on top of a stale one.
+    await tester.tap(_row(WorkloadMuscle.back));
+    await tester.pump(foldFrame);
+    expect(listened(), isTrue);
+    await tester.pumpAndSettle();
+    expect(listened(), isFalse);
+  });
+
+  testWidgets('a change made while the list is already scrolling (not by a '
+      'press) is not followed', (tester) async {
+    await phone(tester);
+    await pumpMuscles(tester, mixed());
+    await tapRegion(tester, WorkloadMuscle.calves);
+    final position = _position(tester);
+    position.jumpTo(position.maxScrollExtent / 2);
+    await tester.pump();
+    // A scroll animation is under way when a row is chosen without a press
+    // (assistive technology, a keyboard): the list keeps its own course.
+    unawaited(
+      position.animateTo(
+        position.maxScrollExtent / 2 - 120,
+        duration: const Duration(seconds: 2),
+        curve: Curves.linear,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(foldFrame);
+    expect(position.isScrollingNotifier.value, isTrue);
+    (tester.widget(_row(WorkloadMuscle.biceps)) as dynamic).onTap();
+    final steps = <double>[];
+    var last = position.pixels;
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(foldFrame);
+      steps.add(position.pixels - last);
+      last = position.pixels;
+    }
+    // Only the animation moves the offset: 120 dp over two seconds, a
+    // twentieth of a dp or so a frame, never the folds' compensation.
+    expect(steps, everyElement(inInclusiveRange(-1, 0)));
+    expect(tester.binding.transientCallbackCount, greaterThan(0));
+    await tester.pumpAndSettle();
+    expect(tester.binding.transientCallbackCount, 0);
+  });
+
+  testWidgets('a tap that lands on a fling stops it and is followed: the '
+      'tapped row stays still', (tester) async {
+    await phone(tester);
+    await pumpMuscles(tester, mixed());
+    await tapRegion(tester, WorkloadMuscle.calves);
+    final position = _position(tester);
+    position.jumpTo(position.maxScrollExtent / 2);
+    await tester.pump();
+    await tester.fling(_scroll.first, const Offset(0, 120), 800);
+    await tester.pump(foldFrame);
+    await tester.pump(foldFrame);
+    expect(position.isScrollingNotifier.value, isTrue, reason: 'flinging');
+    // A row on screen that is not the open one.
+    final tapped = shownOrder(tester).firstWhere(
+      (r) =>
+          r != WorkloadMuscle.calves &&
+          tester.getCenter(_row(r)).dy > 150 &&
+          tester.getCenter(_row(r)).dy < 700,
+    );
+    final at = tester.getTopLeft(_row(tapped)).dy;
+    await tester.tap(_row(tapped));
+    expect(position.isScrollingNotifier.value, isFalse, reason: 'stopped');
+    final settled = tester.getTopLeft(_row(tapped)).dy;
+    expect(settled, moreOrLessEquals(at, epsilon: 60));
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(foldFrame);
+      expect(
+        tester.getTopLeft(_row(tapped)).dy,
+        moreOrLessEquals(settled, epsilon: .5),
+        reason: 'frame $i',
+      );
+    }
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a touch outside the region list mid-transfer leaves the '
