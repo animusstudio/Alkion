@@ -61,9 +61,6 @@ class Motion {
   /// The turn of a disclosure chevron beside its row.
   static const chevronTurn = Duration(milliseconds: 150);
 
-  /// The cross-fade between the Plan tab's list and its editors.
-  static const planSwitch = Duration(milliseconds: 220);
-
   /// The fade of the native character view when its state changes.
   static const bodyFadeCurve = Curves.easeOutCubic;
 
@@ -319,6 +316,10 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
 
 /// Cross-fades [child] when [unitKey] changes (kg ↔ lb re-renders) and swaps
 /// in place when only the content changes. Wrap high-visibility weight values.
+///
+/// The new value fades in over [Motion.fast] on [Motion.curve]; the old one
+/// leaves over the same [Motion.fast], the shortest token, on
+/// [Motion.exitCurve], so it starts fading on the first frame.
 class UnitSwap extends StatelessWidget {
   const UnitSwap({super.key, required this.unitKey, required this.child});
   final Object unitKey;
@@ -329,7 +330,7 @@ class UnitSwap extends StatelessWidget {
     return AnimatedSwitcher(
       duration: Motion.of(context, Motion.fast),
       switchInCurve: Motion.curve,
-      switchOutCurve: Motion.curve,
+      switchOutCurve: Motion.exitCurve,
       // Passthrough keeps the parent's constraints: the default Stack loosens
       // them, so a card under Expanded shrank to its content.
       layoutBuilder: (current, previous) => Stack(

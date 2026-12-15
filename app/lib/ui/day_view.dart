@@ -233,8 +233,9 @@ class _DayViewState extends State<DayView> {
     }
     return AnimatedSwitcher(
       duration: Motion.of(context, Motion.base),
+      reverseDuration: Motion.of(context, Motion.fast),
       switchInCurve: Motion.curve,
-      switchOutCurve: Motion.curve,
+      switchOutCurve: Motion.exitCurve,
       layoutBuilder: (current, previous) => Stack(
         alignment: Alignment.topLeft,
         children: [...previous, ?current],
