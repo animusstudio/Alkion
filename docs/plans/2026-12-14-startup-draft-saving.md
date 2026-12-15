@@ -112,7 +112,7 @@ device install or publication without the owner's word.
 | T2 Catalog check | Done | `391fc0dc`..`9dfd0e53`, `2492db81`..`2be61d42`, `f430c45e`..`850ac908` | PASS with minors, fixed (tests and documents only) |
 | T3 Draft saving | Done | `383d44e1`, `c4a21bca`, `cb4311dc`..`ebd36326`, `ae9605fb`, `7d47975f` | PASS with minors, fixed; re-check PASS with minors |
 | Final review | Done | `5f18c985`..`15f1fef2`; fixes `b7af8e34`..`7d47975f` | PASS with findings, fixed; re-check PASS with minors |
-| T4 Phone record | Open | | |
+| T4 Phone record | Cold start done; ruler drag open | Phone record of 2026-12-15, below | Not a code change |
 
 Notes:
 
@@ -217,4 +217,33 @@ Notes:
   `make -C app alkion-store-recovery` → PASS; `make -C app analyze` and
   `make -C app format` → clean. Host evidence is in [acceptance](../alkion/acceptance.md).
 
-Next: the phone record (T4), with the owner's go-ahead for the install.
+- Phone record, 2026-12-15: the owner's Android 17 phone at 120 Hz, the synthetic year
+  (183 workouts), local release builds with the timing flag, driven over adb. Before is
+  fast navigation at `863f284f`, after is this branch at `ceec5340`. Four cold starts
+  each, median (range) in ms:
+
+  | | Before | After |
+  | --- | --- | --- |
+  | Open of the runtime, total | 2,295 (2,129 to 2,329) | 842 (797 to 887) |
+  | Store check | 1,043 (1,038 to 1,046) | 208 (190 to 251) |
+  | Wait for the catalog | 1,113 (997 to 1,143) | 525 (509 to 585) |
+  | First frame of the app since `main` | 2,391 (2,223 to 2,430) | 931 (884 to 981) |
+  | Launch time reported by Android | 1,282 (1,273 to 1,286) | 451 (446 to 489) |
+  | The catalog load on its own | not logged | 817 (801 to 846) |
+
+  What remains of startup is the catalog load: it takes about 0.8 s on the phone (0.29 s
+  on the host) and the open now ends when it does, so the host estimate of 0.3 to 0.4 s
+  was too low. The loading mark is on screen for under a second. Every launch opened the
+  store through the copy and the two checkpoints, so the temporary directory works on
+  this phone; trimming during an open was not provoked. Tab changes, History and Progress
+  on this build are within the spread of the fast navigation record. No crash, ANR or
+  error screen.
+- Not recorded: the ruler drag. The live workout opened and a set was logged and
+  discarded on this build, but no frame lines were captured for its first 14 seconds
+  (start, idle, drag, set log); the cause is not known. The drag record stays open and
+  needs one more scripted pass.
+- For the owner (S8): with the first frame at about 0.9 s, skipping the loading mark
+  would save little; the catalog load is the larger remaining cost.
+
+Next: one scripted pass of the live workout on the phone for the drag record, when the
+owner frees the phone; then delivery with the branches this one stacks on.
