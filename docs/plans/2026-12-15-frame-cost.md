@@ -109,8 +109,8 @@ Integrated checks before delivery: `make -C app analyze`, `make -C app format`, 
 | T1 Measurement | Done, with gaps listed below | `87f8f087`, `a2654a57` | PASS with minors, none to fix |
 | T2a Body view | Probe builds ready; waits for the phone | | |
 | T2b High rate | Probe build ready; waits for the phone | | |
-| T2c Ambient canvas | Done | `09b770d5` | Open |
-| T2d Dot charts | Done | `f8f0b05a` | Open |
+| T2c Ambient canvas | Done | `09b770d5` | PASS with minors, none to fix |
+| T2d Dot charts | Done | `f8f0b05a` | PASS with minors, none to fix |
 | T3 After record | Open | | |
 
 Notes:
@@ -177,4 +177,9 @@ Notes:
 - Checks at `f8f0b05a`: `make -C app test` → 5,661 passed, 19 skipped; `make -C app analyze`
   → no issues; `make -C app format` → 0 changed. The tab change budget is unchanged.
 
-Next: the review of T2c and T2d; the T2a and T2b probes when the owner frees the phone.
+- T2c and T2d review: no way found to skip the canvas while it shows or to leave it off; no
+  assertion weakened. Open for the phone: equality is shown on the host renderers only, so
+  T3 compares a screenshot of History and Progress at rest before and after these two
+  commits on the phone.
+
+Next: the T2a and T2b probes when the owner frees the phone.
