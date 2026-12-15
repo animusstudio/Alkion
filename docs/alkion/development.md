@@ -3,7 +3,7 @@
 2026-12-14 · [Startup and draft saving](../plans/2026-12-14-startup-draft-saving.md) · Approved.
 2026-12-14 · [Startup and draft saving specification](../specs/2026-12-14-startup-draft-saving.md) · Approved.
 2026-12-14 · [Fast navigation](../plans/2026-12-14-fast-navigation.md) · Approved.
-2026-12-11 · [History and Progress UI](../plans/2026-12-11-history-progress-ui.md) · Approved.
+2026-12-11 · [History and Progress UI](../plans/2026-12-11-history-progress-ui.md) · Done.
 2026-12-06 · [Catalog workouts in History volume](../plans/2026-12-06-catalog-history-volume.md) · Approved.
 2026-12-05 · [Muscle resolution off the UI isolate](../plans/2026-12-05-startup-muscle-resolve.md) · Done.
 2026-12-05 · [Storage footprint](../plans/2026-12-05-storage-footprint.md) · Approved.
