@@ -550,7 +550,11 @@ class Fold extends StatefulWidget {
   });
 
   final bool open;
-  final Widget child;
+
+  /// What the fold shows. A closed fold may be given null, for content that
+  /// cannot be built once it is hidden: it then keeps the last child it was
+  /// given until it has closed.
+  final Widget? child;
   final bool maintainState;
 
   @override
@@ -561,6 +565,9 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
   /// Whether [Fold.child] is mounted and shown: from the first frame of an
   /// expansion until a collapse has finished.
   late bool _shown = widget.open;
+
+  /// The last child given, shown while a fold given null closes.
+  Widget? _last;
 
   @override
   void didUpdateWidget(Fold oldWidget) {
@@ -576,11 +583,16 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     final animate = !MediaQuery.disableAnimationsOf(context);
     if (!animate && !widget.open) _shown = false;
+    final given = widget.child ?? _last;
+    _last = _shown || widget.maintainState ? given : null;
     Widget? child;
     if (_shown || widget.maintainState) {
       child = ExcludeSemantics(
         excluding: !widget.open,
-        child: IgnorePointer(ignoring: !widget.open, child: widget.child),
+        child: IgnorePointer(
+          ignoring: !widget.open,
+          child: given ?? const SizedBox.shrink(),
+        ),
       );
     }
     if (widget.maintainState) {
