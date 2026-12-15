@@ -255,10 +255,10 @@ enum GlyphRevealShape {
 ///   flashes.
 /// - The skeleton then dissolves into the content by [shape]: a top-down row
 ///   sweep or a centre-out wave whose front advances in whole glyph cells
-///   once per [Motion.tick] (see [Motion.revealFront]), cells at the front
-///   flaring through the glyph ramp. Its length follows the content's size,
-///   at most [Motion.revealSweep] for a sweep and [Motion.reveal] for a
-///   wave; [GlyphRevealShape.none] swaps at once.
+///   once per [Motion.tick], cells at the front flaring through the glyph
+///   ramp. Its length follows the content's size, at most
+///   [Motion.revealSweep] for a sweep and [Motion.reveal] for a wave;
+///   [GlyphRevealShape.none] swaps at once.
 ///
 /// Reduced motion shows the content in the frame it is ready, with a static
 /// skeleton before it when the load outlasts the grace. A muted
@@ -291,7 +291,6 @@ class GlyphReveal extends StatefulWidget {
     this.semanticLabel,
     this.revealOnMount = false,
     this.fromMark = false,
-    @visibleForTesting this.front,
   }) : builder = null;
 
   const GlyphReveal.builder({
@@ -303,7 +302,6 @@ class GlyphReveal extends StatefulWidget {
     this.cover,
     this.highlight,
     this.semanticLabel,
-    @visibleForTesting this.front,
   }) : child = null,
        revealOnMount = false,
        fromMark = false;
@@ -330,9 +328,6 @@ class GlyphReveal extends StatefulWidget {
   /// frame and stays interactive; only the marked parts are kept from
   /// pointers and semantics while covered.
   final bool fromMark;
-
-  /// How the front advances; [Motion.revealFront] when null.
-  final RevealFront? front;
 
   /// The key of the layer over the content: the cover, the skeleton on it
   /// and the dissolving front. Absent while nothing covers the content.
@@ -640,7 +635,6 @@ class _GlyphRevealState extends State<GlyphReveal> {
   Widget _dissolve(BuildContext context, Color cover, Widget skeleton) {
     final highlight = widget.highlight ?? context.tokens.text;
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
-    final front = widget.front ?? Motion.revealFront;
     final longest = Motion.ticks(_RevealGrid.longest(widget.shape) - 1);
     return EventProgress(
       event: _reveals,
@@ -656,20 +650,12 @@ class _GlyphRevealState extends State<GlyphReveal> {
           final elapsed = longest * t;
           final at = t >= 1
               ? 1.0
-              : front == RevealFront.stepped
-              ? math.min(Motion.tickAt(elapsed) + 1, steps) / steps
-              : math.min(
-                  1.0,
-                  steps <= 1
-                      ? 1.0
-                      : elapsed.inMicroseconds /
-                            Motion.ticks(steps - 1).inMicroseconds,
-                );
+              : math.min(Motion.tickAt(elapsed) + 1, steps) / steps;
           if (at >= 1) {
             _finished();
             return const SizedBox.shrink();
           }
-          return _front(at, front, dpr, cover, highlight, skeleton);
+          return _front(at, dpr, cover, highlight, skeleton);
         },
       ),
     );
@@ -677,7 +663,6 @@ class _GlyphRevealState extends State<GlyphReveal> {
 
   Widget _front(
     double at,
-    RevealFront front,
     double dpr,
     Color cover,
     Color highlight,
@@ -689,7 +674,6 @@ class _GlyphRevealState extends State<GlyphReveal> {
         clipper: GlyphRevealClipper._(
           progress: at,
           shape: widget.shape,
-          mode: front,
           dpr: dpr,
           grid: _grid,
         ),
@@ -699,7 +683,6 @@ class _GlyphRevealState extends State<GlyphReveal> {
         painter: _DissolvePainter(
           progress: at,
           shape: widget.shape,
-          mode: front,
           field: _field,
           grid: _grid,
           highlight: highlight,
@@ -1197,13 +1180,12 @@ class _RevealGrid {
   );
 
   /// The front at [progress] (0 to 1): the rings before it are uncovered.
-  /// Stepped, it lies on a ring boundary.
-  double front(double progress, RevealFront mode) {
+  /// It lies on a ring boundary.
+  double front(double progress) {
     final eased = shape == GlyphRevealShape.wave
         ? Motion.revealCurve.transform(progress.clamp(0.0, 1.0))
         : progress.clamp(0.0, 1.0);
     final f = eased * span;
-    if (mode == RevealFront.smooth) return f;
     return shape == GlyphRevealShape.wave
         ? f.roundToDouble()
         : (f - 1e-9).ceilToDouble().clamp(0, span.toDouble());
@@ -1244,29 +1226,27 @@ class _RevealGridCache {
   }
 }
 
-/// Keeps the cover and skeleton outside the cells the front has cleared:
-/// stepped, whole cells (one rectangle per cell row); smooth, a circle or a
-/// straight line through them. Public so tests can read the front.
+/// Keeps the cover and skeleton outside the cells the front has cleared, in
+/// whole cells (one rectangle per cell row). Public so tests can read the
+/// front.
 class GlyphRevealClipper extends CustomClipper<Path> {
   GlyphRevealClipper._({
     required this.progress,
     required this.shape,
-    required this.mode,
     required this.dpr,
     required _RevealGridCache grid,
   }) : _grid = grid;
 
-  /// The dissolve's progress, 0 to 1. Stepped, one value per tick.
+  /// The dissolve's progress, 0 to 1, one value per tick.
   final double progress;
   final GlyphRevealShape shape;
-  final RevealFront mode;
   final double dpr;
   final _RevealGridCache _grid;
 
   /// Where the front is in a box of [size], in rows for a sweep and in
   /// rings of one cell height for a wave.
   double frontAt(Size size) =>
-      _grid.of(size, GlyphReveal.cellSize(dpr), shape).front(progress, mode);
+      _grid.of(size, GlyphReveal.cellSize(dpr), shape).front(progress);
 
   @override
   Path getClip(Size size) {
@@ -1274,22 +1254,10 @@ class GlyphRevealClipper extends CustomClipper<Path> {
       ..fillType = PathFillType.evenOdd
       ..addRect(Offset.zero & size);
     final grid = _grid.of(size, GlyphReveal.cellSize(dpr), shape);
-    final f = grid.front(progress, mode);
+    final f = grid.front(progress);
     if (f <= 0) return path;
     if (grid.empty) {
       if (f >= 1) path.addRect(Offset.zero & size);
-      return path;
-    }
-    final ch = grid.cell.height;
-    if (mode == RevealFront.smooth) {
-      if (shape == GlyphRevealShape.sweep) {
-        final y = (grid.y0 + f * ch).clamp(0.0, size.height);
-        path.addRect(Rect.fromLTRB(0, 0, size.width, y));
-      } else {
-        path.addOval(
-          Rect.fromCircle(center: size.center(Offset.zero), radius: f * ch),
-        );
-      }
       return path;
     }
     if (shape == GlyphRevealShape.sweep) {
@@ -1322,7 +1290,6 @@ class GlyphRevealClipper extends CustomClipper<Path> {
   bool shouldReclip(GlyphRevealClipper oldClipper) =>
       oldClipper.progress != progress ||
       oldClipper.shape != shape ||
-      oldClipper.mode != mode ||
       oldClipper.dpr != dpr;
 }
 
@@ -1332,7 +1299,6 @@ class _DissolvePainter extends CustomPainter {
   _DissolvePainter({
     required this.progress,
     required this.shape,
-    required this.mode,
     required this.field,
     required this.grid,
     required this.highlight,
@@ -1341,7 +1307,6 @@ class _DissolvePainter extends CustomPainter {
 
   final double progress;
   final GlyphRevealShape shape;
-  final RevealFront mode;
   final _GlyphField field;
   final _RevealGridCache grid;
   final Color highlight;
@@ -1378,7 +1343,7 @@ class _DissolvePainter extends CustomPainter {
       );
     }
     field.useAtlas(atlas);
-    final f = cells.front(progress, mode);
+    final f = cells.front(progress);
     final band = cells.band;
     for (var i = 0; i < field.count; i++) {
       final age = f - 1 - field.position[i];
@@ -1401,7 +1366,6 @@ class _DissolvePainter extends CustomPainter {
   bool shouldRepaint(_DissolvePainter old) =>
       old.progress != progress ||
       old.shape != shape ||
-      old.mode != mode ||
       old.highlight != highlight ||
       old.dpr != dpr;
 }

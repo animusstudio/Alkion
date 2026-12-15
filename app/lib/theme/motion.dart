@@ -72,23 +72,11 @@ class Motion {
   /// its content replaces it, so it never flashes.
   static const skeletonMinimum = Duration(microseconds: 6 * _tickMicros);
 
-  /// How a glyph reveal's front advances: [RevealFront.stepped] in whole
-  /// cells once per [tick], or [RevealFront.smooth] at display rate. One
-  /// constant, so the two can be compared on a phone.
-  static const revealFront = RevealFront.stepped;
-
   /// How often the ambient canvas phase advances.
   static const ambientStep = Duration(milliseconds: 250);
 
-  /// What moves every [Fold] and [FoldChevron]: the exercise-expansion
-  /// spring, or [base] on [curve]. One constant, so the two can be compared
-  /// on a phone.
-  static const foldDriver = FoldDriver.spring;
-
   /// How far, in dp, the content of a tab or Progress section change starts
-  /// from the side it came from and settles to rest over [fast]. Zero turns
-  /// the settle off and leaves the plain cut and the moving marker, so the
-  /// two can be compared on a phone.
+  /// from the side it came from and settles to rest over [fast].
   static const settleDistance = 12.0;
 
   /// The fade of the native character view when its state changes.
@@ -458,15 +446,6 @@ class UnitSwap extends StatelessWidget {
   }
 }
 
-/// The two ways a glyph reveal's front can advance (see [Motion.revealFront]).
-enum RevealFront {
-  /// In whole glyph cells, once per [Motion.tick].
-  stepped,
-
-  /// At display rate, its edge a smooth circle or line through the cells.
-  smooth,
-}
-
 /// Marks content that appears under an outer entrance, a glyph dissolve: an
 /// entrance below it ([StaggeredEntrance], [Reveal], [MountProgress],
 /// [CountUp], a dot sweep) that mounts while [covered] shows its final state
@@ -485,24 +464,13 @@ class EntranceCover extends InheritedWidget {
   bool updateShouldNotify(EntranceCover oldWidget) => false;
 }
 
-/// The two motions a [Fold] can run on (see [Motion.foldDriver]).
-enum FoldDriver {
-  /// The exercise-expansion spring, [Motion.spring]. A retarget keeps the
-  /// current velocity.
-  spring,
-
-  /// [Motion.base] on [Motion.curve]. A retarget starts a new curve from the
-  /// current height.
-  curve,
-}
-
 /// A fold's motion from [from] to [to], leaving with [velocity] in units per
-/// second, on [driver]. It never passes [to]: a spring's overshoot is cut
-/// off and the motion ends where it first reaches [to], as an expansion
-/// does when its content is clipped. [unit] is one pixel in the
+/// second, on the exercise-expansion spring, [Motion.spring]; a retarget
+/// passes the current velocity on. It never passes [to]: the spring's
+/// overshoot is cut off and the motion ends where it first reaches [to], as
+/// an expansion does when its content is clipped. [unit] is one pixel in the
 /// simulation's units, the precision of that end.
 Simulation foldSimulation(
-  FoldDriver driver,
   double from,
   double to,
   double velocity, {
@@ -510,17 +478,14 @@ Simulation foldSimulation(
 }) {
   final tolerance = Tolerance(distance: unit / 2, velocity: unit * 30);
   return _Bounded(
-    switch (driver) {
-      FoldDriver.spring => SpringSimulation(
-        Motion.spring(),
-        from,
-        to,
-        velocity,
-        snapToEnd: true,
-        tolerance: tolerance,
-      ),
-      FoldDriver.curve => _CurveSimulation(from, to, tolerance),
-    },
+    SpringSimulation(
+      Motion.spring(),
+      from,
+      to,
+      velocity,
+      snapToEnd: true,
+      tolerance: tolerance,
+    ),
     from: from,
     to: to,
     unit: unit,
@@ -554,42 +519,17 @@ class _Bounded extends Simulation {
   bool isDone(double time) => _reached(time) || inner.isDone(time);
 }
 
-/// [Motion.base] on [Motion.curve] from [from] to [to].
-class _CurveSimulation extends Simulation {
-  _CurveSimulation(this.from, this.to, Tolerance tolerance)
-    : super(tolerance: tolerance);
-
-  final double from, to;
-  static final _seconds =
-      Motion.base.inMicroseconds / Duration.microsecondsPerSecond;
-
-  @override
-  double x(double time) =>
-      from +
-      (to - from) * Motion.curve.transform((time / _seconds).clamp(0, 1));
-
-  @override
-  double dx(double time) {
-    if (time >= _seconds) return 0;
-    const h = 1e-4;
-    final a = (time - h).clamp(0.0, _seconds), b = time + h;
-    return (x(b) - x(a)) / (b - a);
-  }
-
-  @override
-  bool isDone(double time) => time >= _seconds;
-}
-
 /// The one in-place disclosure: [child] opens under whatever is above it and
-/// closes back up, its height moving on [Motion.foldDriver].
+/// closes back up, its height moving on the exercise-expansion spring
+/// ([foldSimulation]).
 ///
 /// The child stays mounted and clipped while the height moves; a collapse is
 /// the expansion reversed, with the content still in it, and a reversal
-/// mid-way continues from the current height (and, on the spring, the
-/// current velocity). When the child's own height changes while open (a
-/// skeleton replaced by content) the fold retargets from where it is. Nothing
-/// under the fold animates on its own clock: the height is driven by the
-/// render object, so a moving fold relays out but rebuilds nothing.
+/// mid-way continues from the current height and velocity. When the child's
+/// own height changes while open (a skeleton replaced by content) the fold
+/// retargets from where it is. Nothing under the fold animates on its own
+/// clock: the height is driven by the render object, so a moving fold relays
+/// out but rebuilds nothing.
 ///
 /// Once closed the child is dropped, unless [maintainState] keeps it mounted
 /// offstage, where it neither paints nor takes pointers. While closing, it
@@ -934,12 +874,7 @@ class RenderFold extends RenderProxyBox {
         }
       }
       if (target != to) {
-        _simulation = foldSimulation(
-          Motion.foldDriver,
-          current,
-          target,
-          velocity,
-        );
+        _simulation = foldSimulation(current, target, velocity);
         _start = now;
         _to = target;
         final ticker = _ticker ??= _vsync.createTicker(_tick);
@@ -1015,7 +950,7 @@ class RenderFold extends RenderProxyBox {
 }
 
 /// A disclosure chevron that turns by [turns] as its [Fold] opens, on the
-/// same driver and from the same frame, and turns back as it closes. Under
+/// same spring and from the same frame, and turns back as it closes. Under
 /// reduced motion, and while its [TickerMode] is disabled, it is at its
 /// final angle at once, as its fold is at its final height.
 class FoldChevron extends StatefulWidget {
@@ -1105,7 +1040,6 @@ class _FoldChevronState extends State<FoldChevron>
     }
     _controller.animateWith(
       foldSimulation(
-        Motion.foldDriver,
         _controller.value,
         target,
         _controller.velocity,

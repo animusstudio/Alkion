@@ -38,14 +38,12 @@ Widget _rows() => SizedBox(
 Widget _built({
   required bool loading,
   GlyphRevealShape shape = GlyphRevealShape.sweep,
-  RevealFront? front,
   Widget? content,
   double width = 300,
   double height = 120,
 }) => GlyphReveal.builder(
   loading: loading,
   shape: shape,
-  front: front,
   skeleton: GlyphSkeleton.box(width: width, height: height),
   builder: (_) => content ?? _rows(),
 );
@@ -100,10 +98,7 @@ void main() {
     expect(GlyphSkeleton.debugSweepUsers, 0);
   });
 
-  test('the front steps by default; the smooth one stays one constant away '
-      'for the phone comparison', () {
-    expect(Motion.revealFront, RevealFront.stepped);
-    expect(RevealFront.values, [RevealFront.stepped, RevealFront.smooth]);
+  test('the reveal runs on the tick tokens', () {
     expect(Motion.tick, const Duration(microseconds: 33333));
     expect(Motion.grace, const Duration(milliseconds: 100));
     expect(Motion.skeletonMinimum, Motion.ticks(6));
@@ -270,21 +265,6 @@ void main() {
       expect(firstRow!, lessThan(lastRow!));
       await tester.pumpWidget(const SizedBox());
     });
-
-    testWidgets('the smooth front moves every frame instead', (tester) async {
-      final samples = await _dissolve(
-        tester,
-        (loading) => _built(loading: loading, front: RevealFront.smooth),
-      );
-      final fronts = [
-        for (final s in samples)
-          if (s.dissolving) s.front,
-      ];
-      expect(fronts.length, greaterThan(8));
-      // A new value in nearly every frame, not one per tick.
-      expect(changes(fronts).length, greaterThan(fronts.length * .8));
-      await tester.pumpWidget(const SizedBox());
-    });
   });
 
   group('wave', () {
@@ -341,26 +321,6 @@ void main() {
       }
       expect(sawHole, isTrue);
       expectOnTicks(fronts, reason: 'wave front');
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('the smooth wave is a circle at display rate', (tester) async {
-      final samples = await _dissolve(
-        tester,
-        (loading) => _built(
-          loading: loading,
-          shape: GlyphRevealShape.wave,
-          front: RevealFront.smooth,
-          width: 320,
-          height: 320,
-          content: const SizedBox(key: Key('content'), width: 320, height: 320),
-        ),
-      );
-      final fronts = [
-        for (final s in samples)
-          if (s.dissolving) s.front,
-      ];
-      expect(changes(fronts).length, greaterThan(fronts.length * .8));
       await tester.pumpWidget(const SizedBox());
     });
   });
