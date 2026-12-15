@@ -277,6 +277,12 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection>
   /// winding down from the last change starts over, so its first frame,
   /// before the new folds move, cannot end it.
   void _startFollowing(WorkloadMuscle region, ScrollPosition position) {
+    // A list already scrolling (an animation, a fling) is not the user's
+    // to take: it is left alone, as a drag would leave it.
+    if (position.isScrollingNotifier.value) {
+      _stopFollowing();
+      return;
+    }
     if (_anchor == null) {
       GestureBinding.instance.pointerRouter.addGlobalRoute(_pointer);
     }
