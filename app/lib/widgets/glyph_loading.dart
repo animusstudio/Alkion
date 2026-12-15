@@ -274,8 +274,11 @@ enum GlyphRevealShape {
 /// opens it, so callers pass the colour of the surface around it and only the
 /// glyph ink on top fades into that surface. [GlyphReveal.builder]
 /// builds the content only once loaded. The overlay owns neither pointers nor
-/// semantics. Entrances under content that a dissolve uncovers do not play
-/// ([EntranceCover]): the dissolve is the one entrance.
+/// semantics, and kept content under the cover or the skeleton takes no
+/// pointer and is not announced until the front starts; [semanticLabel],
+/// when given, is then the one node spoken. Entrances under content that a
+/// dissolve uncovers do not play ([EntranceCover]): the dissolve is the one
+/// entrance.
 class GlyphReveal extends StatefulWidget {
   const GlyphReveal({
     super.key,
@@ -524,7 +527,15 @@ class _GlyphRevealState extends State<GlyphReveal> {
             // Content that a dissolve will uncover takes no entrance of its
             // own.
             covered: phase == _Phase.skeleton || phase == _Phase.revealing,
-            child: RepaintBoundary(child: built),
+            // Kept content under the cover or the skeleton cannot be seen, so
+            // it takes no pointer and is not announced; the front opens it.
+            child: IgnorePointer(
+              ignoring: loading,
+              child: ExcludeSemantics(
+                excluding: loading,
+                child: RepaintBoundary(child: built),
+              ),
+            ),
           );
     if (content == null) {
       return speak(

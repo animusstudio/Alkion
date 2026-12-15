@@ -610,6 +610,70 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  group('covered content', () {
+    Widget tappable(bool loading, VoidCallback onTap) => GlyphReveal(
+      loading: loading,
+      semanticLabel: 'Loading',
+      skeleton: const GlyphSkeleton.box(),
+      child: GestureDetector(
+        onTap: onTap,
+        child: const SizedBox(
+          key: Key('content'),
+          width: 160,
+          height: 90,
+          child: Text('Ready'),
+        ),
+      ),
+    );
+    final content = find.byKey(const Key('content'));
+
+    testWidgets('a tap on kept content under the cover or the skeleton does '
+        'nothing; once the front starts it reaches the content', (
+      tester,
+    ) async {
+      var taps = 0;
+      void onTap() => taps++;
+      await tester.pumpWidget(_app(tappable(true, onTap)));
+      await tester.tap(content, warnIfMissed: false);
+      expect(taps, 0, reason: 'under the plain cover');
+      await tester.pump(Motion.grace + revealFrame);
+      expect(sampleReveal(tester).skeleton, isTrue);
+      await tester.tap(content, warnIfMissed: false);
+      expect(taps, 0, reason: 'under the skeleton');
+      await tester.pump(Motion.skeletonMinimum);
+      await tester.pumpWidget(_app(tappable(false, onTap)));
+      await tester.pump(revealFrame);
+      expect(sampleReveal(tester).dissolving, isTrue);
+      await tester.tap(content);
+      expect(taps, 1, reason: 'while the front moves');
+      await tester.pumpAndSettle();
+      expect(sampleReveal(tester).overlay, isFalse);
+      await tester.tap(content);
+      expect(taps, 2, reason: 'shown');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('kept content under the cover or the skeleton is not in the '
+        'semantics tree; the loading label is the one node, and the content '
+        'is announced once shown', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(_app(tappable(true, () {})));
+      expect(find.bySemanticsLabel('Ready'), findsNothing);
+      expect(find.bySemanticsLabel('Loading'), findsOneWidget);
+      await tester.pump(Motion.grace + revealFrame);
+      expect(sampleReveal(tester).skeleton, isTrue);
+      expect(find.bySemanticsLabel('Ready'), findsNothing);
+      expect(find.bySemanticsLabel('Loading'), findsOneWidget);
+      await tester.pump(Motion.skeletonMinimum);
+      await tester.pumpWidget(_app(tappable(false, () {})));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Ready'), findsOneWidget);
+      expect(find.bySemanticsLabel('Loading'), findsNothing);
+      semantics.dispose();
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
   testWidgets('cached content mounts without a reveal', (tester) async {
     await tester.pumpWidget(_app(_child(loading: false)));
     expect(find.byType(GlyphSkeleton), findsNothing);
