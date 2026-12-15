@@ -525,6 +525,10 @@ final class LocalStore implements LocalDatabase {
         }
         continue;
       }
+      // The type is checked again after the bytes: the comparison reads
+      // through one open handle, so a path swapped for a link to identical
+      // bytes while it runs compares equal, and only this second check
+      // refuses it.
       if (!_isRegularFile(source) ||
           !_sameCapturedBytes(
             source,
