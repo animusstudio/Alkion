@@ -55,13 +55,6 @@ const _allowed = <String, ({int count, String reason})>{
         'from release speed, and the easeIn mapping of the zoom amount onto '
         'label opacity inside the painter',
   ),
-  'lib/widgets/text_motion.dart': (
-    count: 3,
-    reason:
-        'motion kept on purpose: Curves.linear twice, so revealing text '
-        'steps evenly, and the delay built from the stagger gap in '
-        'microseconds',
-  ),
   'lib/main.dart': (
     count: 1,
     reason: 'how long the notification-limit toast stays up, not motion',

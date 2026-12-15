@@ -14,12 +14,6 @@ import 'state_motion.dart';
 /// The specimen's resolve ramp (`design/specimen/ascii-study.js`).
 const textMotionRamp = '@#S08Xx+=-;:.';
 
-/// Unresolved characters step through [textMotionRamp] on this clock.
-const textMotionTick = Motion.textTick;
-
-/// [RevealText] runs for [Motion.base], never longer than this.
-const revealTextCap = Motion.textCap;
-
 /// [RevealText] fades in from this opacity while it resolves.
 const revealTextFrom = .72;
 
@@ -30,31 +24,33 @@ const _glitchHold = .25;
 /// themselves, so numbers are never disguised.
 final _letter = RegExp(r'^\p{L}', unicode: true);
 
-/// Delays for a list that reveals as a list: siblings stagger by [step], and
-/// the whole stagger never exceeds [cap] (`design/specimen/motion.js`).
+/// Delays for a list that reveals as a list: siblings stagger by [step], one
+/// [Motion.tick], and the whole stagger never exceeds [cap], six ticks
+/// (`design/specimen/motion.js`). Every delay is a whole number of ticks, so
+/// rows start on the shared clock; with more rows than the cap holds, rows
+/// share a tick.
 ///
 /// Pass the index among the rows that are actually visible in the first frame
 /// after the change, and their count; rows outside it show at once.
 abstract final class RevealStagger {
-  static const step = Motion.textStep;
-  static const cap = Motion.textStaggerCap;
+  static const step = Motion.tick;
+  static const capTicks = 6;
+  static final cap = Motion.ticks(capTicks);
 
   /// The delay of row [index] of [count] revealing rows.
   static Duration delay(int index, int count) {
     if (count <= 1 || index <= 0) return Duration.zero;
     final i = math.min(index, count - 1);
-    final gap = math.min(
-      step.inMicroseconds.toDouble(),
-      cap.inMicroseconds / (count - 1),
-    );
-    return Duration(microseconds: (i * gap).round());
+    final gap = math.min(1.0, capTicks / (count - 1));
+    return Motion.ticks((i * gap).round());
   }
 }
 
 /// Text that resolves left to right when it appears, as in the specimen's
-/// title resolve: unresolved letters step through [textMotionRamp] every
-/// [textMotionTick] while the text fades from [revealTextFrom] to full, over
-/// [Motion.base] (at most [revealTextCap]) after [delay].
+/// title resolve: unresolved letters step through [textMotionRamp] once per
+/// [Motion.tick] while the text fades from [revealTextFrom] to full, over the
+/// six ticks of [Motion.base] after [delay]. Characters resolve, and the fade
+/// moves, only on a tick.
 ///
 /// It plays on mount (unless [onMount] is false) and whenever [text] or
 /// [replay] changes. Keep its key stable, so a stream rebuild never replays
@@ -152,13 +148,14 @@ class _RevealTextState extends State<RevealText> {
       fit: widget.fit,
       minScale: widget.minScale,
     );
-    final run = Motion.base < revealTextCap ? Motion.base : revealTextCap;
-    final total = delay + run;
+    final wait = Motion.ticksIn(delay);
+    final run = Motion.ticksIn(Motion.base);
+    final total = Motion.ticks(wait + run);
     return EventProgress(
       event: (text, widget.replay),
       onMount: widget.onMount,
       duration: total,
-      curve: Curves.linear,
+      curve: Motion.stepCurve,
       builder: (context, t) {
         // Opacity stays in the tree at rest (it paints no layer at 1), so
         // starting or ending a reveal keeps the label's elements.
@@ -166,16 +163,10 @@ class _RevealTextState extends State<RevealText> {
           _report();
           return Opacity(opacity: 1, child: _TextFrame(spec: spec));
         }
-        final elapsed = total * t;
-        final local = elapsed <= delay
-            ? 0.0
-            : ((elapsed - delay).inMicroseconds / run.inMicroseconds).clamp(
-                0.0,
-                1.0,
-              );
+        final tick = Motion.tickAt(total * t);
+        final local = ((tick - wait) / run).clamp(0.0, 1.0);
         final clusters = _clusters.of(text);
         final resolved = (local * clusters.length).floor();
-        final tick = elapsed.inMicroseconds ~/ textMotionTick.inMicroseconds;
         return Opacity(
           opacity:
               revealTextFrom +
@@ -196,7 +187,8 @@ class _RevealTextState extends State<RevealText> {
 
 /// A control label that glitches when its control is tapped: every letter
 /// scrambles at once, then the letters settle in a random order within
-/// [Motion.slow]. A tap during the glitch restarts it.
+/// [Motion.slow], each on a [Motion.tick]. A tap during the glitch restarts
+/// it.
 ///
 /// Inside a [GlitchTap] it plays on that region's taps (wrap the whole button,
 /// chip or row so the padding counts). Without one it watches taps on itself
@@ -297,21 +289,23 @@ class _GlitchLabelState extends State<GlitchLabel> {
       fit: widget.fit,
       minScale: widget.minScale,
     );
+    final steps = Motion.ticksIn(Motion.slow);
+    final total = Motion.ticks(steps);
     final label = EventProgress(
       event: _runs,
-      duration: Motion.slow,
-      curve: Curves.linear,
+      duration: total,
+      curve: Motion.stepCurve,
       builder: (context, t) {
         if (t >= 1 || _runs == 0) return _TextFrame(spec: spec);
         final clusters = _clusters.of(widget.text);
-        final elapsed = Motion.slow * t;
-        final tick = elapsed.inMicroseconds ~/ textMotionTick.inMicroseconds;
+        final tick = Motion.tickAt(total * t);
+        final at = tick / steps;
         return _TextFrame(
           spec: spec,
           clusters: clusters,
           glyphs: {
             for (var i = 0; i < clusters.length; i++)
-              if (clusters[i].scrambles && t < (_settle[i] ?? 0))
+              if (clusters[i].scrambles && at < (_settle[i] ?? 0))
                 i: _rampAt(i, tick, _seed),
           },
         );
