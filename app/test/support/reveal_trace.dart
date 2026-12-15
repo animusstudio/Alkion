@@ -22,6 +22,9 @@ typedef RevealSample = ({
 
   /// Where the front is, in cells, null while nothing dissolves.
   double? front,
+
+  /// The dissolve's shape, null while nothing dissolves.
+  GlyphRevealShape? shape,
 });
 
 Finder _in(Finder? of, Finder matching) =>
@@ -58,6 +61,7 @@ RevealSample sampleReveal(WidgetTester tester, {Finder? of}) {
     dissolving: clipper != null,
     progress: clipper?.progress,
     front: clipper?.frontAt(revealClipSize(tester, of: of)),
+    shape: clipper?.shape,
   );
 }
 
