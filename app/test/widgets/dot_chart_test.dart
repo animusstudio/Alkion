@@ -1,4 +1,5 @@
 import 'package:alkion/theme/app_theme.dart';
+import 'package:alkion/theme/motion.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/widgets/dot_chart.dart';
 import 'package:flutter/material.dart';
@@ -409,6 +410,8 @@ void main() {
   ) async {
     _phone(tester, 412, 1);
     await tester.pumpWidget(_app(const _Host(values: [4, 8, 2])));
+    // Past the sweep in: the chart at rest.
+    await tester.pump(Motion.slow);
     final painter = _painter(tester);
     expect(painter.empty, _tokens.surface3);
     expect(painter.lit, _tokens.dim);
@@ -428,6 +431,7 @@ void main() {
         const _Host(key: ValueKey('selected'), values: [4, 8, 2], initial: 1),
       ),
     );
+    await tester.pump(Motion.slow);
     final selected = _rectColors(_paintBox<DotColumns>(tester));
     expect(
       selected.where((c) => c == _tokens.accent.toARGB32()).length,
@@ -461,6 +465,7 @@ void main() {
         ),
       ),
     );
+    await tester.pump(Motion.slow);
     final colors = _rectColors(_paintBox<DotColumns>(tester));
     expect(colors.where((c) => c == _tokens.dim.toARGB32()).length, 9);
     final half = _tokens.dim.withValues(
@@ -509,6 +514,7 @@ void main() {
     await tester.pumpWidget(
       _app(const SizedBox(width: 204, child: DotBar(value: 71, max: 142))),
     );
+    await tester.pump(Motion.slow);
     expect(
       find.descendant(
         of: find.byType(DotBar),
@@ -531,6 +537,7 @@ void main() {
         ),
       ),
     );
+    await tester.pump(Motion.slow);
     final emphasis = _rectColors(_paintBox<DotBar>(tester));
     expect(emphasis.take(2).toSet(), {_tokens.accent.toARGB32()});
     expect(emphasis.skip(2).toSet(), {_tokens.surface3.toARGB32()});

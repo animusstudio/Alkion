@@ -5,6 +5,8 @@ import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/motion.dart';
+import 'state_motion.dart';
 
 /// Size of one square dot, in logical pixels.
 const double dotSize = 4;
@@ -43,6 +45,12 @@ DotLit dotLitRows(num? value, num max, int rows) {
 /// a row or more lights the next row in a checker pattern, or one dimmer dot
 /// in a one-dot column. The chart draws no numbers: the caller owns the text
 /// readout.
+///
+/// Each data set (the [values] and [max]) sweeps in once, columns lighting
+/// left to right on the [Motion.tick], in at most [sweepTicks] ticks whatever
+/// the column count. A rebuild with equal data, or a new selection, does not
+/// replay it. Reduced motion, a muted [TickerMode] (a hidden tab), a hidden
+/// route, a chart out of view and an [EntranceCover] show it whole.
 ///
 /// With [onSelected], a tap selects the nearest column and a horizontal drag
 /// scrubs across columns; the whole height is the hit area. Assistive
@@ -94,6 +102,9 @@ class DotColumns extends StatelessWidget {
   static const double defaultHeight = 108;
   static const int maxColumns = 52;
 
+  /// The longest sweep, in [Motion.tick]s.
+  static final sweepTicks = Motion.ticksIn(Motion.slow);
+
   /// Rows that fit [height].
   static int rowsFor(double height) => (height / dotPitch + 1e-9).floor();
 
@@ -135,29 +146,36 @@ class DotColumns extends StatelessWidget {
           if (i != current) onSelected!(i);
         }
 
-        Widget child = CustomPaint(
-          painter: DotColumnsPainter(
-            values: values,
-            max: top,
-            rows: rows,
-            selected: current,
-            empty: t.surface3,
-            lit: t.dim,
-            accent: t.accent,
+        final slots = SizedBox(
+          width: width,
+          height: chartHeight,
+          child: Row(
+            children: [
+              for (var i = 0; i < count; i++)
+                SizedBox(
+                  key: columnKey?.call(i) ?? ValueKey('dot-column-$i'),
+                  width: width / count,
+                  height: chartHeight,
+                ),
+            ],
           ),
-          child: SizedBox(
-            width: width,
-            height: chartHeight,
-            child: Row(
-              children: [
-                for (var i = 0; i < count; i++)
-                  SizedBox(
-                    key: columnKey?.call(i) ?? ValueKey('dot-column-$i'),
-                    width: width / count,
-                    height: chartHeight,
-                  ),
-              ],
+        );
+        Widget child = DotSweep(
+          data: (values, top),
+          count: count,
+          ticks: sweepTicks,
+          builder: (visible) => CustomPaint(
+            painter: DotColumnsPainter(
+              values: values,
+              max: top,
+              rows: rows,
+              selected: current,
+              empty: t.surface3,
+              lit: t.dim,
+              accent: t.accent,
+              visible: visible,
             ),
+            child: slots,
           ),
         );
         if (onSelected != null) {
@@ -202,6 +220,61 @@ class DotColumns extends StatelessWidget {
   }
 }
 
+/// Lights [count] dots, columns or rows of a dot chart left to right, once
+/// per data set: [builder] gets how many are lit, one more share per
+/// [Motion.tick], all of them after at most [ticks] ticks. A new [data]
+/// (compared with `==`, lists by their elements) sweeps again; equal data
+/// never replays. It shows everything at once under reduced motion, a muted
+/// [TickerMode], a hidden route, out of view, or when it mounts under an
+/// [EntranceCover].
+class DotSweep extends StatelessWidget {
+  const DotSweep({
+    super.key,
+    required this.data,
+    required this.count,
+    required this.ticks,
+    required this.builder,
+  });
+
+  /// The data set; a record of its values, compared element by element.
+  final (List<num?>, num) data;
+  final int count;
+  final int ticks;
+  final Widget Function(int visible) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final steps = math.max(1, math.min(count, ticks));
+    final duration = Motion.ticks(steps - 1);
+    return EventProgress(
+      event: _DataSet(data.$1, data.$2),
+      onMount: !EntranceCover.of(context),
+      duration: duration,
+      curve: Motion.stepCurve,
+      builder: (context, t) {
+        if (t >= 1) return builder(count);
+        final step = math.min(Motion.tickAt(duration * t) + 1, steps);
+        return builder(math.min(count, (step * count / steps).ceil()));
+      },
+    );
+  }
+}
+
+/// A data set compared by its elements.
+@immutable
+class _DataSet {
+  const _DataSet(this.values, this.max);
+  final List<num?> values;
+  final num max;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _DataSet && other.max == max && listEquals(other.values, values);
+
+  @override
+  int get hashCode => Object.hash(max, Object.hashAll(values));
+}
+
 /// Paints [DotColumns]. Public for tests of its exact repaint rule.
 class DotColumnsPainter extends CustomPainter {
   DotColumnsPainter({
@@ -212,7 +285,8 @@ class DotColumnsPainter extends CustomPainter {
     required this.empty,
     required this.lit,
     required this.accent,
-  });
+    int? visible,
+  }) : visible = visible ?? values.length;
 
   final List<num?> values;
   final num max;
@@ -221,6 +295,9 @@ class DotColumnsPainter extends CustomPainter {
   final Color empty;
   final Color lit;
   final Color accent;
+
+  /// Columns lit so far by the sweep; the rest show only the empty grid.
+  final int visible;
 
   /// A one-dot column's half step: the lit colour at half strength.
   static const double halfAlpha = .5;
@@ -241,7 +318,9 @@ class DotColumnsPainter extends CustomPainter {
           ? (Paint()..color = color.withValues(alpha: color.a * halfAlpha))
           : litPaint;
       final x0 = (i * slot + (slot - columnWidth) / 2).roundToDouble();
-      final (:full, :half) = dotLitRows(values[i], max, rows);
+      final (:full, :half) = i < visible
+          ? dotLitRows(values[i], max, rows)
+          : (full: 0, half: false);
       for (var r = 0; r < rows; r++) {
         final y = (rows - 1 - r) * dotPitch + (dotPitch - dotSize) / 2;
         for (var c = 0; c < per; c++) {
@@ -270,14 +349,17 @@ class DotColumnsPainter extends CustomPainter {
       old.selected != selected ||
       old.empty != empty ||
       old.lit != lit ||
-      old.accent != accent;
+      old.accent != accent ||
+      old.visible != visible;
 }
 
 /// A horizontal dot bar for ranked lists: two rows of dots across the width,
 /// lit in proportion to [value] / [max], at least one column for a value above
 /// zero. [emphasis] lights it in the accent. Decorative: the row's text
 /// carries the number. It fills from the left whatever the text direction,
-/// like [DotColumns].
+/// like [DotColumns]. Each value sweeps in once, its lit columns appearing
+/// left to right in at most [sweepTicks] [Motion.tick]s (see [DotSweep]);
+/// an emphasis change snaps.
 class DotBar extends StatelessWidget {
   const DotBar({
     super.key,
@@ -292,6 +374,9 @@ class DotBar extends StatelessWidget {
 
   /// Height of the two rows.
   static const double height = dotPitch + dotSize;
+
+  /// The longest sweep, in [Motion.tick]s.
+  static const sweepTicks = 4;
 
   /// Columns that fit [width].
   static int columnsFor(double width) => (width / dotPitch + 1e-9).floor();
@@ -309,13 +394,25 @@ class DotBar extends StatelessWidget {
       child: SizedBox(
         height: height,
         width: double.infinity,
-        child: CustomPaint(
-          painter: DotBarPainter(
-            value: value,
-            max: max,
-            empty: t.surface3,
-            lit: emphasis ? t.accent : t.dim,
-          ),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final on = litColumns(value, max, columnsFor(box.maxWidth));
+            return DotSweep(
+              data: ([value], max),
+              count: on,
+              ticks: sweepTicks,
+              builder: (visible) => CustomPaint(
+                size: Size.infinite,
+                painter: DotBarPainter(
+                  value: value,
+                  max: max,
+                  empty: t.surface3,
+                  lit: emphasis ? t.accent : t.dim,
+                  visible: visible,
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -329,6 +426,7 @@ class DotBarPainter extends CustomPainter {
     required this.max,
     required this.empty,
     required this.lit,
+    this.visible,
   });
 
   final num? value;
@@ -336,10 +434,14 @@ class DotBarPainter extends CustomPainter {
   final Color empty;
   final Color lit;
 
+  /// Lit columns shown so far by the sweep; null shows them all.
+  final int? visible;
+
   @override
   void paint(Canvas canvas, Size size) {
     final columns = DotBar.columnsFor(size.width);
-    final on = DotBar.litColumns(value, max, columns);
+    final all = DotBar.litColumns(value, max, columns);
+    final on = math.min(all, visible ?? all);
     final emptyPaint = Paint()..color = empty;
     final litPaint = Paint()..color = lit;
     for (var c = 0; c < columns; c++) {
@@ -357,5 +459,6 @@ class DotBarPainter extends CustomPainter {
       old.value != value ||
       old.max != max ||
       old.empty != empty ||
-      old.lit != lit;
+      old.lit != lit ||
+      old.visible != visible;
 }
