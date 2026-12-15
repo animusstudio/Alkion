@@ -67,7 +67,8 @@ Counts are for the synthetic year with all tabs and Progress sections visited.
   stays under 300, the remainder being the segment control's own tap animation and focus
   handling, which the motion plan replaces.
 - A6 Opening a History workout makes at most 3 store calls and shows the same sets.
-- A7 Starting a workout makes at most 5 store calls and no write before the live screen opens.
+- A7 Starting a workout makes at most 5 store calls and no write before the live screen opens
+  other than the draft save, which D4 leaves to the startup and draft saving plan.
   The started workout equals today's (slots, loads, selections), and an older selection is still
   upgraded, after the screen is open.
 - A8 Launch reads the catalog state in one read transaction, and History's full read does not run
@@ -139,8 +140,8 @@ long Exercise and Bodyweight logs.
 | --- | --- | --- | --- |
 | T1 Measurement hooks | Done | `d8a1c39d`..`5af254ac`, `1eb161af` | PASS with minors, fixed |
 | T2 Shell, theme, sections | Done | `16d1c7f4`..`91a50903`, `4675a8b5`..`52d994cf` | Findings fixed; re-check PASS with minors |
-| T3 Live screen scope | Fix re-check open | `430be28b`, `0bc8c238`, `b3085745`, `ad993777` | PASS with minors, fixed |
-| T4 Reads in one transaction | Open | | |
+| T3 Live screen scope | Done | `430be28b`, `0bc8c238`, `b3085745`, `ad993777` | PASS with minors, fixed; re-check PASS with minors |
+| T4 Reads in one transaction | In review | `52d1e419`..`7ea35f32` | |
 | T5 Shared small costs | Open | | |
 | T6 After record | Open | | |
 
@@ -161,8 +162,16 @@ Notes:
   profile tasks without the opt-in is checked by reading only: no make route reaches it.
 - For the motion plan: of the last-set cost, 78 rebuilds are set entrances inside blocks that
   are still folded and about 55 are the toast animating again on the covered shell.
-- Open, small: a test that Today follows the workout again after being uncovered; a variant
-  change on the live screen has no scope test; Today's week boundary is fixed at mount, as
-  before.
+- Open, small: a test that Today follows the workout again after being uncovered; a test that
+  the live day label follows midnight while the app is in the background; a variant change
+  on the live screen has no scope test; Today's week boundary is fixed at mount, as before.
+  A day label can lag by up to a second after midnight or a long background stay.
+- Host counts after T4 (small synthetic fixtures): opening a History workout 1 store call
+  (was 28); starting a workout of eight slots 4 calls (was 26), the draft save being the
+  only write before the screen; the catalog state at launch 1 call (was 12, growing with
+  the number of exercises); History's full read starts when History is first shown.
+- After T4 an older selection is upgraded once the opening transition ends. On the first
+  start after a catalog update the prefilled values of an untouched block can change at
+  that moment, to what the earlier build showed from the start.
 
-Next: the T3 fix re-check and T4.
+Next: the T4 review and T5.
