@@ -15,6 +15,7 @@ import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/theme/alkion_icon.dart';
 import 'package:alkion/theme/app_theme.dart';
+import 'package:alkion/theme/motion.dart';
 import 'package:alkion/util/dates.dart';
 import 'package:alkion/widgets/card.dart';
 
@@ -191,20 +192,20 @@ void main() {
       await tester.pumpWidget(
         card(FakeSessionRepository([logged(100)]), direction: direction),
       );
-      expect(
-        tester.widget<AnimatedRotation>(find.byType(AnimatedRotation)).turns,
-        0,
-      );
+      double turns() => tester
+          .widget<RotationTransition>(
+            find.descendant(
+              of: find.byType(FoldChevron),
+              matching: find.byType(RotationTransition),
+            ),
+          )
+          .turns
+          .value;
+      expect(turns(), 0);
       await expand(tester);
-      expect(
-        tester.widget<AnimatedRotation>(find.byType(AnimatedRotation)).turns,
-        direction == TextDirection.rtl ? -0.25 : 0.25,
-      );
+      expect(turns(), direction == TextDirection.rtl ? -0.25 : 0.25);
       await expand(tester);
-      expect(
-        tester.widget<AnimatedRotation>(find.byType(AnimatedRotation)).turns,
-        0,
-      );
+      expect(turns(), 0);
     });
   }
 

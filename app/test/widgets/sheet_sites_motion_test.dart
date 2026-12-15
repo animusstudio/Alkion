@@ -171,7 +171,7 @@ class _Site {
   final Widget Function() host;
   final Future<void> Function(WidgetTester tester) open;
 
-  /// What the page needs before the tap, done with motion on.
+  /// What the page needs before the tap.
   final Future<void> Function(WidgetTester tester)? prepare;
 
   /// Whether the height seen here is the sheet's usual one.
@@ -502,12 +502,11 @@ void main() {
     });
 
     testWidgets('${site.name} under reduced motion', (tester) async {
-      await _pumpHost(tester, site);
-      await site.prepare?.call(tester);
       tester.platformDispatcher.accessibilityFeaturesTestValue =
           FakeAccessibilityFeatures.allOn;
       addTearDown(tester.platformDispatcher.clearAllTestValues);
-      await tester.pump();
+      await _pumpHost(tester, site);
+      await site.prepare?.call(tester);
       await expectSheetReducedMotion(
         tester,
         open: () => site.open(tester),
