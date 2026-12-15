@@ -7,15 +7,23 @@ import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
+import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/main.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/active_session_screen.dart';
+import 'package:alkion/shell/app_shell.dart';
 import 'package:alkion/shell/session_indicator.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/shell/w_tab_bar.dart';
+import 'package:alkion/ui/progress_exercise.dart';
 import 'package:alkion/ui/progress_screen.dart';
+import 'package:alkion/ui/today_screen.dart';
+import 'package:alkion/ui/today_stat_tiles.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/util/dates.dart';
+import 'package:alkion/widgets/text_motion.dart';
+import 'package:alkion/widgets/ruler_picker.dart';
+import 'package:alkion/widgets/volume_bars.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,6 +47,10 @@ const _sectionBudget = 100;
 /// colour and glitch motion and the focus scopes of the two sections that
 /// swap visibility rebuild on later frames.
 const _sectionCeiling = 300;
+
+/// The fixed time the app and the seeded training read (a Wednesday, midday),
+/// so no run crosses midnight or a week boundary.
+final _now = DateTime(2026, 12, 9, 12);
 
 /// Synthetic training through the production repositories: four catalog
 /// exercises on three plan days, ten weeks of three workouts with rising
@@ -75,8 +87,9 @@ Future<void> _seedTraining(LocalStore store, CatalogBundle bundle) async {
     );
   }
   final workouts = WorkoutRepository.local(store);
-  final now = DateTime.now();
-  for (var i = 0; i < 30; i++) {
+  final now = _now;
+  // Oldest first, so each workout's rising top load is a stored PR.
+  for (var i = 29; i >= 0; i--) {
     final date = now.subtract(Duration(days: 1 + i * 2));
     final id = 'budget-$i';
     final draft = await store.readTransaction(
@@ -192,6 +205,8 @@ final class _App {
 
   Future<void> open(WidgetTester tester) async {
     setPhone(tester, width: 420, height: 933);
+    AppShell.clock = () => _now;
+    addTearDown(() => AppShell.clock = null);
     await tester.runAsync(() async {
       await initializeDateFormatting();
       await preloadAppFonts();
@@ -376,6 +391,34 @@ final class _App {
     return runtime.sessions.active!;
   }
 }
+
+/// Gives the live set its required measurements where it has none, as the
+/// rulers would.
+void _fillLive(ActiveSessionController controller) {
+  final set = controller.liveSet!.set;
+  for (final key in set.catalog!.selection.profile.requiredMetrics) {
+    if (set.catalog!.metrics[key]?.state == ValueState.valid) continue;
+    controller.updateCatalogMetric(set, key, key == 'repetitions' ? '8' : '40');
+  }
+}
+
+/// The text of every line under the first widget of [type] (a private one).
+String _textsOf(WidgetTester tester, String type) {
+  final first = find
+      .byWidgetPredicate((w) => w.runtimeType.toString() == type)
+      .first;
+  final texts = find.descendant(of: first, matching: find.byType(Text));
+  return [
+    for (final element in texts.evaluate()) (element.widget as Text).data ?? '',
+  ].join(' | ');
+}
+
+/// The workout's done sets Today's weekly volume shows, over all its rows.
+int _weeklyLive(WidgetTester tester) =>
+    (tester.widget<VolumeBars>(find.byType(VolumeBars)).live ?? const []).fold(
+      0,
+      (n, row) => n + row.live,
+    );
 
 void main() {
   testWidgets('switching to a visited tab rebuilds at most $_tabBudget', (
@@ -616,6 +659,131 @@ void main() {
     );
     await settleReal(tester, ticks: 10);
     expect(targets.evaluate().isNotEmpty, !shown);
+    await app.close(tester);
+  });
+
+  testWidgets('a Today PR row opens Progress on that exercise, again after '
+      'leaving it', (tester) async {
+    final app = _App();
+    await app.open(tester);
+    // Tall enough that Today builds every section.
+    setPhone(tester, width: 420, height: 2600);
+    await app.visitAll(tester);
+    await app.settleQuiet(tester);
+    final row = find
+        .byWidgetPredicate((w) => w.runtimeType.toString() == '_PrRow')
+        .first;
+    await tester.ensureVisible(row);
+    await settleReal(tester, ticks: 2);
+    // The row's exercise (a private widget: read through its public field).
+    final exerciseId =
+        ((tester.widget(row) as dynamic).pr as TodayRecentPr).exerciseId;
+    String shownExercise() => tester
+        .widget<RevealText>(find.byKey(const Key('progress-exercise-name')))
+        .text;
+    Future<void> openFromToday() async {
+      await tester.tap(row);
+      await settleReal(tester, ticks: 10);
+      expect(find.byType(TodayScreen), findsNothing);
+      expect(
+        tester
+            .widget<ProgressExerciseSection>(
+              find.byType(ProgressExerciseSection),
+            )
+            .initialExerciseId,
+        exerciseId,
+      );
+      await settleUntilFound(
+        tester,
+        find.byKey(const Key('progress-exercise-name')),
+        where: 'the Exercise section',
+      );
+    }
+
+    await openFromToday();
+    final exercise = shownExercise();
+    // Elsewhere in Progress and on another tab, then the same row again.
+    await app.section(tester, ProgressSection.overview);
+    expect(find.byType(ProgressExerciseSection), findsNothing);
+    await app.tab(tester, 2);
+    await app.tab(tester, 0);
+    await tester.ensureVisible(row);
+    await settleReal(tester, ticks: 2);
+    await openFromToday();
+    expect(shownExercise(), exercise);
+    await app.close(tester);
+  });
+
+  testWidgets('Today follows nothing while the live workout covers it and is '
+      'current on the first frame it shows again', (tester) async {
+    final app = _App();
+    await app.open(tester);
+    // Tall enough that Today builds every section.
+    setPhone(tester, width: 420, height: 2600);
+    await app.visitAll(tester);
+    await app.settleQuiet(tester);
+    final start = find.byKey(const Key('today-start'));
+    await tester.ensureVisible(start);
+    await settleReal(tester, ticks: 2);
+    await tester.tap(start);
+    for (
+      var i = 0;
+      i < 200 && find.byType(ActiveSessionScreen).evaluate().isEmpty;
+      i++
+    ) {
+      await settleReal(tester, ticks: 1);
+    }
+    expect(find.byType(ActiveSessionScreen), findsOneWidget);
+    final controller = app.runtime.sessions.active!;
+    // Minimised once, so Today shows the resume hero, then opened again.
+    appNavigatorKey.currentState!.pop();
+    await settleReal(tester, ticks: 10);
+    final heroBefore = _textsOf(tester, '_ResumeHero');
+    expect(heroBefore, isNotEmpty);
+    final liveBefore = _weeklyLive(tester);
+    await tester.tap(find.text('Resume workout'));
+    await settleReal(tester, ticks: 10);
+    expect(find.byType(ActiveSessionScreen), findsOneWidget);
+
+    // An idle second: the live clock ticks; Today's does not.
+    await app.settleQuiet(tester, allowTicking: true);
+    app.reset();
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 4)),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    expect(app.owners['TodayScreen'], isNull, reason: app.summary);
+
+    // A ruler tick changes the workout; Today's weekly volume does not follow.
+    await app.measure(tester, () async {
+      final ruler = tester.widget<RulerPicker>(
+        find.byKey(const ValueKey('catalog-ruler-reported_load')),
+      );
+      ruler.onChanged(ruler.value + 1);
+    }, frames: 5);
+    expect(app.owners['TodayScreen'], isNull, reason: app.summary);
+
+    // The warm-up and the first working set, logged while covered.
+    for (var i = 0; i < 2; i++) {
+      _fillLive(controller);
+      await settleReal(tester, ticks: 2);
+      await tester.tap(find.byKey(const Key('log-set-bar')));
+      await settleReal(tester, ticks: 10);
+    }
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 1100)),
+    );
+
+    // Minimised: the first frame shows the current hero and volume.
+    appNavigatorKey.currentState!.pop();
+    await tester.pump();
+    expect(_textsOf(tester, '_ResumeHero'), isNot(heroBefore));
+    final liveShown = _weeklyLive(tester);
+    expect(liveShown, greaterThan(liveBefore));
+    await settleReal(tester, ticks: 10);
+    expect(_weeklyLive(tester), liveShown);
     await app.close(tester);
   });
 }

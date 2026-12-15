@@ -754,6 +754,57 @@ void main() {
     await f.close(tester);
   });
 
+  testWidgets('a kept section is rebuilt when Progress is shown again on a new '
+      'day, and kept on the same day', (tester) async {
+    final f = ProgressCatalogFixture();
+    await f.open(tester);
+    setPhone(tester, width: 412);
+    var now = DateTime(2026, 11, 24, 9); // Tuesday.
+    final visible = ValueNotifier<bool>(true);
+    addTearDown(visible.dispose);
+    final windows = <ProgressWindow>[];
+    await tester.pumpWidget(
+      f.wrap(
+        ProgressScreen(
+          clock: () => now,
+          visibility: visible,
+          watchSnapshots: (window) {
+            windows.add(window);
+            return _steady(
+              ProgressSetsSnapshot.ready(window: window, rows: []),
+            );
+          },
+        ),
+      ),
+    );
+    await settleReal(tester, ticks: 10);
+    ProgressOverviewSection overview() =>
+        tester.widget(find.byType(ProgressOverviewSection));
+    final first = overview();
+
+    // Later the same day: the held section is the same widget.
+    visible.value = false;
+    now = DateTime(2026, 11, 24, 18);
+    await settleReal(tester, ticks: 5);
+    visible.value = true;
+    await settleReal(tester, ticks: 5);
+    expect(identical(overview(), first), isTrue);
+
+    // The next day, still in that week: the window stays and the section
+    // is built again for the new day.
+    visible.value = false;
+    now = DateTime(2026, 11, 25, 7);
+    await settleReal(tester, ticks: 5);
+    expect(identical(overview(), first), isTrue);
+    visible.value = true;
+    await settleReal(tester, ticks: 5);
+    expect(windows, hasLength(1));
+    expect(identical(overview(), first), isFalse);
+    expect(overview().source, same(first.source));
+    expect(tester.takeException(), isNull);
+    await f.close(tester);
+  });
+
   testWidgets('a Today target that arrives while Progress is hidden opens its '
       'section when shown, and builds nothing else', (tester) async {
     final f = ProgressCatalogFixture();
