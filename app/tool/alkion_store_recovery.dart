@@ -1387,31 +1387,29 @@ void validateOwnedChildPath(String input) {
   throw ArgumentError('Child path lacks parent owned-output marker');
 }
 
-Future<void> raceSource(String path) async {
-  validateOwnedChildPath(File(path).parent.path);
-  final existing = Directory.systemTemp.listSync().map((e) => e.path).toSet();
-  stdout.writeln('RACE_READY');
-  final deadline = DateTime.now().add(const Duration(seconds: 15));
-  while (DateTime.now().isBefore(deadline)) {
-    for (final entry in Directory.systemTemp.listSync()) {
-      if (!existing.contains(entry.path) &&
-          p.basename(entry.path).startsWith('alkion-schema-inspection-') &&
-          File('${entry.path}/alkion.sqlite').existsSync()) {
-        final file = File(path).openSync(mode: FileMode.append);
-        try {
-          file.setPositionSync(File(path).lengthSync() - 1);
-          file.writeByteSync(1);
-          file.flushSync();
-        } finally {
-          file.closeSync();
-        }
-        stdout.writeln('RACE_CHANGED');
-        return;
-      }
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 1));
+/// The preflight hook of `inspection_actual_source_change_refused`: once the
+/// capture is complete, flips the lowest bit of the main file's last byte,
+/// as a noncooperating writer could while the store is inspected.
+void changeLastSourceByte(
+  String source,
+  String inspection,
+  PreflightPoint point,
+) {
+  if (point != PreflightPoint.captureComplete) {
+    return;
   }
-  throw StateError('Owned inspection boundary did not appear');
+  final file = File(source).openSync(mode: FileMode.append);
+  try {
+    final last = file.lengthSync() - 1;
+    file.setPositionSync(last);
+    final byte = file.readByteSync();
+    file
+      ..setPositionSync(last)
+      ..writeByteSync(byte ^ 1)
+      ..flushSync();
+  } finally {
+    file.closeSync();
+  }
 }
 
 Future<Map<String, Object?>> crashCase(
@@ -2357,76 +2355,28 @@ Future<Map<String, Object?>> qualifyStore(
   final raceStore = await syntheticStore(raceRoot);
   final raceProfile = raceStore.profile, racePath = raceStore.path;
   await raceStore.close();
-  final padded = File(racePath).openSync(mode: FileMode.append);
-  padded.truncateSync(64 * 1024 * 1024);
-  padded.closeSync();
   final originalRace = artifactBytes(racePath);
-  final racing = await Process.start(Platform.resolvedExecutable, [
-    'run',
-    Platform.script.toFilePath(),
-    '--race-source',
-    racePath,
-  ], workingDirectory: Directory.current.path);
-  final ready = Completer<void>();
-  final markers = <String>[];
-  final racingSub = racing.stdout
-      .transform(utf8.decoder)
-      .transform(const LineSplitter())
-      .listen((line) {
-        markers.add(line);
-        if (line == 'RACE_READY' && !ready.isCompleted) {
-          ready.complete();
-        }
-      });
-  final racingErrors = racing.stderr.transform(utf8.decoder).join();
-  String? raceFailure;
-  try {
-    await ready.future.timeout(const Duration(seconds: 30));
-    await expectFailure(
-      () => LocalStore.open(
-        profile: raceProfile,
-        expectedProfileId: raceProfile.profileId,
-      ),
-      category: 'inspection_source_changed',
-    );
-    require(
-      await racing.exitCode == 0,
-      'Owned change producer failed: ${await racingErrors}',
-    );
-    require(
-      markers.contains('RACE_CHANGED') &&
-          File(racePath).readAsBytesSync().last == 1,
-      'Detected source change was not retained',
-    );
-    cases['inspection_actual_source_change_refused'] = {
-      'status': 'PASS',
-      'before': originalRace,
-      'after': artifactBytes(racePath),
-      'markers': markers,
-      'scope':
-          'noncooperating owned fixture producer; not a global lock guarantee',
-    };
-  } catch (error) {
-    raceFailure = error.toString();
-    rethrow;
-  } finally {
-    racing.kill(ProcessSignal.sigkill);
-    final raceCode = await racing.exitCode.timeout(const Duration(seconds: 10));
-    final errors = await racingErrors.timeout(const Duration(seconds: 10));
-    await racingSub.cancel();
-    await File(
-      p.join(output.path, 'race-source.child-control.json'),
-    ).writeAsString(
-      jsonEncode({
-        'pid': racing.pid,
-        'exit': raceCode,
-        'failure': raceFailure,
-        'stderr': errors,
-        'markers': markers,
-        'drained': true,
-      }),
-    );
-  }
+  final originalLast = File(racePath).readAsBytesSync().last;
+  await expectFailure(
+    () => LocalStore.open(
+      profile: raceProfile,
+      expectedProfileId: raceProfile.profileId,
+      preflightHook: changeLastSourceByte,
+    ),
+    category: 'inspection_source_changed',
+  );
+  require(
+    File(racePath).readAsBytesSync().last == originalLast ^ 1,
+    'Detected source change was not retained',
+  );
+  cases['inspection_actual_source_change_refused'] = {
+    'status': 'PASS',
+    'before': originalRace,
+    'after': artifactBytes(racePath),
+    'changed': 'last main byte, once the capture was complete',
+    'scope':
+        'preflight test hook acting as a noncooperating writer; not a global lock guarantee',
+  };
   // The registered production upgrade (7 to 8) appends its history row and
   // changes no table row; earlier migrations stay frozen.
   final previous = attachmentReleaseSchemaRegistry();
@@ -2651,10 +2601,6 @@ Future<Directory> ownedOutput(String input) async {
 }
 
 Future<void> main(List<String> args) async {
-  if (args.length == 2 && args.first == '--race-source') {
-    await raceSource(args[1]);
-    return;
-  }
   if (args.isNotEmpty && args.first == '--child') {
     await child(args);
     return;

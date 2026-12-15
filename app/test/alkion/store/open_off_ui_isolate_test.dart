@@ -16,9 +16,9 @@ import '../../support/bulk_store.dart';
 import '../../support/legacy_store_fixtures.dart'
     show schemaRegistryAt, storeArtifacts;
 
-// Storage footprint T6b: LocalStore.open's preflight (three SHA-256 passes
-// over the store files, the inspection copy, the WAL checks and SQLite's
-// integrity check) runs on a worker isolate, and migration 8's per-table row
+// Storage footprint T6b: LocalStore.open's preflight (the copy of the store
+// files, the WAL checks, the comparisons of the store with its copy and
+// SQLite's integrity check) runs on a worker isolate, and migration 8's per-table row
 // digests on the connection's own worker, so the UI isolate keeps
 // dispatching input at launch, after a restore and in pool recovery. A
 // periodic timer on the test's own isolate stands in for input dispatch, as
@@ -177,7 +177,7 @@ void main() {
       () async {
         final (profile, path) = await closedProfile('wal', bulk: _bulkBytes);
         // A live producer keeps its committed frames in the WAL, so the
-        // preflight validates, hashes and copies a multi-MB WAL as well.
+        // preflight copies, validates and compares a multi-MB WAL as well.
         final producer = sqlite.sqlite3.open(path);
         try {
           producer
@@ -489,12 +489,21 @@ void main() {
       );
       final before = storeArtifacts(path);
       var firstDone = false;
-      final first = reopen(profile).whenComplete(() => firstDone = true);
-      // The first open holds ownership within a few milliseconds; its
-      // preflight of this multi-MB store takes hundreds.
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      // The first open is held in its preflight until the second is refused.
+      final first = LocalStore.open(
+        profile: profile,
+        expectedProfileId: profile.profileId,
+        schema: remoteRecoverySchemaRegistry(),
+        preflightHook: _holdAtCapture,
+      ).whenComplete(() => firstDone = true);
+      final clock = Stopwatch()..start();
+      while (!File('$path.held').existsSync()) {
+        expect(clock.elapsed, lessThan(const Duration(seconds: 30)));
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
       await expectLater(reopen(profile), _category('profile_in_use'));
       expect(firstDone, isFalse, reason: 'the first open was still running');
+      File('$path.release').writeAsStringSync('');
       final store = await first;
       expect(store.admission, StoreAdmission.open);
       await store.close();
@@ -516,6 +525,22 @@ void main() {
       await (await reopen(profile)).close();
     }, timeout: const Timeout(Duration(minutes: 2)));
   });
+}
+
+/// Preflight hook: at capture complete, marks the open as held beside the
+/// store and waits on the worker isolate until the test releases it.
+void _holdAtCapture(String source, String inspection, PreflightPoint point) {
+  if (point != PreflightPoint.captureComplete) {
+    return;
+  }
+  File('$source.held').writeAsStringSync('', flush: true);
+  final clock = Stopwatch()..start();
+  while (!File('$source.release').existsSync()) {
+    if (clock.elapsed > const Duration(seconds: 30)) {
+      throw StateError('the test never released the preflight');
+    }
+    sleep(const Duration(milliseconds: 2));
+  }
 }
 
 /// The preflight's inspection directories currently in the system temp.
