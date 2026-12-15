@@ -182,7 +182,7 @@ class _VolumeRow extends StatelessWidget {
   final ({int live, int pending})? live;
   final WorkoutTokens tokens;
 
-  /// Row position, used to stagger the bar grow-in ([Motion.stagger] per
+  /// Row position, used to stagger the bar grow-in ([Motion.barStagger] per
   /// row).
   final int index;
   final double labelWidth;
@@ -250,7 +250,7 @@ class _VolumeRow extends StatelessWidget {
                     ),
                     duration: Motion.of(
                       context,
-                      Motion.base + Motion.stagger * index,
+                      Motion.base + Motion.barStagger * index,
                     ),
                     curve: Motion.curve,
                     builder: (_, segments, __) => CustomPaint(
@@ -263,7 +263,7 @@ class _VolumeRow extends StatelessWidget {
                     ),
                   ),
                 // Fill bar — grows 0→fraction on mount, staggered by row index
-                // (one Motion.stagger per row via a slightly longer per-row
+                // (one Motion.barStagger per row via a slightly longer per-row
                 // duration). On a data rebuild the tween retargets old→new,
                 // which animates the bar to its new width rather than
                 // re-growing from zero.
@@ -272,7 +272,7 @@ class _VolumeRow extends StatelessWidget {
                   tween: Tween(begin: 0, end: fillFraction.clamp(0.0, 1.0)),
                   duration: Motion.of(
                     context,
-                    Motion.base + Motion.stagger * index,
+                    Motion.base + Motion.barStagger * index,
                   ),
                   curve: Motion.curve,
                   builder: (_, factor, __) => FractionallySizedBox(
