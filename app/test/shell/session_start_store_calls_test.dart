@@ -9,6 +9,7 @@ import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_repository.dart';
+import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/active_session_controller.dart';
@@ -214,6 +215,8 @@ Future<void> seedOlderDay(FixtureDatabase d, SyntheticMuscleCatalog old) async {
       bundle: old.load(),
       variantId: SyntheticMuscleCatalog.variantId,
       displayLabel: 'Synthetic curl',
+      resistanceSource: 'external',
+      loadConvention: 'reported_mass',
     ),
   );
   await finishCatalogWorkout(d, 'older', DateTime(2026, 12, 8), [
@@ -532,64 +535,179 @@ void main() {
     await harness.unmount(tester);
   });
 
-  test('a block changed before the upgrade keeps its older selection, and '
-      'the upgrade still commits', () async {
-    final root = await Directory.systemTemp.createTemp('alkion-upgrade-');
-    final store = await FixtureDatabase.open(root, catalog: true);
+  group('a block the user changed before the upgrade lands', () {
+    late Directory root;
+    late FixtureDatabase store;
+    late CatalogBundle bundle;
+    late DayTemplate day;
     final controllers = <ActiveSessionController>[];
-    try {
+    setUp(() async {
+      root = await Directory.systemTemp.createTemp('alkion-upgrade-');
+      store = await FixtureDatabase.open(root, catalog: true);
       final old = SyntheticMuscleCatalog();
-      final current = SyntheticMuscleCatalog(previous: old, role: 'secondary');
-      final bundle = current.load();
+      bundle = SyntheticMuscleCatalog(previous: old, role: 'secondary').load();
       await seedOlderDay(store, old);
-      final day = (await DayTemplateRepository.local(
-        store,
-      ).watchDays().first).single;
-      Future<ActiveSessionController> build() async {
-        final controller = ActiveSessionController();
-        controllers.add(controller);
-        await controller.buildFromTemplate(
-          day,
-          exerciseRepo: ExerciseRepository.local(store),
-          sessionRepo: SessionRepository.local(store),
-          currentBundle: bundle,
-        );
-        return controller;
+      day = (await DayTemplateRepository.local(store).watchDays().first).single;
+    });
+    tearDown(() async {
+      for (final c in controllers) {
+        c.dispose();
       }
+      controllers.clear();
+      await store.close();
+      await root.delete(recursive: true);
+    });
 
-      final controller = await build();
-      final block = controller.draft.blocks.single;
-      final older = block.catalogSelection;
-      expect(older!.bundleDigest, isNot(bundle.digest));
-      block.workingSets.first.done = true;
-      await controller.upgradeSelections(SessionRepository.local(store));
-      expect(identical(block.catalogSelection, older), isTrue);
-      expect(
-        block.workingSets.map((s) => s.catalog!.selection.bundleDigest),
-        everyElement(older.bundleDigest),
-      );
-
-      // The context was upgraded: the next build takes it without a write.
-      final counter = StoreCallCounter(store);
-      final next = ActiveSessionController();
-      controllers.add(next);
-      await next.buildFromTemplate(
+    Future<ActiveSessionController> build([
+      LocalDatabase? db,
+      DraftStore? drafts,
+    ]) async {
+      final controller = ActiveSessionController(draftStore: drafts);
+      controllers.add(controller);
+      await controller.buildFromTemplate(
         day,
-        exerciseRepo: ExerciseRepository.local(counter),
-        sessionRepo: SessionRepository.local(counter),
+        exerciseRepo: ExerciseRepository.local(db ?? store),
+        sessionRepo: SessionRepository.local(db ?? store),
         currentBundle: bundle,
       );
+      return controller;
+    }
+
+    Future<void> upgrade(ActiveSessionController c) =>
+        c.upgradeSelections(SessionRepository.local(store));
+
+    /// The block and every one of its sets are still on [older].
+    void expectOlder(BlockState block, CatalogSelectionEvidence older) {
+      expect(identical(block.catalogSelection, older), isTrue);
+      expect(
+        block.allSets.map((s) => s.catalog!.selection.bundleDigest),
+        everyElement(older.bundleDigest),
+      );
+    }
+
+    /// The upgrade committed: the next build takes the current context in
+    /// one read and no write.
+    Future<void> expectCommitted() async {
+      final counter = StoreCallCounter(store);
+      final next = await build(counter);
       expect(counter.total, 1, reason: counter.summary());
       expect(
         next.draft.blocks.single.catalogSelection!.bundleDigest,
         bundle.digest,
       );
-    } finally {
-      for (final c in controllers) {
-        c.dispose();
-      }
-      await store.close();
-      await root.delete(recursive: true);
     }
+
+    test('an untouched block, expanded or not, takes the upgrade', () async {
+      final controller = await build();
+      final block = controller.draft.blocks.single;
+      expect(block.catalogSelection!.bundleDigest, isNot(bundle.digest));
+      block.expanded = !block.expanded;
+      await upgrade(controller);
+      expect(block.catalogSelection!.bundleDigest, bundle.digest);
+      expect(
+        block.allSets.map((s) => s.catalog!.selection.bundleDigest),
+        everyElement(bundle.digest),
+      );
+    });
+
+    test('a logged set keeps the older selection, and the upgrade still '
+        'commits', () async {
+      final controller = await build();
+      final block = controller.draft.blocks.single;
+      final older = block.catalogSelection!;
+      block.workingSets.first.done = true;
+      await upgrade(controller);
+      expectOlder(block, older);
+      await expectCommitted();
+    });
+
+    test(
+      'a typed metric on a prefilled set keeps the older selection',
+      () async {
+        final controller = await build();
+        final block = controller.draft.blocks.single;
+        final older = block.catalogSelection!;
+        final set = block.workingSets.first;
+        controller.updateCatalogMetric(set, 'repetitions', '9');
+        await upgrade(controller);
+        expectOlder(block, older);
+        expect(set.catalog!.metrics['repetitions']!.raw, '9');
+        await expectCommitted();
+      },
+    );
+
+    test('an added set keeps the older selection', () async {
+      final controller = await build();
+      final block = controller.draft.blocks.single;
+      final older = block.catalogSelection!;
+      controller.addSet(block);
+      await upgrade(controller);
+      expect(block.workingSets, hasLength(3));
+      expectOlder(block, older);
+    });
+
+    test('a removed set keeps the older selection', () async {
+      final controller = await build();
+      final block = controller.draft.blocks.single;
+      final older = block.catalogSelection!;
+      controller.removeSet(block, block.workingSets.last);
+      await upgrade(controller);
+      expect(block.workingSets, hasLength(1));
+      expectOlder(block, older);
+    });
+
+    test('a removed set restored before the upgrade lands keeps the older '
+        'selection', () async {
+      final controller = await build();
+      final block = controller.draft.blocks.single;
+      final older = block.catalogSelection!;
+      final set = block.workingSets.first;
+      final index = controller.removeSet(block, set);
+      controller.restoreSet(block, set, index);
+      await upgrade(controller);
+      expectOlder(block, older);
+    });
+
+    test('a set removed, a set added, the upgrade landing and the removal '
+        'undone leave one selection in the block', () async {
+      final controller = await build();
+      final block = controller.draft.blocks.single;
+      final older = block.catalogSelection!;
+      final removed = block.workingSets.first;
+      final index = controller.removeSet(block, removed);
+      controller.addSet(block);
+      expect(block.workingSets, hasLength(block.resolved.workSets));
+      await upgrade(controller);
+      controller.restoreSet(block, removed, index);
+      expect(block.workingSets, hasLength(3));
+      expectOlder(block, older);
+    });
+
+    test('a finish begun before the upgrade lands keeps the workout as '
+        'built', () async {
+      final controller = await build(store, DraftStore.local(store));
+      final block = controller.draft.blocks.single;
+      final older = block.catalogSelection!;
+      final built = comparable(block);
+      controller.prepareFinish(WorkoutRepository.local(store));
+      expect(controller.finishPending, isTrue);
+      await upgrade(controller);
+      expectOlder(block, older);
+      expect(comparable(block), built);
+      await expectCommitted();
+    });
+
+    test('a workout disposed before the upgrade lands changes nothing in '
+        'memory and throws nothing', () async {
+      final controller = await build();
+      final block = controller.draft.blocks.single;
+      final older = block.catalogSelection!;
+      final built = comparable(block);
+      controllers.remove(controller);
+      controller.dispose();
+      await upgrade(controller);
+      expectOlder(block, older);
+      expect(comparable(block), built);
+    });
   });
 }
