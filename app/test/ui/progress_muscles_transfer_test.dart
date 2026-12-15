@@ -238,6 +238,50 @@ void main() {
     expect(tester.binding.transientCallbackCount, 0);
   });
 
+  testWidgets('a region change that starts while the last follower winds '
+      'down, with no press, is still followed', (tester) async {
+    await phone(tester);
+    final samples = await _transfer(
+      tester,
+      open: WorkloadMuscle.biceps,
+      tap: WorkloadMuscle.adductors,
+      place: _Place.bottom,
+      frames: 0,
+    );
+    // Frames until the folds rest with the follower due to stop on the next.
+    bool resting() => foldsIn(find.byKey(const Key('progress-muscles-regions')))
+        .evaluate()
+        .every(
+          (e) =>
+              (e.renderObject! as RenderFold).heightAt(Duration.zero) == null,
+        );
+    for (var i = 0; i < 80; i++) {
+      await tester.pump(foldFrame);
+      if (i > 0 && resting() && tester.binding.transientCallbackCount > 0) {
+        break;
+      }
+    }
+    expect(resting(), isTrue);
+    expect(samples, isNotEmpty);
+    expect(tester.binding.transientCallbackCount, greaterThan(0));
+    // A screen reader or a keyboard activates abductors, under the open
+    // adductors trend: no pointer.
+    final before = tester.getTopLeft(_row(WorkloadMuscle.abductors)).dy;
+    final row = find.descendant(
+      of: _row(WorkloadMuscle.abductors),
+      matching: find.byType(InkWell),
+    );
+    tester.widget<InkWell>(row).onTap!();
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(foldFrame);
+      expect(
+        tester.getTopLeft(_row(WorkloadMuscle.abductors)).dy,
+        moreOrLessEquals(before, epsilon: .5),
+        reason: 'frame $i',
+      );
+    }
+  });
+
   testWidgets('a second region tapped mid-transfer retargets the folds from '
       'their current heights and keeps the new row still', (tester) async {
     await phone(tester);
