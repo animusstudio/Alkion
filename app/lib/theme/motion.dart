@@ -662,7 +662,8 @@ class RenderFold extends RenderProxyBox {
        _animate = animate,
        _vsync = vsync;
 
-  /// Called after a frame in which the fold rests closed with a child.
+  /// Called when a collapse ends, before the frame it ends in builds, or
+  /// after a frame in which the fold rests closed with a child.
   VoidCallback? onClosed;
 
   bool get open => _open;
@@ -726,6 +727,9 @@ class RenderFold extends RenderProxyBox {
     final simulation = _simulation;
     if (simulation == null || simulation.isDone(_seconds(_now))) {
       _ticker?.stop();
+      // Before this frame builds, so a finished collapse drops its child in
+      // the frame it reaches zero.
+      if (!_open && _to == 0) onClosed?.call();
     }
   }
 
