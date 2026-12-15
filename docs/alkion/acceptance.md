@@ -6,12 +6,20 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
-## Startup and draft saving: host checks, 2026-12-15
+## Startup and draft saving: host checks and phone record, 2026-12-15
 
 [Plan](../plans/2026-12-14-startup-draft-saving.md) and
 [specification](../specs/2026-12-14-startup-draft-saving.md), branch
-`perf/startup-draft-saving-20261214` @ `7d47975f`. Host only (Linux, synthetic stores and the
-bundled catalog). **Not device-qualified**: the phone record (plan T4) is open.
+`perf/startup-draft-saving-20261214` @ `7d47975f`. Host checks (Linux, synthetic stores and
+the bundled catalog) and a phone record of the cold start. **The ruler drag is not recorded
+on the phone**: that part of plan T4 is open.
+
+- Phone record: Android 17 phone at 120 Hz, the synthetic year, local release builds with
+  the timing flag, four cold starts each. The open of the runtime takes a median of 842 ms
+  (797 to 887), was 2,295; the store check 208 ms, was 1,043; the first frame since `main`
+  931 ms, was 2,391; the launch time reported by Android 451 ms, was 1,282. The catalog
+  load takes 817 ms on its own and is what the open now waits for. The store opened
+  through the copy and both checkpoints on every launch. No crash, ANR or error screen.
 
 - PASS: `make -C app test` (5,415 passed, 19 skipped), `make -C app alkion-store-recovery`,
   `make -C app analyze`, `make -C app format`. One review per task and a final review of the
@@ -35,8 +43,10 @@ bundled catalog). **Not device-qualified**: the phone record (plan T4) is open.
   the captured WAL whole. A full or trimmed temporary directory refuses the open and
   leaves the store untouched.
 - Not checked on the host: where Android puts the temporary directory and whether the
-  system trims it during an open; a killed process (the tests close and reopen the store);
-  the gain on a phone, where the catalog load of about 0.3 s remains the floor.
+  system trims it during an open; a killed process (the tests close and reopen the store).
+- Not checked on the phone: frames and saves during a ruler drag (no frame lines were
+  captured for the live workout on this build); a trimmed or full temporary directory; an
+  end of the process during a drag.
 
 ## Fast navigation: host checks and phone record, 2026-12-15
 
