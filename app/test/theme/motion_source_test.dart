@@ -3,9 +3,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Every duration and curve in `lib/` comes from `theme/motion.dart`. A new
-/// animation names a token there; a value that is not motion (a timer, a
-/// timeout, a gesture threshold, a mapping inside a painter) is listed below
-/// with the reason it stays.
+/// animation names a token there. The few literals that stay are listed
+/// below, each with its reason: most are not motion (a timer, a timeout, a
+/// gesture threshold), and the rest are motion values kept on purpose next
+/// to the code they belong to.
 ///
 /// What counts as a literal:
 /// - `Duration(` with `milliseconds:` or `microseconds:`, however it wraps;
@@ -50,14 +51,16 @@ const _allowed = <String, ({int count, String reason})>{
     count: 6,
     reason:
         'gesture thresholds (glide cap, zoom dwell, hold dwell, hold tick), '
-        'the glide time computed from release speed, and the easeIn mapping '
-        'of the zoom amount onto label opacity inside the painter',
+        'and two motion values kept on purpose: the glide time computed '
+        'from release speed, and the easeIn mapping of the zoom amount onto '
+        'label opacity inside the painter',
   ),
   'lib/widgets/text_motion.dart': (
     count: 3,
     reason:
-        'Curves.linear twice, deliberate for stepped text, and the delay '
-        'built from the stagger gap in microseconds',
+        'motion kept on purpose: Curves.linear twice, so revealing text '
+        'steps evenly, and the delay built from the stagger gap in '
+        'microseconds',
   ),
   'lib/main.dart': (
     count: 1,
