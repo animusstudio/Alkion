@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:uuid/uuid.dart';
 
 import '../catalog/catalog.dart';
@@ -57,15 +58,37 @@ class CatalogRuntimeState extends ChangeNotifier {
   CatalogIndex index(String locale) {
     _requireActive();
     _activateLocale(locale);
-    return _indexes.putIfAbsent(
-      locale,
-      () => CatalogIndex(
+    return _indexes.putIfAbsent(locale, () {
+      _indexBuilds++;
+      return CatalogIndex(
         bundle,
         locale: locale,
         profileId: indexProfileId,
         generation: _token.generation,
-      ),
-    );
+      );
+    });
+  }
+
+  int _indexBuilds = 0;
+
+  /// How many indexes have been built, in all locales.
+  @visibleForTesting
+  int get indexBuilds => _indexBuilds;
+
+  /// Builds the index for [locale] at the first frame boundary at which
+  /// nothing animates, so a screen that needs it later finds it ready. A
+  /// screen that asks first builds it itself and this then finds it built; a
+  /// state that was disposed or replaced meanwhile builds nothing. Reads and
+  /// writes nothing in the store. Call it from a frame callback: it waits for
+  /// the animations that are running, whose frames drive the retries.
+  void buildIndexWhenIdle(String locale) {
+    final scheduler = SchedulerBinding.instance;
+    if (!active) return;
+    if (scheduler.transientCallbackCount > 0) {
+      scheduler.addPostFrameCallback((_) => buildIndexWhenIdle(locale));
+      return;
+    }
+    index(locale);
   }
 
   List<Exercise> get ownedExercises => List.unmodifiable(_owned.values);
