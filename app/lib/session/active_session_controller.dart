@@ -23,6 +23,7 @@ import '../domain/catalog_execution.dart';
 import '../domain/local_action.dart';
 import '../domain/evidence.dart';
 import '../data/catalog_execution_repository.dart';
+import '../data/catalog_load_history.dart' show readCatalogLoadReference;
 import 'catalog_set_defaults.dart';
 
 const uuid = Uuid();
@@ -1170,6 +1171,25 @@ class SessionDraft {
   );
 }
 
+/// One selection upgrade [ActiveSessionController.buildFromTemplate] left
+/// for [ActiveSessionController.upgradeSelections]: the bundle and the first
+/// slot selection it was requested for, and each block built on an older
+/// selection with the same muscle resolution key, with that selection and
+/// its slot's targets.
+final class _PendingUpgrade {
+  _PendingUpgrade(this.bundle, this.request);
+  final CatalogBundle bundle;
+  final CatalogSelectionEvidence request;
+  final blocks =
+      <
+        ({
+          BlockState block,
+          CatalogSelectionEvidence selection,
+          Map<String, CatalogMetricEvidence> targets,
+        })
+      >[];
+}
+
 // ── ActiveSessionController ──────────────────────────────────────────────────
 
 /// Manages the in-memory state of an active workout session.
@@ -1493,8 +1513,11 @@ class ActiveSessionController extends ChangeNotifier {
     return work;
   }
 
+  bool _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
     _saveDebounce?.cancel();
     _saveEpoch++;
     _callbacksFrozen.dispose();
@@ -1546,91 +1569,121 @@ class ActiveSessionController extends ChangeNotifier {
     final selections = <CatalogSelectionEvidence?>[];
     final catalogTargets = <Map<String, CatalogMetricEvidence>>[];
     final authoredRepRanges = <RepPair?>[];
-    var remaining = freshGeneratedSetLimit;
-    for (final slot in template.slots) {
-      final exercise = await exerciseRepo.byId(slot.exerciseId);
-      if (exercise == null) {
-        continue;
-      }
-
-      final resolved = slot.catalog == null
-          ? resolveFreshPrescription(slot, exercise)
-          : resolveSlot(slot, exercise);
-      if (slot.catalog == null) {
-        _validateFreshCounts(resolved);
-      } else {
-        _validateSetCounts(resolved);
-      }
-      // Subtract only validated bounded counts; stop before exceeding the cap.
-      if (resolved.workSets > remaining ||
-          resolved.warmupSets > remaining - resolved.workSets) {
-        throw FreshSessionLimitException(
-          FreshSessionLimit.generatedSets,
-          exerciseName: exercise.name,
-        );
-      }
-      remaining -= resolved.workSets + resolved.warmupSets;
-      prescriptions.add(resolved);
-      originSlotIds.add(slot.id);
-      originSlotRevisions.add(slot.localRevision);
-      selections.add(slot.catalog);
-      catalogTargets.add(slot.catalogTargets);
-      authoredRepRanges.add(authoredRepRangeFor(slot, exercise));
-    }
-
-    // The planned current assessment becomes an immutable active selection.
-    // Upgrade only an exact compatible execution; unavailable/incompatible
-    // current choices retain recorded selections and their evidence.
-    if (currentBundle != null) {
-      final repository = CatalogExecutionRepository.local(sessionRepo.db);
-      final resolutions = await repository.resolveMuscles(
-        [
-          for (final selection in selections)
-            if (selection != null) selection,
-        ],
-        currentBundle: currentBundle,
-        currentAssessment: true,
-      );
-      final upgraded = <String, CatalogSelectionEvidence>{};
-      for (var i = 0; i < selections.length; i++) {
-        final selection = selections[i];
-        if (selection == null ||
-            resolutions[selection.muscleResolutionKey]?.profile == null) {
+    // The muscle resolution key of each slot whose upgrade writes, by slot.
+    final upgrades = <int, String>{};
+    final upgradeRequests = <String, CatalogSelectionEvidence>{};
+    final references = <int, CatalogLoadReference>{};
+    final dependencies = <int, List<OperationDependency>>{};
+    final repository = CatalogExecutionRepository.local(sessionRepo.db);
+    // Every slot is read in one transaction; nothing is written.
+    await sessionRepo.db.readTransaction((tx) async {
+      var remaining = freshGeneratedSetLimit;
+      for (final slot in template.slots) {
+        final exercise = await exerciseRepo.byIdIn(tx, slot.exerciseId);
+        if (exercise == null) {
           continue;
         }
-        if (selection.bundleDigest == currentBundle.digest) continue;
-        var frozen = upgraded[selection.muscleResolutionKey];
-        if (frozen == null) {
-          final owned = await repository.commitPrepared(
-            await repository.prepareSelection(
+
+        final resolved = slot.catalog == null
+            ? resolveFreshPrescription(slot, exercise)
+            : resolveSlot(slot, exercise);
+        if (slot.catalog == null) {
+          _validateFreshCounts(resolved);
+        } else {
+          _validateSetCounts(resolved);
+        }
+        // Subtract only validated bounded counts; stop before exceeding the cap.
+        if (resolved.workSets > remaining ||
+            resolved.warmupSets > remaining - resolved.workSets) {
+          throw FreshSessionLimitException(
+            FreshSessionLimit.generatedSets,
+            exerciseName: exercise.name,
+          );
+        }
+        remaining -= resolved.workSets + resolved.warmupSets;
+        prescriptions.add(resolved);
+        originSlotIds.add(slot.id);
+        originSlotRevisions.add(slot.localRevision);
+        selections.add(slot.catalog);
+        catalogTargets.add(slot.catalogTargets);
+        authoredRepRanges.add(authoredRepRangeFor(slot, exercise));
+      }
+
+      // The planned current assessment becomes an immutable active selection.
+      // Upgrade only an exact compatible execution; unavailable/incompatible
+      // current choices retain recorded selections and their evidence. An
+      // upgrade that needs no write (the context is already current) applies
+      // here; one that writes waits for [upgradeSelections].
+      if (currentBundle != null) {
+        final resolutions = await repository.resolveMusclesIn(
+          tx,
+          [
+            for (final selection in selections)
+              if (selection != null) selection,
+          ],
+          currentBundle: currentBundle,
+          currentAssessment: true,
+        );
+        final upgraded = <String, CatalogSelectionEvidence>{};
+        for (var i = 0; i < selections.length; i++) {
+          final selection = selections[i];
+          if (selection == null ||
+              resolutions[selection.muscleResolutionKey]?.profile == null) {
+            continue;
+          }
+          if (selection.bundleDigest == currentBundle.digest) continue;
+          final key = selection.muscleResolutionKey;
+          if (upgradeRequests.containsKey(key)) {
+            upgrades[i] = key;
+            continue;
+          }
+          var frozen = upgraded[key];
+          if (frozen == null) {
+            final prepared = await repository.prepareSelectionIn(
+              tx,
               bundle: currentBundle,
               variantId: selection.variantId,
               setupId: selection.contextId,
               catalogNamespace: selection.catalogNamespace,
               displayLabel: selection.displayLabel,
-            ),
-          );
-          frozen = owned.selection;
-          upgraded[selection.muscleResolutionKey] = frozen;
+            );
+            if (prepared.intent != null) {
+              upgradeRequests[key] = selection;
+              upgrades[i] = key;
+              continue;
+            }
+            frozen = (await repository.ownedSelectionIn(
+              tx,
+              prepared.selection,
+            )).selection;
+            upgraded[key] = frozen;
+          }
+          selections[i] = frozen;
         }
-        selections[i] = frozen;
       }
-    }
+      for (var i = 0; i < selections.length; i++) {
+        if (selections[i] case final selection?) {
+          references[i] = await readCatalogLoadReference(
+            tx,
+            selection,
+            includeLastSets: true,
+          );
+          dependencies[i] = await catalogSelectionDependencies(tx, selection);
+        }
+      }
+    });
     // No generated block, per-set UUID or draft mutation precedes preflight.
     final blocks = <BlockState>[];
+    final pending = <String, _PendingUpgrade>{
+      for (final MapEntry(:key, value: request) in upgradeRequests.entries)
+        key: _PendingUpgrade(currentBundle!, request),
+    };
     _originSlotIds.clear();
     _originSlotRevisions.clear();
     for (var i = 0; i < prescriptions.length; i++) {
       final resolved = prescriptions[i];
       final exerciseId = resolved.exercise.id;
       if (selections[i] case final selection?) {
-        final reference = await sessionRepo.catalogLoadReference(
-          selection,
-          includeLastSets: true,
-        );
-        final dependencies = await CatalogExecutionRepository.local(
-          sessionRepo.db,
-        ).dependenciesForSelection(selection);
         final block = buildCatalogBlock(
           resolved: resolved,
           selection: selection,
@@ -1638,10 +1691,17 @@ class ActiveSessionController extends ChangeNotifier {
           repRange: authoredRepRanges[i],
           originSlotId: originSlotIds[i],
           originSlotRevision: originSlotRevisions[i],
-          reference: reference,
+          reference: references[i]!,
         );
-        block.catalogDependencies.addAll(dependencies);
+        block.catalogDependencies.addAll(dependencies[i]!);
         blocks.add(block);
+        if (upgrades[i] case final key?) {
+          pending[key]!.blocks.add((
+            block: block,
+            selection: selection,
+            targets: catalogTargets[i],
+          ));
+        }
         continue;
       }
       final reference = await sessionRepo.lastTopSetEvidence(exerciseId);
@@ -1667,6 +1727,9 @@ class ActiveSessionController extends ChangeNotifier {
     }
 
     expandOnlyFirst(blocks);
+    _pendingUpgrades
+      ..clear()
+      ..addAll(pending.values);
     _draft = SessionDraft(
       templateId: template.id,
       name: template.name,
@@ -1675,6 +1738,97 @@ class ActiveSessionController extends ChangeNotifier {
       blocks: blocks,
     );
     notifyListeners();
+  }
+
+  /// The selection upgrades [buildFromTemplate] left because they write.
+  final _pendingUpgrades = <_PendingUpgrade>[];
+
+  /// Commits the selection upgrades [buildFromTemplate] left, as the build
+  /// before the live screen did: one new context revision per older
+  /// selection whose current catalog assessment is compatible. Each block
+  /// built on that older selection whose sets are still the untouched
+  /// prefilled ones then takes the upgraded selection, its load reference
+  /// and its dependencies, so the workout equals one built after the
+  /// upgrade. A block the user already changed keeps its older selection,
+  /// which stays committed and valid. Runs once; a failure leaves the
+  /// workout as built and the next start upgrades again.
+  Future<void> upgradeSelections(SessionRepository sessionRepo) async {
+    final pending = List.of(_pendingUpgrades);
+    _pendingUpgrades.clear();
+    if (pending.isEmpty) return;
+    final repository = CatalogExecutionRepository.local(sessionRepo.db);
+    final owned = <CatalogOwnedSelection>[];
+    for (final upgrade in pending) {
+      final request = upgrade.request;
+      owned.add(
+        await repository.commitPrepared(
+          await repository.prepareSelection(
+            bundle: upgrade.bundle,
+            variantId: request.variantId,
+            setupId: request.contextId,
+            catalogNamespace: request.catalogNamespace,
+            displayLabel: request.displayLabel,
+          ),
+        ),
+      );
+    }
+    final references = await sessionRepo.db.readTransaction(
+      (tx) async => [
+        for (final o in owned)
+          await readCatalogLoadReference(
+            tx,
+            o.selection,
+            includeLastSets: true,
+          ),
+      ],
+    );
+    final draft = _draft;
+    if (_disposed || draft == null || finishPending) return;
+    var changed = false;
+    for (final (index, upgrade) in pending.indexed) {
+      for (final (:block, :selection, :targets) in upgrade.blocks) {
+        if (!draft.blocks.contains(block) ||
+            !identical(block.catalogSelection, selection) ||
+            block.warmupSets.length != block.resolved.warmupSets ||
+            block.workingSets.length != block.resolved.workSets ||
+            block.allSets.any((set) => set.done || set.catalogTouched)) {
+          continue;
+        }
+        final fresh = buildCatalogBlock(
+          resolved: block.resolved,
+          selection: owned[index].selection,
+          targets: targets,
+          repRange: block.targetRepRange,
+          originSlotId: block.originSlotId,
+          originSlotRevision: block.originSlotRevision,
+          reference: references[index],
+        );
+        // The sets keep their ids; only their prefilled evidence changes.
+        for (final (i, set) in block.warmupSets.indexed) {
+          set.catalog = fresh.warmupSets[i].catalog;
+        }
+        for (final (i, set) in block.workingSets.indexed) {
+          set.catalog = fresh.workingSets[i].catalog;
+        }
+        block.catalogSelection = fresh.catalogSelection;
+        block.catalogBaselines
+          ..clear()
+          ..addAll(fresh.catalogBaselines);
+        block.catalogLastMetrics
+          ..clear()
+          ..addAll(fresh.catalogLastMetrics);
+        block.catalogLastSets
+          ..clear()
+          ..addAll(fresh.catalogLastSets);
+        block.catalogDependencies
+          ..clear()
+          ..addAll(owned[index].dependencies);
+        block.bestKg = fresh.bestKg;
+        block.lastTop = fresh.lastTop;
+        changed = true;
+      }
+    }
+    if (changed) notifyListeners();
   }
 
   /// Seeds an empty session with no blocks (custom / ad-hoc workout).

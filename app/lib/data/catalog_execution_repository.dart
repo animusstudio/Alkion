@@ -1126,6 +1126,46 @@ final class CatalogExecutionRepository {
     String? operationId,
   }) async {
     final token = db.token;
+    return db.readTransaction(
+      (tx) => prepareSelectionIn(
+        tx,
+        bundle: bundle,
+        variantId: variantId,
+        displayLabel: displayLabel,
+        setupId: setupId,
+        nickname: nickname,
+        customId: customId,
+        profile: profile,
+        personalGroups: personalGroups,
+        catalogNamespace: catalogNamespace,
+        labelPolicy: labelPolicy,
+        resistanceSource: resistanceSource,
+        loadConvention: loadConvention,
+        operationId: operationId,
+      ),
+      expected: token,
+    );
+  }
+
+  /// [prepareSelection] inside the read [tx], for a caller that reads more
+  /// in the same transaction.
+  Future<PreparedCatalogSelection> prepareSelectionIn(
+    LocalRead tx, {
+    CatalogBundle? bundle,
+    String? variantId,
+    required String displayLabel,
+    String setupId = 'default',
+    String? nickname,
+    String? customId,
+    CatalogMeasurementProfileEvidence? profile,
+    Set<String> personalGroups = const {},
+    String catalogNamespace = 'alkion-exercises',
+    String labelPolicy = 'eligible-familiar/1',
+    String resistanceSource = 'unknown',
+    String loadConvention = 'unknown',
+    String? operationId,
+  }) async {
+    final token = tx.token;
     final assessed = bundle?.isPublic ?? false;
     if (assessed && catalogNamespace != 'alkion-exercises') {
       throw const StoreException('catalog_namespace_mismatch');
@@ -1148,222 +1188,219 @@ final class CatalogExecutionRepository {
     final contextId = setupId == 'default'
         ? defaultContextIdFor(exerciseId)
         : setupId;
-    return db.readTransaction((tx) async {
-      final binding = bindingId == null
-          ? null
-          : await tx.record(
-              LocalRef(tx.profileId, RecordKind.catalogBinding, bindingId),
-            );
-      if (binding != null &&
-          (binding['deleted'] == 1 ||
-              binding['variant_revision'] != variant!.revision ||
-              binding['catalog_namespace'] != catalogNamespace)) {
+    final binding = bindingId == null
+        ? null
+        : await tx.record(
+            LocalRef(tx.profileId, RecordKind.catalogBinding, bindingId),
+          );
+    if (binding != null &&
+        (binding['deleted'] == 1 ||
+            binding['variant_revision'] != variant!.revision ||
+            binding['catalog_namespace'] != catalogNamespace)) {
+      throw const StoreException('incompatible_catalog_revision');
+    }
+    final context = await tx.record(
+      LocalRef(tx.profileId, RecordKind.trackingContext, contextId),
+    );
+    final previousSelection = context == null
+        ? null
+        : CatalogSelectionEvidence.fromJson(
+            decodeCatalogBytes(context['execution_bytes']!),
+          );
+    final upgradingBinding =
+        binding != null && binding['bundle_digest'] != bundle?.digest;
+    final upgradingContext =
+        previousSelection != null &&
+        previousSelection.bundleDigest != bundle?.digest;
+    if (previousSelection != null) {
+      if (context!['deleted'] == 1 ||
+          previousSelection.exerciseId != exerciseId ||
+          previousSelection.variantId != variantId ||
+          previousSelection.catalogNamespace != catalogNamespace) {
+        throw const StoreException('catalog_context_mismatch');
+      }
+      await validateCatalogSelection(tx, previousSelection);
+      if (!upgradingContext && !upgradingBinding) {
+        return PreparedCatalogSelection(previousSelection, null, token);
+      }
+    }
+    if (upgradingBinding || upgradingContext) {
+      final pins = _CatalogMusclePinRead(
+        await tx.getAll('SELECT * FROM catalog_pins WHERE profile_id=?', [
+          tx.profileId,
+        ]),
+      );
+      await pins.loadShared(tx);
+      // A binding can have several contexts. Use its exact immutable selection,
+      // never a label or a current definition as evidence of compatibility.
+      CatalogSelectionEvidence? observed = previousSelection;
+      if (upgradingBinding &&
+          (observed == null ||
+              observed.bindingRevision != binding['revision'])) {
+        final contexts = await tx.getAll(
+          'SELECT execution_bytes FROM exercise_tracking_contexts WHERE profile_id=? AND binding_id=? AND binding_revision=?',
+          [tx.profileId, bindingId, binding['revision']],
+        );
+        if (contexts.isNotEmpty) {
+          observed = CatalogSelectionEvidence.fromJson(
+            decodeCatalogBytes(contexts.first['execution_bytes']!),
+          );
+        }
+      }
+      final old = observed == null
+          ? const CatalogMuscleResolution(reason: 'missing_pin')
+          : _resolveRecordedMuscle(observed, pins);
+      final current = bundle?.muscleProfileFor(variantId!);
+      if (old.profile == null ||
+          current == null ||
+          old.profile!.executionSha256 != current.executionSha256 ||
+          (!old.profile!.isLegacy &&
+              !current.isLegacy &&
+              catalogCanonicalJson(old.profile!.measurementDefinition) !=
+                  catalogCanonicalJson(current.measurementDefinition)) ||
+          catalogCanonicalJson(observed!.profile.toJson()) !=
+              catalogCanonicalJson(metricProfile.toJson())) {
         throw const StoreException('incompatible_catalog_revision');
       }
-      final context = await tx.record(
-        LocalRef(tx.profileId, RecordKind.trackingContext, contextId),
+    }
+    final exercise = await tx.record(
+      LocalRef(tx.profileId, RecordKind.exercise, exerciseId),
+    );
+    if (exercise != null && exercise['deleted'] == 1) {
+      throw const StoreException('deleted_target');
+    }
+    if (exercise != null && variant == null) {
+      final definition = CatalogExecutionDefinition.fromJson(
+        decodeCatalogBytes(exercise['execution_definition_bytes']!),
       );
-      final previousSelection = context == null
+      if (jsonEncode(definition.profile.toJson()) !=
+          jsonEncode(metricProfile.toJson())) {
+        throw const StoreException('catalog_definition_mismatch');
+      }
+    }
+    final muscle = assessed ? bundle!.muscleProfileFor(variantId!) : null;
+    if (assessed && muscle == null) {
+      throw const StoreException('catalog_unavailable');
+    }
+    // A shared part goes inline only when this profile does not hold it
+    // yet; execution stores it with the pin. Held rows are immutable, so a
+    // corrupt one could never be replaced: refuse before preparing.
+    final digests = muscle?.sharedPartDigests ?? const <String, String>{};
+    final held = <String>{};
+    if (digests.isNotEmpty) {
+      for (final row in await tx.getAll(
+        'SELECT pin_id,digest,schema_version,raw_bytes FROM catalog_pins '
+        'WHERE profile_id=? AND namespace=? AND '
+        'pin_id IN (${List.filled(digests.length, '?').join(',')})',
+        [tx.profileId, catalogMuscleSharedNamespace, ...digests.values],
+      )) {
+        final digest = row['pin_id'] as String;
+        if (!_sharedPartIntact(row, digest)) {
+          throw const StoreException('catalog_pin_part_corrupt');
+        }
+        held.add(digest);
+      }
+    }
+    final inlineShared = {
+      for (final e in digests.entries)
+        if (!held.contains(e.value)) e.value: muscle!.sharedPart(e.key),
+    };
+    final label =
+        binding?['stable_label'] as String? ??
+        exercise?['name'] as String? ??
+        displayLabel;
+    final selection = CatalogSelectionEvidence(
+      exerciseId: exerciseId,
+      contextId: contextId,
+      contextRevision: (context?['revision'] as int? ?? 0) + 1,
+      bindingId: bindingId,
+      bindingRevision: bindingId == null
           ? null
-          : CatalogSelectionEvidence.fromJson(
-              decodeCatalogBytes(context['execution_bytes']!),
-            );
-      final upgradingBinding =
-          binding != null && binding['bundle_digest'] != bundle?.digest;
-      final upgradingContext =
-          previousSelection != null &&
-          previousSelection.bundleDigest != bundle?.digest;
-      if (previousSelection != null) {
-        if (context!['deleted'] == 1 ||
-            previousSelection.exerciseId != exerciseId ||
-            previousSelection.variantId != variantId ||
-            previousSelection.catalogNamespace != catalogNamespace) {
-          throw const StoreException('catalog_context_mismatch');
-        }
-        await validateCatalogSelection(tx, previousSelection);
-        if (!upgradingContext && !upgradingBinding) {
-          return PreparedCatalogSelection(previousSelection, null, token);
-        }
-      }
-      if (upgradingBinding || upgradingContext) {
-        final pins = _CatalogMusclePinRead(
-          await tx.getAll('SELECT * FROM catalog_pins WHERE profile_id=?', [
-            tx.profileId,
-          ]),
-        );
-        await pins.loadShared(tx);
-        // A binding can have several contexts. Use its exact immutable selection,
-        // never a label or a current definition as evidence of compatibility.
-        CatalogSelectionEvidence? observed = previousSelection;
-        if (upgradingBinding &&
-            (observed == null ||
-                observed.bindingRevision != binding['revision'])) {
-          final contexts = await tx.getAll(
-            'SELECT execution_bytes FROM exercise_tracking_contexts WHERE profile_id=? AND binding_id=? AND binding_revision=?',
-            [tx.profileId, bindingId, binding['revision']],
-          );
-          if (contexts.isNotEmpty) {
-            observed = CatalogSelectionEvidence.fromJson(
-              decodeCatalogBytes(contexts.first['execution_bytes']!),
-            );
-          }
-        }
-        final old = observed == null
-            ? const CatalogMuscleResolution(reason: 'missing_pin')
-            : _resolveRecordedMuscle(observed, pins);
-        final current = bundle?.muscleProfileFor(variantId!);
-        if (old.profile == null ||
-            current == null ||
-            old.profile!.executionSha256 != current.executionSha256 ||
-            (!old.profile!.isLegacy &&
-                !current.isLegacy &&
-                catalogCanonicalJson(old.profile!.measurementDefinition) !=
-                    catalogCanonicalJson(current.measurementDefinition)) ||
-            catalogCanonicalJson(observed!.profile.toJson()) !=
-                catalogCanonicalJson(metricProfile.toJson())) {
-          throw const StoreException('incompatible_catalog_revision');
-        }
-      }
-      final exercise = await tx.record(
-        LocalRef(tx.profileId, RecordKind.exercise, exerciseId),
-      );
-      if (exercise != null && exercise['deleted'] == 1) {
-        throw const StoreException('deleted_target');
-      }
-      if (exercise != null && variant == null) {
-        final definition = CatalogExecutionDefinition.fromJson(
-          decodeCatalogBytes(exercise['execution_definition_bytes']!),
-        );
-        if (jsonEncode(definition.profile.toJson()) !=
-            jsonEncode(metricProfile.toJson())) {
-          throw const StoreException('catalog_definition_mismatch');
-        }
-      }
-      final muscle = assessed ? bundle!.muscleProfileFor(variantId!) : null;
-      if (assessed && muscle == null) {
-        throw const StoreException('catalog_unavailable');
-      }
-      // A shared part goes inline only when this profile does not hold it
-      // yet; execution stores it with the pin. Held rows are immutable, so a
-      // corrupt one could never be replaced: refuse before preparing.
-      final digests = muscle?.sharedPartDigests ?? const <String, String>{};
-      final held = <String>{};
-      if (digests.isNotEmpty) {
-        for (final row in await tx.getAll(
-          'SELECT pin_id,digest,schema_version,raw_bytes FROM catalog_pins '
-          'WHERE profile_id=? AND namespace=? AND '
-          'pin_id IN (${List.filled(digests.length, '?').join(',')})',
-          [tx.profileId, catalogMuscleSharedNamespace, ...digests.values],
-        )) {
-          final digest = row['pin_id'] as String;
-          if (!_sharedPartIntact(row, digest)) {
-            throw const StoreException('catalog_pin_part_corrupt');
-          }
-          held.add(digest);
-        }
-      }
-      final inlineShared = {
-        for (final e in digests.entries)
-          if (!held.contains(e.value)) e.value: muscle!.sharedPart(e.key),
-      };
-      final label =
-          binding?['stable_label'] as String? ??
-          exercise?['name'] as String? ??
-          displayLabel;
-      final selection = CatalogSelectionEvidence(
-        exerciseId: exerciseId,
-        contextId: contextId,
-        contextRevision: (context?['revision'] as int? ?? 0) + 1,
-        bindingId: bindingId,
-        bindingRevision: bindingId == null
-            ? null
-            : (binding?['revision'] as int? ?? 0) +
-                  (binding == null || upgradingBinding ? 1 : 0),
-        familyId: variant?.familyId,
-        variantId: variantId,
-        variantRevision: variant?.revision,
-        bundleDigest: bundle?.digest,
-        musclePinNamespace: muscle == null ? null : catalogMusclePinNamespace,
-        musclePinDigest: muscle == null
-            ? null
-            : sha256.convert(localBytes(muscle.toJson())).toString(),
-        executionSha256: muscle?.executionSha256,
-        catalogNamespace: catalogNamespace,
-        // A newer presentation policy never relabels a saved binding/context.
-        labelPolicy:
-            previousSelection?.labelPolicy ??
-            (binding?['label_policy'] as String?) ??
-            labelPolicy,
-        profile: metricProfile,
-        displayLabel: label,
-        contextLabel: previousSelection?.contextLabel ?? nickname?.trim() ?? '',
-        resistanceSource:
-            previousSelection?.resistanceSource ?? resistanceSource,
-        loadConvention: previousSelection?.loadConvention ?? loadConvention,
-      );
-      final definition = CatalogExecutionDefinition(
-        profile: metricProfile,
-        displayLabel: label,
-        personalGroups: personalGroups,
-      );
-      final input = <String, Object?>{
-        'catalog_contract': 1,
-        'selection': selection.toJson(),
-        'definition': definition.toJson(),
-        'create_exercise': exercise == null,
-        'create_binding': bindingId != null && binding == null,
-        'upgrade_binding': upgradingBinding,
-        'binding_base': binding?['revision'],
-        'context_base': context?['revision'] ?? 0,
-        if (muscle != null) 'muscle_pin': muscle.toJson(),
-        if (inlineShared.isNotEmpty) 'muscle_shared': inlineShared,
-        if (variant != null)
-          'pin': {
-            'variantId': variant.id,
-            'variantRevision': variant.revision,
-            'familyId': variant.familyId,
-            'bundleDigest': bundle!.digest,
-            'names': variant.names,
-            'facets': variant.facets,
-            'equipmentKind': variant.equipmentKind,
-            'muscleCoverage': variant.muscleCoverage,
-            'muscleRelationships': [
-              for (final relationship in variant.muscleRelationships)
-                {
-                  'anatomyNodeId': relationship.anatomyNodeId,
-                  'role': relationship.role,
-                },
+          : (binding?['revision'] as int? ?? 0) +
+                (binding == null || upgradingBinding ? 1 : 0),
+      familyId: variant?.familyId,
+      variantId: variantId,
+      variantRevision: variant?.revision,
+      bundleDigest: bundle?.digest,
+      musclePinNamespace: muscle == null ? null : catalogMusclePinNamespace,
+      musclePinDigest: muscle == null
+          ? null
+          : sha256.convert(localBytes(muscle.toJson())).toString(),
+      executionSha256: muscle?.executionSha256,
+      catalogNamespace: catalogNamespace,
+      // A newer presentation policy never relabels a saved binding/context.
+      labelPolicy:
+          previousSelection?.labelPolicy ??
+          (binding?['label_policy'] as String?) ??
+          labelPolicy,
+      profile: metricProfile,
+      displayLabel: label,
+      contextLabel: previousSelection?.contextLabel ?? nickname?.trim() ?? '',
+      resistanceSource: previousSelection?.resistanceSource ?? resistanceSource,
+      loadConvention: previousSelection?.loadConvention ?? loadConvention,
+    );
+    final definition = CatalogExecutionDefinition(
+      profile: metricProfile,
+      displayLabel: label,
+      personalGroups: personalGroups,
+    );
+    final input = <String, Object?>{
+      'catalog_contract': 1,
+      'selection': selection.toJson(),
+      'definition': definition.toJson(),
+      'create_exercise': exercise == null,
+      'create_binding': bindingId != null && binding == null,
+      'upgrade_binding': upgradingBinding,
+      'binding_base': binding?['revision'],
+      'context_base': context?['revision'] ?? 0,
+      if (muscle != null) 'muscle_pin': muscle.toJson(),
+      if (inlineShared.isNotEmpty) 'muscle_shared': inlineShared,
+      if (variant != null)
+        'pin': {
+          'variantId': variant.id,
+          'variantRevision': variant.revision,
+          'familyId': variant.familyId,
+          'bundleDigest': bundle!.digest,
+          'names': variant.names,
+          'facets': variant.facets,
+          'equipmentKind': variant.equipmentKind,
+          'muscleCoverage': variant.muscleCoverage,
+          'muscleRelationships': [
+            for (final relationship in variant.muscleRelationships)
+              {
+                'anatomyNodeId': relationship.anatomyNodeId,
+                'role': relationship.role,
+              },
+          ],
+          'measurementProfile': metricProfile.toJson(),
+        },
+    };
+    final intent = prepareDomain(
+      db,
+      exercise == null ? RecordKind.exercise : RecordKind.trackingContext,
+      exercise == null
+          ? LocalActionKind.catalogDefinitionCreate
+          : LocalActionKind.catalogContextCreate,
+      exercise == null ? exerciseId : contextId,
+      exercise == null ? 0 : (context?['revision'] as int? ?? 0),
+      input,
+      operationId: operationId,
+      dependencies: binding == null
+          ? const []
+          : [
+              for (final row in await tx.getAll(
+                "SELECT operation_id FROM record_revisions WHERE profile_id=? AND kind='catalogBinding' AND record_id=? AND revision=? AND operation_id IS NOT NULL",
+                [tx.profileId, bindingId, binding['revision']],
+              ))
+                OperationDependency(
+                  tx.profileId,
+                  GrantFamily.workouts,
+                  row['operation_id'] as String,
+                ),
             ],
-            'measurementProfile': metricProfile.toJson(),
-          },
-      };
-      final intent = prepareDomain(
-        db,
-        exercise == null ? RecordKind.exercise : RecordKind.trackingContext,
-        exercise == null
-            ? LocalActionKind.catalogDefinitionCreate
-            : LocalActionKind.catalogContextCreate,
-        exercise == null ? exerciseId : contextId,
-        exercise == null ? 0 : (context?['revision'] as int? ?? 0),
-        input,
-        operationId: operationId,
-        dependencies: binding == null
-            ? const []
-            : [
-                for (final row in await tx.getAll(
-                  "SELECT operation_id FROM record_revisions WHERE profile_id=? AND kind='catalogBinding' AND record_id=? AND revision=? AND operation_id IS NOT NULL",
-                  [tx.profileId, bindingId, binding['revision']],
-                ))
-                  OperationDependency(
-                    tx.profileId,
-                    GrantFamily.workouts,
-                    row['operation_id'] as String,
-                  ),
-              ],
-        eligibility: SyncEligibility.unsupportedMapping,
-      );
-      return PreparedCatalogSelection(selection, intent, token);
-    }, expected: token);
+      eligibility: SyncEligibility.unsupportedMapping,
+    );
+    return PreparedCatalogSelection(selection, intent, token);
   }
 
   Future<CatalogOwnedSelection> commitPrepared(
@@ -1387,27 +1424,30 @@ final class CatalogExecutionRepository {
         );
       }
     }
-    return db.readTransaction((tx) async {
-      await validateCatalogSelection(tx, prepared.selection);
-      final row = await tx.record(
-        LocalRef(
-          tx.profileId,
-          RecordKind.exercise,
-          prepared.selection.exerciseId,
-        ),
-      );
-      if (row == null || row['deleted'] == 1) {
-        throw const StoreException('missing_reference');
-      }
-      return CatalogOwnedSelection(
-        exercise: Exercise.fromRow(row),
-        selection: prepared.selection,
-        dependencies: await catalogSelectionDependencies(
-          tx,
-          prepared.selection,
-        ),
-      );
-    }, expected: prepared.token);
+    return db.readTransaction(
+      (tx) => ownedSelectionIn(tx, prepared.selection),
+      expected: prepared.token,
+    );
+  }
+
+  /// The committed [selection] with its exercise and dependencies, read in
+  /// [tx] after validating it, as [commitPrepared] returns it.
+  Future<CatalogOwnedSelection> ownedSelectionIn(
+    LocalRead tx,
+    CatalogSelectionEvidence selection,
+  ) async {
+    await validateCatalogSelection(tx, selection);
+    final row = await tx.record(
+      LocalRef(tx.profileId, RecordKind.exercise, selection.exerciseId),
+    );
+    if (row == null || row['deleted'] == 1) {
+      throw const StoreException('missing_reference');
+    }
+    return CatalogOwnedSelection(
+      exercise: Exercise.fromRow(row),
+      selection: selection,
+      dependencies: await catalogSelectionDependencies(tx, selection),
+    );
   }
 
   Future<Object?> executePreparedInTransaction(
@@ -1646,7 +1686,22 @@ final class CatalogExecutionRepository {
     List<CatalogSelectionEvidence> selections, {
     CatalogBundle? currentBundle,
     bool currentAssessment = false,
-  }) => db.readTransaction((tx) async {
+  }) => db.readTransaction(
+    (tx) => resolveMusclesIn(
+      tx,
+      selections,
+      currentBundle: currentBundle,
+      currentAssessment: currentAssessment,
+    ),
+  );
+
+  /// [resolveMuscles] inside the read [tx].
+  Future<Map<String, CatalogMuscleResolution>> resolveMusclesIn(
+    LocalRead tx,
+    List<CatalogSelectionEvidence> selections, {
+    CatalogBundle? currentBundle,
+    bool currentAssessment = false,
+  }) async {
     final unique = {
       for (final selection in selections)
         selection.muscleResolutionKey: selection,
@@ -1662,7 +1717,7 @@ final class CatalogExecutionRepository {
           currentAssessment: currentAssessment,
         ),
     };
-  });
+  }
 
   /// The recorded stage of [unique] in [tx]: this generation's cached
   /// successes whose evidence is unchanged, and the rest from the worker.
