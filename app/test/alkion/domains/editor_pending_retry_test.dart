@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show debugPrintSynchronously;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:alkion/theme/motion.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/data/exercise_repository.dart';
@@ -737,8 +738,12 @@ void main() {
           await tapVisible(tester, editor, find.text('Bench'));
         } else {
           await tapVisible(tester, editor, find.text('Advanced'));
+          // The Advanced fold opens before its rows can be reached.
+          await tester.pump(Motion.springSettle);
           await tapVisible(tester, editor, find.text('Add Rest'));
         }
+        // The open card or row folds to its full height.
+        await tester.pump(Motion.springSettle);
         final field = find.ancestor(
           of: find.text((day ? 'Sets' : 'Rest').toUpperCase()),
           matching: find.byType(Field),

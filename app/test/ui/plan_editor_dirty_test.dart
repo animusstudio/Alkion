@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:alkion/theme/motion.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/ui/day_editor.dart';
 import 'package:alkion/ui/day_slot_card.dart';
@@ -93,6 +94,8 @@ Future<void> _mountExercise(
   );
   await tester.tap(find.text('Advanced'));
   await tester.pump();
+  // The Advanced fold opens before its rows can be reached.
+  await tester.pump(Motion.springSettle);
 }
 
 void main() {

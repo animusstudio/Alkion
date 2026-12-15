@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:alkion/theme/motion.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/ui/exercise_editor.dart';
 import 'package:alkion/widgets/plan_form.dart';
@@ -43,6 +44,8 @@ void main() {
     );
     await tester.tap(find.text('Advanced'));
     await tester.pump();
+    // The Advanced fold opens before its rows can be reached.
+    await tester.pump(Motion.springSettle);
     await scrollIntoView(
       tester,
       find.byType(ExerciseEditor),
@@ -91,6 +94,8 @@ void main() {
     );
     await tester.tap(find.text('Advanced'));
     await tester.pump();
+    // The Advanced fold opens before its rows can be reached.
+    await tester.pump(Motion.springSettle);
     await scrollIntoView(
       tester,
       find.byType(ExerciseEditor),
