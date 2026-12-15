@@ -249,9 +249,12 @@ Future<void> showFreshSessionLimit(
 }
 
 /// Pushes the session route for the manager's active controller (no-op if
-/// none, or a workout route is already open or still on screen). Shared by
+/// none, or a workout route is already open or still opening). Shared by
 /// start, mini-bar tap and notification tap. The route reports its state to
-/// [SessionManager.routeState] as it opens and closes.
+/// [SessionManager.routeState] as it opens and closes. A request made while
+/// the route is closing waits for it to close and then opens it, once: a
+/// second request meanwhile does nothing, and the open is dropped if the
+/// workout has ended or the context is gone by then.
 /// [onOpened] runs at the end of the first frame after the route's opening
 /// transition has finished (or ended early because the route closed), so
 /// never before the screen's first frame, and at once when no route is
@@ -262,6 +265,10 @@ Future<void> openActiveSession(
   VoidCallback? onOpened,
 }) async {
   final controller = manager.active;
+  if (controller != null &&
+      manager.routeState.value == WorkoutRouteState.closing) {
+    return _openAfterClose(context, manager, onOpened);
+  }
   if (controller == null ||
       manager.screenOpen ||
       manager.routeState.value != WorkoutRouteState.closed) {
@@ -291,6 +298,48 @@ Future<void> openActiveSession(
     );
   }
   await popped;
+}
+
+/// The managers with an open waiting for their route to close.
+final _waitingToOpen = Expando<bool>('workout open waiting for the route');
+
+/// Waits for the closing workout route of [manager] to report closed, then
+/// opens the active workout. Dropped, with [onOpened] called at once, when a
+/// request is already waiting, when the route is not closed next (it opened
+/// again), or when the workout has ended or [context] is gone.
+Future<void> _openAfterClose(
+  BuildContext context,
+  SessionManager manager,
+  VoidCallback? onOpened,
+) async {
+  if (_waitingToOpen[manager] == true) {
+    onOpened?.call();
+    return;
+  }
+  _waitingToOpen[manager] = true;
+  final state = manager.routeState;
+  final settled = Completer<void>();
+  void changed() {
+    if (state.value == WorkoutRouteState.closing) return;
+    settled.complete();
+  }
+
+  state.addListener(changed);
+  try {
+    await settled.future;
+  } finally {
+    state.removeListener(changed);
+    _waitingToOpen[manager] = null;
+  }
+  // The closed route's screen is disposed in the next frame.
+  await WidgetsBinding.instance.endOfFrame;
+  if (state.value != WorkoutRouteState.closed ||
+      manager.active == null ||
+      !context.mounted) {
+    onOpened?.call();
+    return;
+  }
+  await openActiveSession(context, manager, onOpened: onOpened);
 }
 
 /// The live workout's route: it enters and leaves as a pushed page does
