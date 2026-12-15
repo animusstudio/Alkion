@@ -71,8 +71,22 @@ curves, the settle distance), build-side work beyond D4.
   refresh rate finding (D3), with the owner's go-ahead for the installs. Owns
   `lib/util/timing_log.dart`, the navigation call sites that mark a change, their tests. Ends with
   a ranked list of costs and the fixes proposed for T2. Standard code plus device work.
-- **T2 Fixes.** Written here after T1, one task per cost, each with its owned files and checks.
-  Needs the owner's word.
+- **T2 Fixes.** Proposed after T1 (2026-12-15), in the order of what the owner sees; each needs
+  the owner's word, and T2a and T2b start with a probe on the phone.
+  - **T2a Body view off the frame path.** Run the platform thread apart from Flutter's UI thread
+    (one manifest entry of the embedding), after checking the native code that assumes they are
+    one. If Today and Plan do not reach 13 frames in a settle, pause the body's render loop
+    while a settle or a route moves; the body would stand still for up to 120 ms, which is the
+    owner's call. Owns `android/app/src/main/AndroidManifest.xml`, `lib/ui/character_body.dart`
+    and its native view. Standard code plus device work.
+  - **T2b Ask for the high rate while animating.** The Flutter surface states a frame rate of
+    120 while something moves and none at rest, through the activity. Owns `MainActivity` and a
+    small channel. Standard code plus device work.
+  - **T2c Ambient canvas.** Not drawn where a tab covers it (Profile); the dot grid in one draw
+    call or one held image, redrawn when theme, size or density change (A4). Owns
+    `lib/theme/workout_canvas.dart`, `lib/shell/app_shell.dart`. Standard code.
+  - **T2d Dot charts.** One draw call per colour in place of one per dot, goldens equal. Owns
+    `lib/widgets/dot_chart.dart`. Standard code.
 - **T3 After record.** The phone record of A3 and A5 on the same script, three runs per case, the
   mode logged per run; the numbers written here and in the acceptance record.
 
@@ -93,8 +107,48 @@ Integrated checks before delivery: `make -C app analyze`, `make -C app format`, 
 
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
-| T1 Measurement | Open | | |
-| T2 Fixes | Waits for T1 and the owner | | |
+| T1 Measurement | Done, with gaps listed below | `87f8f087`, `a2654a57` | Review open |
+| T2 Fixes | Proposed; waits for the owner | | |
 | T3 After record | Open | | |
 
-Next: T1.
+Notes:
+
+- T1 code: the timing build logs one line per frame for the half second after a tab change, a
+  Progress section change, the backup page and the workout route opening or closing
+  (`alkion-timing frame to=… i=… build=… raster=… vsync-gap=…`). At `a2654a57`:
+  `make -C app test` → 5,626 passed, 19 skipped; `make -C app analyze` → no issues;
+  `make -C app format` → 0 changed. The source guard's list gained the half-second window.
+- T1 record, 2026-12-15, a private build with switches for single layers, 14 cases, three runs
+  each, ten tab changes per run, the display mode logged with every run (120 Hz in 87 of 92
+  samples, thermal status normal):
+
+  | Tab | Frames in the 120 ms settle, median (range) | Gap between frames |
+  | --- | --- | --- |
+  | Progress | 14 (13 to 14) | 8.3 ms |
+  | History | 14 (10 to 15) | 8.3 ms |
+  | Today | 7 (6 to 10) | 12.5 ms (8.3 to 16.6) |
+  | Plan | 10 (6 to 11) | 8.3 ms (8.3 to 24.7) |
+  | Profile | 12 (11 to 13) | 8.3 ms |
+
+  With the body view removed, Today and Plan reach 14. With the body kept but not painted
+  they stay at 8: the cost is the live native view, not drawing it. On those two tabs frames
+  are missed while build takes about 1 ms and raster 5 to 7 ms. So the settle the owner saw
+  as low FPS is the body view holding up frames on Today and Plan; the measurement that
+  opened this plan (7 to 9 frames on every tab) was taken while the phone ran the app below
+  120 Hz.
+- Per frame, at rest and repainting: the ambient canvas costs about 1.5 ms on Progress and
+  History, the dot charts 1.8 ms on Progress, the tab bar about 1 ms; with all of them off a
+  frame costs 2.1 ms. The settle's own layer, the repaint boundaries, the canvas opacity and
+  the stat band cost nothing measurable. The raster time in the timing log follows the frame
+  interval on this phone (the clocks slow down to fill it), so it does not measure cost; CPU
+  cycles from a trace do, and on History they split as content 45 %, canvas 25 %, tab bar
+  15 %, fixed 12 %.
+- Refresh rate (D3): the app's window and surface state no preference. The system showed the
+  app at 90 Hz for some minutes after an install and launch, through an override whose source
+  was not found, and at 60 Hz only while nothing moved. No link to temperature was seen.
+- Not measured, because the phone was needed back: the Progress section change and a pushed
+  page, the first visits after launch (once only: History 11 and 39 ms build), a trace of the
+  main thread during a Today change (so the mechanism behind the body view's cost is likely,
+  not shown), and whether stating a frame rate changes the mode.
+
+Next: the review of the T1 code; the owner's word on T2a to T2d.
