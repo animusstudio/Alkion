@@ -232,3 +232,88 @@ void expectSettle(
   expect(samples.last.offset, 0);
   expect(samples.last.marker, to);
 }
+
+/// The rectangle of the semantics node of [finder] in logical pixels of the
+/// view.
+Rect semanticsRect(WidgetTester tester, Finder finder) {
+  final node = tester.getSemantics(finder);
+  var rect = node.rect;
+  SemanticsNode? at = node;
+  while (at != null) {
+    final transform = at.transform;
+    if (transform != null) rect = MatrixUtils.transformRect(transform, rect);
+    at = at.parent;
+  }
+  final ratio = tester.view.devicePixelRatio;
+  return Rect.fromLTRB(
+    rect.left / ratio,
+    rect.top / ratio,
+    rect.right / ratio,
+    rect.bottom / ratio,
+  );
+}
+
+/// [actual] is [expected] to within a hundredth of a dp on every side.
+void expectSameRect(Rect actual, Rect expected, {String reason = ''}) {
+  expect(actual.left, closeTo(expected.left, .01), reason: 'left $reason');
+  expect(actual.top, closeTo(expected.top, .01), reason: 'top $reason');
+  expect(actual.right, closeTo(expected.right, .01), reason: 'right $reason');
+  expect(
+    actual.bottom,
+    closeTo(expected.bottom, .01),
+    reason: 'bottom $reason',
+  );
+}
+
+/// Every semantics node as a global rectangle in logical pixels, with its
+/// label.
+List<({String label, Rect rect})> semanticsRects(WidgetTester tester) {
+  final ratio = tester.view.devicePixelRatio;
+  final nodes = <({String label, Rect rect})>[];
+  void visit(SemanticsNode node, Matrix4 parent) {
+    final matrix = parent.clone();
+    final transform = node.transform;
+    if (transform != null) matrix.multiply(transform);
+    final rect = MatrixUtils.transformRect(matrix, node.rect);
+    nodes.add((
+      label: node.label,
+      rect: Rect.fromLTRB(
+        rect.left / ratio,
+        rect.top / ratio,
+        rect.right / ratio,
+        rect.bottom / ratio,
+      ),
+    ));
+    node.visitChildren((child) {
+      visit(child, matrix);
+      return true;
+    });
+  }
+
+  visit(
+    tester.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!,
+    Matrix4.identity(),
+  );
+  return nodes;
+}
+
+/// The nodes as wide as [content] sit exactly on it: a content that came to
+/// rest shifted would put them off by the settle's last offset.
+void expectFullWidthNodesOn(
+  WidgetTester tester,
+  Finder content, {
+  String reason = '',
+}) {
+  final box = tester.getRect(content);
+  final wide = [
+    for (final n in semanticsRects(tester))
+      if ((n.rect.width - box.width).abs() < 1 &&
+          n.rect.top >= box.top &&
+          n.rect.bottom <= box.bottom + 1)
+        n,
+  ];
+  expect(wide, isNotEmpty, reason: 'a node as wide as the content $reason');
+  for (final n in wide) {
+    expect(n.rect.left, closeTo(box.left, .01), reason: '${n.label} $reason');
+  }
+}

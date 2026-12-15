@@ -138,16 +138,32 @@ class _RenderSettleShift extends RenderProxyBox {
 
   set clock(SettleClock value) {
     if (identical(value, _clock)) return;
-    if (attached) _clock.removeListener(markNeedsPaint);
+    if (attached) _clock.removeListener(_moved);
     _clock = value;
-    if (attached) _clock.addListener(markNeedsPaint);
-    markNeedsPaint();
+    if (attached) _clock.addListener(_moved);
+    _moved();
   }
 
   set textDirection(TextDirection value) {
     if (value == _textDirection) return;
     _textDirection = value;
     markNeedsPaint();
+    markNeedsSemanticsUpdate();
+  }
+
+  double _shown = 0;
+
+  /// Repaints at the new offset. The semantics rectangles of the content
+  /// follow the transform only when told to, so they are told once, as the
+  /// content comes to rest: they are exact at rest and not rebuilt in every
+  /// frame of the settle.
+  void _moved() {
+    final dx = _dx;
+    markNeedsPaint();
+    if (dx == _shown) return;
+    final atRest = dx == 0;
+    _shown = dx;
+    if (atRest) markNeedsSemanticsUpdate();
   }
 
   double get _dx =>
@@ -156,12 +172,12 @@ class _RenderSettleShift extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _clock.addListener(markNeedsPaint);
+    _clock.addListener(_moved);
   }
 
   @override
   void detach() {
-    _clock.removeListener(markNeedsPaint);
+    _clock.removeListener(_moved);
     super.detach();
   }
 

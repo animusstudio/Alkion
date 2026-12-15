@@ -1,7 +1,9 @@
 import 'package:alkion/shell/app_shell.dart';
 import 'package:alkion/shell/w_tab_bar.dart';
+import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/theme/motion.dart';
+import 'package:alkion/ui/history_screen.dart';
 import 'package:alkion/widgets/settle.dart';
 import 'package:alkion/widgets/split_card.dart';
 import 'package:flutter/material.dart';
@@ -280,6 +282,45 @@ void main() {
       expect(marker.moving, isFalse);
     }
     expect(tester.takeException(), isNull);
+    await harness.unmount(tester);
+  });
+
+  testWidgets('the content\'s semantics rectangles match what is drawn once '
+      'it has settled, on both sides', (tester) async {
+    final handle = tester.ensureSemantics();
+    await _open(tester, harness);
+    // Progress is earlier than Today in the bar: its title enters from the
+    // left and its node is the title's own box.
+    await _go(tester, 0);
+    await _tap(tester, 1);
+    await _rest(tester);
+    final title = find.byKey(const Key('progress-title'));
+    expectSameRect(
+      semanticsRect(tester, title),
+      tester.getRect(title),
+      reason: 'tab 0 to 1',
+    );
+    // History is later than Progress: it enters from the right, and its
+    // heading is one node over the whole width of the content.
+    await _tap(tester, 2);
+    await _rest(tester);
+    final heading = find.descendant(
+      of: find.byType(HistoryScreen),
+      matching: find.text(
+        lookupAppLocalizations(const Locale('en')).historyTitle,
+      ),
+    );
+    final node = semanticsRect(tester, heading);
+    final content = tester.getRect(_content);
+    expect(node.left, closeTo(content.left, .01), reason: 'tab 1 to 2');
+    expect(node.right, closeTo(content.right, .01), reason: 'tab 1 to 2');
+    expect(node.top, closeTo(tester.getRect(heading).top, .01));
+    expectFullWidthNodesOn(tester, _content, reason: 'History at rest');
+    for (final to in [3, 4, 0, 1]) {
+      await _go(tester, to);
+      expectFullWidthNodesOn(tester, _content, reason: 'tab $to at rest');
+    }
+    handle.dispose();
     await harness.unmount(tester);
   });
 }
