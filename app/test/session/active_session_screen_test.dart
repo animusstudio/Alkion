@@ -32,6 +32,7 @@ import 'package:alkion/widgets/fit_label.dart';
 import '../support/l10n_harness.dart';
 import '../support/app_fonts.dart';
 import '../support/layout_expect.dart';
+import '../support/fake_stores.dart';
 import '../support/screen_harness.dart' as real;
 import '../alkion/domains/prepared_intent_retry_test.dart' show FaultDatabase;
 
@@ -953,6 +954,105 @@ void main() {
       expect(tester.takeException(), isNull);
       await _teardown(tester);
     });
+  }
+
+  // A typed value and the effort chip of the live card: on a set that is
+  // not logged each is a value tick, written by the timed save within the
+  // interval and not by a flush at once; on a logged set each is written at
+  // once by the owning manager's flush.
+  for (final logged in [false, true]) {
+    testWidgets(
+      'a typed value and the effort chip on '
+      '${logged ? 'a logged set are written at once' : 'an unlogged set are saved by the timed save'}',
+      (tester) async {
+        real.setPhone(tester, width: 412);
+        final harness = real.ScreenHarness();
+        addTearDown(harness.close);
+        await harness.open(tester);
+        final settings = harness.settings;
+        await tester.runAsync(() => settings.setRirControls(RirControls.show));
+        final store = FakeDraftStore();
+        final controller = ActiveSessionController(draftStore: store);
+        final a = _typedSet(
+          'typed-a',
+          _typedEvidence(load: '60', unit: 'kg'),
+          done: logged,
+        );
+        final b = _typedSet('typed-b', _typedEvidence(context: 'Machine B'));
+        final block = _block(warm: [], work: [a, b])
+          ..catalogSelection = a.catalog!.selection;
+        controller.seedForTest(_draftWith([block]));
+        if (logged) controller.focusSet(a);
+        final manager = SessionManager(draftStore: store)..register(controller);
+        await tester.pumpWidget(_harness(controller, settings: settings));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(controller.liveSet!.set, same(a));
+        final heard = <bool>[];
+        controller.addListener(() => heard.add(controller.notifyingValueTick));
+        SetState saved() => store.saved!.blocks.single.workingSets.first;
+
+        /// Runs [act], then checks how its change reached the store.
+        Future<void> expectWritten(
+          String what,
+          Future<void> Function() act,
+          void Function(SetState stored) check,
+        ) async {
+          heard.clear();
+          final saves = store.saveCount;
+          await act();
+          await tester.pump();
+          expect(heard, isNotEmpty, reason: what);
+          expect(heard, everyElement(!logged), reason: what);
+          if (logged) {
+            expect(store.saveCount, saves + 1, reason: '$what: at once');
+            check(saved());
+          } else {
+            expect(store.saveCount, saves, reason: '$what: no flush at once');
+            await tester.pump(
+              ActiveSessionController.timedSaveInterval -
+                  const Duration(milliseconds: 1),
+            );
+            expect(store.saveCount, saves, reason: '$what: not before');
+            await tester.pump(const Duration(milliseconds: 1));
+            expect(store.saveCount, saves + 1, reason: '$what: timed save');
+            check(saved());
+          }
+        }
+
+        await tester.tap(find.byKey(const Key('catalog-ruler-reported_load')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.enterText(
+          find.byKey(const Key('number-entry-field')),
+          '62.5',
+        );
+        await tester.pump();
+        await expectWritten(
+          'typed value',
+          () => tester.tap(find.byKey(const Key('number-entry-done'))),
+          (stored) =>
+              expect(stored.catalog!.metrics['reported_load']!.raw, '62.5'),
+        );
+        expect(a.catalog!.metrics['reported_load']!.raw, '62.5');
+        await tester.pump(const Duration(milliseconds: 400));
+        final chip = find.descendant(
+          of: find.byType(LiveSetCard),
+          matching: find.byKey(const Key('rir-2')),
+        );
+        await tester.ensureVisible(chip);
+        await tester.pump(const Duration(milliseconds: 400));
+        await expectWritten(
+          'effort chip',
+          () => tester.tap(chip),
+          (stored) => expect(stored.rir, 2),
+        );
+        expect(a.rir, 2);
+        expect(tester.takeException(), isNull);
+        await _teardown(tester);
+        manager.dispose();
+        controller.dispose();
+      },
+    );
   }
 
   testWidgets('long-pressing a block header opens exercise reordering', (
