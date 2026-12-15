@@ -668,7 +668,13 @@ void main() {
     }
 
     final mainBody = region('Future<void> main() async {', '\n}\n');
-    expect(mainBody, contains('=StartedCatalogLoad(_loadApprovedCatalog);'));
+    expect(
+      mainBody,
+      contains(
+        '=StartedCatalogLoad(timeStartedCatalogLoadIfEnabled('
+        '_loadApprovedCatalog),);',
+      ),
+    );
     expect(mainBody, contains('startAlkion(startedCatalog:'));
 
     final launch = region(
