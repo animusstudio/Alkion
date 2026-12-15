@@ -241,10 +241,11 @@ class _ProgressOverviewSectionState extends State<ProgressOverviewSection> {
         ],
       ]);
     }
-    return AnimatedSize(
-      duration: Motion.of(context, Motion.base),
-      curve: Motion.curve,
-      alignment: Alignment.topCenter,
+    // Always open: the section's height follows its content (a read that
+    // lands, a period with more rows) on the fold's motion, and settles at
+    // once under reduced motion.
+    return Fold(
+      open: true,
       child: DefaultTextStyle.merge(
         style: WorkoutType.body(size: 14, color: tokens.text),
         child: Column(

@@ -340,7 +340,7 @@ void main() {
           _shown(tester).split('\n').firstWhere((l) => l.startsWith('pill'));
       final pillAtRest = pill();
       expect(pillAtRest, endsWith(' 1.000'));
-      for (final index in [3, 4, 2]) {
+      for (final index in [1, 3, 4, 2]) {
         await _tab(tester, index);
         for (var i = 0; i < 40; i++) {
           await tester.pump(_frame);
