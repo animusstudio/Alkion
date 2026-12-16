@@ -13,9 +13,9 @@ import 'package:alkion/animus/recovery_review.dart';
 import 'package:alkion/animus/remote_recovery_repository.dart';
 import 'package:alkion/animus/workout_send.dart';
 import 'package:alkion/animus/workout_upload_repository.dart';
-import 'package:alkion/data/exercise_repository.dart';
-import 'package:alkion/data/models.dart';
+import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/session_writer.dart';
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/recovery/backup.dart';
@@ -103,7 +103,7 @@ void main() {
 
         // This workout shares the already acknowledged definition. The backup
         // contains that definition, so exact reviewed finish remains admissible.
-        final (lost, _) = await _workout(store, exerciseId: exercise);
+        final (lost, _) = await _workout(store, exercise: exercise);
         final pending = await first.sender.select(lost);
         expect(pending.issue, isNull);
         held.arm();
@@ -593,7 +593,7 @@ Future<void> _sameGenerationLocalRestore(
     final stage = review.snapshot!.stage!;
     expect(
       stage.inventory['blocked_local_records'],
-      containsAll(['workout/$workout', 'exercise/$exercise']),
+      containsAll(['workout/$workout', 'exercise/${exercise.exercise.id}']),
     );
     await review.adopt(stage.id);
     final count = (await fixture.audit())
@@ -806,19 +806,24 @@ final class _AdoptionFault implements LocalDatabase {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Future<(String, String)> _workout(
+/// A finished catalog workout of one set, stored the way the app stores it:
+/// a custom catalog exercise, or the one of [exercise], and a set with its
+/// catalog bytes. Returns the session and its exercise selection.
+Future<(String, CatalogOwnedSelection)> _workout(
   LocalStore store, {
-  String? exerciseId,
+  CatalogOwnedSelection? exercise,
 }) async {
   const uuid = Uuid();
-  if (exerciseId == null) {
-    final exercises = ExerciseRepository.local(store);
-    final action = exercises.prepareExercise(
-      ExerciseDraft(name: 'Paired synthetic ${uuid.v4()}', compound: false),
-    );
-    await exercises.commitPrepared(action);
-    exerciseId = action.action.target.id;
-  }
+  final catalog = CatalogExecutionRepository.local(store);
+  final owned =
+      exercise ??
+      await catalog.commitPrepared(
+        await catalog.prepareSelection(
+          displayLabel: 'Paired synthetic ${uuid.v4()}',
+          customId: uuid.v4(),
+          profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+        ),
+      );
   final session = uuid.v4(), draft = uuid.v4();
   var revision = 0;
   await store.writeTransaction((tx) async {
@@ -841,12 +846,28 @@ Future<(String, String)> _workout(
       sets: [
         SetWrite(
           id: uuid.v4(),
-          exerciseId: exerciseId,
+          exerciseId: owned.exercise.id,
           setNumber: 1,
           weightKg: '60.00',
           reps: 8,
           rir: 2,
           isWarmup: false,
+          catalog: CatalogSetEvidence(
+            selection: owned.selection,
+            metrics: {
+              'reported_load': CatalogMetricEvidence.fromInput(
+                '60.00',
+                metric: 'reported_load',
+                unit: 'kg',
+              ),
+              'repetitions': CatalogMetricEvidence.fromInput(
+                '8',
+                metric: 'repetitions',
+                unit: 'count',
+              ),
+            },
+          ),
+          blockId: uuid.v4(),
         ),
       ],
     ),
@@ -862,9 +883,10 @@ Future<(String, String)> _workout(
       'timezone': 'synthetic-utc',
       'elapsed_seconds': 60,
     },
+    dependencies: owned.dependencies,
   );
   await workouts.commitPrepared(action);
-  return (session, exerciseId);
+  return (session, owned);
 }
 
 final class _DirectHttp extends HttpOverrides {}
