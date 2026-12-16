@@ -94,7 +94,7 @@ final class CatalogWorkoutTranslation {
     required this.operationId,
     required this.workoutId,
     required this.finishedAt,
-    required this.startedAt,
+    required this.elapsedSeconds,
     required this.metadata,
     required this.definitions,
     required this.selections,
@@ -104,9 +104,11 @@ final class CatalogWorkoutTranslation {
   /// The finish's own operation id, and the workout's id: its session id.
   final String operationId, workoutId;
 
-  /// The stored finish instant, and the instant the workout's elapsed time
-  /// began.
-  final String finishedAt, startedAt;
+  /// The stored finish instant.
+  final String finishedAt;
+
+  /// The stored elapsed seconds of the workout's timer.
+  final int elapsedSeconds;
 
   /// The workout text the finish holds (`split_label`, `notes`), as sent.
   final Map<String, Object?> metadata;
@@ -158,12 +160,14 @@ final class CatalogWorkoutTranslation {
               'target': _exerciseRef(d.exerciseId),
             },
         ],
-        // The elapsed time is all in the span since the start.
+        // The app stores a finish and an elapsed timer, not a start: the
+        // start is null (the member is required) and the elapsed seconds
+        // are the stored ones, so no instant is invented.
         'draft': {
           'blocks': blocks,
-          'elapsed_seconds': 0,
+          'elapsed_seconds': elapsedSeconds,
           'selections': selections,
-          'started_at': startedAt,
+          'started_at': null,
         },
         'finished_at': finishedAt,
         'workout': metadata,
@@ -309,7 +313,7 @@ CatalogWorkoutTranslation translateCatalogWorkout(
     operationId: operationId,
     workoutId: workoutId,
     finishedAt: time.finishedAt,
-    startedAt: time.startedAt,
+    elapsedSeconds: time.elapsedSeconds,
     metadata: metadata,
     definitions: List.unmodifiable(definitions.values),
     selections: List.unmodifiable(selections),
@@ -383,12 +387,12 @@ final _offsetInstant = RegExp(
   r'^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(\.\d+)?(Z|([+-])(\d{2}):(\d{2}))$',
 );
 
-/// The stored finish instant, and the instant the elapsed time began: the
-/// finish less its stored elapsed seconds, written at the finish's own
-/// offset and with its fraction. From that start and no further elapsed
-/// seconds the server derives the duration the elapsed seconds give, and it
-/// keeps no start. The evidence must be what a native finish needs.
-({String finishedAt, String startedAt}) _finishTime(
+// The server refuses elapsed seconds it cannot round to minutes.
+const _elapsedLimit = 0x7fffffffffffffff - 30;
+
+/// The stored finish instant and elapsed seconds, as a native finish needs
+/// them.
+({String finishedAt, int elapsedSeconds}) _finishTime(
   Object? value,
   Object? day,
 ) {
@@ -404,7 +408,8 @@ final _offsetInstant = RegExp(
       timezone is! String ||
       timezone.isEmpty ||
       elapsed is! int ||
-      elapsed < 0) {
+      elapsed < 0 ||
+      elapsed > _elapsedLimit) {
     missing();
   }
   final match = _offsetInstant.firstMatch(finished);
@@ -419,18 +424,7 @@ final _offsetInstant = RegExp(
       : (int.parse(match[5]!) * 60 + int.parse(match[6]!)) *
             (match[4] == '-' ? -1 : 1);
   if (offset != offsetMinutes || day != finished.substring(0, 10)) missing();
-  final start = DateTime.parse(
-    '${match[1]}Z',
-  ).subtract(Duration(seconds: elapsed));
-  if (start.year < 1) missing();
-  String two(int v) => v.toString().padLeft(2, '0');
-  return (
-    finishedAt: finished,
-    startedAt:
-        '${start.year.toString().padLeft(4, '0')}-${two(start.month)}-'
-        '${two(start.day)}T${two(start.hour)}:${two(start.minute)}:'
-        '${two(start.second)}${match[2] ?? ''}${match[3]}',
-  );
+  return (finishedAt: finished, elapsedSeconds: elapsed);
 }
 
 // A fresh finish has no earlier record: text it does not hold is left out,

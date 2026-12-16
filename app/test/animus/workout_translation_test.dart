@@ -188,7 +188,7 @@ void main() {
     });
 
     test(
-      'each prepared finish translates from its stored workout to the captured request bytes and canonical hash',
+      'each prepared finish translates from its stored workout to the captured request, with its elapsed seconds in place of its start',
       () {
         final covered = <String>{};
         for (final capture in _cases) {
@@ -199,9 +199,24 @@ void main() {
               name == _unnormalized) {
             continue;
           }
-          final bytes = catalogCommandBytes(_finishCommand(name));
-          expect(bytes.wire, _requestBytes(name), reason: name);
-          expect(bytes.canonicalHash, hash, reason: name);
+          // The capture sent a start and no elapsed seconds; the span between
+          // its start and finish is the elapsed time the app stored.
+          final workout = uploadMap(_request(name)['workout']);
+          final elapsed = _time(_stored(name).finish)['elapsed_seconds'];
+          expect(
+            DateTime.parse(workout['finished_at'] as String).difference(
+              DateTime.parse(
+                uploadMap(workout['draft'])['started_at'] as String,
+              ),
+            ),
+            Duration(seconds: elapsed as int),
+            reason: name,
+          );
+          expect(
+            utf8.decode(catalogCommandBytes(_finishCommand(name)).wire),
+            jsonEncode(_sentForm(name)),
+            reason: name,
+          );
           covered.add(name);
         }
         // Reps and load, duration, a custom exercise, warm-ups, RIR null
@@ -391,7 +406,7 @@ void main() {
           }
           expect(
             catalogCommandBytes(_finishCommand(name, form: form)).canonicalHash,
-            _golden(name)['canonical_sha256'],
+            AnimusCommandBytes(_sentForm(name)).canonicalHash,
             reason: form.name,
           );
         }
@@ -506,6 +521,9 @@ void main() {
           (f, _) => _time(f)['offset_minutes'] = 0,
           (f, _) => _time(f)['timezone'] = '',
           (f, _) => _time(f)['elapsed_seconds'] = -1,
+          (f, _) => _time(f)['elapsed_seconds'] = '3600',
+          // More than the server can round to minutes.
+          (f, _) => _time(f)['elapsed_seconds'] = 0x7fffffffffffffff - 29,
           (f, _) => _session(f)['date'] = '2026-12-06',
         ],
         CatalogSendRefusal.missingMetric: [
@@ -627,6 +645,16 @@ void main() {
           );
         }
       }
+      // The most elapsed seconds the server takes are sent as stored.
+      final longest = _stored('05-workout-finish');
+      _time(longest.finish)['elapsed_seconds'] = 0x7fffffffffffffff - 30;
+      expect(
+        translateCatalogWorkout(
+          longest.finish,
+          executionDefinitions: longest.definitions,
+        ).elapsedSeconds,
+        0x7fffffffffffffff - 30,
+      );
       // The sender's own over-budget commands are refused as well.
       for (final name in [
         '51-workout-canonical-budget',
@@ -758,7 +786,7 @@ void main() {
           );
           expect(translation.workoutId, id);
           expect(translation.finishedAt, '2026-10-30T14:51:50.666062Z');
-          expect(translation.startedAt, '2026-10-30T13:49:45.666062Z');
+          expect(translation.elapsedSeconds, 3725);
           final definition = translation.definitions.single;
           expect(definition.exerciseId, owned.exercise.id);
           expect(definition.body, {
@@ -788,11 +816,14 @@ void main() {
               definitionRevisions: {owned.exercise.id: 1},
             ),
           );
-          // The canonical finish instant drops Dart's trailing zeroes only.
-          expect(
-            utf8.decode(bytes.canonical),
-            contains('"started_at":"2026-10-30T13:49:45.666062Z"'),
-          );
+          // The stored finish and elapsed timer, and no invented start.
+          for (final text in [
+            '"elapsed_seconds":3725',
+            '"started_at":null',
+            '"finished_at":"2026-10-30T14:51:50.666062Z"',
+          ]) {
+            expect(utf8.decode(bytes.canonical), contains(text));
+          }
         } finally {
           await store.close();
           await root.delete(recursive: true);
@@ -1014,6 +1045,20 @@ Map<String, Object?> _finishCommand(
     definitionRevisions: _bases(request),
     dependencies: _dependencies(request),
   );
+}
+
+/// The captured finish request of [name] in the form the app sends it: no
+/// start, and the span between the captured start and finish as its elapsed
+/// seconds. The capture's own elapsed seconds are none.
+Map<String, dynamic> _sentForm(String name) {
+  final request = _request(name);
+  final workout = request['workout'] as Map, draft = workout['draft'] as Map;
+  expect(draft['elapsed_seconds'], 0, reason: name);
+  draft['elapsed_seconds'] = DateTime.parse(
+    workout['finished_at'] as String,
+  ).difference(DateTime.parse(draft['started_at'] as String)).inSeconds;
+  draft['started_at'] = null;
+  return request;
 }
 
 Map<String, dynamic> _input(Map<String, dynamic> finish) =>
