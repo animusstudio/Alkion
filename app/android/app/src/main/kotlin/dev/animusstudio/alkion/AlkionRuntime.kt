@@ -15,6 +15,7 @@ internal class AlkionRuntime private constructor(context: Context) {
     // then performs their normal ActivityAware attach/detach lifecycle.
     val engine = FlutterEngine(application)
     private val bodies = CharacterBodyFactory(application, engine.dartExecutor.binaryMessenger)
+    private val frameRate = MotionFrameRate(engine.dartExecutor.binaryMessenger)
     private var host: MainActivity? = null
     private var documents: AndroidDocuments? = null
     // FLAG_SECURE while the in-app sign-in route is visible. Held here because
@@ -80,6 +81,7 @@ internal class AlkionRuntime private constructor(context: Context) {
         host = activity
         bodies.hostPaused(true)
         documents = AndroidDocuments(activity, engine.dartExecutor.binaryMessenger)
+        frameRate.attach(activity)
         applySecureWindow()
     }
 
@@ -97,6 +99,7 @@ internal class AlkionRuntime private constructor(context: Context) {
         if (host !== activity) return
         documents?.close()
         documents = null
+        frameRate.detach(activity)
         host = null
         bodies.hostPaused(true)
         bodies.clearIdle()
