@@ -27,7 +27,8 @@ observed: 2026-11-11
 - The look is unchanged: the ambient canvas and the dot charts are equal byte for byte on
   the host renderers; on the phone Progress at rest is equal pixel for pixel and History
   differs in eight pixels on one icon's edge by at most 3 of 255.
-- Known: Today and Plan show 9 and 10 of 14 frames because of the body's native view; the
+- Known: the plan's A3 (every frame of a change within 8.3 ms) is not met on Today and
+  Plan, which show 9 and 10 of 14 frames because of the body's native view; the
   first visit to a tab or section after launch is slower (Profile builds for 44 ms); the
   other way of composing native views ends the app inside the system WebView on this phone
   and is not used. The body's update on the tab being entered arrives when the change ends.

@@ -214,9 +214,9 @@ Notes:
   the Flutter surface. The app counts as moving while a pointer is down or a ticker runs,
   and as at rest 300 ms after both stop; one message per change. Timers that only request
   a frame (the ambient canvas, the glyph skeleton, the clocks, the text cursor) do not
-  count. Two things keep the rate up for longer than a motion: the rest countdown line of
-  the open workout screen, for the length of the rest, and a spinner for as long as it
-  shows. The first is listed for the owner.
+  count. Before the cap below, two things kept the rate up for longer than a motion: the
+  rest countdown line of the open workout screen, for the length of the rest, and a
+  spinner for as long as it showed.
 - T2a (`8e751e1a`): the shell hands its tab clock down to the tab content; a visible body
   waits with its update while that clock moves and sends the latest state once at its
   end. A hidden or backgrounded body never waits, so the tab being left stops at once.
@@ -263,4 +263,4 @@ Notes:
   frames); the vote is lost with its surface if the app goes to the background mid-motion,
   until the next motion.
 
-Next: nothing; delivered with this branch.
+Next: none.
