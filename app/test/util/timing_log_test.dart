@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:alkion/catalog/catalog_loader.dart';
 import 'package:alkion/util/timing_log.dart';
@@ -7,7 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// A frame whose vsync starts at [vsyncMs] and whose build and raster take
 /// [buildMs] and [rasterMs].
-FrameTiming frame(num vsyncMs, {num buildMs = 1, num rasterMs = 1}) {
+/// [number] is the engine's frame number.
+FrameTiming frame(
+  num vsyncMs, {
+  num buildMs = 1,
+  num rasterMs = 1,
+  int number = -1,
+}) {
   final vsync = (vsyncMs * 1000).round();
   final buildFinish = vsync + (buildMs * 1000).round();
   final rasterFinish = buildFinish + (rasterMs * 1000).round();
@@ -18,6 +25,7 @@ FrameTiming frame(num vsyncMs, {num buildMs = 1, num rasterMs = 1}) {
     rasterStart: buildFinish,
     rasterFinish: rasterFinish,
     rasterFinishWallTime: rasterFinish,
+    frameNumber: number,
   );
 }
 
@@ -51,6 +59,7 @@ void main() {
         () async {
           markTimingMain();
           logShellFirstFrame();
+          markTimingNavigation('tab-history');
           // A control: a post-frame print in this zone is captured.
           tester.binding.addPostFrameCallback(
             // ignore: avoid_print
@@ -64,6 +73,123 @@ void main() {
         ),
       );
       expect(printed, ['control']);
+    });
+
+    test('every navigation mark in lib/ is behind the timing flag', () {
+      final sites = <String>[];
+      for (final file in Directory('lib').listSync(recursive: true)) {
+        if (file is! File || !file.path.endsWith('.dart')) continue;
+        if (file.path.endsWith('timing_log.dart')) continue;
+        final source = file.readAsStringSync();
+        for (final call in 'markTimingNavigation('.allMatches(source)) {
+          sites.add(file.path);
+          final before = source.substring(
+            call.start < 120 ? 0 : call.start - 120,
+            call.start,
+          );
+          expect(
+            before,
+            contains('if (timingLogEnabled'),
+            reason: '${file.path} marks a navigation outside the flag',
+          );
+        }
+      }
+      // The tab, the section, the backup page and the workout route.
+      expect(sites, hasLength(4));
+    });
+  });
+
+  group('navigation frames', () {
+    test('logs each frame after the mark for half a second, with its index, '
+        'build, raster and vsync gap', () {
+      var current = 10;
+      final lines = <String>[];
+      final frames = NavigationFrames(lines.add, currentFrame: () => current);
+      frames.add([frame(0, number: 9), frame(8.3, number: 10)]);
+      frames.mark('tab-history');
+      current = 12;
+      frames.add([
+        frame(100, buildMs: 4.25, rasterMs: 12, number: 11),
+        frame(108.3, rasterMs: 9.1, number: 12),
+        // A dropped vsync: the next frame starts two intervals later.
+        frame(125, rasterMs: 7, number: 13),
+      ]);
+      frames.add([
+        frame(599.9, number: 14),
+        frame(600, number: 15),
+        frame(700, number: 16),
+      ]);
+      expect(lines, [
+        'alkion-timing frame to=tab-history i=0 build=4.3ms raster=12.0ms '
+            'vsync-gap=91.7ms',
+        'alkion-timing frame to=tab-history i=1 build=1.0ms raster=9.1ms '
+            'vsync-gap=8.3ms',
+        'alkion-timing frame to=tab-history i=2 build=1.0ms raster=7.0ms '
+            'vsync-gap=16.7ms',
+        'alkion-timing frame to=tab-history i=3 build=1.0ms raster=1.0ms '
+            'vsync-gap=474.9ms',
+      ]);
+    });
+
+    test('nothing is logged without a mark, and the first frame seen has no '
+        'gap', () {
+      final lines = <String>[];
+      final frames = NavigationFrames(lines.add, currentFrame: () => 0);
+      frames.add([frame(0, number: 1), frame(8, number: 2)]);
+      expect(lines, isEmpty);
+      final fresh = NavigationFrames(lines.add, currentFrame: () => 4);
+      fresh.mark('page-backup');
+      fresh.add([frame(50, number: 5)]);
+      expect(lines, [
+        'alkion-timing frame to=page-backup i=0 build=1.0ms raster=1.0ms '
+            'vsync-gap=-',
+      ]);
+    });
+
+    test('a newer mark takes the frames begun after it, also from a batch '
+        'that arrives later; the older mark keeps its own', () {
+      var current = 1;
+      final lines = <String>[];
+      final frames = NavigationFrames(lines.add, currentFrame: () => current);
+      frames.mark('tab-progress');
+      current = 3;
+      frames.mark('section-muscles');
+      frames.add([
+        frame(0, number: 2),
+        frame(8, number: 3),
+        frame(16, number: 4),
+        frame(24, number: 5),
+      ]);
+      expect(lines.map((l) => l.split(' build').first), [
+        'alkion-timing frame to=tab-progress i=0',
+        'alkion-timing frame to=tab-progress i=1',
+        'alkion-timing frame to=section-muscles i=0',
+        'alkion-timing frame to=section-muscles i=1',
+      ]);
+    });
+
+    testWidgets('the installed callback logs the frames of a mark beside the '
+        'summary', (tester) async {
+      final registered = <TimingsCallback>[], lines = <String>[];
+      var current = 20;
+      installFrameTimingLog(
+        enabled: true,
+        register: registered.add,
+        sink: lines.add,
+        currentFrame: () => current,
+      );
+      markTimingNavigation('workout-open', enabled: true);
+      // The default is the timing flag, off here: no mark.
+      current = 21;
+      markTimingNavigation('tab-plan');
+      registered.single([frame(0, number: 21), frame(8, number: 22)]);
+      expect(lines, [
+        startsWith('alkion-timing frame to=workout-open i=0 '),
+        startsWith('alkion-timing frame to=workout-open i=1 '),
+      ]);
+      await tester.pump(const Duration(seconds: 2));
+      expect(lines, hasLength(3));
+      expect(lines.last, startsWith('alkion-timing frames n=2 '));
     });
   });
 

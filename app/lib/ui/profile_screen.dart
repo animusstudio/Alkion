@@ -29,6 +29,7 @@ import '../theme/typography.dart';
 import '../units/unit_service.dart';
 import '../util/dates.dart';
 import '../util/error_message.dart';
+import '../util/timing_log.dart';
 import '../widgets/alkion_brand.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/plan_form.dart';
@@ -755,14 +756,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           fmtRecoveryDateTime(_lastBackup!, l.localeName),
                         ),
                   opens: true,
-                  onTap: () => Navigator.of(context)
-                      .push(
-                        MaterialPageRoute<void>(
-                          builder: (_) =>
-                              AlkionRecoveryScreen(flush: _flushBoundary),
-                        ),
-                      )
-                      .then((_) => _loadLastBackup()),
+                  onTap: () {
+                    if (timingLogEnabled) markTimingNavigation('page-backup');
+                    Navigator.of(context)
+                        .push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                AlkionRecoveryScreen(flush: _flushBoundary),
+                          ),
+                        )
+                        .then((_) => _loadLastBackup());
+                  },
                 ),
                 ProfileRow(
                   key: const Key('profile-export'),

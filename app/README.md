@@ -153,6 +153,17 @@ one decimal) and counts:
   longer than a 120 Hz or a 60 Hz frame. A second with no frames logs nothing.
   The engine sends timings in batches about once a second, so the last
   second of activity appears about two seconds after the screen goes still.
+- `alkion-timing frame to=tab-history i=2 build=1.2ms raster=9.4ms vsync-gap=8.3ms`:
+  one per frame in the half second after a marked navigation, counted from
+  the vsync start of the first frame after the mark. `to` is the
+  destination: `tab-` and the tab (`today`, `progress`, `history`, `plan`,
+  `profile`), `section-` and the Progress section, `page-backup` (Profile's
+  backup page), `workout-open` and `workout-close` (the live workout route).
+  `i` counts the frames since the mark from 0; `build` and `raster` are as
+  above; `vsync-gap` is the time from the previous frame's vsync start (8.3 ms
+  at 120 Hz, 16.7 ms at 60 Hz, a multiple when vsyncs were missed; `-` for the
+  first frame seen). A newer mark ends an older one. These lines arrive with
+  the engine's batches too, beside the `frames` line of the same second.
 
 The time before `main` (process and engine start) is not in these lines; take
 it from `adb shell am start -W`.

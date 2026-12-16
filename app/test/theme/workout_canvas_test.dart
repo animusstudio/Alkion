@@ -1,3 +1,5 @@
+import 'dart:ui' show PointMode;
+
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/theme/workout_canvas.dart';
 import 'package:flutter/material.dart';
@@ -60,17 +62,23 @@ void main() {
           .widget<CustomPaint>(find.byType(CustomPaint))
           .painter!;
       void paint(Canvas target) => painter.paint(target, const Size(48, 48));
-      expect(paint, paintsExactlyCountTimes(#drawRect, 4));
+      // One draw call: a 1.5 dp square-capped point centred on each 1.5 dp
+      // square at a 24 dp pitch (pixels: workout_canvas_pixels_test.dart).
+      expect(paint, paintsExactlyCountTimes(#drawRawPoints, 1));
+      expect(paint, paintsExactlyCountTimes(#drawRect, 0));
       expect(
         paint,
-        paints
-          ..rect(rect: const Rect.fromLTWH(0, 0, 1.5, 1.5), color: tokens.grid)
-          ..rect(rect: const Rect.fromLTWH(24, 0, 1.5, 1.5), color: tokens.grid)
-          ..rect(rect: const Rect.fromLTWH(0, 24, 1.5, 1.5), color: tokens.grid)
-          ..rect(
-            rect: const Rect.fromLTWH(24, 24, 1.5, 1.5),
-            color: tokens.grid,
-          ),
+        paints..something((method, arguments) {
+          if (method != #drawRawPoints) return false;
+          final [mode, points, paint] = arguments;
+          expect(mode, PointMode.points);
+          expect(points, [.75, .75, 24.75, .75, .75, 24.75, 24.75, 24.75]);
+          // Paint stores float32 channels: compare as ARGB.
+          expect((paint as Paint).color.toARGB32(), tokens.grid.toARGB32());
+          expect(paint.strokeWidth, 1.5);
+          expect(paint.strokeCap, StrokeCap.square);
+          return true;
+        }),
       );
       expect(
         tester.widget<ColoredBox>(find.byType(ColoredBox)).color,

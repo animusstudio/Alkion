@@ -16,6 +16,7 @@ import '../ui/today_screen.dart';
 import '../session/session_manager.dart';
 import '../theme/motion.dart';
 import '../theme/workout_canvas.dart';
+import '../util/timing_log.dart';
 import '../widgets/settle.dart';
 import '../widgets/w_toast.dart';
 import 'back_dispatch.dart';
@@ -63,6 +64,13 @@ class _AppShellState extends State<AppShell>
   /// its editors.
   final _ambient = ValueNotifier<bool>(true);
 
+  /// Whether the shown tab covers the whole canvas with its opaque fill, so
+  /// the canvas is not painted: Profile, and Plan while its day view or an
+  /// editor is open (its header and body are then both opaque), at rest.
+  /// While a change settles the content is shifted and the canvas shows at
+  /// one edge; with a workout away the room above the content shows it too.
+  final _canvasCovered = ValueNotifier<bool>(false);
+
   SessionManager? _manager;
 
   /// Whether a workout runs with its screen closed, as the shell shows it:
@@ -93,8 +101,17 @@ class _AppShellState extends State<AppShell>
     final away = _away = CoveredValue<bool>(
       manager,
       (m) => m.active != null && m.routeState.value != WorkoutRouteState.open,
-    );
+    )..addListener(_syncCanvasCovered);
     _inset = Listenable.merge([_tab, away]);
+    _syncCanvasCovered();
+  }
+
+  void _syncCanvasCovered() {
+    final index = _tab.value;
+    _canvasCovered.value =
+        (index == 4 || (index == 3 && _planEditorOpen)) &&
+        !_settle.moving &&
+        !(_away?.value ?? true);
   }
 
   void _routeChanged() {
@@ -110,6 +127,10 @@ class _AppShellState extends State<AppShell>
   void initState() {
     super.initState();
     _tab.addListener(_syncAmbient);
+    _tab.addListener(_syncCanvasCovered);
+    // The clock notifies in every frame of a settle; the value changes only
+    // as it starts and as it comes to rest.
+    _settle.addListener(_syncCanvasCovered);
     // After Today's first frame the catalog's search index for the language
     // in use is built when nothing animates, so the exercise picker's first
     // frame finds it ready. Reading the scope without depending on it keeps
@@ -150,9 +171,12 @@ class _AppShellState extends State<AppShell>
       visible.dispose();
     }
     _tab.removeListener(_syncAmbient);
+    _tab.removeListener(_syncCanvasCovered);
     _tab.dispose();
+    _settle.removeListener(_syncCanvasCovered);
     _settle.dispose();
     _ambient.dispose();
+    _canvasCovered.dispose();
     _manager?.routeState.removeListener(_routeChanged);
     _away?.dispose();
     _starting.dispose();
@@ -227,6 +251,7 @@ class _AppShellState extends State<AppShell>
   void _planEditorChanged(bool open) {
     _planEditorOpen = open;
     _syncAmbient();
+    _syncCanvasCovered();
   }
 
   /// Switches to the Progress tab with the given exercise or bodyweight target.
@@ -242,6 +267,9 @@ class _AppShellState extends State<AppShell>
   /// The avatar and bottom destination share the same Profile tab.
   void _openProfile() => _selectTab(4);
 
+  /// The tabs' names in the timing log, by index.
+  static const _tabNames = ['today', 'progress', 'history', 'plan', 'profile'];
+
   void _selectTab(int index) {
     if (index == 4 && !_profileOpened) {
       // Profile is built on its first visit; the other tabs keep theirs.
@@ -254,6 +282,7 @@ class _AppShellState extends State<AppShell>
       // A tab changed under the workout's screen shows at once, and is not
       // moving when the screen leaves.
       final seen = _manager!.routeState.value == WorkoutRouteState.closed;
+      if (timingLogEnabled) markTimingNavigation('tab-${_tabNames[index]}');
       _settle.moveTo(
         WTabBar.slotOf(index),
         duration: seen ? Motion.of(context, Motion.fast) : Duration.zero,
@@ -319,21 +348,29 @@ class _AppShellState extends State<AppShell>
         // a tab switch rebuilds only those parts.
         body: ValueListenableBuilder<bool>(
           valueListenable: _ambient,
-          builder: (context, ambient, child) =>
-              WorkoutCanvas(ambient: ambient, child: child!),
+          builder: (context, ambient, child) => WorkoutCanvas(
+            ambient: ambient,
+            covered: _canvasCovered,
+            child: child!,
+          ),
           child: Stack(
             children: [
               ListenableBuilder(
                 listenable: _inset!,
                 builder: (context, _) {
                   final index = _tab.value;
-                  return SettleTransform(
+                  // The tabs read the clock too: the character body holds
+                  // its native update while a change moves.
+                  return SettleScope(
                     clock: _settle,
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        top: away.value && index != 0 ? 60 : 0,
+                    child: SettleTransform(
+                      clock: _settle,
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          top: away.value && index != 0 ? 60 : 0,
+                        ),
+                        child: IndexedStack(index: index, children: tabs),
                       ),
-                      child: IndexedStack(index: index, children: tabs),
                     ),
                   );
                 },

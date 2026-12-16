@@ -67,6 +67,12 @@ const _allowed = <String, ({int count, String reason})>{
     count: 1,
     reason: 'how long a tooltip stays up, not motion',
   ),
+  'lib/util/timing_log.dart': (
+    count: 1,
+    reason:
+        'the half second of frames the timing build logs after a '
+        'navigation, not motion',
+  ),
 };
 
 /// The matches in [source], line comments ignored.
