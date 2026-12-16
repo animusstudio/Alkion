@@ -14,9 +14,8 @@ import 'package:alkion/animus/remote_recovery_repository.dart';
 import 'package:alkion/animus/workout_send.dart';
 import 'package:alkion/animus/workout_upload_repository.dart';
 import 'package:alkion/animus/workout_translation.dart';
+import 'package:alkion/catalog/catalog_bundle.dart' show catalogCanonicalJson;
 import 'package:alkion/data/catalog_execution_repository.dart';
-import 'package:alkion/data/exercise_repository.dart';
-import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
@@ -29,20 +28,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../tool/alkion_store_recovery.dart' show syntheticProfile;
+import 'catalog_send_support.dart';
 import 'remote_recovery_repository_test.dart' show localExercise;
 import 'support.dart';
 
 const g = '10000000-0000-4000-8000-000000000001',
     nextG = '10000000-0000-4000-8000-000000000002';
 const uuid = Uuid();
-Map<String, dynamic> fixture(String name) => Map<String, dynamic>.from(
-  jsonDecode(
-        File(
-          'test/fixtures/animus_workout_send_ui/$name.json',
-        ).readAsStringSync(),
-      )
-      as Map,
-);
 AnimusHttpResponse reply(
   Object value, {
   String? generation = nextG,
@@ -55,31 +47,39 @@ AnimusHttpResponse reply(
   },
   body: utf8.encode(jsonEncode(value)),
 );
-Map<String, Object?> info(String generation) => {
-  'recovery': {
-    'protocol_version': 1,
-    'required': true,
-    'profile': 'native-workout-v1',
-    'state': 'open',
-    'generation': generation,
-  },
-  'training': {
-    'implemented': ['workout_finish_definition_bases_v1'],
-    'max_command_bytes': 1048576,
-    'datasets': [
-      {
-        'name': 'definitions',
-        'semantic_version': 'training-definition-v1',
-        'actions': ['create', 'edit'],
-      },
-      {
-        'name': 'workouts',
-        'semantic_version': 'training-workout-v1',
-        'actions': ['finish'],
-      },
-    ],
-  },
-};
+
+/// The captured enforced-open system information (case 00d) under
+/// [generation]: the catalog capability and the v2 versions.
+Map<String, Object?> info(String generation) {
+  final value = catalogFixture('00d-system-info-enforced-open.response.json');
+  (value['recovery'] as Map)['generation'] = generation;
+  return value;
+}
+
+/// A captured record (the `record` of an action result, or a read) with its
+/// typed body's `ref` naming [id] and its definition closure [bases].
+Map<String, dynamic> recordOf(
+  String file,
+  String id, {
+  List<String> bases = const [],
+}) {
+  var value = catalogFixture(file);
+  if (value['record'] != null) value = uploadMap(value['record']);
+  final kind = value['kind'] as String;
+  final member = value.keys.singleWhere((k) => k != 'kind');
+  final body = value[member] as Map;
+  body['ref'] = {'kind': kind, 'id': id};
+  if (kind == 'workout') {
+    body[member == 'workout' ? 'reference_bases' : 'definition_bases'] = [
+      for (final base in bases)
+        {
+          'target': {'kind': 'exercise', 'id': base},
+          'revision': 1,
+        },
+    ];
+  }
+  return value;
+}
 
 final class Peer implements AnimusUploadHttpPort {
   Peer(this.store, this.config);
@@ -241,34 +241,24 @@ final class AdoptionFault implements LocalDatabase {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// A locally finished workout of one set. With [catalog] its definition is a
-/// custom catalog selection and its set carries catalog bytes, so a profile
-/// holding it stays catalog-only (spec D1) and reopens.
-Future<(String, String)> nativeWorkout(
+/// A locally finished catalog workout of one set, stored the way the app
+/// stores it: a custom catalog exercise, or the one of [exercise], and a set
+/// with its catalog bytes. Returns the session and its exercise selection.
+Future<(String, CatalogOwnedSelection)> localWorkout(
   LocalStore store, {
-  String? exerciseId,
-  bool catalog = false,
+  CatalogOwnedSelection? exercise,
 }) async {
-  CatalogSelectionEvidence? selection;
-  if (catalog) {
-    final repository = CatalogExecutionRepository.local(store);
-    final owned = await repository.commitPrepared(
-      await repository.prepareSelection(
-        displayLabel: 'Restored synthetic exercise',
-        customId: uuid.v4(),
-        profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
-      ),
-    );
-    selection = owned.selection;
-    exerciseId = owned.exercise.id;
-  } else if (exerciseId == null) {
-    final repository = ExerciseRepository.local(store);
-    final prepared = repository.prepareExercise(
-      ExerciseDraft(name: 'New unrelated synthetic exercise', compound: false),
-    );
-    await repository.commitPrepared(prepared);
-    exerciseId = prepared.action.target.id;
-  }
+  final repository = CatalogExecutionRepository.local(store);
+  final owned =
+      exercise ??
+      await repository.commitPrepared(
+        await repository.prepareSelection(
+          displayLabel: 'Synthetic local exercise',
+          customId: uuid.v4(),
+          profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+        ),
+      );
+  final selection = owned.selection, exerciseId = owned.exercise.id;
   final id = uuid.v4(), draftId = uuid.v4();
   var draftRevision = 0;
   await store.writeTransaction((tx) async {
@@ -297,24 +287,22 @@ Future<(String, String)> nativeWorkout(
           reps: 8,
           rir: 2,
           isWarmup: false,
-          catalog: selection == null
-              ? null
-              : CatalogSetEvidence(
-                  selection: selection,
-                  metrics: {
-                    'reported_load': CatalogMetricEvidence.fromInput(
-                      '60.00',
-                      metric: 'reported_load',
-                      unit: 'kg',
-                    ),
-                    'repetitions': CatalogMetricEvidence.fromInput(
-                      '8',
-                      metric: 'repetitions',
-                      unit: 'count',
-                    ),
-                  },
-                ),
-          blockId: selection == null ? null : uuid.v4(),
+          catalog: CatalogSetEvidence(
+            selection: selection,
+            metrics: {
+              'reported_load': CatalogMetricEvidence.fromInput(
+                '60.00',
+                metric: 'reported_load',
+                unit: 'kg',
+              ),
+              'repetitions': CatalogMetricEvidence.fromInput(
+                '8',
+                metric: 'repetitions',
+                unit: 'count',
+              ),
+            },
+          ),
+          blockId: uuid.v4(),
         ),
       ],
     ),
@@ -330,9 +318,10 @@ Future<(String, String)> nativeWorkout(
       'timezone': 'synthetic-utc',
       'elapsed_seconds': 60,
     },
+    dependencies: owned.dependencies,
   );
   await repo.commitPrepared(prepared);
-  return (id, exerciseId);
+  return (id, owned);
 }
 
 void main() {
@@ -418,89 +407,59 @@ void main() {
     }
   }
 
-  Future<(String, String, List<int>, Map<String, dynamic>)> retained({
+  // The cable pull workout of case 46, stored the way the app stores it and
+  // selected under the current binding, with its definition (case 44)
+  // attempted as the sender freezes it and, when [acknowledged],
+  // acknowledged with the captured reply. Returns the definition's
+  // operation, its target, request bytes and reply, and the session.
+  Future<(String, String, List<int>, Map<String, dynamic>, String)> retained({
     bool acknowledged = true,
     bool capture = true,
   }) async {
-    final op = await localExercise(store, 'Retained recovery fixture');
+    final session = await CatalogSeed(
+      store,
+    ).workout('46-workout-first-arrival');
     final protocol = DurableAnimusRecovery(store, binding);
     await protocol.discover(
       (_) async => reply(info(g), generation: g),
       () => true,
     );
-    await store.writeTransaction((tx) => protocol.prepareSelectionTx(tx, [op]));
-    var text = jsonEncode(fixture('definition-create.request'));
-    final old = fixture('definition-create.request')['operation_id'] as String;
-    text = text.replaceAll(old, op);
-    final bytes = utf8.encode(text),
-        attempt = uuid.v4(),
-        response = Map<String, dynamic>.from(
-          jsonDecode(
-                jsonEncode(
-                  fixture('definition-create.response'),
-                ).replaceAll(old, op),
-              )
-              as Map,
-        );
-    final target =
-        ((response['record'] as Map)['definition'] as Map)['ref'] as Map;
-    await store.writeTransaction((tx) async {
-      await tx.execute(
-        'INSERT INTO operation_attempts VALUES(?,?,?,?,?,?,?,?,?,?)',
-        [
-          tx.profileId,
-          'workouts',
-          op,
-          attempt,
-          animusWorkoutTranslation,
-          Uint8List.fromList(bytes),
-          sha256.convert(bytes).toString(),
-          binding.bytes,
-          '0',
-          '2030-01-01T00:00:00Z',
-        ],
-      );
-      if (acknowledged) {
-        await tx.execute(
-          'INSERT INTO attempt_outcomes VALUES(?,?,?,?,?,?,?,?)',
-          [
-            tx.profileId,
-            'workouts',
-            op,
-            attempt,
-            uuid.v4(),
-            localBytes({'kind': 'acknowledged', 'record': response['record']}),
-            null,
-            '2030-01-01T00:01:00Z',
-          ],
-        );
-      }
-      await tx.putLocalState(
-        LocalStateKind.semanticSetting,
-        'animus.native-workout.selection/1/synthetic-session',
-        localBytes({
-          'format': 'alkion-native-workout-selection/1',
-          'translation': animusWorkoutTranslation,
-          'selection_id': uuid.v4(),
-          'session_id': 'synthetic-session',
-          'target_id': g,
-          'binding': valueBinding(),
-          'finish': {'operation_id': op},
-          'definitions': [
-            {
-              'local_id': uuid.v4(),
-              'target_id': target['id'],
-              'chain': [
-                {
-                  'action': {'operation_id': op},
-                },
-              ],
-            },
-          ],
-        }),
-        expectedRevision: 0,
-      );
-    });
+    final uploads = WorkoutUploadRepository(
+      store,
+      store.profile.installationId,
+    );
+    final selection = await uploads.select(
+      session,
+      valueBinding(),
+      () {},
+      prepareOrigins: (tx, s) => protocol.prepareSelectionTx(tx, s.operations),
+    );
+    final definition = selection.definitions.single;
+    final op = definition['operation_id'] as String;
+    final command = selection.translate().definitions.single.command(
+      operationId: op,
+    );
+    final attempt = await uploads.freezeAttempt(
+      selection,
+      valueBinding(),
+      command,
+      () {},
+    );
+    final api = CatalogSendApi()..align('44-definition-pull-create', command);
+    expect(api.problems, isEmpty);
+    final response = uploadMap(
+      jsonDecode(
+        utf8.decode(
+          api.mapped(catalogResponseBytes('44-definition-pull-create')),
+        ),
+      ),
+    );
+    if (acknowledged) {
+      await uploads.outcome(selection, valueBinding(), attempt, {
+        'kind': 'acknowledged',
+        'record': response['record'],
+      }, () {});
+    }
     if (capture) {
       await expectLater(
         protocol.exchange(
@@ -516,7 +475,127 @@ void main() {
         throwsA(isA<AnimusRecoveryFailure>()),
       );
     }
-    return (op, target['id'] as String, bytes, response);
+    return (
+      op,
+      definition['target_id'] as String,
+      attempt.bytes,
+      response,
+      session,
+    );
+  }
+
+  // Evidence the retired native send left under [value]: an offline
+  // exercise's definition attempt with synthetic native bytes, its
+  // acknowledgement, and a native frozen selection of [session]. Returns the
+  // operation and its request bytes.
+  Future<(String, List<int>)> nativeEvidence(
+    String session,
+    Map<String, dynamic> value, {
+    bool acknowledged = true,
+  }) async {
+    final scope = RemoteRecoveryBinding.fromWorkoutBinding(value);
+    final op = await localExercise(store, 'Native evidence');
+    final protocol = DurableAnimusRecovery(store, scope);
+    await protocol.discover(
+      (_) async => reply(info(g), generation: g),
+      () => true,
+    );
+    await store.writeTransaction((tx) => protocol.prepareSelectionTx(tx, [op]));
+    final target = uuid.v4(), attempt = uuid.v4();
+    final bytes = utf8.encode(
+      jsonEncode({
+        'operation_id': op,
+        'semantic_version': 'training-definition-v1',
+        'base_revision': 0,
+        'target': {'kind': 'exercise', 'id': target},
+        'definition': {
+          'action': 'create',
+          'definition': {
+            'name': {'state': 'valid', 'value': 'Native evidence'},
+          },
+        },
+      }),
+    );
+    final record = {
+      'kind': 'exercise',
+      'definition': {
+        'ref': {'kind': 'exercise', 'id': target},
+        'revision': 1,
+        'deleted_at': null,
+        'field_attribution': {
+          'name': {'layer': 'source', 'operation_id': op, 'revision': 1},
+        },
+      },
+    };
+    // A frozen selection holds the session's stored finish action.
+    final finish = jsonDecode(
+      utf8.decode(
+        ((await store.get(
+                  "SELECT o.input_bytes FROM operations o JOIN record_revisions r ON r.profile_id=o.profile_id AND r.operation_id=o.operation_id WHERE r.kind='workout' AND r.record_id=?",
+                  [session],
+                ))['input_bytes']
+                as List)
+            .cast<int>(),
+      ),
+    );
+    await store.writeTransaction((tx) async {
+      await tx.execute(
+        'INSERT INTO operation_attempts VALUES(?,?,?,?,?,?,?,?,?,?)',
+        [
+          tx.profileId,
+          'workouts',
+          op,
+          attempt,
+          animusWorkoutTranslation,
+          Uint8List.fromList(bytes),
+          sha256.convert(bytes).toString(),
+          scope.bytes,
+          '0',
+          '2030-01-01T00:00:00Z',
+        ],
+      );
+      if (acknowledged) {
+        await tx.execute(
+          'INSERT INTO attempt_outcomes VALUES(?,?,?,?,?,?,?,?)',
+          [
+            tx.profileId,
+            'workouts',
+            op,
+            attempt,
+            uuid.v4(),
+            localBytes({'kind': 'acknowledged', 'record': record}),
+            null,
+            '2030-01-01T00:01:00Z',
+          ],
+        );
+      }
+      await tx.putLocalState(
+        LocalStateKind.semanticSetting,
+        'animus.native-workout.selection/1/$session',
+        localBytes({
+          'format': 'alkion-native-workout-selection/1',
+          'translation': animusWorkoutTranslation,
+          'selection_id': uuid.v4(),
+          'session_id': session,
+          'target_id': uuid.v4(),
+          'binding': value,
+          'finish': finish,
+          'definitions': [
+            {
+              'local_id': uuid.v4(),
+              'target_id': target,
+              'chain': [
+                {
+                  'action': {'operation_id': op},
+                },
+              ],
+            },
+          ],
+        }),
+        expectedRevision: 0,
+      );
+    });
+    return (op, bytes);
   }
 
   test(
@@ -546,7 +625,7 @@ void main() {
   test(
     'missing acknowledged copies remain unresolved; adoption preserves every old byte and blocks ordinary actions',
     () async {
-      final (op, _, bytes, _) = await retained();
+      final (op, _, bytes, _, _) = await retained();
       final before = await store.inventory();
       await review.compare();
       final stage = review.snapshot!.stage!;
@@ -586,61 +665,72 @@ void main() {
       expect(peer.posts, isEmpty);
     },
   );
-  test(
-    'changed and older current records cannot be presented as the retained acknowledgement',
-    () async {
-      final (_, target, _, response) = await retained();
-      final record = Map<String, dynamic>.from(response['record'] as Map);
-      (record['definition'] as Map)['revision'] = 2;
-      peer.records['definitions/$target'] = record;
-      await review.compare();
-      expect(review.snapshot!.stage!.count(RecoveryComparison.changed), 1);
-    },
-  );
-  test(
-    'workout200 with another typed record member cannot stage or enable adoption',
-    () async {
-      await retained();
-      final acknowledgements = await store.getAll(
-        'SELECT * FROM attempt_outcomes',
-      );
-      peer.records['workouts/$g'] = {
-        'kind': 'workout',
-        'workout': {
-          'ref': {'kind': 'workout', 'id': g},
+  for (final current in ['v2', 'v1']) {
+    test(
+      'changed and older current $current records cannot be presented as the retained acknowledgement',
+      () async {
+        final (_, target, _, response, _) = await retained();
+        final record = Map<String, dynamic>.from(response['record'] as Map);
+        (record['definition_v2'] as Map)['revision'] = 2;
+        // A v1 record of the same target is still read, and is not the
+        // acknowledged v2 one.
+        peer.records['definitions/$target'] = current == 'v2'
+            ? record
+            : recordOf('53-definition-v1-read.response.json', target);
+        await review.compare();
+        expect(review.issue, isNull);
+        expect(review.snapshot!.stage!.count(RecoveryComparison.changed), 1);
+      },
+    );
+  }
+  for (final (shape, other) in [
+    ('workout', 'definition'),
+    ('workout_v2', 'definition_v2'),
+    ('workout_v2', 'workout'),
+  ]) {
+    test(
+      'workout200 holding $shape with another typed record member ($other) cannot stage or enable adoption',
+      () async {
+        final (_, _, _, _, session) = await retained();
+        final acknowledgements = await store.getAll(
+          'SELECT * FROM attempt_outcomes',
+        );
+        final record = shape == 'workout'
+            ? recordOf('54-workout-v1-finish.response.json', session)
+            : recordOf('46-workout-first-arrival.response.json', session);
+        record[other] = {
+          'ref': {
+            'kind': other.startsWith('workout') ? 'workout' : 'exercise',
+            'id': other.startsWith('workout') ? session : config.probeRecordId,
+          },
           'revision': 1,
-          'field_attribution': <String, Object?>{},
-          'reference_bases': <Object?>[],
-        },
-        'definition': {
-          'ref': {'kind': 'exercise', 'id': config.probeRecordId},
-          'revision': 1,
-        },
-      };
-      await review.compare();
-      expect(review.issue, isNotNull);
-      expect(review.snapshot!.required, true);
-      expect(review.snapshot!.canAdopt, false);
-      expect(
-        await store.getAll(
-          "SELECT * FROM animus_recovery_stage_rows WHERE dataset='workouts' AND target_id=?",
-          [g],
-        ),
-        isEmpty,
-      );
-      expect(
-        await store.getAll('SELECT * FROM attempt_outcomes'),
-        acknowledgements,
-      );
-      expect(peer.posts, isEmpty);
-    },
-  );
+        };
+        peer.records['workouts/$session'] = record;
+        await review.compare();
+        expect(review.issue, isNotNull);
+        expect(review.snapshot!.required, true);
+        expect(review.snapshot!.canAdopt, false);
+        expect(
+          await store.getAll(
+            "SELECT * FROM animus_recovery_stage_rows WHERE dataset='workouts' AND target_id=?",
+            [session],
+          ),
+          isEmpty,
+        );
+        expect(
+          await store.getAll('SELECT * FROM attempt_outcomes'),
+          acknowledgements,
+        );
+        expect(peer.posts, isEmpty);
+      },
+    );
+  }
 
   for (final failure in ['denied', 'changed-G', 'missing-G', 'malformed']) {
     test(
       '$failure during finite staging preserves partial evidence and prohibits adoption',
       () async {
-        final (_, target, _, _) = await retained();
+        final (_, target, _, _, _) = await retained();
         peer.overrides['definitions/$target'] = failure == 'denied'
             ? reply({'error': 'forbidden'}, generation: null, status: 403)
             : failure == 'changed-G'
@@ -770,14 +860,16 @@ void main() {
   test(
     'old work needs explicit exact reviewed retry; one tap preserves bytes/O and cannot revive prior status',
     () async {
-      final (op, _, bytes, response) = await retained(acknowledged: false);
+      final (op, _, bytes, response, session) = await retained(
+        acknowledged: false,
+      );
       await review.compare();
       await review.adopt(review.snapshot!.stage!.id);
-      expect(await review.canRetry('synthetic-session'), true);
+      expect(await review.canRetry(session), true);
       expect(peer.posts, isEmpty);
       final before = await store.getAll('SELECT * FROM attempt_outcomes');
       peer.postReply = reply(response);
-      final scope = (await review.prepareRetry('synthetic-session'))!;
+      final scope = (await review.prepareRetry(session))!;
       await review.retryReviewed(scope);
       expect(review.reviewedReply, true);
       expect(peer.posts.single, bytes);
@@ -804,10 +896,12 @@ void main() {
     test(
       'reviewed retry $failure keeps old evidence and never sends a second request automatically',
       () async {
-        final (_, _, bytes, response) = await retained(acknowledged: false);
+        final (_, _, bytes, response, session) = await retained(
+          acknowledged: false,
+        );
         await review.compare();
         await review.adopt(review.snapshot!.stage!.id);
-        final scope = (await review.prepareRetry('synthetic-session'))!;
+        final scope = (await review.prepareRetry(session))!;
         peer.loseReply = failure == 'lost-reply';
         Future<void>? sending;
         if (failure == 'sign-out') {
@@ -838,10 +932,8 @@ void main() {
     'restored backup with lost remote history keeps old local records blocked after same-G adoption',
     () async {
       // Catalog-only, so the restored profile opens past the legacy gate.
-      final (oldWorkout, oldExercise) = await nativeWorkout(
-        store,
-        catalog: true,
-      );
+      final (oldWorkout, owned) = await localWorkout(store);
+      final oldExercise = owned.exercise.id;
       final backup = await createBackup(
         store,
         await Directory('${root.path}/backup').create(),
@@ -893,15 +985,12 @@ void main() {
         final old = await sender.select(oldWorkout);
         expect(old.issue, AnimusWorkoutSendIssue.recoveryBlocked);
         expect(old.selectionId, isEmpty);
-        final (withOldExercise, _) = await nativeWorkout(
-          store,
-          exerciseId: oldExercise,
-        );
+        final (withOldExercise, _) = await localWorkout(store, exercise: owned);
         expect(
           (await sender.select(withOldExercise)).issue,
           AnimusWorkoutSendIssue.recoveryBlocked,
         );
-        final (unrelated, _) = await nativeWorkout(store);
+        final (unrelated, _) = await localWorkout(store);
         final fresh = await sender.select(unrelated);
         expect(fresh.selectionId, isNotEmpty);
         expect(fresh.issue, isNull);
@@ -952,36 +1041,49 @@ void main() {
       );
     },
   );
-  test(
-    'current workout definition closure joins the exact finite inventory before verification',
-    () async {
-      await retained();
-      final extra = uuid.v4();
-      peer.records['workouts/$g'] = {
-        'kind': 'workout',
-        'workout': {
-          'ref': {'kind': 'workout', 'id': g},
-          'revision': 1,
-          'field_attribution': <String, Object?>{},
-          'reference_bases': [
-            {
-              'target': {'kind': 'exercise', 'id': extra},
-              'revision': 1,
-            },
-          ],
-        },
-      };
-      await review.compare();
-      expect(review.issue, isNull);
-      final stage = review.snapshot!.stage!;
-      expect(
-        stage.targets.any((v) => v.dataset == 'definitions' && v.id == extra),
-        true,
-      );
-      expect(peer.gets.where((v) => v.endsWith(extra)), hasLength(1));
-      expect(stage.inventory['coverage'], 'incomplete-known-targets');
-    },
-  );
+  for (final shape in ['v1', 'v2']) {
+    test(
+      'current $shape workout definition closure joins the exact finite inventory before verification',
+      () async {
+        final (_, _, _, _, session) = await retained();
+        final extra = uuid.v4();
+        // v1 names the closure `reference_bases`, v2 `definition_bases`.
+        peer.records['workouts/$session'] = shape == 'v1'
+            ? {
+                'kind': 'workout',
+                'workout': {
+                  'ref': {'kind': 'workout', 'id': session},
+                  'revision': 1,
+                  'field_attribution': <String, Object?>{},
+                  'reference_bases': [
+                    {
+                      'target': {'kind': 'exercise', 'id': extra},
+                      'revision': 1,
+                    },
+                  ],
+                },
+              }
+            : recordOf(
+                '49-workout-retry-read.response.json',
+                session,
+                bases: [extra],
+              );
+        await review.compare();
+        expect(review.issue, isNull);
+        final stage = review.snapshot!.stage!;
+        expect(
+          stage.targets.any((v) => v.dataset == 'definitions' && v.id == extra),
+          true,
+        );
+        expect(peer.gets.where((v) => v.endsWith(extra)), hasLength(1));
+        expect(stage.inventory['coverage'], 'incomplete-known-targets');
+        expect(
+          stage.comparisons['workouts/$session'],
+          RecoveryComparison.available,
+        );
+      },
+    );
+  }
   test(
     'fresh adoption admission denial invalidates eligibility without treating it as absence',
     () async {
@@ -1006,10 +1108,10 @@ void main() {
   test(
     'close drains a delayed reviewed response as evidence before the SQLite owner closes',
     () async {
-      final (_, _, _, response) = await retained(acknowledged: false);
+      final (_, _, _, response, session) = await retained(acknowledged: false);
       await review.compare();
       await review.adopt(review.snapshot!.stage!.id);
-      final scope = (await review.prepareRetry('synthetic-session'))!;
+      final scope = (await review.prepareRetry(session))!;
       peer.pending = Completer<void>();
       peer.entered = Completer<void>();
       peer.postReply = reply(response);
@@ -1053,8 +1155,9 @@ void main() {
           'animus.native-workout.attachment/1',
           localBytes({
             'binding': valueBinding(),
+            // Remote ids are the local ones: an identity allocation.
             'exercises': {
-              for (var i = 0; i < 512; i++) 'synthetic-$i': uuid.v4(),
+              for (final id in List.generate(512, (_) => uuid.v4())) id: id,
             },
           }),
           expectedRevision: 0,
@@ -1082,7 +1185,7 @@ void main() {
   test(
     'a late old acknowledgement after adoption appends evidence without changing the active view',
     () async {
-      final (op, _, bytes, response) = await retained(
+      final (op, _, bytes, response, _) = await retained(
         acknowledged: false,
         capture: false,
       );
@@ -1138,13 +1241,11 @@ void main() {
   test(
     'a current reviewed acknowledgement badge cannot survive a later recovery fence',
     () async {
-      final (_, _, _, response) = await retained(acknowledged: false);
+      final (_, _, _, response, session) = await retained(acknowledged: false);
       await review.compare();
       await review.adopt(review.snapshot!.stage!.id);
       peer.postReply = reply(response);
-      await review.retryReviewed(
-        (await review.prepareRetry('synthetic-session'))!,
-      );
+      await review.retryReviewed((await review.prepareRetry(session))!);
       expect(review.reviewedReply, true);
       final repository = RemoteRecoveryRepository(store);
       await repository.beginExchange(
@@ -1158,4 +1259,424 @@ void main() {
       expect(review.reviewedReply, false);
     },
   );
+
+  // The sender and the review over the catalog captures: the sender stores
+  // and sends what the app stores and sends, then recovery reviews it.
+  group('a catalog workout after a send', () {
+    late CatalogRecoveryPeer api;
+    late AnimusWorkoutSender sender;
+    late CatalogSeed seed;
+    late WorkoutUploadRepository uploads;
+    setUp(() async {
+      api = CatalogRecoveryPeer();
+      seed = CatalogSeed(store);
+      uploads = WorkoutUploadRepository(store, store.profile.installationId);
+      await review.close();
+      review.dispose();
+      review = AnimusRecoveryReview(
+        database: store,
+        installationId: store.profile.installationId,
+        connection: connection,
+        http: api,
+      );
+      sender = AnimusWorkoutSender(
+        database: store,
+        installationId: store.profile.installationId,
+        connection: connection,
+        http: api,
+      );
+    });
+    tearDown(() => sender.close());
+
+    // The rows a reviewed retry must leave as they are: nothing new.
+    Future<Map<String, Object?>> written() async => {
+      for (final table in const [
+        'operations',
+        'operation_attempts',
+        'attempt_outcomes',
+        'animus_operation_origins',
+      ])
+        table: await store.getAll('SELECT * FROM $table'),
+    };
+
+    Future<AnimusWorkoutSendIssue?> issue(String session) async =>
+        (await sender.selectionFor(session))?.issue;
+
+    Future<Map<String, dynamic>> staged(
+      String stage,
+      String target,
+    ) async => uploadMap(
+      jsonDecode(
+        utf8.decode(
+          ((await store.get(
+                    'SELECT record_bytes FROM animus_recovery_stage_rows WHERE stage_id=? AND target_id=?',
+                    [stage, target],
+                  ))['record_bytes']
+                  as List)
+              .cast<int>(),
+        ),
+      ),
+    );
+
+    // One reviewed retry of [session]'s next attempt: its original operation
+    // and bytes under the original O and the current G, and nothing new.
+    Future<WorkoutUploadAttempt> retryOnce(String session) async {
+      final before = await written(), posts = api.posts.length;
+      expect(await review.canRetry(session), isTrue);
+      final scope = (await review.prepareRetry(session))!;
+      final attempt = (await uploads.attempt(scope.operationId))!;
+      expect(scope.attemptId, attempt.id);
+      expect(scope.origin, g);
+      await review.retryReviewed(scope);
+      expect(api.posts, hasLength(posts + 1));
+      expect(api.posts.last, attempt.bytes);
+      expect(api.requestHeaders.last[operationGenerationHeader], g);
+      expect(api.requestHeaders.last[recoveryGenerationHeader], nextG);
+      expect(await written(), before);
+      return attempt;
+    }
+
+    test(
+      'an uncertain finish (lost reply) compares, adopts and retries its exact bytes, as a native one did',
+      () async {
+        final session = await seed.workout('46-workout-first-arrival');
+        api.loseFinish = true;
+        await sender.send(await sender.select(session));
+        expect(api.posts, hasLength(2));
+        expect(await issue(session), AnimusWorkoutSendIssue.recoveryBlocked);
+        await review.load();
+        expect(review.snapshot!.required, isTrue);
+        api.generation = nextG;
+        await review.compare();
+        expect(review.issue, isNull);
+        final stage = review.snapshot!.stage!;
+        final selection = (await uploads.load(session))!;
+        final exercise = selection.definitions.single['target_id'] as String;
+        expect(stage.comparisons, {
+          'definitions/${config.probeRecordId}':
+              RecoveryComparison.uncertainMissing,
+          'definitions/$exercise': RecoveryComparison.unchanged,
+          'workouts/$session': RecoveryComparison.available,
+        });
+        // The staged v2 workout is the stored selection's finish, by the
+        // sender's own read-back check and its canonical comparison.
+        final finish = (await uploads.attempt(selection.operationId))!;
+        final record = await staged(stage.id, session);
+        validateReviewedWorkoutRecord(record, finish.command);
+        final draft = uploadMap(uploadMap(finish.command['workout'])['draft']);
+        final body = uploadMap(record['workout_v2']);
+        expect(
+          catalogCanonicalJson({
+            'selections': body['selections'],
+            'blocks': body['blocks'],
+          }),
+          catalogCanonicalJson({
+            'selections': draft['selections'],
+            'blocks': draft['blocks'],
+          }),
+        );
+        await review.adopt(stage.id);
+        expect(review.snapshot!.adopted, isTrue);
+        expect(
+          (await sender.select(session)).issue,
+          AnimusWorkoutSendIssue.recoveryBlocked,
+        );
+        final retried = await retryOnce(session);
+        expect(retried.operationId, selection.operationId);
+        expect(review.issue, isNull);
+        expect(review.reviewedReply, isTrue);
+        expect(api.problems, isEmpty);
+      },
+    );
+
+    test(
+      'a rejected finish reviewed after a changed generation retries its exact bytes once, as a native one did',
+      () async {
+        final session = await seed.workout('46-workout-first-arrival');
+        final selected = await sender.select(session);
+        api.replies['46-workout-first-arrival'] =
+            '21-workout-metric-key-outside-profile';
+        await sender.send(selected);
+        expect(api.posts, hasLength(2));
+        final summary = (await sender.selectionFor(session))!;
+        expect(summary.status, AnimusWorkoutSendStatus.needsReview);
+        expect(summary.issue, AnimusWorkoutSendIssue.invalidValues);
+        // A rejection settles without a fence.
+        expect(
+          (await RemoteRecoveryRepository(store).state(binding.id)).ready,
+          isTrue,
+        );
+        api.generation = nextG;
+        expect(
+          (await sender.select(session)).issue,
+          AnimusWorkoutSendIssue.recoveryBlocked,
+        );
+        expect(api.posts, hasLength(2));
+        await review.compare();
+        expect(review.issue, isNull);
+        final stage = review.snapshot!.stage!;
+        final selection = (await uploads.load(session))!;
+        expect(stage.comparisons, {
+          'definitions/${config.probeRecordId}':
+              RecoveryComparison.uncertainMissing,
+          'definitions/${selection.definitions.single['target_id']}':
+              RecoveryComparison.unchanged,
+          'workouts/$session': RecoveryComparison.uncertainMissing,
+        });
+        await review.adopt(stage.id);
+        final retried = await retryOnce(session);
+        expect(retried.operationId, selection.operationId);
+        // Refused again: the review stops at recovery and asks nothing more.
+        expect(review.reviewedReply, isFalse);
+        expect(
+          (await RemoteRecoveryRepository(store).state(binding.id)).ready,
+          isFalse,
+        );
+        final scope = await review.prepareRetry(session);
+        if (scope != null) await review.retryReviewed(scope);
+        expect(api.posts, hasLength(3));
+      },
+    );
+
+    test(
+      'a send interrupted between the definitions and the finish reviews and retries the finish, as a native one did',
+      () async {
+        final session = await seed.workout('46-workout-first-arrival');
+        api.dropFinish = true;
+        await sender.send(await sender.select(session));
+        expect(api.posts, hasLength(2));
+        expect(api.committed, hasLength(1));
+        expect(await issue(session), AnimusWorkoutSendIssue.recoveryBlocked);
+        api.generation = nextG;
+        await review.compare();
+        expect(review.issue, isNull);
+        final stage = review.snapshot!.stage!;
+        final selection = (await uploads.load(session))!;
+        expect(stage.comparisons, {
+          'definitions/${config.probeRecordId}':
+              RecoveryComparison.uncertainMissing,
+          'definitions/${selection.definitions.single['target_id']}':
+              RecoveryComparison.unchanged,
+          'workouts/$session': RecoveryComparison.uncertainMissing,
+        });
+        await review.adopt(stage.id);
+        final retried = await retryOnce(session);
+        expect(retried.operationId, selection.operationId);
+        expect(review.reviewedReply, isTrue);
+        expect(api.committed[selection.operationId], retried.bytes);
+        expect(api.problems, isEmpty);
+      },
+    );
+
+    test(
+      'a changed generation after a complete send compares unchanged and keeps the sent workout blocked, as a native one did',
+      () async {
+        final session = await seed.workout('46-workout-first-arrival');
+        await sender.send(await sender.select(session));
+        expect(
+          (await sender.selectionFor(session))!.status,
+          AnimusWorkoutSendStatus.sent,
+        );
+        api.generation = nextG;
+        final other = await seed.workout('05-workout-finish');
+        expect(
+          (await sender.select(other)).issue,
+          AnimusWorkoutSendIssue.recoveryBlocked,
+        );
+        await review.compare();
+        expect(review.issue, isNull);
+        final stage = review.snapshot!.stage!;
+        final selection = (await uploads.load(session))!;
+        expect(stage.comparisons, {
+          'definitions/${config.probeRecordId}':
+              RecoveryComparison.uncertainMissing,
+          'definitions/${selection.definitions.single['target_id']}':
+              RecoveryComparison.unchanged,
+          'workouts/$session': RecoveryComparison.unchanged,
+        });
+        await review.adopt(stage.id);
+        expect(review.snapshot!.adopted, isTrue);
+        final posts = api.posts.length;
+        expect(
+          (await sender.select(session)).issue,
+          AnimusWorkoutSendIssue.recoveryBlocked,
+        );
+        final fresh = await sender.select(other);
+        expect(fresh.issue, isNull);
+        expect(fresh.selectionId, isNotEmpty);
+        final next = (await uploads.load(other))!;
+        for (final op in next.operations) {
+          expect(
+            await RemoteRecoveryRepository(store).operationOrigin(op),
+            nextG,
+          );
+        }
+        expect(api.posts, hasLength(posts));
+      },
+    );
+
+    test(
+      'two selected workouts sharing a definition review and retry its one attempt after its reply was lost',
+      () async {
+        final push = await seed.workout('05-workout-finish');
+        final legs = await seed.workout(
+          '30-workout-optional-absent-missing-empty-zero-load',
+        );
+        final first = await sender.select(push);
+        await sender.select(legs);
+        final a = (await uploads.load(push))!, b = (await uploads.load(legs))!;
+        final shared = a.definitions
+            .map((d) => d['operation_id'])
+            .toSet()
+            .intersection(b.definitions.map((d) => d['operation_id']).toSet());
+        // The press and the hold, at the revisions both workouts use.
+        expect(shared, hasLength(2));
+        final pressOp = a.definitions.first['operation_id'] as String;
+        expect(shared, contains(pressOp));
+        // The server writes the press; its reply is lost.
+        api.beforeReply = (command) async {
+          api.beforeReply = null;
+          throw const AnimusHttpFailure(AnimusHttpFailureKind.timeout);
+        };
+        await sender.send(first);
+        expect(api.posts, hasLength(1));
+        expect(api.committed.keys, [pressOp]);
+        expect(await issue(push), AnimusWorkoutSendIssue.recoveryBlocked);
+        api.generation = nextG;
+        await review.compare();
+        expect(review.issue, isNull);
+        final stage = review.snapshot!.stage!;
+        final press = a.definitions.first['target_id'] as String;
+        expect(stage.comparisons, {
+          'definitions/${config.probeRecordId}':
+              RecoveryComparison.uncertainMissing,
+          'definitions/$press': RecoveryComparison.available,
+          for (final d in a.definitions.skip(1))
+            'definitions/${d['target_id']}':
+                RecoveryComparison.uncertainMissing,
+          'workouts/$push': RecoveryComparison.uncertainMissing,
+          'workouts/$legs': RecoveryComparison.uncertainMissing,
+        });
+        await review.adopt(stage.id);
+        // Both workouts offer the one attempt of the shared operation.
+        final pushScope = (await review.prepareRetry(push))!,
+            legsScope = (await review.prepareRetry(legs))!;
+        for (final scope in [pushScope, legsScope]) {
+          expect(scope.operationId, pressOp);
+          expect(scope.origin, g);
+        }
+        expect(legsScope.attemptId, pushScope.attemptId);
+        expect(legsScope.requestHash, pushScope.requestHash);
+        expect(legsScope.selectionId, isNot(pushScope.selectionId));
+        // No capture holds a repeat of a definition write: the repeat is
+        // answered with the captured create reply (position 0).
+        api.replays['01-definition-press-create'] =
+            '01-definition-press-create';
+        final retried = await retryOnce(push);
+        expect(retried.operationId, pressOp);
+        expect(review.issue, isNull);
+        expect(review.reviewedReply, isTrue);
+        expect(api.committed.keys, [pressOp]);
+        expect(api.problems, isEmpty);
+      },
+    );
+
+    test(
+      'retained native evidence keeps loading, is never sent and loses no byte',
+      () async {
+        // A profile that sent with the retired native contract: its
+        // attachment, allocations, selection, attempt and acknowledgement,
+        // all under the native binding, which names another attachment.
+        final native = {
+          ...valueBinding(),
+          'translation': animusWorkoutTranslation,
+        };
+        expect(
+          RemoteRecoveryBinding.fromWorkoutBinding(native).id,
+          isNot(binding.id),
+        );
+        final (session, _) = await localWorkout(store);
+        await nativeEvidence(session, native);
+        await store.writeTransaction(
+          (tx) => tx.putLocalState(
+            LocalStateKind.semanticSetting,
+            'animus.native-workout.attachment/1',
+            localBytes({
+              'format': 'alkion-native-workout-attachment/1',
+              'binding': native,
+              'exercises': {uuid.v4(): uuid.v4()},
+            }),
+            expectedRevision: 0,
+          ),
+        );
+        final (other, _) = await localWorkout(store);
+        final before = await store.inventory();
+        final summary = await sender.selectionFor(session);
+        expect(summary, isNotNull);
+        expect(summary!.status, isNot(AnimusWorkoutSendStatus.sent));
+        // A profile holds one attachment: the native one is another
+        // attachment, as another account's would be. Sends and the review
+        // refuse before any request; nothing is sent and nothing is lost.
+        final selected = await sender.select(session);
+        expect(selected.selectionId, isEmpty);
+        expect(selected.issue, AnimusWorkoutSendIssue.recoveryBlocked);
+        expect(
+          (await sender.select(other)).issue,
+          AnimusWorkoutSendIssue.recoveryBlocked,
+        );
+        final requests = api.gets.length;
+        await review.load();
+        expect(review.snapshot, isNull);
+        await review.compare();
+        expect(review.issue, isNotNull);
+        expect(await review.canRetry(session), isFalse);
+        expect(api.gets, hasLength(requests));
+        expect(api.posts, isEmpty);
+        final after = await store.inventory();
+        for (final table in [
+          'operations',
+          'operation_attempts',
+          'attempt_outcomes',
+          'animus_operation_origins',
+          'local_state',
+        ]) {
+          expect(after[table], before[table], reason: table);
+        }
+        expect(
+          await uploads.load(session),
+          isA<FrozenWorkoutSelection>().having(
+            (s) => s.catalog,
+            'catalog',
+            isFalse,
+          ),
+        );
+      },
+    );
+
+    test(
+      'a native selection under the current binding is evidence only: review never offers it for a retry',
+      () async {
+        final (session, _) = await localWorkout(store);
+        final (op, _) = await nativeEvidence(
+          session,
+          valueBinding(),
+          acknowledged: false,
+        );
+        await fence(initial: false);
+        await review.compare();
+        expect(review.issue, isNull);
+        await review.adopt(review.snapshot!.stage!.id);
+        expect(review.snapshot!.adopted, isTrue);
+        expect(
+          await RemoteRecoveryRepository(
+            store,
+          ).operationBlocked(binding.id, op),
+          isTrue,
+        );
+        expect(await review.canRetry(session), isFalse);
+        expect(await review.prepareRetry(session), isNull);
+        expect(api.posts, isEmpty);
+      },
+    );
+  });
 }

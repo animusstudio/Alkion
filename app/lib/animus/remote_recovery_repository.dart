@@ -1166,6 +1166,27 @@ final class RemoteRecoveryRepository {
     return RemoteExchange._(id, attachmentId, generation, origin);
   }
 
+  /// A record's typed body and the definitions a workout body references:
+  /// v1 `definition` or `workout` with `reference_bases`, or the catalog
+  /// workout send's `definition_v2` or `workout_v2` with `definition_bases`.
+  /// A record holding both shapes is refused.
+  (Map, List) _recordBody(Map value) {
+    final v1 = value['kind'] == 'exercise' ? 'definition' : 'workout',
+        v2 = '${v1}_v2',
+        catalog = value.containsKey(v2),
+        body = value[catalog ? v2 : v1];
+    if ((catalog && value.containsKey(v1)) ||
+        body is! Map ||
+        body['ref'] is! Map) {
+      _deny('remote_inventory_invalid');
+    }
+    return (
+      body,
+      body[catalog ? 'definition_bases' : 'reference_bases'] as List? ??
+          const [],
+    );
+  }
+
   Future<Map<String, dynamic>> _reviewInventory(
     LocalRead tx,
     String attachmentId,
@@ -1190,18 +1211,15 @@ final class RemoteRecoveryRepository {
     }
 
     void record(Map<String, dynamic> value) {
-      final kind = value['kind'],
-          body = value[kind == 'exercise' ? 'definition' : 'workout'];
-      if (body is! Map || body['ref'] is! Map) {
-        _deny('remote_inventory_invalid');
-      }
+      final kind = value['kind'];
+      final (body, bases) = _recordBody(value);
       add(
         kind == 'exercise' ? 'definitions' : 'workouts',
         (body['ref'] as Map)['id'] as String,
         value,
       );
       if (kind == 'workout') {
-        for (final base in body['reference_bases'] as List? ?? []) {
+        for (final base in bases) {
           add('definitions', ((base as Map)['target'] as Map)['id'] as String);
         }
       }
@@ -1425,9 +1443,9 @@ final class RemoteRecoveryRepository {
       );
       if (status == 200 && target.dataset == 'workouts') {
         final record = decodeStrictAnimusJson(utf8.decode(body)) as Map;
-        final workout = record['workout'] as Map;
+        final (_, bases) = _recordBody(record);
         final targets = stage.targets;
-        for (final base in workout['reference_bases'] as List? ?? []) {
+        for (final base in bases) {
           final id = ((base as Map)['target'] as Map)['id'] as String;
           if (!_validGeneration(id)) _deny('remote_inventory_invalid');
           if (!targets.any((t) => t.dataset == 'definitions' && t.id == id)) {

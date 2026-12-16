@@ -10,6 +10,7 @@ import 'ports.dart';
 import 'strict_json.dart';
 import 'recovery_protocol.dart';
 import 'remote_recovery_repository.dart';
+import 'workout_translation.dart' show animusDefinitionV2;
 import 'workout_upload_repository.dart';
 
 /// Connection outcomes; checked responses are retained as recovery evidence.
@@ -195,7 +196,14 @@ final class AnimusProbe implements AnimusProbePort {
   String toString() => 'AnimusProbe';
 }
 
-bool _validDefinition(AnimusHttpResponse response, String expectedId) {
+/// A v1 definition record (`definition`, with field attribution), or with
+/// [v2] also one of the catalog workout send (`definition_v2`, at its
+/// semantic version, holding its `definition` body).
+bool _validDefinition(
+  AnimusHttpResponse response,
+  String expectedId, {
+  bool v2 = false,
+}) {
   if (response.body.length > AnimusDefinitionReadContract.maxResponseBytes) {
     return false;
   }
@@ -225,17 +233,20 @@ bool _validDefinition(AnimusHttpResponse response, String expectedId) {
   try {
     final text = utf8.decode(response.body, allowMalformed: false);
     final record = decodeStrictAnimusJson(text);
-    if (record is! Map<String, Object?> ||
-        record['kind'] != AnimusDefinitionReadContract.kind ||
-        !record.containsKey(AnimusDefinitionReadContract.member) ||
+    if (record is! Map<String, Object?>) return false;
+    final catalog =
+        v2 && record.containsKey(AnimusDefinitionReadContract.memberV2);
+    final expected = catalog
+        ? AnimusDefinitionReadContract.memberV2
+        : AnimusDefinitionReadContract.member;
+    if (record['kind'] != AnimusDefinitionReadContract.kind ||
+        !record.containsKey(expected) ||
         AnimusDefinitionReadContract.recordMembers.any(
-          (member) =>
-              member != AnimusDefinitionReadContract.member &&
-              record.containsKey(member),
+          (member) => member != expected && record.containsKey(member),
         )) {
       return false;
     }
-    final definition = record[AnimusDefinitionReadContract.member];
+    final definition = record[expected];
     if (definition is! Map<String, Object?>) return false;
     final ref = definition['ref'];
     final revision = definition['revision'];
@@ -245,7 +256,10 @@ bool _validDefinition(AnimusHttpResponse response, String expectedId) {
         ref['id'] == expectedId &&
         revision is int &&
         revision > 0 &&
-        definition.containsKey('field_attribution') &&
+        (catalog
+            ? definition['semantic_version'] == animusDefinitionV2 &&
+                  definition['definition'] is Map<String, Object?>
+            : definition.containsKey('field_attribution')) &&
         _validSharedMetadata(definition);
   } catch (_) {
     return false;
@@ -345,7 +359,9 @@ bool _validTimestamp(Object value) {
 }
 
 /// Shared direct-record metadata checks for the bounded recovery comparison.
+/// A recovery read meets v1 records (the probe record, older workouts of the
+/// space) and v2 records of the catalog workout send.
 bool validRecoveryDefinition(AnimusHttpResponse response, String id) =>
-    _validDefinition(response, id);
+    _validDefinition(response, id, v2: true);
 bool validRecoverySharedMetadata(Map<String, Object?> value) =>
     _validSharedMetadata(value);

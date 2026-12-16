@@ -338,6 +338,9 @@ class CatalogSendApi implements AnimusUploadHttpPort {
   final uncaptured = <String>{};
   bool loseFinish = false, failRead = false, always401 = false;
 
+  /// The next finish never reaches the server: the connection drops first.
+  bool dropFinish = false;
+
   /// Answers every action with the pull definition's record (case 44): a
   /// record of another exercise than the one a workout's first command
   /// writes.
@@ -347,7 +350,7 @@ class CatalogSendApi implements AnimusUploadHttpPort {
   int? denyAt;
   Future<void> Function(Map<String, dynamic>)? beforeReply;
 
-  // The case each stored workout was answered from.
+  // The case each stored workout or definition was answered from.
   final _answered = <String, String>{};
 
   static const _reads = {
@@ -472,7 +475,8 @@ class CatalogSendApi implements AnimusUploadHttpPort {
       );
     }
     // Every captured read is its finish's acknowledged record (06 of 05,
-    // 13 of 12, 15 of 11, 49 of 46); a finish without one reads as that.
+    // 13 of 12, 15 of 11, 49 of 46); a finish without one, or a
+    // definition, reads as that.
     final read = _reads[answered];
     return response(
       mapped(
@@ -511,6 +515,10 @@ class CatalogSendApi implements AnimusUploadHttpPort {
     final command = uploadMap(jsonDecode(utf8.decode(body)));
     final operation = command['operation_id'] as String,
         target = uploadMap(command['target'])['id'] as String;
+    if (dropFinish && command['workout'] != null) {
+      dropFinish = false;
+      throw const AnimusHttpFailure(AnimusHttpFailureKind.offline);
+    }
     if (uncaptured.contains(target)) {
       committed[operation] = List<int>.from(body);
       throw const AnimusHttpFailure(AnimusHttpFailureKind.timeout);
@@ -542,6 +550,9 @@ class CatalogSendApi implements AnimusUploadHttpPort {
       committed[operation] = List<int>.from(body);
       if (command['workout'] != null) {
         _answered.putIfAbsent(target, () => _case(command)!);
+      } else {
+        // A definition reads as the record its latest write was answered with.
+        _answered[target] = reply;
       }
     }
     await beforeReply?.call(command);

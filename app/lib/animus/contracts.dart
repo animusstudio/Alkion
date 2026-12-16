@@ -91,14 +91,21 @@ abstract final class AnimusDefinitionReadContract {
   static const admissionHeader = 'X-Hub-Read-Admission';
   static const kind = 'exercise';
   static const member = 'definition';
+  static const memberV2 = 'definition_v2';
   static const maxResponseBytes = 64 * 1024;
   static const maxJsonDepth = 32;
   static const timeout = Duration(seconds: 15);
+
+  /// The typed members a record holds exactly one of. A record of the
+  /// catalog workout send holds `definition_v2` or `workout_v2` instead of
+  /// `definition` or `workout`; the server reads it by ID only.
   static const recordMembers = {
     'definition',
+    'definition_v2',
     'plan',
     'slot',
     'workout',
+    'workout_v2',
     'workout_set',
     'bodyweight',
     'muscle_target',
