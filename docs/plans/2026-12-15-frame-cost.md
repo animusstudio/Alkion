@@ -107,8 +107,8 @@ Integrated checks before delivery: `make -C app analyze`, `make -C app format`, 
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
 | T1 Measurement | Done, with gaps listed below | `87f8f087`, `a2654a57` | PASS with minors, none to fix |
-| T2a Body view | Probe builds ready; waits for the phone | | |
-| T2b High rate | Probe build ready; waits for the phone | | |
+| T2a Body view | Probe done 2026-12-16; fix in work | | |
+| T2b High rate | Probe done 2026-12-16; fix in work | | |
 | T2c Ambient canvas | Done | `09b770d5` | PASS with minors, none to fix |
 | T2d Dot charts | Done | `f8f0b05a` | PASS with minors, none to fix |
 | T3 After record | Open | | |
@@ -182,4 +182,32 @@ Notes:
   T3 compares a screenshot of History and Progress at rest before and after these two
   commits on the phone.
 
-Next: the T2a and T2b probes when the owner frees the phone.
+- T2a and T2b probe, 2026-12-16, a private build with run-time switches, three runs per case,
+  ten tab changes per run 1.2 s apart (so the display rests between taps, as in use), every
+  input behind a foreground check. Frames shown in the 120 ms settle, median (range):
+
+  | Case | Today | Plan | History | Progress |
+  | --- | --- | --- | --- | --- |
+  | As built | 5 (3 to 9) | 5 (3 to 7) | 4 (4 to 6) | 7 (7 to 9) |
+  | Rate of 120 stated while the settle moves | 8 (5 to 10) | 7 (5 to 11) | 10 (9 to 12) | 12 (11 to 12) |
+  | Rate of 120 stated always | 8 (5 to 11) | 8 (6 to 11) | 11 (9 to 12) | 11 (11 to 12) |
+  | Rate always, body update held | 9 (3 to 12) | 9 (4 to 12) | 9 (8 to 10) | 12 (11 to 12) |
+  | Rate always, position messages held | 7 (5 to 13) | 7.5 (5 to 10) | 8 (7 to 8) | 10 (10 to 13) |
+  | Rate always, both held | 9.5 (3 to 12) | 9.5 (4 to 11) | 9 (8 to 10) | 12 (11 to 13) |
+  | Rate while moving, both held | 10.5 (6 to 13) | 10 (6 to 12) | 8 (7 to 9) | 12 (10 to 12) |
+  | Body update or position messages held, no rate stated | 5 to 6 | 5 to 7 | 5 to 9 | 7 to 8 |
+
+  The display rests at 60 Hz between taps and does not rise for a tap, because the app states
+  no rate: that is the low frame rate the owner saw, on every tab. Stating 120 while the
+  settle moves does as well as stating it always. On Today and Plan, holding the body's
+  update message until the settle ends brings the usual gap between frames from 16.6 ms to
+  8.3 ms; holding the position messages alone changes nothing, and pausing the body's own
+  render loop adds nothing. With the rate stated, the first two frames after a tap still
+  take two or three intervals on every tab (the frame that builds the change). The other
+  way of composing native views ends the app about 3.5 s after launch inside the system
+  WebView on this phone, so it is not an option.
+- Chosen for T2a and T2b: state the display's highest rate while the app moves and none at
+  rest; hold the body's update message while a tab settle moves. The position messages stay
+  as they are.
+
+Next: T2a and T2b code, review, then the T3 record on the phone.
