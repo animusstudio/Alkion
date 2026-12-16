@@ -394,10 +394,10 @@ void main() {
     'foreground POST writes exact frozen bytes once and never follows a redirect',
     () async {
       final body = File(
-        'test/fixtures/animus_workout_upload/01-definition-create.request.json',
+        'test/fixtures/animus_catalog_workout_upload/01-definition-press-create.request.json',
       ).readAsBytesSync();
       final receipt = File(
-        'test/fixtures/animus_workout_upload/01-definition-create.response.json',
+        'test/fixtures/animus_catalog_workout_upload/01-definition-press-create.response.json',
       ).readAsBytesSync();
       var calls = 0;
       var redirect = false;

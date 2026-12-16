@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
 
+import '../catalog/catalog_bundle.dart' show catalogCanonicalJson;
 import '../store/local_store.dart';
 import 'adapters/http.dart';
 import 'adapters/auth.dart';
+import 'catalog_workout_translation.dart';
 import 'connection.dart';
 import 'contracts.dart';
 import 'ports.dart';
@@ -148,12 +151,8 @@ final class AnimusWorkoutSender extends ChangeNotifier
         sessionId,
         binding,
         () => _current(epoch, identity),
-        prepareOrigins: (tx, selection) => recovery.prepareSelectionTx(tx, [
-          selection.operationId,
-          for (final definition in selection.definitions)
-            for (final step in (definition['chain'] as List).map(uploadMap))
-              uploadMap(step['action'])['operation_id'] as String,
-        ]),
+        prepareOrigins: (tx, selection) =>
+            recovery.prepareSelectionTx(tx, selection.operations),
       );
       _current(epoch, identity);
       _transient.remove(sessionId);
@@ -216,23 +215,14 @@ final class AnimusWorkoutSender extends ChangeNotifier
           );
         }
         final selection = frozen;
-        // New requests must have representable metadata before any dependency
-        // write. An already-frozen uncertain request retains identical replay.
-        if (await _repository.attempt(selection.operationId) == null) {
-          try {
-            nativeWorkoutMetadata(
-              uploadMap(
-                uploadMap(
-                  uploadMap(selection.data['finish'])['input'],
-                )['session'],
-              ),
-            );
-          } on FormatException {
-            throw const WorkoutUploadBlocked(
-              AnimusWorkoutSendIssue.invalidValues,
-            );
-          }
+        // An older native selection is retained evidence, never sent again.
+        if (!selection.catalog) {
+          throw const WorkoutUploadBlocked(
+            AnimusWorkoutSendIssue.unsupportedWorkout,
+          );
         }
+        // The same commands every time: nothing is sent unless they translate.
+        final translation = selection.translate();
         final saved = await _repository.summary(selection);
         if (saved.status == AnimusWorkoutSendStatus.needsReview &&
             saved.issue == AnimusWorkoutSendIssue.invalidValues) {
@@ -253,93 +243,37 @@ final class AnimusWorkoutSender extends ChangeNotifier
         // including when retrying an existing selection after reconnecting.
         final info = await requests.get(['v1', 'system', 'info']);
         _requireCapability(info);
-        final acknowledged = <String, Map<String, dynamic>>{};
-        for (final definition in selection.definitions) {
-          Map<String, dynamic>? previous;
-          String? previousOperation;
-          for (final step in (definition['chain'] as List).map(uploadMap)) {
-            final action = uploadMap(step['action']);
-            var attempt = await _repository.attempt(
-              action['operation_id'] as String,
-            );
-            var ack = attempt == null
-                ? null
-                : await _repository.acknowledged(attempt);
-            if (ack == null) {
-              final command =
-                  attempt?.command ??
-                  {
-                    'operation_id': action['operation_id'],
-                    'target': uploadRef(
-                      'exercise',
-                      definition['target_id'] as String,
-                    ),
-                    'base_revision': previous?['revision'] ?? 0,
-                    'semantic_version': 'training-definition-v1',
-                    'dependencies': [
-                      if (previousOperation != null) previousOperation,
-                    ],
-                    'related_bases': <Object?>[],
-                    'definition': {
-                      'action': previous == null ? 'create' : 'edit',
-                      'definition': nativeDefinitionPatch(
-                        uploadMap(uploadMap(action['input'])['fields']),
-                        create: previous == null,
-                      ),
-                    },
-                  };
-              attempt ??= await _repository.freezeAttempt(
-                selection,
-                binding,
-                command,
-                scopeCheck,
-              );
-              ack = await _post(
-                requests,
-                selection,
-                binding,
-                attempt,
-                scopeCheck,
-              );
-            } else {
-              // A retained receipt is usable only in its original attachment.
-              await _repository.freezeAttempt(
-                selection,
-                binding,
-                attempt!.command,
-                scopeCheck,
-              );
-            }
-            previous = uploadMap(uploadMap(ack['record'])['definition']);
-            previousOperation = action['operation_id'] as String;
-          }
-          acknowledged[definition['local_id'] as String] = {
-            'definition': previous,
-            'operation_id': previousOperation,
-          };
-        }
         var attempt = await _repository.attempt(selection.operationId);
-        var ack = attempt == null
-            ? null
-            : await _repository.acknowledged(attempt);
-        if (ack == null) {
-          final command =
-              attempt?.command ?? _workoutCommand(selection, acknowledged);
-          attempt ??= await _repository.freezeAttempt(
+        if (attempt == null) {
+          // Definitions first, then the finish pinning each acknowledged
+          // revision. Once frozen, the finish is never rebuilt.
+          final revisions = <String, int>{}, dependencies = <String>[];
+          for (final definition in translation.definitions) {
+            final written = await _definition(
+              requests,
+              selection,
+              binding,
+              definition,
+              selection.definitions.singleWhere(
+                    (d) => d['local_id'] == definition.exerciseId,
+                  )['operation_id']
+                  as String,
+              scopeCheck,
+            );
+            revisions[definition.exerciseId] = written.revision;
+            if (written.operation case final String op) dependencies.add(op);
+          }
+          attempt = await _repository.freezeAttempt(
             selection,
             binding,
-            command,
-            scopeCheck,
-          );
-          ack = await _post(requests, selection, binding, attempt, scopeCheck);
-        } else {
-          await _repository.freezeAttempt(
-            selection,
-            binding,
-            attempt!.command,
+            translation.finishCommand(
+              definitionRevisions: revisions,
+              dependencies: dependencies,
+            ),
             scopeCheck,
           );
         }
+        await _written(requests, selection, binding, attempt, scopeCheck);
         // A read failure after an acknowledged remote commit does not erase it.
         try {
           final response = await requests.get([
@@ -395,6 +329,7 @@ final class AnimusWorkoutSender extends ChangeNotifier
               ? AnimusWorkoutSendStatus.uncertain
               : AnimusWorkoutSendStatus.needsReview,
           issue,
+          serverReason: summary.issue == issue ? summary.serverReason : null,
         );
       } finally {
         _running = null;
@@ -405,6 +340,121 @@ final class AnimusWorkoutSender extends ChangeNotifier
     return done.future;
   }
 
+  /// Writes [definition] unless this attachment already holds it as sent,
+  /// and returns the revision the finish pins, with the operation that wrote
+  /// it in this send, if one did: an earlier write needs no ordering.
+  Future<({int revision, String? operation})> _definition(
+    _ForegroundRequests requests,
+    FrozenWorkoutSelection selection,
+    Map<String, dynamic> binding,
+    CatalogDefinitionV2 definition,
+    String operationId,
+    void Function() current,
+  ) async {
+    Map<String, dynamic> record(Map<String, dynamic> ack) =>
+        uploadMap(uploadMap(ack['record'])['definition_v2']);
+    // The exercise's revision operation wrote it before, for this or another
+    // selection: the same command or nothing.
+    final own = await _repository.attempt(operationId);
+    if (own != null) {
+      final base = own.command['base_revision'];
+      if (base is! int ||
+          !listEquals(
+            catalogCommandBytes(
+              definition.command(operationId: operationId, baseRevision: base),
+            ).wire,
+            own.bytes,
+          )) {
+        throw const WorkoutUploadBlocked(
+          AnimusWorkoutSendIssue.unsupportedDefinition,
+        );
+      }
+      final held = await _repository.acknowledged(own) != null;
+      final ack = await _written(requests, selection, binding, own, current);
+      return (
+        revision: record(ack)['revision'] as int,
+        operation: held ? null : operationId,
+      );
+    }
+    // What this attachment already wrote for the exercise: its newest
+    // acknowledged revision, then a write still unresolved at that revision,
+    // which is retried with its own operation id and bytes.
+    var revision = 0;
+    Object? body;
+    final earlier = await _repository.definitionAttempts(
+      binding,
+      definition.exerciseId,
+    );
+    for (final attempt in earlier) {
+      final ack = await _repository.acknowledged(attempt);
+      if (ack != null && (record(ack)['revision'] as int) > revision) {
+        revision = record(ack)['revision'] as int;
+        body = record(ack)['definition'];
+      }
+    }
+    for (final attempt in earlier) {
+      if (attempt.command['base_revision'] != revision ||
+          (await _repository.outcomes(attempt)).any(
+            (o) => o['kind'] == 'acknowledged' || o['kind'] == 'rejected',
+          )) {
+        continue;
+      }
+      final ack = await _written(
+        requests,
+        selection,
+        binding,
+        attempt,
+        current,
+      );
+      revision = record(ack)['revision'] as int;
+      body = record(ack)['definition'];
+      break;
+    }
+    final command = definition.command(
+      operationId: operationId,
+      baseRevision: revision,
+    );
+    final sent = uploadMap(
+      jsonDecode(utf8.decode(catalogCommandBytes(command).wire)),
+    );
+    if (revision > 0 &&
+        catalogCanonicalJson(body) ==
+            catalogCanonicalJson(uploadMap(sent['definition'])['definition'])) {
+      return (revision: revision, operation: null);
+    }
+    final attempt = await _repository.freezeAttempt(
+      selection,
+      binding,
+      command,
+      current,
+    );
+    final ack = await _written(requests, selection, binding, attempt, current);
+    return (revision: record(ack)['revision'] as int, operation: operationId);
+  }
+
+  /// The acknowledgement of [attempt]: retained, or from posting its exact
+  /// bytes.
+  Future<Map<String, dynamic>> _written(
+    _ForegroundRequests requests,
+    FrozenWorkoutSelection selection,
+    Map<String, dynamic> binding,
+    WorkoutUploadAttempt attempt,
+    void Function() current,
+  ) async {
+    final ack = await _repository.acknowledged(attempt);
+    if (ack == null) {
+      return _post(requests, selection, binding, attempt, current);
+    }
+    // A retained receipt is usable only in its original attachment.
+    await _repository.freezeAttempt(
+      selection,
+      binding,
+      attempt.command,
+      current,
+    );
+    return ack;
+  }
+
   Future<Map<String, dynamic>> _post(
     _ForegroundRequests requests,
     FrozenWorkoutSelection selection,
@@ -413,45 +463,38 @@ final class AnimusWorkoutSender extends ChangeNotifier
     void Function() current,
   ) async {
     AnimusHttpResponse? received;
+    var rejected = false;
     try {
       final response = received = await requests.post(attempt);
-      if (response.statusCode != 200) {
-        if (![
-          400,
-          401,
-          403,
-          404,
-          409,
-          413,
-          422,
-        ].contains(response.statusCode)) {
+      final status = response.statusCode;
+      if (status != 200) {
+        if (![400, 401, 403, 404, 409, 413, 422].contains(status)) {
           throw const WorkoutUploadBlocked(AnimusWorkoutSendIssue.network);
         }
-        final issue = response.statusCode == 401 || response.statusCode == 403
+        final reason = _reason(response);
+        final issue = status == 401 || status == 403
             ? AnimusWorkoutSendIssue.accessDenied
-            : response.statusCode == 400 && attempt.command['workout'] != null
+            : status == 413
+            ? AnimusWorkoutSendIssue.requestTooLarge
+            // The server does not know a pinned catalog revision yet.
+            : reason == 'unknown_catalog_revision' ||
+                  reason == 'catalog_pin_mismatch'
+            ? AnimusWorkoutSendIssue.capabilityMissing
+            : status == 400 && attempt.command['workout'] != null
             ? AnimusWorkoutSendIssue.invalidValues
             : AnimusWorkoutSendIssue.dependencyFailed;
         // HTTP rejection is retained separately from transport uncertainty.
         await _repository.outcome(selection, binding, attempt, {
           'kind': 'rejected',
           'issue': issue.name,
-          'http_status': response.statusCode,
+          'http_status': status,
+          if (reason != null) 'reason': reason,
         }, current);
+        rejected = true;
         throw WorkoutUploadBlocked(issue);
       }
       final body = _json(response, _responseLimit);
-      if (body['record'] is! Map ||
-          body['related'] is! List ||
-          (body['related'] as List).isNotEmpty ||
-          body['replayed'] is! bool ||
-          body['position'] is! int ||
-          (body['position'] as int) < 1) {
-        throw const WorkoutUploadBlocked(
-          AnimusWorkoutSendIssue.invalidResponse,
-        );
-      }
-      _validateRecord(uploadMap(body['record']), attempt.command);
+      _requireResult(body, attempt.command);
       final encoded = AnimusCommandBytes(attempt.command);
       final evidence = {
         'kind': 'acknowledged',
@@ -469,10 +512,7 @@ final class AnimusWorkoutSender extends ChangeNotifier
       if (e is AnimusRecoveryFailure) rethrow;
       // The attempt was durable before I/O. Failure to commit this outcome leaves
       // that same attempt uncertain; no replacement identity can be allocated.
-      if (e is! WorkoutUploadBlocked ||
-          (e.issue != AnimusWorkoutSendIssue.accessDenied &&
-              e.issue != AnimusWorkoutSendIssue.dependencyFailed &&
-              e.issue != AnimusWorkoutSendIssue.invalidValues)) {
+      if (!rejected) {
         try {
           await _repository.outcome(selection, binding, attempt, {
             'kind': 'uncertain',
@@ -594,17 +634,7 @@ final class _ForegroundRequests {
                   if (response.statusCode != 200) return;
                   final value = _json(response, _responseLimit);
                   if (attempt != null) {
-                    if (value['record'] is! Map ||
-                        value['related'] is! List ||
-                        (value['related'] as List).isNotEmpty ||
-                        value['replayed'] is! bool ||
-                        value['position'] is! int ||
-                        (value['position'] as int) < 1) {
-                      throw const WorkoutUploadBlocked(
-                        AnimusWorkoutSendIssue.invalidResponse,
-                      );
-                    }
-                    _validateRecord(uploadMap(value['record']), expected!);
+                    _requireResult(value, expected!);
                   } else if (expected != null) {
                     _validateRecord(value, expected);
                   }
@@ -636,15 +666,19 @@ final class _ForegroundRequests {
   }
 }
 
-void _requireCapability(AnimusHttpResponse info) {
+/// The catalog send needs its capability and the v2 per-kind versions; the
+/// native send (kept for reviewing its retained attempts) the v1 versions.
+void _requireCapability(AnimusHttpResponse info, {bool catalog = true}) {
   if (info.statusCode != 200) _httpStatus(info.statusCode);
   final discovery = _json(info, 64 * 1024);
   final training = discovery['training'];
   if (training is! Map ||
       training['implemented'] is! List ||
-      !(training['implemented'] as List).contains(animusWorkoutCapability) ||
+      !(training['implemented'] as List).contains(
+        catalog ? animusCatalogWorkoutCapability : animusWorkoutCapability,
+      ) ||
       training['max_command_bytes'] != animusWireLimit ||
-      !_datasetsCompatible(training['datasets'])) {
+      !_datasetsCompatible(training['datasets'], catalog: catalog)) {
     throw const WorkoutUploadBlocked(AnimusWorkoutSendIssue.capabilityMissing);
   }
   if (discovery['recovery'] is Map &&
@@ -675,17 +709,20 @@ void _requireCapability(AnimusHttpResponse info) {
   }
 }
 
-bool _datasetsCompatible(Object? datasets) =>
+bool _datasetsCompatible(Object? datasets, {required bool catalog}) =>
     datasets is List &&
-    ['definitions', 'workouts'].every(
-      (name) => datasets.any(
+    {
+      'definitions': catalog ? animusDefinitionV2 : 'training-definition-v1',
+      'workouts': catalog ? animusWorkoutV2 : 'training-workout-v1',
+    }.entries.every(
+      (version) => datasets.any(
         (d) =>
             d is Map &&
-            d['name'] == name &&
-            d['semantic_version'] ==
-                (name == 'definitions'
-                    ? 'training-definition-v1'
-                    : 'training-workout-v1'),
+            d['name'] == version.key &&
+            (catalog
+                ? d['semantic_versions'] is List &&
+                      (d['semantic_versions'] as List).contains(version.value)
+                : d['semantic_version'] == version.value),
       ),
     );
 void _httpStatus(int status) => throw WorkoutUploadBlocked(
@@ -709,80 +746,42 @@ Map<String, dynamic> _json(AnimusHttpResponse response, int limit) {
   }
 }
 
-Map<String, dynamic> _workoutCommand(
-  FrozenWorkoutSelection selection,
-  Map<String, Map<String, dynamic>> acknowledged,
-) {
-  final finish = uploadMap(selection.data['finish']),
-      input = uploadMap(finish['input']);
-  final session = uploadMap(input['session']),
-      time = uploadMap(input['finish_time_evidence']);
-  final target = selection.data['target_id'] as String;
-  final sets = (input['sets'] as List).map(uploadMap).toList();
-  final blocks = <Map<String, dynamic>>[];
-  for (final definition in selection.definitions) {
-    final local = definition['local_id'] as String,
-        remote = definition['target_id'] as String;
-    final ref = uploadRef('exercise', remote);
-    blocks.add({
-      'id': uploadMap(selection.data['block_ids'])[local],
-      'exercise': ref,
-      'definition': acknowledged[local]!['definition'],
-      'sets': [
-        for (final set in sets.where((s) => s['exercise_id'] == local))
-          {
-            'done': true,
-            'logged': true,
-            'set': {
-              'id': uploadValue(
-                uploadMap(selection.data['set_ids'])[set['id']],
-              ),
-              'exercise_id': uploadValue(ref),
-              'weight_kg': uploadValue(set['weight_kg']),
-              'reps': uploadValue(set['reps']),
-              'rir': uploadValue(set['rir']),
-              'is_warmup': uploadValue(set['is_warmup'] == 1),
-            },
-          },
-      ],
-    });
+final _reasonPattern = RegExp(r'^[a-z][a-z0-9_]{0,63}$');
+
+/// The stable `reason` of a rejection, when its body names one.
+String? _reason(AnimusHttpResponse response) {
+  try {
+    final reason = _json(response, 64 * 1024)['reason'];
+    return reason is String && _reasonPattern.hasMatch(reason) ? reason : null;
+  } on WorkoutUploadBlocked {
+    return null;
   }
-  return {
-    'operation_id': finish['operation_id'],
-    'target': uploadRef('workout', target),
-    'base_revision': 0,
-    'semantic_version': 'training-workout-v1',
-    'dependencies': [
-      for (final d in selection.definitions)
-        acknowledged[d['local_id']]!['operation_id'],
-    ],
-    'related_bases': <Object?>[],
-    'workout': {
-      'action': 'finish',
-      'finished_at': time['finished_at'],
-      'workout': nativeWorkoutMetadata(session),
-      'draft': {
-        'session_id': target,
-        'elapsed_seconds': time['elapsed_seconds'],
-        'blocks': blocks,
-      },
-      'definition_bases': [
-        for (final d in selection.definitions)
-          {
-            'target': uploadRef('exercise', d['target_id'] as String),
-            'revision': uploadMap(
-              acknowledged[d['local_id']]!['definition'],
-            )['revision'],
-          },
-      ],
-    },
-  };
+}
+
+bool _v2(Map<String, dynamic> command) => const [
+  animusDefinitionV2,
+  animusWorkoutV2,
+].contains(command['semantic_version']);
+
+/// An action's result: its one record and nothing related. A v2 create can
+/// be the first change of its dataset, at position 0.
+void _requireResult(Map<String, dynamic> value, Map<String, dynamic> command) {
+  if (value['record'] is! Map ||
+      value['related'] is! List ||
+      (value['related'] as List).isNotEmpty ||
+      value['replayed'] is! bool ||
+      value['position'] is! int ||
+      (value['position'] as int) < (_v2(command) ? 0 : 1)) {
+    throw const WorkoutUploadBlocked(AnimusWorkoutSendIssue.invalidResponse);
+  }
+  _validateRecord(uploadMap(value['record']), command);
 }
 
 void _validateRecord(
   Map<String, dynamic> record,
   Map<String, dynamic> command,
 ) {
+  if (_v2(command)) return _validateV2Record(record, command);
   Never bad() =>
       throw const WorkoutUploadBlocked(AnimusWorkoutSendIssue.invalidResponse);
   final target = uploadMap(command['target']), kind = target['kind'];
@@ -875,6 +874,78 @@ void _validateRecord(
   }
 }
 
+// A v2 record is what the command asked for: its definition as sent, or the
+// workout the server's finish rules record from it. The sent draft is
+// already normalized, so its selections and blocks are the record's.
+void _validateV2Record(
+  Map<String, dynamic> record,
+  Map<String, dynamic> command,
+) {
+  Never bad() =>
+      throw const WorkoutUploadBlocked(AnimusWorkoutSendIssue.invalidResponse);
+  final target = uploadMap(command['target']), kind = target['kind'];
+  final member = kind == 'exercise' ? 'definition_v2' : 'workout_v2';
+  if (record['kind'] != kind ||
+      record.keys.where((k) => k != 'kind').length != 1 ||
+      record[member] is! Map) {
+    bad();
+  }
+  final r = uploadMap(record[member]);
+  if (r['ref'] is! Map ||
+      !mapEquals(uploadMap(r['ref']), target) ||
+      r['revision'] != (command['base_revision'] as int) + 1 ||
+      r['semantic_version'] != command['semantic_version'] ||
+      r['deleted_at'] != null) {
+    bad();
+  }
+  if (kind == 'exercise') {
+    if (catalogCanonicalJson(r['definition']) !=
+        catalogCanonicalJson(uploadMap(command['definition'])['definition'])) {
+      bad();
+    }
+    return;
+  }
+  final w = uploadMap(command['workout']), draft = uploadMap(w['draft']);
+  final sent = w['finished_at'] as String;
+  final finished = DateTime.parse(sent);
+  final started = draft['started_at'] is String
+      ? DateTime.parse(draft['started_at'] as String)
+      : null;
+  final elapsed =
+      (draft['elapsed_seconds'] as int) +
+      (started == null ? 0 : max(0, finished.difference(started).inSeconds));
+  final returned = r['finished_at'] is String
+      ? DateTime.tryParse(r['finished_at'] as String)
+      : null;
+  final metadata = uploadMap(w['workout']);
+  // Text the finish does not hold is recorded as null.
+  String text(String field) => catalogCanonicalJson(
+    metadata[field] ?? {'state': 'null', 'raw': null, 'value': null},
+  );
+  final bases = (w['definition_bases'] as List).map(uploadMap).toList();
+  final returnedBases = r['definition_bases'] is List
+      ? (r['definition_bases'] as List).map(uploadMap).toList()
+      : const <Map<String, dynamic>>[];
+  if (returned == null ||
+      !returned.isAtSameMomentAs(finished) ||
+      r['date'] != sent.substring(0, 10) ||
+      r['duration_min'] != (elapsed + 30) ~/ 60 ||
+      catalogCanonicalJson(r['split_label']) != text('split_label') ||
+      catalogCanonicalJson(r['notes']) != text('notes') ||
+      bases.length != returnedBases.length ||
+      bases.any((b) => !returnedBases.any((a) => deepUploadEqual(a, b))) ||
+      catalogCanonicalJson({
+            'selections': r['selections'],
+            'blocks': r['blocks'],
+          }) !=
+          catalogCanonicalJson({
+            'selections': draft['selections'],
+            'blocks': draft['blocks'],
+          })) {
+    bad();
+  }
+}
+
 bool deepUploadEqual(Object? a, Object? b) {
   if (a is Map && b is Map) {
     return a.length == b.length &&
@@ -896,6 +967,7 @@ AnimusWorkoutSendIssue _issue(Object e) {
     return AnimusWorkoutSendIssue.recoveryBlocked;
   }
   if (e is WorkoutUploadBlocked) return e.issue;
+  if (e is CatalogWorkoutRefused) return catalogRefusalIssue(e.reason);
   if (e is AnimusAuthFailure) {
     return switch (e.kind) {
       AnimusAuthFailureKind.accountChanged =>
@@ -933,4 +1005,8 @@ void validateReviewedWorkoutRecord(
 ) => _validateRecord(record, command);
 
 void requireNativeWorkoutCapability(AnimusHttpResponse response) =>
+    _requireCapability(response, catalog: false);
+
+/// The catalog send's capability and v2 versions, for a reviewed retry.
+void requireCatalogWorkoutCapability(AnimusHttpResponse response) =>
     _requireCapability(response);

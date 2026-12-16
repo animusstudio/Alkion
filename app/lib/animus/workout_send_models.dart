@@ -42,6 +42,7 @@ final class AnimusWorkoutSelection {
     this.workoutLabel = '',
     this.savedDay = '',
     this.readBackVerified = false,
+    this.serverReason,
   });
   final String sessionId, selectionId, workoutLabel, savedDay;
   final int exerciseCount, setCount;
@@ -49,6 +50,10 @@ final class AnimusWorkoutSelection {
   final AnimusWorkoutSendStatus status;
   final AnimusWorkoutSendIssue? issue;
   final bool readBackVerified;
+
+  /// The stable `reason` of the server's rejection behind [issue], such as
+  /// `measurement_mismatch`, for Details; never shown as the message.
+  final String? serverReason;
   bool get canRetry =>
       selectionId.isNotEmpty &&
       issue != AnimusWorkoutSendIssue.invalidValues &&
@@ -59,8 +64,9 @@ final class AnimusWorkoutSelection {
           status == AnimusWorkoutSendStatus.sent && !readBackVerified);
   AnimusWorkoutSelection withState(
     AnimusWorkoutSendStatus value,
-    AnimusWorkoutSendIssue? reason,
-  ) => AnimusWorkoutSelection(
+    AnimusWorkoutSendIssue? reason, {
+    String? serverReason,
+  }) => AnimusWorkoutSelection(
     sessionId: sessionId,
     selectionId: selectionId,
     exerciseCount: exerciseCount,
@@ -71,6 +77,7 @@ final class AnimusWorkoutSelection {
     workoutLabel: workoutLabel,
     savedDay: savedDay,
     readBackVerified: readBackVerified,
+    serverReason: serverReason,
   );
 }
 
