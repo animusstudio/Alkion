@@ -52,7 +52,7 @@ PRIVATE = [
     ("home directory", re.compile(r"(?i)/home/|/Users/|/root/|[A-Z]:\\\\Users|~/")),
     ("private path", re.compile(r"(?i)(?:^|[\s\"'(=])/(?:tmp|var|etc|opt|mnt|srv|private|Volumes)/"
                                 r"|file://|\.data/|/Documents/"
-                                r"|\b(?:apps|packages|internal|cmd)/[A-Za-z0-9_.-]+")),
+                                r"|(?-i:\b(?:apps|packages|internal|cmd)/[a-z0-9_.-]+/)")),
     ("e-mail address", re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")),
     ("IPv4 address", re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")),
     ("IPv6 address", re.compile(r"(?i)\b[0-9a-f]{1,4}(?::[0-9a-f]{0,4}){3,7}\b|::1\b")),

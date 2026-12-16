@@ -98,6 +98,8 @@ The server side is merged and its fixtures are accepted; the public catalog bund
 11. **Fixtures.** The server bundle has 84 cases (141 files, about 1.8 MB) and covers C1, C2, C9 and C10. T1 copies it with public provenance only: no server test names, environment keys or commits that are not on a public branch; the app commit becomes `7b628076` and the hashes are recomputed. Cases the bundle does not hold are constructed in tests and say so: a revoked grant (C4), a profile mismatch, and actions under enforced recovery (C3, C6). Cases that were never prepared have no canonical hash; the checker allows that.
 12. **T4** uses `Fold` for Details and `showWConfirm` for the confirmation. **T5** also updates the native-send wording in `AGENTS.md`, `app/AGENTS.md`, `app/README.md` and `docs/alkion/development.md`.
 
+13. **Finish time** (from the T2a review). The finish sends the stored elapsed seconds and no start: the app keeps a finish instant and an elapsed timer, not a start, and a computed start would be an invented time. The captured requests carry a start and zero elapsed seconds, and the server records the same workout for both forms. A translated finish therefore differs from a captured request in those two fields; the tests compare the structure with them replaced, and the encoder alone reproduces every captured request's bytes and canonical hash.
+
 **Tasks, in order** (one implementer and one review each; a final review covers the whole range):
 
 | Task | Work class | Owns | Acceptance | Focused check |
@@ -118,7 +120,7 @@ T2b comes after T3 because recovery and entry tests still create native exercise
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
 | T1 Fixtures | Done | `f2524d94` | PASS with minors (Sonnet); the checker's path patterns made generic in `1e18ea30` |
-| T2a Translation and v2 encoder | Done | `414808fd`, `299c33b4` | |
+| T2a Translation and v2 encoder | Done | `414808fd`, `299c33b4` | FINDINGS (Sonnet): the finish time form and two encoding details, fixed in `fcb73914` and `01e45215`; re-checked with the T2 review |
 | T2 Sender | Done | `fcb73914`, `01e45215` (T2a review fixes), `deeaaef7` | |
 | T2c Recovery over v2 | Open | | |
 | T3 Remove native send | Open | | |
