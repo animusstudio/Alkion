@@ -107,8 +107,8 @@ Integrated checks before delivery: `make -C app analyze`, `make -C app format`, 
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
 | T1 Measurement | Done, with gaps listed below | `87f8f087`, `a2654a57` | PASS with minors, none to fix |
-| T2a Body view | Probe done 2026-12-16; fix in work | | |
-| T2b High rate | Probe done 2026-12-16; fix in work | | |
+| T2a Body view | Done; phone record open | `8e751e1a` | PASS with minors, none to fix |
+| T2b High rate | Done; phone record open | `afed70c2` | PASS with minors, none to fix |
 | T2c Ambient canvas | Done | `09b770d5` | PASS with minors, none to fix |
 | T2d Dot charts | Done | `f8f0b05a` | PASS with minors, none to fix |
 | T3 After record | Open | | |
@@ -210,4 +210,20 @@ Notes:
   rest; hold the body's update message while a tab settle moves. The position messages stay
   as they are.
 
-Next: T2a and T2b code, review, then the T3 record on the phone.
+- T2b (`afed70c2`): the embedding offers no way to state a frame rate, so the vote goes on
+  the Flutter surface. The app counts as moving while a pointer is down or a ticker runs,
+  and as at rest 300 ms after both stop; one message per change. Timers that only request
+  a frame (the ambient canvas, the glyph skeleton, the clocks, the text cursor) do not
+  count. Two things keep the rate up for longer than a motion: the rest countdown line of
+  the open workout screen, for the length of the rest, and a spinner for as long as it
+  shows. The first is listed for the owner.
+- T2a (`8e751e1a`): the shell hands its tab clock down to the tab content; a visible body
+  waits with its update while that clock moves and sends the latest state once at its
+  end. A hidden or backgrounded body never waits, so the tab being left stops at once.
+- Checks at `8e751e1a`: `make -C app test` → 5,669 passed, 19 skipped; `make -C app analyze`
+  → no issues; `make -C app format` → 0 changed.
+- T2a and T2b review: no way found for the rate or the hold to stick. For the phone: that
+  the vote takes effect and drops at rest, and how the body of the tab being entered looks
+  during the hold.
+
+Next: the T3 record on the phone, then the owner's check of the build.
