@@ -65,12 +65,17 @@ Map<String, dynamic> _value(Object? v) {
 
 // Typed time.Time values use RFC3339Nano; the raw Value evidence remains
 // unchanged. In particular Dart's .000 must not change the server receipt hash.
-String _instant(String text) {
+// A v2 instant keeps at most the nine fractional digits the server reads.
+String _instant(String text, {int? digits}) {
   final match = RegExp(
     r'^(.*T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$',
   ).firstMatch(text);
   if (match == null) throw const FormatException('Unsupported instant');
-  final fraction = (match[2] ?? '').replaceFirst(RegExp(r'0+$'), '');
+  var fraction = match[2] ?? '';
+  if (digits != null && fraction.length > digits) {
+    fraction = fraction.substring(0, digits);
+  }
+  fraction = fraction.replaceFirst(RegExp(r'0+$'), '');
   final offset = match[3] == '+00:00' || match[3] == '-00:00' ? 'Z' : match[3]!;
   return '${match[1]}${fraction.isEmpty ? '' : '.$fraction'}$offset';
 }
@@ -397,7 +402,7 @@ Map<String, dynamic> _workoutV2(Map<String, dynamic> w) {
   return {
     'action': w['action'] ?? '',
     if (w['finished_at'] != null)
-      'finished_at': _instant(w['finished_at'] as String),
+      'finished_at': _instant(w['finished_at'] as String, digits: 9),
     'workout': {
       for (final f in ['notes', 'split_label'])
         if (metadata[f] != null)
@@ -413,7 +418,7 @@ Map<String, dynamic> _workoutV2(Map<String, dynamic> w) {
     'draft': {
       'started_at': draft['started_at'] == null
           ? null
-          : _instant(draft['started_at'] as String),
+          : _instant(draft['started_at'] as String, digits: 9),
       'elapsed_seconds': draft['elapsed_seconds'] ?? 0,
       'selections': [
         for (final e in draft['selections'] as List? ?? const [])

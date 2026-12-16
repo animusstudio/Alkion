@@ -122,12 +122,12 @@ final class CatalogWorkoutTranslation {
   final List<Map<String, Object?>> selections, blocks;
 
   /// The normalized form the server records for this finish: its
-  /// `selections` and `blocks`. A read-back matches when its members of the
-  /// same names have the same [catalogCanonicalJson].
-  Map<String, Object?> get normalized => {
-    'selections': selections,
-    'blocks': blocks,
-  };
+  /// `selections` and `blocks`, with text as the server reads it. A
+  /// read-back matches when its members of the same names have the same
+  /// [catalogCanonicalJson].
+  Map<String, Object?> get normalized =>
+      _wellFormed({'selections': selections, 'blocks': blocks})
+          as Map<String, Object?>;
 
   /// The finish command. It pins each definition at its acknowledged
   /// revision in [definitionRevisions] (by exercise id, one for each of
@@ -179,9 +179,31 @@ final class CatalogWorkoutTranslation {
 /// The bytes of a v2 [command], or a [CatalogSendRefusal.tooLarge] refusal
 /// when its wire or canonical form is over the server's budget.
 AnimusCommandBytes catalogCommandBytes(Map<String, Object?> command) {
-  final bytes = AnimusCommandBytes(command);
+  final bytes = AnimusCommandBytes(
+    _wellFormed(command) as Map<String, Object?>,
+  );
   if (!bytes.withinBudget) _refuse(CatalogSendRefusal.tooLarge);
   return bytes;
+}
+
+// The server reads a lone UTF-16 surrogate in stored text as U+FFFD; a v2
+// command and the normalized form say the same, so their bytes are the
+// server's.
+Object? _wellFormed(Object? value) => switch (value) {
+  final String text => _wellFormedText(text),
+  final Map map => {
+    for (final MapEntry(:key, :value) in map.entries)
+      _wellFormedText(key as String): _wellFormed(value),
+  },
+  final List list => [for (final item in list) _wellFormed(item)],
+  _ => value,
+};
+
+String _wellFormedText(String text) {
+  bool lone(int rune) => rune >= 0xd800 && rune <= 0xdfff;
+  return text.runes.any(lone)
+      ? String.fromCharCodes(text.runes.map((r) => lone(r) ? 0xfffd : r))
+      : text;
 }
 
 /// Translates one finished catalog workout, as the app stores it, to the v2

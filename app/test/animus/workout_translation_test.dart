@@ -675,6 +675,101 @@ void main() {
     });
 
     test(
+      'a lone surrogate in stored text is sent as U+FFFD, as the server reads it',
+      () {
+        final stored = _stored('05-workout-finish');
+        _session(stored.finish)['split_label'] =
+            'Synthetic \uD800 push \u{1F4AA}';
+        // Another setup of the bar press, whose context label holds one.
+        final objects = _alkionObjects('selections');
+        final other = CatalogSelectionEvidence.fromJson({
+          ...uploadMap(objects['press_r1_close_grip']),
+          'contextLabel': 'Synthetic \uDC00 grip',
+        });
+        _carried(stored.finish)[other.digest] = other.toJson();
+        _evidence(stored.finish, 3)['selectionDigest'] = other.digest;
+        final row = CatalogSelectionEvidence.fromJson(
+          uploadMap(objects['custom_row']),
+        );
+        final translation = translateCatalogWorkout(
+          stored.finish,
+          executionDefinitions: {
+            ...stored.definitions,
+            _rowId: CatalogExecutionDefinition(
+              profile: row.profile,
+              displayLabel: 'Synthetic \uD800 row',
+              personalGroups: {'Synthetic \uDBFF'},
+            ).toJson(),
+          },
+        );
+        final request = _request('05-workout-finish');
+        for (final (command, texts) in [
+          (
+            translation.finishCommand(
+              definitionRevisions: _bases(request),
+              dependencies: _dependencies(request),
+            ),
+            ['"Synthetic \uFFFD push \u{1F4AA}"', '"Synthetic \uFFFD grip"'],
+          ),
+          (
+            translation.definitions[2].command(operationId: _id(3)),
+            ['"Synthetic \uFFFD row"', '"Synthetic \uFFFD"'],
+          ),
+        ]) {
+          final bytes = catalogCommandBytes(command);
+          for (final form in [bytes.wire, bytes.canonical]) {
+            final text = utf8.decode(form);
+            expect(text, isNot(contains(RegExp(r'\\u[dD][89a-fA-F]'))));
+            for (final t in texts) {
+              expect(text, contains(t));
+            }
+          }
+        }
+        expect(
+          catalogCanonicalJson(translation.normalized),
+          contains('"Synthetic \uFFFD grip"'),
+        );
+      },
+    );
+
+    test(
+      'a v2 instant keeps the nine fractional digits the server reads, and a v1 instant its own',
+      () {
+        final request = _request('05-workout-finish');
+        final workout = request['workout'] as Map;
+        for (final (stored, canonical) in [
+          ('00.1234567891234+01:00', '00.123456789+01:00'),
+          ('00.1200000009+01:00', '00.12+01:00'),
+          ('00.0000000001+01:00', '00+01:00'),
+        ]) {
+          workout['finished_at'] = '2026-12-05T18:30:$stored';
+          (workout['draft'] as Map)['started_at'] = '2026-12-05T17:30:$stored';
+          final bytes = AnimusCommandBytes(request);
+          final text = utf8.decode(bytes.canonical);
+          expect(text, contains('"finished_at":"2026-12-05T18:30:$canonical"'));
+          expect(text, contains('"started_at":"2026-12-05T17:30:$canonical"'));
+          expect(
+            utf8.decode(bytes.wire),
+            contains('"finished_at":"2026-12-05T18:30:$stored"'),
+          );
+        }
+        final native = uploadMap(
+          jsonDecode(
+            File(
+              'test/fixtures/animus_workout_upload/10-pinned-workout-finish.request.json',
+            ).readAsStringSync(),
+          ),
+        );
+        (native['workout'] as Map)['finished_at'] =
+            '2026-10-29T00:15:17.1234567891+02:00';
+        expect(
+          utf8.decode(AnimusCommandBytes(native).canonical),
+          contains('"2026-10-29T00:15:17.1234567891+02:00"'),
+        );
+      },
+    );
+
+    test(
       'a custom exercise finish the app writes translates from its store',
       () async {
         final root = await Directory.systemTemp.createTemp(
