@@ -117,7 +117,7 @@ T2b comes after T3 because recovery and entry tests still create native exercise
 
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
-| T1 Fixtures | Done | `f2524d94` | |
+| T1 Fixtures | Done | `f2524d94` | PASS with minors (Sonnet); the checker's path patterns made generic in `1e18ea30` |
 | T2a Translation and v2 encoder | Done | `414808fd`, `299c33b4` | |
 | T2 Sender | Open | | |
 | T2c Recovery over v2 | Open | | |
