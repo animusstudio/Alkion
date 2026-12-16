@@ -51,8 +51,8 @@ DOMAIN = re.compile(r"(?i)\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|app|cloud|exa
 PRIVATE = [
     ("home directory", re.compile(r"(?i)/home/|/Users/|/root/|[A-Z]:\\\\Users|~/")),
     ("private path", re.compile(r"(?i)(?:^|[\s\"'(=])/(?:tmp|var|etc|opt|mnt|srv|private|Volumes)/"
-                                r"|file://|\.data/|/Documents/|\bapps/api\b|internal/hubserver"
-                                r"|packages/exercise-catalog|personal-data-hub/")),
+                                r"|file://|\.data/|/Documents/"
+                                r"|\b(?:apps|packages|internal|cmd)/[A-Za-z0-9_.-]+")),
     ("e-mail address", re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")),
     ("IPv4 address", re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")),
     ("IPv6 address", re.compile(r"(?i)\b[0-9a-f]{1,4}(?::[0-9a-f]{0,4}){3,7}\b|::1\b")),
@@ -439,13 +439,13 @@ class CheckerCatchesViolationsTest(unittest.TestCase):
     def test_planted_private_path(self):
         self.plant("06-workout-read.response.json", "/home/someone/projects/private/export.json")
         self.assertIn("06-workout-read.response.json: home directory", privacy_problems(self.root))
-        self.rewrite(MANIFEST, '"provenance": "', '"provenance": "apps/api/internal/hubserver ')
+        self.rewrite(MANIFEST, '"provenance": "', '"provenance": "apps/server/internal/handlers ')
         problems = privacy_problems(self.root)
         self.assertIn(f"{MANIFEST}: private path", problems)
 
     def test_planted_host_email_and_server_names(self):
         self.plant("04-definition-press-read.response.json", "owner@mail.example.com via https://api.example.net")
-        self.rewrite(MANIFEST, '"provenance": "', '"provenance": "TestCapture HUB_ENV=development ')
+        self.rewrite(MANIFEST, '"provenance": "', '"provenance": "TestSomething SOME_ENV=development ')
         problems = "\n".join(privacy_problems(self.root))
         for expected in ("04-definition-press-read.response.json: e-mail address",
                          "host 'api.example.net' outside", f"{MANIFEST}: environment variable name",
