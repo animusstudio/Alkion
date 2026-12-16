@@ -80,6 +80,24 @@ class SettleClock extends ChangeNotifier implements ValueListenable<double> {
   }
 }
 
+/// Hands the shell's tab [SettleClock] to what the tabs build, for native
+/// work that waits while a tab change moves (the character body's update).
+/// A screen's section clocks are not handed down.
+class SettleScope extends InheritedWidget {
+  const SettleScope({super.key, required this.clock, required super.child});
+
+  final SettleClock clock;
+
+  /// The nearest scope's clock, or null outside the shell; [context]
+  /// depends on it.
+  static SettleClock? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SettleScope>()?.clock;
+
+  @override
+  bool updateShouldNotify(SettleScope oldWidget) =>
+      !identical(clock, oldWidget.clock);
+}
+
 /// Shifts [child] sideways by [SettleClock.offset], flipped under a
 /// right-to-left [Directionality]. Only a transform: [child] is neither
 /// rebuilt nor laid out while it settles, it is painted from a layer of its

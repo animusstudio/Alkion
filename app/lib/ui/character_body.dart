@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import '../data/body_workload.dart';
 import '../theme/motion.dart';
 import '../widgets/glyph_loading.dart';
+import '../widgets/settle.dart';
 
 enum CharacterBodyStyle { male, female }
 
@@ -258,6 +259,11 @@ class _CharacterBodyState extends State<CharacterBody>
   bool _introReported = false;
   _CharacterPick? _queuedPick;
 
+  /// The shell's tab settle ([SettleScope]): while it moves, a shown body's
+  /// display message waits, and the latest state leaves once it stops.
+  SettleClock? _settle;
+  bool _settleHeld = false;
+
   void _invalidatePick() {
     _generation++;
     _pickSerial++;
@@ -374,6 +380,23 @@ class _CharacterBodyState extends State<CharacterBody>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final settle = SettleScope.maybeOf(context);
+    if (identical(settle, _settle)) return;
+    _settle?.removeListener(_settleChanged);
+    _settle = settle?..addListener(_settleChanged);
+    _settleChanged();
+  }
+
+  /// The clock notifies in every frame of a settle; only its end releases.
+  void _settleChanged() {
+    if (!_settleHeld || (_settle?.moving ?? false)) return;
+    _settleHeld = false;
+    if (_pending && mounted) _scheduleFlush();
+  }
+
+  @override
   void didUpdateWidget(CharacterBody oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
@@ -487,6 +510,13 @@ class _CharacterBodyState extends State<CharacterBody>
   void _flush() {
     final channel = _channel;
     if (!_pending || channel == null || !mounted || _inFlight >= _maxInFlight) {
+      return;
+    }
+    // The native update costs the frames of a tab settle, so it waits for
+    // the settle's end. A hidden or backgrounded body may get no frames:
+    // its message never waits.
+    if (_resumed && widget.visible && (_settle?.moving ?? false)) {
+      _settleHeld = true;
       return;
     }
     _pending = false;
@@ -643,6 +673,8 @@ class _CharacterBodyState extends State<CharacterBody>
 
   @override
   void dispose() {
+    _settle?.removeListener(_settleChanged);
+    _settle = null;
     _invalidatePick();
     widget.controller._pick = null;
     widget.controller.removeListener(_controllerChanged);

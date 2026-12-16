@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:alkion/data/body_workload.dart';
+import 'package:alkion/theme/motion.dart';
 import 'package:alkion/ui/character_body.dart';
+import 'package:alkion/widgets/settle.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -626,5 +628,171 @@ void main() {
     expect(started, 1, reason: 'once per mount');
     await tester.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  group('the shell\'s tab settle', () {
+    /// A native view that acknowledges every display at once; returns what
+    /// it was sent.
+    List<Map<Object?, Object?>> fakeNative(WidgetTester tester) {
+      CharacterBody.debugForceAndroid = true;
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final displays = <Map<Object?, Object?>>[];
+      final channels = <String>[];
+      addTearDown(() {
+        CharacterBody.debugForceAndroid = false;
+        debugDefaultTargetPlatformOverride = null;
+        messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
+        for (final name in channels) {
+          messenger.setMockMethodCallHandler(MethodChannel(name), null);
+        }
+      });
+      messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
+        call,
+      ) async {
+        if (call.method == 'create') {
+          final name =
+              'dev.animusstudio.alkion/character-body/${(call.arguments as Map)['id']}';
+          channels.add(name);
+          messenger.setMockMethodCallHandler(MethodChannel(name), (call) async {
+            if (call.method == 'display') {
+              displays.add(Map.of(call.arguments as Map));
+            }
+            return null;
+          });
+          return 1;
+        }
+        if (call.method == 'resize') {
+          return {
+            'width': (call.arguments as Map)['width'],
+            'height': (call.arguments as Map)['height'],
+          };
+        }
+        return null;
+      });
+      return displays;
+    }
+
+    Widget body(
+      SettleClock clock,
+      CharacterBodyController controller, {
+      bool visible = true,
+    }) => MaterialApp(
+      home: SettleScope(
+        clock: clock,
+        child: Center(
+          child: SizedBox(
+            width: 128,
+            height: 212,
+            child: CharacterBody(
+              style: CharacterBodyStyle.male,
+              scores: const {},
+              neutral: Colors.white,
+              accent: Colors.orange,
+              background: Colors.black,
+              brightness: Brightness.dark,
+              visible: visible,
+              reducedMotion: false,
+              compact: true,
+              controller: controller,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    const frame = Duration(milliseconds: 8);
+
+    testWidgets('holds the display while it moves and sends the latest once', (
+      tester,
+    ) async {
+      final displays = fakeNative(tester);
+      final clock = SettleClock(vsync: tester);
+      final controller = CharacterBodyController();
+      await tester.pumpWidget(body(clock, controller));
+      await tester.pump();
+      await tester.pump();
+      expect(displays, hasLength(1));
+
+      // At rest, as before: the next frame sends the change.
+      controller.orbitBy(.1, 0);
+      await tester.pump();
+      expect(displays, hasLength(2));
+
+      clock.moveTo(1, duration: Motion.fast);
+      for (var i = 0; i < 10; i++) {
+        controller.orbitBy(.1, 0);
+        await tester.pump(frame);
+      }
+      expect(clock.moving, isTrue);
+      expect(displays, hasLength(2), reason: 'nothing while the settle moves');
+
+      await tester.pump(Motion.fast);
+      expect(clock.moving, isFalse);
+      expect(displays, hasLength(3), reason: 'one message as it ends');
+      expect(displays.last['turn'] as double, closeTo(1.1, 1e-9));
+      await tester.pump(frame);
+      await tester.pump(frame);
+      expect(displays, hasLength(3), reason: 'idle frames send nothing');
+
+      // A change that cuts (reduced motion, under the workout) holds nothing.
+      clock.moveTo(2);
+      controller.orbitBy(.1, 0);
+      await tester.pump();
+      expect(displays, hasLength(4));
+
+      await tester.pumpWidget(const SizedBox());
+      clock.dispose();
+      controller.dispose();
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('a hidden body and a replaced clock never wait', (
+      tester,
+    ) async {
+      final displays = fakeNative(tester);
+      final clock = SettleClock(vsync: tester);
+      final resting = SettleClock(vsync: tester);
+      final controller = CharacterBodyController();
+      await tester.pumpWidget(body(clock, controller));
+      await tester.pump();
+      await tester.pump();
+      expect(displays, hasLength(1));
+
+      // Hidden while the settle moves: the hide leaves at once.
+      clock.moveTo(1, duration: Motion.fast);
+      await tester.pump(frame);
+      await tester.pumpWidget(body(clock, controller, visible: false));
+      expect(clock.moving, isTrue);
+      expect(displays, hasLength(2));
+      expect(displays.last['visible'], isFalse);
+
+      // Shown again mid-settle it waits, until the clock it waits on is
+      // replaced by one at rest.
+      await tester.pumpWidget(body(clock, controller));
+      await tester.pump(frame);
+      expect(clock.moving, isTrue);
+      expect(displays, hasLength(2));
+      await tester.pumpWidget(body(resting, controller));
+      await tester.pump(frame);
+      expect(displays, hasLength(3));
+      expect(displays.last['visible'], isTrue);
+
+      // Disposed while it waits: nothing leaves, nothing throws.
+      await tester.pump(Motion.fast);
+      clock.moveTo(2, duration: Motion.fast);
+      await tester.pumpWidget(body(clock, controller));
+      controller.orbitBy(.1, 0);
+      await tester.pump(frame);
+      expect(clock.moving, isTrue);
+      final sent = displays.length;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(Motion.fast);
+      expect(displays, hasLength(sent));
+      clock.dispose();
+      resting.dispose();
+      controller.dispose();
+      debugDefaultTargetPlatformOverride = null;
+    });
   });
 }
