@@ -306,8 +306,11 @@ final _arrivals = () {
 /// selection allocates the definition operation ids), and the finish's time:
 /// the capture sent a start and no elapsed seconds, the app sends the span
 /// as elapsed seconds and no start. The reply is the captured response with
-/// the same ids mapped. Nothing else is synthesized: what does not match is
-/// recorded in [problems], which a test expects empty.
+/// the same ids mapped. Constructed replies are named where a test asks for
+/// them ([replies], [alterRead], [alterAck]) and here: a definition repeated
+/// with the same bytes, which no capture holds. Nothing else is synthesized:
+/// what does not match is recorded in [problems], which a test expects
+/// empty.
 class CatalogSendApi implements AnimusUploadHttpPort {
   /// Captured id to stored id.
   final ids = <String, String>{};
@@ -336,7 +339,10 @@ class CatalogSendApi implements AnimusUploadHttpPort {
   /// Workout targets that no capture holds a finish of: their finish is
   /// recorded and its reply is lost.
   final uncaptured = <String>{};
-  bool loseFinish = false, failRead = false, always401 = false;
+  bool loseFinish = false, failRead = false;
+
+  /// Constructed: every request answered 401 with an empty body.
+  bool always401 = false;
 
   /// The next finish never reaches the server: the connection drops first.
   bool dropFinish = false;
@@ -348,6 +354,13 @@ class CatalogSendApi implements AnimusUploadHttpPort {
 
   /// The POST (counting from 1) refused for the data space, as in case 50.
   int? denyAt;
+
+  /// The POST (counting from 1) the server commits and whose reply is lost.
+  int? loseAt;
+
+  /// Constructed records: each changes the captured workout record a read
+  /// returns ([alterRead]) or a finish is acknowledged with ([alterAck]).
+  void Function(Map<String, dynamic> record)? alterRead, alterAck;
   Future<void> Function(Map<String, dynamic>)? beforeReply;
 
   // The case each stored workout or definition was answered from.
@@ -411,22 +424,12 @@ class CatalogSendApi implements AnimusUploadHttpPort {
     }
   }
 
-  /// Matches [command] to the captured request of case [name]. Its
-  /// dependencies are checked as the server checks them: each a committed
-  /// operation, here also one the capture depended on; the capture may name
-  /// more (a definition acknowledged by an earlier send needs no ordering).
+  /// Matches [command] to the captured request of case [name], but for its
+  /// dependencies, which [post] checks as the server does: an earlier send
+  /// may have written one already, or this one resolved another's.
   void align(String name, Map<String, dynamic> command) {
-    final captured = catalogRequest(name);
-    final depended = {
-      for (final d in captured.remove('dependencies') as List? ?? const [])
-        ids[d],
-    };
-    command = {...command};
-    for (final d in command.remove('dependencies') as List? ?? const []) {
-      if (!depended.contains(d) || !committed.containsKey(d)) {
-        problems.add('$name: dependency $d');
-      }
-    }
+    final captured = catalogRequest(name)..remove('dependencies');
+    command = {...command}..remove('dependencies');
     if (captured['workout'] case {
       'finished_at': final String finished,
       'draft': final Map draft,
@@ -478,19 +481,24 @@ class CatalogSendApi implements AnimusUploadHttpPort {
     // 13 of 12, 15 of 11, 49 of 46); a finish without one, or a
     // definition, reads as that.
     final read = _reads[answered];
-    return response(
-      mapped(
-        read != null
-            ? catalogResponseBytes(read)
-            : utf8.encode(
-                jsonEncode(
-                  jsonDecode(
-                    utf8.decode(catalogResponseBytes(answered)),
-                  )['record'],
-                ),
+    final body = mapped(
+      read != null
+          ? catalogResponseBytes(read)
+          : utf8.encode(
+              jsonEncode(
+                jsonDecode(
+                  utf8.decode(catalogResponseBytes(answered)),
+                )['record'],
               ),
-      ),
+            ),
     );
+    final alter = alterRead;
+    if (alter == null || !uri.path.contains('/training/workouts/')) {
+      return response(body);
+    }
+    final record = jsonDecode(utf8.decode(body)) as Map<String, dynamic>;
+    alter(record);
+    return response(utf8.encode(jsonEncode(record)));
   }
 
   @override
@@ -519,6 +527,10 @@ class CatalogSendApi implements AnimusUploadHttpPort {
       dropFinish = false;
       throw const AnimusHttpFailure(AnimusHttpFailureKind.offline);
     }
+    // The server's rule: each dependency is a committed operation.
+    for (final d in command['dependencies'] as List? ?? const []) {
+      if (!committed.containsKey(d)) problems.add('$operation: dependency $d');
+    }
     if (uncaptured.contains(target)) {
       committed[operation] = List<int>.from(body);
       throw const AnimusHttpFailure(AnimusHttpFailureKind.timeout);
@@ -529,6 +541,7 @@ class CatalogSendApi implements AnimusUploadHttpPort {
       throw const AnimusHttpFailure(AnimusHttpFailureKind.timeout);
     }
     final earlier = committed[operation];
+    var replayed = false;
     if (earlier != null) {
       if (!listEquals(earlier, body)) {
         return response(
@@ -537,16 +550,19 @@ class CatalogSendApi implements AnimusUploadHttpPort {
         );
       }
       final replay = replays[name];
-      if (replay == null) {
+      if (replay != null) {
+        name = replay;
+      } else if (command['definition'] != null) {
+        replayed = true;
+      } else {
         problems.add('no captured repeat of $name');
         throw const AnimusHttpFailure(AnimusHttpFailureKind.timeout);
       }
-      name = replay;
     }
     align(name, command);
     final reply = replies[name] ?? name;
     final status = catalogStatus(reply);
-    if (status == 200) {
+    if (status == 200 && earlier == null) {
       committed[operation] = List<int>.from(body);
       if (command['workout'] != null) {
         _answered.putIfAbsent(target, () => _case(command)!);
@@ -556,16 +572,27 @@ class CatalogSendApi implements AnimusUploadHttpPort {
       }
     }
     await beforeReply?.call(command);
-    if (loseFinish && command['workout'] != null) {
+    if (loseFinish && command['workout'] != null || loseAt == posts.length) {
       loseFinish = false;
       throw const AnimusHttpFailure(AnimusHttpFailureKind.timeout);
     }
-    return response(
-      invalid
-          ? catalogResponseBytes('44-definition-pull-create')
-          : mapped(catalogResponseBytes(reply)),
-      status: status,
-    );
+    if (invalid) {
+      return response(
+        catalogResponseBytes('44-definition-pull-create'),
+        status: status,
+      );
+    }
+    var bytes = mapped(catalogResponseBytes(reply));
+    final alter = command['workout'] != null ? alterAck : null;
+    if (status == 200 && (replayed || alter != null)) {
+      final value = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+      // No capture holds a definition replay: constructed from the captured
+      // reply to the same command, marked as the server marks a replay.
+      if (replayed) value['replayed'] = true;
+      alter?.call(value['record'] as Map<String, dynamic>);
+      bytes = utf8.encode(jsonEncode(value));
+    }
+    return response(bytes, status: status);
   }
 
   @override

@@ -43,6 +43,55 @@ Map<String, dynamic> _command(List<int> bytes) =>
 Map<String, dynamic> _finishOf(List<int> bytes) =>
     uploadMap(_command(bytes)['workout']);
 
+/// One aspect of the captured workout record of case 05 (its reply, and its
+/// read 06) changed: what a constructed record differs in from what was sent.
+final _alterations = <(String, void Function(Map<String, dynamic> record))>[
+  (
+    'a changed measurement text',
+    (r) => _sets(r)[2]['measurements']['reported_load']['raw'] = '62.50',
+  ),
+  ('a changed RIR', (r) => _sets(r)[2]['rir'] = 3),
+  (
+    'a swapped set order',
+    (r) => _sets(r).setRange(2, 4, [_sets(r)[3], _sets(r)[2]]),
+  ),
+  (
+    'a changed selection pin',
+    (r) => r['workout_v2']['selections'][0]['selection']['variantRevision'] = 2,
+  ),
+  (
+    'a changed base revision',
+    (r) => r['workout_v2']['definition_bases'][0]['revision'] = 2,
+  ),
+  (
+    'changed notes',
+    (r) => r['workout_v2']['notes'] = {
+      'state': 'valid',
+      'raw': 'Synthetic note',
+      'value': 'Synthetic note',
+    },
+  ),
+  (
+    'a changed split label',
+    (r) => r['workout_v2']['split_label'] = {
+      'state': 'valid',
+      'raw': 'Synthetic pull',
+      'value': 'Synthetic pull',
+    },
+  ),
+  ('a changed duration', (r) => r['workout_v2']['duration_min'] = 61),
+  (
+    'a changed finish instant',
+    (r) => r['workout_v2']['finished_at'] = '2026-12-05T17:31:00Z',
+  ),
+  ('a changed date', (r) => r['workout_v2']['date'] = '2026-12-06'),
+  ('a wrong record kind', (r) => r['kind'] = 'exercise'),
+];
+
+/// The sets of the record's first block: two warm-ups, then RIR 2 and 0.
+List<dynamic> _sets(Map<String, dynamic> record) =>
+    record['workout_v2']['blocks'][0]['sets'] as List;
+
 final class _Auth implements AnimusAuthPort {
   _Auth(this.config);
   final AnimusConfig config;
@@ -647,6 +696,8 @@ void main() {
     },
   );
 
+  // 00a and 00b are constructed from the captured 00, as the manifest
+  // records: the capability, or the v2 versions, left out.
   for (final (info, missing) in [
     ('00a-system-info-without-capability', 'its capability'),
     ('00b-system-info-without-v2-versions', 'the v2 versions'),
@@ -835,6 +886,62 @@ void main() {
       expect((await state(session)).readBackVerified, isTrue);
     },
   );
+
+  for (final (aspect, alter) in _alterations) {
+    test(
+      'a read-back with $aspect keeps Sent with the check failed, and its retry checks again without sending (C3)',
+      () async {
+        // Constructed from the captured read (06): it differs from what was
+        // sent in this one aspect.
+        api.alterRead = alter;
+        await sender.send(await sender.select(session));
+        expect(api.posts, hasLength(4));
+        final finish = (await frozen(session)).operationId;
+        expect(
+          [for (final o in await outcomes(finish)) o['kind']],
+          ['acknowledged'],
+        );
+        var result = await state(session);
+        expect(result.status, AnimusWorkoutSendStatus.sent);
+        expect(result.readBackVerified, isFalse);
+        expect(result.issue, AnimusWorkoutSendIssue.readBackFailed);
+        expect(result.canRetry, isTrue);
+        await sender.send(result);
+        expect(api.posts, hasLength(4));
+        result = await state(session);
+        expect(result.status, AnimusWorkoutSendStatus.sent);
+        expect(result.readBackVerified, isFalse);
+        api.alterRead = null;
+        await sender.send(result);
+        expect(api.posts, hasLength(4));
+        expect((await state(session)).readBackVerified, isTrue);
+      },
+    );
+
+    test(
+      'an acknowledgement with $aspect is not taken as one, and the same bytes are sent again (C3)',
+      () async {
+        // Constructed from the captured reply (05): its record differs from
+        // what was sent in this one aspect.
+        api.alterAck = alter;
+        await sender.send(await sender.select(session));
+        expect(api.posts, hasLength(4));
+        final finish = (await frozen(session)).operationId;
+        expect(
+          [for (final o in await outcomes(finish)) o['kind']],
+          ['uncertain'],
+        );
+        final result = await state(session);
+        expect(result.status, AnimusWorkoutSendStatus.uncertain);
+        expect(result.issue, AnimusWorkoutSendIssue.invalidResponse);
+        api.alterAck = null;
+        await sender.send(result);
+        expect(api.posts, hasLength(5));
+        expect(api.posts[4], api.posts[3]);
+        expect((await state(session)).readBackVerified, isTrue);
+      },
+    );
+  }
 
   test(
     'a dependency denial stops before the finish, then the same attempt retries after the grant returns (C3)',
@@ -1067,6 +1174,7 @@ void main() {
   });
 
   test('a repeated 401 permits one refresh and no write', () async {
+    // No capture holds a 401: the empty-body reply is constructed.
     api.always401 = true;
     final selected = await sender.select(session);
     await sender.send(selected);
@@ -1503,6 +1611,7 @@ void main() {
         'a malformed $type 403 on an action settles uncertain without a fence, then the same attempt retries',
         () async {
           final selected = await sender.select(session);
+          // No capture holds a refusal that is not JSON: constructed.
           peer
             ..malformedDenyAt = 1
             ..malformedType = type;
