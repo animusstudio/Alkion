@@ -1,7 +1,7 @@
 # Send catalog workouts to Animus
 
 2026-11-23 · Full lane · **Approved**. Approved by the owner on 2026-11-23 ("I confirm every decision"), with every recommended default.
-Parent: [app cleanup roadmap](2026-11-23-app-cleanup-roadmap.md) (wave 3). Baseline: `104232d`. `lib/`, `test/` and `tool/` paths are relative to `app/`.
+Parent: [app cleanup roadmap](2026-11-23-app-cleanup-roadmap.md) (wave 3). Baseline: `104232d` when written; `7b628076` since the [amendments of 2026-12-16](#amendments-2026-12-16), which win over the text they correct. `lib/`, `test/` and `tool/` paths are relative to `app/`.
 Private spec: "Catalog workout send" (Animus coordination repository, same date); this plan implements its client side.
 
 ## Outcome and why
@@ -18,11 +18,11 @@ Alkion keeps History workouts that use catalog exercises local, because the only
 ## Decisions
 
 - **One contract.** Remove `alkion-native-workout-send/1` and its capability preflight. The new preflight is the server capability for catalog sets; absent means the workout stays local with one plain reason.
-- **Every exercise is a definition.** The server needs a definition record per block exercise. A catalog exercise is sent as a v2 definition holding stable identity only (exercise id, namespace, family, variant, profile); revision pins (digest, binding and variant revisions, muscle pin) travel only in the workout's selections; a custom exercise as a v2 definition with its measurement profile, `displayLabel` and `personalGroups` and no pins. Definitions go first, are pinned by acknowledged revision in the workout, as today.
+- **Every exercise is a definition.** The server needs a definition record per block exercise. A catalog exercise is sent as a v2 definition holding stable identity only (exercise id, namespace, variant, profile; no family, corrected 2026-12-16); revision pins (digest, binding and variant revisions, muscle pin) travel only in the workout's selections; a custom exercise as a v2 definition with its measurement profile, `displayLabel` and `personalGroups` and no pins. Definitions go first, are pinned by acknowledged revision in the workout, as today.
 - **Lossless, thin sets.** The workout carries each distinct selection once (the exact `alkion-catalog-selection` object, strict keys, v1 or v2 shape from `app/lib/domain/catalog_execution.dart`), and each set references it with set number, warm-up flag, RIR and typed metrics `{state, raw, unit}`. No unit conversion or rounding, no invented time.
   *Note (2026-12-05): "v1 or v2 shape" here means the selection object. Stored set evidence also gains its own `alkion-catalog-set/2` ([storage footprint](2026-12-05-storage-footprint.md) D2). T2 reads either set-evidence version through that plan's resolver.*
 - **Normalize first.** The client applies the server finish rules before encoding (done sets only, warm-ups first, sequential numbers, RIR null on warm-ups) and compares the normalized form on read-back, using canonical JSON (`catalogCanonicalJson`), not byte order.
-- **Digests.** `bundleDigest` is the staged-projection digest (`projection_sha256`); the client sends it as stored and never recomputes it from other files.
+- **Digests.** `bundleDigest` is the SHA-256 of the bundle's `catalog.json`, as the app stores it in every selection (corrected 2026-12-16; the earlier text named the staged-projection digest); the client sends it as stored and never recomputes it from other files.
 - **Persisted contract names.** Rename every persisted use of the native contract: binding `translation` (`workout_upload_repository.dart:32-33`, hashed into the binding id), the frozen selection format (`alkion-native-workout-selection/1`, new `alkion-catalog-workout-selection/1`) and `operation_attempts.translation_version` (`workout_upload_repository.dart:472,484`). A round-trip test covers a binding with the new translation; recovery behavior is unchanged.
 - **Rejections.** The server adds a stable `reason`. On a server without v2 the client keeps its intent and operation ID, says Animus needs an update, and retries the same bytes after the upgrade. `unknown_catalog_revision` shows the same needs-update message and keeps the intent; measurement mismatch shows the generic "Couldn't send" with the reason under Details.
 - **Same safety model.** Intent committed before discovery, original operation ID and bytes on retry, read-back verification, recovery stop on changed generation, reviewed retry. None of that changes; only the request body and read-back comparison do.
@@ -76,6 +76,54 @@ Manual send of one selected workout only: no automatic, bulk or background send,
 
 Remove Verify, Check saved and Change account from the front; recovery review under Details only after a failed send; a short "what was sent" line in the confirm dialog; live phone check is a separate owner GO after both repositories merge.
 
+## Amendments 2026-12-16
+
+The server side is merged and its fixtures are accepted; the public catalog bundle, the store removal and the sign-in work are in `main`. The design was re-checked against `main` at `7b628076` (Opus `high`): PASS with amendments. The design holds; the notes below win over the task bodies and the task table above. Branch `feat/catalog-workout-send-20261216`, baseline `7b628076`.
+
+**From the server-side design re-check of 2026-12-05:**
+
+1. T4 keeps the shipped connection flow. Connect revokes the saved connection and `restore()` runs only on demand, so the front shows Reconnect (which calls `restore()`) in the disconnected state, and Connect only for a first or new account. History's sign-in-again message points to Reconnect. The confirmation step keeps account and space visible, `AnimusSignInHost` stays mounted, the status row keeps the sign-in states, and the `animusSignIn*` keys stay unchanged. There is no automatic restore.
+2. T2 ports the 13 tests skipped by `_nativeReopenSkip` in `test/animus/workout_send_test.dart` (restart and replay, backup restore, the durable recovery foreground group) to catalog workouts and removes the skip. C6 adds: no skipped send tests remain.
+3. New task T2b (full, data preservation), deferred here by the store removal plan: the data layer refuses writes whose resulting row has no catalog bytes.
+4. T3 inventory: add `animus_workout_send_ui` (ported to v2, because the recovery review tests use it), the native case in `http_test.dart`, `workout_translation_test.dart` and `tests/test_animus_workout_upload_fixtures.py`. Remove the native definition-chain replay and the catalog refusal in `workout_upload_repository.dart`. Keep, and exempt from the C5 search: `alkion-native-finish-time/1`, `alkion-native-workout-binding/1`, the attachment format and `tool/animus_native_checkpoint.dart`.
+
+**From the re-check of 2026-12-16:**
+
+5. **Which workouts can be sent.** A catalog finish is stored as `catalogWorkoutFinish` and marked unsupported for send today (`lib/data/session_writer.dart`); the selector accepts only the native finish. T2 accepts the catalog finish. A workout edited in History or resumed after finishing still stays local with the existing unsupported state, as under the native rule: the server has only a fresh finish.
+6. **Remote ids.** The server requires a catalog definition's target to equal the local exercise id, and each selection's exercise id to equal its block's exercise. The random remote id allocation goes; the attachment map is written as identity so the recovery inventory keeps working.
+7. **Record shapes.** v2 responses carry position 0, `definition_v2` or `workout_v2`, `definition_bases` and no field attribution. The sender, the read-back and the whole recovery path (inventory, staged reads, review, probe, record members) read only v1 shapes today, and no task owned them. New task T2c owns them; without it "recovery unchanged" (C6) does not hold.
+8. **Discovery and reasons.** The preflight checks that the per-kind `semantic_versions` include v2 and that the catalog capability is present. `catalog_pin_mismatch` and `unknown_catalog_revision` show "Animus needs an update" and keep the intent; `definition_not_v2` and `measurement_mismatch` show the generic "Couldn't send" with the reason under Details.
+9. **Sets.** Stored set evidence is `alkion-catalog-set/2` (a selection digest plus metrics) or the older `/1` with the selection embedded; T2a reads both through `CatalogSetResolver`. A set whose metric state is neither valid, missing nor empty is refused locally. A custom exercise is sent as a v2 custom definition (`displayLabel`, `personalGroups`, `profile`) and its sets use a version 1 selection with every pin null.
+10. **Persisted names.** Only the selection `format` value and the translation constant are renamed. The local-state keys, the binding, attachment and outcome formats keep their names: recovery and one historical migration read them.
+11. **Fixtures.** The server bundle has 84 cases (141 files, about 1.8 MB) and covers C1, C2, C9 and C10. T1 copies it with public provenance only: no server test names, environment keys or commits that are not on a public branch; the app commit becomes `7b628076` and the hashes are recomputed. Cases the bundle does not hold are constructed in tests and say so: a revoked grant (C4), a profile mismatch, and actions under enforced recovery (C3, C6). Cases that were never prepared have no canonical hash; the checker allows that.
+12. **T4** uses `Fold` for Details and `showWConfirm` for the confirmation. **T5** also updates the native-send wording in `AGENTS.md`, `app/AGENTS.md`, `app/README.md` and `docs/alkion/development.md`.
+
+**Tasks, in order** (one implementer and one review each; a final review covers the whole range):
+
+| Task | Work class | Owns | Acceptance | Focused check |
+| --- | --- | --- | --- | --- |
+| T1 Fixtures | standard | `test/fixtures/animus_catalog_workout_upload/`, `tests/test_animus_catalog_workout_upload_fixtures.py` | C8 | `python3 -m unittest discover -s tests -p 'test_animus_catalog_workout_upload_fixtures.py'` |
+| T2a Translation and v2 encoder | full | `lib/animus/workout_translation.dart`, its test | C1, C9 (bytes match the fixtures' canonical hashes) | `make -C app test TEST='test/animus/workout_translation_test.dart'` |
+| T2 Sender | full (sync/replay) | `lib/animus/workout_upload_repository.dart`, `workout_send.dart`, `workout_send_models.dart`, `test/animus/workout_send_test.dart`, the native case in `http_test.dart` | C1 to C4, C10 | `make -C app test TEST='test/animus/workout_send_test.dart test/animus/http_test.dart'` |
+| T2c Recovery over v2 | full (recovery) | `lib/animus/remote_recovery_repository.dart`, `recovery_review.dart`, `probe.dart`, `contracts.dart`, the `animus_workout_send_ui` fixture, the three recovery tests | C3, C6 | `make -C app test TEST='test/animus/recovery_review_test.dart test/animus/remote_recovery_repository_test.dart test/animus/paired_recovery_integration_test.dart'` |
+| T3 Remove native send | standard | as above and amendment 4 | C5 | `make -C app test TEST=test/animus` |
+| T2b Writer refusals | full (data preservation) | `lib/data/exercise_repository.dart`, `day_template_repository.dart`, `session_writer.dart`, `session_repository.dart`, their tests | a write without catalog bytes is refused; a fresh profile never becomes a preserved legacy profile through normal use | `make -C app test TEST='test/data test/alkion test/session'` |
+| T4 Panels | standard | the three panels, `animus*` ARB keys | C6, C7 | `make -C app test TEST='test/ui/animus_workout_send_test.dart test/animus/profile_test.dart test/ui/profile_lines_test.dart test/layout'` |
+| T5 Docs and acceptance | docs | as above and amendment 12 | all | `make -C app analyze` |
+
+T2b comes after T3 because recovery and entry tests still create native exercises until then. T4 can follow T2.
+
 ## Task state
 
-T1 to T5: not started. Next: re-check of the revised design; then wait for the store plan, the LAN follow-ups and the server fixtures.
+| Task | State | Commits | Review |
+| --- | --- | --- | --- |
+| T1 Fixtures | Open | | |
+| T2a Translation and v2 encoder | Open | | |
+| T2 Sender | Open | | |
+| T2c Recovery over v2 | Open | | |
+| T3 Remove native send | Open | | |
+| T2b Writer refusals | Open | | |
+| T4 Panels | Open | | |
+| T5 Docs and acceptance | Open | | |
+
+Next: T1.
