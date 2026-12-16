@@ -6,6 +6,35 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Frame cost on the tab screens: host checks and phone record, 2026-12-16
+
+[Plan](../plans/2026-12-15-frame-cost.md), branch `perf/frame-cost-20261215`, code at `d8f91aa8`.
+
+- PASS on the host at `d8f91aa8`: `make -C app test` (5,675 passed, 19 skipped),
+  `make -C app analyze`, `make -C app format`. One review per task, the last fix re-checked.
+  The rebuild and store call budgets of the fast navigation plan hold unchanged.
+- Cause, from a phone probe with run-time switches (three runs per case): the display rests
+  at 60 Hz between taps and did not rise for a tap, because the app stated no frame rate;
+  on Today and Plan the body's update message during the change cost further frames.
+- Phone record: Android 17 phone, the synthetic year, local release builds with the timing
+  flag, the build of `8e751e1a` against the build before these changes, three runs each
+  from a cold start, taps 1.2 s apart, the display mode logged with every run. Frames shown
+  in the 120 ms of a change, median: to Progress 15 (was 9), to Profile 14 (was 12), to
+  History on its first visit 11 (was 7), to Today 9 (was 6), to Plan 10 (was 5), the
+  Overview section 14 (was 9), the Muscles section 8 (was 5). The usual gap between frames
+  is 8.3 ms on every repeat change. The surface states 120 Hz from the tap and nothing at
+  rest. No crash, ANR or error screen.
+- The look is unchanged: the ambient canvas and the dot charts are equal byte for byte on
+  the host renderers; on the phone Progress at rest is equal pixel for pixel and History
+  differs in eight pixels on one icon's edge by at most 3 of 255.
+- Known: Today and Plan show 9 and 10 of 14 frames because of the body's native view; the
+  first visit to a tab or section after launch is slower (Profile builds for 44 ms); the
+  other way of composing native views ends the app inside the system WebView on this phone
+  and is not used. The body's update on the tab being entered arrives when the change ends.
+- Not checked on a device: the three-second cap on long-running motion (host tests only),
+  a pushed page and the workout route, a 60 Hz or 90 Hz display, the frame rate after the
+  app returns from the background.
+
 ## Motion: host checks and owner comparison, 2026-12-15
 
 [Plan](../plans/2026-12-14-motion.md), branch `feat/motion-20261214`, code at `30471cf2`.
