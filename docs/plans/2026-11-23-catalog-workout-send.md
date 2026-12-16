@@ -122,10 +122,10 @@ T2b comes after T3 because recovery and entry tests still create native exercise
 | T1 Fixtures | Done | `f2524d94` | PASS with minors (Sonnet); the checker's path patterns made generic in `1e18ea30` |
 | T2a Translation and v2 encoder | Done | `414808fd`, `299c33b4` | FINDINGS (Sonnet): the finish time form and two encoding details, fixed in `fcb73914` and `01e45215`; re-checked with the T2 review |
 | T2 Sender | Done | `fcb73914`, `01e45215` (T2a review fixes), `deeaaef7` | |
-| T2c Recovery over v2 | Open | | |
+| T2c Recovery over v2 | Done | `07de4f51`, `b6ce9761`, `253fd7fb` | |
 | T3 Remove native send | Open | | |
 | T2b Writer refusals | Open | | |
 | T4 Panels | Open | | |
 | T5 Docs and acceptance | Open | | |
 
-Next: T2c.
+Next: T3.
