@@ -1,6 +1,6 @@
 # Frame cost on the tab screens
 
-Status: Approved by the owner 2026-12-15 (Standard lane) as the follow-up of the fast navigation
+Status: Done 2026-12-16. Approved by the owner 2026-12-15 (Standard lane) as the follow-up of the fast navigation
 phone record, measurement first. The owner approved the fixes T2a to T2d on 2026-12-15, after T1. Branch `perf/frame-cost-20261215`, stacked on the
 [motion](2026-12-14-motion.md) branch and delivered after it. `lib/` and `test/` paths are relative
 to `app/`.
@@ -107,11 +107,11 @@ Integrated checks before delivery: `make -C app analyze`, `make -C app format`, 
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
 | T1 Measurement | Done, with gaps listed below | `87f8f087`, `a2654a57` | PASS with minors, none to fix |
-| T2a Body view | Done; phone record open | `8e751e1a` | PASS with minors, none to fix |
-| T2b High rate | Done; phone record open | `afed70c2` | PASS with minors, none to fix |
+| T2a Body view | Done | `8e751e1a` | PASS with minors, none to fix |
+| T2b High rate | Done | `afed70c2`, `d8f91aa8` | PASS with minors, none to fix; the cap re-checked |
 | T2c Ambient canvas | Done | `09b770d5` | PASS with minors, none to fix |
 | T2d Dot charts | Done | `f8f0b05a` | PASS with minors, none to fix |
-| T3 After record | Open | | |
+| T3 After record | Done 2026-12-16 | | |
 
 Notes:
 
@@ -226,4 +226,41 @@ Notes:
   the vote takes effect and drops at rest, and how the body of the tab being entered looks
   during the hold.
 
-Next: the T3 record on the phone, then the owner's check of the build.
+- T2b cap (`d8f91aa8`): motion that runs on tickers alone for more than three seconds stops
+  counting until a touch or a rest, so the workout's rest countdown and a spinner no longer
+  hold the high rate. Checks at `d8f91aa8`: `make -C app test` → 5,675 passed, 19 skipped;
+  `make -C app analyze` → no issues; `make -C app format` → 0 changed.
+- T3 record, 2026-12-16, the build of `8e751e1a` against the build before T2a to T2d
+  (`75e47f41`), same phone and hour, three runs each from a cold start, taps 1.2 s apart,
+  the display at 120 Hz at every sample, thermal status normal. Frames shown in the 120 ms
+  of a change, median (range), repeat visits unless stated:
+
+  | Change | Before | After |
+  | --- | --- | --- |
+  | To Progress | 9 (6 to 11) | 15 (14 to 15) |
+  | To Profile | 12 (9 to 13) | 14 (13 to 14) |
+  | To History, first visit | 7 (6 to 8) | 11 (8 to 11) |
+  | To Today | 6 (4 to 9) | 9 (7 to 12) |
+  | To Plan | 5 (4 to 8) | 10 (9 to 12) |
+  | Progress section, Overview | 9 (8 to 10) | 14 (13 to 14) |
+  | Progress section, Muscles | 5 (5 to 5) | 8 (7 to 9) |
+  | To Profile, first visit | 4 (2 to 6) | 7 (5 to 8) |
+  | Progress section, Bodyweight, first visit | 4 (3 to 5) | 5 (5 to 5) |
+
+  The usual gap between frames is 8.3 ms on every repeat change (was 11 to 25 ms). The
+  surface states 120 Hz from the tap and nothing at rest, read from the system's layer
+  list. Every tap is followed by one frame group of its destination. Build times did not
+  rise (first frame of a change 3 to 13 ms, as before).
+- A3 as written is not met and cannot be judged by raster time, which follows the frame
+  interval on this phone. Measured in frames shown: the tabs without the body show all or
+  nearly all frames; Today and Plan show 9 and 10 of 14 because of the body's native view,
+  and the frame that builds a change still takes two or three intervals. The owner had the
+  build on the phone and approved publishing on 2026-12-16 with these numbers.
+- A4 on the phone: Progress at rest is equal pixel for pixel before and after; History is
+  equal except eight pixels on one icon's edge that differ by at most 3 of 255.
+- Left open: the body view's cost on Today and Plan; the first visit to a tab or section
+  after launch (Profile builds for 44 ms, the Muscles and Bodyweight sections show 4 to 5
+  frames); the vote is lost with its surface if the app goes to the background mid-motion,
+  until the next motion.
+
+Next: nothing; delivered with this branch.
