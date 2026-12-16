@@ -117,7 +117,7 @@ T2b comes after T3 because recovery and entry tests still create native exercise
 
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
-| T1 Fixtures | Open | | |
+| T1 Fixtures | Done | `f2524d94` | |
 | T2a Translation and v2 encoder | Open | | |
 | T2 Sender | Open | | |
 | T2c Recovery over v2 | Open | | |
@@ -126,4 +126,4 @@ T2b comes after T3 because recovery and entry tests still create native exercise
 | T4 Panels | Open | | |
 | T5 Docs and acceptance | Open | | |
 
-Next: T1.
+Next: T2a.
