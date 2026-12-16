@@ -359,13 +359,18 @@ class _AppShellState extends State<AppShell>
                 listenable: _inset!,
                 builder: (context, _) {
                   final index = _tab.value;
-                  return SettleTransform(
+                  // The tabs read the clock too: the character body holds
+                  // its native update while a change moves.
+                  return SettleScope(
                     clock: _settle,
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        top: away.value && index != 0 ? 60 : 0,
+                    child: SettleTransform(
+                      clock: _settle,
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          top: away.value && index != 0 ? 60 : 0,
+                        ),
+                        child: IndexedStack(index: index, children: tabs),
                       ),
-                      child: IndexedStack(index: index, children: tabs),
                     ),
                   );
                 },

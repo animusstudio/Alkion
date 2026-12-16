@@ -67,6 +67,15 @@ void main() {
       'the tabs not shown are not touched', (tester) async {
     await _open(tester, harness);
     final marker = _clock(tester);
+    // The tabs read the same clock, for the body's hold while it moves.
+    expect(
+      tester
+          .widget<SettleScope>(
+            find.ancestor(of: _content, matching: find.byType(SettleScope)),
+          )
+          .clock,
+      same(marker),
+    );
     var traced = 0;
     for (final from in WTabBar.order) {
       for (final to in WTabBar.order) {
