@@ -108,4 +108,68 @@ void main() {
       }
     },
   );
+
+  group('catalog workout send (v2)', () {
+    // The capture's v1 requests (S10) are left to the native encoder's own
+    // fixtures above: it keeps a typed value's raw object in the key order
+    // Alkion sends, and the capture sent those keys sorted.
+    test(
+      'every captured v2 request encodes to the canonical size, hash and budget the server measured',
+      () {
+        var hashed = 0, sized = 0;
+        for (final capture in _cases) {
+          final golden = capture['canonical'] as Map?;
+          if (golden == null) continue;
+          final name = capture['case'] as String;
+          final wire = _bytes(uploadMap(capture['request'])['file']);
+          final command = uploadMap(jsonDecode(utf8.decode(wire)));
+          if (![
+            animusDefinitionV2,
+            animusWorkoutV2,
+          ].contains(command['semantic_version'])) {
+            continue;
+          }
+          final encoded = AnimusCommandBytes(command);
+          expect(encoded.wire.length, wire.length, reason: name);
+          // A command the server never prepared (refused while decoding)
+          // has no measured canonical form.
+          if (golden['canonical_bytes'] == 0) continue;
+          expect(
+            encoded.canonical.length,
+            golden['canonical_bytes'],
+            reason: name,
+          );
+          expect(
+            encoded.withinBudget,
+            (golden['canonical_bytes'] as int) <=
+                    (golden['canonical_limit'] as int) &&
+                wire.length <= animusWireLimit,
+            reason: name,
+          );
+          sized++;
+          if (golden['canonical_sha256'] == null) continue;
+          expect(
+            encoded.canonicalHash,
+            golden['canonical_sha256'],
+            reason: name,
+          );
+          hashed++;
+        }
+        expect(sized, 39);
+        expect(hashed, 27);
+      },
+    );
+  });
 }
+
+const _catalogFixtures = 'test/fixtures/animus_catalog_workout_upload';
+
+List<int> _bytes(Object? file) =>
+    File('$_catalogFixtures/$file').readAsBytesSync();
+
+Map<String, dynamic> _fixture(Object? file) =>
+    uploadMap(jsonDecode(utf8.decode(_bytes(file))));
+
+final _manifest = _fixture('manifest.json');
+
+final _cases = (_manifest['cases'] as List).map(uploadMap).toList();
