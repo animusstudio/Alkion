@@ -75,6 +75,11 @@ class Motion {
   /// How often the ambient canvas phase advances.
   static const ambientStep = Duration(milliseconds: 250);
 
+  /// Not an animation's length: the longest that motion running on tickers
+  /// alone, with no pointer down, keeps the display at its highest rate. A
+  /// rest countdown or a spinner then runs at the rate the system picks.
+  static const highRateLimit = Duration(seconds: 3);
+
   /// How far, in dp, the content of a tab or Progress section change starts
   /// from the side it came from and settles to rest over [fast].
   static const settleDistance = 12.0;

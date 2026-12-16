@@ -24,11 +24,16 @@ import '../theme/motion.dart';
 /// not count either. The app rests once neither has held for [rest], so the
 /// rate does not drop between two motions in a row.
 ///
+/// Motion on tickers alone, with no pointer down, keeps the rate for at most
+/// [limit]: a rest countdown or a spinner that runs on then rests the display
+/// until a pointer goes down or the tickers stop.
+///
 /// One message per change of state, never one per frame.
 class MotionFrameRate {
   MotionFrameRate({
     @visibleForTesting MethodChannel channel = _platform,
     @visibleForTesting this.rest = Motion.slow,
+    @visibleForTesting this.limit = Motion.highRateLimit,
   }) : _channel = channel;
 
   static const _platform = MethodChannel('dev.animusstudio.alkion/frame-rate');
@@ -45,11 +50,22 @@ class MotionFrameRate {
   /// How long nothing must move before the app counts as at rest.
   final Duration rest;
 
+  /// How long motion on tickers alone, with no pointer down, counts as
+  /// moving.
+  final Duration limit;
+
   final _pointers = <int>{};
   bool _started = false;
   bool _disposed = false;
   bool _moving = false;
   Timer? _rest;
+
+  /// Runs while tickers move with no pointer down; at its end the app rests.
+  Timer? _cap;
+
+  /// Whether the current run of ticker motion passed [limit]. It holds until
+  /// a pointer goes down or a frame ends with no ticker scheduled.
+  bool _capped = false;
 
   /// Whether the host was last told that the app moves.
   bool get moving => _moving;
@@ -71,6 +87,8 @@ class MotionFrameRate {
     _disposed = true;
     _rest?.cancel();
     _rest = null;
+    _cap?.cancel();
+    _cap = null;
     _pointers.clear();
     if (_started) {
       GestureBinding.instance.pointerRouter.removeGlobalRoute(_pointer);
@@ -78,9 +96,9 @@ class MotionFrameRate {
     if (_moving) _send(false);
   }
 
-  bool get _busy =>
-      _pointers.isNotEmpty ||
-      SchedulerBinding.instance.transientCallbackCount > 0;
+  bool get _ticking => SchedulerBinding.instance.transientCallbackCount > 0;
+
+  bool get _busy => _pointers.isNotEmpty || _ticking;
 
   void _frame(Duration _) {
     if (!_disposed) _update();
@@ -99,6 +117,19 @@ class MotionFrameRate {
   }
 
   void _update() {
+    if (_pointers.isNotEmpty) {
+      // A touch always counts, and the ticker motion after it counts anew.
+      _cap?.cancel();
+      _cap = null;
+      _capped = false;
+    } else if (_ticking) {
+      if (_capped) return;
+      _cap ??= Timer(limit, _capReached);
+    } else {
+      _cap?.cancel();
+      _cap = null;
+      _capped = false;
+    }
     if (_busy) {
       _rest?.cancel();
       _rest = null;
@@ -106,6 +137,19 @@ class MotionFrameRate {
     } else if (_moving) {
       _rest ??= Timer(rest, _rested);
     }
+  }
+
+  /// Ticker motion with no pointer down ran for [limit]: the app rests while
+  /// it goes on.
+  void _capReached() {
+    _cap = null;
+    if (_disposed) return;
+    if (_pointers.isNotEmpty || !_ticking) {
+      _update();
+      return;
+    }
+    _capped = true;
+    if (_moving) _send(false);
   }
 
   /// A ticker scheduled since the last frame or a pointer down since then
