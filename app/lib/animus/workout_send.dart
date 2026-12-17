@@ -222,6 +222,16 @@ final class AnimusWorkoutSender extends ChangeNotifier
             AnimusWorkoutSendIssue.unsupportedWorkout,
           );
         }
+        // So is an attempt of another translation, such as the native one,
+        // that its finish operation holds: never posted nor read back.
+        final frozenFinish = await _repository.attempt(selection.operationId);
+        if (frozenFinish != null &&
+            frozenFinish.row['translation_version'] !=
+                animusCatalogWorkoutTranslation) {
+          throw const WorkoutUploadBlocked(
+            AnimusWorkoutSendIssue.unsupportedWorkout,
+          );
+        }
         final saved = await _repository.summary(selection);
         if (saved.status == AnimusWorkoutSendStatus.needsReview &&
             saved.issue == AnimusWorkoutSendIssue.invalidValues) {
@@ -234,7 +244,6 @@ final class AnimusWorkoutSender extends ChangeNotifier
         // A frozen finish is retried and read back as frozen, never
         // translated again. Otherwise the same commands every time: nothing
         // is sent unless they translate and every definition can be written.
-        final frozenFinish = await _repository.attempt(selection.operationId);
         final translation = frozenFinish == null ? selection.translate() : null;
         for (final definition in translation?.definitions ?? const []) {
           await _checkDefinition(selection, binding, definition);
@@ -380,7 +389,8 @@ final class AnimusWorkoutSender extends ChangeNotifier
     final own = await _repository.attempt(operationId);
     if (own != null) {
       final base = own.command['base_revision'];
-      if (base is! int ||
+      if (own.row['translation_version'] != animusCatalogWorkoutTranslation ||
+          base is! int ||
           !listEquals(
             catalogCommandBytes(
               definition.command(operationId: operationId, baseRevision: base),

@@ -1571,6 +1571,104 @@ void main() {
     },
   );
 
+  // A native-translation attempt on an operation of a catalog selection,
+  // under the current binding, with [bytes].
+  Future<void> nativeAttempt(
+    FrozenWorkoutSelection selection,
+    String operation,
+    List<int> bytes,
+  ) => store.writeTransaction(
+    (tx) => tx
+        .execute('INSERT INTO operation_attempts VALUES(?,?,?,?,?,?,?,?,?,?)', [
+          tx.profileId,
+          'workouts',
+          operation,
+          _uuid.v4(),
+          animusWorkoutTranslation,
+          bytes,
+          sha256.convert(bytes).toString(),
+          localBytes(selection.binding),
+          '0',
+          '2030-01-01T00:02:00Z',
+        ]),
+  );
+
+  test(
+    'a native attempt a catalog selection\'s finish operation holds is never posted nor read back (C5)',
+    () async {
+      final selected = await sender.select(session);
+      final selection = await frozen(session);
+      expect(selection.catalog, isTrue);
+      // Constructed: unreachable today. The sender freezes only catalog
+      // attempts, and a profile the retired native send used holds its
+      // attempts under the native binding, another attachment. Here the
+      // finish operation holds an unacknowledged native attempt under the
+      // current binding, so only the translation guard keeps it local.
+      final bytes = utf8.encode(
+        jsonEncode({
+          'operation_id': selection.operationId,
+          'semantic_version': 'training-workout-v1',
+          'base_revision': 0,
+          'target': {'kind': 'workout', 'id': session},
+          'workout': {'action': 'finish', 'definition_bases': <Object?>[]},
+        }),
+      );
+      await nativeAttempt(selection, selection.operationId, bytes);
+      final posts = api.posts.length, gets = api.gets.length;
+      final before = await store.inventory();
+      await sender.send(selected);
+      expect(api.posts, hasLength(posts));
+      expect(api.gets, hasLength(gets));
+      expect(await store.inventory(), before);
+      final refused = await state(session);
+      expect(refused.status, AnimusWorkoutSendStatus.needsReview);
+      expect(refused.issue, AnimusWorkoutSendIssue.unsupportedWorkout);
+      // Tried again, it refuses again before any request.
+      await sender.send(refused);
+      expect(api.posts, hasLength(posts));
+      expect(api.gets, hasLength(gets));
+      expect(await store.inventory(), before);
+    },
+  );
+
+  test(
+    'a native attempt of a definition operation is refused before any request, even holding the catalog bytes (C5)',
+    () async {
+      final selected = await sender.select(session);
+      final selection = await frozen(session);
+      final definition = selection.translate().definitions.first;
+      final operation =
+          selection.definitions.firstWhere(
+                (d) => d['local_id'] == definition.exerciseId,
+              )['operation_id']
+              as String;
+      // Constructed: unreachable today, as above. The definition operation
+      // holds a native attempt whose bytes are the catalog command's, so
+      // only the translation check refuses it.
+      await nativeAttempt(
+        selection,
+        operation,
+        catalogCommandBytes(
+          definition.command(operationId: operation, baseRevision: 0),
+        ).wire,
+      );
+      final posts = api.posts.length, gets = api.gets.length;
+      final before = await store.inventory();
+      await sender.send(selected);
+      expect(api.posts, hasLength(posts));
+      expect(api.gets, hasLength(gets));
+      expect(await store.inventory(), before);
+      final refused = await state(session);
+      expect(refused.status, AnimusWorkoutSendStatus.needsReview);
+      expect(refused.issue, AnimusWorkoutSendIssue.unsupportedDefinition);
+      // Tried again, it refuses again before any request.
+      await sender.send(refused);
+      expect(api.posts, hasLength(posts));
+      expect(api.gets, hasLength(gets));
+      expect(await store.inventory(), before);
+    },
+  );
+
   test(
     'a selection refuses two definitions whose revisions one local operation wrote',
     () async {
