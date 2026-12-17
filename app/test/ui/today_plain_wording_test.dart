@@ -33,6 +33,8 @@ void main() {
         await h.open(
           tester,
           seed: (db) async {
+            // Weekly sets without catalog bytes, on purpose: Today's weekly
+            // tiles over such sets, beside the bodyweight lines under test.
             await seedStoredRows(db, dataOf(weeklyBytes()));
             await seedStoredRows(db, {
               'bodyweight_logs': [

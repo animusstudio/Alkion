@@ -392,6 +392,8 @@ void main() {
         tester,
         seed: (db) async {
           if (sets == null) return;
+          // Sets without catalog bytes, on purpose: History's volume over
+          // sets without catalog evidence (their stored `weight_kg` text).
           await seedStoredRows(
             db.store,
             dataOf(exportBytes([('s', daysBefore(0))], sets)),
