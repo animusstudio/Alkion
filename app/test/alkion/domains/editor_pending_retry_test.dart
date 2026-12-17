@@ -17,6 +17,7 @@ import 'package:alkion/ui/exercise_editor.dart';
 import 'package:alkion/ui/editor_guard.dart';
 import 'package:alkion/widgets/plan_form.dart';
 import 'package:alkion/store/local_store.dart';
+import '../../support/catalog_rows.dart';
 import 'local_screen_harness.dart';
 import 'prepared_intent_retry_test.dart' show FaultDatabase;
 import 'prepared_ui_retry_test.dart' show observeDialog;
@@ -69,6 +70,12 @@ Future<void> seedEditors(LocalStore store) async {
       'default_working_sets': null,
       'default_rir_low': 9,
       'default_rir_high': -1,
+      // A custom exercise: every exercise row carries its catalog bytes
+      // from schema 5.
+      'execution_definition_bytes': syntheticDefinitionBytes(
+        'ex',
+        label: 'Bench',
+      ),
     };
     final revision = await tx.writeRevision(
       ref,
@@ -83,7 +90,8 @@ Future<void> seedEditors(LocalStore store) async {
       sourceRevisionId: 'source-revision',
     );
   });
-  await seedExercise(store, 'other', 'Row');
+  await seedSyntheticContext(store, 'ex', label: 'Bench');
+  await seedExercise(store, 'other', 'Row', label: 'Row');
   final action = prepareDomain(
     store,
     RecordKind.trainingDay,
@@ -92,6 +100,7 @@ Future<void> seedEditors(LocalStore store) async {
     0,
     {
       'fields': {'name': 'Push', 'scheduled_weekday': 0},
+      'catalog_contract': 1,
       'slots': [
         for (var i = 0; i < 2; i++)
           {
@@ -103,6 +112,11 @@ Future<void> seedEditors(LocalStore store) async {
               'target_working_sets': null,
               'target_rir_low': 9,
               'target_rir_high': -1,
+              // Each slot pins its exercise's catalog selection.
+              ...syntheticSlotFields(
+                i == 0 ? 'ex' : 'other',
+                label: i == 0 ? 'Bench' : 'Row',
+              ),
             },
           },
       ],

@@ -97,6 +97,16 @@ class _ApplyFaults implements LocalDatabase {
 
 const exactKg = '80.125000000000000001';
 
+/// Opens [harness] on the explicit schema-4 store with [_seed]'s native rows.
+///
+/// The subject here is the native History set sheet: it opens only for a
+/// set without catalog bytes and writes native sets, which the data layer
+/// refuses from schema 5 (`catalog_bytes_required`). Until a product
+/// decision says what History does with such a set, these tests stay on the
+/// pre-catalog store; the catalog editor's case below runs on the current one.
+Future<void> _openNative(WidgetTester tester, ScreenHarness harness) =>
+    harness.open(tester, seed: _seed, preCatalogSchema4: true);
+
 Future<void> _seed(FixtureDatabase d) async {
   await seedExercise(d, 'bench', 'Bench');
   final date = DateTime(2026, 11, 2, 9);
@@ -133,7 +143,7 @@ void main() {
       (tester) async {
         final harness = ScreenHarness();
         addTearDown(harness.close);
-        await harness.open(tester, seed: _seed);
+        await _openNative(tester, harness);
         late _ApplyFaults fault;
         late SessionRepository repository;
         late ExerciseBlockData block;
@@ -358,7 +368,7 @@ void main() {
     (tester) async {
       final harness = ScreenHarness();
       addTearDown(harness.close);
-      await harness.open(tester, seed: _seed);
+      await _openNative(tester, harness);
       late _ApplyFaults fault;
       await tester.runAsync(() async {
         fault = _ApplyFaults(harness.database.store, afterCommit: false);
@@ -437,7 +447,7 @@ void main() {
     (tester) async {
       final harness = ScreenHarness();
       addTearDown(harness.close);
-      await harness.open(tester, seed: _seed);
+      await _openNative(tester, harness);
       late _ApplyFaults fault;
       await tester.runAsync(() async {
         fault = _ApplyFaults(harness.database.store, afterCommit: false);
@@ -543,7 +553,7 @@ void main() {
       'drops only its own owed changes and closes', (tester) async {
     final harness = ScreenHarness();
     addTearDown(harness.close);
-    await harness.open(tester, seed: _seed);
+    await _openNative(tester, harness);
     late _ApplyFaults fault;
     await tester.runAsync(() async {
       fault = _ApplyFaults(harness.database.store, afterCommit: false);
@@ -594,7 +604,7 @@ void main() {
     (tester) async {
       final harness = ScreenHarness();
       addTearDown(harness.close);
-      await harness.open(tester, seed: _seed);
+      await _openNative(tester, harness);
       late SessionRepository repository;
       late ExerciseBlockData block;
       late Exercise exercise;
@@ -685,7 +695,7 @@ void main() {
     (tester) async {
       final harness = ScreenHarness();
       addTearDown(harness.close);
-      await harness.open(tester, seed: _seed);
+      await _openNative(tester, harness);
       late _ApplyFaults fault;
       await tester.runAsync(() async {
         fault = _ApplyFaults(harness.database.store, afterCommit: true);
@@ -755,7 +765,7 @@ void main() {
     (tester) async {
       final harness = ScreenHarness();
       addTearDown(harness.close);
-      await harness.open(tester, seed: _seed);
+      await _openNative(tester, harness);
       late _ApplyFaults fault;
       await tester.runAsync(() async {
         fault = _ApplyFaults(harness.database.store, afterCommit: false);
@@ -826,7 +836,7 @@ void main() {
   ) async {
     final harness = ScreenHarness();
     addTearDown(harness.close);
-    await harness.open(tester, seed: _seed);
+    await _openNative(tester, harness);
     late _ApplyFaults fault;
     late Completer<void> slow;
     await tester.runAsync(() async {
@@ -975,7 +985,7 @@ void main() {
     (tester) async {
       final harness = ScreenHarness();
       addTearDown(harness.close);
-      await harness.open(tester, seed: _seed);
+      await _openNative(tester, harness);
       late _ApplyFaults fault;
       await tester.runAsync(() async {
         fault = _ApplyFaults(harness.database.store, afterCommit: true);

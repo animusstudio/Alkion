@@ -28,7 +28,12 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     dir = await Directory.systemTemp.createTemp('alkion-resume');
-    db = await FixtureDatabase.open(dir);
+    // Explicit pre-catalog store: the subject is the native finish writer
+    // (`prepareFinish` with native SetWrites), native History `addSet` and
+    // the controller's native `addBlock`/resume, which the data layer
+    // refuses from schema 5 (`catalog_bytes_required`). Task T2 of
+    // docs/plans/2026-12-17-catalog-send-follow-ups.md removes those paths.
+    db = await FixtureDatabase.openPreCatalogSchema4(dir);
     await db.initialize();
   });
 
