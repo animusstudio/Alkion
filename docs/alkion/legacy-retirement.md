@@ -42,9 +42,11 @@ Deferred, by owner decision on 2026-11-30:
   their evidence companions and `watchPrTopSets` are deleted. The columns stay,
   and so do the catalog-only top-set readers.
 - Data-layer refusal of non-catalog writes moves to the wave-3 catalog send
-  plan.
+  plan. Done there: writes without catalog bytes are refused from schema 5
+  ([storage](storage.md#legacy-profile-gate)).
 - 13 Animus native-send reopen tests are skipped until wave 3 restores
-  catalog-send coverage.
+  catalog-send coverage. Done there: they run on catalog workouts and no send
+  test is skipped.
 
 ## Runtime and delivery removal
 

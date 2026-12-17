@@ -149,7 +149,7 @@ The isolated body-preview build still cannot enable Animus.
 
 The [source cleanup](legacy-retirement.md) removed the retired backend,
 PowerSync service, deployment/API and legacy signing workflows. The app uses
-standalone SQLite with account-free local use and an optional explicitly configured manual native-workout sender. See the
+standalone SQLite with account-free local use and an optional explicitly configured manual sender of one finished catalog workout. See the
 [app README](../../app/README.md) for current commands: offline locked `get`,
 `analyze`, `test TEST=--concurrency=2`, check-only `format`, Linux `build` and
 debug `build-apk` through pinned FVM. Normal Android builds use an explicit
