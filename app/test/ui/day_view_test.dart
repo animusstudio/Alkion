@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:alkion/catalog/catalog.dart';
 import 'package:alkion/catalog_ui/catalog_media_widgets.dart';
 import 'package:alkion/catalog_ui/catalog_scope.dart';
 import 'package:alkion/data/models.dart';
+import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/store/local_store.dart';
@@ -17,6 +19,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import '../support/catalog_rows.dart';
 import '../support/memory_catalog_state.dart';
 import '../support/screen_harness.dart';
 
@@ -89,15 +92,9 @@ class _GateDatabase extends RealZoneDatabase {
   }
 }
 
-/// A memory catalog with one variant that has reviewed owner artwork; `ex1`
-/// (Bench Press) is backed by it, `ex2` (Barbell Row) stays owned. The map
-/// only serves slots without a catalog selection (a pre-catalog store); a
+/// A memory catalog with one variant that has reviewed owner artwork. A
 /// slot's stored selection names its choice.
-MemoryCatalogState _catalog() {
-  final state = MemoryCatalogState.synthetic(artwork: true);
-  state.exercises['ex1'] = CatalogChoice.variant(syntheticArtworkVariantId);
-  return state;
-}
+MemoryCatalogState _catalog() => MemoryCatalogState.synthetic(artwork: true);
 
 class _Calls {
   int edit = 0, close = 0;
@@ -539,7 +536,6 @@ void main() {
     final semantics = tester.ensureSemantics();
     final catalog = _catalog();
     addTearDown(catalog.dispose);
-    catalog.exercises['ex2'] = CatalogChoice.custom('Barbell Row', 'load_reps');
     await harness.open(tester, seed: _seed);
     await mount(tester, catalog: catalog);
     await settleUntilFound(tester, workingSets, where: 'catalog day view');
@@ -579,42 +575,50 @@ void main() {
     await harness.unmount(tester);
   });
 
-  testWidgets('a row without a catalog choice opens nothing', (tester) async {
-    final semantics = tester.ensureSemantics();
-    final catalog = _catalog();
-    addTearDown(catalog.dispose);
-    // A slot without a catalog selection, which DayView resolves through
-    // the catalog's exercise map: only the pre-catalog schema-4 store holds
-    // such a slot (one without catalog bytes is refused from schema 5).
-    await harness.open(tester, seed: _seed, preCatalogSchema4: true);
-    await mount(tester, catalog: catalog);
-    await settleUntilFound(tester, workingSets, where: 'catalog day view');
-    // `ex2` has no catalog or custom choice.
-    final row = find.byKey(const ValueKey('day-view-row-d1-i1'));
-    expect(tester.getSemantics(row).flagsCollection.isButton, isFalse);
-    await tester.tap(row);
-    await settleReal(tester, ticks: 8);
-    expect(find.byType(BottomSheet), findsNothing);
-    semantics.dispose();
-    await harness.unmount(tester);
-  });
-
   testWidgets('a row whose choice cannot be resolved opens nothing', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    final catalog = _catalog();
-    addTearDown(catalog.dispose);
-    // A measurement profile the bundle does not have.
-    catalog.exercises['ex2'] = CatalogChoice.custom(
-      'Synthetic unknown',
-      'synthetic_missing_profile',
+    // A bundle need not carry every measurement profile: this one lacks
+    // the profile of the custom selection `d1-i1` pins.
+    const missing = 'reps_distance_optional';
+    final source = syntheticCatalogSource(artwork: true);
+    final variants = source['variants'] as List;
+    final gone = {
+      for (final v in variants)
+        if (v['measurement_profile'] == missing) v['id'],
+    };
+    variants.removeWhere((v) => gone.contains(v['id']));
+    (source['muscle_profiles'] as List).removeWhere(
+      (m) => gone.contains(m['variant_id']),
     );
-    // A slot without a catalog selection, which DayView resolves through
-    // the catalog's exercise map: only the pre-catalog schema-4 store holds
-    // such a slot (one without catalog bytes is refused from schema 5). A
-    // stored selection always names a choice whose profile it carries.
-    await harness.open(tester, seed: _seed, preCatalogSchema4: true);
+    (source['measurement_profiles'] as List).removeWhere(
+      (p) => p['key'] == missing,
+    );
+    final catalog = MemoryCatalogState(
+      CatalogBundle.fromBytes(utf8.encode(jsonEncode(source))),
+    );
+    addTearDown(catalog.dispose);
+    expect(catalog.bundle.measurementProfiles.containsKey(missing), isFalse);
+    await harness.open(
+      tester,
+      seed: (d) async {
+        await _seed(d);
+        await d.execute(
+          "UPDATE day_template_items SET catalog_selection_bytes=? "
+          "WHERE id='d1-i1'",
+          [
+            localBytes(
+              syntheticSelection(
+                'ex2',
+                profile: missing,
+                label: 'Barbell Row',
+              ).toJson(),
+            ),
+          ],
+        );
+      },
+    );
     await mount(tester, catalog: catalog);
     await settleUntilFound(tester, workingSets, where: 'catalog day view');
     final row = find.byKey(const ValueKey('day-view-row-d1-i1'));
