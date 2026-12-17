@@ -223,6 +223,31 @@ void main() {
     expect(host.evidence.metrics['repetitions']!.raw, '007');
   });
 
+  testWidgets('an unparseable number keeps the entry sheet open and edits '
+      'nothing', (tester) async {
+    final host = _Host(_evidence('load_reps'));
+    addTearDown(host.dispose);
+    await tester.pumpWidget(host.app());
+    final original = host.evidence.toJson();
+    final l = AppLocalizations.of(tester.element(find.byType(Scaffold)));
+    await _open(tester, 'reported_load');
+    // A lone separator passes the field's character filter but is no number.
+    await tester.enterText(_field, '.');
+    await tester.tap(_done);
+    await tester.pumpAndSettle();
+    expect(_field, findsOneWidget, reason: 'the sheet stays open');
+    expect(l.numberEntryInvalid, 'Enter a number');
+    expect(find.text(l.numberEntryInvalid), findsOneWidget);
+    expect(host.edits, isEmpty);
+    expect(host.evidence.toJson(), original);
+    // A number then commits as usual.
+    await tester.enterText(_field, '20');
+    await tester.tap(_done);
+    await tester.pumpAndSettle();
+    expect(_field, findsNothing);
+    expect(host.edits, [('reported_load', '20', 'kg')]);
+  });
+
   testWidgets('lb evidence survives kg/lb display, untouched Done and cancel', (
     tester,
   ) async {
