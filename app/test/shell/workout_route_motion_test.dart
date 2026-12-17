@@ -386,7 +386,11 @@ void main() {
       // ── Finish: the summary takes over under cover; leaving it uncovers
       // History without the indicator.
       final controller = manager.active!;
-      // Warm-ups first, then one working set.
+      // One working set. A catalog warm-up with no earlier warm-up has no
+      // values to log, so the first working set, which the earlier workout
+      // prefilled, is the live set.
+      controller.focusSet(controller.draft.blocks.first.workingSets.first);
+      await settleReal(tester, ticks: 5);
       for (var i = 0; i < 6 && controller.doneWork == 0; i++) {
         await tester.tap(find.byKey(const Key('log-set-bar')));
         await settleReal(tester, ticks: 5);

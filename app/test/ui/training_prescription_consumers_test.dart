@@ -46,7 +46,11 @@ Future<FinishedSession> finished(
     );
     final block = c.draft.blocks.first;
     final set = block.workingSets.first;
-    c.toggleDone(block, set);
+    // The seeded slots are catalog ones: the set carries typed values.
+    c
+      ..updateCatalogMetric(set, 'reported_load', '60')
+      ..updateCatalogMetric(set, 'repetitions', '8')
+      ..toggleDone(block, set);
     c.setRirFromPrompt(set, rir);
     await c.flushPersistence();
     await c.commitFinish(WorkoutRepository.local(h.database));
@@ -375,7 +379,11 @@ void main() {
           c.addSet(block);
           final added = block.workingSets.last;
           expect(added.rir, isNull);
-          c.toggleDone(block, added);
+          // A catalog set: it carries the values typed.
+          c
+            ..updateCatalogMetric(added, 'reported_load', '60')
+            ..updateCatalogMetric(added, 'repetitions', '8')
+            ..toggleDone(block, added);
           final id = await finishWorkout(
             c,
             manager,
@@ -572,7 +580,12 @@ void main() {
       (tester) async {
         final h = ScreenHarness();
         addTearDown(h.close);
-        await h.open(tester);
+        // The refusal of a native slot (no catalog selection) at a fresh
+        // start: the live workout controller's `buildFromTemplate` path for
+        // such a slot, which only the pre-catalog schema-4 store still
+        // reaches (a slot without catalog bytes is refused from schema 5).
+        // The catalog send follow-ups plan (T2) removes that path.
+        await h.open(tester, preCatalogSchema4: true);
         setPhone(tester, width: 412);
         late DayTemplate day;
         late SessionManager manager;

@@ -164,16 +164,8 @@ void main() {
       expect(progressVisible(tester), isTrue);
       await settleUntilFound(
         tester,
-        // Progress opens on the Overview. This harness store predates the
-        // catalog execution schema (the app always opens the current one),
-        // so the Overview's set read reports its plain unavailable state;
-        // catalog Progress has its own sweeps in
-        // test/ui/progress_screen_test.dart and progress_layout_test.dart.
-        find.byWidgetPredicate(
-          (w) =>
-              w.key == const Key('progress-overview-empty') ||
-              w.key == const Key('progress-overview-unavailable'),
-        ),
+        // Progress opens on the Overview, over the seeded catalog sets.
+        find.byKey(const Key('progress-overview')),
         where: 'Progress $name',
       );
       // The title and the scope line sit above the switcher (A4).
