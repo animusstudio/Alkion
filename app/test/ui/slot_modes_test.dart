@@ -104,45 +104,46 @@ SlotDraft row({
 );
 
 void main() {
-  group('reps, legacy slot', () {
-    test('mode follows the columns, then exercise defaults, then 8', () {
-      expect(repsMode(row(), bench), RepsMode.fixed);
-      expect(slotReps(row(), bench), (low: 8, high: 8));
-      expect(repsMode(row(), benchDefaults), RepsMode.range);
-      expect(slotReps(row(), benchDefaults), (low: 6, high: 10));
-      final fixed = row(fields: {'target_rep_low': 5, 'target_rep_high': 5});
+  // Rep columns of a slot (every slot carries a selection, catalog send
+  // follow-ups D3; `load_reps` measures repetitions).
+  group('reps, slot columns', () {
+    SlotDraft columns([Map<String, Object?> fields = const {}]) =>
+        row(profile: 'load_reps', fields: fields);
+
+    test('mode follows the columns, then exercise defaults, then none', () {
+      expect(repsMode(columns(), bench), isNull);
+      expect(slotReps(columns(), bench), isNull);
+      expect(repsMode(columns(), benchDefaults), RepsMode.range);
+      expect(slotReps(columns(), benchDefaults), (low: 6, high: 10));
+      final fixed = columns({'target_rep_low': 5, 'target_rep_high': 5});
       expect(repsMode(fixed, benchDefaults), RepsMode.fixed);
       expect(slotReps(fixed, benchDefaults), (low: 5, high: 5));
-      final range = row(fields: {'target_rep_low': 8, 'target_rep_high': 12});
+      final range = columns({'target_rep_low': 8, 'target_rep_high': 12});
       expect(repsMode(range, bench), RepsMode.range);
       expect(hasRepsRow(range), isTrue);
-      expect(hasLoadRow(range), isFalse);
-    });
-
-    test('Fixed writes both columns only', () {
-      final d = row(fields: {'target_rep_low': 8, 'target_rep_high': 12});
-      applyRepsFixed(d, 10);
-      expect((d.repLow, d.repHigh), (10, 10));
-      expect(d.changedFields, {'target_rep_low', 'target_rep_high'});
-      expect(d.catalogTargets, isEmpty);
-      expect(repsMode(d, bench), RepsMode.fixed);
-      expect(saved(d).patch, {'target_rep_low': 10, 'target_rep_high': 10});
     });
 
     test('Range writes both columns; equal bounds are Fixed', () {
-      final d = row();
+      final d = columns();
       applyRepsRange(d, 6, 9);
       expect((d.repLow, d.repHigh), (6, 9));
       expect(repsMode(d, bench), RepsMode.range);
       applyReps(d, 7, 7);
       expect((d.repLow, d.repHigh), (7, 7));
+      expect(repsMode(d, bench), RepsMode.fixed);
       applyReps(d, 7, 11);
       expect((d.repLow, d.repHigh), (7, 11));
-      expect(d.changedFields, {'target_rep_low', 'target_rep_high'});
+      // Fixed also wrote, and Range removed, the repetitions target.
+      expect(d.changedFields, {
+        'target_rep_low',
+        'target_rep_high',
+        'catalogTargets',
+      });
+      expect(d.catalogTargets, isEmpty);
     });
 
     test('out-of-range or inverted pairs are refused', () {
-      final d = row();
+      final d = columns();
       expect(() => applyRepsFixed(d, 0), throwsRangeError);
       expect(() => applyRepsFixed(d, 100), throwsRangeError);
       expect(() => applyRepsRange(d, 9, 8), throwsRangeError);
@@ -151,15 +152,14 @@ void main() {
     });
 
     test('unknown imported rep text is unavailable until touched', () {
-      final d = row(
-        fields: {'target_rep_low': 'unknown', 'target_rep_high': 12},
-      );
+      final d = columns({'target_rep_low': 'unknown', 'target_rep_high': 12});
       expect(slotReps(d, bench), isNull);
       expect(repsMode(d, bench), isNull);
       expect(saved(d).patch, isEmpty);
       applyRepsFixed(d, 8);
       expect(repsMode(d, bench), RepsMode.fixed);
-      expect(saved(d).patch, {'target_rep_low': 8, 'target_rep_high': 8});
+      expect(saved(d).patch, containsPair('target_rep_low', 8));
+      expect(saved(d).patch, containsPair('target_rep_high', 8));
     });
   });
 

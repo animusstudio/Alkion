@@ -11,6 +11,7 @@ import 'package:alkion/ui/exercise_editor.dart';
 import 'package:alkion/ui/editor_guard.dart';
 import 'package:alkion/widgets/plan_form.dart';
 import '../support/app_fonts.dart';
+import '../support/catalog_rows.dart';
 import '../support/l10n_harness.dart';
 import '../alkion/domains/local_screen_harness.dart';
 
@@ -113,6 +114,7 @@ void main() {
       final slot = DaySlotState(
         draft: SlotDraft(
           exerciseId: 'plain',
+          catalog: syntheticSelection('plain'),
           workSets: 3,
           repLow: 8,
           repHigh: 12,
@@ -136,6 +138,7 @@ void main() {
     final slot = DaySlotState(
       draft: SlotDraft(
         exerciseId: 'plain',
+        catalog: syntheticSelection('plain'),
         workSets: 3,
         repLow: 8,
         repHigh: 8,
@@ -158,6 +161,7 @@ void main() {
       final slot = DaySlotState(
         draft: SlotDraft(
           exerciseId: 'plain',
+          catalog: syntheticSelection('plain'),
           workSets: 3,
           repLow: 8,
           repHigh: 12,
@@ -297,6 +301,7 @@ void main() {
       final slot = DaySlotState(
         draft: SlotDraft(
           exerciseId: 'plain',
+          catalog: syntheticSelection('plain'),
           workSets: 3,
           warmupSets: 0,
           repLow: 8,
