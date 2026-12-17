@@ -1151,6 +1151,67 @@ void main() {
     },
   );
 
+  group('read with no connection', () {
+    test('a sent workout stays Sent, from local evidence only', () async {
+      await sender.send(await sender.select(session));
+      expect((await state(session)).status, AnimusWorkoutSendStatus.sent);
+      final posts = api.posts.length, gets = api.gets.length;
+      await connection.disconnect();
+      final read = await state(session);
+      expect(read.status, AnimusWorkoutSendStatus.sent);
+      expect(read.readBackVerified, isTrue);
+      expect(read.issue, isNull);
+      expect(api.posts, hasLength(posts));
+      expect(api.gets, hasLength(gets));
+    });
+
+    test('a sent workout keeps its own issue: the copy check failed', () async {
+      api.failRead = true;
+      await sender.send(await sender.select(session));
+      await connection.disconnect();
+      final requests = api.posts.length + api.gets.length;
+      final read = await state(session);
+      expect(read.status, AnimusWorkoutSendStatus.sent);
+      expect(read.readBackVerified, isFalse);
+      expect(read.issue, AnimusWorkoutSendIssue.readBackFailed);
+      expect(api.posts.length + api.gets.length, requests);
+    });
+
+    test('a workout not sent still asks for a connection', () async {
+      await sender.select(session);
+      await connection.disconnect();
+      final read = await state(session);
+      expect(read.status, AnimusWorkoutSendStatus.needsReview);
+      expect(read.issue, AnimusWorkoutSendIssue.notConnected);
+    });
+
+    test('an uncertain workout still asks for a connection', () async {
+      api.loseFinish = true;
+      await sender.send(await sender.select(session));
+      expect((await state(session)).status, AnimusWorkoutSendStatus.uncertain);
+      await connection.disconnect();
+      final read = await state(session);
+      expect(read.status, AnimusWorkoutSendStatus.needsReview);
+      expect(read.issue, AnimusWorkoutSendIssue.notConnected);
+    });
+
+    test(
+      'a sent workout under another account is still another scope',
+      () async {
+        await sender.send(await sender.select(session));
+        await connection.disconnect();
+        auth.subject = 'another-subject';
+        await connection.connect();
+        await connection.confirm();
+        final posts = api.posts.length;
+        final read = await state(session);
+        expect(read.status, AnimusWorkoutSendStatus.needsReview);
+        expect(read.issue, AnimusWorkoutSendIssue.differentScope);
+        expect(api.posts, hasLength(posts));
+      },
+    );
+  });
+
   test(
     'a backup restore keeps uncertain request bytes and cannot rebind them to the new generation',
     () async {

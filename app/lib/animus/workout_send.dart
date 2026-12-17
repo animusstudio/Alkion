@@ -175,7 +175,19 @@ final class AnimusWorkoutSender extends ChangeNotifier
       frozen = await _repository.load(sessionId);
       if (frozen == null) return cached;
       final summary = await _repository.summary(frozen);
-      final binding = _binding();
+      final Map<String, dynamic> binding;
+      try {
+        binding = _binding();
+      } on WorkoutUploadBlocked catch (e) {
+        // Sent stays Sent with no connection: the stored outcome is local
+        // evidence, read with no request. Any other state, or a connection
+        // to another scope, is judged as before.
+        if (e.issue == AnimusWorkoutSendIssue.notConnected &&
+            summary.status == AnimusWorkoutSendStatus.sent) {
+          return summary;
+        }
+        rethrow;
+      }
       await _repository.check(binding, frozen);
       await _recovery(binding).checkReady();
       return cached ?? summary;
