@@ -40,6 +40,7 @@ AnimusWorkoutSelection _selection({
   AnimusWorkoutSendIssue? issue,
   bool verified = false,
   String? serverReason,
+  int? httpStatus,
   String selectionId = 'original-frozen-selection',
 }) => AnimusWorkoutSelection(
   sessionId: _session,
@@ -53,6 +54,7 @@ AnimusWorkoutSelection _selection({
   issue: issue,
   readBackVerified: verified,
   serverReason: serverReason,
+  httpStatus: httpStatus,
 );
 
 class _Sender extends ChangeNotifier implements AnimusWorkoutSendPort {
@@ -907,12 +909,17 @@ void main() {
     const failed = AnimusSendMessage.failed,
         failedDetails = AnimusSendMessage.failedDetails,
         staysLocal = AnimusSendMessage.staysLocal;
-    // One row: the state, its front message, and whether the button can be
-    // pressed while connected. [frozen] is false for what `select` refuses
-    // with, which freezes nothing.
+    // One row: the state, with the HTTP status and server reason of the
+    // reply behind its issue, its front message, and whether the button can
+    // be pressed while connected, which is where Try again may be offered.
+    // [frozen] is false for what `select` refuses with, which freezes
+    // nothing. Each status and reason pair is the one the captured cases
+    // named in the row's comment were answered with.
     ({
       AnimusWorkoutSendStatus status,
       AnimusWorkoutSendIssue? issue,
+      int? http,
+      String? reason,
       AnimusSendMessage? message,
       bool enabled,
       bool frozen,
@@ -923,9 +930,13 @@ void main() {
       AnimusSendMessage? message, {
       required bool enabled,
       bool frozen = true,
+      int? http,
+      String? reason,
     }) => (
       status: status,
       issue: issue,
+      http: http,
+      reason: reason,
       message: message,
       enabled: enabled,
       frozen: frozen,
@@ -965,6 +976,32 @@ void main() {
         AnimusSendMessage.wrongAccount,
         enabled: true,
       ),
+      // 50 (another data space) and 36 (a definition the server does not
+      // have): the same 403 and body, so both read as the wrong account.
+      row(
+        review,
+        AnimusWorkoutSendIssue.accessDenied,
+        AnimusSendMessage.wrongAccount,
+        enabled: true,
+        http: 403,
+      ),
+      // Constructed (no capture holds a 401): Animus refused the sign-in
+      // after its one refresh, on an action or on discovery.
+      row(
+        review,
+        AnimusWorkoutSendIssue.accessDenied,
+        AnimusSendMessage.signInAgain,
+        enabled: true,
+        http: 401,
+      ),
+      row(
+        unsupported,
+        AnimusWorkoutSendIssue.accessDenied,
+        AnimusSendMessage.signInAgain,
+        enabled: true,
+        frozen: false,
+        http: 401,
+      ),
       row(
         review,
         AnimusWorkoutSendIssue.differentScope,
@@ -983,6 +1020,24 @@ void main() {
         AnimusWorkoutSendIssue.capabilityMissing,
         AnimusSendMessage.needsUpdate,
         enabled: true,
+      ),
+      // 16, 43.
+      row(
+        review,
+        AnimusWorkoutSendIssue.capabilityMissing,
+        AnimusSendMessage.needsUpdate,
+        enabled: true,
+        http: 422,
+        reason: 'unknown_catalog_revision',
+      ),
+      // 17 to 20, 37.
+      row(
+        review,
+        AnimusWorkoutSendIssue.capabilityMissing,
+        AnimusSendMessage.needsUpdate,
+        enabled: true,
+        http: 400,
+        reason: 'catalog_pin_mismatch',
       ),
       row(
         unsupported,
@@ -992,11 +1047,31 @@ void main() {
         frozen: false,
       ),
       // A server refusal of the values: not tried again, Details says why.
+      // 21 to 29.
       row(
         review,
         AnimusWorkoutSendIssue.invalidValues,
         failedDetails,
         enabled: false,
+        http: 400,
+        reason: 'measurement_mismatch',
+      ),
+      // 34.
+      row(
+        review,
+        AnimusWorkoutSendIssue.invalidValues,
+        failedDetails,
+        enabled: false,
+        http: 422,
+        reason: 'definition_not_v2',
+      ),
+      // 51: a finish refused with no reason.
+      row(
+        review,
+        AnimusWorkoutSendIssue.invalidValues,
+        failedDetails,
+        enabled: false,
+        http: 400,
       ),
       // Refused locally before anything was frozen: refused every time.
       row(
@@ -1038,17 +1113,38 @@ void main() {
         enabled: false,
         frozen: false,
       ),
+      // 52.
       row(
         review,
         AnimusWorkoutSendIssue.requestTooLarge,
         staysLocal,
         enabled: false,
+        http: 413,
       ),
       row(
         review,
         AnimusWorkoutSendIssue.dependencyFailed,
         failed,
         enabled: true,
+      ),
+      // 38: a definition refused with no reason; the same bytes may be
+      // taken once Animus is fixed.
+      row(
+        review,
+        AnimusWorkoutSendIssue.dependencyFailed,
+        failed,
+        enabled: true,
+        http: 400,
+      ),
+      // 35 (a deleted definition), 40 (a stale definition revision), 10
+      // (an operation reused with other bytes): a 409 that the same bytes
+      // meet again. Details, and no Try again.
+      row(
+        review,
+        AnimusWorkoutSendIssue.dependencyFailed,
+        failedDetails,
+        enabled: false,
+        http: 409,
       ),
       row(
         uncertain,
@@ -1098,6 +1194,8 @@ void main() {
       ({
         AnimusWorkoutSendStatus status,
         AnimusWorkoutSendIssue? issue,
+        int? http,
+        String? reason,
         AnimusSendMessage? message,
         bool enabled,
         bool frozen,
@@ -1107,18 +1205,29 @@ void main() {
       status: c.status,
       issue: c.issue,
       selectionId: c.frozen ? 'original-frozen-selection' : '',
-      serverReason: c.issue == AnimusWorkoutSendIssue.invalidValues && c.frozen
-          ? 'measurement_mismatch'
-          : null,
+      serverReason: c.reason,
+      httpStatus: c.http,
     );
+    String where(
+      ({
+        AnimusWorkoutSendStatus status,
+        AnimusWorkoutSendIssue? issue,
+        int? http,
+        String? reason,
+        AnimusSendMessage? message,
+        bool enabled,
+        bool frozen,
+      })
+      c,
+    ) => '${c.status} ${c.issue} ${c.http} ${c.reason} frozen ${c.frozen}';
 
     test('one function maps every state to one of the messages', () {
       for (final c in cases) {
-        expect(
-          animusSendMessage(selectionOf(c)),
-          c.message,
-          reason: '${c.status} ${c.issue} frozen ${c.frozen}',
-        );
+        expect(animusSendMessage(selectionOf(c)), c.message, reason: where(c));
+        // Try again goes with a message where the button can be pressed.
+        if (c.message != null) {
+          expect(animusSendOffersRetry(c.message), c.enabled, reason: where(c));
+        }
       }
       expect(
         {for (final c in cases) ?c.issue},
@@ -1154,7 +1263,9 @@ void main() {
         sender.current = selectionOf(c);
         await tester.pumpWidget(_wrap(sender, connection));
         await _pump(tester);
-        final where = '${c.status} ${c.issue} frozen ${c.frozen}';
+        final where =
+            '${c.status} ${c.issue} ${c.http} ${c.reason} '
+            'frozen ${c.frozen}';
         final message = c.message;
         final front = find.byKey(_frontKey);
         final frontText = front.evaluate().isEmpty
@@ -1210,12 +1321,17 @@ void main() {
           );
         }
         expect(
-          find.text(l.animusSendServerReason('measurement_mismatch')),
-          c.issue == AnimusWorkoutSendIssue.invalidValues && c.frozen
-              ? findsOneWidget
-              : findsNothing,
+          find.byKey(const Key('animus-workout-send-server-reason')),
+          c.reason == null ? findsNothing : findsOneWidget,
           reason: where,
         );
+        if (c.reason case final String reason) {
+          expect(
+            find.text(l.animusSendServerReason(reason)),
+            findsOneWidget,
+            reason: where,
+          );
+        }
         expect(tester.takeException(), isNull, reason: where);
         await tester.pumpWidget(const SizedBox());
       }
@@ -1351,53 +1467,61 @@ void main() {
         'button can be pressed, but for a missing connection', (tester) async {
       final l = lookupAppLocalizations(const Locale('en'));
       final retry = l.animusSendRetry.toLowerCase();
-      // Every status x issue x frozen x verified x connected. None is
-      // skipped: combinations the sender never produces (a ready or sent
-      // state with a refusal issue, a verified unsent state) are checked
-      // too, so a new mapping cannot slip through an unlisted state.
+      // Every status x issue x HTTP status x frozen x verified x connected.
+      // None is skipped: combinations the sender never produces (a ready or
+      // sent state with a refusal issue, a verified unsent state, a status
+      // with an issue no reply gives) are checked too, so a new mapping
+      // cannot slip through an unlisted state. The HTTP statuses are none
+      // and every one the message reads (401, 403, 409).
+      const statuses = [null, 401, 403, 409];
       var checked = 0;
       for (final connected in [false, true]) {
         if (connected) await connect();
         expect(connection.confirmed, connected);
         for (final status in AnimusWorkoutSendStatus.values) {
           for (final issue in [null, ...AnimusWorkoutSendIssue.values]) {
-            for (final frozen in [false, true]) {
-              for (final verified in [false, true]) {
-                final where =
-                    '$status $issue frozen $frozen verified $verified '
-                    'connected $connected';
-                sender.current = _selection(
-                  status: status,
-                  issue: issue,
-                  verified: verified,
-                  selectionId: frozen ? 'original-frozen-selection' : '',
-                );
-                await tester.pumpWidget(_wrap(sender, connection));
-                await _pump(tester);
-                final front = find.byKey(_frontKey);
-                final frontText = front.evaluate().isEmpty
-                    ? ''
-                    : tester.widget<Text>(front).data!;
-                final label = tester
-                    .widget<Text>(
-                      find.descendant(
-                        of: find.byKey(_sendKey),
-                        matching: find.byType(Text),
-                      ),
-                    )
-                    .data!;
-                final pressable =
-                    tester.widget<TextButton>(find.byKey(_sendKey)).onPressed !=
-                    null;
-                final offersRetry =
-                    label == l.animusSendRetry ||
-                    frontText.toLowerCase().contains(retry);
-                if (offersRetry && connected) {
-                  expect(pressable, isTrue, reason: where);
+            for (final http in statuses) {
+              for (final frozen in [false, true]) {
+                for (final verified in [false, true]) {
+                  final where =
+                      '$status $issue $http frozen $frozen verified $verified '
+                      'connected $connected';
+                  sender.current = _selection(
+                    status: status,
+                    issue: issue,
+                    httpStatus: http,
+                    verified: verified,
+                    selectionId: frozen ? 'original-frozen-selection' : '',
+                  );
+                  await tester.pumpWidget(_wrap(sender, connection));
+                  await _pump(tester);
+                  final front = find.byKey(_frontKey);
+                  final frontText = front.evaluate().isEmpty
+                      ? ''
+                      : tester.widget<Text>(front).data!;
+                  final label = tester
+                      .widget<Text>(
+                        find.descendant(
+                          of: find.byKey(_sendKey),
+                          matching: find.byType(Text),
+                        ),
+                      )
+                      .data!;
+                  final pressable =
+                      tester
+                          .widget<TextButton>(find.byKey(_sendKey))
+                          .onPressed !=
+                      null;
+                  final offersRetry =
+                      label == l.animusSendRetry ||
+                      frontText.toLowerCase().contains(retry);
+                  if (offersRetry && connected) {
+                    expect(pressable, isTrue, reason: where);
+                  }
+                  expect(sender.sent, isEmpty, reason: where);
+                  await tester.pumpWidget(const SizedBox());
+                  checked++;
                 }
-                expect(sender.sent, isEmpty, reason: where);
-                await tester.pumpWidget(const SizedBox());
-                checked++;
               }
             }
           }
@@ -1408,6 +1532,7 @@ void main() {
         2 *
             AnimusWorkoutSendStatus.values.length *
             (AnimusWorkoutSendIssue.values.length + 1) *
+            statuses.length *
             2 *
             2,
       );

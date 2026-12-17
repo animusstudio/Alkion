@@ -348,6 +348,9 @@ class CatalogSendApi implements AnimusUploadHttpPort {
   /// Constructed: every request answered 401 with an empty body.
   bool always401 = false;
 
+  /// Constructed: every finish answered 401 with an empty body.
+  bool unauthorizedFinish = false;
+
   /// The next finish never reaches the server: the connection drops first.
   bool dropFinish = false;
 
@@ -529,6 +532,9 @@ class CatalogSendApi implements AnimusUploadHttpPort {
     final command = uploadMap(jsonDecode(utf8.decode(body)));
     final operation = command['operation_id'] as String,
         target = uploadMap(command['target'])['id'] as String;
+    if (unauthorizedFinish && command['workout'] != null) {
+      return response([], status: 401);
+    }
     if (dropFinish && command['workout'] != null) {
       dropFinish = false;
       throw const AnimusHttpFailure(AnimusHttpFailureKind.offline);

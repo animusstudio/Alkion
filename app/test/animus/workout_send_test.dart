@@ -24,6 +24,8 @@ import 'package:alkion/recovery/backup.dart';
 import 'package:alkion/recovery/restore.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/store/local_store.dart';
+import 'package:alkion/ui/animus_workout_send.dart'
+    show AnimusSendMessage, animusSendMessage;
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
@@ -800,48 +802,74 @@ void main() {
     );
   }
 
-  for (final (reply, issue, reason, retry) in [
+  // Each captured refusal of a finish, with the stored issue, the front
+  // message its status and reason give (D5), and whether the sender takes
+  // the same bytes again when asked.
+  for (final (reply, issue, reason, message, retry) in [
     (
       '43-workout-revision-unknown-to-server',
       AnimusWorkoutSendIssue.capabilityMissing,
       'unknown_catalog_revision',
+      AnimusSendMessage.needsUpdate,
       true,
     ),
     (
       '17-workout-variant-revision-mismatch',
       AnimusWorkoutSendIssue.capabilityMissing,
       'catalog_pin_mismatch',
+      AnimusSendMessage.needsUpdate,
       true,
     ),
     (
       '34-workout-v1-definition',
       AnimusWorkoutSendIssue.invalidValues,
       'definition_not_v2',
+      AnimusSendMessage.failedDetails,
       false,
     ),
     (
       '21-workout-metric-key-outside-profile',
       AnimusWorkoutSendIssue.invalidValues,
       'measurement_mismatch',
+      AnimusSendMessage.failedDetails,
       false,
     ),
-    // Captured refusals that name no reason, only an error: today's
-    // reading of their status, kept for a retry of the same bytes.
+    // Captured refusals that name no reason, only an error. A 409 conflicts
+    // with what the server holds; the same bytes meet it again, so the front
+    // offers no Try again, though the sender still takes them if asked.
     (
       '35-workout-deleted-definition',
       AnimusWorkoutSendIssue.dependencyFailed,
       null,
+      AnimusSendMessage.failedDetails,
       true,
     ),
+    (
+      '40-workout-stale-definition-revision',
+      AnimusWorkoutSendIssue.dependencyFailed,
+      null,
+      AnimusSendMessage.failedDetails,
+      true,
+    ),
+    // A definition the server does not have answers 403 with the same body
+    // as a data space the account does not hold (50): the two read alike.
     (
       '36-workout-missing-definition',
       AnimusWorkoutSendIssue.accessDenied,
       null,
+      AnimusSendMessage.wrongAccount,
+      true,
+    ),
+    (
+      '50-workout-wrong-space',
+      AnimusWorkoutSendIssue.accessDenied,
+      null,
+      AnimusSendMessage.wrongAccount,
       true,
     ),
   ]) {
     test(
-      'a finish refused ${reason == null ? 'as $reply' : 'for $reason'} keeps its intent and reason${retry ? ', and later sends the same bytes' : ' and is not sent again'} (C2)',
+      'a finish refused ${reason == null ? 'as $reply' : 'for $reason'} keeps its intent and reason, reads ${message.name}${retry ? ', and later sends the same bytes' : ' and is not sent again'} (C2)',
       () async {
         api.replies['05-workout-finish'] = reply;
         final selected = await sender.select(session);
@@ -851,11 +879,28 @@ void main() {
         expect(refused.status, AnimusWorkoutSendStatus.needsReview);
         expect(refused.issue, issue);
         expect(refused.serverReason, reason);
+        expect(refused.httpStatus, catalogStatus(reply));
+        expect(animusSendMessage(refused), message);
         expect(refused.canRetry, retry);
-        // The reason survives a restart: it is read from the stored outcome.
+        // The reason and status survive a restart: they are read from the
+        // stored outcome.
         await reopen();
-        expect((await state(session)).serverReason, reason);
-        expect((await state(session)).issue, issue);
+        final stored = await state(session);
+        expect(stored.serverReason, reason);
+        expect(stored.issue, issue);
+        expect(stored.httpStatus, catalogStatus(reply));
+        expect(animusSendMessage(stored), message);
+        expect(
+          (await outcomes((await frozen(session)).operationId)).single,
+          {
+            'format': 'alkion-native-workout-outcome/1',
+            'kind': 'rejected',
+            'issue': issue.name,
+            'http_status': catalogStatus(reply),
+            'reason': ?reason,
+          },
+          reason: 'the stored outcome holds what it held before',
+        );
 
         api.replies.clear();
         await sender.send(selected);
@@ -1494,7 +1539,8 @@ void main() {
     expect((await state(session)).status, AnimusWorkoutSendStatus.uncertain);
   });
 
-  test('a repeated 401 permits one refresh and no write', () async {
+  test('a repeated 401 permits one refresh and no write, and reads as '
+      'sign in again', () async {
     // No capture holds a 401: the empty-body reply is constructed.
     api.always401 = true;
     final selected = await sender.select(session);
@@ -1502,6 +1548,42 @@ void main() {
     expect(api.gets, hasLength(2));
     expect(api.posts, isEmpty);
     expect(auth.refreshes, 1);
+    final refused = await state(session);
+    expect(refused.issue, AnimusWorkoutSendIssue.accessDenied);
+    expect(refused.httpStatus, 401);
+    expect(animusSendMessage(refused), AnimusSendMessage.signInAgain);
+  });
+
+  test('a finish answered 401 after its one refresh is stored as before and '
+      'reads as sign in again, also after a restart', () async {
+    // Constructed: no capture holds a 401. Every finish is answered 401
+    // with an empty body; the definitions are the captured ones.
+    api.unauthorizedFinish = true;
+    await sender.send(await sender.select(session));
+    expect(auth.refreshes, 1);
+    expect(api.posts, hasLength(5));
+    expect(api.posts[4], api.posts[3]);
+    final refused = await state(session);
+    expect(refused.issue, AnimusWorkoutSendIssue.accessDenied);
+    expect(refused.httpStatus, 401);
+    expect(animusSendMessage(refused), AnimusSendMessage.signInAgain);
+    await reopen();
+    final stored = await state(session);
+    expect(stored.status, AnimusWorkoutSendStatus.needsReview);
+    expect(stored.httpStatus, 401);
+    expect(animusSendMessage(stored), AnimusSendMessage.signInAgain);
+    expect((await outcomes((await frozen(session)).operationId)).single, {
+      'format': 'alkion-native-workout-outcome/1',
+      'kind': 'rejected',
+      'issue': 'accessDenied',
+      'http_status': 401,
+    });
+    // Signed in again, Try again sends the same bytes.
+    api.unauthorizedFinish = false;
+    await sender.send(stored);
+    expect(api.posts, hasLength(6));
+    expect(api.posts[5], api.posts[3]);
+    expect((await state(session)).status, AnimusWorkoutSendStatus.sent);
   });
 
   for (final boundary in ['selection', 'attempt', 'outcome']) {
