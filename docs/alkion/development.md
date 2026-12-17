@@ -1,5 +1,6 @@
 # Alkion development and qualified driver handoff
 
+2026-12-17 · [Today in the shared look](../plans/2026-12-17-today-ui.md) · Approved.
 2026-12-17 · [Catalog send follow-ups](../plans/2026-12-17-catalog-send-follow-ups.md) · Approved.
 2026-12-15 · [Frame cost on the tab screens](../plans/2026-12-15-frame-cost.md) · Done.
 2026-12-14 · [Motion](../plans/2026-12-14-motion.md) · Done.
