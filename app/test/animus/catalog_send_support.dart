@@ -368,6 +368,10 @@ class CatalogSendApi implements AnimusUploadHttpPort {
   /// The POST (counting from 1) refused for the data space, as in case 50.
   int? denyAt;
 
+  /// Constructed: every POST from this one (counting from 1) answered 401
+  /// with an empty body.
+  int? unauthorizedFrom;
+
   /// The POST (counting from 1) the server commits and whose reply is lost.
   int? loseAt;
 
@@ -529,6 +533,9 @@ class CatalogSendApi implements AnimusUploadHttpPort {
       problems.add('POST to ${uri.path}');
     }
     if (always401) return response([], status: 401);
+    if (posts.length >= (unauthorizedFrom ?? posts.length + 1)) {
+      return response([], status: 401);
+    }
     if (denyAt == posts.length) {
       return response(
         catalogResponseBytes('50-workout-wrong-space'),

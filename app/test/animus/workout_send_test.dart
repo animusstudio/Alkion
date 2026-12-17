@@ -2146,6 +2146,63 @@ void main() {
     },
   );
 
+  for (final (status, message) in [
+    (401, AnimusSendMessage.signInAgain),
+    (409, AnimusSendMessage.failedDetails),
+  ]) {
+    test(
+      'a $status met on another workout\'s unresolved definition write reads '
+      'as that status on the workout being sent',
+      () async {
+        api.loseAt = 3;
+        await sender.send(await sender.select(session));
+        expect(api.posts, hasLength(3));
+        final create = api.posts[2];
+        final earlier =
+            (await frozen(session)).definitions.last['operation_id'] as String;
+        await editRow(groups: {'Synthetic group', 'Synthetic pulls'});
+        final later = await seed.workout(
+          '40-workout-stale-definition-revision',
+        );
+        api.uncaptured.add(later);
+        final next = await sender.select(later);
+        expect(
+          (await frozen(later)).definitions.single['operation_id'],
+          isNot(earlier),
+        );
+        if (status == 401) {
+          // Constructed: no capture holds a 401; empty body, also after the
+          // one refresh.
+          api.unauthorizedFrom = 4;
+        } else {
+          // Constructed: the captured 409 of case 40 (`revision_conflict`)
+          // answers the repeat of the lost create.
+          api.replies['03-definition-custom-row-create'] =
+              '40-workout-stale-definition-revision';
+        }
+        await sender.send(next);
+        // The other workout's lost create is posted first, with its bytes,
+        // and refused; nothing of this workout is posted.
+        expect(api.posts.skip(3), everyElement(create));
+        expect(api.posts, hasLength(status == 401 ? 5 : 4));
+        final rejected = (await outcomes(
+          earlier,
+        )).where((o) => o['kind'] == 'rejected').single;
+        expect(rejected['http_status'], status);
+        final refused = await state(later);
+        expect(refused.status, AnimusWorkoutSendStatus.needsReview);
+        expect(
+          refused.issue,
+          status == 401
+              ? AnimusWorkoutSendIssue.accessDenied
+              : AnimusWorkoutSendIssue.dependencyFailed,
+        );
+        expect(refused.httpStatus, status);
+        expect(animusSendMessage(refused), message);
+      },
+    );
+  }
+
   test(
     'workouts sent out of order pin a later write of their own definition, and never write an older one over it (C3)',
     () async {
