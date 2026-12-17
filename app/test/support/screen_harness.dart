@@ -339,10 +339,37 @@ class FixtureDatabase extends RealZoneDatabase {
   Future<T> writeLock<T>(Future<T> Function(LocalTransaction) body) =>
       writeTransaction(body);
   Future<void> close() => store.close();
-  Future<void> execute(
+
+  /// Runs one synthetic seed statement against a staging copy of its table
+  /// and publishes the resulting rows as revisioned records.
+  ///
+  /// Like the app's own writes ([requireCatalogBytes]), an exercise, plan
+  /// slot or set row without catalog bytes is refused
+  /// (`catalog_bytes_required`) before anything is published. A test that
+  /// plants such a row on purpose uses [plantWithoutCatalogBytes].
+  Future<void> execute(String sql, [List<Object?> args = const []]) =>
+      _execute(sql, args, checked: true);
+
+  /// The opt-out of [execute]'s catalog bytes refusal, for a test that plants
+  /// an exercise, plan slot or set row without catalog bytes on purpose (the
+  /// open-time legacy gate, the refusal's own tests, how a screen treats a
+  /// row it should never see). [reason] says why, in one line.
+  Future<void> plantWithoutCatalogBytes(
+    String reason,
     String sql, [
     List<Object?> args = const [],
-  ]) => writeTransaction((tx) async {
+  ]) {
+    if (reason.trim().isEmpty) {
+      throw ArgumentError.value(reason, 'reason', 'Say why the row is planted');
+    }
+    return _execute(sql, args, checked: false);
+  }
+
+  Future<void> _execute(
+    String sql,
+    List<Object?> args, {
+    required bool checked,
+  }) => writeTransaction((tx) async {
     final match = RegExp(
       r'^(?:INSERT(?: OR REPLACE)? INTO|UPDATE|DELETE FROM)\s+(\w+)',
       caseSensitive: false,
@@ -431,7 +458,13 @@ class FixtureDatabase extends RealZoneDatabase {
       fields.removeWhere(
         (k, v) => v == null && {'ancestry_bytes', 'evidence_bytes'}.contains(k),
       );
-      await _putFixture(tx, ref, fields, deleted: row['deleted'] == 1);
+      await _putFixture(
+        tx,
+        ref,
+        fields,
+        deleted: row['deleted'] == 1,
+        checked: checked,
+      );
     }
     if (!insert) {
       final ids = rows.map((r) => r['id']).toSet();
@@ -441,6 +474,7 @@ class FixtureDatabase extends RealZoneDatabase {
           LocalRef(tx.profileId, RecordKind.values[index], row['id'] as String),
           projectionFields(row),
           deleted: true,
+          checked: checked,
         );
       }
     }
@@ -1063,13 +1097,17 @@ class RealZoneDatabase implements LocalDatabase {
 }
 
 /// Seed snapshots are synthetic source-selection revisions, never authored
-/// user commands. The production authored-action admission remains enforced.
+/// user commands. The production authored-action admission remains enforced,
+/// and so, unless [checked] is false, is the app's catalog bytes refusal
+/// ([requireCatalogBytes]).
 Future<void> _putFixture(
   LocalTransaction tx,
   LocalRef ref,
   Map<String, Object?> fields, {
   bool deleted = false,
+  bool checked = true,
 }) async {
+  if (checked) requireCatalogBytes(tx, ref.kind, fields);
   final revision = await tx.writeRevision(
     ref,
     localBytes(fields),

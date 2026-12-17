@@ -50,9 +50,10 @@ void main() {
             ('ex1', longExercise),
             ('ex3', 'Bench Press'),
           ]) {
-            await d.execute(
+            await d.plantWithoutCatalogBytes(
+              'Progress never lists an exercise without catalog bytes',
               'INSERT INTO exercises (id, slug, name, is_template) '
-              'VALUES (?, ?, ?, 0)',
+                  'VALUES (?, ?, ?, 0)',
               [id, '$id-slug', name],
             );
           }
@@ -63,10 +64,11 @@ void main() {
             ['s0', isoDate(day), 'Legacy', 40],
           );
           for (final (i, id) in ['ex1', 'ex3'].indexed) {
-            await d.execute(
+            await d.plantWithoutCatalogBytes(
+              'Progress never shows a set without catalog bytes',
               'INSERT INTO sets (id, session_id, exercise_id, set_number, '
-              'weight_kg, reps, rir, is_warmup, is_top_set, is_pr) '
-              "VALUES (?, 's0', ?, ?, '40.00', 8, 1, 0, 1, 0)",
+                  'weight_kg, reps, rir, is_warmup, is_top_set, is_pr) '
+                  "VALUES (?, 's0', ?, ?, '40.00', 8, 1, 0, 1, 0)",
               ['s0-$i', id, i + 1],
             );
           }

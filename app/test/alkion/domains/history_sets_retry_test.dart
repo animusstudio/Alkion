@@ -313,14 +313,15 @@ void main() {
     final harness = ScreenHarness();
     addTearDown(harness.close);
     // No profile the app opens holds such a row (catalog send follow-ups
-    // D3); the fixture store takes it as stored, after the workout's sets.
+    // D3); the fixture store plants it on purpose, after the workout's sets.
     final bench = await _open(
       tester,
       harness,
-      also: (d, bench) => d.execute(
+      also: (d, bench) => d.plantWithoutCatalogBytes(
+        'History refuses to edit a set without catalog data',
         'INSERT INTO sets (id, session_id, exercise_id, set_number, '
-        'weight_kg, reps, rir, is_warmup, is_top_set, is_pr) '
-        "VALUES ('native', 'w', ?, 3, '60.00', 5, NULL, 0, 0, 0)",
+            'weight_kg, reps, rir, is_warmup, is_top_set, is_pr) '
+            "VALUES ('native', 'w', ?, 3, '60.00', 5, NULL, 0, 0, 0)",
         [bench],
       ),
     );

@@ -37,9 +37,42 @@ void main() {
     await dir.delete(recursive: true);
   });
 
-  Future<void> seedSet(String id, String exerciseId, int n) => db.execute(
+  /// A logged catalog set of [exerciseId]'s synthetic custom context, one
+  /// block per exercise.
+  Future<void> seedSet(String id, String exerciseId, int n) {
+    final catalog = syntheticSetFields(
+      exerciseId,
+      '50.00',
+      '5',
+      blockId: 'S-$exerciseId',
+    );
+    return db.execute(
+      'INSERT INTO sets (id, session_id, exercise_id, set_number, weight_kg, reps, rir, '
+      'is_warmup, is_top_set, is_pr, tracking_context_id, block_id, '
+      'catalog_set_bytes) VALUES (?, ?, ?, ?, ?, 5, 1, 0, 0, 0, ?, ?, ?)',
+      [
+        id,
+        'S',
+        exerciseId,
+        n,
+        '50.00',
+        catalog['tracking_context_id'],
+        catalog['block_id'],
+        catalog['catalog_set_bytes'],
+      ],
+    );
+  }
+
+  /// A logged set as builds before v0.14.1 stored it: numbered per exercise
+  /// and, being older than catalog data, without catalog bytes.
+  Future<void> seedOlderBuildSet(
+    String id,
+    String exerciseId,
+    int n,
+  ) => db.plantWithoutCatalogBytes(
+    'per-exercise set numbers predate catalog data (before v0.14.1)',
     'INSERT INTO sets (id, session_id, exercise_id, set_number, weight_kg, reps, rir, '
-    'is_warmup, is_top_set, is_pr) VALUES (?, ?, ?, ?, ?, 5, 1, 0, 0, 0)',
+        'is_warmup, is_top_set, is_pr) VALUES (?, ?, ?, ?, ?, 5, 1, 0, 0, 0)',
     [id, 'S', exerciseId, n, '50.00'],
   );
 
@@ -118,9 +151,9 @@ void main() {
     test(
       'a session numbered per exercise (older builds) keeps exercise-id order',
       () async {
-        await seedSet('z1', 'zz', 1);
-        await seedSet('a1', 'aa', 1);
-        await seedSet('a2', 'aa', 2);
+        await seedOlderBuildSet('z1', 'zz', 1);
+        await seedOlderBuildSet('a1', 'aa', 1);
+        await seedOlderBuildSet('a2', 'aa', 2);
         expect(await order(), ['aa', 'zz']);
         expect((await repo.setsForSession('S')).map((s) => s.id), [
           'a1',
