@@ -3,6 +3,7 @@ import 'dart:ui' show PointMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/motion.dart';
 import 'package:alkion/theme/tokens.dart';
@@ -284,6 +285,56 @@ void main() {
     );
     expect(find.bySemanticsLabel('8/12'), findsNothing);
     semantics.dispose();
+  });
+
+  test('the spoken row takes singular and plural forms in four languages', () {
+    final cases = <String, List<String>>{
+      'en': [
+        'Chest: 1 set done this week, target 12',
+        'Chest: 2 sets done this week, target 12',
+        'Chest: 1 set done this week, 3 this workout, 1 planned, target 12',
+        'Chest: 2 sets done this week, 3 this workout, 5 planned, target 12',
+      ],
+      'it': [
+        'Chest: 1 serie fatta questa settimana, obiettivo 12',
+        'Chest: 2 serie fatte questa settimana, obiettivo 12',
+        'Chest: 1 serie fatta questa settimana, 3 in questa sessione, '
+            '1 pianificata, obiettivo 12',
+        'Chest: 2 serie fatte questa settimana, 3 in questa sessione, '
+            '5 pianificate, obiettivo 12',
+      ],
+      'de': [
+        'Chest: 1 Satz diese Woche erledigt, Ziel 12',
+        'Chest: 2 Sätze diese Woche erledigt, Ziel 12',
+        'Chest: 1 Satz diese Woche erledigt, 3 in diesem Training, '
+            '1 geplant, Ziel 12',
+        'Chest: 2 Sätze diese Woche erledigt, 3 in diesem Training, '
+            '5 geplant, Ziel 12',
+      ],
+      'es': [
+        'Chest: 1 serie hecha esta semana, objetivo 12',
+        'Chest: 2 series hechas esta semana, objetivo 12',
+        'Chest: 1 serie hecha esta semana, 3 en este entrenamiento, '
+            '1 planificada, objetivo 12',
+        'Chest: 2 series hechas esta semana, 3 en este entrenamiento, '
+            '5 planificadas, objetivo 12',
+      ],
+    };
+    for (final MapEntry(key: code, value: want) in cases.entries) {
+      final l = lookupAppLocalizations(Locale(code));
+      expect(l.volumeRowSemantics('Chest', 1, 12), want[0], reason: code);
+      expect(l.volumeRowSemantics('Chest', 2, 12), want[1], reason: code);
+      expect(
+        l.volumeLiveSemantics('Chest', 1, 3, 1, 12),
+        want[2],
+        reason: code,
+      );
+      expect(
+        l.volumeLiveSemantics('Chest', 2, 3, 5, 12),
+        want[3],
+        reason: code,
+      );
+    }
   });
 
   testWidgets('a bar draws one call per colour: two at rest, three live', (

@@ -1695,7 +1695,7 @@
   "volumeLegendDone": "Done this week",
   "volumeLegendLive": "This workout",
   "volumeLegendPlanned": "Planned",
-  "volumeLiveSemantics": "{muscle}: {done} sets done this week, {live} this workout, {planned} planned, target {target}",
+  "volumeLiveSemantics": "{muscle}: {done, plural, =1{1 set} other{{done} sets}} done this week, {live} this workout, {planned} planned, target {target}",
   "@volumeLiveSemantics": {
     "placeholders": {
       "muscle": {
@@ -1715,7 +1715,7 @@
       }
     }
   },
-  "volumeRowSemantics": "{muscle}: {done} sets done this week, target {target}",
+  "volumeRowSemantics": "{muscle}: {done, plural, =1{1 set} other{{done} sets}} done this week, target {target}",
   "@volumeRowSemantics": {
     "placeholders": {
       "muscle": {
