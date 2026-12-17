@@ -50,8 +50,12 @@ CatalogMetricEvidence metric(String text, String name, {String? unit}) =>
 MemoryCatalogState artState() => MemoryCatalogState.synthetic(artwork: true);
 
 /// A selection of [state]'s artwork variant, pinned to its bundle, so it
-/// resolves to that variant.
-CatalogSelectionEvidence artSelection(CatalogRuntimeState state) {
+/// resolves to that variant; pinned to another [bundleDigest], the bundle
+/// does not resolve it.
+CatalogSelectionEvidence artSelection(
+  CatalogRuntimeState state, {
+  String? bundleDigest,
+}) {
   final variant = state.bundle.variants[syntheticArtworkVariantId]!;
   return CatalogSelectionEvidence(
     exerciseId: 'owned-bench',
@@ -64,7 +68,7 @@ CatalogSelectionEvidence artSelection(CatalogRuntimeState state) {
     familyId: variant.familyId,
     variantId: variant.id,
     variantRevision: variant.revision,
-    bundleDigest: state.bundle.digest,
+    bundleDigest: bundleDigest ?? state.bundle.digest,
   );
 }
 
@@ -392,9 +396,13 @@ void main() {
       const Size(SlotThumbnail.defaultWidth, SlotThumbnail.defaultHeight),
     );
 
+    final stale = artSelection(state, bundleDigest: 'stale-bundle-digest');
+    expect(stale.bundleDigest, isNot(state.bundle.digest));
     for (final (selection, scoped) in [
-      // A custom selection, and one the bundle does not resolve.
+      // A custom selection, a variant selection pinned to a bundle digest
+      // this bundle does not resolve, no selection, and no catalog scope.
       (syntheticSelection('owned-custom'), true),
+      (stale, true),
       (null, true),
       (art, false),
     ]) {
