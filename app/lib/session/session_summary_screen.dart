@@ -19,6 +19,7 @@ import '../theme/typography.dart';
 import '../units/unit_service.dart';
 import '../util/error_message.dart';
 import '../widgets/fit_label.dart';
+import '../widgets/stat_band.dart';
 import '../widgets/state_motion.dart';
 import '../widgets/pr_badge.dart';
 import '../widgets/glyph_loading.dart';
@@ -33,7 +34,7 @@ import '../catalog_ui/catalog_set_format.dart';
 /// Shows:
 /// - Success check mark
 /// - `"{name} · {focus}"` title (from `split_label`)
-/// - Stat tiles: Duration, Sets, Volume, PRs
+/// - Stat band: Duration, Sets, Volume, PRs
 /// - Top sets list with PR badges
 /// - "Done" button → pops to the launcher
 class SessionSummaryScreen extends StatefulWidget {
@@ -207,7 +208,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
 }
 
 /// The summary's shape while the finished session loads: the mark, title and
-/// date, the stat tiles, then exercise rows.
+/// date, the stat band, then exercise rows.
 class _SummarySkeleton extends StatelessWidget {
   const _SummarySkeleton();
 
@@ -337,7 +338,7 @@ class _SummaryBody extends StatelessWidget {
               ),
               const SizedBox(height: 24),
 
-              // ── Stat tiles ───────────────────────────────────────────
+              // ── Stat band ────────────────────────────────────────────
               StaggeredEntrance(
                 index: 1,
                 child: _StatTiles(
@@ -348,14 +349,15 @@ class _SummaryBody extends StatelessWidget {
                       : _coverage.knownSubtotal,
                   prCount: _prCount,
                   unit: unit,
-                  tokens: tokens,
                 ),
               ),
-              if (!_coverage.complete)
+              if (!_coverage.complete) ...[
+                const SizedBox(height: 8),
                 Text(
                   l.plainWorkoutBasedOn(_coverage.known, _coverage.total),
                   style: WorkoutType.body(size: 12, color: tokens.dim),
                 ),
+              ],
               const SizedBox(height: 32),
 
               // ── Top sets list ────────────────────────────────────────
@@ -413,8 +415,10 @@ class _SummaryBody extends StatelessWidget {
   }
 }
 
-// ── Stat tiles ────────────────────────────────────────────────────────────────
+// ── Stat band ─────────────────────────────────────────────────────────────────
 
+/// Duration, sets, volume and PRs in the shared [StatBand], two cells a row
+/// where four would be cramped (a narrow screen or large text).
 class _StatTiles extends StatelessWidget {
   const _StatTiles({
     required this.durationMin,
@@ -422,7 +426,6 @@ class _StatTiles extends StatelessWidget {
     required this.volumeKg,
     required this.prCount,
     required this.unit,
-    required this.tokens,
   });
 
   final int? durationMin;
@@ -430,95 +433,39 @@ class _StatTiles extends StatelessWidget {
   final double? volumeKg;
   final int prCount;
   final UnitService unit;
-  final WorkoutTokens tokens;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     return LayoutBuilder(
-      builder: (context, box) {
-        final columns =
+      builder: (context, box) => StatBand(
+        key: const Key('summary-stats-band'),
+        columns:
             box.maxWidth < 360 ||
                 MediaQuery.textScalerOf(context).scale(12) > 18
             ? 2
-            : 4;
-        final width = (box.maxWidth - (columns - 1) * 12) / columns;
-        final tiles = [
-          _TileInner(
+            : null,
+        cells: [
+          StatCell(
+            key: const ValueKey('summary-stat-duration'),
             label: l.summaryDuration,
             value: durationMin == null ? '—' : '${durationMin}m',
-            tokens: tokens,
           ),
-          _TileInner(label: l.summarySets, value: '$totalSets', tokens: tokens),
-          _TileInner(
+          StatCell(
+            key: const ValueKey('summary-stat-sets'),
+            label: l.summarySets,
+            value: '$totalSets',
+          ),
+          StatCell(
+            key: const ValueKey('summary-stat-volume'),
             label: l.summaryVolume,
             value: volumeKg == null ? '—' : unit.fmtVol(volumeKg!),
-            tokens: tokens,
           ),
-          _TileInner(
+          StatCell(
+            key: const ValueKey('summary-stat-prs'),
             label: l.summaryPrs,
             value: '$prCount',
-            highlight: prCount > 0,
-            tokens: tokens,
-          ),
-        ];
-        return Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            for (final tile in tiles) SizedBox(width: width, child: tile),
-          ],
-        );
-      },
-    );
-  }
-}
-
-/// The tile card content without the [Expanded] wrapper, so it can be reused
-/// inside an animated builder.
-class _TileInner extends StatelessWidget {
-  const _TileInner({
-    required this.label,
-    required this.value,
-    required this.tokens,
-    this.highlight = false,
-  });
-
-  final String label;
-  final String value;
-  final WorkoutTokens tokens;
-  final bool highlight;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-      decoration: BoxDecoration(
-        color: tokens.surface,
-        border: Border(bottom: BorderSide(color: tokens.line)),
-      ),
-      child: Column(
-        children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              value,
-              maxLines: 1,
-              softWrap: false,
-              style: WorkoutType.mono(
-                size: 22,
-                weight: FontWeight.w400,
-                color: highlight ? tokens.accentText : tokens.text,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ),
-          const SizedBox(height: 2),
-          FitLabel(
-            label,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            style: WorkoutType.body(size: 12, color: tokens.dim),
+            accent: prCount > 0,
           ),
         ],
       ),

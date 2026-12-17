@@ -136,12 +136,7 @@ void main() {
       final l = lookupAppLocalizations(const Locale('en'));
       // 40 × 8 + 42.5 × 8 kg; the unknown-resistance sets are not counted.
       final volume = fmtVolume(660, unit);
-      Finder volumeTile() => find
-          .ancestor(
-            of: find.text(l.summaryVolume),
-            matching: find.byType(Column),
-          )
-          .first;
+      Finder volumeTile() => find.byKey(const ValueKey('summary-stat-volume'));
 
       await tester.pumpWidget(
         harness.wrap(const Scaffold(body: HistoryScreen())),
@@ -185,7 +180,7 @@ void main() {
       await tester.pumpWidget(
         harness.wrap(const SessionSummaryScreen(sessionId: _weighted)),
       );
-      await pumpUntilFound(tester, find.text(l.summaryVolume));
+      await pumpUntilFound(tester, volumeTile());
       await settleReal(tester, ticks: 10);
       expect(
         find.descendant(of: volumeTile(), matching: find.text(volume)),
