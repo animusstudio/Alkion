@@ -516,6 +516,7 @@
   "alkionRestoreInterruptedError": "Die Wiederherstellung wurde nicht abgeschlossen. Das Backup ist in Ordnung; versuche es erneut.",
   "alkionRestoreTargetNotEmpty": "Dieses Gerät hat bereits Daten, daher kann das Backup hier nicht wiederhergestellt werden. Nichts wurde geändert.",
   "alkionRestoreStagingChanged": "Die Backup-Datei hat sich während der Wiederherstellung geändert. Wähle sie erneut aus und versuche es noch einmal.",
+  "alkionRestoreBackupFromOlderApp": "Dieses Backup stammt aus einer älteren Version der App und kann nicht wiederhergestellt werden.",
   "alkionRestoreInterruptedTitle": "Eine Wiederherstellung wurde unterbrochen",
   "alkionRestoreInterruptedBody": "Schließe die Wiederherstellung ab oder behalte deine aktuellen Daten.",
   "alkionRestoreComplete": "Wiederherstellung abschließen",

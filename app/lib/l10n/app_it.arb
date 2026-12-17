@@ -516,6 +516,7 @@
   "alkionRestoreInterruptedError": "Il ripristino non è terminato. Il backup è integro; riprova.",
   "alkionRestoreTargetNotEmpty": "Questo dispositivo ha già dei dati, quindi il backup non può essere ripristinato qui. Non è stato modificato nulla.",
   "alkionRestoreStagingChanged": "Il file di backup è cambiato durante il ripristino. Sceglilo di nuovo e riprova.",
+  "alkionRestoreBackupFromOlderApp": "Questo backup viene da una versione precedente dell'app e non può essere ripristinato.",
   "alkionRestoreInterruptedTitle": "Un ripristino è stato interrotto",
   "alkionRestoreInterruptedBody": "Completa il ripristino o mantieni i dati attuali.",
   "alkionRestoreComplete": "Completa ripristino",

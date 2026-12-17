@@ -231,7 +231,9 @@ class _LegacyProfileBodyState extends State<_LegacyProfileBody> {
     final chosen = await _chooseBackup();
     if (chosen == null || !mounted) return;
     _step(l.alkionBackupChecking);
-    // Checked before anything moves: an older backup is refused here.
+    // Checked before anything moves: an older backup, and one holding data
+    // this version would refuse to open (backupLegacyProfile), are refused
+    // here, with the message the other restore screens show.
     final verified = await verifyBackupFile(File(chosen.path));
     verified.requireWriterVariant();
     _step(null);
