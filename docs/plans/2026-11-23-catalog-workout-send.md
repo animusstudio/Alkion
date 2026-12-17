@@ -100,6 +100,8 @@ The server side is merged and its fixtures are accepted; the public catalog bund
 
 13. **Finish time** (from the T2a review). The finish sends the stored elapsed seconds and no start: the app keeps a finish instant and an elapsed timer, not a start, and a computed start would be an invented time. The captured requests carry a start and zero elapsed seconds, and the server records the same workout for both forms. A translated finish therefore differs from a captured request in those two fields; the tests compare the structure with them replaced, and the encoder alone reproduces every captured request's bytes and canonical hash.
 
+14. **Writer refusals from schema 5** (T2b, coordinator decision of 2026-12-17). The refusal applies where the open-time legacy gate judges the catalog bytes columns: on a store at schema 5 or later (`catalogExecutionVersion`). Below 5 those columns do not exist, and every production open migrates to the latest schema before any write. The check sits in `putDomain`, the one write path of exercise, plan slot and set rows, inside the write transaction, so a refused write rolls back the whole action and its outbox entry. The test-only schema-4 fixture store (`FixtureDatabase.open`, `ScreenHarness.open`) stays exempt; moving those tests to the current schema is a follow-up outside this plan. Tests on the current schema that created rows without catalog bytes now write catalog or custom rows, or plant stored rows with raw revisions where those rows are their subject.
+
 **Tasks, in order** (one implementer and one review each; a final review covers the whole range):
 
 | Task | Work class | Owns | Acceptance | Focused check |
@@ -123,9 +125,9 @@ T2b comes after T3 because recovery and entry tests still create native exercise
 | T2a Translation and v2 encoder | Done | `414808fd`, `299c33b4` | FINDINGS (Sonnet): the finish time form and two encoding details, fixed in `fcb73914` and `01e45215`; re-checked with the T2 review |
 | T2 Sender | Done | `fcb73914`, `01e45215` (T2a review fixes), `deeaaef7` | FINDINGS (Sonnet): untested read-back and replay guards, four sender fixes; fixed in `37a08aed`, `e0e75524`, `d010f025`; re-check PASS with minors (Sonnet), three tests added in `58b590af` |
 | T2c Recovery over v2 | Done | `07de4f51`, `b6ce9761`, `253fd7fb` | FINDINGS (Sonnet): untested native-retry guard and v2 acceptance rules, one inventory fix; fixed in `e9e36429`, `0fd85905` |
-| T3 Remove native send | Done | `c4a05dc9`, `6e1f0237` | |
-| T2b Writer refusals | Open | | |
+| T3 Remove native send | Done | `c4a05dc9`, `6e1f0237` | PASS with minors (Sonnet) |
+| T2b Writer refusals | Done | `2b965704` (test ports), `bb4fa256`, `7ae171f6` | |
 | T4 Panels | Open | | |
 | T5 Docs and acceptance | Open | | |
 
-Next: T2b.
+Next: the polish step, then T4.
