@@ -3,6 +3,7 @@ import 'package:alkion/ui/bodyweight_view.dart';
 import 'package:alkion/ui/progress_exercise.dart';
 import 'package:alkion/ui/progress_exercise_picker.dart';
 import 'package:alkion/ui/progress_screen.dart';
+import 'package:alkion/util/dates.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -40,8 +41,37 @@ void main() {
     testWidgets('legacy rows without catalog evidence never appear', (
       tester,
     ) async {
-      // seedLong logs legacy exercises only.
-      await harness.open(tester);
+      // Stored legacy rows, planted with raw SQL: exercises and sets without
+      // catalog bytes, which no write admits from schema 5.
+      await harness.open(
+        tester,
+        seed: (d) async {
+          for (final (id, name) in [
+            ('ex1', longExercise),
+            ('ex3', 'Bench Press'),
+          ]) {
+            await d.execute(
+              'INSERT INTO exercises (id, slug, name, is_template) '
+              'VALUES (?, ?, ?, 0)',
+              [id, '$id-slug', name],
+            );
+          }
+          final day = DateTime.now().subtract(const Duration(days: 2));
+          await d.execute(
+            'INSERT INTO sessions (id, date, split_label, duration_min) '
+            'VALUES (?, ?, ?, ?)',
+            ['s0', isoDate(day), 'Legacy', 40],
+          );
+          for (final (i, id) in ['ex1', 'ex3'].indexed) {
+            await d.execute(
+              'INSERT INTO sets (id, session_id, exercise_id, set_number, '
+              'weight_kg, reps, rir, is_warmup, is_top_set, is_pr) '
+              "VALUES (?, 's0', ?, ?, '40.00', 8, 1, 0, 1, 0)",
+              ['s0-$i', id, i + 1],
+            );
+          }
+        },
+      );
       await tester.pumpWidget(
         harness.wrap(const Scaffold(body: ProgressScreen())),
       );

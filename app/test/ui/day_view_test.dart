@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:alkion/catalog/catalog.dart';
 import 'package:alkion/catalog_ui/catalog_media_widgets.dart';
 import 'package:alkion/catalog_ui/catalog_scope.dart';
 import 'package:alkion/data/models.dart';
@@ -21,10 +22,17 @@ import '../support/screen_harness.dart';
 
 final en = lookupAppLocalizations(const Locale('en'));
 
-/// Two legacy exercises; an active scheduled day, an inactive day and a day
-/// whose active flag is unqualified.
-Future<void> _seed(FixtureDatabase d) async {
-  await seedExercise(d, 'ex1', 'Bench Press', muscle: 'chest');
+/// Two custom exercises; an active scheduled day, an inactive day and a day
+/// whose active flag is unqualified. With [bench], `ex1`'s place in the days
+/// is taken by a catalog-bound exercise of [bench]'s artwork variant.
+Future<void> _seed(FixtureDatabase d, {CatalogBundle? bench}) async {
+  final ex1 = bench == null
+      ? await seedExercise(d, 'ex1', 'Bench Press', muscle: 'chest')
+      : (await seedCatalogExercise(
+          d,
+          bench,
+          SyntheticVariant.artworkBench,
+        )).exercise.id;
   await seedExercise(d, 'ex2', 'Barbell Row', muscle: 'back');
   await seedDay(
     d,
@@ -32,12 +40,12 @@ Future<void> _seed(FixtureDatabase d) async {
     'Push A',
     position: 0,
     focus: 'Chest and back',
-    exerciseIds: ['ex1', 'ex2'],
+    exerciseIds: [ex1, 'ex2'],
     weekday: 0,
   );
   await seedDay(d, 'd2', 'Rest Pull', position: 1, exerciseIds: ['ex2']);
   await d.execute("UPDATE day_templates SET is_active=0 WHERE id='d2'");
-  await seedDay(d, 'd3', 'Odd Day', position: 2, exerciseIds: ['ex1']);
+  await seedDay(d, 'd3', 'Odd Day', position: 2, exerciseIds: [ex1]);
   await d.execute("UPDATE day_templates SET is_active=7 WHERE id='d3'");
 }
 
@@ -82,7 +90,9 @@ class _GateDatabase extends RealZoneDatabase {
 }
 
 /// A memory catalog with one variant that has reviewed owner artwork; `ex1`
-/// (Bench Press) is backed by it, `ex2` (Barbell Row) stays owned.
+/// (Bench Press) is backed by it, `ex2` (Barbell Row) stays owned. The map
+/// only serves slots without a catalog selection (a pre-catalog store); a
+/// slot's stored selection names its choice.
 MemoryCatalogState _catalog() {
   final state = MemoryCatalogState.synthetic(artwork: true);
   state.exercises['ex1'] = CatalogChoice.variant(syntheticArtworkVariantId);
@@ -473,7 +483,9 @@ void main() {
     final semantics = tester.ensureSemantics();
     final catalog = _catalog();
     addTearDown(catalog.dispose);
-    await harness.open(tester, seed: _seed);
+    // The day's first slot pins a catalog-bound exercise of the artwork
+    // variant, under the catalog's own bundle.
+    await harness.open(tester, seed: (d) => _seed(d, bench: catalog.bundle));
     await mount(tester, catalog: catalog);
     await settleUntilFound(tester, workingSets, where: 'catalog day view');
 
@@ -571,7 +583,10 @@ void main() {
     final semantics = tester.ensureSemantics();
     final catalog = _catalog();
     addTearDown(catalog.dispose);
-    await harness.open(tester, seed: _seed);
+    // A slot without a catalog selection, which DayView resolves through
+    // the catalog's exercise map: only the pre-catalog schema-4 store holds
+    // such a slot (one without catalog bytes is refused from schema 5).
+    await harness.open(tester, seed: _seed, preCatalogSchema4: true);
     await mount(tester, catalog: catalog);
     await settleUntilFound(tester, workingSets, where: 'catalog day view');
     // `ex2` has no catalog or custom choice.
@@ -595,7 +610,11 @@ void main() {
       'Synthetic unknown',
       'synthetic_missing_profile',
     );
-    await harness.open(tester, seed: _seed);
+    // A slot without a catalog selection, which DayView resolves through
+    // the catalog's exercise map: only the pre-catalog schema-4 store holds
+    // such a slot (one without catalog bytes is refused from schema 5). A
+    // stored selection always names a choice whose profile it carries.
+    await harness.open(tester, seed: _seed, preCatalogSchema4: true);
     await mount(tester, catalog: catalog);
     await settleUntilFound(tester, workingSets, where: 'catalog day view');
     final row = find.byKey(const ValueKey('day-view-row-d1-i1'));

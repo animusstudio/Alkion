@@ -25,6 +25,7 @@ import 'package:alkion/util/prescription_format.dart';
 import 'package:alkion/widgets/plan_form.dart';
 import 'package:alkion/theme/alkion_icon.dart';
 import '../alkion/domains/local_screen_harness.dart';
+import '../support/catalog_rows.dart';
 import '../support/layout_expect.dart';
 import '../alkion/domains/prepared_intent_retry_test.dart' show FaultDatabase;
 import '../support/icon_finders.dart';
@@ -600,6 +601,12 @@ void main() {
               'default_rep_high': 'unknown',
               'default_rir_low': 'unknown',
               'default_rir_high': 1,
+              // A custom exercise: every exercise row carries its catalog
+              // bytes from schema 5.
+              'execution_definition_bytes': syntheticDefinitionBytes(
+                'unknown',
+                label: 'Unknown evidence',
+              ),
             };
             final revision = await tx.writeRevision(
               ref,
