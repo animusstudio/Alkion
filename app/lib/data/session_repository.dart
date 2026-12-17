@@ -13,50 +13,7 @@ import 'models.dart';
 import 're_listenable.dart';
 import 'session_writer.dart' show putWorkoutSet;
 
-// ── Mutation builders (pure) ──────────────────────────────────────────────────
-//
-// These build the SQL + args for editing logged history. They never touch
-// is_top_set / is_pr; derivation is a separate local workflow/evidence concern.
-
-({String sql, List<Object?> args}) updateSetOp(
-  String id, {
-  required String weightKg,
-  required int reps,
-  required int? rir,
-}) => (
-  sql: 'UPDATE sets SET weight_kg = ?, reps = ?, rir = ? WHERE id = ?',
-  args: [weightKg, reps, rir, id],
-);
-
-({String sql, List<Object?> args}) insertSetOp(
-  String id, {
-  required String sessionId,
-  required String exerciseId,
-  required int setNumber,
-  required String weightKg,
-  required int reps,
-  required int? rir,
-  required bool isWarmup,
-}) => (
-  sql:
-      'INSERT INTO sets (id, session_id, exercise_id, set_number, weight_kg, reps, rir, is_warmup, is_top_set, is_pr) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-  args: [
-    id,
-    sessionId,
-    exerciseId,
-    setNumber,
-    weightKg,
-    reps,
-    isWarmup ? null : rir,
-    isWarmup ? 1 : 0,
-    0,
-    0,
-  ],
-);
-
-({String sql, List<Object?> args}) deleteSetOp(String id) =>
-    (sql: 'DELETE FROM sets WHERE id = ?', args: [id]);
+// ── Mutation builder (pure) ───────────────────────────────────────────────────
 
 ({String sql, List<Object?> args}) deleteSessionOp(String id) =>
     (sql: 'DELETE FROM sessions WHERE id = ?', args: [id]);
