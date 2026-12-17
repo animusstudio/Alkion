@@ -5,6 +5,7 @@ import 'package:alkion/data/catalog_execution_repository.dart'
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
+import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/store/local_store.dart';
 
 // Synthetic catalog data under caller-chosen ids, for fixtures that must stay
@@ -140,13 +141,15 @@ Map<String, Object?> syntheticSlotFields(
   };
 }
 
-/// Catalog set evidence of load and repetitions, exactly as typed.
+/// Catalog set evidence of load and repetitions, exactly as typed, under
+/// [selection] ([exerciseId]'s [syntheticSelection] by default).
 CatalogSetEvidence syntheticSetEvidence(
   String exerciseId,
   String load,
-  String reps,
-) => CatalogSetEvidence(
-  selection: syntheticSelection(exerciseId),
+  String reps, {
+  CatalogSelectionEvidence? selection,
+}) => CatalogSetEvidence(
+  selection: selection ?? syntheticSelection(exerciseId),
   metrics: {
     'reported_load': CatalogMetricEvidence.fromInput(
       load,
@@ -160,6 +163,36 @@ CatalogSetEvidence syntheticSetEvidence(
     ),
   },
 );
+
+/// A live-workout set of [load] kg × [reps] in [selection]'s context, held
+/// as the live workout holds a catalog set: no weight of its own, only the
+/// typed evidence ([syntheticSetEvidence]).
+SetState syntheticLiveSet(
+  String id,
+  CatalogSelectionEvidence selection, {
+  String load = '20',
+  String reps = '5',
+  int? rir,
+  bool warmup = false,
+  bool done = false,
+}) => SetState(
+  id: id,
+  weightKg: 0,
+  reps: 0,
+  rir: rir,
+  isWarmup: warmup,
+  done: done,
+  catalog: syntheticSetEvidence(
+    selection.exerciseId,
+    load,
+    reps,
+    selection: selection,
+  ),
+)..weightUnavailable = true;
+
+/// The load of [set]'s catalog evidence, exactly as typed.
+Object? syntheticLoadOf(SetState set) =>
+    set.catalog?.metrics['reported_load']?.raw;
 
 /// Catalog set columns for a stored set row of [exerciseId].
 Map<String, Object?> syntheticSetFields(

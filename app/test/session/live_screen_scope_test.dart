@@ -12,6 +12,7 @@ import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/session/set_line.dart';
 import 'package:alkion/session/set_values_editor.dart';
 import 'package:alkion/settings/settings_service.dart';
+import 'package:alkion/store/local_store.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/units/unit_service.dart';
@@ -34,19 +35,44 @@ import '../support/screen_harness.dart' show setPhone;
 final _l = lookupAppLocalizations(const Locale('en'));
 
 /// Answers only the two lookups `addBlock` makes.
+/// A store with no history: an added block's selection has no load
+/// reference and no recorded dependency.
 class _Lookups implements SessionRepository {
   @override
-  Future<LastTopReference> lastTopSetEvidence(
-    String exerciseId, {
-    String? beforeDate,
-    String? excludeSessionId,
-  }) async => const LastTopReference(null);
+  LocalDatabase get db => _EmptyStore();
 
   @override
-  Future<double?> bestTopSet(
-    String exerciseId, {
+  Future<CatalogLoadReference> catalogLoadReference(
+    CatalogSelectionEvidence selection, {
     String? excludeSessionId,
-  }) async => null;
+    bool includeLastSets = false,
+  }) async => const CatalogLoadReference();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Every read inside a read transaction finds no row.
+final class _EmptyStore implements LocalDatabase {
+  @override
+  Future<T> readTransaction<T>(
+    Future<T> Function(LocalRead tx) callback, {
+    StoreToken? expected,
+  }) => callback(_EmptyRead());
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _EmptyRead implements LocalRead {
+  @override
+  String get profileId => 'synthetic-profile';
+
+  @override
+  Future<Map<String, dynamic>?> getOptional(
+    String sql, [
+    List<Object?> parameters = const [],
+  ]) async => null;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -473,7 +499,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(top('bench'), lessThan(top('press')));
 
-    final adding = c.addBlock(_exercise('row'), sessionRepo: _Lookups());
+    final adding = c.addBlock(
+      _exercise('row'),
+      sessionRepo: _Lookups(),
+      catalogSelection: _selection('row'),
+    );
     await tester.pump();
     await adding;
     await tester.pump();

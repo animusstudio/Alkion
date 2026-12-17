@@ -605,7 +605,23 @@ void main() {
         compound: false,
         isTemplate: false,
       );
-      final block = buildBlock(resolved: resolveSlotForTest(exercise));
+      // An old draft's block: no catalog selection, plain numbers.
+      final block = BlockState(
+        exercise: exercise,
+        resolved: resolveSlotForTest(exercise),
+        warmupSets: [],
+        workingSets: [
+          SetState(
+            id: 'legacy-set',
+            weightKg: 20,
+            reps: 8,
+            rir: null,
+            isWarmup: false,
+            done: false,
+          ),
+        ],
+        expanded: true,
+      );
       final original = SessionDraft(
         templateId: null,
         name: 'Legacy',

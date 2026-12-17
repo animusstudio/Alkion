@@ -294,39 +294,37 @@ void main() {
         reason: '$what ${lb(kg)} lb',
       );
       final top = UnitService.toKg(135, Unit.lb);
-      final compound = buildBlock(
-        resolved: _resolved(_squat, warm: 3),
-        lastTopKg: top,
-        unit: Unit.lb,
-      );
-      expect(lb(compound.workingSets.first.weightKg).round(), 140);
-      for (final s in compound.allSets) {
-        onGrid(s.weightKg, 'compound ${s.isWarmup ? 'warm-up' : 'set'}');
-      }
-      final isolation = buildBlock(
-        resolved: _resolved(_curl),
-        lastTopKg: top,
-        unit: Unit.lb,
-      );
-      expect(lb(isolation.workingSets.first.weightKg).round(), 135);
+      final compound = suggestedWeightKg(top, _squat, Unit.lb);
+      expect(lb(compound).round(), 140);
+      onGrid(compound, 'compound suggestion');
+      expect(lb(suggestedWeightKg(top, _curl, Unit.lb)).round(), 135);
 
-      final c = ActiveSessionController()..seedForTest(_draft([compound]));
+      // The warm-up ramp from that working set stays on the grid.
+      final block = _block([], [_set('top')..weightKg = compound]);
+      final c = ActiveSessionController()..seedForTest(_draft([block]));
       addTearDown(c.dispose);
-      compound.workingSets.clear();
-      c.addSet(compound, unit: Unit.lb);
-      onGrid(compound.workingSets.last.weightKg, 'added set');
-      c.addWarmupSet(compound, unit: Unit.lb);
-      onGrid(compound.warmupSets.last.weightKg, 'added warm-up');
+      for (var i = 0; i < 3; i++) {
+        c.addWarmupSet(block, unit: Unit.lb);
+      }
+      for (final s in block.warmupSets) {
+        onGrid(s.weightKg, 'compound warm-up');
+      }
+      block.workingSets.clear();
+      c.addSet(block, unit: Unit.lb);
+      onGrid(block.workingSets.last.weightKg, 'added set');
+      c.addWarmupSet(block, unit: Unit.lb);
+      onGrid(block.warmupSets.last.weightKg, 'added warm-up');
     });
 
     test('kg suggestions keep the kg plate step', () {
-      final block = buildBlock(
-        resolved: _resolved(_squat, warm: 2),
-        lastTopKg: 61.23,
-      );
-      expect(block.workingSets.first.weightKg, roundTo(61.23 + 2.5, 2.5));
+      final suggested = suggestedWeightKg(61.23, _squat, Unit.kg);
+      expect(suggested, roundTo(61.23 + 2.5, 2.5));
+      expect(suggested, 62.5);
+      final block = _block([], [_set('top')..weightKg = suggested]);
+      final c = ActiveSessionController()..seedForTest(_draft([block]));
+      addTearDown(c.dispose);
+      c.addWarmupSet(block);
       expect(block.warmupSets.first.weightKg, roundTo(62.5 * .5, 2.5));
-      expect(suggestedWeightKg(61.23, _squat, Unit.kg), 62.5);
     });
   });
 

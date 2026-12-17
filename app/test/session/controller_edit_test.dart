@@ -8,6 +8,7 @@ import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/data/session_repository.dart'
     show CatalogLastSet, CatalogLoadReference;
 import 'package:alkion/domain/catalog_execution.dart';
+import '../support/catalog_rows.dart';
 
 Future<ActiveSessionController> _persistedController(
   ActiveSessionController source,
@@ -15,18 +16,13 @@ Future<ActiveSessionController> _persistedController(
   final draft = source.snapshot();
   source.dispose();
   final dir = await Directory.systemTemp.createTemp('alkion-controller-edit-');
-  // Native blocks (no catalog selection) finished through the live
-  // workout controller: a path only the pre-catalog schema-4 store still
-  // accepts (sets without catalog evidence are refused from schema 5).
-  // The catalog send follow-ups plan (T2) removes that controller path.
-  final db = await FixtureDatabase.openPreCatalogSchema4(dir);
+  final db = await FixtureDatabase.open(dir);
   final drafts = DraftStore.local(db);
   await drafts.load();
+  // Each block's exercise as a custom definition whose synthetic context
+  // pins the block's selection ([_catalogBlock]).
   for (final b in draft.blocks) {
-    await db.execute(
-      'INSERT INTO exercises (id,name,is_template) VALUES (?,?,0)',
-      [b.exercise.id, b.exercise.name],
-    );
+    await seedExercise(db, b.exercise.id, b.exercise.name);
   }
   await drafts.save(draft);
   final c = ActiveSessionController.fromDraft(draft, draftStore: drafts);
@@ -80,6 +76,35 @@ BlockState _block(
   );
 }
 
+/// The selection of [exId]'s synthetic context as `seedExercise` stores it.
+CatalogSelectionEvidence _selection(String exId) =>
+    syntheticSelection(exId, label: exId, externalLoad: true);
+
+/// [exId]'s block in its synthetic catalog context.
+BlockState _catalogBlock(String exId, {List<SetState>? work}) {
+  final e = _ex(exId);
+  return BlockState(
+    exercise: e,
+    catalogSelection: _selection(exId),
+    resolved: ResolvedSlot(
+      exercise: e,
+      workSets: 3,
+      warmupSets: 1,
+      repLow: 5,
+      repHigh: 8,
+      rirLow: 1,
+      rirHigh: 2,
+    ),
+    warmupSets: [],
+    workingSets: work ?? [],
+    expanded: true,
+  );
+}
+
+/// A logged catalog set of [load] kg × 5 in [exId]'s context.
+SetState _logged(String id, String exId, String load) =>
+    syntheticLiveSet(id, _selection(exId), load: load, rir: 1, done: true);
+
 ActiveSessionController _seeded(List<BlockState> blocks) =>
     ActiveSessionController()..seedForTest(
       SessionDraft(
@@ -119,12 +144,12 @@ void main() {
     test(
       'a removed done set is not written at finish, and set numbers stay contiguous',
       () async {
-        final b = _block(
+        final b = _catalogBlock(
           'bench',
           work: [
-            _set('s1', 100, done: true),
-            _set('s2', 95, done: true),
-            _set('s3', 95, done: true),
+            _logged('s1', 'bench', '100'),
+            _logged('s2', 'bench', '95'),
+            _logged('s3', 'bench', '95'),
           ],
         );
         final c = _seeded([b]);
@@ -202,9 +227,9 @@ void main() {
     late BlockState a, b, d;
     late ActiveSessionController c;
     setUp(() {
-      a = _block('a');
-      b = _block('b');
-      d = _block('d');
+      a = _catalogBlock('a');
+      b = _catalogBlock('b');
+      d = _catalogBlock('d');
       c = _seeded([a, b, d]);
     });
 
@@ -228,8 +253,8 @@ void main() {
     });
 
     test('the finished workout keeps the new order', () async {
-      a.workingSets.add(_set('sa', 50, done: true));
-      d.workingSets.add(_set('sd', 50, done: true));
+      a.workingSets.add(_logged('sa', 'a', '50'));
+      d.workingSets.add(_logged('sd', 'd', '50'));
       c.moveBlock(d, -2);
       final local = await _persistedController(c);
       await local.flushPersistence();

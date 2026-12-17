@@ -3,12 +3,13 @@ import 'dart:io';
 
 import 'package:alkion/catalog/catalog.dart';
 import 'package:alkion/catalog_ui/catalog_scope.dart';
-import 'package:alkion/data/active_session_draft.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
+import 'package:alkion/domain/evidence.dart';
+import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/main.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/shell/session_launcher.dart';
@@ -160,13 +161,15 @@ void main() {
   // compat row per set: a finish of a set without catalog bytes, and a
   // History edit that re-copied its exercise's sets. Neither writes one now,
   // and an edit no longer bumps the revisions of the sets it did not touch.
-  // On the current schema the data layer refuses those writes (a row without
-  // catalog bytes; `catalog_bytes_refusal_test.dart`), so they run on the
-  // explicit pre-catalog schema-4 fixture store, which has no catalog bytes
-  // columns and is below that refusal. The subject is the live workout
-  // controller's native block path, which the catalog send follow-ups plan
-  // (T2) removes.
-  test('a set without catalog bytes finishes and edits with no '
+  // The live workout no longer builds or finishes a block without a
+  // selection (catalog send follow-ups plan, T2), so the finished workout is
+  // planted as stored rows with their revisions; the History edits of its
+  // sets are T3's subject. On the current schema the data layer refuses
+  // those writes (a row without catalog bytes;
+  // `catalog_bytes_refusal_test.dart`), so they run on the explicit
+  // pre-catalog schema-4 fixture store, which has no catalog bytes columns
+  // and is below that refusal.
+  test('History edits of a set without catalog bytes write no '
       'reps-compat/1 row', () async {
     final press = ExerciseDraft(
       name: 'Synthetic press',
@@ -188,29 +191,43 @@ void main() {
     final created = exercises.prepareExercise(press);
     await exercises.commitPrepared(created);
     final native = (await exercises.byId(created.action.target.id))!;
-    final drafts = DraftStore.local(store);
-    await drafts.load();
-    final c = ActiveSessionController(draftStore: drafts)
-      ..seedEmpty(name: 'Plain', focus: '');
-    await c.addBlock(native, sessionRepo: sessions);
-    for (final set in c.draft.blocks.single.workingSets) {
-      set
-        ..weightKg = 60
-        ..reps = 5;
-      c.focusSet(set);
-      c.logLiveSet(showRir: false);
+    Future<void> plant(
+      RecordKind kind,
+      String id,
+      Map<String, Object?> fields,
+    ) => store.writeTransaction((tx) async {
+      final ref = LocalRef(tx.profileId, kind, id);
+      final revision = await tx.writeRevision(
+        ref,
+        localBytes(fields),
+        layer: 'sourceSelection',
+      );
+      await tx.putRecord(ref, revision, fields);
+    });
+    const workout = 'native-workout';
+    await plant(RecordKind.workout, workout, {
+      'date': '2026-11-02',
+      'split_label': 'Plain',
+      'duration_min': 40,
+    });
+    for (final n in [1, 2]) {
+      await plant(RecordKind.workoutSet, 'native-set-$n', {
+        'session_id': workout,
+        'exercise_id': native.id,
+        'set_number': n,
+        'weight_kg': '60.00',
+        'reps': 5,
+        'rir': null,
+        'is_warmup': 0,
+        'is_top_set': 0,
+        'is_pr': 0,
+      });
     }
-    await c.flushPersistence();
-    await none('draft');
-    final workout = await finishWorkout(
-      c,
-      null,
-      repository: WorkoutRepository.local(store),
-    );
-    await none('finish');
+    await none('planted workout');
 
     final logged = await sessions.setsForSession(workout);
     expect(logged, hasLength(2));
+    expect(logged.last.localRevision, isNotNull);
     await sessions.updateSet(
       logged.first.id,
       weightKg: '62.5',

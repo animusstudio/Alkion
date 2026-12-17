@@ -1,4 +1,5 @@
 import 'package:alkion/data/active_session_draft.dart';
+import '../support/catalog_rows.dart';
 import '../support/screen_harness.dart';
 import 'dart:io';
 
@@ -75,14 +76,82 @@ void main() {
         ]);
       },
     );
+
+    test(
+      'a finished workout reads back in workout order, after a reorder',
+      () async {
+        Exercise ex(String id) => Exercise(
+          id: id,
+          name: id,
+          slug: id,
+          compound: false,
+          isTemplate: false,
+        );
+        BlockState block(String id, String setId) => BlockState(
+          catalogSelection: syntheticSelection(
+            id,
+            label: id,
+            externalLoad: true,
+          ),
+          exercise: ex(id),
+          resolved: ResolvedSlot(
+            exercise: ex(id),
+            workSets: 1,
+            warmupSets: 0,
+            repLow: 8,
+            repHigh: 10,
+            rirLow: 1,
+            rirHigh: 2,
+          ),
+          warmupSets: [],
+          workingSets: [
+            syntheticLiveSet(
+              setId,
+              syntheticSelection(id, label: id, externalLoad: true),
+              load: '40',
+              reps: '8',
+              rir: 1,
+              done: true,
+            ),
+          ],
+          expanded: true,
+        );
+        final a = block('aa', 'x1');
+        final z = block('zz', 'x2');
+        for (final id in ['aa', 'zz']) {
+          await seedExercise(db, id, id);
+        }
+        final draftStore = DraftStore.local(db);
+        await draftStore.load();
+        final c = ActiveSessionController(draftStore: draftStore)
+          ..seedForTest(
+            SessionDraft(
+              templateId: null,
+              name: 'Custom',
+              focus: '',
+              startedAt: DateTime.now().subtract(const Duration(minutes: 20)),
+              blocks: [a, z],
+            ),
+          );
+        addTearDown(c.dispose);
+        c.moveBlock(z, -1); // do zz first
+        await c.flushPersistence();
+        final id = await c.commitFinish(WorkoutRepository.local(db));
+        expect(
+          repo
+              .groupIntoBlocks(await repo.setsForSession(id))
+              .map((b) => b.exerciseId),
+          ['zz', 'aa'],
+        );
+      },
+    );
   });
 
-  // Explicit pre-catalog store: native History `addSet` and the live
-  // controller's native blocks write sets without catalog bytes, which the
-  // data layer refuses from schema 5 (`catalog_bytes_required`). The
-  // controller path is removed by task T2 of
-  // docs/plans/2026-12-17-catalog-send-follow-ups.md.
-  group('native paths on the schema-4 store', () {
+  // Explicit pre-catalog store: native History `addSet` writes sets without
+  // catalog bytes, which the data layer refuses from schema 5
+  // (`catalog_bytes_required`). Task T3 of
+  // docs/plans/2026-12-17-catalog-send-follow-ups.md removes that path.
+  group('native History addSet on the schema-4 store', () {
     setUp(() => openStore(preCatalogSchema4: true));
 
     test('History adds a set after every set of the workout', () async {
@@ -120,72 +189,5 @@ void main() {
         'mm',
       ]); // an exercise added in History comes last
     });
-
-    test(
-      'a finished workout reads back in workout order, after a reorder',
-      () async {
-        Exercise ex(String id) => Exercise(
-          id: id,
-          name: id,
-          slug: id,
-          compound: false,
-          isTemplate: false,
-        );
-        BlockState block(String id, String setId) => BlockState(
-          exercise: ex(id),
-          resolved: ResolvedSlot(
-            exercise: ex(id),
-            workSets: 1,
-            warmupSets: 0,
-            repLow: 8,
-            repHigh: 10,
-            rirLow: 1,
-            rirHigh: 2,
-          ),
-          warmupSets: [],
-          workingSets: [
-            SetState(
-              id: setId,
-              weightKg: 40,
-              reps: 8,
-              rir: 1,
-              isWarmup: false,
-              done: true,
-            ),
-          ],
-          expanded: true,
-        );
-        final a = block('aa', 'x1');
-        final z = block('zz', 'x2');
-        for (final id in ['aa', 'zz']) {
-          await db.execute(
-            'INSERT INTO exercises (id,name,is_template) VALUES (?,?,0)',
-            [id, id],
-          );
-        }
-        final draftStore = DraftStore.local(db);
-        await draftStore.load();
-        final c = ActiveSessionController(draftStore: draftStore)
-          ..seedForTest(
-            SessionDraft(
-              templateId: null,
-              name: 'Custom',
-              focus: '',
-              startedAt: DateTime.now().subtract(const Duration(minutes: 20)),
-              blocks: [a, z],
-            ),
-          );
-        addTearDown(c.dispose);
-        c.moveBlock(z, -1); // do zz first
-        await c.flushPersistence();
-        final id = await c.commitFinish(WorkoutRepository.local(db));
-        expect(
-          repo
-              .groupIntoBlocks(await repo.setsForSession(id))
-              .map((b) => b.exerciseId),
-          ['zz', 'aa'],
-        );
-      },
-    );
   });
 }

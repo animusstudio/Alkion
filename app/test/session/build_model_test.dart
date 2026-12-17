@@ -1,6 +1,9 @@
 import 'dart:io';
 import 'dart:convert';
 import 'package:alkion/data/active_session_draft.dart';
+import 'package:alkion/domain/catalog_execution.dart';
+import 'package:alkion/units/unit_service.dart';
+import '../support/catalog_rows.dart';
 import '../support/screen_harness.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/data/models.dart';
@@ -9,11 +12,7 @@ import 'package:alkion/session/active_session_controller.dart';
 
 Future<FixtureDatabase> _open() async {
   final dir = await Directory.systemTemp.createTemp('alkion-model-');
-  // Native blocks (no catalog selection) finished through the live
-  // workout controller: a path only the pre-catalog schema-4 store still
-  // accepts (sets without catalog evidence are refused from schema 5).
-  // The catalog send follow-ups plan (T2) removes that controller path.
-  final db = await FixtureDatabase.openPreCatalogSchema4(dir);
+  final db = await FixtureDatabase.open(dir);
   addTearDown(() async {
     await db.close();
     await dir.delete(recursive: true);
@@ -21,13 +20,43 @@ Future<FixtureDatabase> _open() async {
   return db;
 }
 
-Future<String> _finish(ActiveSessionController c, FixtureDatabase db) async {
-  for (final b in c.draft.blocks) {
-    await db.execute(
-      'INSERT INTO exercises (id,name,is_template) VALUES (?,?,0)',
-      [b.exercise.id, b.exercise.name],
-    );
+/// Stores [exercise] as a custom definition with its synthetic context
+/// (`seedExercise`) and returns the selection that context pins.
+Future<CatalogSelectionEvidence> _seed(
+  FixtureDatabase db,
+  Exercise exercise,
+) async {
+  await seedExercise(db, exercise.id, exercise.name);
+  return syntheticSelection(
+    exercise.id,
+    label: exercise.name,
+    externalLoad: true,
+  );
+}
+
+/// [resolved]'s catalog block in [selection]'s context, every set logged
+/// with [load] kg × [reps].
+BlockState _loggedBlock(
+  ResolvedSlot resolved,
+  CatalogSelectionEvidence selection, {
+  String load = '60',
+  String reps = '6',
+}) {
+  final block = buildCatalogBlock(resolved: resolved, selection: selection);
+  for (final s in block.allSets) {
+    s
+      ..catalog = syntheticSetEvidence(
+        selection.exerciseId,
+        load,
+        reps,
+        selection: selection,
+      )
+      ..done = true;
   }
+  return block;
+}
+
+Future<String> _finish(ActiveSessionController c, FixtureDatabase db) async {
   await c.flushPersistence();
   return c.commitFinish(WorkoutRepository.local(db));
 }
@@ -37,7 +66,7 @@ void main() {
   test('direct fresh builder refuses 100 working sets before generation', () {
     final exercise = Exercise.fromRow({'id': 'limit', 'name': 'Synthetic'});
     expect(
-      () => buildBlock(
+      () => buildCatalogBlock(
         resolved: ResolvedSlot(
           exercise: exercise,
           workSets: 100,
@@ -47,14 +76,17 @@ void main() {
           rirLow: 1,
           rirHigh: 1,
         ),
+        selection: syntheticSelection('limit'),
       ),
-      throwsA(anything),
+      throwsA(isA<FreshSessionLimitException>()),
     );
   });
   // ── D1: build-model tests ────────────────────────────────────────────────
 
+  // The suggestion a set added to a block without a catalog selection
+  // starts from (`addSet`, `addWarmupSet`).
   test(
-    'compound block: suggested = roundTo(last top + step, step); warm-up ramp',
+    'compound suggestion: suggested = roundTo(seed + step, step); warm-up ramp',
     () {
       final ex = Exercise.fromRow({
         'id': 'e',
@@ -65,37 +97,31 @@ void main() {
         'plate_step_kg': '2.5',
         'base_weight_kg': '75',
       });
-      // The last top seeds; compound bumps one 2.5 kg plate
-      final block = buildBlock(
-        resolved: ResolvedSlot(
-          exercise: ex,
-          workSets: 4,
-          warmupSets: 2,
-          repLow: 6,
-          repHigh: 8,
-          rirLow: 0,
-          rirHigh: 1,
-        ),
-        lastTopKg: 75,
-      );
-      expect(block.workingSets.length, 4);
-      expect(block.warmupSets.length, 2);
+      // The seed; compound bumps one 2.5 kg plate
+      final suggested = suggestedWeightKg(75, ex, Unit.kg);
       // suggested = roundTo(75 + 2.5, 2.5) = 77.5
-      expect(block.workingSets.first.weightKg, 77.5);
-      expect(block.warmupSets.first.isWarmup, true);
+      expect(suggested, 77.5);
       // Lock down the warm-up ramp roundTo(suggested*(0.5+0.18*i), step):
       expect(
-        block.warmupSets[0].weightKg,
+        roundSuggestion(
+          suggested * (0.5 + 0.18 * 0),
+          kgSuggestionStep,
+          Unit.kg,
+        ),
         40.0,
       ); // roundTo(77.5*0.50, 2.5) = 38.75 -> 40.0
       expect(
-        block.warmupSets[1].weightKg,
+        roundSuggestion(
+          suggested * (0.5 + 0.18 * 1),
+          kgSuggestionStep,
+          Unit.kg,
+        ),
         52.5,
       ); // roundTo(77.5*0.68, 2.5) = 52.7 -> 52.5
     },
   );
 
-  test('isolation block: no bump, lastTopKg seeds instead of base', () {
+  test('isolation suggestion: no bump, the seed instead of base', () {
     final ex = Exercise.fromRow({
       'id': 'e2',
       'name': 'Y',
@@ -105,23 +131,9 @@ void main() {
       'plate_step_kg': '2.5',
       'base_weight_kg': '40',
     });
-    // lastTopKg takes precedence over base
-    final block = buildBlock(
-      resolved: ResolvedSlot(
-        exercise: ex,
-        workSets: 3,
-        warmupSets: 0,
-        repLow: 10,
-        repHigh: 12,
-        rirLow: 1,
-        rirHigh: 1,
-      ),
-      lastTopKg: 50.0,
-    );
-    expect(block.workingSets.length, 3);
-    expect(block.warmupSets.isEmpty, true);
+    // The seed takes precedence over base
     // isolation: no bump; suggested = roundTo(50.0 + 0, 2.5) = 50.0
-    expect(block.workingSets.first.weightKg, 50.0);
+    expect(suggestedWeightKg(50.0, ex, Unit.kg), 50.0);
   });
 
   test('no history -> the fixed 20 kg seed; a stored start weight and plate '
@@ -135,20 +147,8 @@ void main() {
       'plate_step_kg': '1.25',
       'base_weight_kg': '42.5',
     });
-    final block = buildBlock(
-      resolved: ResolvedSlot(
-        exercise: ex,
-        workSets: 3,
-        warmupSets: 0,
-        repLow: 10,
-        repHigh: 12,
-        rirLow: 1,
-        rirHigh: 1,
-      ),
-      lastTopKg: null,
-    );
     // seed = 20, no compound bump: suggested = roundTo(20 + 0, 2.5) = 20.0
-    expect(block.workingSets.first.weightKg, 20.0);
+    expect(suggestedWeightKg(suggestionSeedKg, ex, Unit.kg), 20.0);
   });
 
   test('SetState defaults: warmup done=false, isWarmup=true, rir=null', () {
@@ -161,7 +161,7 @@ void main() {
       'plate_step_kg': '2.5',
       'base_weight_kg': '75',
     });
-    final block = buildBlock(
+    final block = buildCatalogBlock(
       resolved: ResolvedSlot(
         exercise: ex,
         workSets: 2,
@@ -171,7 +171,7 @@ void main() {
         rirLow: 0,
         rirHigh: 1,
       ),
-      lastTopKg: null,
+      selection: syntheticSelection('e'),
     );
     expect(block.warmupSets[0].done, false);
     expect(block.warmupSets[0].isWarmup, true);
@@ -203,6 +203,7 @@ void main() {
       });
 
       final db = await _open();
+      final selection = await _seed(db, ex);
       final drafts = DraftStore.local(db);
       await drafts.load();
       final controller = ActiveSessionController(draftStore: drafts);
@@ -218,10 +219,7 @@ void main() {
         rirLow: 0,
         rirHigh: 1,
       );
-      final block = buildBlock(resolved: resolved, lastTopKg: null);
-      for (final s in block.allSets) {
-        s.done = true;
-      }
+      final block = _loggedBlock(resolved, selection);
       controller.seedForTest(
         SessionDraft(
           templateId: 'day1',
@@ -302,8 +300,8 @@ void main() {
       await drafts.load();
       final controller = ActiveSessionController(draftStore: drafts);
       addTearDown(controller.dispose);
-      final block1 = buildBlock(
-        resolved: ResolvedSlot(
+      final block1 = _loggedBlock(
+        ResolvedSlot(
           exercise: ex1,
           workSets: 2,
           warmupSets: 0,
@@ -312,10 +310,10 @@ void main() {
           rirLow: 1,
           rirHigh: 1,
         ),
-        lastTopKg: null,
+        await _seed(db, ex1),
       );
-      final block2 = buildBlock(
-        resolved: ResolvedSlot(
+      final block2 = _loggedBlock(
+        ResolvedSlot(
           exercise: ex2,
           workSets: 2,
           warmupSets: 0,
@@ -324,11 +322,8 @@ void main() {
           rirLow: 1,
           rirHigh: 1,
         ),
-        lastTopKg: null,
+        await _seed(db, ex2),
       );
-      for (final s in [...block1.allSets, ...block2.allSets]) {
-        s.done = true;
-      }
       controller.seedForTest(
         SessionDraft(
           templateId: null,

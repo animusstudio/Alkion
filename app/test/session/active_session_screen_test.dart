@@ -32,6 +32,7 @@ import 'package:alkion/widgets/fit_label.dart';
 import '../support/l10n_harness.dart';
 import '../support/app_fonts.dart';
 import '../support/layout_expect.dart';
+import '../support/catalog_rows.dart';
 import '../support/fake_stores.dart';
 import '../support/screen_harness.dart' as real;
 import '../alkion/domains/prepared_intent_retry_test.dart' show FaultDatabase;
@@ -193,7 +194,7 @@ void main() {
   setUpAll(preloadAppFonts);
   for (final range in [null, (low: 5, high: 9)]) {
     testWidgets(
-      'legacy target $range survives draft separately from default actual seeds',
+      'target $range survives draft separately from default actual seeds',
       (tester) async {
         final harness = real.ScreenHarness();
         addTearDown(harness.close);
@@ -201,7 +202,7 @@ void main() {
         await tester.runAsync(
           () => harness.settings.setRepEntry(RepEntry.range),
         );
-        final original = buildBlock(
+        final original = buildCatalogBlock(
           resolved: const ResolvedSlot(
             exercise: _compound,
             workSets: 1,
@@ -211,6 +212,7 @@ void main() {
             rirLow: null,
             rirHigh: null,
           ),
+          selection: _typedEvidence().selection,
           repRange: range,
         );
         final observations = original.workingSets.single.toJson();
@@ -236,7 +238,11 @@ void main() {
         );
         if (range != null) expect(find.text('5–9'), findsOneWidget);
         expect(restored.workingSets.single.toJson(), observations);
-        expect(restored.workingSets.single.reps, 8);
+        expect(
+          restored.workingSets.single.catalog!.metrics,
+          isEmpty,
+          reason: 'neither the resolved seed nor a range target is an actual',
+        );
         await _teardown(tester);
       },
     );
@@ -428,18 +434,16 @@ void main() {
         SessionManager? manager;
         final releases = <Completer<void>>[];
         try {
-          // A native draft (a block without a catalog selection) finished
-          // through the live workout controller: a path only the
-          // pre-catalog schema-4 store still accepts (sets without catalog
-          // evidence are refused from schema 5). The catalog send
-          // follow-ups plan (T2) removes that path.
+          // Bench as a custom definition whose synthetic context pins
+          // the block's selection.
           await harness.open(
             tester,
-            preCatalogSchema4: true,
-            seed: (db) => db.execute(
-              'INSERT INTO exercises (id,name,is_template) VALUES (?,?,0)',
-              ['bench', 'Bench'],
-            ),
+            seed: (db) => real.seedExercise(db, 'bench', 'Bench'),
+          );
+          final bench = syntheticSelection(
+            'bench',
+            label: 'Bench',
+            externalLoad: true,
           );
           late Zone zone;
           late FaultDatabase database;
@@ -459,16 +463,14 @@ void main() {
                       ex: _bench,
                       warm: [],
                       work: [
-                        SetState(
-                          id: 'finish-set',
-                          weightKg: 20,
-                          reps: 5,
+                        syntheticLiveSet(
+                          'finish-set',
+                          bench,
                           rir: 1,
-                          isWarmup: false,
                           done: true,
                         ),
                       ],
-                    ),
+                    )..catalogSelection = bench,
                   ],
                 ),
               );
@@ -619,7 +621,7 @@ void main() {
           );
           final operations = await tester.runAsync(
             () => harness.database.getAll(
-              "SELECT * FROM operations WHERE action='workoutFinish'",
+              "SELECT * FROM operations WHERE action='catalogWorkoutFinish'",
             ),
           );
           final sets = await tester.runAsync(
@@ -629,7 +631,13 @@ void main() {
           expect(operations!.single['operation_id'], intent.action.operationId);
           expect(operations.single['input_hash'], intent.action.hash);
           expect(sets!.single['id'], 'finish-set');
-          expect(sets.single['reps'], 5);
+          final stored = await tester.runAsync(
+            () => storedCatalogSet(
+              harness.database,
+              sets.single['catalog_set_bytes'] as Object,
+            ),
+          );
+          expect(stored!.metrics['repetitions']!.raw, '5');
           expect(manager!.lastFinished!.sessionId, intent.action.target.id);
           expect(tester.takeException(), isNull);
         } finally {

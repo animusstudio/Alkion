@@ -566,6 +566,7 @@ void main() {
           w.row.exercise,
           sessionRepo: SessionRepository.local(w.store),
           allowRepeat: true,
+          catalogSelection: w.row.selection,
         ),
         'add exercise': () async {
           final catalog = CatalogExecutionRepository.local(w.store);

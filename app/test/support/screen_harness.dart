@@ -306,10 +306,10 @@ class FixtureDatabase extends RealZoneDatabase {
   /// Opens a disposable store under [root] at the pre-catalog schema 4,
   /// which has no catalog bytes columns, so the write refusal of schema 5
   /// does not apply. Only for tests whose subject a store at the current
-  /// schema can no longer reach: the native paths of the live workout
-  /// controller (a block without a catalog selection, a set without
-  /// evidence), which the catalog send follow-ups plan (T2) removes. Each
-  /// caller says why.
+  /// schema can no longer reach: History's writes of a set without catalog
+  /// bytes and the day view's fallback for a slot without a selection,
+  /// which the catalog send follow-ups plan (T3) removes. Each caller says
+  /// why.
   static Future<FixtureDatabase> openPreCatalogSchema4(Directory root) =>
       _open(root, prescriptionSchemaRegistry());
 
@@ -900,8 +900,10 @@ Future<void> seedLong(FixtureDatabase d) async {
 }
 
 /// A live workout with the long names: a started block, a collapsed one and
-/// a brand-new exercise.
-SessionDraft longDraft() {
+/// a brand-new exercise. With [catalog] every block carries its exercise's
+/// synthetic selection and every set its typed evidence of the same values,
+/// as the app builds them; a Finish needs that (catalog send follow-ups D3).
+SessionDraft longDraft({bool catalog = false}) {
   Exercise ex(String id, String name, {bool compound = true}) => Exercise(
     id: id,
     name: name,
@@ -949,7 +951,7 @@ SessionDraft longDraft() {
     ),
     bestKg: 17.5,
   );
-  return SessionDraft(
+  final draft = SessionDraft(
     templateId: 'd1',
     name: longDay,
     focus: longFocus,
@@ -977,6 +979,29 @@ SessionDraft longDraft() {
       ),
     ],
   );
+  if (catalog) {
+    for (final block in draft.blocks) {
+      final selection = syntheticSelection(
+        block.exercise.id,
+        label: block.exercise.name,
+        externalLoad: true,
+      );
+      block.catalogSelection = selection;
+      for (final set in block.allSets) {
+        set
+          ..catalog = syntheticSetEvidence(
+            block.exercise.id,
+            syntheticLoadText(set.weightKg),
+            '${set.reps}',
+            selection: selection,
+          )
+          ..weightKg = 0
+          ..reps = 0
+          ..weightUnavailable = true;
+      }
+    }
+  }
+  return draft;
 }
 
 /// Flutter fake timers must not own production SQLite queue/watch lifetimes.

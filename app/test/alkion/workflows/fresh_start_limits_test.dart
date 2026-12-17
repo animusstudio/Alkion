@@ -84,17 +84,15 @@ Uint8List freshPlanBytes() => Uint8List.fromList(
 DayTemplate plan(List<Slot> slots) =>
     DayTemplate(id: 'plan', name: 'Synthetic plan', position: 1, slots: slots);
 
-/// With [catalog], the slot pins its definition's synthetic selection: a
-/// persisted draft built from pre-catalog slots makes the profile legacy
-/// (spec D1) and it would not reopen.
-Slot slot({int? work, int? warm, String id = 'lift', bool catalog = false}) =>
-    Slot(
-      exerciseId: id,
-      position: 1,
-      workSets: work,
-      warmupSets: warm,
-      catalog: catalog ? syntheticSelection(id) : null,
-    );
+/// A slot pinning its definition's synthetic selection: a slot without one
+/// fails the start as `catalog_bytes_required`.
+Slot slot({int? work, int? warm, String id = 'lift'}) => Slot(
+  exerciseId: id,
+  position: 1,
+  workSets: work,
+  warmupSets: warm,
+  catalog: syntheticSelection(id),
+);
 ResolvedSlot prescription(Exercise exercise, int work, int warm) =>
     ResolvedSlot(
       exercise: exercise,
@@ -109,7 +107,7 @@ Matcher limit(FreshSessionLimit expected) => isA<FreshSessionLimitException>()
     .having((e) => e.limit, 'offending limit', expected);
 
 // Allocation-order oracle: touching the first valid exercise's generation
-// inputs throws. A later invalid prescription must win before buildBlock starts.
+// inputs throws. A later invalid prescription must win before a block is built.
 class GenerationTrap extends Exercise {
   GenerationTrap()
     : super(
@@ -149,8 +147,9 @@ void main() {
   final exercise = Exercise.fromRow({'id': 'lift', 'name': 'Synthetic lift'});
   for (final counts in [(1, 0), (99, 99)]) {
     test('direct builder accepts inclusive ${counts.$1}/${counts.$2}', () {
-      final block = buildBlock(
+      final block = buildCatalogBlock(
         resolved: prescription(exercise, counts.$1, counts.$2),
+        selection: syntheticSelection('lift'),
       );
       expect(block.workingSets, hasLength(counts.$1));
       expect(block.warmupSets, hasLength(counts.$2));
@@ -162,7 +161,10 @@ void main() {
       () {
         final trap = GenerationTrap();
         expect(
-          () => buildBlock(resolved: prescription(trap, counts.$1, counts.$2)),
+          () => buildCatalogBlock(
+            resolved: prescription(trap, counts.$1, counts.$2),
+            selection: syntheticSelection('trap'),
+          ),
           throwsA(
             limit(
               counts.$1 < 1 || counts.$1 > 99
@@ -229,53 +231,15 @@ void main() {
     },
   );
   for (final c in [
-    (work: 1, warm: 0, slots: 100, error: null, catalog: true),
-    (work: 5, warm: 5, slots: 100, error: null, catalog: true),
-    (work: 99, warm: 99, slots: 1, error: null, catalog: true),
-    for (final catalog in [false, true]) ...[
-      (
-        work: 5,
-        warm: 5,
-        slots: 100,
-        error: FreshSessionLimit.generatedSets,
-        catalog: catalog,
-      ),
-      (
-        work: 0,
-        warm: 0,
-        slots: 1,
-        error: FreshSessionLimit.workingSets,
-        catalog: catalog,
-      ),
-      (
-        work: -1,
-        warm: 0,
-        slots: 1,
-        error: FreshSessionLimit.workingSets,
-        catalog: catalog,
-      ),
-      (
-        work: 100,
-        warm: 0,
-        slots: 1,
-        error: FreshSessionLimit.workingSets,
-        catalog: catalog,
-      ),
-      (
-        work: 1,
-        warm: -1,
-        slots: 1,
-        error: FreshSessionLimit.warmupSets,
-        catalog: catalog,
-      ),
-      (
-        work: 1,
-        warm: 100,
-        slots: 1,
-        error: FreshSessionLimit.warmupSets,
-        catalog: catalog,
-      ),
-    ],
+    (work: 1, warm: 0, slots: 100, error: null),
+    (work: 5, warm: 5, slots: 100, error: null),
+    (work: 99, warm: 99, slots: 1, error: null),
+    (work: 5, warm: 5, slots: 100, error: FreshSessionLimit.generatedSets),
+    (work: 0, warm: 0, slots: 1, error: FreshSessionLimit.workingSets),
+    (work: -1, warm: 0, slots: 1, error: FreshSessionLimit.workingSets),
+    (work: 100, warm: 0, slots: 1, error: FreshSessionLimit.workingSets),
+    (work: 1, warm: -1, slots: 1, error: FreshSessionLimit.warmupSets),
+    (work: 1, warm: 100, slots: 1, error: FreshSessionLimit.warmupSets),
   ]) {
     test('real repository fresh counts $c', () async {
       final h = await StoreHarness.open('workflow-fresh-boundary');
@@ -297,7 +261,6 @@ void main() {
                 (c.error == FreshSessionLimit.generatedSets && i == c.slots - 1
                     ? 1
                     : 0),
-            catalog: c.catalog,
           ),
         );
         final build = controller.buildFromTemplate(
@@ -378,7 +341,7 @@ void main() {
               warmupSets: 0,
               catalog: owned.selection,
             ),
-            slot(work: c.work, warm: c.warm, catalog: true),
+            slot(work: c.work, warm: c.warm),
           ];
           Future<void> start() => controller.buildFromTemplate(
             plan(slots),
@@ -470,11 +433,19 @@ void main() {
         );
         c.seedEmpty(name: 'Unrelated', focus: '');
         await expectLater(
-          c.addBlock((await ex.byId('bad'))!, sessionRepo: sessions),
+          c.addBlock(
+            (await ex.byId('bad'))!,
+            sessionRepo: sessions,
+            catalogSelection: syntheticSelection('bad'),
+          ),
           throwsA(limit(FreshSessionLimit.workingSets)),
         );
         expect(c.draft.blocks, isEmpty);
-        await c.addBlock((await ex.byId('fallback'))!, sessionRepo: sessions);
+        await c.addBlock(
+          (await ex.byId('fallback'))!,
+          sessionRepo: sessions,
+          catalogSelection: syntheticSelection('fallback'),
+        );
         expect(c.draft.blocks.single.workingSets, hasLength(3));
         await expectLater(
           c.buildFromTemplate(

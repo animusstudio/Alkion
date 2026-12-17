@@ -5,20 +5,26 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/finished_session_store.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/data/session_writer.dart';
+import 'package:alkion/domain/catalog_execution.dart';
+import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/resume.dart';
 import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/shell/session_launcher.dart';
 import 'package:alkion/util/dates.dart';
 
+import '../support/catalog_rows.dart';
+
 /// Resume contracts against the real standalone SQLite store: stable workout
 /// identity, immutable authored revisions/outbox, and baselines that exclude
-/// the resumed workout's own rows.
+/// the resumed workout's own rows. Every exercise, set and block is a
+/// synthetic catalog one (`catalog_rows.dart`).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -28,12 +34,7 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     dir = await Directory.systemTemp.createTemp('alkion-resume');
-    // Explicit pre-catalog store: the subject is the native finish writer
-    // (`prepareFinish` with native SetWrites), native History `addSet` and
-    // the controller's native `addBlock`/resume, which the data layer
-    // refuses from schema 5 (`catalog_bytes_required`). Task T2 of
-    // docs/plans/2026-12-17-catalog-send-follow-ups.md removes those paths.
-    db = await FixtureDatabase.openPreCatalogSchema4(dir);
+    db = await FixtureDatabase.open(dir);
     await db.initialize();
   });
 
@@ -53,35 +54,60 @@ void main() {
     [id, date, day, 'Upper A', 40],
   );
 
-  Future<void> seedSet(
-    String id,
-    String sessionId,
-    String exerciseId,
-    int n,
-    String weight, {
-    bool top = false,
-  }) => db.execute(
-    'INSERT INTO sets (id, session_id, exercise_id, set_number, weight_kg, reps, rir, '
-    'is_warmup, is_top_set, is_pr) VALUES (?, ?, ?, ?, ?, 5, 1, 0, ?, 0)',
-    [id, sessionId, exerciseId, n, weight, top ? 1 : 0],
+  String name(String exerciseId) =>
+      '${exerciseId[0].toUpperCase()}${exerciseId.substring(1)}';
+
+  /// The selection [seed] pins for [exerciseId].
+  CatalogSelectionEvidence selectionOf(String exerciseId) => syntheticSelection(
+    exerciseId,
+    label: name(exerciseId),
+    externalLoad: true,
   );
 
-  Future<void> seedExercise(String id, String name) => db.execute(
-    'INSERT INTO exercises (id, slug, name, muscle_group, equip, compound, '
-    'base_weight_kg, plate_step_kg, is_template) VALUES (?, ?, ?, ?, ?, 1, ?, ?, 0)',
-    [id, '$name-$id', name, 'chest', 'barbell', '60.00', '2.50'],
+  /// A stored custom row for [exerciseId] with its pinned context.
+  Future<void> seed(String exerciseId) =>
+      seedExercise(db, exerciseId, name(exerciseId));
+
+  /// A finished set of [load] kg × 5 in [exerciseId]'s context.
+  SetWrite catalogSet(
+    String id,
+    String exerciseId,
+    int n,
+    String load, {
+    String? blockId,
+  }) => SetWrite(
+    id: id,
+    exerciseId: exerciseId,
+    setNumber: n,
+    weightKg: null,
+    reps: 0,
+    rir: 1,
+    isWarmup: false,
+    blockId: blockId ?? 'block-$exerciseId',
+    catalog: syntheticSetEvidence(
+      exerciseId,
+      load,
+      '5',
+      selection: selectionOf(exerciseId),
+    ),
   );
 
   Future<void> saveWrite(SessionWrite w, {bool replace = false}) async {
     final old = await db.getOptional('SELECT * FROM sessions WHERE id=?', [
       w.id,
     ]);
+    final dependencies = <String, OperationDependency>{};
     for (final set in w.sets) {
       if (await db.getOptional('SELECT id FROM exercises WHERE id=?', [
             set.exerciseId,
           ]) ==
           null) {
-        await seedExercise(set.exerciseId, set.exerciseId);
+        await seed(set.exerciseId);
+      }
+      for (final dependency in await CatalogExecutionRepository.local(
+        db,
+      ).dependenciesForSelection(set.catalog!.selection)) {
+        dependencies[dependency.operationId] = dependency;
       }
     }
     final state = await db.readTransaction(
@@ -111,41 +137,30 @@ void main() {
         recovery: {'fixture': 'finished'},
         draftRevision: revision,
         draftId: 'fixture-draft',
+        dependencies: dependencies.values.toList(),
       ),
     );
   }
 
-  SessionWrite write(String id, {String? day, List<SetWrite>? sets}) =>
-      SessionWrite(
-        id: id,
-        dateIso: '2026-09-23',
-        dayTemplateId: day,
-        splitLabel: 'Upper A',
-        durationMin: 55,
-        sets:
-            sets ??
-            const [
-              SetWrite(
-                id: 'a',
-                exerciseId: 'bench',
-                setNumber: 1,
-                weightKg: '102.50',
-                reps: 5,
-                rir: 1,
-                isWarmup: false,
-                isTopSet: true,
-              ),
-              SetWrite(
-                id: 'b',
-                exerciseId: 'bench',
-                setNumber: 2,
-                weightKg: '100.00',
-                reps: 5,
-                rir: 1,
-                isWarmup: false,
-              ),
-            ],
-      );
+  SessionWrite write(
+    String id, {
+    String? day,
+    String date = '2026-09-23',
+    int durationMin = 55,
+    List<SetWrite>? sets,
+  }) => SessionWrite(
+    id: id,
+    dateIso: date,
+    dayTemplateId: day,
+    splitLabel: 'Upper A',
+    durationMin: durationMin,
+    sets:
+        sets ??
+        [
+          catalogSet('a', 'bench', 1, '102.50'),
+          catalogSet('b', 'bench', 2, '100.00'),
+        ],
+  );
 
   group('writer (real DB)', () {
     test(
@@ -174,9 +189,17 @@ void main() {
       'replaceSession keeps the row and set IDs with one immutable replacement action and recoverable removed sets',
       () async {
         await seedDay('d1');
-        await seedSession('S', '2026-09-23', day: 'd1');
-        await seedSet('a', 'S', 'bench', 1, '100.00', top: true);
-        await seedSet('old', 'S', 'bench', 2, '95.00');
+        await saveWrite(
+          write(
+            'S',
+            day: 'd1',
+            durationMin: 40,
+            sets: [
+              catalogSet('a', 'bench', 1, '100.00'),
+              catalogSet('old', 'bench', 2, '95.00'),
+            ],
+          ),
+        );
 
         final priorRevisions = await db.getAll(
           'SELECT * FROM record_revisions ORDER BY rowid',
@@ -193,7 +216,7 @@ void main() {
           'SELECT * FROM operations WHERE target_id=? ORDER BY rowid DESC LIMIT 1',
           ['S'],
         );
-        expect(operation['action'], 'workoutReplace');
+        expect(operation['action'], 'catalogWorkoutReplace');
         expect(operation['target_id'], 'S');
         expect(operation['base_local_revision'], 1);
         expect(operation['input_bytes'], isNotEmpty);
@@ -224,10 +247,11 @@ void main() {
         expect(sessions.single['id'], 'S');
         expect(sessions.single['date'], '2026-09-23');
         final sets = await db.getAll(
-          'SELECT id, weight_kg FROM sets WHERE deleted=0 ORDER BY id',
+          'SELECT id, catalog_set_bytes FROM sets WHERE deleted=0 ORDER BY id',
         );
         expect(sets.map((r) => r['id']), ['a', 'b']);
-        expect(sets.first['weight_kg'], '102.50');
+        final a = await storedCatalogSet(db, sets.first['catalog_set_bytes']!);
+        expect(a.metrics['reported_load']!.raw, '102.50');
       },
     );
 
@@ -235,8 +259,9 @@ void main() {
       'replaceSession survives a training day deleted since the first finish',
       () async {
         await seedDay('d1');
-        await seedSession('S', '2026-09-23', day: 'd1');
-        await seedSet('a', 'S', 'bench', 1, '100.00', top: true);
+        await saveWrite(
+          write('S', day: 'd1', sets: [catalogSet('a', 'bench', 1, '100.00')]),
+        );
         await db.execute('DELETE FROM day_templates WHERE id = ?', ['d1']);
 
         await saveWrite(write('S', day: 'd1'), replace: true);
@@ -245,7 +270,7 @@ void main() {
           'SELECT * FROM operations WHERE target_id=? ORDER BY rowid DESC LIMIT 1',
           ['S'],
         );
-        expect(operation['action'], 'workoutReplace');
+        expect(operation['action'], 'catalogWorkoutReplace');
         expect(
           (await db.get('SELECT * FROM sessions WHERE id=?', [
             'S',
@@ -282,14 +307,17 @@ void main() {
   });
 
   group('addBlock baseline (real DB)', () {
-    Future<ActiveSessionController> controllerWithBench({
-      String? sessionId,
-    }) async {
-      await seedExercise('bench', 'Bench');
-      await seedSession('Y', '2026-09-22');
-      await seedSet('y1', 'Y', 'bench', 1, '90.00', top: true);
-      await seedSession('S', '2026-09-23');
-      await seedSet('s1', 'S', 'bench', 1, '100.00', top: true);
+    Future<ActiveSessionController> controllerWithBench() async {
+      await saveWrite(
+        write(
+          'Y',
+          date: '2026-09-22',
+          sets: [catalogSet('y1', 'bench', 1, '90.00')],
+        ),
+      );
+      await saveWrite(
+        write('S', sets: [catalogSet('s1', 'bench', 1, '100.00')]),
+      );
       final c = ActiveSessionController()
         ..seedForTest(
           SessionDraft(
@@ -298,13 +326,15 @@ void main() {
             focus: '',
             startedAt: DateTime(2026, 9, 23, 9),
             blocks: [],
-            sessionId: sessionId,
-            sessionDate: sessionId == null ? null : '2026-09-23',
           ),
         );
       addTearDown(c.dispose);
       final bench = (await ExerciseRepository.local(db).byId('bench'))!;
-      await c.addBlock(bench, sessionRepo: SessionRepository.local(db));
+      await c.addBlock(
+        bench,
+        sessionRepo: SessionRepository.local(db),
+        catalogSelection: selectionOf('bench'),
+      );
       return c;
     }
 
@@ -313,18 +343,30 @@ void main() {
     test('an exercise already in the workout is not added again', () async {
       final c = await controllerWithBench();
       final bench = (await ExerciseRepository.local(db).byId('bench'))!;
-      await c.addBlock(bench, sessionRepo: SessionRepository.local(db));
+      await c.addBlock(
+        bench,
+        sessionRepo: SessionRepository.local(db),
+        catalogSelection: selectionOf('bench'),
+      );
       expect(c.draft.blocks, hasLength(1));
     });
 
     test('two adds of the same exercise in flight add it once', () async {
-      await seedExercise('row', 'Row');
+      await seed('row');
       final c = await controllerWithBench();
       final row = (await ExerciseRepository.local(db).byId('row'))!;
       final repo = SessionRepository.local(db);
       await Future.wait([
-        c.addBlock(row, sessionRepo: repo),
-        c.addBlock(row, sessionRepo: repo),
+        c.addBlock(
+          row,
+          sessionRepo: repo,
+          catalogSelection: selectionOf('row'),
+        ),
+        c.addBlock(
+          row,
+          sessionRepo: repo,
+          catalogSelection: selectionOf('row'),
+        ),
       ]);
       expect(c.draft.blocks.map((b) => b.exercise.id), ['bench', 'row']);
     });
@@ -340,6 +382,8 @@ void main() {
     );
 
     BlockState benchBlock() => BlockState(
+      blockId: 'block-bench',
+      catalogSelection: selectionOf('bench'),
       exercise: bench(),
       resolved: ResolvedSlot(
         exercise: bench(),
@@ -352,22 +396,14 @@ void main() {
       ),
       warmupSets: [],
       workingSets: [
-        SetState(
-          id: 's1',
-          weightKg: 100,
-          reps: 5,
+        syntheticLiveSet(
+          's1',
+          selectionOf('bench'),
+          load: '100',
           rir: 1,
-          isWarmup: false,
           done: true,
         ),
-        SetState(
-          id: 's3',
-          weightKg: 95,
-          reps: 5,
-          rir: 1,
-          isWarmup: false,
-          done: false,
-        ),
+        syntheticLiveSet('s3', selectionOf('bench'), load: '95', rir: 1),
       ],
       expanded: true,
       bestKg: 90,
@@ -390,18 +426,15 @@ void main() {
     test(
       'restores the snapshot, keeps a History-added exercise, continues the clock',
       () async {
-        await seedExercise('bench', 'Bench');
-        await seedExercise('curl', 'Curl');
-        await seedSession('S', '2026-09-23');
-        await seedSet('s1', 'S', 'bench', 1, '100.00', top: true);
-        await seedSet(
-          'x1',
-          'S',
-          'curl',
-          1,
-          '22.50',
-          top: true,
-        ); // added in History
+        await saveWrite(
+          write(
+            'S',
+            sets: [
+              catalogSet('s1', 'bench', 1, '100.00'),
+              catalogSet('x1', 'curl', 2, '22.50'), // added in History
+            ],
+          ),
+        );
         final repo = SessionRepository.local(db);
         final now = DateTime(2026, 9, 23, 10, 10);
 
@@ -430,10 +463,18 @@ void main() {
     test(
       'drops a planned-only block whose exercise was deleted; keeps logged sets of a deleted exercise',
       () async {
-        await seedExercise('bench', 'Bench');
-        await seedSession('S', '2026-09-23');
-        await seedSet('s1', 'S', 'bench', 1, '100.00', top: true);
-        await seedSet('z1', 'S', 'gone2', 1, '30.00', top: true);
+        await saveWrite(
+          write(
+            'S',
+            sets: [
+              catalogSet('s1', 'bench', 1, '100.00'),
+              catalogSet('z1', 'gone2', 2, '30.00'),
+            ],
+          ),
+        );
+        // The app refuses to delete an exercise with logged sets; the row is
+        // tombstoned directly, as the placeholder's fallback expects.
+        await db.execute("UPDATE exercises SET deleted=1 WHERE id='gone2'");
         final ghost = Exercise(
           id: 'gone1',
           name: 'Ghost',
@@ -442,6 +483,7 @@ void main() {
           isTemplate: false,
         );
         final planned = BlockState(
+          catalogSelection: selectionOf('gone1'),
           exercise: ghost,
           resolved: ResolvedSlot(
             exercise: ghost,
@@ -454,13 +496,12 @@ void main() {
           ),
           warmupSets: [],
           workingSets: [
-            SetState(
-              id: 'g1',
-              weightKg: 10,
-              reps: 10,
+            syntheticLiveSet(
+              'g1',
+              selectionOf('gone1'),
+              load: '10',
+              reps: '10',
               rir: 1,
-              isWarmup: false,
-              done: false,
             ),
           ],
           expanded: true,
@@ -481,9 +522,9 @@ void main() {
     );
 
     test('a stale snapshot cannot roll the clock back', () async {
-      await seedExercise('bench', 'Bench');
-      await seedSession('S', '2026-09-23');
-      await seedSet('s1', 'S', 'bench', 1, '100.00', top: true);
+      await saveWrite(
+        write('S', sets: [catalogSet('s1', 'bench', 1, '100.00')]),
+      );
       final repo = SessionRepository.local(db);
       final now = DateTime(2026, 9, 23, 10, 10);
       final d = await restoreFinishedDraft(
@@ -517,6 +558,7 @@ void main() {
       List<SetState> work,
       double best,
     ) => BlockState(
+      catalogSelection: selectionOf(e.id),
       exercise: e,
       resolved: ResolvedSlot(
         exercise: e,
@@ -535,16 +577,18 @@ void main() {
     );
 
     SetState mkSet(
+      String exerciseId,
       String id,
       double w, {
       bool done = true,
       bool warmup = false,
-    }) => SetState(
-      id: id,
-      weightKg: w,
-      reps: warmup ? 8 : 5,
+    }) => syntheticLiveSet(
+      id,
+      selectionOf(exerciseId),
+      load: syntheticLoadText(w),
+      reps: warmup ? '8' : '5',
       rir: warmup ? null : 1,
-      isWarmup: warmup,
+      warmup: warmup,
       done: done,
     );
 
@@ -557,13 +601,17 @@ void main() {
       startedAt: DateTime.now().subtract(const Duration(minutes: 40)),
       blocks: [
         block(exercise('row', 'Row'), [], [
-          mkSet('t1', 52.5),
-          mkSet('t2', 52.5, done: false),
+          mkSet('row', 't1', 52.5),
+          mkSet('row', 't2', 52.5, done: false),
         ], 50),
         block(
           exercise('bench', 'Bench'),
-          [mkSet('w1', 40, warmup: true)],
-          [mkSet('s1', 100), mkSet('s2', 95), mkSet('s3', 95, done: false)],
+          [mkSet('bench', 'w1', 40, warmup: true)],
+          [
+            mkSet('bench', 's1', 100),
+            mkSet('bench', 's2', 95),
+            mkSet('bench', 's3', 95, done: false),
+          ],
           90,
         ),
       ],
@@ -575,11 +623,17 @@ void main() {
     setUp(() async {
       yesterday = isoDate(DateTime.now().subtract(const Duration(days: 1)));
       await seedDay('d1');
-      await seedExercise('bench', 'Bench');
-      await seedExercise('row', 'Row');
-      await seedSession('Y', yesterday, day: 'd1');
-      await seedSet('y1', 'Y', 'bench', 1, '90.00', top: true);
-      await seedSet('y2', 'Y', 'row', 1, '50.00', top: true);
+      await saveWrite(
+        write(
+          'Y',
+          day: 'd1',
+          date: yesterday,
+          sets: [
+            catalogSet('y1', 'bench', 1, '90.00'),
+            catalogSet('y2', 'row', 2, '50.00'),
+          ],
+        ),
+      );
       drafts = DraftStore.local(db);
       m = SessionManager(
         finishedStore: FinishedSessionStore.local(db),
@@ -689,8 +743,8 @@ void main() {
           [f.sessionId],
         );
         expect(operations.map((r) => r['action']), [
-          'workoutFinish',
-          'workoutReplace',
+          'catalogWorkoutFinish',
+          'catalogWorkoutReplace',
         ]);
         expect(operations.first, originalOperation);
         expect(operations.last['base_local_revision'], 1);
@@ -763,24 +817,60 @@ void main() {
     test('History edits between finish and resume survive', () async {
       final f = await finishFresh();
       final repo = SessionRepository.local(db);
+      final logged = {
+        for (final s in await repo.setsForSession(f.sessionId)) s.id: s,
+      };
+      Future<int> workoutRevision() async =>
+          (await repo.sessionById(f.sessionId))!.localRevision!;
+      final benchSelection = selectionOf('bench');
+      await repo.preloadCatalogDependencies(benchSelection);
+      await repo.commitPrepared(
+        repo.prepareCatalogSetEdit(
+          sessionId: f.sessionId,
+          workoutRevision: await workoutRevision(),
+          setId: 's2',
+          setRevision: logged['s2']!.localRevision!,
+          evidence: syntheticSetEvidence(
+            'bench',
+            '97.5',
+            '6',
+            selection: benchSelection,
+          ),
+        ),
+      );
       await repo.setsForSession(f.sessionId);
-      await repo.updateSet('s2', weightKg: '97.50', reps: 6, rir: 2);
       await repo.deleteSet('t1');
-      final added = await repo.addSet(
-        f.sessionId,
-        'bench',
-        weightKg: '80.00',
-        reps: 10,
-        rir: null,
-        isWarmup: false,
+      const added = 'history-added';
+      await repo.commitPrepared(
+        repo.prepareCatalogSetAdd(
+          sessionId: f.sessionId,
+          workoutRevision: await workoutRevision(),
+          setId: added,
+          evidence: syntheticSetEvidence(
+            'bench',
+            '80',
+            '10',
+            selection: benchSelection,
+          ),
+          blockId: logged['s1']!.blockId!,
+        ),
       );
 
       final d = (await resume(f))!.draft;
       final bench = d.blocks.firstWhere((b) => b.exercise.id == 'bench');
-      expect(bench.workingSets.map((s) => s.id), ['s1', 's2', 's3', added]);
-      expect(bench.workingSets[1].weightKg, 97.5);
-      expect(bench.workingSets[1].reps, 6);
-      expect(bench.workingSets.last.done, isTrue);
+      expect(bench.workingSets.map((s) => s.id), ['s1', 's2', 's3']);
+      expect(syntheticLoadOf(bench.workingSets[1]), '97.5');
+      expect(bench.workingSets[1].catalog!.metrics['repetitions']!.raw, '6');
+      // In a catalog workout a set added in History comes back done, as a
+      // run of its own after the workout's blocks, in its set's context.
+      final history = d.blocks.last;
+      expect(history.exercise.id, 'bench');
+      expect(history.workingSets.map((s) => s.id), [added]);
+      expect(history.workingSets.single.done, isTrue);
+      expect(
+        history.catalogSelection!.compatibilityKey,
+        benchSelection.compatibilityKey,
+      );
       final row = d.blocks.firstWhere((b) => b.exercise.id == 'row');
       expect(row.workingSets.map((s) => s.id), [
         't2',
