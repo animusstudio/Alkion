@@ -240,12 +240,12 @@ final _sites = <_Site>[
     'number entry',
     tall: false,
     host: () => _button(
-      (context) => showNumberEntrySheet(
+      (context) => showExactNumberEntrySheet(
         context,
         title: 'Weight',
         initialText: '60',
         allowDecimal: true,
-        parse: double.tryParse,
+        parse: (text) => double.tryParse(text) == null ? null : text,
       ),
     ),
     open: _tapOpen,
