@@ -395,10 +395,8 @@ void main() {
     late Directory root;
     late AlkionProfile profile;
     late LocalStore store;
-    Future<LocalStore> open() => LocalStore.open(
-      profile: profile,
-      expectedProfileId: profile.profileId,
-    );
+    Future<LocalStore> open() =>
+        LocalStore.open(profile: profile, expectedProfileId: profile.profileId);
     setUp(() async {
       resetCatalogSharedPartCache();
       root = await Directory.systemTemp.createTemp('alkion-real-catalog-');
