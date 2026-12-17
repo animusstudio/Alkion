@@ -1225,11 +1225,9 @@ final class RemoteRecoveryRepository {
     void record(Map<String, dynamic> value) {
       final kind = value['kind'];
       final (body, bases) = _recordBody(value);
-      add(
-        kind == 'exercise' ? 'definitions' : 'workouts',
-        (body['ref'] as Map)['id'] as String,
-        value,
-      );
+      final ref = (body['ref'] as Map)['id'];
+      if (ref is! String) _deny('remote_inventory_invalid');
+      add(kind == 'exercise' ? 'definitions' : 'workouts', ref, value);
       for (final id in bases) {
         add('definitions', id);
       }
@@ -1452,7 +1450,8 @@ final class RemoteRecoveryRepository {
         ],
       );
       if (status == 200 && target.dataset == 'workouts') {
-        final record = decodeStrictAnimusJson(utf8.decode(body)) as Map;
+        final record = decodeStrictAnimusJson(utf8.decode(body));
+        if (record is! Map) _deny('remote_inventory_invalid');
         final (_, bases) = _recordBody(record);
         final targets = stage.targets;
         for (final id in bases) {

@@ -1388,6 +1388,69 @@ void main() {
     }
   }
 
+  for (final (response, member) in [
+    ('44-definition-pull-create', 'definition_v2'),
+    ('46-workout-first-arrival', 'workout_v2'),
+    ('54-workout-v1-finish', 'workout'),
+  ]) {
+    for (final (name, ref) in [
+      ('a number', {'kind': 'exercise', 'id': 7} as Object?),
+      ('absent', {'kind': 'exercise'}),
+    ]) {
+      test(
+        'a retained $member whose ref id is $name is refused as an invalid inventory, never thrown',
+        () async {
+          await upgrade();
+          final (repo, id) = await attached();
+          // Constructed: the captured record with a malformed ref.
+          final value = record(response);
+          value[member] = {...(value[member] as Map), 'ref': ref};
+          await acknowledged(response, response, record: value);
+          await expectLater(
+            staged(repo, id, uuid.v4()),
+            category('remote_inventory_invalid'),
+          );
+        },
+      );
+    }
+  }
+
+  for (final (name, value) in [
+    ('a list', <Object?>[]),
+    ('a string', 'workout' as Object?),
+    ('a number', 7),
+    ('null', null),
+  ]) {
+    test(
+      'a staged workout body that is $name, not an object, is refused as an invalid inventory, never thrown',
+      () async {
+        await upgrade();
+        final (repo, id) = await attached();
+        await acknowledged(
+          '46-workout-first-arrival',
+          '46-workout-first-arrival',
+        );
+        final stage = await staged(repo, id, uuid.v4());
+        final target = stage.targets.singleWhere(
+          (t) => t.dataset == 'workouts',
+        );
+        // Constructed: a 200 reply whose JSON body is not an object.
+        await expectLater(
+          repo.finishStageRead(
+            stage.id,
+            await repo.beginStageRead(stage.id, target, () {}),
+            target,
+            status: 200,
+            body: utf8.encode(jsonEncode(value)),
+            generation: otherG,
+            current: () {},
+          ),
+          category('remote_inventory_invalid'),
+        );
+      },
+    );
+  }
+
   test(
     'a staged workout holding both its v1 and v2 members is refused',
     () async {
