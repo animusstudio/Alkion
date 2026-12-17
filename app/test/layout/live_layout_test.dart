@@ -106,8 +106,9 @@ void main() {
 
     // RIR is enabled explicitly. A just-logged strip can coexist with the
     // next pending live card; correcting a logged live set has one picker.
-    // Both fit one row of six only on the wide phone at 1.0x.
-    final rows = c.width == 412 && c.textScale == 1.0 ? 1 : 2;
+    // On the flat exercise section both fit one row of six on the wide
+    // phone at either text scale, and wrap to two on the narrow one.
+    final rows = c.width == 412 ? 1 : 2;
     for (final (state, prepare)
         in <(String, void Function(ActiveSessionController))>[
           ('the RIR strip open', (ctl) => ctl.logLiveSet()),
