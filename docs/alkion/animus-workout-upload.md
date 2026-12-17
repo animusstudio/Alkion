@@ -149,9 +149,19 @@ definition (`dependency_blocked`), a stale definition revision
 (`revision_conflict`) or an operation id reused with other bytes
 (`operation_id_reuse`). A retry would send the same bytes, so none is offered.
 The captured 409 replies name the case only in `error`, which the app does not
-store, so Details shows no server reason for a 409. The workout stays on this
-device with Send to Animus disabled: Details shows its state, and nothing in
-the app sends it again.
+store, so Details shows no server reason for a 409. When the 409 answers one
+of this workout's own writes, it is stored with the workout: the workout stays
+on this device with Send to Animus disabled, also after a restart. Details
+shows its state, and nothing in the app sends it again.
+
+When the 409, or a 401, answers another workout's unresolved definition write
+that this send posts first, it is stored with that other write only. This
+workout shows the same message, held in memory: after a 409 "Couldn't send.
+See Details." with Send to Animus disabled until the app restarts. After a
+restart it reads as not sent, with Send to Animus enabled. A new try does not
+post the other write again, since its refusal is stored; it posts this
+workout's own definition write, and the reply to that write is stored with
+this workout as above.
 
 After a 401 the front keeps "Sign in again" with Try again enabled until the
 user tries again, even once Profile shows the connection as confirmed. Details

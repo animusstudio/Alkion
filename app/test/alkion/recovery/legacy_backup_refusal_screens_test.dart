@@ -110,6 +110,33 @@ void main() {
   });
   tearDownAll(() => temp.delete(recursive: true));
 
+  // The screens below read the message through the getter; this pins its
+  // words in each language.
+  test('F8: the refusal message reads the same in every language', () {
+    expect(
+      {
+        for (final locale in ['en', 'it', 'de', 'es'])
+          locale: lookupAppLocalizations(
+            Locale(locale),
+          ).alkionRestoreBackupFromOlderApp,
+      },
+      {
+        'en':
+            "This backup is from an older version of the app and can't be "
+            'restored. Choose a different backup.',
+        'it':
+            "Questo backup viene da una versione precedente dell'app e non può "
+            'essere ripristinato. Scegli un altro backup.',
+        'de':
+            'Dieses Backup stammt aus einer älteren Version der App und kann '
+            'nicht wiederhergestellt werden. Wähle ein anderes Backup.',
+        'es':
+            'Esta copia de seguridad es de una versión anterior de la app y no '
+            'se puede restaurar. Elige otra copia.',
+      },
+    );
+  });
+
   var serial = 0;
   Directory caseRoot(String name) =>
       Directory(p.join(temp.path, 'screen-${serial++}-$name'))..createSync();
