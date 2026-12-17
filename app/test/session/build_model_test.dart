@@ -9,7 +9,11 @@ import 'package:alkion/session/active_session_controller.dart';
 
 Future<FixtureDatabase> _open() async {
   final dir = await Directory.systemTemp.createTemp('alkion-model-');
-  final db = await FixtureDatabase.open(dir);
+  // Native blocks (no catalog selection) finished through the live
+  // workout controller: a path only the pre-catalog schema-4 store still
+  // accepts (sets without catalog evidence are refused from schema 5).
+  // The catalog send follow-ups plan (T2) removes that controller path.
+  final db = await FixtureDatabase.openPreCatalogSchema4(dir);
   addTearDown(() async {
     await db.close();
     await dir.delete(recursive: true);

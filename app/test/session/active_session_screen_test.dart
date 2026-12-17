@@ -428,8 +428,14 @@ void main() {
         SessionManager? manager;
         final releases = <Completer<void>>[];
         try {
+          // A native draft (a block without a catalog selection) finished
+          // through the live workout controller: a path only the
+          // pre-catalog schema-4 store still accepts (sets without catalog
+          // evidence are refused from schema 5). The catalog send
+          // follow-ups plan (T2) removes that path.
           await harness.open(
             tester,
+            preCatalogSchema4: true,
             seed: (db) => db.execute(
               'INSERT INTO exercises (id,name,is_template) VALUES (?,?,0)',
               ['bench', 'Bench'],

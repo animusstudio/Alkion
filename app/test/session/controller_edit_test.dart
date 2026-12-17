@@ -15,7 +15,11 @@ Future<ActiveSessionController> _persistedController(
   final draft = source.snapshot();
   source.dispose();
   final dir = await Directory.systemTemp.createTemp('alkion-controller-edit-');
-  final db = await FixtureDatabase.open(dir);
+  // Native blocks (no catalog selection) finished through the live
+  // workout controller: a path only the pre-catalog schema-4 store still
+  // accepts (sets without catalog evidence are refused from schema 5).
+  // The catalog send follow-ups plan (T2) removes that controller path.
+  final db = await FixtureDatabase.openPreCatalogSchema4(dir);
   final drafts = DraftStore.local(db);
   await drafts.load();
   for (final b in draft.blocks) {

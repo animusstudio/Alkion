@@ -60,6 +60,9 @@ SessionDraft draft(BlockState block) => SessionDraft(
   blocks: [block],
 );
 
+/// A day of one native slot (no catalog selection) on `ex3`. Only a
+/// pre-catalog schema-4 store accepts it (a slot without catalog bytes is
+/// refused from schema 5).
 Future<DayTemplate> createDay(
   LocalDatabase db, {
   String name = 'Synthetic',
@@ -267,7 +270,12 @@ void main() {
     (tester) async {
       final h = ScreenHarness();
       addTearDown(h.close);
-      await h.open(tester);
+      // A native exercise (no execution definition) added as a native block
+      // (no catalog selection) through the live workout controller: a path
+      // only the pre-catalog schema-4 store still accepts (such rows are
+      // refused from schema 5). The catalog send follow-ups plan (T2)
+      // removes that controller path.
+      await h.open(tester, preCatalogSchema4: true);
       await tester.runAsync(() async {
         final repo = ExerciseRepository.local(h.database),
             sessions = SessionRepository.local(h.database);
@@ -597,10 +605,15 @@ void main() {
       expect(active.draft.blocks.single.allSets.map((s) => s.id), ids);
       tester.state<NavigatorState>(find.byType(Navigator).first).pop();
       await settleReal(tester);
-      active.draft.blocks.single.workingSets.first
-        ..done = true
-        ..rir = 0;
+      final logged = active.draft.blocks.single.workingSets.first;
       await tester.runAsync(() async {
+        // The day's slot is a catalog one: its set carries the values typed.
+        active
+          ..updateCatalogMetric(logged, 'reported_load', '60')
+          ..updateCatalogMetric(logged, 'repetitions', '5');
+        logged
+          ..done = true
+          ..rir = 0;
         await active.flushPersistence();
         await finishWorkout(
           active,

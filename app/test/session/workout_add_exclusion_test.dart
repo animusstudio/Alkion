@@ -17,7 +17,12 @@ void main() {
     'ordinary workout Add still excludes an exercise already in the session',
     (tester) async {
       final store = ScreenHarness();
-      await store.open(tester, seed: (_) async {});
+      // A native exercise in a native block, and the Add sheet that adds
+      // one without a catalog selection: the live workout controller's
+      // native path, which only the pre-catalog schema-4 store still accepts
+      // (such rows are refused from schema 5). The catalog send follow-ups
+      // plan (T2) removes that path.
+      await store.open(tester, seed: (_) async {}, preCatalogSchema4: true);
       addTearDown(store.close);
       late Exercise exercise;
       await tester.runAsync(() async {
