@@ -345,8 +345,9 @@ final class AnimusWorkoutSender extends ChangeNotifier
               : AnimusWorkoutSendStatus.needsReview,
           issue,
           serverReason: summary.issue == issue ? summary.serverReason : null,
-          // A reply this run met before anything was stored (discovery),
-          // else the status stored with the same issue.
+          // The reply this run met (during discovery, or a rejection stored
+          // on another selection's attempt), else the status stored with the
+          // same issue.
           httpStatus:
               _status(e) ??
               (summary.issue == issue ? summary.httpStatus : null),
@@ -622,7 +623,9 @@ final class AnimusWorkoutSender extends ChangeNotifier
           if (reason != null) 'reason': reason,
         }, current);
         rejected = true;
-        throw WorkoutUploadBlocked(issue);
+        // The status also travels with the error: the attempt may belong to
+        // another selection, whose stored outcome this one's summary lacks.
+        throw WorkoutUploadBlocked(issue, httpStatus: status);
       }
       final body = _json(response, _responseLimit);
       _requireResult(body, attempt.command);
