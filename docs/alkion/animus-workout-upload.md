@@ -223,6 +223,14 @@ and [qualification](acceptance.md) for the tested scope and remaining boundaries
   is refused before any request, and the recovery review offers no retry of
   one. The binding names its translation, so an attachment the native send
   made does not match the catalog binding.
+- Every workout of a profile that holds the retired native send's records.
+  When the profile's attachment was made by the native send under the same
+  account and data space, no catalog workout of that profile can be sent: the
+  front says the workout stays on this device, Send to Animus is disabled, and
+  Details says the profile holds send records from an earlier version of the
+  app. Nothing is lost: nothing is sent, written, released or migrated. A
+  native attachment of another account or data space still shows the
+  wrong-account message.
 - Persisted names that recovery and one historical migration read keep their
   native names: the local-state keys `animus.native-workout.attachment/1` and
   `animus.native-workout.selection/1/…`, the binding, attachment and outcome
@@ -243,9 +251,14 @@ constructed (for example discovery without the capability or without v2
 versions) were not captured. No action was captured under enforced recovery.
 
 The captured finish requests carry a start and zero elapsed seconds; the app
-sends a null start and the stored elapsed seconds, which the server records as
-the same workout. Tests compare the structure with those two fields replaced;
-the encoder alone reproduces each captured request's bytes and canonical hash.
+sends a null start and the stored elapsed seconds. No captured request holds a
+null start with nonzero elapsed seconds: the tests rewrite the captured request
+into the app's form before comparing, so no capture proves that the server
+accepts this form and records it as the same workout. The read-back expects
+`duration_min` to be the elapsed seconds rounded half up, `(elapsed + 30) / 60`
+in whole minutes; tests pin that rule with constructed elapsed values against
+the captured record. The encoder alone reproduces each captured request's bytes
+and canonical hash.
 
 Run the fixture check from the repository root:
 

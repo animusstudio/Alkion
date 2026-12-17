@@ -9,36 +9,40 @@ observed: 2026-11-11
 ## Catalog workout send: host checks, 2026-12-17
 
 [Plan](../plans/2026-11-23-catalog-workout-send.md), branch `feat/catalog-workout-send-20261216`
-(baseline `7b628076`), code at `e53ad6f6`. Contract: [catalog workout send](animus-workout-upload.md);
+(baseline `7b628076`), code at `556b598f`. Contract: [catalog workout send](animus-workout-upload.md);
 Profile front: [connection](animus-connection.md#profile-controls). Commits and review
 verdicts per task are in the plan's task state.
 
-- PASS on the host at `e53ad6f6`: `make -C app test TEST=--concurrency=2` (5,831 passed,
-  6 skipped), `make -C app test TEST=test/animus` (629 passed, 3 skipped: the opt-in live
-  checks), `make -C app analyze`, `make -C app format`; at `5877d9e0`
-  `make -C app test TEST='test/data test/alkion test/session'` (2,234 passed). One review
-  per task with the fixes re-checked; the polish step re-check PASS with minors.
-- Where each criterion is proved (test paths under `app/test/`):
+- PASS on the host at `556b598f`: `make -C app test TEST=--concurrency=2` (5,852 passed, 6 skipped),
+  `make -C app test TEST=test/animus` (644 passed, 3 skipped: the opt-in live checks),
+  `make -C app analyze`, `make -C app format`, `python3 -m unittest discover -s tests -p
+  'test_*.py'` (51 passed); at `5877d9e0` `make -C app test TEST='test/data test/alkion
+  test/session'` (2,234 passed). One review per task with the fixes re-checked; the final
+  review PASS with minors, the minors closed.
+- Where each criterion is proved (test paths under `app/test/`). Captured evidence is a
+  reply the disposable server gave, replayed by the fake server; constructed evidence was
+  built for the test and no server gave it:
 
 | Criterion | Evidence |
 | --- | --- |
-| C1 send and read-back | `animus/workout_send_test.dart` (C1 tests: definitions then the pinned finish, optional metrics absent, missing and empty and a zero load, custom exercises edited and pinned); `animus/workout_translation_test.dart` (every captured request's canonical size, hash and budget; decimal text, units, warm-ups, RIR null versus 0; normalised form compared by canonical JSON) |
-| C2 refusals | `workout_send_test.dart` (C2: discovery without the capability or v2 versions, `unknown_catalog_revision` and `catalog_pin_mismatch` retried with the same bytes after the update, `measurement_mismatch` and `definition_not_v2` kept and not sent again, 413, over budget with nothing sent) |
-| C3 retry and replay | `workout_send_test.dart` (C3: lost acknowledgement, double tap, restart and replay with the same bytes and ids; a failed read-back keeps Sent; a frozen finish retried as frozen; dependency denial then retry); the 13 formerly skipped reopen tests run on catalog workouts |
-| C4 wrong account | `workout_send_test.dart` (C4: a data space the account does not hold; another account cannot retarget an attempt; a revoked write grant, constructed) |
-| C5 native send removed | `workout_send_test.dart` (C5: a native selection or attempt is never sent or retried); the native send code, fixtures and checker are deleted; persisted native names kept on purpose are listed in the [contract](animus-workout-upload.md#what-stays-local) |
-| C6 Profile and recovery | `animus/profile_test.dart`, `ui/profile_lines_test.dart`, `ui/animus_workout_send_test.dart` (recovery review under Details only after a failed or uncertain send); `animus/recovery_review_test.dart`, `animus/remote_recovery_repository_test.dart`, `animus/paired_recovery_integration_test.dart` (its opt-in live case skips); no skipped send test |
-| C7 wording | `ui/animus_workout_send_test.dart` (one mapping to the front messages, no raw error on the front, four locales at the layout sizes), `animus/profile_test.dart` (four locales), `l10n/` |
-| C8 synthetic fixtures | `tests/test_animus_catalog_workout_upload_fixtures.py` over `app/test/fixtures/animus_catalog_workout_upload/` (84 cases) |
-| C9 cases | `workout_translation_test.dart` (a warm-up with RIR and a warm-up after working sets, a custom exercise from its store); `workout_send_test.dart` (`definition_not_v2`); `remote_recovery_repository_test.dart` (binding round-trip with the catalog translation) |
-| C10 two digests | `workout_translation_test.dart` and `workout_send_test.dart` (two setups of one exercise on two digests share one definition and read back; the first finish replays unchanged after the binding upgrade) |
+| C1 send and read-back | `animus/workout_send_test.dart` (C1 tests: definitions then the pinned finish, optional metrics absent, missing and empty and a zero load, custom exercises edited and pinned); `animus/workout_translation_test.dart` (every captured request's canonical size, hash and budget; decimal text, units, warm-ups, RIR null versus 0; normalised form compared by canonical JSON). Captured: the discovery reply 00, the definition replies 01 to 03, the finish replies 05 and 30 and the read 06. Constructed: the app's start-less form of each captured finish request |
+| C2 refusals | `workout_send_test.dart` (C2: discovery without the capability or v2 versions, `unknown_catalog_revision` and `catalog_pin_mismatch` retried with the same bytes after the update, `measurement_mismatch` and `definition_not_v2` kept and not sent again, the deleted (35) and missing (36) definition refusals kept and retried with the same bytes, 413, over budget with nothing sent). Captured: the finish refusals 17, 21, 34, 35, 36, 43 and 52 (17 and 21 answer constructed requests). Constructed: the discovery replies 00a and 00b, the definition refusals built from finish refusals, the local oversize |
+| C3 retry and replay | `workout_send_test.dart` (C3: lost acknowledgement, double tap, restart and replay with the same bytes and ids; a failed read-back keeps Sent; a frozen finish retried as frozen; dependency denial then retry; the read-back minutes of elapsed seconds that are not whole minutes); the 13 formerly skipped reopen tests run on catalog workouts. Captured: the replays 09, 14 and 48 and their reads. Constructed: the lost replies of the fake server, the changed records, the elapsed seconds of the minute rounding |
+| C4 wrong account | `workout_send_test.dart` (C4: a data space the account does not hold; another account cannot retarget an attempt; a revoked write grant). Captured: the data space refusal 50. Constructed: the revoked grant, the other account |
+| C5 native send removed | `workout_send_test.dart` (C5: a native selection or attempt is never sent or retried; a profile holding the native attachment of the same account stays local, of another account shows the wrong account); the native send code, fixtures and checker are deleted; persisted native names kept on purpose are listed in the [contract](animus-workout-upload.md#what-stays-local). Constructed: every native attachment and attempt state |
+| C6 Profile and recovery | `animus/profile_test.dart`, `ui/profile_lines_test.dart`, `ui/animus_workout_send_test.dart` (recovery review under Details only after a failed or uncertain send); `animus/recovery_review_test.dart`, `animus/remote_recovery_repository_test.dart`, `animus/paired_recovery_integration_test.dart` (its opt-in live case skips); no skipped send test. Constructed: the native attachment and attempt states the recovery tests hold; no action was captured under enforced recovery |
+| C7 wording | `ui/animus_workout_send_test.dart` (one mapping to the front messages, no raw error on the front, Try again only where the button can be pressed across every send state, four locales at the layout sizes), `animus/profile_test.dart` (four locales), `l10n/`. Constructed: every send state the panels show |
+| C8 synthetic fixtures | `tests/test_animus_catalog_workout_upload_fixtures.py` over `app/test/fixtures/animus_catalog_workout_upload/` (84 cases). Captured, but for the cases the manifest marks constructed |
+| C9 cases | `workout_translation_test.dart` (a warm-up with RIR and a warm-up after working sets, a custom exercise from its store); `workout_send_test.dart` (`definition_not_v2`); `remote_recovery_repository_test.dart` (binding round-trip with the catalog translation). Captured: the refusal 34. Constructed: the translation inputs |
+| C10 two digests | `workout_translation_test.dart` and `workout_send_test.dart` (two setups of one exercise on two digests share one definition and read back; the first finish replays unchanged after the binding upgrade). Captured: 11 to 15 |
 | Writer refusals (T2b) | `data/catalog_bytes_refusal_test.dart` (refusal, normal use, schema boundary), `ui/history_write_permanent_test.dart`; see [storage](storage.md#legacy-profile-gate) |
 
 - Limits: no live check against an Animus server (fixtures and constructed cases only);
   no deployment; no device qualification. Host PASS is not device qualification; the
-  phone check is a separate owner step after both repositories merge. The captured
-  deleted-definition case (`35-workout-deleted-definition`) is checked by the fixture
-  checker only; no client test replays it.
+  phone check is a separate owner step after both repositories merge. No capture holds
+  the app's finish form, a null start with nonzero elapsed seconds: whether the server
+  takes it and records it as the same workout is the first thing to check in any live
+  check.
 
 ## Frame cost on the tab screens: host checks and phone record, 2026-12-16
 
