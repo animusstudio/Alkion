@@ -538,11 +538,16 @@ final _catalogExecutionSchemaStatements = [
   ),
 ];
 
+/// The version whose migration adds the catalog bytes columns: an exercise's
+/// execution definition, a plan slot's selection and a set's evidence. Below
+/// it no row can carry catalog bytes.
+const catalogExecutionVersion = 5;
+
 SchemaRegistry catalogExecutionSchemaRegistry() => SchemaRegistry(
   forward: [
     ...prescriptionSchemaRegistry().migrations.skip(1),
     ForwardMigration(
-      version: 5,
+      version: catalogExecutionVersion,
       statements: catalogExecutionMigrationStatements,
       expectedSchemaDigest: schemaSqlDigest(_catalogExecutionSchemaStatements),
     ),

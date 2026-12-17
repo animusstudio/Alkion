@@ -623,7 +623,7 @@ final class LocalStore implements LocalDatabase {
   /// count; an empty profile is clean. The last query's rows are judged by
   /// [_uncatalogedStoredBlock].
   static List<String> _legacyMarkerQueries(int version) => [
-    if (version < 5)
+    if (version < catalogExecutionVersion)
       for (final table in const ['exercises', 'sets', 'day_template_items'])
         'SELECT 1 FROM $table LIMIT 1'
     else ...const [
@@ -885,7 +885,12 @@ final class LocalStore implements LocalDatabase {
       try {
         return await _database.writeTransaction((tx) async {
           await _checkMetadata(tx, scope);
-          final context = LocalTransaction._(tx, scope, action);
+          final context = LocalTransaction._(
+            tx,
+            scope,
+            action,
+            schema.latestVersion,
+          );
           late T result;
           try {
             result = await callback(context);
@@ -1364,9 +1369,19 @@ class LocalRead {
 }
 
 final class LocalTransaction extends LocalRead {
-  LocalTransaction._(super._context, super.token, this.action) : super._();
+  LocalTransaction._(
+    super._context,
+    super.token,
+    this.action,
+    this.schemaVersion,
+  ) : super._();
   SqliteWriteContext get _writer => _context as SqliteWriteContext;
   final LocalAction? action;
+
+  /// The schema version of the store this transaction writes. Open migrates
+  /// to its registry's latest version (or refuses a newer store) before any
+  /// transaction, so it is fixed for the life of the handle.
+  final int schemaVersion;
 
   /// Refused: a write transaction changes rows only through [execute] and
   /// the revision helpers, never through its raw connection.
