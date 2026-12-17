@@ -111,8 +111,9 @@ final class AnimusWorkoutSender extends ChangeNotifier
 
   AnimusWorkoutSelection _unsupported(
     String sessionId,
-    AnimusWorkoutSendIssue issue,
-  ) => AnimusWorkoutSelection(
+    AnimusWorkoutSendIssue issue, {
+    int? httpStatus,
+  }) => AnimusWorkoutSelection(
     sessionId: sessionId,
     selectionId: '',
     exerciseCount: 0,
@@ -122,6 +123,7 @@ final class AnimusWorkoutSender extends ChangeNotifier
         ? AnimusWorkoutSendStatus.needsReview
         : AnimusWorkoutSendStatus.unsupported,
     issue: issue,
+    httpStatus: httpStatus,
   );
 
   @override
@@ -158,7 +160,7 @@ final class AnimusWorkoutSender extends ChangeNotifier
       _transient.remove(sessionId);
       return await _repository.summary(frozen);
     } on Object catch (e) {
-      return _unsupported(sessionId, _issue(e));
+      return _unsupported(sessionId, _issue(e), httpStatus: _status(e));
     } finally {
       _running = null;
       done.complete();
@@ -343,6 +345,11 @@ final class AnimusWorkoutSender extends ChangeNotifier
               : AnimusWorkoutSendStatus.needsReview,
           issue,
           serverReason: summary.issue == issue ? summary.serverReason : null,
+          // A reply this run met before anything was stored (discovery),
+          // else the status stored with the same issue.
+          httpStatus:
+              _status(e) ??
+              (summary.issue == issue ? summary.httpStatus : null),
         );
       } finally {
         _running = null;
@@ -850,7 +857,11 @@ void _httpStatus(int status) => throw WorkoutUploadBlocked(
   status == 401 || status == 403
       ? AnimusWorkoutSendIssue.accessDenied
       : AnimusWorkoutSendIssue.network,
+  httpStatus: status,
 );
+
+/// The HTTP status of the reply behind [e], when a reply blocked the send.
+int? _status(Object e) => e is WorkoutUploadBlocked ? e.httpStatus : null;
 Map<String, dynamic> _json(AnimusHttpResponse response, int limit) {
   if (response.body.length > limit ||
       !(response.headers['content-type'] ?? '').toLowerCase().startsWith(
