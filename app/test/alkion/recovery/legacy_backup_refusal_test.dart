@@ -403,6 +403,16 @@ void main() {
     );
   }, timeout: const Timeout(Duration(minutes: 2)));
 
+  test('a snapshot the legacy check cannot open is refused as corrupt, '
+      'never read as holding no marker', () {
+    final missing = p.join(temp.path, 'no-such-snapshot.sqlite');
+    expect(
+      () => snapshotHoldsLegacyMarker(missing, currentSchemaVersion),
+      _refused('backup_corrupt'),
+    );
+    expect(File(missing).existsSync(), isFalse);
+  });
+
   test('the clean backup\'s planted twins differ from it only by the planted '
       'rows', () async {
     final built = await backups(currentSchemaVersion);

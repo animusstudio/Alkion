@@ -6,6 +6,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
@@ -343,14 +344,18 @@ Future<SnapshotFacts> inspectSnapshot(
 /// Whether the closed single-file snapshot at [path], which [inspectSnapshot]
 /// accepted at [version], holds what the open-time gate refuses: the gate's
 /// own rule ([LocalStore.legacyMarkerPresent]) over a READONLY connection.
-bool _legacySnapshot(String path, int version) {
-  final db = sqlite.sqlite3.open(path, mode: sqlite.OpenMode.readOnly);
+/// A snapshot that cannot be opened or read is `backup_corrupt`, as in
+/// [inspectSnapshot].
+@visibleForTesting
+bool snapshotHoldsLegacyMarker(String path, int version) {
+  sqlite.Database? db;
   try {
-    return LocalStore.legacyMarkerPresent(version, (sql) => db.select(sql));
+    final open = db = sqlite.sqlite3.open(path, mode: sqlite.OpenMode.readOnly);
+    return LocalStore.legacyMarkerPresent(version, (sql) => open.select(sql));
   } on sqlite.SqliteException {
     throw const StoreException('backup_corrupt');
   } finally {
-    db.close();
+    db?.close();
   }
 }
 
@@ -623,7 +628,7 @@ Future<VerifiedBackup> _verifyBytes(
     final userVersion = facts.schema['user_version']! as int;
     if (restorableOnly &&
         userVersion >= restorableUserVersion &&
-        _legacySnapshot(path, userVersion)) {
+        snapshotHoldsLegacyMarker(path, userVersion)) {
       throw const StoreException(backupLegacyProfile);
     }
     return VerifiedBackup._(
