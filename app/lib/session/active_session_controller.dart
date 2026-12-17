@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'notification_action.dart';
 import 'dart:convert';
-import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
@@ -17,8 +16,6 @@ import '../data/session_writer.dart';
 import '../util/calendar_keys.dart';
 import '../util/prescription_format.dart';
 import '../store/local_store.dart';
-import '../units/unit_service.dart';
-import '../util/number_input.dart' show clampRound2;
 import '../domain/catalog_execution.dart';
 import '../domain/local_action.dart';
 import '../domain/evidence.dart';
@@ -130,46 +127,6 @@ void _validateSetCounts(ResolvedSlot resolved) {
   }
 }
 
-/// Rounds [v] to the nearest [step].
-///
-/// Example: `roundTo(38.75, 2.5) == 40.0`.
-double roundTo(double v, double step) => (v / step).round() * step;
-
-/// The plate step non-catalog suggestions round to in kg.
-const double kgSuggestionStep = 2.5;
-
-/// The plate step suggestions round to in lb: whole 5 lb.
-const double lbSuggestionStep = 5;
-
-/// The weight a non-catalog suggestion starts from when the exercise has no
-/// last top set.
-const double suggestionSeedKg = 20;
-
-/// Rounds a suggested weight [kg] to the grid the user sees: [stepKg] in kg,
-/// [lbSuggestionStep] in lb, converted back to kg so it displays as a
-/// multiple of 5 lb.
-double roundSuggestion(double kg, double stepKg, Unit unit) {
-  if (unit != Unit.lb) return roundTo(kg, stepKg);
-  final lb = roundTo(UnitService.fromKg(kg, Unit.lb), lbSuggestionStep);
-  return clampRound2(UnitService.toKg(lb, Unit.lb));
-}
-
-/// The suggested working weight from [seedKg]: one plate up for a compound
-/// exercise ([kgSuggestionStep] in kg, [lbSuggestionStep] in lb), on the
-/// [unit]'s grid.
-double suggestedWeightKg(double seedKg, Exercise exercise, Unit unit) {
-  const step = kgSuggestionStep;
-  if (unit != Unit.lb) {
-    return roundTo(seedKg + (exercise.compound ? step : 0), step);
-  }
-  final lb = roundTo(
-    UnitService.fromKg(seedKg, Unit.lb) +
-        (exercise.compound ? lbSuggestionStep : 0),
-    lbSuggestionStep,
-  );
-  return clampRound2(UnitService.toKg(lb, Unit.lb));
-}
-
 /// Only authored target bounds count for presentation. Resolver defaults and
 /// actual set seeds are not prescription evidence.
 RepPair? authoredRepRangeFor(Slot slot, Exercise exercise) {
@@ -276,45 +233,42 @@ void attachCatalogReference(
 /// A set together with the block it belongs to.
 typedef LiveSet = ({BlockState block, SetState set});
 
-/// The heaviest done working set in [block] and whether it beats the
-/// block's all-time best. A PR needs a previous best: a first-ever lift is
-/// not one. The same rule the block header, the finish-time PR flag and the
-/// catalog derivation use.
+/// The heaviest done working set in [block]'s selection context and whether
+/// it beats that context's best. A PR needs a previous best: a first-ever
+/// lift is not one. The same rule [ActiveSessionController.prCount], the
+/// set badge (`catalogTopForSet`) and the catalog derivation use. A block
+/// without a selection has no top: no profile the app opens holds one
+/// (catalog send follow-ups D3).
 ({double topKg, bool isPr}) liveTopOf(BlockState block) {
-  if (block.catalogSelection != null) {
-    final selection = block.catalogSelection!;
-    if (!selection.supportsLoadProgression) return (topKg: 0, isPr: false);
-    ExactDecimal? exactTop;
-    final top = block.workingSets
-        .where(
-          (s) =>
-              s.done &&
-              s.catalog != null &&
-              sameCatalogCompatibilityKey(
-                s.catalog!.selection.compatibilityKey,
-                selection.compatibilityKey,
-              ),
-        )
-        .fold<double>(0, (best, set) {
-          final exact = set.catalog?.metrics['reported_load']?.loadKg;
-          if (exact != null &&
-              (exactTop == null || exact.compareTo(exactTop!) > 0)) {
-            exactTop = exact;
-          }
-          final load = exact?.displayDouble;
-          return load != null && load.isFinite && load > best ? load : best;
-        });
-    final best = block.catalogBaselines[selection.compatibilityKey]?.loadKg;
-    return (
-      topKg: top,
-      isPr: exactTop != null && best != null && exactTop!.compareTo(best) > 0,
-    );
+  final selection = block.catalogSelection;
+  if (selection == null || !selection.supportsLoadProgression) {
+    return (topKg: 0, isPr: false);
   }
+  ExactDecimal? exactTop;
   final top = block.workingSets
-      .where((s) => s.done)
-      .fold<double>(0, (m, s) => s.weightKg > m ? s.weightKg : m);
-  final best = block.bestKg;
-  return (topKg: top, isPr: best != null && top > best);
+      .where(
+        (s) =>
+            s.done &&
+            s.catalog != null &&
+            sameCatalogCompatibilityKey(
+              s.catalog!.selection.compatibilityKey,
+              selection.compatibilityKey,
+            ),
+      )
+      .fold<double>(0, (best, set) {
+        final exact = set.catalog?.metrics['reported_load']?.loadKg;
+        if (exact != null &&
+            (exactTop == null || exact.compareTo(exactTop!) > 0)) {
+          exactTop = exact;
+        }
+        final load = exact?.displayDouble;
+        return load != null && load.isFinite && load > best ? load : best;
+      });
+  final best = block.catalogBaselines[selection.compatibilityKey]?.loadKg;
+  return (
+    topKg: top,
+    isPr: exactTop != null && best != null && exactTop!.compareTo(best) > 0,
+  );
 }
 
 /// A fresh workout opens with only its first exercise expanded; the live set
@@ -2232,37 +2186,32 @@ class ActiveSessionController extends ChangeNotifier {
                 (s.localRevision == null || s.catalogTouched),
           );
 
-  /// Number of exercise blocks that have beaten their all-time best in this
-  /// session, using the current local best evidence. As in [liveTopOf], a
-  /// block with no previous best has no PR.
+  /// Number of exercise contexts that have beaten their best in this
+  /// session, using the current local best evidence: per block, each
+  /// selection context of its done working sets counts once. As in
+  /// [liveTopOf], a context with no previous best has no PR, and a block
+  /// without a selection has none (catalog send follow-ups D3).
   int get prCount {
     var count = 0;
     for (final block in draft.blocks) {
-      if (block.catalogSelection != null) {
-        final contexts = <String, List<SetState>>{};
-        for (final set in block.workingSets.where((s) => s.done)) {
-          final selection = set.catalog?.selection;
-          if (selection?.supportsLoadProgression == true) {
-            (contexts[selection!.compatibilityKey] ??= []).add(set);
-          }
+      if (block.catalogSelection == null) continue;
+      final contexts = <String, List<SetState>>{};
+      for (final set in block.workingSets.where((s) => s.done)) {
+        final selection = set.catalog?.selection;
+        if (selection?.supportsLoadProgression == true) {
+          (contexts[selection!.compatibilityKey] ??= []).add(set);
         }
-        for (final entry in contexts.entries) {
-          final best = block.catalogBaselines[entry.key]?.loadKg;
-          if (best != null &&
-              entry.value.any((s) {
-                final load = s.catalog!.metrics['reported_load']?.loadKg;
-                return load != null && load.compareTo(best) > 0;
-              })) {
-            count++;
-          }
-        }
-        continue;
       }
-      final maxDoneWorking = block.workingSets
-          .where((s) => s.done)
-          .fold<double>(0, (m, s) => s.weightKg > m ? s.weightKg : m);
-      final best = block.bestKg;
-      if (best != null && maxDoneWorking > best) count++;
+      for (final entry in contexts.entries) {
+        final best = block.catalogBaselines[entry.key]?.loadKg;
+        if (best != null &&
+            entry.value.any((s) {
+              final load = s.catalog!.metrics['reported_load']?.loadKg;
+              return load != null && load.compareTo(best) > 0;
+            })) {
+          count++;
+        }
+      }
     }
     return count;
   }
@@ -2374,29 +2323,15 @@ class ActiveSessionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Appends a new working set to [block] (cloning weight/reps from the last
-  /// working set in the block, or using the block's default suggested weight).
-  /// In lb ([unit]) the default suggestion rounds to whole 5 lb.
-  void addSet(BlockState block, {Unit unit = Unit.kg}) {
-    if (block.catalogSelection case final selection?) {
-      appendCatalogSet(block, selection);
-      return;
-    }
-    final last = block.workingSets.isNotEmpty ? block.workingSets.last : null;
-    final suggested = suggestedWeightKg(suggestionSeedKg, block.exercise, unit);
-    block.workingSets.add(
-      SetState(
-        id: uuid.v4(),
-        weightKg: last?.weightKg ?? suggested,
-        reps: last?.reps ?? block.resolved.repLow,
-        rir: null,
-        isWarmup: false,
-        done: false,
-      ),
-    );
-    _structureEdited = true;
-    _closeRirPrompt();
-    notifyListeners();
+  /// Appends a new working set to [block]: a catalog set in its selection's
+  /// context ([appendCatalogSet]). A block without a selection fails as
+  /// `catalog_bytes_required` ([catalogBytesRequired]) before anything
+  /// changes: no profile the app opens holds one (catalog send follow-ups
+  /// D3).
+  void addSet(BlockState block) {
+    final selection = block.catalogSelection;
+    if (selection == null) throw const StoreException(catalogBytesRequired);
+    appendCatalogSet(block, selection);
   }
 
   /// Removes [set] (warm-up or working) from [block] and returns its index in
@@ -2431,38 +2366,13 @@ class ActiveSessionController extends ChangeNotifier {
   }
 
   /// Appends a warm-up set to [block]: a catalog set in its selection's
-  /// context. A block without a selection continues a ramp: the i-th
-  /// warm-up is `(0.5 + 0.18 * i)` of the first working set's weight (or,
-  /// with no working set, the block's suggested weight), rounded to the
-  /// plate step and never above it; reps `max(1, 8 - 2 * i)`. In lb ([unit])
-  /// both round to whole 5 lb.
-  void addWarmupSet(BlockState block, {Unit unit = Unit.kg}) {
-    if (block.catalogSelection case final selection?) {
-      appendCatalogSet(block, selection, isWarmup: true);
-      return;
-    }
-    final reference = block.workingSets.isNotEmpty
-        ? block.workingSets.first.weightKg
-        : suggestedWeightKg(suggestionSeedKg, block.exercise, unit);
-    final i = block.warmupSets.length;
-    final weight = roundSuggestion(
-      reference * (0.5 + 0.18 * i),
-      kgSuggestionStep,
-      unit,
-    );
-    block.warmupSets.add(
-      SetState(
-        id: uuid.v4(),
-        weightKg: weight > reference ? reference : weight,
-        reps: max(1, 8 - 2 * i),
-        rir: null,
-        isWarmup: true,
-        done: false,
-      ),
-    );
-    _structureEdited = true;
-    _closeRirPrompt();
-    notifyListeners();
+  /// context ([appendCatalogSet]). A block without a selection fails as
+  /// `catalog_bytes_required` ([catalogBytesRequired]) before anything
+  /// changes, as in [addSet].
+  void addWarmupSet(BlockState block) {
+    final selection = block.catalogSelection;
+    if (selection == null) throw const StoreException(catalogBytesRequired);
+    appendCatalogSet(block, selection, isWarmup: true);
   }
 
   /// Moves [block] [delta] positions in the workout (negative = up). A move

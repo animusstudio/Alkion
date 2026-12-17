@@ -10,9 +10,8 @@ import 'package:alkion/ui/today_labels.dart';
 
 import '../support/catalog_rows.dart';
 
-/// Answers only the two lookups `addBlock` makes.
-/// A store with no history: an added block's selection has no load
-/// reference and no recorded dependency.
+/// What `addBlock` reads for a selection, from a store with no history:
+/// no load reference and no recorded dependency.
 class _Lookups implements SessionRepository {
   @override
   LocalDatabase get db => _EmptyStore();
@@ -68,6 +67,8 @@ SetState _set(String id, {bool done = false, bool warmup = false}) => SetState(
   done: done,
 );
 
+/// A catalog block of [id]: it carries [id]'s synthetic selection, and each
+/// set the typed evidence of its 20 kg × 8.
 BlockState _block(
   String id, {
   String muscle = '',
@@ -75,8 +76,13 @@ BlockState _block(
   List<SetState> work = const [],
 }) {
   final e = _ex(id, muscle: muscle);
+  final selection = syntheticSelection(id);
+  for (final set in [...warm, ...work]) {
+    set.catalog = syntheticSetEvidence(id, '20', '8', selection: selection);
+  }
   return BlockState(
     exercise: e,
+    catalogSelection: selection,
     resolved: ResolvedSlot(
       exercise: e,
       workSets: work.length,

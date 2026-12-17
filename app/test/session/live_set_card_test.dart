@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/active_session_controller.dart';
@@ -9,9 +8,10 @@ import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/util/dates.dart';
-import 'package:alkion/widgets/ruler_picker.dart';
+import 'package:alkion/session/catalog_set_values_editor.dart';
 
 import '../support/app_fonts.dart';
+import '../support/catalog_rows.dart';
 import '../support/l10n_harness.dart';
 import '../support/layout_expect.dart';
 import '../support/rir_expect.dart';
@@ -24,12 +24,14 @@ const _ex = Exercise(
   isTemplate: false,
 );
 
-SetState _s({bool done = false, bool warmup = false}) => SetState(
-  id: 's',
-  weightKg: 140,
-  reps: 6,
+/// A live catalog set of 140 kg × 6, as the workout holds it.
+SetState _s({bool done = false, bool warmup = false}) => syntheticLiveSet(
+  's',
+  syntheticSelection('lp', label: 'Leg press', externalLoad: true),
+  load: '140',
+  reps: '6',
   rir: warmup ? null : 1,
-  isWarmup: warmup,
+  warmup: warmup,
   done: done,
 );
 
@@ -59,6 +61,11 @@ void main() {
     unit: UnitService(),
     onChanged: () => changes++,
     onMarkNotDone: () => unlogs++,
+    valuesEditor: CatalogSetValuesEditor(
+      evidence: s.catalog!,
+      unit: UnitService(),
+      onMetricChanged: (_, __, ___) {},
+    ),
     repRange: range,
     reference: reference,
   );
@@ -81,180 +88,6 @@ void main() {
     expect(find.text('WARM-UP'), findsOneWidget);
     await tester.pumpWidget(host(card(_s(done: true), idx: 1)));
     expect(find.text('SET 1 · LOGGED'), findsOneWidget);
-  });
-
-  Future<void> swipe(WidgetTester tester, Key ruler, int steps) async {
-    await tester.timedDrag(
-      find.byKey(ruler),
-      Offset(-steps * RulerPicker.defaultItemExtent, 0),
-      const Duration(seconds: 1),
-    );
-    await tester.pumpAndSettle();
-  }
-
-  // The weight ruler's coarse step: fast and short enough to stay well above
-  // the 120 dp/s zoom-in threshold and below the 300 dp/s fling dead zone.
-  Future<void> coarseSwipeWeight(WidgetTester tester, int steps) async {
-    await tester.timedDrag(
-      find.byKey(const Key('live-weight')),
-      Offset(-steps * RulerPicker.defaultItemExtent, 0),
-      Duration(milliseconds: 400 * steps.abs()),
-    );
-    await tester.pumpAndSettle();
-  }
-
-  testWidgets(
-    'swiping the weight ruler moves in whole-kilo steps, not the plate step',
-    (tester) async {
-      final s = _s(); // the exercise's plate step is 2.5 kg
-      await tester.pumpWidget(host(card(s)));
-      await coarseSwipeWeight(tester, 2);
-      expect(s.weightKg, 142);
-      expect(changes, greaterThanOrEqualTo(1));
-    },
-  );
-
-  testWidgets('in lb the weight ruler steps five pounds at a time', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    final lb = UnitService()..setUnit(Unit.lb);
-    // Start exactly on the coarse lb grid (220 lb), so the ruler rests
-    // coarse and a single-step swipe is unambiguous.
-    final s = SetState(
-      id: 's',
-      weightKg: UnitService.toKg(220, Unit.lb),
-      reps: 6,
-      rir: 1,
-      isWarmup: false,
-      done: false,
-    );
-    await tester.pumpWidget(
-      host(
-        LiveSetCard(
-          set: s,
-          exercise: _ex,
-          workIndex: 1,
-          lastTop: null,
-          now: DateTime.now(),
-          unit: lb,
-          onChanged: () => changes++,
-          onMarkNotDone: () {},
-        ),
-      ),
-    );
-    await coarseSwipeWeight(tester, -1);
-    expect(s.weightKg, closeTo(UnitService.toKg(220 - 5, Unit.lb), 0.01));
-    expect(lb.fmtWt(s.weightKg), '215'); // 220 lb → 215 lb
-  });
-
-  testWidgets('swiping the reps ruler right lowers reps', (tester) async {
-    final s = _s();
-    await tester.pumpWidget(host(card(s)));
-    await swipe(tester, const Key('live-reps'), -2);
-    expect(s.reps, 4);
-  });
-
-  testWidgets('the rulers are labelled sliders for screen readers', (
-    tester,
-  ) async {
-    final handle = tester.ensureSemantics();
-    await tester.pumpWidget(host(card(_s())));
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Weight, kg'))
-          .flagsCollection
-          .isSlider,
-      isTrue,
-    );
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Reps'))
-          .flagsCollection
-          .isSlider,
-      isTrue,
-    );
-    handle.dispose();
-  });
-
-  testWidgets(
-    'tapping the weight opens typed entry and commits the typed value',
-    (tester) async {
-      final s = _s();
-      await tester.pumpWidget(host(card(s)));
-      await tester.tap(
-        find.descendant(
-          of: find.byKey(const Key('live-weight')),
-          matching: find.byKey(const Key('ruler-centre')),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('number-entry-field')),
-        '151,5',
-      );
-      await tester.tap(find.byKey(const Key('number-entry-done')));
-      await tester.pumpAndSettle();
-      expect(s.weightKg, 151.5);
-      expect(changes, 1);
-    },
-  );
-
-  testWidgets('an untouched typed entry changes nothing', (tester) async {
-    final s = _s();
-    await tester.pumpWidget(host(card(s)));
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('live-reps')),
-        matching: find.byKey(const Key('ruler-centre')),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('number-entry-done')));
-    await tester.pumpAndSettle();
-    expect(s.reps, 6);
-    expect(changes, 0);
-  });
-
-  testWidgets('an untouched typed weight in lb does not rewrite the kg value', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    final lb = UnitService()..setUnit(Unit.lb);
-    final s = SetState(
-      id: 's',
-      weightKg: 100,
-      reps: 6,
-      rir: 1,
-      isWarmup: false,
-      done: false,
-    );
-    await tester.pumpWidget(
-      host(
-        LiveSetCard(
-          set: s,
-          exercise: _ex,
-          workIndex: 1,
-          lastTop: null,
-          now: DateTime.now(),
-          unit: lb,
-          onChanged: () => changes++,
-          onMarkNotDone: () {},
-        ),
-      ),
-    );
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('live-weight')),
-        matching: find.byKey(const Key('ruler-centre')),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('220'), findsWidgets); // 100 kg shown as whole pounds
-    await tester.tap(find.byKey(const Key('number-entry-done')));
-    await tester.pumpAndSettle();
-    expect(s.weightKg, 100);
-    expect(changes, 0);
   });
 
   testWidgets('a logged working set can still correct its RIR', (tester) async {
@@ -485,15 +318,6 @@ void main() {
     await tester.tap(find.byKey(const Key('rir-1')));
     expect(s.rir, isNull);
     expect(changes, 1);
-  });
-
-  testWidgets('no legacy fallback caption for unavailable values', (
-    tester,
-  ) async {
-    final s = _s()..weightUnavailable = true;
-    expect(s.weightAvailable, isFalse);
-    await tester.pumpWidget(host(card(s)));
-    expect(find.textContaining('legacy'), findsNothing);
   });
 
   testWidgets('without a reference the card keeps no gap for it', (

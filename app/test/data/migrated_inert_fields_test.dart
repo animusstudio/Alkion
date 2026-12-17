@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:alkion/data/exercise_repository.dart';
@@ -20,8 +21,8 @@ import '../ui/set_editor_sheet_test.dart' show FakeSessionRepository;
 /// build can still hold a muscle and a start weight. The app no longer reads
 /// either: the bytes stay as they are after a read and after an edit, the
 /// live sub-label shows no muscle, the History set editor seeds 0 and the
-/// non-catalog suggestions for added sets equal those for the v8 values
-/// ('' / NULL / NULL).
+/// sets added to its live block equal those for the v8 values ('' / NULL /
+/// NULL).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -61,10 +62,6 @@ void main() {
     rirLow: null,
     rirHigh: null,
   );
-
-  List<(double, bool)> weights(BlockState block) => [
-    for (final s in block.allSets) (s.weightKg, s.isWarmup),
-  ];
 
   group('a migrated catalog row with an old muscle and start weight', () {
     late Directory dir;
@@ -145,75 +142,62 @@ void main() {
       }
     });
 
-    test('non-catalog suggestions for added sets equal those for the v8 '
-        'values, as at 98ab1889', () async {
-      final migrated = (await seedMigratedRow(db)).exercise;
-      final v8 = Exercise.fromRow({
-        ...migrated.rawFields,
-        'muscle_group': '',
-        'base_weight_kg': null,
-        'plate_step_kg': null,
-      });
-
-      // Adding to an empty non-catalog block: the warm-up ramps from the
-      // suggestion, a working set takes it, and the next warm-up ramps
-      // from that working set.
-      List<(double, bool)> added(Exercise exercise, Unit unit) {
-        final block = BlockState(
-          exercise: exercise,
-          resolved: slot(exercise),
-          warmupSets: [],
-          workingSets: [],
-          expanded: true,
-        );
-        final controller = ActiveSessionController()
-          ..seedForTest(
-            SessionDraft(
-              templateId: null,
-              name: 'Synthetic',
-              focus: '',
-              startedAt: DateTime.now(),
-              blocks: [block],
-            ),
-          );
-        addTearDown(controller.dispose);
-        controller.addWarmupSet(block, unit: unit);
-        controller.addSet(block, unit: unit);
-        controller.addWarmupSet(block, unit: unit);
-        controller.addWarmupSet(block, unit: unit);
-        return weights(block);
-      }
-
-      for (final unit in Unit.values) {
-        expect(added(migrated, unit), added(v8, unit), reason: unit.name);
-      }
-      // The 98ab1889 values for a row without a start weight, worked by hand
-      // from that build's formula: a 20 kg seed, one plate up for a compound
-      // (2.5 kg, or 5 lb on the whole-5 lb grid), the ramp
-      // `suggested * (0.5 + 0.18 * i)` on the same grid; lb results are kg
-      // rounded to two decimals (50 lb = 22.68 kg, 45 lb = 20.41 kg).
-      const pinned = {
-        (Unit.kg, true): (work: 22.5, warm: [12.5, 15.0], third: 20.0),
-        (Unit.kg, false): (work: 20.0, warm: [10.0, 12.5], third: 17.5),
-        (Unit.lb, true): (work: 22.68, warm: [11.34, 15.88], third: 20.41),
-        (Unit.lb, false): (work: 20.41, warm: [9.07, 13.61], third: 18.14),
-      };
-      for (final MapEntry(key: (unit, compound), value: want)
-          in pinned.entries) {
-        final reason = '${unit.name} ${compound ? 'compound' : 'isolation'}';
-        final exercise = Exercise.fromRow({
+    test(
+      'sets added to its live block equal those for the v8 values',
+      () async {
+        final (exercise: migrated, :selection) = await seedMigratedRow(db);
+        final v8 = Exercise.fromRow({
           ...migrated.rawFields,
-          'compound': compound ? 1 : 0,
+          'muscle_group': '',
+          'base_weight_kg': null,
+          'plate_step_kg': null,
         });
-        expect(exercise.rawFields['base_weight_kg'], '60.00');
-        expect(added(exercise, unit), [
-          (want.warm[0], true),
-          (want.warm[1], true),
-          (want.third, true),
-          (want.work, false),
-        ], reason: reason);
-      }
-    });
+
+        // Adding to an empty catalog block: warm-ups and a working set in
+        // its selection's context. Neither the muscle nor the start weight
+        // takes part (catalog send follow-ups T3a: no block without a
+        // selection is left to seed from them).
+        List<(bool, String)> added(Exercise exercise) {
+          final block = BlockState(
+            exercise: exercise,
+            resolved: slot(exercise),
+            catalogSelection: selection,
+            warmupSets: [],
+            workingSets: [],
+            expanded: true,
+          );
+          final controller = ActiveSessionController()
+            ..seedForTest(
+              SessionDraft(
+                templateId: null,
+                name: 'Synthetic',
+                focus: '',
+                startedAt: DateTime.now(),
+                blocks: [block],
+              ),
+            );
+          addTearDown(controller.dispose);
+          controller.addWarmupSet(block);
+          controller.addSet(block);
+          controller.addWarmupSet(block);
+          controller.addWarmupSet(block);
+          return [
+            for (final s in block.allSets)
+              (s.isWarmup, jsonEncode(s.catalog!.toStoredJson())),
+          ];
+        }
+
+        for (final compound in [true, false]) {
+          Exercise withCompound(Exercise exercise) => Exercise.fromRow({
+            ...exercise.rawFields,
+            'compound': compound ? 1 : 0,
+          });
+          final sets = added(withCompound(migrated));
+          expect(sets, hasLength(4));
+          expect(sets, added(withCompound(v8)), reason: 'compound: $compound');
+        }
+      },
+    );
   });
 
   testWidgets('the live sub-label shows no muscle and the History set editor '
@@ -250,6 +234,7 @@ void main() {
             onRir: (_, __, ___) {},
             onMarkNotDone: (_, __) {},
             onMenu: (_) {},
+            valuesEditorBuilder: (_) => const SizedBox.shrink(),
           ),
         ),
       ),

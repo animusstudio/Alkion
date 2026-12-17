@@ -10,7 +10,6 @@ import 'package:alkion/session/live_set_card.dart';
 import 'package:alkion/session/session_header.dart';
 import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/session/set_line.dart';
-import 'package:alkion/session/set_values_editor.dart';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/theme/app_theme.dart';
@@ -34,9 +33,8 @@ import '../support/screen_harness.dart' show setPhone;
 
 final _l = lookupAppLocalizations(const Locale('en'));
 
-/// Answers only the two lookups `addBlock` makes.
-/// A store with no history: an added block's selection has no load
-/// reference and no recorded dependency.
+/// What `addBlock` reads for a selection, from a store with no history:
+/// no load reference and no recorded dependency.
 class _Lookups implements SessionRepository {
   @override
   LocalDatabase get db => _EmptyStore();
@@ -155,20 +153,23 @@ BlockState _typedBlock(String id) {
   );
 }
 
-/// An exercise from before the catalog: three working sets of 60 kg × 8.
-BlockState _classicBlock(String id) {
+/// A second catalog exercise: three working sets of 60 kg × 8 and no best.
+BlockState _benchBlock(String id) {
   final ex = _exercise(id);
+  final selection = _selection(id);
   SetState set(String n) => SetState(
     id: '$id-$n',
-    weightKg: 60,
-    reps: 8,
+    weightKg: 0,
+    reps: 0,
     rir: null,
     isWarmup: false,
     done: false,
+    catalog: _evidence(selection, load: '60', reps: '8'),
   );
   return BlockState(
     exercise: ex,
     resolved: _resolved(ex, work: 3, warm: 0),
+    catalogSelection: selection,
     warmupSets: [],
     workingSets: [set('1'), set('2'), set('3')],
     expanded: true,
@@ -179,7 +180,7 @@ final _themes = {
   for (final b in Brightness.values) b: buildTheme(b, accents[0]),
 };
 
-/// The screen over a workout of a catalog exercise and a classic one,
+/// The screen over a workout of two catalog exercises,
 /// started [elapsed] before the injected [now]. With [lastSession] (an ISO
 /// day) both exercises carry a last-session reference from that day.
 final class _Live {
@@ -189,13 +190,16 @@ final class _Live {
     String? lastSession,
   }) : now = now ?? DateTime.now(),
        typed = _typedBlock('press'),
-       classic = _classicBlock('bench') {
+       bench = _benchBlock('bench') {
     if (lastSession != null) {
       typed
         ..lastTop = (weight: 18, reps: 11, date: lastSession)
         ..catalogLastMetrics[typed.catalogSelection!.compatibilityKey] =
             _evidence(typed.catalogSelection!, load: '18', reps: '11').metrics;
-      classic.lastTop = (weight: 60, reps: 8, date: lastSession);
+      bench
+        ..lastTop = (weight: 60, reps: 8, date: lastSession)
+        ..catalogLastMetrics[bench.catalogSelection!.compatibilityKey] =
+            _evidence(bench.catalogSelection!, load: '60', reps: '8').metrics;
     }
     controller.seedForTest(
       SessionDraft(
@@ -203,7 +207,7 @@ final class _Live {
         name: 'Day',
         focus: '',
         startedAt: this.now.subtract(elapsed),
-        blocks: [typed, classic],
+        blocks: [typed, bench],
       ),
     );
   }
@@ -212,7 +216,7 @@ final class _Live {
   final controller = ActiveSessionController();
   final settings = SettingsService();
   final units = UnitService();
-  final BlockState typed, classic;
+  final BlockState typed, bench;
   Brightness brightness = Brightness.dark;
   Locale locale = const Locale('en');
 
@@ -329,28 +333,6 @@ void main() {
     await tester.pump();
     expect(tester.widget<RulerPicker>(ruler).value, 31);
     expect(_progress(tester), '1/6 sets${_l.sessionPrCount(1)}');
-    await live.end(tester);
-  });
-
-  testWidgets('each typed value on a classic live set moves its ruler', (
-    tester,
-  ) async {
-    final live = _Live();
-    await live.mount(tester);
-    live.controller.focusSet(live.classic.workingSets.first);
-    await tester.pump();
-    final ruler = find.byKey(const Key('live-weight'));
-    expect(tester.widget<RulerPicker>(ruler).value, 60);
-    // As the modal entry reports a typed value.
-    tester.widget<SetValuesEditor>(find.byType(SetValuesEditor)).onWeight(62.5);
-    await tester.pump();
-    expect(tester.widget<RulerPicker>(ruler).value, 62.5);
-    expect(live.classic.workingSets.first.weightKg, 62.5);
-    // The second change touches only the weight.
-    tester.widget<SetValuesEditor>(find.byType(SetValuesEditor)).onWeight(65);
-    await tester.pump();
-    expect(tester.widget<RulerPicker>(ruler).value, 65);
-    expect(live.classic.workingSets.first.weightKg, 65);
     await live.end(tester);
   });
 
@@ -477,24 +459,24 @@ void main() {
         tester.getTopLeft(find.byKey(ValueKey('block-title-$exercise'))).dy;
 
     final added = c.appendCatalogSet(live.typed, live.typed.catalogSelection!);
-    c.addSet(live.classic);
+    c.addSet(live.bench);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(line(added), findsOneWidget);
-    expect(line(live.classic.workingSets.last), findsOneWidget);
-    expect(live.classic.workingSets, hasLength(4));
+    expect(line(live.bench.workingSets.last), findsOneWidget);
+    expect(live.bench.workingSets, hasLength(4));
 
-    final removed = live.classic.workingSets[1];
-    final index = c.removeSet(live.classic, removed);
+    final removed = live.bench.workingSets[1];
+    final index = c.removeSet(live.bench, removed);
     await tester.pump();
     expect(line(removed), findsNothing);
-    c.restoreSet(live.classic, removed, index);
+    c.restoreSet(live.bench, removed, index);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(line(removed), findsOneWidget);
 
     expect(top('press'), lessThan(top('bench')));
-    c.moveBlock(live.classic, -1);
+    c.moveBlock(live.bench, -1);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(top('bench'), lessThan(top('press')));
@@ -510,7 +492,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.byKey(const ValueKey('block-title-row')), findsOneWidget);
 
-    c.removeBlock(live.classic);
+    c.removeBlock(live.bench);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.byKey(const ValueKey('block-title-bench')), findsNothing);
@@ -518,26 +500,26 @@ void main() {
     await live.end(tester);
   });
 
-  testWidgets('a unit change converts the logged lines, the Next line and '
-      'the ruler', (tester) async {
+  testWidgets('a unit change converts the ruler; the logged line and the '
+      'Next line keep the unit each set was entered in', (tester) async {
     final live = _Live();
     await live.mount(tester);
-    final sets = live.classic.workingSets;
+    final sets = live.bench.workingSets;
     live.log(sets[0]);
     live.controller.focusSet(sets[1]);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
-    final ruler = find.byKey(const Key('live-weight'));
+    final ruler = find.byKey(const Key('catalog-ruler-reported_load'));
     final header = find.byType(SessionHeader);
     expect(_line(tester, sets[0]), 'Set 1, 60 kg × 8, done\nTOP SET');
-    expect(_shown(tester, header), contains('Next · Set 2 · 60kg × 8'));
+    expect(_shown(tester, header), contains('Next · Set 2 · 60 kg × 8'));
     expect(tester.widget<RulerPicker>(ruler).value, 60);
     expect(find.text(_l.sessionLogSet(2)), findsOneWidget);
 
     live.units.setUnit(Unit.lb).ignore();
     await tester.pump();
-    expect(_line(tester, sets[0]), 'Set 1, 132 lb × 8, done\nTOP SET');
-    expect(_shown(tester, header), contains('Next · Set 2 · 132lb × 8'));
+    expect(_line(tester, sets[0]), startsWith('Set 1, 60 kg × 8, done'));
+    expect(_shown(tester, header), contains('Next · Set 2 · 60 kg × 8'));
     expect(
       tester.widget<RulerPicker>(ruler).value,
       closeTo(UnitService.fromKg(60, Unit.lb), 0.01),
@@ -552,7 +534,7 @@ void main() {
     final live = _Live();
     live.settings.setRirControls(RirControls.show).ignore();
     await live.mount(tester);
-    final sets = live.classic.workingSets;
+    final sets = live.bench.workingSets;
     live.log(sets[0], showRir: true);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
@@ -588,7 +570,7 @@ void main() {
     final live = _Live();
     await live.mount(tester);
     final c = live.controller;
-    final sets = live.classic.workingSets;
+    final sets = live.bench.workingSets;
     live.log(sets[0]);
     live.log(sets[1]);
     await tester.pump();
@@ -596,10 +578,10 @@ void main() {
     expect(_line(tester, sets[1]), 'Set 2, 60 kg × 8, done');
 
     // A line that is not the top set and not live: only its state changes.
-    c.toggleDone(live.classic, sets[1]);
+    c.toggleDone(live.bench, sets[1]);
     await tester.pump();
     expect(_line(tester, sets[1]), 'Set 2, not done');
-    c.toggleDone(live.classic, sets[1]);
+    c.toggleDone(live.bench, sets[1]);
     await tester.pump();
     expect(_line(tester, sets[1]), 'Set 2, 60 kg × 8, done');
 
@@ -698,21 +680,17 @@ void main() {
     expect(block(), isNot(same(before)));
     expect(_shown(tester, reference), endsWith(' · ${_l.sessionDaysAgo(2)}'));
 
-    // The classic card's reference, across the next midnight.
-    live.controller.focusSet(live.classic.workingSets.first);
+    // The second card's reference, across the next midnight.
+    live.controller.focusSet(live.bench.workingSets.first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
-    String classicReference() =>
-        _l.sessionLastRef('60kg', 8, _l.sessionDaysAgo(live.now.day - 9));
-    expect(find.text(classicReference()), findsOneWidget);
+    expect(_shown(tester, reference), contains('60'));
+    expect(_shown(tester, reference), endsWith(' · ${_l.sessionDaysAgo(2)}'));
     live.now = DateTime(2030, 3, 11, 23, 59, 59);
     await live.second(tester); // 00:00 on 12 March
     expect(live.now.day, 12);
-    expect(find.text(classicReference()), findsOneWidget);
-    expect(
-      find.text(_l.sessionLastRef('60kg', 8, _l.sessionDaysAgo(3))),
-      findsOneWidget,
-    );
+    expect(_shown(tester, reference), contains('60'));
+    expect(_shown(tester, reference), endsWith(' · ${_l.sessionDaysAgo(3)}'));
     await live.end(tester);
   });
 

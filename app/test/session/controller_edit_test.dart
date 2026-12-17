@@ -34,33 +34,23 @@ Future<ActiveSessionController> _persistedController(
   return c;
 }
 
-Exercise _ex(String id, {double step = 2.5}) =>
+Exercise _ex(String id) =>
     Exercise(id: id, name: id, slug: id, compound: true, isTemplate: false);
 
-SetState _set(
-  String id,
-  double w, {
-  bool warmup = false,
-  bool done = false,
-  int reps = 5,
-}) => SetState(
-  id: id,
-  weightKg: w,
-  reps: reps,
-  rir: warmup ? null : 1,
-  isWarmup: warmup,
-  done: done,
-);
+/// The selection of [exId]'s synthetic context as `seedExercise` stores it.
+CatalogSelectionEvidence _selection(String exId) =>
+    syntheticSelection(exId, label: exId, externalLoad: true);
 
-BlockState _block(
+/// [exId]'s block in its synthetic catalog context.
+BlockState _catalogBlock(
   String exId, {
   List<SetState>? warm,
   List<SetState>? work,
-  double step = 2.5,
 }) {
-  final e = _ex(exId, step: step);
+  final e = _ex(exId);
   return BlockState(
     exercise: e,
+    catalogSelection: _selection(exId),
     resolved: ResolvedSlot(
       exercise: e,
       workSets: 3,
@@ -76,30 +66,15 @@ BlockState _block(
   );
 }
 
-/// The selection of [exId]'s synthetic context as `seedExercise` stores it.
-CatalogSelectionEvidence _selection(String exId) =>
-    syntheticSelection(exId, label: exId, externalLoad: true);
-
-/// [exId]'s block in its synthetic catalog context.
-BlockState _catalogBlock(String exId, {List<SetState>? work}) {
-  final e = _ex(exId);
-  return BlockState(
-    exercise: e,
-    catalogSelection: _selection(exId),
-    resolved: ResolvedSlot(
-      exercise: e,
-      workSets: 3,
-      warmupSets: 1,
-      repLow: 5,
-      repHigh: 8,
-      rirLow: 1,
-      rirHigh: 2,
-    ),
-    warmupSets: [],
-    workingSets: work ?? [],
-    expanded: true,
-  );
-}
+/// A pending catalog set of [load] kg × 5 in [exId]'s context.
+SetState _pending(String id, String exId, String load, {bool warmup = false}) =>
+    syntheticLiveSet(
+      id,
+      _selection(exId),
+      load: load,
+      rir: warmup ? null : 1,
+      warmup: warmup,
+    );
 
 /// A logged catalog set of [load] kg × 5 in [exId]'s context.
 SetState _logged(String id, String exId, String load) =>
@@ -120,7 +95,10 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   group('removeSet', () {
     test('removes a working set and notifies', () {
-      final b = _block('bench', work: [_set('s1', 100), _set('s2', 100)]);
+      final b = _catalogBlock(
+        'bench',
+        work: [_pending('s1', 'bench', '100'), _pending('s2', 'bench', '100')],
+      );
       final c = _seeded([b]);
       var notifies = 0;
       c.addListener(() => notifies++);
@@ -130,10 +108,10 @@ void main() {
     });
 
     test('removes a warm-up set', () {
-      final b = _block(
+      final b = _catalogBlock(
         'bench',
-        warm: [_set('w1', 40, warmup: true)],
-        work: [_set('s1', 100)],
+        warm: [_pending('w1', 'bench', '40', warmup: true)],
+        work: [_pending('s1', 'bench', '100')],
       );
       final c = _seeded([b]);
       c.removeSet(b, b.warmupSets.single);
@@ -166,61 +144,6 @@ void main() {
         expect(sets.map((r) => r['set_number']), [1, 2]);
       },
     );
-  });
-
-  group('addWarmupSet', () {
-    test(
-      'the first warm-up is half the first working weight, 8 reps, unticked',
-      () {
-        final b = _block('bench', work: [_set('s1', 100), _set('s2', 100)]);
-        final c = _seeded([b]);
-        var notifies = 0;
-        c.addListener(() => notifies++);
-        c.addWarmupSet(b);
-        final w = b.warmupSets.single;
-        expect(w.isWarmup, isTrue);
-        expect(w.weightKg, 50);
-        expect(w.reps, 8);
-        expect(w.rir, isNull);
-        expect(w.done, isFalse);
-        expect(notifies, 1);
-      },
-    );
-
-    test('later warm-ups follow the ramp, rounded to the plate step', () {
-      final b = _block(
-        'bench',
-        warm: [_set('w1', 50, warmup: true, reps: 8)],
-        work: [_set('s1', 100)],
-      );
-      final c = _seeded([b]);
-      c.addWarmupSet(b);
-      c.addWarmupSet(b);
-      expect(b.warmupSets.map((s) => s.weightKg), [50, 67.5, 85]);
-      expect(b.warmupSets.map((s) => s.reps), [8, 6, 4]);
-      expect(b.warmupSets.map((s) => s.id).toSet().length, 3);
-    });
-
-    test('a warm-up never exceeds the working weight', () {
-      final b = _block(
-        'bench',
-        warm: [for (var i = 0; i < 4; i++) _set('w$i', 50, warmup: true)],
-        work: [_set('s1', 100)],
-      );
-      final c = _seeded([b]);
-      c.addWarmupSet(b); // ramp step 4 → 1.22 × 100
-      expect(b.warmupSets.last.weightKg, 100);
-      expect(b.warmupSets.last.reps, 1);
-    });
-
-    test('with no working sets the ramp is based on the exercise seed', () {
-      final b = _block('curl');
-      final c = _seeded([b]);
-      c.addWarmupSet(b);
-      // No base weight → the 20 kg floor used for new sets, plus one plate for a
-      // compound (22.5); half of that rounded to the 2.5 plate step is 12.5.
-      expect(b.warmupSets.single.weightKg, 12.5);
-    });
   });
 
   group('moveBlock', () {

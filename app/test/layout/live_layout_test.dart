@@ -69,7 +69,7 @@ void main() {
       final drafts = DraftStore.local(harness.database);
       await tester.runAsync(drafts.load);
       final controller = ActiveSessionController(draftStore: drafts)
-        ..seedForTest(longDraft(catalog: true));
+        ..seedForTest(longDraft());
       controller.logLiveSet();
       controller.startRest(180);
       // Prepared but never committed: the state a failed Finish leaves.

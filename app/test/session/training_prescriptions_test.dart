@@ -13,6 +13,7 @@ import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/active_session_screen.dart';
+import 'package:alkion/session/catalog_set_values_editor.dart';
 import 'package:alkion/session/live_set_card.dart';
 import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/settings/settings_service.dart';
@@ -437,12 +438,12 @@ void main() {
       'manual actual RIR add/zero/clear remains optional and readable at 320dp 2x $code',
       (tester) async {
         setPhone(tester, width: 320, textScale: 2);
-        final s = SetState(
-          id: 'actual',
-          weightKg: 20,
-          reps: 8,
+        final s = syntheticLiveSet(
+          'actual',
+          syntheticSelection(exercise.id),
+          load: '20',
+          reps: '8',
           rir: 9,
-          isWarmup: false,
           done: true,
         );
         var changes = 0;
@@ -458,6 +459,11 @@ void main() {
                 unit: UnitService(),
                 onChanged: () => changes++,
                 onMarkNotDone: () {},
+                valuesEditor: CatalogSetValuesEditor(
+                  evidence: s.catalog!,
+                  unit: UnitService(),
+                  onMetricChanged: (_, __, ___) {},
+                ),
               ),
             ),
           ),

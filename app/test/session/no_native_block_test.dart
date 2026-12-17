@@ -16,9 +16,10 @@ import '../support/screen_harness.dart';
 /// Catalog send follow-ups D3 and F3: every exercise, plan slot and set of a
 /// profile the app opens carries catalog data, so the live workout has no
 /// path for a block without a selection. Called without one, `addBlock`,
-/// `buildFromTemplate` and `prepareFinish` fail as `catalog_bytes_required`
-/// before anything is stored: the draft in memory, the stored draft, the
-/// store rows and the outbox are as they were. Real SQLite, synthetic rows.
+/// `buildFromTemplate`, `addSet`, `addWarmupSet` and `prepareFinish` fail as
+/// `catalog_bytes_required` before anything is stored: the draft in memory,
+/// the stored draft, the store rows and the outbox are as they were. Real
+/// SQLite, synthetic rows.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -188,6 +189,30 @@ void main() {
     addTearDown(control.dispose);
     await build(control, day(withNativeSlot: false));
     expect(control.draft.blocks.single.catalogSelection, selection);
+  });
+
+  test('addSet and addWarmupSet on a block without a selection change '
+      'nothing', () async {
+    await running();
+    // Added in memory only: no path of the app builds one.
+    final native = nativeBlock(done: false);
+    c.draft.blocks.add(native);
+    final before = await state(c);
+    expect(() => c.addSet(native), refused());
+    expect(() => c.addWarmupSet(native), refused());
+    expect(native.allSets, hasLength(1));
+    expect(c.persistenceOwed, isFalse);
+    expect(await state(c), before);
+
+    // Control: on the catalog block the same adds append a set each.
+    final block = c.draft.blocks.first;
+    final working = block.workingSets.length, warmups = block.warmupSets.length;
+    c.addSet(block);
+    c.addWarmupSet(block);
+    expect(block.workingSets, hasLength(working + 1));
+    expect(block.warmupSets, hasLength(warmups + 1));
+    expect(block.allSets.every((s) => s.catalog != null), isTrue);
+    expect(c.persistenceOwed, isTrue);
   });
 
   for (final done in [true, false]) {

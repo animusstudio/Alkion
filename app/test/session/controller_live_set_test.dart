@@ -1,10 +1,19 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/data/models.dart';
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/session/active_session_controller.dart';
+
+import '../support/catalog_rows.dart';
+import '../support/screen_harness.dart' show syntheticLoadText;
 
 Exercise _ex(String id) =>
     Exercise(id: id, name: id, slug: id, compound: true, isTemplate: false);
 
+/// [exerciseId]'s synthetic selection, its load an external mass.
+CatalogSelectionEvidence _selection(String exerciseId) =>
+    syntheticSelection(exerciseId, label: exerciseId, externalLoad: true);
+
+/// A set of [w] kg × [reps]; [_b] gives it its block's typed evidence.
 SetState _s(
   String id, {
   bool warmup = false,
@@ -20,6 +29,8 @@ SetState _s(
   done: done,
 );
 
+/// A catalog block of [id] whose sets carry the evidence of their own
+/// weight and reps; [bestKg] is its context's best before this workout.
 BlockState _b(
   String id, {
   List<SetState> warm = const [],
@@ -28,8 +39,22 @@ BlockState _b(
   double? bestKg,
 }) {
   final e = _ex(id);
+  final selection = _selection(id);
+  for (final set in [...warm, ...work]) {
+    set
+      ..catalog = syntheticSetEvidence(
+        id,
+        syntheticLoadText(set.weightKg),
+        '${set.reps}',
+        selection: selection,
+      )
+      ..weightKg = 0
+      ..reps = 0
+      ..weightUnavailable = true;
+  }
   return BlockState(
     exercise: e,
+    catalogSelection: selection,
     resolved: ResolvedSlot(
       exercise: e,
       workSets: work.length,
@@ -42,7 +67,14 @@ BlockState _b(
     warmupSets: [...warm],
     workingSets: [...work],
     expanded: expanded,
-    bestKg: bestKg,
+    catalogBaselines: {
+      if (bestKg != null)
+        selection.compatibilityKey: CatalogMetricEvidence.fromInput(
+          syntheticLoadText(bestKg),
+          metric: 'reported_load',
+          unit: 'kg',
+        ),
+    },
   );
 }
 
@@ -126,11 +158,12 @@ void main() {
       final a = _b('a', work: [_s('a1', done: true), _s('a2')]);
       final c = _c([a]);
       c.focusSet(a.workingSets[0]);
-      a.workingSets[0].weightKg = 102.5; // corrected in the live card
+      // Corrected in the live card.
+      c.updateCatalogMetric(a.workingSets[0], 'reported_load', '102.5');
       final r = c.logLiveSet()!;
       expect(r.newlyDone, isFalse);
       expect(a.workingSets[0].done, isTrue);
-      expect(a.workingSets[0].weightKg, 102.5);
+      expect(syntheticLoadOf(a.workingSets[0]), '102.5');
       expect(c.liveSet!.set.id, 'a2');
       expect(c.rirPromptSetId, isNull);
     });
@@ -385,7 +418,13 @@ void main() {
         bestKg: 102.5,
       );
       expect(liveTopOf(a), (topKg: 105.0, isPr: true));
-      a.bestKg = 110;
+      a.catalogBaselines[_selection(
+        'a',
+      ).compatibilityKey] = CatalogMetricEvidence.fromInput(
+        '110',
+        metric: 'reported_load',
+        unit: 'kg',
+      );
       expect(liveTopOf(a).isPr, isFalse);
       expect(liveTopOf(_b('b', work: [_s('b1')])), (topKg: 0.0, isPr: false));
       // A PR needs a previous best: a first-ever lift is not one.

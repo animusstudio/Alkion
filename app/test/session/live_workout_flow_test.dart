@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:alkion/data/models.dart';
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/active_session_screen.dart';
@@ -17,11 +18,13 @@ import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/units/unit_service.dart';
 
 import '../support/app_fonts.dart';
+import '../support/catalog_rows.dart';
 
 // P7 live workout flow: discard predicate, Undo, early finish, screen-reader
-// announcements, the lb suggestion grid and the reduced-motion launch. All
-// controller state is seeded; rest ownership is compared against the
-// `restStart` each test captures, never against real timers.
+// announcements and the reduced-motion launch. All controller state is
+// seeded with catalog blocks, as the app builds them; rest ownership is
+// compared against the `restStart` each test captures, never against real
+// timers.
 
 final AppLocalizations _l = lookupAppLocalizations(const Locale('en'));
 
@@ -41,12 +44,30 @@ const _curl = Exercise(
   isTemplate: false,
 );
 
-SetState _set(String id, {bool warmup = false, bool done = false}) => SetState(
-  id: id,
-  weightKg: warmup ? 40 : 100,
-  reps: warmup ? 8 : 5,
-  rir: null,
-  isWarmup: warmup,
+final _squatSelection = syntheticSelection(
+  'squat',
+  label: 'Squat',
+  externalLoad: true,
+);
+final _curlSelection = syntheticSelection(
+  'curl',
+  label: 'Curl',
+  externalLoad: true,
+);
+
+/// A catalog set of 100 kg × 5 (a warm-up 40 kg × 8) in [selection]'s
+/// context, the squat's by default.
+SetState _set(
+  String id, {
+  bool warmup = false,
+  bool done = false,
+  CatalogSelectionEvidence? selection,
+}) => syntheticLiveSet(
+  id,
+  selection ?? _squatSelection,
+  load: warmup ? '40' : '100',
+  reps: warmup ? '8' : '5',
+  warmup: warmup,
   done: done,
 );
 
@@ -64,6 +85,7 @@ ResolvedSlot _resolved(Exercise ex, {int work = 2, int warm = 1}) =>
 BlockState _block(List<SetState> warm, List<SetState> work) => BlockState(
   exercise: _squat,
   resolved: _resolved(_squat, work: work.length, warm: warm.length),
+  catalogSelection: _squatSelection,
   warmupSets: warm,
   workingSets: work,
   expanded: true,
@@ -167,8 +189,8 @@ void main() {
   group('controller', () {
     test('a pristine draft has no edits; any touch, log or change has', () {
       final edits = <String, void Function(ActiveSessionController, SetState)>{
-        'weight': (_, s) => s.weightKg = 102.5,
-        'reps': (_, s) => s.reps = 6,
+        'weight': (c, s) => c.updateCatalogMetric(s, 'reported_load', '102.5'),
+        'reps': (c, s) => c.updateCatalogMetric(s, 'repetitions', '6'),
         'rir': (_, s) => s.rir = 2,
         'done': (c, _) => c.logLiveSet(),
         'set added': (c, _) => c.addSet(c.draft.blocks.single),
@@ -285,47 +307,6 @@ void main() {
           .forEach((s) => s.done = true);
       expect(c.unloggedWorkingSets, 0);
     });
-
-    test('in lb a 135 lb top set suggests whole multiples of 5 lb', () {
-      double lb(double kg) => UnitService.fromKg(kg, Unit.lb);
-      void onGrid(double kg, String what) => expect(
-        (lb(kg) / 5 - (lb(kg) / 5).round()).abs(),
-        lessThan(.01),
-        reason: '$what ${lb(kg)} lb',
-      );
-      final top = UnitService.toKg(135, Unit.lb);
-      final compound = suggestedWeightKg(top, _squat, Unit.lb);
-      expect(lb(compound).round(), 140);
-      onGrid(compound, 'compound suggestion');
-      expect(lb(suggestedWeightKg(top, _curl, Unit.lb)).round(), 135);
-
-      // The warm-up ramp from that working set stays on the grid.
-      final block = _block([], [_set('top')..weightKg = compound]);
-      final c = ActiveSessionController()..seedForTest(_draft([block]));
-      addTearDown(c.dispose);
-      for (var i = 0; i < 3; i++) {
-        c.addWarmupSet(block, unit: Unit.lb);
-      }
-      for (final s in block.warmupSets) {
-        onGrid(s.weightKg, 'compound warm-up');
-      }
-      block.workingSets.clear();
-      c.addSet(block, unit: Unit.lb);
-      onGrid(block.workingSets.last.weightKg, 'added set');
-      c.addWarmupSet(block, unit: Unit.lb);
-      onGrid(block.warmupSets.last.weightKg, 'added warm-up');
-    });
-
-    test('kg suggestions keep the kg plate step', () {
-      final suggested = suggestedWeightKg(61.23, _squat, Unit.kg);
-      expect(suggested, roundTo(61.23 + 2.5, 2.5));
-      expect(suggested, 62.5);
-      final block = _block([], [_set('top')..weightKg = suggested]);
-      final c = ActiveSessionController()..seedForTest(_draft([block]));
-      addTearDown(c.dispose);
-      c.addWarmupSet(block);
-      expect(block.warmupSets.first.weightKg, roundTo(62.5 * .5, 2.5));
-    });
   });
 
   group('discard', () {
@@ -354,9 +335,9 @@ void main() {
         addTearDown(c.dispose);
         switch (edit) {
           case 'weight':
-            a.weightKg = 102.5;
+            c.updateCatalogMetric(a, 'reported_load', '102.5');
           case 'reps':
-            a.reps = 6;
+            c.updateCatalogMetric(a, 'repetitions', '6');
           case 'rir':
             a.rir = 1;
           case 'done':
@@ -659,8 +640,9 @@ void main() {
       final closed = BlockState(
         exercise: _curl,
         resolved: _resolved(_curl, work: 1, warm: 0),
+        catalogSelection: _curlSelection,
         warmupSets: [],
-        workingSets: [_set('c')],
+        workingSets: [_set('c', selection: _curlSelection)],
         expanded: false,
       );
       final c = ActiveSessionController()..seedForTest(_draft([open, closed]));

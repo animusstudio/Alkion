@@ -12,20 +12,16 @@ import '../widgets/rir_picker.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/tag.dart';
 import 'active_session_controller.dart';
-import 'set_values_editor.dart';
 
-/// The focused set of the workout: weight and reps ruler pickers (a tap on
-/// the centre value opens typed entry), the last-session reference as one dim
-/// line, and — for a logged set being corrected — its RIR and a "mark as not
-/// done" action. Logging itself is the log bar's job.
+/// The focused set of the workout: its values editor ([valuesEditor], the
+/// catalog metric rulers), the last-session reference as one dim line, and
+/// — for a logged set being corrected — its RIR and a "mark as not done"
+/// action. Logging itself is the log bar's job.
 ///
 /// The card is the raised surface (`surface2`) with a 1dp `accentText`
 /// outline: in dark `surface` and `surface2` are near-identical and in light
 /// `surface2` equals `surface3`, so the outline carries the difference from
 /// the block. A rep range shows only as a small tag beside the label.
-///
-/// Weight is held in kg; typed input converts back through
-/// [UnitService.toKg] (see the stepper rules in app/CLAUDE.md).
 class LiveSetCard extends StatelessWidget {
   const LiveSetCard({
     super.key,
@@ -38,7 +34,7 @@ class LiveSetCard extends StatelessWidget {
     required this.unit,
     required this.onChanged,
     required this.onMarkNotDone,
-    this.valuesEditor,
+    required this.valuesEditor,
     this.reference,
     this.selectionLabel,
     this.onMenu,
@@ -63,10 +59,14 @@ class LiveSetCard extends StatelessWidget {
   final DateTime now;
   final UnitService unit;
 
-  /// Called after the card mutates [set] in place.
+  /// Called after the card mutates [set] in place (its RIR).
   final VoidCallback onChanged;
   final VoidCallback onMarkNotDone;
-  final Widget? valuesEditor, reference;
+
+  /// The set's values: the catalog values editor of its evidence. Every
+  /// live set carries catalog evidence (catalog send follow-ups D3).
+  final Widget valuesEditor;
+  final Widget? reference;
   final String? selectionLabel;
   final VoidCallback? onMenu;
 
@@ -166,22 +166,7 @@ class LiveSetCard extends StatelessWidget {
           if (selectionLabel != null && selectionLabel!.isNotEmpty)
             inset(FitLabel(selectionLabel!, maxLines: 3, style: caption())),
           const SizedBox(height: 10),
-          valuesEditor ??
-              SetValuesEditor(
-                weightKg: set.weightKg,
-                weightAvailable: set.weightAvailable,
-                repsAvailable: set.repsAvailable,
-                reps: set.reps,
-                unit: unit,
-                onWeight: (v) {
-                  set.weightKg = v;
-                  onChanged();
-                },
-                onReps: (v) {
-                  set.reps = v;
-                  onChanged();
-                },
-              ),
+          valuesEditor,
           if (showRir && !set.isWarmup) ...[
             const SizedBox(height: 12),
             if (set.rir != null && (set.rir! < rirMin || set.rir! > rirMax))

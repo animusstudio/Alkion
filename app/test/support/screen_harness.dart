@@ -900,10 +900,11 @@ Future<void> seedLong(FixtureDatabase d) async {
 }
 
 /// A live workout with the long names: a started block, a collapsed one and
-/// a brand-new exercise. With [catalog] every block carries its exercise's
-/// synthetic selection and every set its typed evidence of the same values,
-/// as the app builds them; a Finish needs that (catalog send follow-ups D3).
-SessionDraft longDraft({bool catalog = false}) {
+/// a brand-new exercise. Every block carries its exercise's synthetic
+/// selection and every set its typed evidence of the same values, as the
+/// app builds them: the live workout has no block without a selection
+/// (catalog send follow-ups D3).
+SessionDraft longDraft() {
   Exercise ex(String id, String name, {bool compound = true}) => Exercise(
     id: id,
     name: name,
@@ -979,26 +980,24 @@ SessionDraft longDraft({bool catalog = false}) {
       ),
     ],
   );
-  if (catalog) {
-    for (final block in draft.blocks) {
-      final selection = syntheticSelection(
-        block.exercise.id,
-        label: block.exercise.name,
-        externalLoad: true,
-      );
-      block.catalogSelection = selection;
-      for (final set in block.allSets) {
-        set
-          ..catalog = syntheticSetEvidence(
-            block.exercise.id,
-            syntheticLoadText(set.weightKg),
-            '${set.reps}',
-            selection: selection,
-          )
-          ..weightKg = 0
-          ..reps = 0
-          ..weightUnavailable = true;
-      }
+  for (final block in draft.blocks) {
+    final selection = syntheticSelection(
+      block.exercise.id,
+      label: block.exercise.name,
+      externalLoad: true,
+    );
+    block.catalogSelection = selection;
+    for (final set in block.allSets) {
+      set
+        ..catalog = syntheticSetEvidence(
+          block.exercise.id,
+          syntheticLoadText(set.weightKg),
+          '${set.reps}',
+          selection: selection,
+        )
+        ..weightKg = 0
+        ..reps = 0
+        ..weightUnavailable = true;
     }
   }
   return draft;

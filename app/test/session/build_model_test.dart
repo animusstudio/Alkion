@@ -2,7 +2,6 @@ import 'dart:io';
 import 'dart:convert';
 import 'package:alkion/data/active_session_draft.dart';
 import 'package:alkion/domain/catalog_execution.dart';
-import 'package:alkion/units/unit_service.dart';
 import '../support/catalog_rows.dart';
 import '../support/screen_harness.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -83,74 +82,6 @@ void main() {
   });
   // ── D1: build-model tests ────────────────────────────────────────────────
 
-  // The suggestion a set added to a block without a catalog selection
-  // starts from (`addSet`, `addWarmupSet`).
-  test(
-    'compound suggestion: suggested = roundTo(seed + step, step); warm-up ramp',
-    () {
-      final ex = Exercise.fromRow({
-        'id': 'e',
-        'name': 'X',
-        'slug': 'x',
-        'muscle_group': 'back',
-        'compound': 1,
-        'plate_step_kg': '2.5',
-        'base_weight_kg': '75',
-      });
-      // The seed; compound bumps one 2.5 kg plate
-      final suggested = suggestedWeightKg(75, ex, Unit.kg);
-      // suggested = roundTo(75 + 2.5, 2.5) = 77.5
-      expect(suggested, 77.5);
-      // Lock down the warm-up ramp roundTo(suggested*(0.5+0.18*i), step):
-      expect(
-        roundSuggestion(
-          suggested * (0.5 + 0.18 * 0),
-          kgSuggestionStep,
-          Unit.kg,
-        ),
-        40.0,
-      ); // roundTo(77.5*0.50, 2.5) = 38.75 -> 40.0
-      expect(
-        roundSuggestion(
-          suggested * (0.5 + 0.18 * 1),
-          kgSuggestionStep,
-          Unit.kg,
-        ),
-        52.5,
-      ); // roundTo(77.5*0.68, 2.5) = 52.7 -> 52.5
-    },
-  );
-
-  test('isolation suggestion: no bump, the seed instead of base', () {
-    final ex = Exercise.fromRow({
-      'id': 'e2',
-      'name': 'Y',
-      'slug': 'y',
-      'muscle_group': 'chest',
-      'compound': 0,
-      'plate_step_kg': '2.5',
-      'base_weight_kg': '40',
-    });
-    // The seed takes precedence over base
-    // isolation: no bump; suggested = roundTo(50.0 + 0, 2.5) = 50.0
-    expect(suggestedWeightKg(50.0, ex, Unit.kg), 50.0);
-  });
-
-  test('no history -> the fixed 20 kg seed; a stored start weight and plate '
-      'step are ignored', () {
-    final ex = Exercise.fromRow({
-      'id': 'e3',
-      'name': 'Z',
-      'slug': 'z',
-      'muscle_group': 'arms',
-      'compound': 0,
-      'plate_step_kg': '1.25',
-      'base_weight_kg': '42.5',
-    });
-    // seed = 20, no compound bump: suggested = roundTo(20 + 0, 2.5) = 20.0
-    expect(suggestedWeightKg(suggestionSeedKg, ex, Unit.kg), 20.0);
-  });
-
   test('SetState defaults: warmup done=false, isWarmup=true, rir=null', () {
     final ex = Exercise.fromRow({
       'id': 'e',
@@ -178,13 +109,6 @@ void main() {
     expect(block.warmupSets[0].rir, isNull);
     expect(block.workingSets[0].rir, isNull);
     expect(block.workingSets[0].done, false);
-  });
-
-  test('roundTo helper rounds to nearest step', () {
-    expect(roundTo(38.75, 2.5), 40.0);
-    expect(roundTo(52.7, 2.5), 52.5);
-    expect(roundTo(77.5, 2.5), 77.5);
-    expect(roundTo(19.0, 2.5), 20.0);
   });
 
   // ── D7: finish() tests ───────────────────────────────────────────────────

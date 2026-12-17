@@ -407,11 +407,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     }
     _logFeedback.value = (event: _logFeedback.value.event + 1, set: r.set);
     if (r.newlyDone) {
-      final top = liveTopOf(r.block);
-      final isPr = r.set.catalog != null
-          ? catalogTopForSet(r.block, r.set).isPr
-          : !r.set.isWarmup && top.isPr && r.set.weightKg == top.topKg;
-      isPr ? HapticFeedback.heavyImpact() : HapticFeedback.mediumImpact();
+      catalogTopForSet(r.block, r.set).isPr
+          ? HapticFeedback.heavyImpact()
+          : HapticFeedback.mediumImpact();
       if (!r.set.isWarmup) {
         c.startRestAfterLog(r.set, _restSecondsFor(r.block));
         _offerUndo(c, r.block, r.set);
@@ -590,7 +588,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
       case 'undone':
         _undo(c, set);
       case 'warmup':
-        c.addWarmupSet(block, unit: context.read<UnitService>().unit);
+        _addWarmupSet(c, block);
       case 'remove':
         if (await confirmRemoveSessionSet(context, set) && mounted) {
           _removeSet(c, block, set);
@@ -737,15 +735,18 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
           allowRepeat: true,
         );
       case 'set':
-        typedSelection == null
-            ? c.addSet(b, unit: context.read<UnitService>().unit)
-            : c.appendCatalogSet(b, typedSelection);
+        if (typedSelection == null) {
+          // No block the app builds lacks one (catalog send follow-ups D3).
+          showWToast(context, l.catalogSaveFailed, error: true);
+        } else {
+          c.appendCatalogSet(b, typedSelection);
+        }
       case 'undone':
         _undo(c, contextSet!);
       case 'remove-set':
         _removeSet(c, b, contextSet!);
       case 'warmup':
-        c.addWarmupSet(b, unit: context.read<UnitService>().unit);
+        _addWarmupSet(c, b);
       case 'up':
         c.moveBlock(b, -1);
       case 'down':
@@ -768,6 +769,21 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
           c.removeBlock(b);
         }
     }
+  }
+
+  /// Appends a warm-up set to [b] in its selection's context. Every block
+  /// the app builds has a selection (catalog send follow-ups D3); one
+  /// without shows the existing save failure and changes nothing.
+  void _addWarmupSet(ActiveSessionController c, BlockState b) {
+    if (b.catalogSelection == null) {
+      showWToast(
+        context,
+        AppLocalizations.of(context).catalogSaveFailed,
+        error: true,
+      );
+      return;
+    }
+    c.addWarmupSet(b);
   }
 
   CatalogChoice _choiceFor(

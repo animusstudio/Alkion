@@ -832,13 +832,17 @@ void main() {
           isTemplate: false,
           defaultRestSeconds: 90,
         );
-        final set = SetState(
-          id: 'synthetic-set',
-          weightKg: 40,
-          reps: 8,
+        final selection = syntheticSelection(
+          exercise.id,
+          label: exercise.name,
+          externalLoad: true,
+        );
+        final set = syntheticLiveSet(
+          'synthetic-set',
+          selection,
+          load: '40',
+          reps: '8',
           rir: 1,
-          isWarmup: false,
-          done: false,
         );
         await tester.runAsync(() async {
           c.seedForTest(
@@ -849,6 +853,7 @@ void main() {
               startedAt: DateTime.now(),
               blocks: [
                 BlockState(
+                  catalogSelection: selection,
                   exercise: exercise,
                   resolved: ResolvedSlot(
                     exercise: exercise,
