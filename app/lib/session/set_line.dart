@@ -265,8 +265,9 @@ class _FitTag extends StatelessWidget {
 
 /// What a screen reader says for [set]'s line: its catalog evidence in the
 /// compact form, "Set 2, 18 kg × 12, RIR 1, done" (warm-up: "Warm-up, …").
-/// A pending set has no values on screen and reads "Set 3, not done". A logged set in a different variant or setup ([variantLabel])
-/// reads it after the name.
+/// A pending set has no values on screen and reads "Set 3, not done". A
+/// logged set in a different variant or setup ([variantLabel]) reads it after
+/// the name.
 /// The visual digits and marks are excluded so nothing repeats.
 String setLineSemanticsLabel(
   AppLocalizations l,
