@@ -582,7 +582,8 @@ final class AnimusRecoveryReview extends ChangeNotifier
           (object['related'] as List).isNotEmpty ||
           object['replayed'] is! bool ||
           object['position'] is! int ||
-          (object['position'] as int) < _firstPosition(attempt.command)) {
+          !_v2(attempt.command) ||
+          (object['position'] as int) < 0) {
         throw const AnimusRecoveryFailure();
       }
       validateReviewedWorkoutRecord(
@@ -627,15 +628,12 @@ final class AnimusRecoveryReview extends ChangeNotifier
   }
 }
 
-/// The lowest change position an action result can name: a v2 command's
-/// record can be the first change of its dataset, at position 0.
-int _firstPosition(Map<String, dynamic> command) =>
-    const [
-      animusDefinitionV2,
-      animusWorkoutV2,
-    ].contains(command['semantic_version'])
-    ? 0
-    : 1;
+/// Only a v2 command is retried; its record can be the first change of its
+/// dataset, at position 0. Any other command's result is refused.
+bool _v2(Map<String, dynamic> command) => const [
+  animusDefinitionV2,
+  animusWorkoutV2,
+].contains(command['semantic_version']);
 
 final class _ReviewDenied implements Exception {
   const _ReviewDenied();

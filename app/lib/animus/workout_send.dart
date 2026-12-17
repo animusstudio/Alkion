@@ -911,14 +911,16 @@ bool _v2(Map<String, dynamic> command) => const [
 ].contains(command['semantic_version']);
 
 /// An action's result: its one record and nothing related. A v2 create can
-/// be the first change of its dataset, at position 0.
+/// be the first change of its dataset, at position 0. Only v2 commands are
+/// sent; any other command's result is refused.
 void _requireResult(Map<String, dynamic> value, Map<String, dynamic> command) {
   if (value['record'] is! Map ||
       value['related'] is! List ||
       (value['related'] as List).isNotEmpty ||
       value['replayed'] is! bool ||
       value['position'] is! int ||
-      (value['position'] as int) < (_v2(command) ? 0 : 1)) {
+      !_v2(command) ||
+      (value['position'] as int) < 0) {
     throw const WorkoutUploadBlocked(AnimusWorkoutSendIssue.invalidResponse);
   }
   _validateRecord(uploadMap(value['record']), command);
