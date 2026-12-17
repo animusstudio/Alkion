@@ -215,7 +215,8 @@ final class AnimusWorkoutSender extends ChangeNotifier
           );
         }
         final selection = frozen;
-        // An older native selection is retained evidence, never sent again.
+        // A native selection an older build froze is retained evidence:
+        // never sent, nor any attempt it holds retried.
         if (!selection.catalog) {
           throw const WorkoutUploadBlocked(
             AnimusWorkoutSendIssue.unsupportedWorkout,
@@ -767,19 +768,18 @@ final class _ForegroundRequests {
   }
 }
 
-/// The catalog send needs its capability and the v2 per-kind versions; the
-/// native send (kept for reviewing its retained attempts) the v1 versions.
-void _requireCapability(AnimusHttpResponse info, {bool catalog = true}) {
+/// The catalog send needs its capability and the v2 per-kind versions.
+void _requireCapability(AnimusHttpResponse info) {
   if (info.statusCode != 200) _httpStatus(info.statusCode);
   final discovery = _json(info, 64 * 1024);
   final training = discovery['training'];
   if (training is! Map ||
       training['implemented'] is! List ||
       !(training['implemented'] as List).contains(
-        catalog ? animusCatalogWorkoutCapability : animusWorkoutCapability,
+        animusCatalogWorkoutCapability,
       ) ||
       training['max_command_bytes'] != animusWireLimit ||
-      !_datasetsCompatible(training['datasets'], catalog: catalog)) {
+      !_datasetsCompatible(training['datasets'])) {
     throw const WorkoutUploadBlocked(AnimusWorkoutSendIssue.capabilityMissing);
   }
   if (discovery['recovery'] is Map &&
@@ -810,20 +810,18 @@ void _requireCapability(AnimusHttpResponse info, {bool catalog = true}) {
   }
 }
 
-bool _datasetsCompatible(Object? datasets, {required bool catalog}) =>
+bool _datasetsCompatible(Object? datasets) =>
     datasets is List &&
     {
-      'definitions': catalog ? animusDefinitionV2 : 'training-definition-v1',
-      'workouts': catalog ? animusWorkoutV2 : 'training-workout-v1',
+      'definitions': animusDefinitionV2,
+      'workouts': animusWorkoutV2,
     }.entries.every(
       (version) => datasets.any(
         (d) =>
             d is Map &&
             d['name'] == version.key &&
-            (catalog
-                ? d['semantic_versions'] is List &&
-                      (d['semantic_versions'] as List).contains(version.value)
-                : d['semantic_version'] == version.value),
+            d['semantic_versions'] is List &&
+            (d['semantic_versions'] as List).contains(version.value),
       ),
     );
 void _httpStatus(int status) => throw WorkoutUploadBlocked(
@@ -909,6 +907,9 @@ void _validateRecord(
   Map<String, dynamic> command,
 ) {
   if (_v2(command)) return _validateV2Record(record, command);
+  // The sender writes v2 commands only. A v1 command is a retained attempt of
+  // the retired native send, which a reviewed retry can still post when a
+  // catalog selection shares its operation; its record is checked as before.
   Never bad() =>
       throw const WorkoutUploadBlocked(AnimusWorkoutSendIssue.invalidResponse);
   final target = uploadMap(command['target']), kind = target['kind'];
@@ -1130,9 +1131,6 @@ void validateReviewedWorkoutRecord(
   Map<String, dynamic> record,
   Map<String, dynamic> command,
 ) => _validateRecord(record, command);
-
-void requireNativeWorkoutCapability(AnimusHttpResponse response) =>
-    _requireCapability(response, catalog: false);
 
 /// The catalog send's capability and v2 versions, for a reviewed retry.
 void requireCatalogWorkoutCapability(AnimusHttpResponse response) =>

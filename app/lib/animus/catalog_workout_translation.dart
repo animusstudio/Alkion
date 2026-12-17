@@ -412,8 +412,8 @@ final _offsetInstant = RegExp(
 // The server refuses elapsed seconds it cannot round to minutes.
 const _elapsedLimit = 0x7fffffffffffffff - 30;
 
-/// The stored finish instant and elapsed seconds, as a native finish needs
-/// them.
+/// The stored finish instant and elapsed seconds, from the finish's time
+/// evidence (`alkion-native-finish-time/1`).
 ({String finishedAt, int elapsedSeconds}) _finishTime(
   Object? value,
   Object? day,
