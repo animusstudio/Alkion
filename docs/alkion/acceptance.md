@@ -6,6 +6,37 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Today, Plan volume and the workout summary in the shared look: host checks, 2026-12-17
+
+[Plan](../plans/2026-12-17-today-ui.md) T1, T2, T4 and T5, branch `feat/today-ui-20261217`
+(baseline `2287537e`), code at `25a7c4a4`. The live workout (T6) is a separate entry.
+
+- PASS on the host at `25a7c4a4`: `make -C app test TEST=--concurrency=2` (5,812 passed, 6 skipped),
+  `make -C app test TEST='test/ui test/layout test/widgets
+  test/session/weekly_volume_live_test.dart'` (1,864 passed, 3 skipped),
+  `make -C app test TEST='test/session test/data'` (1,159 passed), `make -C app analyze`,
+  `make -C app format`.
+- What was checked: Today holds no box but the two heroes and its weekly volume is flat dot
+  bars with the same groups, values, targets and live segments, its loading, empty, partial
+  and failed states kept (`ui/today_shared_look_test.dart`, `widgets/volume_bars_test.dart`,
+  `session/weekly_volume_live_test.dart`); the bars stay within the dot chart's draw calls,
+  two at rest and three live (`widgets/volume_bars_test.dart`); the stat row is the shared
+  band with the same figures (`ui/today_stat_tiles_test.dart`); two PR sets on one exercise
+  and machine in one workout count one PR on Today, History and Progress, two machines two
+  (`data/one_pr_rule_test.dart`); a volume row reads group, value and target and each band
+  cell label and value; nothing on Today, Plan's volume block or the summary overflows at
+  320 dp and 2.0 text in English, Italian, German and Spanish, and Today's tap targets are
+  at least 48 dp (`ui/today_shared_look_test.dart`, `widgets/today_layout_test.dart`,
+  `ui/split_volume_card_test.dart`, `session/session_summary_layout_test.dart`); Plan's
+  volume block has no card and the day view's list draws no bars; the summary shows its
+  figures in the band with the PR accent.
+- Limits: host only, no device check; the owner looks at it on the phone. Host renders show
+  no body figure (a native view). Which PR sets qualify did not change: Today's week still
+  runs from the local Monday with no end, where Progress buckets ISO weeks, so a workout
+  dated in the future counts on Today only. Before this change the counts differed only for
+  planted or older data, since the writer marks one PR set per exercise and machine per
+  workout.
+
 ## Catalog send follow-ups: host checks, 2026-12-17
 
 [Plan](../plans/2026-12-17-catalog-send-follow-ups.md), branch
