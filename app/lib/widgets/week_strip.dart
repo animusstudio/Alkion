@@ -15,9 +15,11 @@ import 'fit_label.dart';
 ///   • `done`   → surface-3 pill with a check icon
 ///   • else     → a 5px dot in `lineStrong`
 ///
-/// The neutral selected surface follows the current selection, not `isNext`:
-/// with no [selectedIndex] given it defaults to the `isNext` chip, matching
-/// the previous non-interactive behaviour.
+/// The chips sit on the page, with no box: the selected one is marked by a
+/// 1 dp `text` line under it, as `TextTabs` marks its choice. The mark
+/// follows the current selection, not `isNext`: with no [selectedIndex]
+/// given it defaults to the `isNext` chip, matching the previous
+/// non-interactive behaviour.
 ///
 /// With [onSelect] null, the strip is purely informational (no Custom chip,
 /// nothing tappable) — the same as before this became selectable. With
@@ -117,7 +119,6 @@ class _WeekStripState extends State<WeekStrip> {
                       ? null
                       : () => widget.onSelect!(i),
                   tokens: tokens,
-                  chipRadius: AppRadius.control,
                 ),
               )
             else
@@ -131,7 +132,6 @@ class _WeekStripState extends State<WeekStrip> {
                       ? null
                       : () => widget.onSelect!(i),
                   tokens: tokens,
-                  chipRadius: AppRadius.control,
                 ),
               ),
           ],
@@ -142,7 +142,6 @@ class _WeekStripState extends State<WeekStrip> {
               filled: filled == widget.days.length,
               onTap: () => widget.onSelect!(widget.days.length),
               tokens: tokens,
-              chipRadius: AppRadius.control,
             ),
           ],
         ];
@@ -172,7 +171,6 @@ class _DayChip extends StatelessWidget {
     required this.filled,
     required this.onTap,
     required this.tokens,
-    required this.chipRadius,
   });
 
   final ({String name, int? weekday, bool isNext, bool done}) day;
@@ -180,14 +178,12 @@ class _DayChip extends StatelessWidget {
   final bool filled;
   final VoidCallback? onTap;
   final WorkoutTokens tokens;
-  final double chipRadius;
 
   @override
   Widget build(BuildContext context) {
     final isDone = day.done;
 
-    final bgColor = tokens.bg;
-    final borderColor = filled ? tokens.text : Colors.transparent;
+    final markColor = filled ? tokens.text : Colors.transparent;
     final weekdayLabel = day.weekday == null
         ? ''
         : day.weekday! >= 0 && day.weekday! <= 6
@@ -207,9 +203,7 @@ class _DayChip extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 48),
           child: Container(
             decoration: BoxDecoration(
-              color: bgColor,
-              borderRadius: BorderRadius.circular(chipRadius),
-              border: Border.all(color: borderColor),
+              border: Border(bottom: BorderSide(color: markColor)),
             ),
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
             child: Column(
@@ -332,13 +326,11 @@ class _CustomChip extends StatelessWidget {
     required this.filled,
     required this.onTap,
     required this.tokens,
-    required this.chipRadius,
   });
 
   final bool filled;
   final VoidCallback onTap;
   final WorkoutTokens tokens;
-  final double chipRadius;
 
   @override
   Widget build(BuildContext context) {
@@ -355,10 +347,10 @@ class _CustomChip extends StatelessWidget {
           width: 48,
           constraints: const BoxConstraints(minHeight: 48),
           decoration: BoxDecoration(
-            color: tokens.bg,
-            borderRadius: BorderRadius.circular(chipRadius),
-            border: Border.all(
-              color: filled ? tokens.text : Colors.transparent,
+            border: Border(
+              bottom: BorderSide(
+                color: filled ? tokens.text : Colors.transparent,
+              ),
             ),
           ),
           child: AlkionIcon(AlkionGlyph.add, size: 20, color: tokens.dim),

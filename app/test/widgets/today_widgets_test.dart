@@ -86,7 +86,8 @@ void main() {
     );
 
     testWidgets(
-      'selection uses a neutral outline; NEXT stays on the rotation day',
+      'selection is a neutral line under the chip, no box; NEXT stays on '
+      'the rotation day',
       (tester) async {
         await pumpWithTheme(
           tester,
@@ -105,10 +106,16 @@ void main() {
                     )
                     .decoration!
                 as BoxDecoration;
-        expect(deco(2).color, tokens.bg);
-        expect(deco(0).color, tokens.bg);
-        expect((deco(2).border! as Border).top.color, tokens.text);
-        expect((deco(0).border! as Border).top.color, Colors.transparent);
+        for (final i in [0, 2]) {
+          expect(deco(i).color, isNull, reason: 'chip $i has no fill');
+          expect(deco(i).borderRadius, isNull, reason: 'chip $i is no box');
+          final border = deco(i).border! as Border;
+          expect(border.top, BorderSide.none);
+          expect(border.left, BorderSide.none);
+          expect(border.right, BorderSide.none);
+        }
+        expect((deco(2).border! as Border).bottom.color, tokens.text);
+        expect((deco(0).border! as Border).bottom.color, Colors.transparent);
         expect(
           find.text('NEXT'),
           findsOneWidget,

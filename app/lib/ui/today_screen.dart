@@ -80,6 +80,11 @@ String resumeSessionTitle(
 ///   5. Recent PRs (up to 4 rows)
 ///   6. Weekly volume (VolumeBars vs targets)
 ///
+/// Only the two heroes the user acts on (the split card with Start, the
+/// resume hero) are boxes; everything else is labels, hairline rows and
+/// figures on the page. The recent PR rows run edge to edge so their press
+/// highlight does; everything else, hairlines included, is inset 16 dp.
+///
 /// All repos are instantiated from the global [db]. Stream-fed sections are
 /// wrapped in [StreamBuilder] and degrade gracefully when data is absent.
 class TodayScreen extends StatefulWidget {
@@ -475,8 +480,6 @@ class _TodayScreenState extends State<TodayScreen> {
 
     return ListView(
       padding: EdgeInsets.only(
-        left: 16,
-        right: 16,
         top: 8 + MediaQuery.paddingOf(context).top,
         bottom: bottomNavInset(context),
       ),
@@ -489,10 +492,12 @@ class _TodayScreenState extends State<TodayScreen> {
             children: [
               ColoredBox(
                 color: tokens.bg,
-                child: _GreetingHeader(
-                  dateLabel: header,
-                  inProgress: hasActive,
-                  onTapProfile: widget.onOpenProfile,
+                child: _inset(
+                  _GreetingHeader(
+                    dateLabel: header,
+                    inProgress: hasActive,
+                    onTapProfile: widget.onOpenProfile,
+                  ),
                 ),
               ),
               const SizedBox(height: 24),
@@ -507,19 +512,23 @@ class _TodayScreenState extends State<TodayScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (hasActive)
-                _ResumeHero(
-                  controller: active,
-                  dayList: _allDays,
-                  onResume: widget.onResume,
+                _inset(
+                  _ResumeHero(
+                    controller: active,
+                    dayList: _allDays,
+                    onResume: widget.onResume,
+                  ),
                 )
               else ...[
                 // The card-shaped skeleton holds the card's height, so there
                 // is no layout jump when the rotation arrives.
-                GlyphReveal.builder(
-                  loading: !_rotationLoaded,
-                  shape: GlyphRevealShape.sweep,
-                  skeleton: const _SplitCardSkeleton(),
-                  builder: (_) => _buildSplitCard(),
+                _inset(
+                  GlyphReveal.builder(
+                    loading: !_rotationLoaded,
+                    shape: GlyphRevealShape.sweep,
+                    skeleton: const _SplitCardSkeleton(),
+                    builder: (_) => _buildSplitCard(),
+                  ),
                 ),
                 const SizedBox(height: 24),
               ],
@@ -537,10 +546,10 @@ class _TodayScreenState extends State<TodayScreen> {
               children: [
                 ColoredBox(
                   color: tokens.bg,
-                  child: SectionLabel(label: l.todayThisWeek),
+                  child: _inset(SectionLabel(label: l.todayThisWeek)),
                 ),
                 const SizedBox(height: 10),
-                _buildWeekStrip(_weekStart, hasActive),
+                _inset(_buildWeekStrip(_weekStart, hasActive)),
                 const SizedBox(height: 24),
               ],
             ),
@@ -549,27 +558,29 @@ class _TodayScreenState extends State<TodayScreen> {
         // ── 4. Stat band ───────────────────────────────────────────────────────
         _TodaySection(
           index: 3,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ColoredBox(color: tokens.bg, child: _buildStatBand(units)),
-              StreamBuilder<({int known, int total})>(
-                stream: _dateCoverageStream,
-                builder: (context, snapshot) {
-                  final coverage = snapshot.data;
-                  if (coverage == null || coverage.known == coverage.total) {
-                    return const SizedBox.shrink();
-                  }
-                  return Text(
-                    l.alkionDateWindowUnavailable(
-                      coverage.total - coverage.known,
-                    ),
-                    style: WorkoutType.body(size: 12, color: tokens.dim),
-                  );
-                },
-              ),
-              const SizedBox(height: 24),
-            ],
+          child: _inset(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ColoredBox(color: tokens.bg, child: _buildStatBand(units)),
+                StreamBuilder<({int known, int total})>(
+                  stream: _dateCoverageStream,
+                  builder: (context, snapshot) {
+                    final coverage = snapshot.data;
+                    if (coverage == null || coverage.known == coverage.total) {
+                      return const SizedBox.shrink();
+                    }
+                    return Text(
+                      l.alkionDateWindowUnavailable(
+                        coverage.total - coverage.known,
+                      ),
+                      style: WorkoutType.body(size: 12, color: tokens.dim),
+                    );
+                  },
+                ),
+                const SizedBox(height: 24),
+              ],
+            ),
           ),
         ),
 
@@ -593,7 +604,7 @@ class _TodayScreenState extends State<TodayScreen> {
           index: 5,
           child: ColoredBox(
             color: tokens.bg,
-            child: _buildWeeklyVolume(tokens, active),
+            child: _inset(_buildWeeklyVolume(tokens, active)),
           ),
         ),
       ],
@@ -601,6 +612,12 @@ class _TodayScreenState extends State<TodayScreen> {
   }
 
   // ── Section builders ──────────────────────────────────────────────────────────
+
+  /// The page's content inset: 16 dp from each screen edge.
+  static Widget _inset(Widget child) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    child: child,
+  );
 
   /// Returns the index of [_nextDay] in [_dayList], or 0 if unresolved.
   int _nextIndex() {
@@ -839,30 +856,28 @@ class _TodayScreenState extends State<TodayScreen> {
             final exMap = {for (final ex in (exSnap.data ?? [])) ex.id: ex};
 
             return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SectionLabel(label: l.todayRecentPrs),
-                if (placeholder != null) ...[
-                  const SizedBox(height: 10),
-                  placeholder,
-                ] else ...[
-                  const SizedBox(height: 10),
-                  Column(
-                    children: [
-                      for (final pr in displayPrs)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: _PrRow(
-                            pr: pr,
-                            exercise: exMap[pr.exerciseId],
-                            units: units,
-                            tokens: tokens,
-                            onTap: () => widget.onOpenExercise(pr.exerciseId),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
+                _inset(SectionLabel(label: l.todayRecentPrs)),
+                const SizedBox(height: 4),
+                if (placeholder != null)
+                  _inset(placeholder)
+                else
+                  for (final pr in displayPrs) ...[
+                    _PrRow(
+                      pr: pr,
+                      exercise: exMap[pr.exerciseId],
+                      units: units,
+                      tokens: tokens,
+                      onTap: () => widget.onOpenExercise(pr.exerciseId),
+                    ),
+                    _inset(
+                      SizedBox(
+                        height: 1,
+                        child: ColoredBox(color: tokens.line),
+                      ),
+                    ),
+                  ],
               ],
             );
           },
@@ -1112,9 +1127,9 @@ class _GreetingHeader extends StatelessWidget {
               minimumSize: const Size(48, 48),
               fixedSize: const Size(48, 48),
               padding: const EdgeInsets.all(8),
-              backgroundColor: tokens.surface2,
+              // The initials on the page, as Profile shows its name: no
+              // disc; the press highlight keeps the round target.
               foregroundColor: tokens.text,
-              side: BorderSide(color: tokens.line),
               shape: const CircleBorder(),
             ),
             icon: FittedBox(
@@ -1206,96 +1221,91 @@ class _PrRow extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final name = exercise?.name ?? pr.exerciseId;
 
-    return TextButton(
-      style: TextButton.styleFrom(
-        minimumSize: const Size(48, 48),
-        padding: EdgeInsets.zero,
-        alignment: Alignment.centerLeft,
-        backgroundColor: tokens.bg,
-      ),
-      onPressed: onTap,
-
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: tokens.line)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: FitLabel(
-                    name,
-                    maxLines: 2,
-                    style: WorkoutType.body(
-                      size: 16,
-                      weight: FontWeight.w500,
-                      color: tokens.text,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: FitLabel(
-                    todayDateLabel(
-                      l,
-                      pr.date,
-                      Localizations.localeOf(context).toLanguageTag(),
-                      weekday: true,
-                    ),
-                    maxLines: 2,
-                    style: WorkoutType.body(size: 12, color: tokens.dim),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerRight,
-                    child: Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(
-                            text: pr.weight == null
-                                ? l.plainTodayNoValue
-                                : units.fmtWt(pr.weight!),
-                            style: WorkoutType.mono(
-                              size: 16,
-                              weight: FontWeight.w400,
-                              color: tokens.text,
-                            ),
-                          ),
-                          TextSpan(
-                            text: units.uLabel,
-                            style: WorkoutType.mono(
-                              size: 12,
-                              color: tokens.dim,
-                            ),
-                          ),
-                          TextSpan(
-                            text: ' ×${pr.reps ?? l.plainTodayNoValue}',
-                            style: WorkoutType.mono(
-                              size: 14,
-                              color: tokens.dim,
-                            ),
-                          ),
-                        ],
+    // A flat row, edge to edge for the press highlight, its content inset
+    // 16 dp; the hairline under it is the list's.
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: FitLabel(
+                      name,
+                      maxLines: 2,
+                      style: WorkoutType.body(
+                        size: 16,
+                        weight: FontWeight.w500,
+                        color: tokens.text,
                       ),
-                      maxLines: 1,
-                      softWrap: false,
                     ),
                   ),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: FitLabel(
+                      todayDateLabel(
+                        l,
+                        pr.date,
+                        Localizations.localeOf(context).toLanguageTag(),
+                        weekday: true,
+                      ),
+                      maxLines: 2,
+                      style: WorkoutType.body(size: 12, color: tokens.dim),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: pr.weight == null
+                                  ? l.plainTodayNoValue
+                                  : units.fmtWt(pr.weight!),
+                              style: WorkoutType.mono(
+                                size: 16,
+                                weight: FontWeight.w400,
+                                color: tokens.text,
+                              ),
+                            ),
+                            TextSpan(
+                              text: units.uLabel,
+                              style: WorkoutType.mono(
+                                size: 12,
+                                color: tokens.dim,
+                              ),
+                            ),
+                            TextSpan(
+                              text: ' ×${pr.reps ?? l.plainTodayNoValue}',
+                              style: WorkoutType.mono(
+                                size: 14,
+                                color: tokens.dim,
+                              ),
+                            ),
+                          ],
+                        ),
+                        maxLines: 1,
+                        softWrap: false,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
