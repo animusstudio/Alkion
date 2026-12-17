@@ -747,10 +747,7 @@ class ProgressPickerRow extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
                   child: Row(
                     children: [
-                      SlotThumbnail(
-                        exerciseId: selection.exerciseId,
-                        selection: selection,
-                      ),
+                      SlotThumbnail(selection: selection),
                       const SizedBox(width: 16),
                       Expanded(
                         child: Column(

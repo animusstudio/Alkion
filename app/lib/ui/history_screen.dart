@@ -1673,7 +1673,6 @@ class _BlockRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SlotThumbnail(
-                  exerciseId: block.exerciseId,
                   selection: catalog?.selection,
                   width: 44,
                   height: 48,

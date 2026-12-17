@@ -53,7 +53,8 @@ CatalogMetricEvidence metric(String name, String text, {String? unit}) =>
       unit: unit ?? CatalogMetricEvidence.defaultUnit(name),
     );
 
-/// A slot as the editor loads it: nothing changed yet.
+/// A slot as the editor loads it: nothing changed yet. Every slot carries a
+/// selection (catalog send follow-ups D3); [profile] is its measurement.
 SlotDraft loaded({
   int? workSets = 3,
   int? warmupSets = 0,
@@ -62,7 +63,7 @@ SlotDraft loaded({
   int? rirLow,
   int? rirHigh,
   String? rirPolicy,
-  String? profile,
+  String profile = 'load_reps',
   Map<String, CatalogMetricEvidence> targets = const {},
 }) => SlotDraft(
   itemId: 'item',
@@ -75,16 +76,15 @@ SlotDraft loaded({
   rirHigh: rirHigh,
   rirPolicy: rirPolicy,
   changedFields: {},
-  catalog: profile == null ? null : selection(profile),
+  catalog: selection(profile),
   catalogTargets: Map.unmodifiable(targets),
 );
 
 class _Entry {
-  _Entry(this.key, this.draft, {this.name, this.measuresReps = true});
+  _Entry(this.key, this.draft, {this.name});
   final String key;
   final SlotDraft draft;
   final String? name;
-  final bool measuresReps;
 }
 
 class _Host extends StatefulWidget {
@@ -129,7 +129,6 @@ class _HostState extends State<_Host> {
           draft: e.draft,
           exercise: bench,
           displayName: e.name,
-          measuresReps: e.measuresReps,
           reorderIndex: i,
           unit: widget.unit,
           rirControls: widget.rirControls,
@@ -325,28 +324,6 @@ void main() {
       expect(find.text(en.trainingRepEntry.toUpperCase()), findsNothing);
       expect(find.byKey(const Key('day-slot-load-mode')), findsOneWidget);
       expect(find.byKey(const Key('metric-duration')), findsOneWidget);
-    });
-
-    testWidgets('a slot without selection whose choice measures no reps '
-        'has no reps row or reps chip', (tester) async {
-      final draft = loaded(repLow: null, repHigh: null);
-      await _pumpHost(
-        tester,
-        _Host(
-          expanded: 'a',
-          entries: [_Entry('a', draft, measuresReps: false)],
-        ),
-      );
-      expect(find.text(en.trainingRepEntry.toUpperCase()), findsNothing);
-      expect(
-        find.descendant(
-          of: find.byType(SlotSummaryChips),
-          matching: find.text(en.slotSetCount(3)),
-        ),
-        findsOneWidget,
-      );
-      expect(find.textContaining('×'), findsNothing);
-      expect(draft.changedFields, isEmpty);
     });
 
     testWidgets('a collapsing body folds away before it unmounts', (
@@ -572,7 +549,12 @@ void main() {
       expect((draft.repLow, draft.repHigh), (8, 8));
       expect(repsMode(draft, bench), RepsMode.fixed);
       expect(labelledStepper(en.dayEditorRepHigh), findsNothing);
-      expect(draft.changedFields, {'target_rep_low', 'target_rep_high'});
+      // A catalog slot's Fixed also writes its repetitions target.
+      expect(draft.changedFields, {
+        'target_rep_low',
+        'target_rep_high',
+        'catalogTargets',
+      });
       expect(state.changes, 6);
     });
 

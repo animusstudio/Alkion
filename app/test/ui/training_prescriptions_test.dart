@@ -144,14 +144,11 @@ void main() {
   test(
     'rep qualification uses whole pairs and never repairs evidence implicitly',
     () {
-      expect(resolveRepPair(const Slot(exerciseId: 'e', position: 1), ex), (
-        low: 8,
-        high: 8,
-      ));
       for (final pair in [(null, 12), (12, 8), (0, 8), (8, 100)]) {
         expect(qualifiedRepPair(pair.$1, pair.$2), isNull);
+        // Present but unqualified evidence stays unavailable, never a guess.
         expect(
-          resolveRepPair(
+          authoredRepPair(
             Slot(
               exerciseId: 'e',
               position: 1,
@@ -160,7 +157,7 @@ void main() {
             ),
             ex,
           ),
-          isNull,
+          (reps: null),
         );
       }
       expect(
@@ -213,10 +210,9 @@ void main() {
     // A half-specified RIR pair never prints.
     expect(formatPrescription(workSets: 3, reps: null, rirLow: 1), '3×…');
   });
-  test('authored rep pairs omit the fallback that resolveRepPair adds', () {
+  test('authored rep pairs add no fallback', () {
     const blank = Slot(exerciseId: 'e', position: 1);
     expect(authoredRepPair(blank, ex), isNull);
-    expect(resolveRepPair(blank, ex), (low: 8, high: 8));
     expect(
       authoredRepPair(
         const Slot(exerciseId: 'e', position: 1, repLow: 6, repHigh: 9),
@@ -625,8 +621,11 @@ void main() {
       expect(unknown.defaultRepLow, isNull);
       expect(unknown.rawFields['default_rep_low'], 'unknown');
       expect(
-        resolveRepPair(const Slot(exerciseId: 'unknown', position: 1), unknown),
-        isNull,
+        authoredRepPair(
+          const Slot(exerciseId: 'unknown', position: 1),
+          unknown,
+        ),
+        (reps: null),
       );
       final mapped = Slot.fromRow({
         'id': 'slot',

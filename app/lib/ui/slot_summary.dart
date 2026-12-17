@@ -100,11 +100,12 @@ class SlotSummary {
 /// Summarizes [slot] for [exercise]. Sets, warm-ups and RIR come from
 /// [resolveSlot], as the workout builds them.
 ///
-/// Reps: a legacy slot uses [resolveRepPair] (slot, then exercise defaults,
-/// then 8). A catalog slot whose profile has no `repetitions` metric has no
-/// reps; otherwise a valid `repetitions` target (fixed N), then the slot
-/// columns, then the exercise defaults, else none. A present but invalid
-/// target or unqualified pair is unavailable, never a guess.
+/// Reps: a slot whose profile has no `repetitions` metric has no reps;
+/// otherwise a valid `repetitions` target (fixed N), then the slot columns,
+/// then the exercise defaults, else none. A present but invalid target or
+/// unqualified pair is unavailable, never a guess. Every slot carries a
+/// selection: no profile the app opens holds one without it (catalog send
+/// follow-ups D3), and one without it has no reps here.
 SlotSummary slotSummary(Slot slot, Exercise exercise) {
   final resolved = resolveSlot(slot, exercise);
   final reps = _summaryReps(slot, exercise);
@@ -125,8 +126,9 @@ SlotSummary slotSummary(Slot slot, Exercise exercise) {
 
 ({RepPair? reps})? _summaryReps(Slot slot, Exercise exercise) {
   final selection = slot.catalog;
-  if (selection == null) return (reps: resolveRepPair(slot, exercise));
-  if (!selection.profile.metrics.contains('repetitions')) return null;
+  if (selection == null || !selection.profile.metrics.contains('repetitions')) {
+    return null;
+  }
   final target = slot.catalogTargets['repetitions'];
   switch (target?.state) {
     case ValueState.valid:
@@ -176,19 +178,15 @@ class SlotSummaryChips extends StatelessWidget {
 }
 
 /// The recognition art for a slot: the variant of its persisted selection,
-/// else the exercise's default catalog choice, in [edition]. Null for a
-/// legacy or custom exercise, or without a catalog scope.
+/// in [edition]. Null for a custom exercise, a selection the bundle does not
+/// resolve, no selection, or without a catalog scope.
 CatalogExerciseArtwork? slotArtwork(
   CatalogRuntimeState? scope, {
-  required String exerciseId,
   CatalogSelectionEvidence? selection,
   CatalogArtworkEdition edition = CatalogArtworkEdition.male,
 }) {
-  if (scope == null) return null;
-  final choice = selection != null
-      ? scope.choiceForSelection(selection)
-      : scope.exercises[exerciseId];
-  final variantId = choice?.variantId;
+  if (scope == null || selection == null) return null;
+  final variantId = scope.choiceForSelection(selection).variantId;
   if (variantId == null) return null;
   return catalogArtworkForVariant(
     scope.bundle.variants[variantId],
@@ -202,13 +200,11 @@ CatalogExerciseArtwork? slotArtwork(
 class SlotThumbnail extends StatelessWidget {
   const SlotThumbnail({
     super.key,
-    required this.exerciseId,
     this.selection,
     this.width = defaultWidth,
     this.height = defaultHeight,
   });
 
-  final String exerciseId;
   final CatalogSelectionEvidence? selection;
   final double width;
   final double height;
@@ -220,7 +216,6 @@ class SlotThumbnail extends StatelessWidget {
   Widget build(BuildContext context) {
     final artwork = slotArtwork(
       CatalogScope.maybeOf(context),
-      exerciseId: exerciseId,
       selection: selection,
       edition: watchArtworkEdition(context),
     );

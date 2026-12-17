@@ -616,7 +616,7 @@ class _ExerciseRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SlotThumbnail(exerciseId: slot.exerciseId, selection: slot.catalog),
+          SlotThumbnail(selection: slot.catalog),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

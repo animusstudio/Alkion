@@ -67,12 +67,6 @@ RepPair? qualifiedRepPair(
   return null;
 }
 
-/// Null means retained unavailable evidence. Only truly absent pairs fall back.
-RepPair? resolveRepPair(Slot slot, Exercise exercise) {
-  final authored = authoredRepPair(slot, exercise);
-  return authored == null ? (low: 8, high: 8) : authored.reps;
-}
-
 /// The reps part of a prescription: `8` or `8–12`, or [unavailable] for
 /// retained evidence that does not qualify.
 String formatRepPair(RepPair? reps, {String unavailable = '…'}) =>
