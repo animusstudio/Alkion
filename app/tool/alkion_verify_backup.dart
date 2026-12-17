@@ -52,7 +52,8 @@ Future<Map<String, Object?>> verifyReceivedBackup({
       name: p.basename(source),
     );
     // Every known schema version is verified here; the app restores only
-    // [restorableUserVersion] and newer (spec D7).
+    // [restorableUserVersion] and newer (spec D7), and refuses a snapshot the
+    // open-time legacy gate would refuse (catalog send follow-ups D4).
     final verified = await verifyBackupFile(
       File(staged.path),
       workDirectory: directory,
@@ -61,14 +62,34 @@ Future<Map<String, Object?>> verifyReceivedBackup({
     if (verified.containerSha256 != staged.sha256) {
       throw const DocumentException('document_receipt_mismatch');
     }
+    // What the app's own restore would answer: its verification, with the
+    // rules only the app applies (the open-time legacy gate's), on the same
+    // staged bytes.
+    String? appRefusal;
+    if (verified.restorableHere) {
+      try {
+        await verifyBackupFile(
+          File(staged.path),
+          workDirectory: directory,
+          restorableOnly: true,
+        );
+      } on StoreException catch (error) {
+        appRefusal = error.category;
+      }
+    }
     final report = <String, Object?>{
       'format': 'alkion-receiving-verification/1',
       'result': 'verified',
-      'in_app_restore': verified.restorableHere
-          ? 'restorable here'
-          : 'not restorable here: schema user_version '
+      'in_app_restore': !verified.restorableHere
+          ? 'not restorable here: schema user_version '
                 '${verified.userVersion} is older than $restorableUserVersion, '
-                'the oldest this build restores',
+                'the oldest this build restores'
+          : appRefusal == backupLegacyProfile
+          ? 'not restorable here: $backupLegacyProfile, the snapshot holds '
+                'data the app refuses to open'
+          : appRefusal != null
+          ? 'not restorable here: $appRefusal'
+          : 'restorable here',
       'container': {
         'sha256': staged.sha256,
         'length': staged.length,

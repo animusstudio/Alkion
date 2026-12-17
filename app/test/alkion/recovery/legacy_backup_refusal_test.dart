@@ -112,8 +112,9 @@ void main() {
 
       test(
         'in-app verification refuses each case with its own category, on the '
-        'inspection copy, in a version 3 or 2 container; the host view and '
-        'the host verifier are unchanged; the clean backup verifies',
+        'inspection copy, in a version 3 or 2 container; the host view is '
+        'unchanged and the host verifier reports the app\'s refusal; the '
+        'clean backup verifies and is reported restorable',
         () async {
           final built = await backups(version);
           for (final MapEntry(key: name, value: receipt)
@@ -147,7 +148,8 @@ void main() {
               reason: '$name, version 2',
             );
             // The host's view, as before this change: verified, restorable
-            // by version, with the planted row's bytes in the snapshot.
+            // by version, with the planted row's bytes in the snapshot. Its
+            // report follows the app's restore, which refuses the backup.
             final host = await verifyBackupFile(file, restorableOnly: false);
             expect(host.userVersion, version);
             expect(host.restorableHere, isTrue);
@@ -161,13 +163,24 @@ void main() {
             );
             expect(report['result'], 'verified', reason: name);
             expect(report['inventory_result'], 'all_covered_rows_match');
-            expect(report['in_app_restore'], 'restorable here');
+            expect(
+              report['in_app_restore'],
+              'not restorable here: restore_backup_legacy_profile, the '
+              'snapshot holds data the app refuses to open',
+              reason: name,
+            );
             expect(report['inventory'], receipt.verified.manifest['inventory']);
             expect(file.readAsBytesSync(), bytes, reason: name);
           }
           final clean = await verifyBackupFile(File(built.clean.path));
           expect(clean.userVersion, version);
           expect(clean.restorableHere, isTrue);
+          final cleanReport = await verifyReceivedBackup(
+            input: built.clean.path,
+            output: p.join(temp.path, 'host-$version-clean'),
+          );
+          expect(cleanReport['result'], 'verified');
+          expect(cleanReport['in_app_restore'], 'restorable here');
         },
         timeout: const Timeout(Duration(minutes: 4)),
       );
