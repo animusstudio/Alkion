@@ -47,66 +47,6 @@ class FreshSessionLimitException implements Exception {
   final String? exerciseName;
 }
 
-/// Fresh generation needs a qualified source prescription, never a mixed pair
-/// or a policy that the lossless draft decoder cannot admit.
-class FreshPrescriptionUnavailableException implements Exception {
-  const FreshPrescriptionUnavailableException(
-    this.exerciseName, {
-    this.rirPolicy = false,
-  });
-  final String exerciseName;
-  final bool rirPolicy;
-}
-
-ResolvedSlot resolveFreshPrescription(Slot slot, Exercise exercise) {
-  final reps = resolveRepPair(slot, exercise);
-  if (reps == null) throw FreshPrescriptionUnavailableException(exercise.name);
-  final resolved = resolveSlot(slot, exercise);
-  final result = ResolvedSlot(
-    exercise: exercise,
-    workSets: resolved.workSets,
-    warmupSets: resolved.warmupSets,
-    repLow: reps.low,
-    repHigh: reps.high,
-    rirLow: resolved.rirLow,
-    rirHigh: resolved.rirHigh,
-    rirState: resolved.rirState,
-    rirPolicy: resolved.rirPolicy,
-  );
-  _validateFreshCounts(result);
-  return result;
-}
-
-void _validateFreshCounts(ResolvedSlot resolved) {
-  if (qualifiedRepPair(resolved.repLow, resolved.repHigh) == null) {
-    throw FreshPrescriptionUnavailableException(resolved.exercise.name);
-  }
-  if (resolved.rirPolicy != null &&
-      !const {
-        RirPolicy.inherit,
-        RirPolicy.off,
-        RirPolicy.target,
-      }.contains(resolved.rirPolicy)) {
-    throw FreshPrescriptionUnavailableException(
-      resolved.exercise.name,
-      rirPolicy: true,
-    );
-  }
-  if (resolved.rirState == RirTargetState.available &&
-      (resolved.rirPolicy == RirPolicy.off ||
-          resolved.rirLow == null ||
-          resolved.rirHigh == null ||
-          resolved.rirLow! < rirMin ||
-          resolved.rirHigh! > rirMax ||
-          resolved.rirLow! > resolved.rirHigh!)) {
-    throw FreshPrescriptionUnavailableException(
-      resolved.exercise.name,
-      rirPolicy: true,
-    );
-  }
-  _validateSetCounts(resolved);
-}
-
 /// Throws the named [FreshSessionLimit.workingSets] or
 /// [FreshSessionLimit.warmupSets] limit, with its count and exercise name,
 /// when [resolved] asks for no working sets or more than 99 of either.

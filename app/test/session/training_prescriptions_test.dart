@@ -187,29 +187,6 @@ void main() {
       }
     },
   );
-  for (final pair in [(8, null), (null, 12), (12, 8), (0, 8), (8, 100)]) {
-    test('fresh source reps $pair refuse before mixed target generation', () {
-      expect(
-        () => resolveFreshPrescription(
-          slot(low: pair.$1, high: pair.$2),
-          exercise,
-        ),
-        throwsA(isA<FreshPrescriptionUnavailableException>()),
-      );
-    });
-  }
-  test('unknown policy cannot generate a draft rejected by the decoder', () {
-    expect(
-      () => resolveFreshPrescription(slot(policy: 'future-policy'), exercise),
-      throwsA(
-        isA<FreshPrescriptionUnavailableException>().having(
-          (e) => e.rirPolicy,
-          'RIR policy',
-          true,
-        ),
-      ),
-    );
-  });
   test(
     'old numeric draft and exact existing observations/timers are never recomputed',
     () {

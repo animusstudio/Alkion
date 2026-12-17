@@ -642,12 +642,12 @@ class _TodayScreenState extends State<TodayScreen> {
     try {
       for (final slot in _dayList[index].slots) {
         final exercise = byId[slot.exerciseId];
-        if (exercise == null) return WorkoutWorkload.unavailable(mode);
-        slots.add(
-          slot.catalog == null
-              ? resolveFreshPrescription(slot, exercise)
-              : resolveSlot(slot, exercise),
-        );
+        // No profile the app opens holds a slot without a selection (catalog
+        // send follow-ups D3); such a slot has no planned workload.
+        if (exercise == null || slot.catalog == null) {
+          return WorkoutWorkload.unavailable(mode);
+        }
+        slots.add(resolveSlot(slot, exercise));
       }
       final selections = [
         for (final slot in _dayList[index].slots) slot.catalog,
@@ -662,8 +662,6 @@ class _TodayScreenState extends State<TodayScreen> {
         resolutions: _muscleResolutions ?? const {},
       );
     } on FreshSessionLimitException {
-      return WorkoutWorkload.unavailable(mode);
-    } on FreshPrescriptionUnavailableException {
       return WorkoutWorkload.unavailable(mode);
     }
   }
