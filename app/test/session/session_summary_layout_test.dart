@@ -71,6 +71,28 @@ ExerciseBlockData _block(List<LoggedSet> sets, {bool pr = false}) {
   );
 }
 
+/// Plants the stored catalog PR result of set [setId], as a derivation
+/// written for the set's current revisions would (`one_pr_rule_test.dart`).
+Future<void> _plantPr(FixtureDatabase d, String setId) =>
+    d.writeTransaction((tx) async {
+      final row = (await tx.getAll(
+        'SELECT s.session_id, s.revision AS sr, se.revision AS wr '
+        'FROM sets s JOIN sessions se ON se.id=s.session_id WHERE s.id=?',
+        [setId],
+      )).single;
+      await tx.execute('INSERT INTO derived_results VALUES(?,?,?,?,?,?,?,?)', [
+        tx.profileId,
+        'catalog-workout:${row['session_id']}:${row['wr']}:set:$setId:'
+            '${row['sr']}',
+        'catalog-load/1',
+        'exact-context',
+        localBytes({'set': setId}),
+        localBytes({'is_top_set': 1, 'is_pr': 1}),
+        localBytes({'compatibilityKey': 'summary-machine'}),
+        DateTime.now().toUtc().toIso8601String(),
+      ]);
+    });
+
 void main() {
   setUpAll(preloadAppFonts);
 
@@ -348,6 +370,50 @@ void main() {
     );
     semantics.dispose();
     await harness.unmount(tester);
+  });
+
+  testWidgets('the sets and PRs figures are the workout\'s, and only a PR '
+      'figure above zero takes the accent', (tester) async {
+    // The seeded workout s0: five working sets and one warm-up; a stored
+    // PR result on the top set of its first exercise (s0-s1) makes one PR.
+    for (final withPr in [true, false]) {
+      final harness = ScreenHarness();
+      await harness.open(
+        tester,
+        seed: (d) async {
+          await seedLong(d);
+          if (withPr) {
+            await _plantPr(d, 's0-s1');
+          }
+        },
+      );
+      setPhone(tester, width: 412);
+      await tester.pumpWidget(
+        harness.wrap(const SessionSummaryScreen(sessionId: 's0')),
+      );
+      await pumpUntilFound(tester, find.text(longExercise));
+      await settleReal(tester, ticks: 10);
+      // The theme's tokens, not the summary's own expression.
+      final tokens = tester.element(find.byType(SessionSummaryScreen)).tokens;
+      Color? drawn(String key, String value) => tester
+          .widget<Text>(
+            find.descendant(
+              of: find.byKey(ValueKey(key)),
+              matching: find.text(value),
+            ),
+          )
+          .style
+          ?.color;
+      final prs = withPr ? '1' : '0';
+      expect(drawn('summary-stat-sets', '5'), tokens.text);
+      expect(
+        drawn('summary-stat-prs', prs),
+        withPr ? tokens.accentText : tokens.text,
+        reason: 'PRs $prs',
+      );
+      await harness.unmount(tester);
+      await harness.close();
+    }
   });
 
   // Working sets whose load is not a usable number leave the volume a known

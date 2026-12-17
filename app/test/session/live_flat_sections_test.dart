@@ -1,3 +1,4 @@
+import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/active_session_screen.dart';
 import 'package:alkion/session/live_set_card.dart';
@@ -119,6 +120,26 @@ void main() {
       expect(size.width, greaterThanOrEqualTo(48));
       expect(size.height, greaterThanOrEqualTo(48));
     }
+    // Add exercise is a flat row at least 48dp tall.
+    final l = AppLocalizations.of(
+      tester.element(find.byType(ActiveSessionScreen)),
+    );
+    await tester.dragUntilVisible(
+      find.text(l.sessionAddExercise),
+      find.byType(ListView).first,
+      const Offset(0, -300),
+    );
+    await settleReal(tester, ticks: 4);
+    final add = find.widgetWithText(TextButton, l.sessionAddExercise);
+    expect(add, findsOneWidget);
+    // The pressable row itself, not the theme's padded tap area, which
+    // stays 48dp around a shorter button.
+    expect(
+      tester
+          .getSize(find.descendant(of: add, matching: find.byType(InkWell)))
+          .height,
+      greaterThanOrEqualTo(48),
+    );
     await harness.unmount(tester);
   });
 }

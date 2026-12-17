@@ -169,4 +169,36 @@ void main() {
     });
     await harness.unmount(tester);
   });
+
+  testWidgets('a PR on the week\'s Monday counts this week; one on the '
+      'Sunday before does not', (tester) async {
+    final monday = weekStart(DateTime.now());
+    final sunday = monday.subtract(const Duration(days: 1));
+    await harness.open(
+      tester,
+      catalog: bundle,
+      seed: (d) async {
+        final curl = await seedCatalogExercise(
+          d,
+          bundle,
+          SyntheticVariant.curl,
+        );
+        for (final (id, date) in [('mon', monday), ('sun', sunday)]) {
+          await seedSession(
+            d,
+            id,
+            date: date,
+            label: 'Synthetic $id',
+            sets: [(curl.exercise.id, 20, 8, 1, false)],
+          );
+          await _plantPr(d, '$id-s0', 'curl-machine');
+        }
+      },
+    );
+    final stats = StatsRepository.local(harness.database);
+    await tester.runAsync(() async {
+      expect(await stats.watchPrsThisWeek(weekStart: monday).first, 1);
+    });
+    await harness.unmount(tester);
+  });
 }
