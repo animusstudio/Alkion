@@ -1488,6 +1488,43 @@ void main() {
   );
 
   test(
+    'a native selection an older build froze under this binding is never sent, nor its attempts retried (C5)',
+    () async {
+      api.loseFinish = true;
+      await sender.send(await sender.select(session));
+      expect(api.posts, hasLength(4));
+      // Constructed: the retired native send froze its selections in this
+      // format; its finish attempt is still unresolved.
+      await rewrite(session, (data) {
+        data['format'] = 'alkion-native-workout-selection/1';
+        data['translation'] = animusWorkoutTranslation;
+      });
+      final retained = await frozen(session);
+      expect(retained.catalog, isFalse);
+      expect(
+        await (WorkoutUploadRepository(
+          store,
+          store.profile.installationId,
+        )).attempt(retained.operationId),
+        isNotNull,
+      );
+      final gets = api.gets.length;
+      final before = await store.inventory();
+      final selected = await sender.select(session);
+      expect(selected.selectionId, isEmpty);
+      expect(selected.issue, AnimusWorkoutSendIssue.unsupportedWorkout);
+      await sender.send((await state(session)));
+      expect(api.posts, hasLength(4));
+      expect(api.gets, hasLength(gets));
+      expect(
+        (await state(session)).issue,
+        AnimusWorkoutSendIssue.unsupportedWorkout,
+      );
+      expect(await store.inventory(), before);
+    },
+  );
+
+  test(
     'a selection refuses two definitions whose revisions one local operation wrote',
     () async {
       final exercises = <String>{
