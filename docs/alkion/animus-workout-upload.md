@@ -128,15 +128,40 @@ nothing and allocates no other workout.
 
 Each rejection is stored with its HTTP status and the server's stable `reason`;
 the reason shows under Details as "Reason from Animus: …", never on the front.
+The front message follows the stored issue and HTTP status. A reply met on
+another workout's attempt (a definition write both workouts share, still
+unresolved) is stored with that attempt; the workout being sent shows the
+same message for it, though the reply is not stored with this workout.
 
 | Server reply | Front message | Retry |
 | --- | --- | --- |
-| 401 or 403 | Wrong Animus account. Change it in Profile, then try again. | The same attempt, once the account or access is right: Try again stays pressable |
+| 401 after the one token refresh | Sign in again: tap Reconnect in Profile. | The same attempt: Try again stays pressable |
+| 403 | Wrong Animus account. Change it in Profile, then try again. | The same attempt, once the account or access is right: Try again stays pressable |
 | `unknown_catalog_revision`, `catalog_pin_mismatch` | Animus needs an update. The workout is kept to send later. | The same bytes, after the update |
 | `measurement_mismatch`, `definition_not_v2`, or another 400 on the finish | Couldn't send. See Details. | None: the button reads Send to Animus, disabled; the bytes and reason stay |
+| 409 | Couldn't send. See Details. | None: the button reads Send to Animus, disabled; the bytes stay |
 | 413 | This workout stays on this device. | None |
-| Other 400, 404, 409, 422 | Couldn't send. Try again. | The same bytes |
+| Other 400, 404, 422 | Couldn't send. Try again. | The same bytes |
 | Other status, lost connection | Can't reach Animus. Check your connection and try again. | The same operation id and bytes |
+
+A 409 means the frozen bytes conflict with what the server holds: a deleted
+definition (`dependency_blocked`), a stale definition revision
+(`revision_conflict`) or an operation id reused with other bytes
+(`operation_id_reuse`). A retry would send the same bytes, so none is offered.
+The captured 409 replies name the case only in `error`, which the app does not
+store, so Details shows no server reason for a 409. The workout stays on this
+device with Send to Animus disabled: Details shows its state, and nothing in
+the app sends it again.
+
+After a 401 the front keeps "Sign in again" with Try again enabled until the
+user tries again, even once Profile shows the connection as confirmed. Details
+still shows the access-denied text for it.
+
+Known limit: a definition the server does not have answers 403 `forbidden`,
+the same reply, byte for byte, as a workout sent to another data space (cases
+36 and 50). The app cannot tell them apart, so a missing definition also reads
+"Wrong Animus account". A distinct reason from the server is needed to say
+more.
 
 A selection of another account or data space, or of another store generation,
 also shows the wrong-account message; the sender sends nothing more while the
@@ -166,7 +191,8 @@ already have been read. No startup, timer or background action sends workouts.
 **Sent to Animus**, or one message. **Try again** goes with the five that
 another try may fix: offline, sign in again, wrong account, Animus needs an
 update, and "Couldn't send. Try again." A failure another try does not fix
-(values the server refused, a recovery review that comes first) shows
+(values the server refused, a conflict with what the server holds, a recovery
+review that comes first) shows
 "Couldn't send. See Details.", and a refusal that repeats on every try says
 the workout stays on this device; for both the button reads **Send to
 Animus** and stays disabled. Try again is disabled only while there is no
@@ -241,24 +267,30 @@ and [qualification](acceptance.md) for the tested scope and remaining boundaries
 ## Fixtures and check
 
 The [synthetic fixtures](../../app/test/fixtures/animus_catalog_workout_upload/manifest.json)
-(`alkion-catalog-workout-send-capture/1`) hold 84 cases captured over HTTP on
-2026-12-06 from a disposable Animus server loaded with a synthetic catalog
-manifest of two synthetic bundles. Body bytes are unchanged; the manifest
+(`alkion-catalog-workout-send-capture/1`) hold 86 cases captured over HTTP
+from a disposable Animus server loaded with a synthetic catalog manifest of
+two synthetic bundles: 84 on 2026-12-06, and cases 57 and 58 on 2026-12-17. Body bytes are unchanged; the manifest
 records each file's SHA-256 and size, the HTTP status, selected response
 headers and, where prepared, the wire and canonical sizes. Paths name the data
 space `{space}`; credentials, origins and owner data are excluded. Cases marked
 constructed (for example discovery without the capability or without v2
 versions) were not captured. No action was captured under enforced recovery.
 
-The captured finish requests carry a start and zero elapsed seconds; the app
-sends a null start and the stored elapsed seconds. No captured request holds a
-null start with nonzero elapsed seconds: the tests rewrite the captured request
-into the app's form before comparing, so no capture proves that the server
-accepts this form and records it as the same workout. The read-back expects
-`duration_min` to be the elapsed seconds rounded half up, `(elapsed + 30) / 60`
-in whole minutes; tests pin that rule with constructed elapsed values against
-the captured record. The encoder alone reproduces each captured request's bytes
-and canonical hash.
+The app sends a finish with a null start and the stored elapsed seconds. Case
+57 is that form, captured: a finish with `started_at: null` and
+`elapsed_seconds` 2730, accepted, whose record reads back `duration_min` 46.
+Case 58 is its replay with the same bytes. The app's own finish for a synthetic
+workout with no start and 2730 stored seconds equals the captured request
+bytes once the ids are mapped, and the replay is met by a retry after a lost
+reply.
+
+The other captured finish requests carry a start and zero elapsed seconds.
+Where a test replays one of them, it rewrites the captured request into the
+app's form before comparing. The read-back expects `duration_min` to be the
+elapsed seconds rounded half up, `(elapsed + 30) / 60` in whole minutes: case
+57 pins it with a captured record, and tests pin it with constructed elapsed
+values against the other captured records. The encoder alone reproduces each
+captured request's bytes and canonical hash.
 
 Run the fixture check from the repository root:
 
