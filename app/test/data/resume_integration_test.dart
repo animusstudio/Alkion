@@ -14,6 +14,7 @@ import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/session/active_session_controller.dart';
+import 'package:alkion/session/exercise_block.dart' show catalogTopForSet;
 import 'package:alkion/session/resume.dart';
 import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/shell/session_launcher.dart';
@@ -459,6 +460,61 @@ void main() {
         expect(curl.workingSets.single.done, isTrue);
       },
     );
+
+    test('a History-added exercise with an earlier session gets that '
+        "session's references, not this workout's", () async {
+      // An earlier workout of the curl: its best and last top are 25 kg.
+      await saveWrite(
+        write(
+          'E',
+          date: '2026-09-10',
+          sets: [
+            catalogSet('e1', 'curl', 1, '20.00'),
+            catalogSet('e2', 'curl', 2, '25.00'),
+          ],
+        ),
+      );
+      // This workout's curl, added in History, is heavier still: it must not
+      // become its own baseline.
+      await saveWrite(
+        write(
+          'S',
+          sets: [
+            catalogSet('s1', 'bench', 1, '100.00'),
+            catalogSet('x1', 'curl', 2, '27.50'),
+          ],
+        ),
+      );
+      final repo = SessionRepository.local(db);
+
+      final d = await restoreFinishedDraft(
+        finished([benchBlock()]),
+        await repo.setsForSession('S'),
+        durationMin: 39,
+        exerciseRepo: ExerciseRepository.local(db),
+        sessionRepo: repo,
+        now: DateTime(2026, 9, 23, 10, 10),
+      );
+
+      final curl = d.blocks.singleWhere((b) => b.exercise.id == 'curl');
+      expect(curl.workingSets.single.id, 'x1');
+      expect(curl.bestKg, 25);
+      expect(curl.lastTop, (weight: 25.0, reps: 5, date: '2026-09-10'));
+      final key = selectionOf('curl').compatibilityKey;
+      expect(curl.catalogBaselines.keys, [key]);
+      expect(curl.catalogBaselines[key]!.raw, '25.00');
+      expect(
+        curl.catalogLastSets[key]!.map(
+          (set) => set.metrics['reported_load']!.raw,
+        ),
+        ['20.00', '25.00'],
+      );
+      // The PR rule reads that baseline: 27.5 kg over 25 kg is a PR.
+      expect(catalogTopForSet(curl, curl.workingSets.single), (
+        id: 'x1',
+        isPr: true,
+      ));
+    });
 
     test(
       'drops a planned-only block whose exercise was deleted; keeps logged sets of a deleted exercise',
