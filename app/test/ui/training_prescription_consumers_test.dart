@@ -7,6 +7,7 @@ import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/finished_session_store.dart';
 import 'package:alkion/data/models.dart';
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/l10n/app_localizations.dart';
@@ -25,8 +26,8 @@ import 'package:alkion/widgets/split_card.dart';
 import 'package:alkion/widgets/week_strip.dart';
 import 'package:alkion/widgets/rir_picker.dart';
 import '../alkion/domains/local_screen_harness.dart';
+import '../support/catalog_rows.dart';
 import '../support/layout_expect.dart';
-import '../session/training_prescriptions_test.dart' show createDay;
 import 'training_prescriptions_test.dart' show pickCatalogChoice;
 import '../support/screen_harness.dart' as real;
 
@@ -418,8 +419,10 @@ void main() {
           final ex = (await tester.runAsync(
             () => ExerciseRepository.local(h.database).byId('ex3'),
           ))!;
-          final b = buildBlock(
-            resolved: resolveFreshPrescription(
+          // A catalog block in ex3's synthetic context; its working sets
+          // open with the slot's load and fixed reps, so they can be logged.
+          final b = buildCatalogBlock(
+            resolved: resolveSlot(
               Slot(
                 exerciseId: ex.id,
                 position: 1,
@@ -431,6 +434,14 @@ void main() {
               ),
               ex,
             ),
+            selection: syntheticSelection(ex.id, label: 'Bench Press'),
+            targets: {
+              'reported_load': CatalogMetricEvidence.fromInput(
+                '60',
+                metric: 'reported_load',
+                unit: 'kg',
+              ),
+            },
             repRange: (low: 8, high: 8),
           );
           final c = ActiveSessionController()
@@ -454,9 +465,7 @@ void main() {
           );
           await settleReal(tester);
           final prescription = b.resolved;
-          final values = b.workingSets
-              .map((s) => (s.weightKg, s.reps))
-              .toList();
+          final values = b.workingSets.map((s) => s.catalog!.toJson()).toList();
           expect(b.resolved.hasRirTarget, hasTarget);
           expect((
             b.resolved.rirLow,
@@ -469,7 +478,7 @@ void main() {
           expect(first.done, isTrue);
           expect(b.resolved, same(prescription));
           expect(
-            b.workingSets.map((s) => (s.weightKg, s.reps)).toList(),
+            b.workingSets.map((s) => s.catalog!.toJson()).toList(),
             values,
           );
           if (controls == RirControls.off) {
@@ -574,95 +583,82 @@ void main() {
     },
   );
 
-  for (final unknownPolicy in [false, true]) {
-    testWidgets(
-      'fresh committed ${unknownPolicy ? 'unknown policy' : 'partial rep override'} refuses locally with Plan guidance',
-      (tester) async {
-        final h = ScreenHarness();
-        addTearDown(h.close);
-        // The refusal of a native slot (no catalog selection) at a fresh
-        // start: the live workout controller's `buildFromTemplate` path for
-        // such a slot, which only the pre-catalog schema-4 store still
-        // reaches (a slot without catalog bytes is refused from schema 5).
-        // The catalog send follow-ups plan (T2) removes that path.
-        await h.open(tester, preCatalogSchema4: true);
-        setPhone(tester, width: 412);
-        late DayTemplate day;
-        late SessionManager manager;
-        await tester.runAsync(() async {
-          day = await createDay(h.database);
-          await h.database.writeTransaction((tx) async {
-            final ref = LocalRef(
-              h.database.profileId,
-              RecordKind.trainingSlot,
-              day.slots.single.id!,
-            );
-            final fields = <String, Object?>{
-              'day_template_id': day.id,
-              'exercise_id': 'ex3',
-              'position': 1,
-              'target_working_sets': 2,
-              'target_warmup_sets': 0,
-              'target_rep_low': 8,
-              'target_rep_high': unknownPolicy ? 8 : null,
-              'rir_policy': unknownPolicy ? 'future-policy' : RirPolicy.off,
-            };
-            final rev = await tx.writeRevision(
-              ref,
-              localBytes(fields),
-              layer: 'sourceSelection',
-            );
-            await tx.putRecord(ref, rev, fields);
-          });
-          manager = SessionManager(
-            draftStore: DraftStore.local(h.localDatabase),
+  testWidgets(
+    'a stored slot without a catalog selection refuses the start with the '
+    'write-failed message and writes nothing',
+    (tester) async {
+      final h = ScreenHarness();
+      addTearDown(h.close);
+      await h.open(tester);
+      setPhone(tester, width: 412);
+      late DayTemplate day;
+      late SessionManager manager;
+      await tester.runAsync(() async {
+        final repo = DayTemplateRepository.local(h.database);
+        final seeded = (await repo.byId('d2'))!;
+        // The subject: a slot without catalog bytes, planted with a raw
+        // revision. The store refuses to write one, and the open-time gate
+        // refuses a profile that holds one at its next open.
+        await h.database.writeTransaction((tx) async {
+          final ref = LocalRef(
+            h.database.profileId,
+            RecordKind.trainingSlot,
+            seeded.slots.single.id!,
           );
+          final fields = <String, Object?>{
+            'day_template_id': seeded.id,
+            'exercise_id': 'ex3',
+            'position': 1,
+            'target_working_sets': 2,
+            'target_warmup_sets': 0,
+            'target_rep_low': 8,
+            'target_rep_high': 8,
+            'rir_policy': RirPolicy.off,
+            'tracking_context_id': null,
+            'catalog_selection_bytes': null,
+            'catalog_targets_bytes': null,
+          };
+          final rev = await tx.writeRevision(
+            ref,
+            localBytes(fields),
+            layer: 'sourceSelection',
+          );
+          await tx.putRecord(ref, rev, fields);
         });
-        addTearDown(manager.dispose);
-        var plan = false;
-        await tester.pumpWidget(
-          h.wrap(
-            Builder(
-              builder: (context) => Scaffold(
-                body: TextButton(
-                  onPressed: () => unawaited(
-                    startSession(
-                      context,
-                      template: day,
-                      onOpenPlan: () => plan = true,
-                    ),
-                  ),
-                  child: const Text('Start'),
-                ),
+        day = (await repo.byId('d2'))!;
+        expect(day.slots.single.catalog, isNull);
+        manager = SessionManager(draftStore: DraftStore.local(h.localDatabase));
+      });
+      addTearDown(manager.dispose);
+      await tester.pumpWidget(
+        h.wrap(
+          Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () =>
+                    unawaited(startSession(context, template: day)),
+                child: const Text('Start'),
               ),
             ),
-            extra: [
-              ChangeNotifierProvider<SessionManager>.value(value: manager),
-            ],
           ),
-        );
-        final before = await tester.runAsync(h.database.inventory);
-        await tester.tap(find.text('Start'));
-        await settleReal(tester, ticks: 8);
-        expect(find.text('Workout unavailable'), findsOneWidget);
-        expect(
-          find.text(
-            unknownPolicy
-                ? _en.trainingRirPolicyUnavailable('Bench Press')
-                : _en.trainingRepStartUnavailable('Bench Press'),
-          ),
-          findsOneWidget,
-        );
-        expect(manager.hasActive, isFalse);
-        expect(manager.draftStore!.pending, isNull);
-        await tester.tap(find.text('Open Plan'));
-        await settleReal(tester);
-        expect(plan, isTrue);
-        expect(await tester.runAsync(h.database.inventory), before);
-        await h.unmount(tester);
-      },
-    );
-  }
+          extra: [ChangeNotifierProvider<SessionManager>.value(value: manager)],
+        ),
+      );
+      final before = await tester.runAsync(h.database.inventory);
+      await tester.tap(find.text('Start'));
+      await settleReal(tester, ticks: 8);
+      expect(find.text(_en.editorSaveFailed), findsOneWidget);
+      expect(manager.hasActive, isFalse);
+      expect(manager.draftStore!.pending, isNull);
+      await tester.tap(find.text(_en.commonOk));
+      await settleReal(tester);
+      // The write-failed dialog holds the launch until it closes.
+      expect(manager.launching, isFalse);
+      expect(manager.hasActive, isFalse);
+      expect(await tester.runAsync(h.database.inventory), before);
+      await h.unmount(tester);
+    },
+  );
 
   testWidgets('stale day refusal routes the real shell to Plan', (
     tester,

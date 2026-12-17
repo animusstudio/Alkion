@@ -736,22 +736,6 @@
       }
     }
   },
-  "trainingRepStartUnavailable": "Revisa las repeticiones de {name} en Plan.",
-  "@trainingRepStartUnavailable": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "trainingRirPolicyUnavailable": "Revisa el RIR (repeticiones en reserva) de {name} en Plan.",
-  "@trainingRirPolicyUnavailable": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "catalogRecent": "Elecciones recientes",
   "catalogFavorites": "Favoritos",
   "catalogDetails": "Detalles",

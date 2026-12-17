@@ -139,16 +139,6 @@ class SessionWrite {
   });
 }
 
-// ── Top set ───────────────────────────────────────────────────────────────────
-
-/// Index into [sets] of a set flagged top at finish, or -1 for none.
-///
-/// Catalog sets carry their top and PR in `catalog-load/1` derived results
-/// ([writeCatalogDerivations]) and were never flagged here, so this always
-/// returns -1. The pre-catalog weight rule that answered for other sets is
-/// removed with the legacy store.
-int topSetIndex(List<SetWrite> sets) => -1;
-
 /// SQLite workflow state and authored workout aggregate. This boundary is pure
 /// Dart so process recovery exercises exactly the implementation used by Flutter.
 class WorkoutRepository {

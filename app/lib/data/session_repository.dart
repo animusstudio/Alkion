@@ -171,7 +171,7 @@ class SessionRepository {
   /// A catalog exercise's last load comes from [catalogLoadReference]. Its
   /// sets were never flagged top in the retired pre-catalog rows that
   /// answered here, so this is always an absent reference. The signature
-  /// stays for the pre-catalog branches of the session controller and resume.
+  /// stays for the pre-catalog branch of resume.
   Future<LastTopReference> lastTopSetEvidence(
     String exerciseId, {
     String? beforeDate,
@@ -330,7 +330,7 @@ class SessionRepository {
   ///
   /// A catalog exercise's best comes from [catalogLoadReference]'s `bestKg`;
   /// catalog sets never counted here, so this is always null. The signature
-  /// stays for the pre-catalog branches of the session controller and resume.
+  /// stays for the pre-catalog branch of resume.
   Future<double?> bestTopSet(
     String exerciseId, {
     String? excludeSessionId,

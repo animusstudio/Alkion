@@ -281,13 +281,12 @@ class _DayEditorState extends State<DayEditor> {
   }
 
   /// The catalog choice a slot shows: its persisted selection, else the
-  /// routine context or the exercise's own choice.
+  /// exercise's own choice.
   CatalogChoice? _choiceFor(DaySlotState slot, CatalogRuntimeState? scope) {
     if (scope == null) return null;
     final selection = slot.draft.catalog;
     if (selection != null) return scope.choiceForSelection(selection);
-    return scope.routineContexts[slot.instanceKey] ??
-        scope.exercises[slot.exerciseId];
+    return scope.exercises[slot.exerciseId];
   }
 
   // ── slot actions ──────────────────────────────────────────────────────────

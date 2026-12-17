@@ -736,22 +736,6 @@
       }
     }
   },
-  "trainingRepStartUnavailable": "Controlla le ripetizioni di {name} nel Piano.",
-  "@trainingRepStartUnavailable": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "trainingRirPolicyUnavailable": "Controlla il RIR (ripetizioni in riserva) di {name} nel Piano.",
-  "@trainingRirPolicyUnavailable": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "catalogRecent": "Scelte recenti",
   "catalogFavorites": "Preferiti",
   "catalogDetails": "Dettagli",

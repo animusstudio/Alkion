@@ -40,7 +40,6 @@ class CatalogRuntimeState extends ChangeNotifier {
   final List<CatalogChoice> recents = [];
   final Set<String> favorites = {};
   final Map<String, CatalogChoice> choices = {};
-  final Map<String, CatalogChoice> routineContexts = {};
   final Map<String, CatalogChoice> exercises = {};
   final Map<String, List<CatalogChoice>> setups = {};
   final Map<String, CatalogChoice> setContexts = {};
@@ -99,24 +98,6 @@ class CatalogRuntimeState extends ChangeNotifier {
   CatalogChoice choiceForOwned(Exercise exercise) =>
       exercises[exercise.id] ??
       (throw StateError('Exercise without a catalog choice'));
-
-  bool useInRoutine(
-    String originSlotId,
-    CatalogChoice choice, {
-    required Slot? actualSlot,
-    required String exerciseId,
-    required int? expectedRevision,
-  }) {
-    if (actualSlot == null ||
-        actualSlot.id != originSlotId ||
-        actualSlot.exerciseId != exerciseId ||
-        actualSlot.localRevision != expectedRevision) {
-      return false;
-    }
-    routineContexts[originSlotId] = choice;
-    notifyListeners();
-    return true;
-  }
 
   CatalogMeasurementProfile measurement(CatalogChoice choice) =>
       choice.variantId == null

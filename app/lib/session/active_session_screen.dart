@@ -669,20 +669,22 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
       case 'setup':
         await _changeSetup(c, b, catalog!, currentChoice: contextChoice);
       case 'routine':
-        final origin = c.originSlotIdFor(b);
+        final origin = b.originSlotId;
         final templateId = c.draft.templateId;
         if (origin == null || templateId == null) {
           showWToast(context, l.catalogRoutineNotice);
+        } else if (typedSelection == null) {
+          // No block the app builds lacks one (catalog send follow-ups D3).
+          showWToast(context, l.catalogSaveFailed, error: true);
         } else {
           final template = await DayTemplateRepository.local(
             context.read<LocalDatabase>(),
           ).byId(templateId);
           if (!mounted) return;
           final slot = template?.slots.where((s) => s.id == origin).firstOrNull;
-          if (typedSelection != null &&
-              template != null &&
+          if (template != null &&
               slot != null &&
-              slot.localRevision == c.originSlotRevisionFor(b) &&
+              slot.localRevision == b.originSlotRevision &&
               slot.exerciseId == b.exercise.id &&
               template.localRevision != null) {
             final repo = DayTemplateRepository.local(
@@ -716,47 +718,24 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
             }
             return;
           }
-          final applied =
-              typedSelection == null &&
-              catalog!.useInRoutine(
-                origin,
-                contextChoice!,
-                actualSlot: slot,
-                exerciseId: b.exercise.id,
-                expectedRevision: c.originSlotRevisionFor(b),
-              );
-          if (!applied) {
-            showWToast(context, l.catalogRoutineNotice);
-          }
+          showWToast(context, l.catalogRoutineNotice);
         }
       case 'again':
-        if (typedSelection != null) {
-          final exercise = await ExerciseRepository.local(
-            context.read<LocalDatabase>(),
-          ).byId(typedSelection.exerciseId);
-          if (!mounted || exercise == null) return;
-          await c.addCatalogBlock(
-            exercise,
-            typedSelection,
-            sessionRepo: SessionRepository.local(context.read<LocalDatabase>()),
-            allowRepeat: true,
-          );
+        if (typedSelection == null) {
+          // No block the app builds lacks one (catalog send follow-ups D3).
+          showWToast(context, l.catalogSaveFailed, error: true);
           return;
         }
-        final choice = contextChoice!;
-        final ex = await catalog!.materialize(
-          choice,
-          ExerciseRepository.local(context.read<LocalDatabase>()),
-          locale: Localizations.localeOf(context).languageCode,
-        );
-        if (!mounted) return;
-        await c.addBlock(
-          ex,
+        final exercise = await ExerciseRepository.local(
+          context.read<LocalDatabase>(),
+        ).byId(typedSelection.exerciseId);
+        if (!mounted || exercise == null) return;
+        await c.addCatalogBlock(
+          exercise,
+          typedSelection,
           sessionRepo: SessionRepository.local(context.read<LocalDatabase>()),
           allowRepeat: true,
-          unit: context.read<UnitService>().unit,
         );
-        catalog.blockContexts[c.draft.blocks.last] = choice;
       case 'set':
         typedSelection == null
             ? c.addSet(b, unit: context.read<UnitService>().unit)
@@ -799,10 +778,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     if (s.catalog != null) {
       return state.choiceForSelection(s.catalog!.selection);
     }
-    final origin = _controller?.originSlotIdFor(b);
     final blockChoice = state.blockContexts.putIfAbsent(
       b,
-      () => state.routineContexts[origin] ?? state.exercises[b.exercise.id]!,
+      () => state.exercises[b.exercise.id]!,
     );
     return state.setContexts.putIfAbsent(s.id, () => blockChoice);
   }
@@ -1219,7 +1197,6 @@ class _LiveListState extends State<_LiveList>
             tokens: tokens,
             onTap: () async {
               final catalog = CatalogScope.maybeOf(context);
-              final unit = context.read<UnitService>();
               final sessionRepo = SessionRepository.local(
                 context.read<LocalDatabase>(),
               );
@@ -1239,13 +1216,15 @@ class _LiveListState extends State<_LiveList>
                   await controller.addBlock(
                     picked,
                     sessionRepo: sessionRepo,
-                    unit: unit.unit,
                     allowRepeat: catalogChoice != null,
                     catalogSelection: executionSelection,
                   );
-                } on FreshPrescriptionUnavailableException catch (error) {
+                } on StoreException catch (error) {
+                  // The picker reports a selection with every exercise it
+                  // returns (catalog send follow-ups D3).
+                  if (error.category != catalogBytesRequired) rethrow;
                   if (context.mounted) {
-                    await showFreshPrescriptionUnavailable(context, error);
+                    showWToast(context, l.catalogSaveFailed, error: true);
                   }
                 } on FreshSessionLimitException catch (error) {
                   if (context.mounted) {

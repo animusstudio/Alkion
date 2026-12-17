@@ -736,22 +736,6 @@
       }
     }
   },
-  "trainingRepStartUnavailable": "Prüfe die Wiederholungen für {name} im Plan.",
-  "@trainingRepStartUnavailable": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "trainingRirPolicyUnavailable": "Prüfe die RIR (Wiederholungen in Reserve) für {name} im Plan.",
-  "@trainingRirPolicyUnavailable": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "catalogRecent": "Zuletzt gewählt",
   "catalogFavorites": "Favoriten",
   "catalogDetails": "Details",
