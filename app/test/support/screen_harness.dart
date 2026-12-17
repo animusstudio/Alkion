@@ -90,26 +90,19 @@ class ScreenHarness {
   /// `catalog:`), and after seeding a real [CatalogRuntimeState] is
   /// initialized over the store, as the app does at startup. [wrap] then
   /// provides it above the MaterialApp, so pushed routes see it too.
-  ///
-  /// [preCatalogSchema4] opens [FixtureDatabase.openPreCatalogSchema4]
-  /// instead, for the few tests whose subject only that store still reaches;
-  /// the caller says why.
   Future<void> open(
     WidgetTester tester, {
     Map<String, Object> prefs = const {},
     Future<void> Function(FixtureDatabase) seed = seedLong,
     DateTime? lastSyncedAt,
     CatalogBundle? catalog,
-    bool preCatalogSchema4 = false,
   }) async {
     _tester = tester;
     await tester.runAsync(() async {
       _zone = Zone.current;
       final dir = await Directory.systemTemp.createTemp('alkion-screen-');
       _dir = dir;
-      final d = preCatalogSchema4
-          ? await FixtureDatabase.openPreCatalogSchema4(dir)
-          : await FixtureDatabase.open(dir);
+      final d = await FixtureDatabase.open(dir);
       _db = d;
       await seed(d);
       final local = RealZoneDatabase(d, _zone);
@@ -300,23 +293,7 @@ class FixtureDatabase extends RealZoneDatabase {
   /// without catalog bytes is refused (`catalog_bytes_required`), so seeds
   /// write catalog or custom rows (`synthetic_catalog.dart`,
   /// `catalog_rows.dart`).
-  static Future<FixtureDatabase> open(Directory root) =>
-      _open(root, remoteRecoverySchemaRegistry());
-
-  /// Opens a disposable store under [root] at the pre-catalog schema 4,
-  /// which has no catalog bytes columns, so the write refusal of schema 5
-  /// does not apply. Only for tests whose subject a store at the current
-  /// schema can no longer reach: History's writes of a set without catalog
-  /// bytes and the day view's fallback for a slot without a selection,
-  /// which the catalog send follow-ups plan (T3) removes. Each caller says
-  /// why.
-  static Future<FixtureDatabase> openPreCatalogSchema4(Directory root) =>
-      _open(root, prescriptionSchemaRegistry());
-
-  static Future<FixtureDatabase> _open(
-    Directory root,
-    SchemaRegistry schema,
-  ) async {
+  static Future<FixtureDatabase> open(Directory root) async {
     final profile = await AlkionProfile.open(
       supportRoot: Directory('${root.path}/dev.animusstudio.alkion.dev'),
     );
@@ -324,16 +301,10 @@ class FixtureDatabase extends RealZoneDatabase {
       await LocalStore.open(
         profile: profile,
         expectedProfileId: profile.profileId,
-        schema: schema,
+        schema: remoteRecoverySchemaRegistry(),
       ),
     );
   }
-
-  /// Whether this store has the catalog bytes columns (schema 5 or later),
-  /// so the seeds write catalog rows. Only an [openPreCatalogSchema4] store
-  /// has not: its seeds write the pre-catalog rows it can hold.
-  bool get catalogColumns =>
-      store.schema.latestVersion >= catalogExecutionVersion;
 
   Future<void> initialize() async {}
   Future<T> writeLock<T>(Future<T> Function(LocalTransaction) body) =>
@@ -437,12 +408,9 @@ class FixtureDatabase extends RealZoneDatabase {
             'name': ex.id,
             'is_template': 0,
             'plate_step_kg': '2.50',
-            if (catalogColumns)
-              'execution_definition_bytes': syntheticDefinitionBytes(ex.id),
+            'execution_definition_bytes': syntheticDefinitionBytes(ex.id),
           });
-          if (catalogColumns) {
-            await putSyntheticContext(tx, ex.id, externalLoad: true);
-          }
+          await putSyntheticContext(tx, ex.id, externalLoad: true);
         }
       }
       if (table == 'sessions' && row['day_template_id'] != null) {
@@ -679,15 +647,13 @@ Future<String> seedExercise(
     return owned.exercise.id;
   }
   if (variant != null) throw ArgumentError('A variant needs a catalog');
-  final catalogRow = d.catalogColumns;
   await d.execute(
     'INSERT INTO exercises (id, slug, name, muscle_group, equip, compound, '
     'base_weight_kg, plate_step_kg, default_rep_low, default_rep_high, '
     'default_warmup_sets, default_working_sets, default_rir_low, '
-    'default_rir_high, created_by, is_template, created_at'
-    '${catalogRow ? ', execution_definition_bytes' : ''}) '
-    "VALUES (?, ?, ?, ?, 'barbell', ?, '20.00', '2.50', 6, 10, 1, 3, 1, 2, 'u1', 0, ?"
-    '${catalogRow ? ', ?' : ''})',
+    'default_rir_high, created_by, is_template, created_at, '
+    'execution_definition_bytes) '
+    "VALUES (?, ?, ?, ?, 'barbell', ?, '20.00', '2.50', 6, 10, 1, 3, 1, 2, 'u1', 0, ?, ?)",
     [
       id,
       '$id-slug',
@@ -695,13 +661,11 @@ Future<String> seedExercise(
       muscle,
       compound ? 1 : 0,
       DateTime.now().toUtc().toIso8601String(),
-      if (catalogRow) syntheticDefinitionBytes(id, label: name),
+      syntheticDefinitionBytes(id, label: name),
     ],
   );
   // A barbell exercise: its load is an external reported mass.
-  if (catalogRow) {
-    await seedSyntheticContext(d, id, label: name, externalLoad: true);
-  }
+  await seedSyntheticContext(d, id, label: name, externalLoad: true);
   return id;
 }
 
@@ -736,23 +700,21 @@ Future<void> seedDay(
     // as a slot of a seeded custom row; a catalog-bound exercise seeded
     // through the repository has no synthetic context, so a slot of one
     // pins its stored selection instead.
-    final slot = d.catalogColumns
-        ? await _slotSelectionFields(d, exerciseIds[p])
-        : null;
+    final slot = await _slotSelectionFields(d, exerciseIds[p]);
     await d.execute(
       'INSERT INTO day_template_items (id, day_template_id, exercise_id, position, '
       'target_warmup_sets, target_working_sets, target_rep_low, target_rep_high, '
-      'target_rir_low, target_rir_high, is_template, created_by, created_at'
-      '${slot != null ? ', tracking_context_id, catalog_selection_bytes' : ''}) '
-      "VALUES (?, ?, ?, ?, 1, 3, 6, 10, 1, 2, 0, 'u1', ?"
-      '${slot != null ? ', ?, ?' : ''})',
+      'target_rir_low, target_rir_high, is_template, created_by, created_at, '
+      'tracking_context_id, catalog_selection_bytes) '
+      "VALUES (?, ?, ?, ?, 1, 3, 6, 10, 1, 2, 0, 'u1', ?, ?, ?)",
       [
         '$id-i$p',
         id,
         exerciseIds[p],
         p,
         DateTime.now().toUtc().toIso8601String(),
-        if (slot != null) ...[slot.contextId, slot.bytes],
+        slot.contextId,
+        slot.bytes,
       ],
     );
   }
@@ -817,25 +779,22 @@ Future<void> seedSession(
     final s = sets[i];
     // Catalog set evidence of the exact load and reps, under the exercise's
     // stored selection, one block per exercise (`catalog_rows.dart`).
-    final slot = d.catalogColumns ? await _slotSelectionFields(d, s.$1) : null;
-    final evidence = slot == null
-        ? null
-        : CatalogSetEvidence(
-            selection: CatalogSelectionEvidence.fromJson(
-              decodeCatalogBytes(slot.bytes),
-            ),
-            metrics: syntheticSetEvidence(
-              s.$1,
-              syntheticLoadText(s.$2),
-              '${s.$3}',
-            ).metrics,
-          );
+    final slot = await _slotSelectionFields(d, s.$1);
+    final evidence = CatalogSetEvidence(
+      selection: CatalogSelectionEvidence.fromJson(
+        decodeCatalogBytes(slot.bytes),
+      ),
+      metrics: syntheticSetEvidence(
+        s.$1,
+        syntheticLoadText(s.$2),
+        '${s.$3}',
+      ).metrics,
+    );
     await d.execute(
       'INSERT INTO sets (id, session_id, exercise_id, user_id, set_number, weight_kg, '
-      'reps, rir, is_warmup, is_top_set, is_pr, created_at, updated_at'
-      '${slot != null ? ', tracking_context_id, block_id, catalog_set_bytes' : ''}) '
-      "VALUES (?, ?, ?, 'u1', ?, ?, ?, ?, ?, ?, 0, ?, ?"
-      '${slot != null ? ', ?, ?, ?' : ''})',
+      'reps, rir, is_warmup, is_top_set, is_pr, created_at, updated_at, '
+      'tracking_context_id, block_id, catalog_set_bytes) '
+      "VALUES (?, ?, ?, 'u1', ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)",
       [
         '$id-s$i',
         id,
@@ -848,11 +807,9 @@ Future<void> seedSession(
         top[s.$1] == i ? 1 : 0,
         date.toUtc().toIso8601String(),
         date.toUtc().toIso8601String(),
-        if (slot != null) ...[
-          slot.contextId,
-          '$id-${s.$1}',
-          localBytes(evidence!.toJson()),
-        ],
+        slot.contextId,
+        '$id-${s.$1}',
+        localBytes(evidence.toJson()),
       ],
     );
   }

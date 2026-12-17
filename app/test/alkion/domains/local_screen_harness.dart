@@ -14,7 +14,6 @@ import 'package:provider/single_child_widget.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/store/schema.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/l10n/app_localizations.dart';
@@ -53,7 +52,6 @@ class ScreenHarness {
     Map<String, Object> prefs = const {},
     Future<void> Function(LocalStore) seed = seedLong,
     bool withWorkoutHistory = false,
-    bool preCatalogSchema4 = false,
   }) async {
     _tester = tester;
     await tester.runAsync(() async {
@@ -65,13 +63,9 @@ class ScreenHarness {
       );
       // The app's current schema: an exercise, plan slot or set row
       // without catalog bytes is refused, so the seeds write catalog rows.
-      // [preCatalogSchema4] is for the few tests whose subject only the
-      // pre-catalog schema-4 store still reaches (it has no catalog bytes
-      // columns, so the seeds write pre-catalog rows); the caller says why.
       _store = await LocalStore.open(
         profile: profile,
         expectedProfileId: profile.profileId,
-        schema: preCatalogSchema4 ? prescriptionSchemaRegistry() : null,
       );
       await seed(database);
       units = UnitService.local(localDatabase);
