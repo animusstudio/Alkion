@@ -1,5 +1,6 @@
 # Alkion development and qualified driver handoff
 
+2026-12-17 · [Catalog send follow-ups](../plans/2026-12-17-catalog-send-follow-ups.md) · Approved.
 2026-12-15 · [Frame cost on the tab screens](../plans/2026-12-15-frame-cost.md) · Done.
 2026-12-14 · [Motion](../plans/2026-12-14-motion.md) · Done.
 2026-12-14 · [Startup and draft saving](../plans/2026-12-14-startup-draft-saving.md) · Done.
@@ -19,7 +20,7 @@
 2026-11-23 · [Plain language: backup and recovery](../plans/2026-11-23-plain-language-backup-recovery.md) · Done.
 2026-11-23 · [Plain language: workout flow](../plans/2026-11-23-plain-language-workout-flow.md) · Approved.
 2026-11-23 · [Plain language: Today, Profile and History](../plans/2026-11-23-plain-language-today-profile-history.md) · Approved.
-2026-11-23 · [Catalog workout send](../plans/2026-11-23-catalog-workout-send.md) · Approved.
+2026-11-23 · [Catalog workout send](../plans/2026-11-23-catalog-workout-send.md) · Done.
 2026-11-23 · [Public catalog bundle](../plans/2026-11-23-public-catalog-bundle.md) · Approved.
 2026-11-13 · [Body intro follow-ups](../plans/2026-11-13-body-intro-follow-ups.md) · Done.
 2026-11-11 · [New exercise artwork and female edition selection](../plans/2026-11-11-new-exercise-artwork-and-female-selection.md) · Done.
@@ -76,7 +77,7 @@ Usage: [workout interaction brief](workout-usability-brief.md), and
 2026-10-29 · [Initial exercise-discovery UX/UI assessment](../design/exercise-discovery-assessment.md) · Proposed.
 2026-10-29 · [First-use visual polish](../plans/2026-10-29-entry-visual-polish.md) · Done.
 
-2026-10-29 · [Selected native workout send](../plans/2026-10-29-selected-workout-send.md) · Proposed.
+2026-10-29 · [Selected native workout send](../plans/2026-10-29-selected-workout-send.md) · Superseded.
 
 2026-10-28 · [Android runtime resume correction](../plans/2026-10-28-android-runtime-resume.md) · Done.
 
