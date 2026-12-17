@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../store/local_store.dart';
 import 'adapters/http.dart';
+import 'catalog_workout_translation.dart' show animusCatalogWorkoutTranslation;
 import 'connection.dart';
 import 'config.dart';
 import 'contracts.dart';
@@ -460,6 +461,11 @@ final class AnimusRecoveryReview extends ChangeNotifier
     for (final op in selected.operations) {
       final attempt = await _uploads.attempt(op);
       if (attempt == null) continue;
+      // So is an attempt of another translation, such as the native one.
+      if (attempt.row['translation_version'] !=
+          animusCatalogWorkoutTranslation) {
+        return null;
+      }
       last = attempt;
       if (await _uploads.acknowledged(attempt) == null) return attempt;
     }

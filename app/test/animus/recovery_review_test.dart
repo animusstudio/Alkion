@@ -2054,5 +2054,71 @@ void main() {
         expect(api.posts, isEmpty);
       },
     );
+
+    test(
+      'a native attempt of a catalog selection\'s operation is evidence only: review never offers it for a retry',
+      () async {
+        final session = await seed.workout('46-workout-first-arrival');
+        await sender.select(session);
+        final selected = (await uploads.load(session))!;
+        expect(selected.catalog, isTrue);
+        // Constructed: unreachable through the sender, which freezes only
+        // catalog attempts, and through a native profile, whose attempts sit
+        // under another attachment. The catalog selection's finish operation
+        // holds an unacknowledged attempt of the native translation, under
+        // the current binding, so only the translation guard keeps it from
+        // a retry.
+        final finishOp = selected.operationId;
+        final bytes = utf8.encode(
+          jsonEncode({
+            'operation_id': finishOp,
+            'semantic_version': 'training-workout-v1',
+            'base_revision': 0,
+            'target': {'kind': 'workout', 'id': session},
+            'workout': {
+              'action': 'finish',
+              'definition_bases': [
+                for (final d in selected.definitions)
+                  {
+                    'target': {'kind': 'exercise', 'id': d['target_id']},
+                    'revision': 1,
+                  },
+              ],
+            },
+          }),
+        );
+        await store.writeTransaction(
+          (tx) => tx.execute(
+            'INSERT INTO operation_attempts VALUES(?,?,?,?,?,?,?,?,?,?)',
+            [
+              tx.profileId,
+              'workouts',
+              finishOp,
+              uuid.v4(),
+              animusWorkoutTranslation,
+              Uint8List.fromList(bytes),
+              sha256.convert(bytes).toString(),
+              binding.bytes,
+              '0',
+              '2030-01-01T00:02:00Z',
+            ],
+          ),
+        );
+        await fence(initial: false);
+        await review.compare();
+        expect(review.issue, isNull);
+        await review.adopt(review.snapshot!.stage!.id);
+        expect(review.snapshot!.adopted, isTrue);
+        final repository = RemoteRecoveryRepository(store);
+        expect(await repository.operationBlocked(binding.id, finishOp), isTrue);
+        expect(await repository.operationOrigin(finishOp), isNotNull);
+        final attempt = (await uploads.attempt(finishOp))!;
+        expect(attempt.row['translation_version'], animusWorkoutTranslation);
+        expect(await uploads.acknowledged(attempt), isNull);
+        expect(await review.canRetry(session), isFalse);
+        expect(await review.prepareRetry(session), isNull);
+        expect(api.posts, isEmpty);
+      },
+    );
   });
 }
