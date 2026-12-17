@@ -132,10 +132,5 @@ void main() {
       (42.5, 8, false),
       (45.0, 8, true),
     ]);
-
-    // The pre-catalog lookups answer nothing for a catalog exercise.
-    expect(await sessions.bestTopSet(exercise.id), isNull);
-    final last = await sessions.lastTopSetEvidence(exercise.id);
-    expect((last.value, last.unavailable), (null, false));
   });
 }

@@ -166,18 +166,6 @@ class SessionRepository {
 
   // ── Top-set lookups ───────────────────────────────────────────────────────
 
-  /// The last top set of [exerciseId], as a recorded reference.
-  ///
-  /// A catalog exercise's last load comes from [catalogLoadReference]. Its
-  /// sets were never flagged top in the retired pre-catalog rows that
-  /// answered here, so this is always an absent reference. The signature
-  /// stays for the pre-catalog branch of resume.
-  Future<LastTopReference> lastTopSetEvidence(
-    String exerciseId, {
-    String? beforeDate,
-    String? excludeSessionId,
-  }) async => const LastTopReference(null);
-
   /// The rows a [scope]'s order is chosen from. Only the training-day
   /// rotation has one; any other scope (the retired pre-catalog last-top
   /// scope) has none.
@@ -325,16 +313,6 @@ class SessionRepository {
       );
     }, expected: token);
   }
-
-  /// The all-time best top-set weight (kg) of [exerciseId], or null.
-  ///
-  /// A catalog exercise's best comes from [catalogLoadReference]'s `bestKg`;
-  /// catalog sets never counted here, so this is always null. The signature
-  /// stays for the pre-catalog branch of resume.
-  Future<double?> bestTopSet(
-    String exerciseId, {
-    String? excludeSessionId,
-  }) async => null;
 
   // ── User id ───────────────────────────────────────────────────────────────
 
@@ -1136,11 +1114,4 @@ int _compareInstants(String a, String b) {
   if (seconds != 0) return seconds;
   final width = x.$2.length > y.$2.length ? x.$2.length : y.$2.length;
   return x.$2.padRight(width, '0').compareTo(y.$2.padRight(width, '0'));
-}
-
-class LastTopReference {
-  const LastTopReference(this.value) : unavailable = false;
-  const LastTopReference.unavailable() : value = null, unavailable = true;
-  final ({double weight, int reps, String date})? value;
-  final bool unavailable;
 }

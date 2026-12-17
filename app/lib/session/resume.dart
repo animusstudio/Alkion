@@ -99,7 +99,8 @@ ResumeTapAction resumeTapAction(
     hasActive ? ResumeTapAction.blockedByActive : ResumeTapAction.resume,
 };
 
-/// Logged rows no snapshot block could take (their exercise has no block).
+/// Logged rows no snapshot set knows: one run, consecutive in `set_number`
+/// order, of one block and selection context.
 typedef UnmatchedRows = ({String exerciseId, List<LoggedSet> rows});
 
 /// A logged row as a done set of the live workout.
@@ -126,10 +127,17 @@ SetState loggedToSetState(LoggedSet r) => SetState(
 ///   snapshot is still recognised);
 /// - a done snapshot set missing from [rows] → dropped (deleted in History);
 /// - an undone snapshot set missing from [rows] → kept (planned);
-/// - a row matching no snapshot set (added in History) → appended, done, to
-///   the first block of its exercise in `set_number` order, or reported in
-///   `unmatched` when no block has that exercise;
+/// - a row matching no snapshot set (added in History) → reported in
+///   `unmatched`, done: the unmatched rows in `set_number` order are cut into
+///   runs, a new run starting wherever the block or the selection context
+///   (`compatibilityKey`) changes, so each run becomes its own block;
 /// - a block left with no sets at all → dropped.
+///
+/// Every block of [source] has a catalog selection and every row catalog
+/// data: no profile the app opens holds anything else (catalog send
+/// follow-ups D3). A block without a selection or a row without catalog
+/// data fails as `catalog_bytes_required` ([catalogBytesRequired]), as rows
+/// without a qualified set number fail as `set_order_review_required`.
 ///
 /// Pure: [source] is not modified.
 ({SessionDraft draft, List<UnmatchedRows> unmatched}) mergeLoggedSets(
@@ -138,6 +146,10 @@ SetState loggedToSetState(LoggedSet r) => SetState(
 ) {
   if (rows.any((row) => row.qualifiedSetNumber == null)) {
     throw const StoreException('set_order_review_required');
+  }
+  if (source.blocks.any((block) => block.catalogSelection == null) ||
+      rows.any((row) => row.catalog == null)) {
+    throw const StoreException(catalogBytesRequired);
   }
   final copy = source.deepCopy();
   final byId = {for (final r in rows) r.id: r};
@@ -176,58 +188,21 @@ SetState loggedToSetState(LoggedSet r) => SetState(
     b.workingSets = reconcile(b.workingSets);
   }
 
-  // Rows no snapshot set knows, grouped by exercise in first-appearance order.
-  final extra = <String, List<LoggedSet>>{};
-  for (final r in rows) {
-    if (!matched.contains(r.id)) {
-      final key = r.catalog == null ? r.exerciseId : 'catalog:${r.blockId}';
-      extra.putIfAbsent(key, () => []).add(r);
-    }
-  }
-
+  // Rows no snapshot set knows, in set order, cut into runs of one block and
+  // selection context.
   final unmatched = <UnmatchedRows>[];
-  final typedSession =
-      copy.blocks.any((b) => b.catalogSelection != null) ||
-      rows.any((r) => r.catalog != null);
-  if (typedSession) {
-    final ordered = rows.where((r) => !matched.contains(r.id)).toList()
-      ..sort((a, b) => a.setNumber.compareTo(b.setNumber));
-    String? previousKey;
-    List<LoggedSet>? run;
-    for (final row in ordered) {
-      final key = row.catalog == null
-          ? 'legacy:${row.exerciseId}'
-          : 'typed:${row.blockId}:${row.catalog!.selection.compatibilityKey}';
-      if (key != previousKey) {
-        run = <LoggedSet>[];
-        unmatched.add((exerciseId: row.exerciseId, rows: run));
-        previousKey = key;
-      }
-      run!.add(row);
+  final ordered = rows.where((r) => !matched.contains(r.id)).toList()
+    ..sort((a, b) => a.setNumber.compareTo(b.setNumber));
+  String? previousKey;
+  List<LoggedSet>? run;
+  for (final row in ordered) {
+    final key = '${row.blockId}:${row.catalog!.selection.compatibilityKey}';
+    if (key != previousKey) {
+      run = <LoggedSet>[];
+      unmatched.add((exerciseId: row.exerciseId, rows: run));
+      previousKey = key;
     }
-  }
-  for (final entry in extra.entries) {
-    if (typedSession) break;
-    final added = [...entry.value]
-      ..sort((a, b) => a.setNumber.compareTo(b.setNumber));
-    BlockState? target;
-    for (final b in copy.blocks) {
-      if (added.first.catalog == null
-          ? b.exercise.id == entry.key
-          : b.blockId == added.first.blockId) {
-        target = b;
-        break;
-      }
-    }
-    if (target == null) {
-      unmatched.add((exerciseId: added.first.exerciseId, rows: added));
-      continue;
-    }
-    for (final r in added) {
-      (r.isWarmup ? target.warmupSets : target.workingSets).add(
-        loggedToSetState(r),
-      );
-    }
+    run!.add(row);
   }
 
   return (
@@ -260,9 +235,12 @@ SetState loggedToSetState(LoggedSet r) => SetState(
 ///   its planned sets were never stored and cannot reference a missing exercise.
 ///   A block with logged sets keeps its exercise: deleting an exercise is
 ///   refused while logged sets reference it.
-/// - Each unmatched group becomes a block of exactly its logged rows, with an
-///   exercise placeholder named after its id if the exercise is gone (the
-///   fallback History shows), and a baseline that ignores this session.
+/// - Each unmatched run becomes a block of exactly its logged rows in its
+///   rows' selection context, with an exercise placeholder named after its
+///   id if the exercise is gone (the fallback History shows), and a baseline
+///   that ignores this session.
+/// - A block without a selection or a row without catalog data fails as
+///   `catalog_bytes_required` before any lookup (see [mergeLoggedSets]).
 /// - The clock continues from the finish: `startedAt` is [now] minus the
 ///   longer of the snapshot's elapsed time and the row's [durationMin], so a
 ///   stale snapshot cannot roll it back.
@@ -300,43 +278,22 @@ Future<SessionDraft> restoreFinishedDraft(
           Slot(exerciseId: g.exerciseId, position: blocks.length),
           exercise,
         );
-    final typedSelection = g.rows.first.catalog?.selection;
-    final catalogReference = typedSelection == null
-        ? null
-        : await sessionRepo.catalogLoadReference(
-            typedSelection,
-            excludeSessionId: f.sessionId,
-            includeLastSets: true,
-          );
-    final bestKg = typedSelection != null
-        ? catalogReference!.bestKg
-        : await sessionRepo.bestTopSet(
-            g.exerciseId,
-            excludeSessionId: f.sessionId,
-          );
-    final reference = typedSelection != null
-        ? null
-        : await sessionRepo.lastTopSetEvidence(
-            g.exerciseId,
-            excludeSessionId: f.sessionId,
-          );
-    final typedLast = catalogReference?.last;
-    final lastTop = typedSelection == null
-        ? reference!.value
-        : typedLast == null
-        ? null
-        : (
-            weight: typedLast.weightKg,
-            reps: typedLast.reps,
-            date: typedLast.date,
-          );
+    // Every unmatched row has catalog data ([mergeLoggedSets] refuses one
+    // without).
+    final selection = g.rows.first.catalog!.selection;
+    final catalogReference = await sessionRepo.catalogLoadReference(
+      selection,
+      excludeSessionId: f.sessionId,
+      includeLastSets: true,
+    );
+    final last = catalogReference.last;
     blocks.add(
       BlockState(
         blockId: g.rows.first.blockId,
         originSlotId: g.rows.first.originSlotId ?? sourceBlock?.originSlotId,
         originSlotRevision:
             g.rows.first.originSlotRevision ?? sourceBlock?.originSlotRevision,
-        catalogSelection: typedSelection,
+        catalogSelection: selection,
         targetRepRange: sourceBlock != null
             ? sourceBlock.targetRepRange
             : authoredRepRangeFor(
@@ -344,14 +301,12 @@ Future<SessionDraft> restoreFinishedDraft(
                 exercise,
               ),
         catalogBaselines: {
-          if (typedSelection != null &&
-              catalogReference?.bestMetrics?['reported_load'] != null)
-            typedSelection.compatibilityKey:
-                catalogReference!.bestMetrics!['reported_load']!,
+          if (catalogReference.bestMetrics?['reported_load'] case final best?)
+            selection.compatibilityKey: best,
         },
         catalogLastSets: {
-          if (typedSelection != null && catalogReference!.lastSets.isNotEmpty)
-            typedSelection.compatibilityKey: catalogReference.lastSets,
+          if (catalogReference.lastSets.isNotEmpty)
+            selection.compatibilityKey: catalogReference.lastSets,
         },
         exercise: exercise,
         resolved: resolved,
@@ -364,9 +319,10 @@ Future<SessionDraft> restoreFinishedDraft(
             if (!r.isWarmup) loggedToSetState(r),
         ],
         expanded: true,
-        bestKg: bestKg,
-        lastTop: lastTop,
-        lastTopUnavailable: reference?.unavailable ?? false,
+        bestKg: catalogReference.bestKg,
+        lastTop: last == null
+            ? null
+            : (weight: last.weightKg, reps: last.reps, date: last.date),
       ),
     );
   }

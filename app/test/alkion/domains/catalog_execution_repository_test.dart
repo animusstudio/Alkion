@@ -1504,7 +1504,6 @@ void main() {
       final reference = await history.catalogLoadReference(first.selection);
       expect(reference.bestKg, closeTo(45.359237, 1e-10));
       expect(reference.lastMetrics!['reported_load']!.raw, '100.0000');
-      expect(await history.bestTopSet(first.exercise.id), isNull);
       expect(
         (await ProgressRepository.local(
           store,

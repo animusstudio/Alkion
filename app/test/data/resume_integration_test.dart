@@ -915,6 +915,61 @@ void main() {
       },
     );
 
+    test('a snapshot block without a selection fails the resume as '
+        'catalog_bytes_required and changes nothing', () async {
+      final f = await finishFresh();
+      // Handed to the manager in memory only: a stored snapshot with such a
+      // block makes the next open refuse the profile, and the finish refuses
+      // to prepare one (catalog send follow-ups D3).
+      final bench = f.draft.blocks[1];
+      final native = FinishedSession(
+        sessionId: f.sessionId,
+        sessionDate: f.sessionDate,
+        finishedAt: f.finishedAt,
+        elapsedSeconds: f.elapsedSeconds,
+        draft: f.draft.deepCopy()
+          ..blocks.add(
+            BlockState(
+              exercise: bench.exercise,
+              resolved: bench.resolved,
+              warmupSets: [],
+              workingSets: [
+                SetState(
+                  id: 'native-set',
+                  weightKg: 60,
+                  reps: 5,
+                  rir: null,
+                  isWarmup: false,
+                  done: false,
+                ),
+              ],
+              expanded: true,
+            ),
+          ),
+      );
+      m.adoptCommitted(native);
+      final before = await db.store.inventory();
+
+      await expectLater(
+        resume(native),
+        throwsA(
+          isA<StoreException>().having(
+            (e) => e.category,
+            'category',
+            catalogBytesRequired,
+          ),
+        ),
+      );
+      expect(await db.store.inventory(), before);
+      expect(m.hasActive, isFalse);
+      expect(m.launching, isFalse);
+
+      // Control: the snapshot the finish committed resumes.
+      m.adoptCommitted(f);
+      expect(await resume(f), isNotNull);
+      expect(await db.store.inventory(), isNot(before));
+    });
+
     test(
       'an expired snapshot, a running workout or a vanished session is not resumed',
       () async {
