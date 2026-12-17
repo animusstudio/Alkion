@@ -1715,6 +1715,20 @@
       }
     }
   },
+  "volumeRowSemantics": "{muscle}: {done} sets done this week, target {target}",
+  "@volumeRowSemantics": {
+    "placeholders": {
+      "muscle": {
+        "type": "String"
+      },
+      "done": {
+        "type": "int"
+      },
+      "target": {
+        "type": "int"
+      }
+    }
+  },
   "exerciseEditorCatalogGroups": "Muscle groups for this exercise come from the catalog.",
   "todayStatLoading": "Loading",
   "todayRecentPrsLoading": "Loading recent PRs…",

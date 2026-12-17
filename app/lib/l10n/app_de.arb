@@ -870,6 +870,7 @@
   "volumeLegendLive": "Dieses Training",
   "volumeLegendPlanned": "Geplant",
   "volumeLiveSemantics": "{muscle}: {done} Sätze diese Woche erledigt, {live} in diesem Training, {planned} geplant, Ziel {target}",
+  "volumeRowSemantics": "{muscle}: {done} Sätze diese Woche erledigt, Ziel {target}",
   "exerciseEditorCatalogGroups": "Die Muskelgruppen dieser Übung stammen aus dem Katalog.",
   "todayStatLoading": "Wird geladen",
   "todayRecentPrsLoading": "Neueste PRs werden geladen…",

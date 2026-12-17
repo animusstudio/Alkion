@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
+import 'package:alkion/widgets/dot_chart.dart';
 import 'package:alkion/widgets/stat_tile.dart';
 import 'package:alkion/widgets/week_strip.dart';
 import 'package:alkion/widgets/volume_bars.dart';
@@ -197,48 +198,36 @@ void main() {
     final darkTokens = WorkoutTokens.dark(accents[0]);
 
     const rows = [
-      (muscle: 'quads', sets: 8, target: 16), // under target → lineStrong
+      (muscle: 'quads', sets: 8, target: 16), // under target → dim
       (muscle: 'back', sets: 14, target: 14), // on target    → accent
       (muscle: 'chest', sets: 13, target: 12), // over target  → accent
     ];
 
-    testWidgets('uses lineStrong fill when sets < target', (tester) async {
-      await pumpWithTheme(tester, const VolumeBars(rows: rows));
+    DotBarPainter painter(WidgetTester tester, int row) =>
+        tester
+                .widget<CustomPaint>(
+                  find
+                      .descendant(
+                        of: find.byType(DotBar).at(row),
+                        matching: find.byType(CustomPaint),
+                      )
+                      .first,
+                )
+                .painter!
+            as DotBarPainter;
 
-      // Find Containers whose decoration uses lineStrong as their color.
-      // The fill bar is a Container with a BoxDecoration color.
-      final muteContainers = tester.widgetList<Container>(
-        find.byWidgetPredicate((w) {
-          if (w is! Container) return false;
-          final deco = w.decoration;
-          if (deco is! BoxDecoration) return false;
-          return deco.color == darkTokens.lineStrong;
-        }),
-      );
-      expect(
-        muteContainers.isNotEmpty,
-        isTrue,
-        reason: 'Expected at least one fill bar with lineStrong color',
-      );
+    testWidgets('uses dim dots when sets < target', (tester) async {
+      await pumpWithTheme(tester, const VolumeBars(rows: rows));
+      await tester.pumpAndSettle();
+      expect(painter(tester, 0).lit, darkTokens.dim);
     });
 
-    testWidgets('uses accent fill when sets >= target', (tester) async {
+    testWidgets('uses accent dots when sets >= target', (tester) async {
       await pumpWithTheme(tester, const VolumeBars(rows: rows));
-
-      // There are 2 rows with sets >= target (back: 14/14, chest: 13/12).
-      final accentContainers = tester.widgetList<Container>(
-        find.byWidgetPredicate((w) {
-          if (w is! Container) return false;
-          final deco = w.decoration;
-          if (deco is! BoxDecoration) return false;
-          return deco.color == darkTokens.accent;
-        }),
-      );
-      expect(
-        accentContainers.length,
-        greaterThanOrEqualTo(2),
-        reason: 'Expected at least 2 fill bars with accent color',
-      );
+      await tester.pumpAndSettle();
+      // back: 14/14 and chest: 13/12.
+      expect(painter(tester, 1).lit, darkTokens.accent);
+      expect(painter(tester, 2).lit, darkTokens.accent);
     });
 
     testWidgets('shows sets/target text for each row', (tester) async {

@@ -394,17 +394,31 @@ class DotColumnsPainter extends CustomPainter {
 /// like [DotColumns]. Each value sweeps in once, its lit columns appearing
 /// left to right in at most [sweepTicks] [Motion.tick]s (see [DotSweep]);
 /// an emphasis change snaps.
+///
+/// A running workout adds two segments after the [value]: [live] (sets done
+/// in the workout) in the lit colour at [DotBarPainter.fadedAlpha], then
+/// [planned] (its sets not done yet) as a checker of the same faded dots.
+/// Each segment that is above zero takes at least one column while columns
+/// remain; together they stop at the bar's end.
 class DotBar extends StatelessWidget {
   const DotBar({
     super.key,
     required this.value,
     required this.max,
     this.emphasis = false,
+    this.live = 0,
+    this.planned = 0,
   });
 
   final num? value;
   final num max;
   final bool emphasis;
+
+  /// The workout's done part, after [value]; zero outside a workout.
+  final num live;
+
+  /// The workout's planned part, after [live]; zero outside a workout.
+  final num planned;
 
   /// Height of the two rows.
   static const double height = dotPitch + dotSize;
@@ -421,6 +435,28 @@ class DotBar extends StatelessWidget {
     return math.max(1, (value / max * columns).round()).clamp(1, columns);
   }
 
+  /// The end column of each segment out of [columns]: the value's lit
+  /// columns, then where the live part and the planned part end.
+  static ({int done, int live, int planned}) segmentColumns(
+    num? value,
+    num max,
+    int columns, {
+    num live = 0,
+    num planned = 0,
+  }) {
+    final done = litColumns(value, max, columns);
+    int after(int from, num total, num part) {
+      if (part <= 0 || max <= 0 || from >= columns) return from;
+      final end = (total / max * columns).round().clamp(0, columns);
+      return math.max(from + 1, end).clamp(0, columns);
+    }
+
+    final base = value ?? 0;
+    final liveEnd = after(done, base + live, live);
+    final plannedEnd = after(liveEnd, base + live + planned, planned);
+    return (done: done, live: liveEnd, planned: plannedEnd);
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
@@ -430,9 +466,15 @@ class DotBar extends StatelessWidget {
         width: double.infinity,
         child: LayoutBuilder(
           builder: (context, box) {
-            final on = litColumns(value, max, columnsFor(box.maxWidth));
+            final on = segmentColumns(
+              value,
+              max,
+              columnsFor(box.maxWidth),
+              live: live,
+              planned: planned,
+            ).planned;
             return DotSweep(
-              data: ([value], max),
+              data: ([value, live, planned], max),
               count: on,
               ticks: sweepTicks,
               builder: (visible) => CustomPaint(
@@ -440,6 +482,8 @@ class DotBar extends StatelessWidget {
                 painter: DotBarPainter(
                   value: value,
                   max: max,
+                  live: live,
+                  planned: planned,
                   empty: t.surface3,
                   lit: emphasis ? t.accent : t.dim,
                   visible: visible,
@@ -460,32 +504,61 @@ class DotBarPainter extends CustomPainter {
     required this.max,
     required this.empty,
     required this.lit,
+    this.live = 0,
+    this.planned = 0,
     this.visible,
   });
 
   final num? value;
   final num max;
+  final num live;
+  final num planned;
   final Color empty;
   final Color lit;
 
-  /// Lit columns shown so far by the sweep; null shows them all.
+  /// Lit columns shown so far by the sweep, counting the live and planned
+  /// ones; null shows them all.
   final int? visible;
+
+  /// The live and planned dots: the lit colour at this strength.
+  static const double fadedAlpha = .5;
 
   @override
   void paint(Canvas canvas, Size size) {
     final columns = DotBar.columnsFor(size.width);
-    final all = DotBar.litColumns(value, max, columns);
-    final on = math.min(all, visible ?? all);
-    // Two rows of [columns] dots 2 dp apart: lit columns first, then the
-    // empty ones, one draw call each.
-    final litDots = _DotBatch(on * 2);
-    final emptyDots = _DotBatch((columns - on) * 2);
+    final ends = DotBar.segmentColumns(
+      value,
+      max,
+      columns,
+      live: live,
+      planned: planned,
+    );
+    final shown = visible ?? ends.planned;
+    // Two rows of [columns] dots 2 dp apart: lit, faded and empty dots, one
+    // draw call each (a bar outside a workout has no faded dots).
+    final litDots = _DotBatch(columns * 2);
+    final fadedDots = _DotBatch(columns * 2);
+    final emptyDots = _DotBatch(columns * 2);
     for (var c = 0; c < columns; c++) {
       for (var r = 0; r < 2; r++) {
-        (c < on ? litDots : emptyDots).add(c * dotPitch, r * dotPitch);
+        final _DotBatch batch;
+        if (c >= shown) {
+          batch = emptyDots;
+        } else if (c < ends.done) {
+          batch = litDots;
+        } else if (c < ends.live) {
+          batch = fadedDots;
+        } else if (c < ends.planned) {
+          // The planned part is a checker: one dot a column, alternating.
+          batch = (c + r).isEven ? fadedDots : emptyDots;
+        } else {
+          batch = emptyDots;
+        }
+        batch.add(c * dotPitch, r * dotPitch);
       }
     }
     litDots.draw(canvas, lit);
+    fadedDots.draw(canvas, lit.withValues(alpha: lit.a * fadedAlpha));
     emptyDots.draw(canvas, empty);
   }
 
@@ -493,6 +566,8 @@ class DotBarPainter extends CustomPainter {
   bool shouldRepaint(DotBarPainter old) =>
       old.value != value ||
       old.max != max ||
+      old.live != live ||
+      old.planned != planned ||
       old.empty != empty ||
       old.lit != lit ||
       old.visible != visible;

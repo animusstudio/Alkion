@@ -870,6 +870,7 @@
   "volumeLegendLive": "Questa sessione",
   "volumeLegendPlanned": "Pianificate",
   "volumeLiveSemantics": "{muscle}: {done} serie fatte questa settimana, {live} in questa sessione, {planned} pianificate, obiettivo {target}",
+  "volumeRowSemantics": "{muscle}: {done} serie fatte questa settimana, obiettivo {target}",
   "exerciseEditorCatalogGroups": "I gruppi muscolari di questo esercizio provengono dal catalogo.",
   "todayStatLoading": "Caricamento",
   "todayRecentPrsLoading": "Caricamento dei PR recenti…",
