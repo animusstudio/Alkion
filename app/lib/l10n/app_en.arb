@@ -1275,7 +1275,17 @@
   "bodyLoadingArtwork": "Loading artwork…",
   "animusConnect": "Connect to Animus",
   "animusChangeAccount": "Change account",
-  "animusRestore": "Check saved connection",
+  "animusRestore": "Reconnect",
+  "animusConnectedAs": "Connected as {name}",
+  "animusConnected": "Connected to Animus",
+  "animusDetails": "Details",
+  "@animusConnectedAs": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "animusVerify": "Verify access",
   "animusDisconnect": "Disconnect",
   "animusAccount": "Account",
@@ -1333,7 +1343,7 @@
   "animusSignInRefusedStatus": "Sign-in couldn't be completed. Try again.",
   "animusSignInUnsupportedStatus": "This sign-in needs your browser. Connect again and choose Continue in browser.",
   "animusDisconnectBody": "Disconnect on this device? Local workouts, drafts, pending changes and backups are kept.",
-  "animusReadOnly": "Send one selected workout from History after confirming its account, data space and included exercises. Sending is manual; local workouts and backups remain available.",
+  "animusReadOnly": "Send one workout at a time from History. Sending is manual; local workouts and backups remain available.",
   "alkionEntryBody": "Sign in with Animus, or use Alkion without an account.",
   "alkionEntrySignIn": "Get started",
   "alkionEntryOffline": "Use without an account",
@@ -1567,47 +1577,53 @@
   "catalogNotIncluded": "The exercise catalog isn't available, so you can't add exercises here.",
   "animusSavedLocally": "Saved locally",
   "animusSend": "Send to Animus",
-  "animusSendRetry": "Retry selected workout",
+  "animusSendRetry": "Try again",
   "animusSendVerifyCopy": "Verify sent copy",
-  "animusSendReady": "Selected for sending",
   "animusSendPreparing": "Preparing selected workout…",
   "animusSendSending": "Sending to Animus…",
   "animusSendSent": "Sent to Animus",
   "animusSendSentVerified": "Sent to Animus · copy verified",
   "animusSendUncertain": "Send result uncertain",
   "animusSendNeedsReview": "Send needs review",
-  "animusSendUnsupported": "This workout stays local",
+  "animusSendUnsupported": "This workout stays on this device.",
   "animusSendConfirmTitle": "Send to Animus?",
-  "animusSendConfirmBody": "Account:\n{account}\n\nData space:\n{space}\n\nIncluded workout and exercise definitions:\n{scope}\n\nOnly this frozen selection is sent. Your local workout is kept. A retry uses the same selection.",
+  "animusSendConfirmBody": "{what}\n\nThe workout also stays on this device.",
   "animusSendScope": "1 workout · Exercises: {exercises} · Sets: {sets}",
-  "animusSendConnectInProfile": "Connect and confirm your account and data space in Profile to send this workout.",
+  "animusSendConnectInProfile": "Connect in Profile to send this workout.",
   "animusSendOpenProfile": "Open Profile",
   "animusSendDifferentScope": "This selection belongs to another account or data space. Reconnect its original account and space to retry.",
   "animusSendMissingTime": "The original finish time and timezone evidence are missing or inconsistent. This workout cannot be sent.",
-  "animusSendUnsupportedWorkout": "Only a supported new native weighted finish can be sent. Imported, resumed, replaced or typed catalog workouts stay local.",
-  "animusSendUnsupportedDefinition": "An included exercise has definition history or execution evidence that this send format does not support.",
+  "animusSendUnsupportedWorkout": "Only a workout finished in the app and not changed since can be sent. A workout edited in History or resumed after finishing stays on this device.",
+  "animusSendUnsupportedDefinition": "An exercise in this workout is in a form Animus does not take, such as an older or deleted exercise. The workout stays on this device.",
   "animusSendInvalidValues": "Some recorded values cannot be represented exactly by Animus. They remain unchanged locally.",
-  "animusSendCapabilityMissing": "This Animus API does not support sending with pinned exercise revisions. No exercise or workout is sent.",
+  "animusSendCapabilityMissing": "This Animus server does not take catalog workouts yet, or does not know this catalog version. The workout is kept; once Animus is updated, Try again sends the same request.",
   "animusSendRecoveryBlocked": "Server history or restored send records need review. Kept selections stay blocked until their exact requests are reviewed.",
   "animusSendAccessDenied": "Animus denied access. Check the account, data space and workout permissions in Profile before retrying.",
-  "animusSendDependencyFailed": "An exercise definition has no confirmed acknowledgement. The send remains unresolved. Review access and this selection.",
+  "animusSendDependencyFailed": "Animus refused part of this send, so its result is unresolved. The workout is kept.",
   "animusSendNetwork": "The connection ended without a confirmed result. Retry this same selection to check or complete the send.",
   "animusSendInvalidResponse": "Animus returned a response that could not be validated. Keep this selection and review the connection before retrying.",
   "animusSendLocalUnavailable": "The local send record needs recovery or review. Keep the saved workout and retry after local recovery.",
   "animusSendReadBackFailed": "Animus acknowledged the send, but its copy could not be verified. Verify the sent copy again; this does not create another workout.",
   "animusSendCancelled": "Sending stopped after the connection changed or was cancelled. Any uncertain request is kept for the same selection.",
-  "animusSendTooLarge": "This selection exceeds the supported workout or exercise size. It stays local.",
-  "animusSendBusy": "Another foreground action is still running. Wait for it to finish before sending.",
+  "animusSendTooLarge": "This workout is larger than Animus accepts. It stays on this device.",
+  "animusSendBusy": "Another send is still running. Try again when it ends.",
   "animusSendConnectionBusy": "A selected workout is sending from History. Disconnecting stops further requests; an uncertain result is kept for retry.",
+  "animusSendOffline": "Can't reach Animus. Check your connection and try again.",
+  "animusSendSignInAgain": "Sign in again: tap Reconnect in Profile.",
+  "animusSendWrongAccount": "Wrong Animus account. Nothing more is sent.",
+  "animusSendNeedsUpdate": "Animus needs an update. The workout is kept to send later.",
+  "animusSendFailed": "Couldn't send. Try again.",
+  "animusSendServerReason": "Reason from Animus: {reason}",
   "@animusSendConfirmBody": {
     "placeholders": {
-      "account": {
+      "what": {
         "type": "String"
-      },
-      "space": {
-        "type": "String"
-      },
-      "scope": {
+      }
+    }
+  },
+  "@animusSendServerReason": {
+    "placeholders": {
+      "reason": {
         "type": "String"
       }
     }

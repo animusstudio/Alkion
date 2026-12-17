@@ -9,6 +9,7 @@ import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/ui/animus_connection_panel.dart';
+import 'package:alkion/ui/profile_rows.dart';
 import 'package:alkion/ui/profile_screen.dart';
 import 'package:alkion/ui/training_preferences_sheet.dart';
 import 'package:alkion/settings/settings_service.dart';
@@ -17,8 +18,17 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import '../support/layout_expect.dart';
 import '../support/screen_harness.dart';
 import 'support.dart';
+
+/// Opens Details and lets its fold settle.
+Future<void> _openDetails(WidgetTester tester) async {
+  final toggle = find.byKey(const Key('animus-details'));
+  await tester.ensureVisible(toggle);
+  await tester.tap(toggle);
+  await tester.pumpAndSettle();
+}
 
 void main() {
   Widget panel(
@@ -145,6 +155,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(auth.retains, 1);
       expect(probe.calls, 1);
+      // One status row on the front; the check's result is under Details.
+      expect(
+        find.text('Connected as Synthetic workout account'),
+        findsOneWidget,
+      );
+      expect(find.text('Workout read access verified.'), findsNothing);
+      await _openDetails(tester);
       expect(find.text('Workout read access verified.'), findsOneWidget);
       expect(
         find.textContaining(
@@ -301,14 +318,26 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.byKey(const Key('animus-account-identity')), findsOneWidget);
-    expect(find.byKey(const Key('animus-data-space')), findsOneWidget);
-    // Verify, Change account, Disconnect: rows edge to edge, 48 dp or more.
+    // The front: Disconnect and Details. The account is under Details.
     final rows = find.descendant(
       of: section,
       matching: find.byType(TextButton),
     );
-    expect(rows, findsNWidgets(3));
+    expect(rows, findsNWidgets(2));
+    expect(find.byKey(const Key('animus-account-identity')), findsNothing);
+    await _openDetails(tester);
+    expect(find.byKey(const Key('animus-account-identity')), findsOneWidget);
+    expect(find.byKey(const Key('animus-data-space')), findsOneWidget);
+    // Verify, Change account (under Details), Disconnect and Details: rows
+    // edge to edge, 48 dp or more.
+    expect(rows, findsNWidgets(4));
+    for (final label in ['Verify access', 'Change account', 'Disconnect']) {
+      expect(
+        find.descendant(of: section, matching: find.text(label)),
+        findsOneWidget,
+        reason: label,
+      );
+    }
     for (final row in rows.evaluate()) {
       final rect = tester.getRect(find.byWidget(row.widget));
       expect(rect.left, 0);
@@ -418,6 +447,175 @@ void main() {
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
         invalid.dispose();
+      }
+    }
+  });
+
+  testWidgets('the front in each state: Connect, Reconnect, Connected as, '
+      'Disconnect and Details; the other checks are under Details', (
+    tester,
+  ) async {
+    final l = lookupAppLocalizations(const Locale('en'));
+    final auth = _Auth(), probe = _Probe();
+    final controller = AnimusConnectionController(
+      config: syntheticAnimusConfig(),
+      auth: auth,
+      probe: probe,
+    );
+    addTearDown(controller.dispose);
+    final section = find.byKey(const Key('animus-connection-panel'));
+    List<String> rows() => [
+      for (final row in tester.widgetList<ProfileRow>(
+        find.descendant(of: section, matching: find.byType(ProfileRow)),
+      ))
+        row.title,
+    ];
+    void removedFromFront() {
+      for (final label in [
+        l.animusVerify,
+        l.animusChangeAccount,
+        'Check saved connection',
+        'Verify sent copy',
+      ]) {
+        expect(find.text(label), findsNothing, reason: label);
+      }
+    }
+
+    // First use: no restore and no I/O until a tap.
+    await tester.pumpWidget(panel(controller));
+    await tester.pumpAndSettle();
+    expect(find.text(l.animusDisconnected), findsOneWidget);
+    expect(rows(), [l.animusConnect, l.animusRestore, l.animusDetails]);
+    removedFromFront();
+    expect(find.byKey(const Key('animus-account-identity')), findsNothing);
+    expect(auth.calls, 0);
+    expect(probe.calls, 0);
+    // Details, closed and open: nothing to check yet, the note on sending.
+    await _openDetails(tester);
+    expect(rows(), [
+      l.animusConnect,
+      l.animusRestore,
+      l.animusDetails,
+      l.animusDisconnect,
+    ]);
+    expect(find.text(l.animusReadOnly), findsOneWidget);
+    expect(auth.calls, 0);
+    await tester.tap(find.byKey(const Key('animus-details')));
+    await tester.pumpAndSettle();
+    expect(find.text(l.animusReadOnly), findsNothing);
+
+    // Reconnect restores the saved connection: one status row.
+    await tester.tap(find.text(l.animusRestore));
+    await tester.pumpAndSettle();
+    expect(auth.retains, 0);
+    expect(probe.calls, 1);
+    expect(controller.state, AnimusConnectionState.verified);
+    expect(
+      find.text(l.animusConnectedAs('Synthetic workout account')),
+      findsOneWidget,
+    );
+    expect(rows(), [l.animusDisconnect, l.animusDetails]);
+    removedFromFront();
+    expect(find.byKey(const Key('animus-account-identity')), findsNothing);
+    expect(find.byKey(const Key('animus-data-space')), findsNothing);
+    await _openDetails(tester);
+    expect(rows(), [
+      l.animusDisconnect,
+      l.animusDetails,
+      l.animusVerify,
+      l.animusChangeAccount,
+    ]);
+    expect(find.byKey(const Key('animus-access')), findsOneWidget);
+    expect(find.text(l.animusVerified), findsOneWidget);
+    expect(find.byKey(const Key('animus-account-identity')), findsOneWidget);
+    expect(find.text(syntheticAnimusConfig().dataSpaceId), findsOneWidget);
+    // Verify, under Details, still checks access.
+    await tester.tap(find.text(l.animusVerify));
+    await tester.pumpAndSettle();
+    expect(probe.calls, 2);
+    await tester.tap(find.byKey(const Key('animus-details')));
+    await tester.pumpAndSettle();
+
+    // Disconnected again: Connect and Reconnect.
+    await tester.tap(find.text(l.animusDisconnect));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l.animusDisconnect).last);
+    await tester.pumpAndSettle();
+    expect(controller.state, AnimusConnectionState.disconnected);
+    expect(rows(), [l.animusConnect, l.animusRestore, l.animusDetails]);
+    removedFromFront();
+    await tester.pumpWidget(const SizedBox());
+
+    // A connection that ended (session expired): Connect, no Reconnect.
+    final expired = AnimusConnectionController(
+      config: syntheticAnimusConfig(),
+      auth: _Auth()
+        ..failure = const AnimusAuthFailure(
+          AnimusAuthFailureKind.sessionExpired,
+        ),
+      probe: _Probe(),
+    );
+    addTearDown(expired.dispose);
+    await expired.connect();
+    await tester.pumpWidget(panel(expired));
+    await tester.pumpAndSettle();
+    expect(expired.state, AnimusConnectionState.unavailable);
+    expect(rows(), [l.animusConnect, l.animusDetails]);
+    removedFromFront();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a sign-in that waits for confirmation keeps its account and '
+      'space on the front, with no Details', (tester) async {
+    final controller = AnimusConnectionController(
+      config: syntheticAnimusConfig(),
+      auth: _Auth(),
+      probe: _Probe(),
+    );
+    addTearDown(controller.dispose);
+    await controller.connect();
+    await tester.pumpWidget(panel(controller));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('animus-account-identity')), findsOneWidget);
+    expect(find.byKey(const Key('animus-data-space')), findsOneWidget);
+    expect(find.text('Confirm account and space'), findsOneWidget);
+    expect(find.byKey(const Key('animus-details')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('four locales hold at the layout sizes, Details open and '
+      'closed', (tester) async {
+    for (final width in const [320.0, 412.0]) {
+      for (final textScale in const [1.0, 2.0]) {
+        setPhone(tester, width: width, textScale: textScale);
+        for (final locale in ['en', 'de', 'es', 'it']) {
+          for (final connected in [false, true]) {
+            final where =
+                '${width.round()}dp ${textScale}x $locale '
+                '${connected ? 'connected' : 'first use'}';
+            final controller = AnimusConnectionController(
+              config: syntheticAnimusConfig(),
+              auth: _Auth(),
+              probe: _Probe(),
+            );
+            if (connected) {
+              await controller.connect();
+              await controller.confirm();
+            }
+            await tester.pumpWidget(panel(controller, locale: locale));
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull, reason: where);
+            expectNoSplitWords(
+              tester,
+              within: find.byKey(const Key('animus-connection-panel')),
+              where: where,
+            );
+            await _openDetails(tester);
+            expect(tester.takeException(), isNull, reason: '$where details');
+            await tester.pumpWidget(const SizedBox());
+            controller.dispose();
+          }
+        }
       }
     }
   });
