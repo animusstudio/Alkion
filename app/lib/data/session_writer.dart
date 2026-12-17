@@ -495,6 +495,8 @@ Future<int> putWorkoutSet(
       sourceRevisionId: sourceRevisionId,
     );
   }
+  // Passes here, as the branch needs the evidence: one check, every write.
+  requireCatalogBytes(tx, ref.kind, fields);
   final projection = Map<String, Object?>.from(fields);
   for (final key
       in projection.keys.where((key) => key.endsWith('_bytes')).toList()) {
