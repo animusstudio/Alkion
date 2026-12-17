@@ -908,8 +908,9 @@ void _validateRecord(
 ) {
   if (_v2(command)) return _validateV2Record(record, command);
   // The sender writes v2 commands only. A v1 command is a retained attempt of
-  // the retired native send, which a reviewed retry can still post when a
-  // catalog selection shares its operation; its record is checked as before.
+  // the retired native send. A reviewed retry never posts one, but `send`
+  // posts and reads back whatever attempt a catalog selection's finish
+  // operation holds; its record is checked as before.
   Never bad() =>
       throw const WorkoutUploadBlocked(AnimusWorkoutSendIssue.invalidResponse);
   final target = uploadMap(command['target']), kind = target['kind'];
