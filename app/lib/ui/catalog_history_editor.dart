@@ -20,7 +20,25 @@ import '../widgets/pending_input.dart';
 import '../util/error_message.dart';
 import '../widgets/w_dialog.dart';
 import 'history_discard_dialog.dart';
-import 'set_editor_sheet.dart' show historyWriteIsPermanent;
+
+/// Whether a History write failed for good: retrying the same prepared
+/// write cannot succeed (the set or workout changed or is gone, a base was
+/// never observed, or the row would hold no catalog bytes). Store recovery
+/// refusals and other errors are transient and keep retrying.
+bool historyWriteIsPermanent(Object error) {
+  if (isStoreRecoveryRefusal(error)) return false;
+  if (errorBucket(error) == ErrorBucket.conflict) return true;
+  return const {
+    catalogBytesRequired,
+    'not_found',
+    'deleted_target',
+    'missing_reference',
+    'set_order_review_required',
+    'invalid_projection_field',
+    'operation_id_reuse',
+    'prepared_action_mismatch',
+  }.contains(errorCategory(error));
+}
 
 /// Typed History corrections use the same metric form and prepared workout
 /// action as logging. Untouched raw quantities are never rebuilt from display.

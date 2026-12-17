@@ -142,8 +142,6 @@
   "sessionFinishWorkout": "Finish workout",
   "sessionEmptyTitle": "Empty workout",
   "sessionEmptySubtitle": "Add your first exercise to begin.",
-  "sessionColWeight": "WEIGHT",
-  "sessionColReps": "REPS",
   "sessionColRir": "RIR",
   "sessionAddSet": "Add set",
   "sessionRemoveExercise": "Remove exercise",
@@ -165,7 +163,6 @@
       }
     }
   },
-  "sessionWarmupShort": "W",
   "sessionRir": "RIR {value}",
   "@sessionRir": {
     "placeholders": {
@@ -267,7 +264,6 @@
   "a11yIncreaseGeneric": "Increase",
   "commonBack": "Back",
   "sessionMinimize": "Minimize",
-  "sessionWeight": "Weight",
   "sessionReps": "Reps",
   "sessionRepsUnit": "reps",
   "sessionReorderExercises": "Reorder exercises",
@@ -443,13 +439,9 @@
       }
     }
   },
-  "historyEditSets": "Edit sets",
   "historyDeleteSessionTitle": "Delete workout?",
   "historyDeleteSessionMessage": "This permanently removes the workout and all its sets. This can't be undone.",
   "historyDeleteSession": "Delete workout",
-  "historyDeleteSetTitle": "Delete set?",
-  "historyDeleteSetMessage": "This permanently removes this set.",
-  "historyDeleteSet": "Delete set",
   "historyResumeWorkout": "Resume workout",
   "historyResumeBlockedTitle": "Workout in progress",
   "historyResumeBlockedMessage": "Finish or discard your current workout before resuming another.",
@@ -1768,22 +1760,6 @@
   "sessionSetStateNotDone": "not done",
   "sessionSetNoValue": "no value",
   "numberEntryInvalid": "Enter a number",
-  "numberEntryMax": "Enter {max} or less",
-  "@numberEntryMax": {
-    "placeholders": {
-      "max": {
-        "type": "String"
-      }
-    }
-  },
-  "numberEntryMin": "Enter {min} or more",
-  "@numberEntryMin": {
-    "placeholders": {
-      "min": {
-        "type": "String"
-      }
-    }
-  },
   "sessionDiscardChangesOnlyMessage": "Your changes to this workout will be lost.",
   "dayViewTitle": "Training day",
   "dayViewEdit": "Edit",

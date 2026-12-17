@@ -7,15 +7,14 @@ import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/catalog_set_values_editor.dart';
 import 'package:alkion/session/log_set_bar.dart';
 import 'package:alkion/session/set_line.dart';
-import 'package:alkion/session/set_values_editor.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/widgets/ruler_picker.dart';
 
 import '../support/app_fonts.dart';
 import '../support/l10n_harness.dart';
 
-// P7: the busy Finish bar, set-line and RIR semantics, typed-entry limits
-// and the coarse duration/distance rulers.
+// P7: the busy Finish bar, set-line and RIR semantics and the coarse
+// duration/distance rulers.
 
 final AppLocalizations _l = lookupAppLocalizations(const Locale('en'));
 
@@ -33,24 +32,6 @@ SetState _s({
   isWarmup: warmup,
   done: done,
 );
-
-UnitService _lb() => UnitService()..setUnit(Unit.lb);
-
-Future<void> _openEntry(WidgetTester tester, String ruler) async {
-  await tester.tap(
-    find.descendant(
-      of: find.byKey(Key(ruler)),
-      matching: find.byKey(const Key('ruler-centre')),
-    ),
-  );
-  await tester.pumpAndSettle();
-}
-
-Future<void> _submit(WidgetTester tester, String text) async {
-  await tester.enterText(find.byKey(const Key('number-entry-field')), text);
-  await tester.tap(find.byKey(const Key('number-entry-done')));
-  await tester.pumpAndSettle();
-}
 
 void main() {
   setUpAll(preloadAppFonts);
@@ -156,81 +137,6 @@ void main() {
         setLineSemanticsLabel(_l, UnitService(), set, 2),
         'Set 2, no value × 6, RIR 1, done',
       );
-    });
-  });
-
-  group('typed entry limits', () {
-    Widget editor({
-      UnitService? unit,
-      List<double>? weights,
-      List<int>? reps,
-    }) => wrapL10n(
-      SingleChildScrollView(
-        child: SizedBox(
-          width: 320,
-          child: SetValuesEditor(
-            weightKg: 100,
-            reps: 6,
-            unit: unit ?? UnitService(),
-            onWeight: (v) => weights?.add(v),
-            onReps: (v) => reps?.add(v),
-          ),
-        ),
-      ),
-    );
-
-    testWidgets('reps outside 1–100 keep the sheet open with a message', (
-      tester,
-    ) async {
-      final reps = <int>[];
-      await tester.pumpWidget(editor(reps: reps));
-      await _openEntry(tester, 'live-reps');
-      for (final (typed, message) in [
-        ('0', _l.numberEntryMin('1')),
-        ('101', _l.numberEntryMax('100')),
-      ]) {
-        await _submit(tester, typed);
-        expect(find.byKey(const Key('number-entry-field')), findsOneWidget);
-        expect(find.text(message), findsOneWidget);
-      }
-      await _submit(tester, '100');
-      expect(find.byKey(const Key('number-entry-field')), findsNothing);
-      expect(reps, [100]);
-      final ruler = tester.widget<RulerPicker>(
-        find.byKey(const Key('live-reps')),
-      );
-      expect((ruler.min, ruler.max), (1.0, 100.0));
-    });
-
-    testWidgets('weight over 500 kg is refused; an unparseable entry too', (
-      tester,
-    ) async {
-      final weights = <double>[];
-      await tester.pumpWidget(editor(weights: weights));
-      await _openEntry(tester, 'live-weight');
-      await _submit(tester, '500.5');
-      expect(find.text(_l.numberEntryMax('500 kg')), findsOneWidget);
-      await _submit(tester, '.');
-      expect(find.text(_l.numberEntryInvalid), findsOneWidget);
-      await _submit(tester, '500');
-      expect(find.byKey(const Key('number-entry-field')), findsNothing);
-      expect(weights, [500]);
-    });
-
-    testWidgets('in lb the limit is 1100 lb and the ruler ends there', (
-      tester,
-    ) async {
-      final weights = <double>[];
-      await tester.pumpWidget(editor(unit: _lb(), weights: weights));
-      expect(
-        tester.widget<RulerPicker>(find.byKey(const Key('live-weight'))).max,
-        1100,
-      );
-      await _openEntry(tester, 'live-weight');
-      await _submit(tester, '1101');
-      expect(find.text(_l.numberEntryMax('1100 lb')), findsOneWidget);
-      await _submit(tester, '1100');
-      expect(weights.single, closeTo(UnitService.toKg(1100, Unit.lb), .01));
     });
   });
 

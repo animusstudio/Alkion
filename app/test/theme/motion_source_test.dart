@@ -35,10 +35,6 @@ const _allowed = <String, ({int count, String reason})>{
     count: 1,
     reason: 'a 120 ms poll interval, not an animation',
   ),
-  'lib/ui/set_editor_sheet.dart': (
-    count: 1,
-    reason: 'the 400 ms save debounce timer',
-  ),
   'lib/catalog_ui/catalog_loading.dart': (
     count: 1,
     reason: 'the 300 ms limit on holding the first frame for the splash',

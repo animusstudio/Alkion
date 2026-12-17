@@ -821,16 +821,6 @@ void main() {
         'fields': {'weight_kg': '60.00', 'reps': 8, 'rir': null},
       };
       await expectRefused(
-        () => sessions.addSet(
-          'catalog-workout',
-          custom.exercise.id,
-          weightKg: '60.00',
-          reps: 8,
-          rir: null,
-          isWarmup: false,
-        ),
-      );
-      await expectRefused(
         () => sessions.commitPrepared(
           sessions.prepareHistoryEdit('catalog-workout', 1, {
             'mode': 'add',

@@ -1,6 +1,7 @@
 import 'package:alkion/data/exercise_repository.dart' show catalogBytesRequired;
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/ui/set_editor_sheet.dart' show historyWriteIsPermanent;
+import 'package:alkion/ui/catalog_history_editor.dart'
+    show historyWriteIsPermanent;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

@@ -7,7 +7,6 @@ import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/exercise_block.dart';
-import 'package:alkion/ui/set_editor_sheet.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/widgets/fit_label.dart';
 import 'package:flutter/material.dart';
@@ -15,14 +14,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/l10n_harness.dart';
 import '../support/screen_harness.dart';
-import '../ui/set_editor_sheet_test.dart' show FakeSessionRepository;
 
 /// Store follow-ups E6 (with E2 and E3): a catalog row migrated from an older
 /// build can still hold a muscle and a start weight. The app no longer reads
 /// either: the bytes stay as they are after a read and after an edit, the
-/// live sub-label shows no muscle, the History set editor seeds 0 and the
-/// sets added to its live block equal those for the v8 values ('' / NULL /
-/// NULL).
+/// live sub-label shows no muscle and the sets added to its live block equal
+/// those for the v8 values ('' / NULL / NULL).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -200,8 +197,7 @@ void main() {
     );
   });
 
-  testWidgets('the live sub-label shows no muscle and the History set editor '
-      'seeds 0', (tester) async {
+  testWidgets('the live sub-label shows no muscle', (tester) async {
     final dir = (await tester.runAsync(
       () => Directory.systemTemp.createTemp('alkion-migrated-inert-ui-'),
     ))!;
@@ -251,29 +247,5 @@ void main() {
       expect(label?.trimLeft().startsWith('·'), isNot(isTrue));
     }
     expect(find.textContaining(l.muscleChest), findsNothing);
-
-    final repo = FakeSessionRepository();
-    await tester.pumpWidget(
-      wrapL10n(
-        SetEditorSheet(
-          block: ExerciseBlockData(
-            exerciseId: exercise.id,
-            sets: const [],
-            topWeight: 0,
-            topReps: 0,
-            isPr: false,
-          ),
-          exercise: exercise,
-          sessionId: 'session-1',
-          sessionRepo: repo,
-          units: UnitService(),
-          workoutRevision: 7,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('add-set')));
-    await tester.pumpAndSettle();
-    expect(repo.addCalls.single.weightKg, '0.00');
   });
 }

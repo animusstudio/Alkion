@@ -5,9 +5,7 @@ import 'package:alkion/ui/history_screen.dart';
 import 'package:alkion/ui/bodyweight_view.dart';
 import 'dart:io';
 import 'dart:convert';
-import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_repository.dart';
-import 'package:alkion/ui/set_editor_sheet.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/schema.dart';
@@ -276,75 +274,6 @@ void main() {
       }
     },
   );
-  for (final raw in [null, '', 'unknown', 0]) {
-    testWidgets(
-      'review F2 actual History sheet preserves unavailable reps $raw distinct from known zero',
-      (tester) async {
-        final h = ScreenHarness();
-        await h.open(
-          tester,
-          seed: (db) async {
-            await db.execute(
-              "INSERT INTO exercises(id,name)VALUES('e','Synthetic')",
-            );
-            await db.execute(
-              "INSERT INTO sessions(id,date)VALUES('s','2026-10-15')",
-            );
-            await db.execute(
-              "INSERT INTO sets(id,session_id,exercise_id,set_number,weight_kg,reps,is_warmup,is_top_set,is_pr)VALUES('set','s','e',1,'80.0000',?,0,1,0)",
-              [raw],
-            );
-          },
-        );
-        try {
-          final repo = SessionRepository.local(h.database);
-          final sets = (await tester.runAsync(() => repo.setsForSession('s')))!;
-          final block = repo.groupIntoBlocks(sets).single;
-          await tester.pumpWidget(
-            h.wrap(
-              Scaffold(
-                body: SetEditorSheet(
-                  block: block,
-                  exercise: const Exercise(
-                    id: 'e',
-                    name: 'Synthetic',
-                    slug: '',
-                    compound: false,
-                    isTemplate: false,
-                  ),
-                  sessionId: 's',
-                  sessionRepo: repo,
-                  units: h.units,
-                ),
-              ),
-            ),
-          );
-          await settleReal(tester);
-          final texts = tester
-              .widgetList<RichText>(find.byType(RichText))
-              .map((w) => w.text.toPlainText())
-              .toList();
-          await tester.runAsync(
-            () => File('${h.database.store.path}.display.json').writeAsString(
-              jsonEncode({'raw': raw, 'texts': texts}),
-              flush: true,
-            ),
-          );
-          expect(
-            texts.any(
-              (s) => RegExp(raw == 0 ? r'×\s*0\b' : r'×\s*—').hasMatch(s),
-            ),
-            isTrue,
-            reason: 'unavailable source reps must not be factual0',
-          );
-          expect(tester.takeException(), isNull);
-        } finally {
-          await h.unmount(tester);
-          await h.close();
-        }
-      },
-    );
-  }
   for (final after in [false, true]) {
     testWidgets(
       'F5 actual History delete retains owed frozen action through ${after ? 'forwarded' : 'refused'} real COMMIT, disposal and lifecycle barriers',

@@ -16,7 +16,6 @@ import 'package:alkion/ui/catalog_history_editor.dart';
 import 'package:alkion/ui/history_screen.dart';
 import 'package:alkion/ui/progress_exercise_picker.dart';
 import 'package:alkion/ui/progress_muscles.dart';
-import 'package:alkion/ui/set_editor_sheet.dart';
 import 'package:alkion/ui/training_preferences_sheet.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/widgets/number_entry_sheet.dart';
@@ -115,18 +114,6 @@ class _Sessions implements SessionRepository {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
-
-final _plainSet = LoggedSet(
-  id: 's1',
-  exerciseId: 'bench',
-  setNumber: 1,
-  weightKg: 100,
-  reps: 5,
-  rir: 1,
-  isWarmup: false,
-  isTopSet: true,
-  isPr: false,
-);
 
 final _catalogSet = LoggedSet(
   id: 'c1',
@@ -415,14 +402,6 @@ final _sites = <_Site>[
     open: _tapOpen,
   ),
   _Site(
-    'History set editor',
-    tall: false,
-    host: () => _history(_Sessions([_plainSet])),
-    prepare: _expand,
-    open: _openRow('Bench'),
-    content: find.byType(SetEditorSheet),
-  ),
-  _Site(
     'History catalog editor',
     tall: true,
     host: () => _history(_Sessions([_catalogSet])),
@@ -475,7 +454,7 @@ void main() {
 
   test('every sheet the app opens is listed once', () {
     expect(_sites.map((s) => s.name).toSet(), hasLength(_sites.length));
-    expect(_sites, hasLength(18));
+    expect(_sites, hasLength(17));
   });
 
   for (final site in _sites) {
