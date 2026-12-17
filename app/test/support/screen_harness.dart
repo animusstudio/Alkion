@@ -538,7 +538,8 @@ Finder verticalScrollableIn(Finder within) => find
     .first;
 
 /// Scrolls the vertical list under [within] until [target] is built, then
-/// brings it on screen.
+/// brings it on screen. Scans the list again, after a short settle, while the
+/// target is not built yet, up to 25 rounds.
 Future<void> scrollIntoView(
   WidgetTester tester,
   Finder within,
@@ -547,22 +548,37 @@ Future<void> scrollIntoView(
   final position = tester
       .state<ScrollableState>(verticalScrollableIn(within))
       .position;
-  for (
-    var i = 0;
-    i < 40 &&
-        target.evaluate().isEmpty &&
-        position.pixels < position.maxScrollExtent;
-    i++
-  ) {
-    position.jumpTo(
-      math.min(
-        position.pixels + position.viewportDimension / 2,
-        position.maxScrollExtent,
-      ),
-    );
-    await settleReal(tester, ticks: 2);
+  // A screen may build the target only after its streams emit, so a scroll
+  // that reaches the end first waits and scans the list again from the top.
+  var rounds = 0;
+  for (; rounds < 25 && target.evaluate().isEmpty; rounds++) {
+    if (rounds > 0) {
+      await settleReal(tester, ticks: 4);
+      if (target.evaluate().isNotEmpty) break;
+      position.jumpTo(position.minScrollExtent);
+      await settleReal(tester, ticks: 2);
+    }
+    for (
+      var i = 0;
+      i < 40 &&
+          target.evaluate().isEmpty &&
+          position.pixels < position.maxScrollExtent;
+      i++
+    ) {
+      position.jumpTo(
+        math.min(
+          position.pixels + position.viewportDimension / 2,
+          position.maxScrollExtent,
+        ),
+      );
+      await settleReal(tester, ticks: 2);
+    }
   }
-  expect(target, findsWidgets, reason: 'scrolled $within without finding it');
+  expect(
+    target,
+    findsWidgets,
+    reason: 'scrolled $within to its end in $rounds rounds without finding it',
+  );
   await tester.ensureVisible(target.first);
   await settleReal(tester, ticks: 2);
 }
