@@ -203,7 +203,10 @@ to 3 and prints an `in_app_restore` field: restorable, or "not restorable
 here" for schema versions below 8. Its `container` field also reports
 `compression` (`gzip`, or `none` for versions 1 and 2) and `snapshot_bytes`.
 Run it on the copy you took off the device before installing a build that
-cannot restore it.
+cannot restore it. Known limit: the host verifier does not apply the legacy
+check below, so its `in_app_restore` field still says "restorable" for a
+backup at schema 8 or 9 that the app refuses as
+`restore_backup_legacy_profile`.
 
 New backups hold schema 9 ([storage](storage.md#compact-catalog-set-evidence-schema-9)),
 which marks compact catalog set evidence. A build of schema 8 refuses such a
@@ -213,10 +216,16 @@ evidence. Its verifier and restore refuse a version 3 container even earlier,
 as `backup_version_unsupported`. Going back to a schema-8 build therefore needs
 a backup that build made.
 
-A version 8 backup of a profile that the legacy check would refuse (see
-[storage](storage.md#legacy-profile-gate)) is not made restorable by the
-version floor: the store refuses to open its snapshot. A replace restore over a
-legacy-refused profile is refused with `legacy_profile_preserved`.
+A backup at schema 8 or 9 whose snapshot the legacy check would refuse at
+open (see [storage](storage.md#legacy-profile-gate)) is refused in the app as
+`restore_backup_legacy_profile`, before anything is staged, moved aside or
+selected. In-app verification applies the open-time check's own rule to the
+inspection copy, after the inventory check. The screens say that the backup
+comes from an older version of the app and cannot be restored. Below schema 8
+the answer stays `restore_backup_too_old`. A pending restore that an older
+build staged is not verified again: the legacy check refuses the result at its
+next open. A replace restore over a legacy-refused profile is refused with
+`legacy_profile_preserved`.
 
 ## Backup screen
 
