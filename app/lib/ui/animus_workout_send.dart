@@ -16,7 +16,8 @@ import '../widgets/w_dialog.dart';
 import 'animus_recovery_review.dart';
 
 /// What the front of a History send says when it did not go through: five
-/// failures, and a workout that can never be sent.
+/// failures that another try may fix, one that it does not, and a workout
+/// that can never be sent.
 enum AnimusSendMessage {
   /// Animus could not be reached; trying again may work.
   offline,
@@ -35,14 +36,32 @@ enum AnimusSendMessage {
   /// Anything else, unknown errors included. The reason stays under Details.
   failed,
 
+  /// A failure another try does not fix, such as values the server refused
+  /// or a recovery review that must come first: Details says why.
+  failedDetails,
+
   /// Refused before any request, and refused again on every try: the
   /// workout stays on this device. Never offered as something to try again.
   staysLocal,
 }
 
+/// Whether [selection] can be sent or tried again, a connection aside.
+bool animusSendRetryable(AnimusWorkoutSelection? selection) =>
+    selection == null ||
+    selection.issue != AnimusWorkoutSendIssue.recoveryBlocked &&
+        (selection.selectionId.isEmpty || selection.canRetry);
+
+/// Whether [message] is one that another try may fix, so the front offers
+/// Try again.
+bool animusSendOffersRetry(AnimusSendMessage? message) =>
+    message != null &&
+    message != AnimusSendMessage.staysLocal &&
+    message != AnimusSendMessage.failedDetails;
+
 /// The one mapping from a send's state to its front message, or null when
 /// there is nothing to report ([selection] ready, sending or sent).
-/// [localFailure] is a local read or send error with no durable state.
+/// [localFailure] is a local read or send error with no durable state. A
+/// failure that cannot be tried again never reads as one that can.
 AnimusSendMessage? animusSendMessage(
   AnimusWorkoutSelection? selection, {
   bool localFailure = false,
@@ -56,7 +75,7 @@ AnimusSendMessage? animusSendMessage(
       status == AnimusWorkoutSendStatus.sent) {
     return null;
   }
-  return switch (selection.issue) {
+  final message = switch (selection.issue) {
     AnimusWorkoutSendIssue.network => AnimusSendMessage.offline,
     AnimusWorkoutSendIssue.notConnected => AnimusSendMessage.signInAgain,
     AnimusWorkoutSendIssue.accessDenied ||
@@ -72,6 +91,9 @@ AnimusSendMessage? animusSendMessage(
       AnimusSendMessage.staysLocal,
     _ => AnimusSendMessage.failed,
   };
+  return animusSendOffersRetry(message) && !animusSendRetryable(selection)
+      ? AnimusSendMessage.failedDetails
+      : message;
 }
 
 String animusSendMessageText(AppLocalizations l, AnimusSendMessage message) =>
@@ -81,6 +103,7 @@ String animusSendMessageText(AppLocalizations l, AnimusSendMessage message) =>
       AnimusSendMessage.wrongAccount => l.animusSendWrongAccount,
       AnimusSendMessage.needsUpdate => l.animusSendNeedsUpdate,
       AnimusSendMessage.failed => l.animusSendFailed,
+      AnimusSendMessage.failedDetails => l.animusSendFailedDetails,
       AnimusSendMessage.staysLocal => l.animusSendUnsupported,
     };
 
@@ -108,8 +131,13 @@ class _AnimusWorkoutSendPanelState extends State<AnimusWorkoutSendPanel> {
   AnimusWorkoutSelection? _selection;
 
   /// The last refusal of `select`: nothing was frozen, so no later read
-  /// returns it; shown while no frozen selection exists.
+  /// returns it; shown while no frozen selection exists, until the
+  /// connection changes or a send starts or ends.
   AnimusWorkoutSelection? _refusal;
+
+  /// What the last notifications showed, to see a change in them.
+  bool? _senderBusy;
+  Object? _connectionSeen;
   bool _working = false;
   bool _localFailure = false;
   bool _details = false;
@@ -123,14 +151,46 @@ class _AnimusWorkoutSendPanelState extends State<AnimusWorkoutSendPanel> {
     if (identical(sender, _sender) && identical(connection, _connection)) {
       return;
     }
-    _sender?.removeListener(_refresh);
-    _connection?.removeListener(_refresh);
+    _sender?.removeListener(_senderChanged);
+    _connection?.removeListener(_connectionChanged);
     _sender = sender;
     _connection = connection;
-    _sender?.addListener(_refresh);
-    _connection?.addListener(_refresh);
+    _sender?.addListener(_senderChanged);
+    _connection?.addListener(_connectionChanged);
     _selection = null;
     _refusal = null;
+    _senderBusy = sender?.busy;
+    _connectionSeen = _connectionState(connection);
+    _refresh();
+  }
+
+  static Object? _connectionState(AnimusConnectionController? connection) => (
+    connection?.state,
+    connection?.confirmed,
+    connection?.identity?.issuer,
+    connection?.identity?.subject,
+  );
+
+  /// A send started or ended: a refusal from before it no longer holds. The
+  /// notification that ends this panel's own `select` comes before its
+  /// refusal is kept, and the sender was not seen busy before it.
+  void _senderChanged() {
+    final busy = _sender?.busy;
+    if (busy != _senderBusy) {
+      _senderBusy = busy;
+      _refusal = null;
+    }
+    _refresh();
+  }
+
+  /// A connect, disconnect or another account: a refusal such as "Can't
+  /// reach Animus" no longer holds.
+  void _connectionChanged() {
+    final seen = _connectionState(_connection);
+    if (seen != _connectionSeen) {
+      _connectionSeen = seen;
+      _refusal = null;
+    }
     _refresh();
   }
 
@@ -222,8 +282,8 @@ class _AnimusWorkoutSendPanelState extends State<AnimusWorkoutSendPanel> {
   @override
   void dispose() {
     ++_readEpoch;
-    _sender?.removeListener(_refresh);
-    _connection?.removeListener(_refresh);
+    _sender?.removeListener(_senderChanged);
+    _connection?.removeListener(_connectionChanged);
     super.dispose();
   }
 
@@ -247,13 +307,12 @@ class _AnimusWorkoutSendPanelState extends State<AnimusWorkoutSendPanel> {
         _working || sender.busy || connection.busy || review?.busy == true;
     final message = animusSendMessage(selection, localFailure: _localFailure);
     final sent = status == AnimusWorkoutSendStatus.sent;
-    final allowed =
-        connected &&
-        !busy &&
-        (selection == null ||
-            selection.issue != AnimusWorkoutSendIssue.recoveryBlocked &&
-                (selection.selectionId.isEmpty || selection.canRetry));
-    final canSend = allowed && !sent && message != AnimusSendMessage.staysLocal;
+    final allowed = connected && !busy && animusSendRetryable(selection);
+    final canSend =
+        allowed &&
+        !sent &&
+        message != AnimusSendMessage.staysLocal &&
+        message != AnimusSendMessage.failedDetails;
     final front = status == AnimusWorkoutSendStatus.sending
         ? l.animusSendSending
         : message == null
@@ -285,7 +344,8 @@ class _AnimusWorkoutSendPanelState extends State<AnimusWorkoutSendPanel> {
             !_working &&
             status != AnimusWorkoutSendStatus.sending)
           Text(l.animusSendBusy, style: dim),
-        if (!connected && message != AnimusSendMessage.signInAgain)
+        // Sent stays Sent with no connection; nothing asks to connect.
+        if (!connected && !sent && message != AnimusSendMessage.signInAgain)
           Text(l.animusSendConnectInProfile, style: dim),
         Align(
           alignment: Alignment.centerLeft,
@@ -296,14 +356,14 @@ class _AnimusWorkoutSendPanelState extends State<AnimusWorkoutSendPanel> {
             child: Text(
               sent
                   ? l.animusSendSent
-                  : message != null && message != AnimusSendMessage.staysLocal
+                  : animusSendOffersRetry(message)
                   ? l.animusSendRetry
                   : l.animusSend,
               style: WorkoutType.body(size: 14),
             ),
           ),
         ),
-        if (!connected && widget.onOpenProfile != null)
+        if (!connected && !sent && widget.onOpenProfile != null)
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(

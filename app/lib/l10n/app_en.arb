@@ -1579,7 +1579,7 @@
   "animusSend": "Send to Animus",
   "animusSendRetry": "Try again",
   "animusSendVerifyCopy": "Verify sent copy",
-  "animusSendPreparing": "Preparing selected workout…",
+  "animusSendPreparing": "Preparing workout…",
   "animusSendSending": "Sending to Animus…",
   "animusSendSent": "Sent to Animus",
   "animusSendSentVerified": "Sent to Animus · copy verified",
@@ -1610,9 +1610,10 @@
   "animusSendConnectionBusy": "A selected workout is sending from History. Disconnecting stops further requests; an uncertain result is kept for retry.",
   "animusSendOffline": "Can't reach Animus. Check your connection and try again.",
   "animusSendSignInAgain": "Sign in again: tap Reconnect in Profile.",
-  "animusSendWrongAccount": "Wrong Animus account. Nothing more is sent.",
+  "animusSendWrongAccount": "Wrong Animus account. Change it in Profile, then try again.",
   "animusSendNeedsUpdate": "Animus needs an update. The workout is kept to send later.",
   "animusSendFailed": "Couldn't send. Try again.",
+  "animusSendFailedDetails": "Couldn't send. See Details.",
   "animusSendServerReason": "Reason from Animus: {reason}",
   "@animusSendConfirmBody": {
     "placeholders": {

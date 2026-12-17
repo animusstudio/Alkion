@@ -565,6 +565,45 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the Details toggle is one button node with its expanded state', (
+    tester,
+  ) async {
+    final l = lookupAppLocalizations(const Locale('en'));
+    final controller = AnimusConnectionController(
+      config: syntheticAnimusConfig(),
+      auth: _Auth(),
+      probe: _Probe(),
+    );
+    addTearDown(controller.dispose);
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(panel(controller));
+    await tester.pumpAndSettle();
+    final toggle = find.byKey(const Key('animus-details'));
+    expect(
+      tester.getSemantics(toggle),
+      containsSemantics(
+        label: l.animusDetails,
+        isButton: true,
+        hasTapAction: true,
+        hasExpandedState: true,
+        isExpanded: false,
+      ),
+    );
+    await _openDetails(tester);
+    expect(
+      tester.getSemantics(toggle),
+      containsSemantics(
+        label: l.animusDetails,
+        isButton: true,
+        hasTapAction: true,
+        hasExpandedState: true,
+        isExpanded: true,
+      ),
+    );
+    semantics.dispose();
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a sign-in that waits for confirmation keeps its account and '
       'space on the front, with no Details', (tester) async {
     final controller = AnimusConnectionController(

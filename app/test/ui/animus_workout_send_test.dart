@@ -82,7 +82,7 @@ class _Sender extends ChangeNotifier implements AnimusWorkoutSendPort {
     return current = _selection();
   }
 
-  void publish(AnimusWorkoutSelection value) {
+  void publish(AnimusWorkoutSelection? value) {
     current = value;
     notifyListeners();
   }
@@ -904,133 +904,210 @@ void main() {
         uncertain = AnimusWorkoutSendStatus.uncertain,
         review = AnimusWorkoutSendStatus.needsReview,
         unsupported = AnimusWorkoutSendStatus.unsupported;
+    const failed = AnimusSendMessage.failed,
+        failedDetails = AnimusSendMessage.failedDetails,
+        staysLocal = AnimusSendMessage.staysLocal;
+    // One row: the state, its front message, and whether the button can be
+    // pressed while connected. [frozen] is false for what `select` refuses
+    // with, which freezes nothing.
+    ({
+      AnimusWorkoutSendStatus status,
+      AnimusWorkoutSendIssue? issue,
+      AnimusSendMessage? message,
+      bool enabled,
+      bool frozen,
+    })
+    row(
+      AnimusWorkoutSendStatus status,
+      AnimusWorkoutSendIssue? issue,
+      AnimusSendMessage? message, {
+      required bool enabled,
+      bool frozen = true,
+    }) => (
+      status: status,
+      issue: issue,
+      message: message,
+      enabled: enabled,
+      frozen: frozen,
+    );
     // Every issue, with the states the sender gives it. A new issue must be
-    // added here: the last case checks that every issue is listed.
-    final cases =
-        <
-          (AnimusWorkoutSendStatus, AnimusWorkoutSendIssue?, AnimusSendMessage?)
-        >[
-          (ready, null, null),
-          (sending, null, null),
-          (sent, null, null),
-          (sent, AnimusWorkoutSendIssue.readBackFailed, null),
-          (
-            uncertain,
-            AnimusWorkoutSendIssue.network,
-            AnimusSendMessage.offline,
-          ),
-          (
-            unsupported,
-            AnimusWorkoutSendIssue.network,
-            AnimusSendMessage.offline,
-          ),
-          (
-            review,
-            AnimusWorkoutSendIssue.notConnected,
-            AnimusSendMessage.signInAgain,
-          ),
-          (
-            review,
-            AnimusWorkoutSendIssue.accessDenied,
-            AnimusSendMessage.wrongAccount,
-          ),
-          (
-            review,
-            AnimusWorkoutSendIssue.differentScope,
-            AnimusSendMessage.wrongAccount,
-          ),
-          (
-            unsupported,
-            AnimusWorkoutSendIssue.differentScope,
-            AnimusSendMessage.wrongAccount,
-          ),
-          (
-            review,
-            AnimusWorkoutSendIssue.capabilityMissing,
-            AnimusSendMessage.needsUpdate,
-          ),
-          (
-            unsupported,
-            AnimusWorkoutSendIssue.capabilityMissing,
-            AnimusSendMessage.needsUpdate,
-          ),
-          // A server refusal of the values: generic, its reason in Details.
-          (
-            review,
-            AnimusWorkoutSendIssue.invalidValues,
-            AnimusSendMessage.failed,
-          ),
-          // Refused locally before anything was frozen: refused every time.
-          (
-            unsupported,
-            AnimusWorkoutSendIssue.invalidValues,
-            AnimusSendMessage.staysLocal,
-          ),
-          (
-            review,
-            AnimusWorkoutSendIssue.unsupportedWorkout,
-            AnimusSendMessage.staysLocal,
-          ),
-          (
-            unsupported,
-            AnimusWorkoutSendIssue.unsupportedWorkout,
-            AnimusSendMessage.staysLocal,
-          ),
-          (
-            unsupported,
-            AnimusWorkoutSendIssue.unsupportedDefinition,
-            AnimusSendMessage.staysLocal,
-          ),
-          (
-            unsupported,
-            AnimusWorkoutSendIssue.missingTimeEvidence,
-            AnimusSendMessage.staysLocal,
-          ),
-          (
-            review,
-            AnimusWorkoutSendIssue.requestTooLarge,
-            AnimusSendMessage.staysLocal,
-          ),
-          (
-            review,
-            AnimusWorkoutSendIssue.dependencyFailed,
-            AnimusSendMessage.failed,
-          ),
-          (
-            uncertain,
-            AnimusWorkoutSendIssue.invalidResponse,
-            AnimusSendMessage.failed,
-          ),
-          (
-            uncertain,
-            AnimusWorkoutSendIssue.localCommitUncertain,
-            AnimusSendMessage.failed,
-          ),
-          (
-            uncertain,
-            AnimusWorkoutSendIssue.cancelled,
-            AnimusSendMessage.failed,
-          ),
-          (
-            review,
-            AnimusWorkoutSendIssue.recoveryBlocked,
-            AnimusSendMessage.failed,
-          ),
-          (unsupported, AnimusWorkoutSendIssue.busy, AnimusSendMessage.failed),
-          (uncertain, null, AnimusSendMessage.failed),
-          (review, null, AnimusSendMessage.failed),
-        ];
+    // added here: the mapping test checks that every issue is listed.
+    final cases = [
+      row(ready, null, null, enabled: true),
+      row(sending, null, null, enabled: false),
+      row(sent, null, null, enabled: false),
+      row(sent, AnimusWorkoutSendIssue.readBackFailed, null, enabled: false),
+      row(
+        uncertain,
+        AnimusWorkoutSendIssue.network,
+        AnimusSendMessage.offline,
+        enabled: true,
+      ),
+      row(
+        unsupported,
+        AnimusWorkoutSendIssue.network,
+        AnimusSendMessage.offline,
+        enabled: true,
+        frozen: false,
+      ),
+      // Enabled once connected; while disconnected see its own test.
+      row(
+        review,
+        AnimusWorkoutSendIssue.notConnected,
+        AnimusSendMessage.signInAgain,
+        enabled: true,
+      ),
+      // The stored issue stays until a new attempt: after the account is
+      // changed, Try again must still be pressable.
+      row(
+        review,
+        AnimusWorkoutSendIssue.accessDenied,
+        AnimusSendMessage.wrongAccount,
+        enabled: true,
+      ),
+      row(
+        review,
+        AnimusWorkoutSendIssue.differentScope,
+        AnimusSendMessage.wrongAccount,
+        enabled: true,
+      ),
+      row(
+        unsupported,
+        AnimusWorkoutSendIssue.differentScope,
+        AnimusSendMessage.wrongAccount,
+        enabled: true,
+        frozen: false,
+      ),
+      row(
+        review,
+        AnimusWorkoutSendIssue.capabilityMissing,
+        AnimusSendMessage.needsUpdate,
+        enabled: true,
+      ),
+      row(
+        unsupported,
+        AnimusWorkoutSendIssue.capabilityMissing,
+        AnimusSendMessage.needsUpdate,
+        enabled: true,
+        frozen: false,
+      ),
+      // A server refusal of the values: not tried again, Details says why.
+      row(
+        review,
+        AnimusWorkoutSendIssue.invalidValues,
+        failedDetails,
+        enabled: false,
+      ),
+      // Refused locally before anything was frozen: refused every time.
+      row(
+        unsupported,
+        AnimusWorkoutSendIssue.invalidValues,
+        staysLocal,
+        enabled: false,
+        frozen: false,
+      ),
+      row(
+        review,
+        AnimusWorkoutSendIssue.unsupportedWorkout,
+        staysLocal,
+        enabled: false,
+      ),
+      row(
+        unsupported,
+        AnimusWorkoutSendIssue.unsupportedWorkout,
+        staysLocal,
+        enabled: false,
+      ),
+      row(
+        unsupported,
+        AnimusWorkoutSendIssue.unsupportedWorkout,
+        staysLocal,
+        enabled: false,
+        frozen: false,
+      ),
+      row(
+        unsupported,
+        AnimusWorkoutSendIssue.unsupportedDefinition,
+        staysLocal,
+        enabled: false,
+      ),
+      row(
+        unsupported,
+        AnimusWorkoutSendIssue.missingTimeEvidence,
+        staysLocal,
+        enabled: false,
+        frozen: false,
+      ),
+      row(
+        review,
+        AnimusWorkoutSendIssue.requestTooLarge,
+        staysLocal,
+        enabled: false,
+      ),
+      row(
+        review,
+        AnimusWorkoutSendIssue.dependencyFailed,
+        failed,
+        enabled: true,
+      ),
+      row(
+        uncertain,
+        AnimusWorkoutSendIssue.invalidResponse,
+        failed,
+        enabled: true,
+      ),
+      row(
+        uncertain,
+        AnimusWorkoutSendIssue.localCommitUncertain,
+        failed,
+        enabled: true,
+      ),
+      row(uncertain, AnimusWorkoutSendIssue.cancelled, failed, enabled: true),
+      // The recovery review comes first: Details holds it.
+      row(
+        review,
+        AnimusWorkoutSendIssue.recoveryBlocked,
+        failedDetails,
+        enabled: false,
+      ),
+      row(
+        unsupported,
+        AnimusWorkoutSendIssue.busy,
+        failed,
+        enabled: true,
+        frozen: false,
+      ),
+      row(uncertain, null, failed, enabled: true),
+      row(review, null, failed, enabled: true),
+    ];
+    AnimusWorkoutSelection selectionOf(
+      ({
+        AnimusWorkoutSendStatus status,
+        AnimusWorkoutSendIssue? issue,
+        AnimusSendMessage? message,
+        bool enabled,
+        bool frozen,
+      })
+      c,
+    ) => _selection(
+      status: c.status,
+      issue: c.issue,
+      selectionId: c.frozen ? 'original-frozen-selection' : '',
+      serverReason: c.issue == AnimusWorkoutSendIssue.invalidValues && c.frozen
+          ? 'measurement_mismatch'
+          : null,
+    );
 
     test('one function maps every state to one of the messages', () {
-      for (final (status, issue, message) in cases) {
+      for (final c in cases) {
         expect(
-          animusSendMessage(_selection(status: status, issue: issue)),
-          message,
-          reason: '$status $issue',
+          animusSendMessage(selectionOf(c)),
+          c.message,
+          reason: '${c.status} ${c.issue} frozen ${c.frozen}',
         );
       }
       expect(
-        {for (final c in cases) ?c.$2},
+        {for (final c in cases) ?c.issue},
         AnimusWorkoutSendIssue.values.toSet(),
         reason: 'every issue has a case',
       );
@@ -1053,53 +1130,74 @@ void main() {
       );
     });
 
-    testWidgets('the front shows only the mapped message; the reason and '
-        'the server reason stay under Details', (tester) async {
+    testWidgets('the front shows only the mapped message and never offers a '
+        'Try again it cannot do; the reasons stay under Details', (
+      tester,
+    ) async {
       await connect();
       final l = lookupAppLocalizations(const Locale('en'));
-      for (final (status, issue, message) in cases) {
-        if (message == null || issue == null) continue;
-        sender.current = _selection(
-          status: status,
-          issue: issue,
-          serverReason: issue == AnimusWorkoutSendIssue.invalidValues
-              ? 'measurement_mismatch'
-              : null,
-        );
+      for (final c in cases) {
+        sender.current = selectionOf(c);
         await tester.pumpWidget(_wrap(sender, connection));
         await _pump(tester);
-        final where = '$status $issue';
-        final front = tester.widget<Text>(find.byKey(_frontKey)).data;
-        expect(front, animusSendMessageText(l, message), reason: where);
-        expect(find.byKey(_frontKey), findsOneWidget, reason: where);
+        final where = '${c.status} ${c.issue} frozen ${c.frozen}';
+        final message = c.message;
+        final front = find.byKey(_frontKey);
+        final frontText = front.evaluate().isEmpty
+            ? ''
+            : tester.widget<Text>(front).data!;
+        if (message != null) {
+          expect(frontText, animusSendMessageText(l, message), reason: where);
+        } else if (c.status != sending) {
+          expect(front, findsNothing, reason: where);
+        }
         expect(find.textContaining('_'), findsNothing, reason: where);
         expect(
           find.byKey(const Key('animus-workout-send-reason')),
           findsNothing,
           reason: where,
         );
-        // Try again is offered for a failure, never for a workout that
-        // stays on this device.
-        final label = find.descendant(
-          of: find.byKey(_sendKey),
-          matching: find.byType(Text),
-        );
+        final button = tester.widget<TextButton>(find.byKey(_sendKey));
+        final label = tester
+            .widget<Text>(
+              find.descendant(
+                of: find.byKey(_sendKey),
+                matching: find.byType(Text),
+              ),
+            )
+            .data!;
+        expect(button.onPressed != null, c.enabled, reason: '$where enabled');
         expect(
-          tester.widget<Text>(label).data,
-          message == AnimusSendMessage.staysLocal
-              ? l.animusSend
-              : l.animusSendRetry,
+          label,
+          c.status == sent
+              ? l.animusSendSent
+              : animusSendOffersRetry(message)
+              ? l.animusSendRetry
+              : l.animusSend,
           reason: where,
         );
+        // The rule: Try again, in the message or on the button, only where
+        // the button can be pressed.
+        final offersRetry =
+            label == l.animusSendRetry ||
+            frontText.toLowerCase().contains(l.animusSendRetry.toLowerCase());
+        if (offersRetry) {
+          expect(button.onPressed, isNotNull, reason: '$where: Try again');
+        }
+        if (!c.enabled && c.status != sending && c.status != sent) {
+          expect(label, l.animusSend, reason: '$where: disabled reads Send');
+        }
         await _openDetails(tester);
-        expect(
-          find.byKey(const Key('animus-workout-send-reason')),
-          findsOneWidget,
-          reason: where,
-        );
+        if (c.issue != null && c.status != sent) {
+          expect(
+            find.byKey(const Key('animus-workout-send-reason')),
+            findsOneWidget,
+            reason: where,
+          );
+        }
         expect(
           find.text(l.animusSendServerReason('measurement_mismatch')),
-          issue == AnimusWorkoutSendIssue.invalidValues
+          c.issue == AnimusWorkoutSendIssue.invalidValues && c.frozen
               ? findsOneWidget
               : findsNothing,
           reason: where,
@@ -1207,6 +1305,140 @@ void main() {
       expect(auth.calls, 0);
       await tester.pumpWidget(const SizedBox());
     });
+  });
+
+  testWidgets('a sent workout shows Sent with no connection and asks for '
+      'none; the copy check waits for one', (tester) async {
+    final l = lookupAppLocalizations(const Locale('en'));
+    for (final selection in [
+      _selection(status: AnimusWorkoutSendStatus.sent, verified: true),
+      _selection(
+        status: AnimusWorkoutSendStatus.sent,
+        issue: AnimusWorkoutSendIssue.readBackFailed,
+      ),
+    ]) {
+      sender.current = selection;
+      await tester.pumpWidget(_wrap(sender, connection));
+      await _pump(tester);
+      final where = '${selection.issue}';
+      expect(connection.confirmed, isFalse);
+      expect(find.text(l.animusSendSent), findsOneWidget, reason: where);
+      expect(
+        tester.widget<TextButton>(find.byKey(_sendKey)).onPressed,
+        isNull,
+        reason: where,
+      );
+      expect(find.byKey(_frontKey), findsNothing, reason: where);
+      expect(find.text(l.animusSendConnectInProfile), findsNothing);
+      expect(find.text(l.animusSendSignInAgain), findsNothing);
+      await _openDetails(tester);
+      expect(find.byKey(_verifyKey), findsNothing, reason: where);
+      await tester.pumpWidget(const SizedBox());
+    }
+    // Connected, the copy check that failed is offered under Details.
+    await connect();
+    await tester.pumpWidget(_wrap(sender, connection));
+    await _pump(tester);
+    await _openDetails(tester);
+    expect(find.byKey(_verifyKey), findsOneWidget);
+    expect(auth.calls, 2);
+    expect(sender.sent, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  group('a refusal of select', () {
+    AnimusWorkoutSelection refused(AnimusWorkoutSendIssue issue) => _selection(
+      selectionId: '',
+      status: AnimusWorkoutSendStatus.unsupported,
+      issue: issue,
+    );
+
+    testWidgets('is dropped when the connection changes', (tester) async {
+      await connect();
+      final l = lookupAppLocalizations(const Locale('en'));
+      sender.refusal = refused(AnimusWorkoutSendIssue.network);
+      await tester.pumpWidget(_wrap(sender, connection));
+      await _pump(tester);
+      await tester.tap(find.byKey(_sendKey));
+      await _pump(tester);
+      expect(find.text(l.animusSendOffline), findsOneWidget);
+      await connection.disconnect();
+      await _pump(tester);
+      expect(find.text(l.animusSendOffline), findsNothing);
+      expect(find.byKey(_frontKey), findsNothing);
+      // And after a reconnect.
+      await connect();
+      await _pump(tester);
+      await tester.tap(find.byKey(_sendKey));
+      await _pump(tester);
+      expect(find.text(l.animusSendOffline), findsOneWidget);
+      await connection.verify();
+      await _pump(tester);
+      expect(find.text(l.animusSendOffline), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('is dropped when a send starts or ends', (tester) async {
+      await connect();
+      final l = lookupAppLocalizations(const Locale('en'));
+      sender.refusal = refused(AnimusWorkoutSendIssue.unsupportedWorkout);
+      await tester.pumpWidget(_wrap(sender, connection));
+      await _pump(tester);
+      await tester.tap(find.byKey(_sendKey));
+      await _pump(tester);
+      expect(find.text(l.animusSendUnsupported), findsOneWidget);
+      // Another workout's send starts.
+      sender
+        ..busy = true
+        ..publish(null);
+      await _pump(tester);
+      expect(find.text(l.animusSendUnsupported), findsNothing);
+      // It ends: a refusal kept while it ran no longer holds.
+      sender
+        ..busy = false
+        ..publish(null);
+      await _pump(tester);
+      expect(find.text(l.animusSendUnsupported), findsNothing);
+      await tester.tap(find.byKey(_sendKey));
+      await _pump(tester);
+      expect(find.text(l.animusSendUnsupported), findsOneWidget);
+      expect(sender.sent, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  testWidgets('the Details toggle is one button node with its expanded state', (
+    tester,
+  ) async {
+    await connect();
+    final l = lookupAppLocalizations(const Locale('en'));
+    sender.current = _selection();
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(_wrap(sender, connection));
+    await _pump(tester);
+    expect(
+      tester.getSemantics(find.byKey(_detailsKey)),
+      containsSemantics(
+        label: l.animusDetails,
+        isButton: true,
+        hasTapAction: true,
+        hasExpandedState: true,
+        isExpanded: false,
+      ),
+    );
+    await _openDetails(tester);
+    expect(
+      tester.getSemantics(find.byKey(_detailsKey)),
+      containsSemantics(
+        label: l.animusDetails,
+        isButton: true,
+        hasTapAction: true,
+        hasExpandedState: true,
+        isExpanded: true,
+      ),
+    );
+    semantics.dispose();
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('the recovery review is under Details only after a failed or '
