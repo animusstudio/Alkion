@@ -131,17 +131,20 @@ the reason shows under Details as "Reason from Animus: …", never on the front.
 
 | Server reply | Front message | Retry |
 | --- | --- | --- |
-| 401 or 403 | Wrong Animus account. Nothing more is sent. | After access returns, the same attempt |
+| 401 or 403 | Wrong Animus account. Change it in Profile, then try again. | The same attempt, once the account or access is right: Try again stays pressable |
 | `unknown_catalog_revision`, `catalog_pin_mismatch` | Animus needs an update. The workout is kept to send later. | The same bytes, after the update |
-| `measurement_mismatch`, `definition_not_v2`, or another 400 on the finish | Couldn't send. Try again. | None: Try again stays disabled; the bytes and reason stay |
+| `measurement_mismatch`, `definition_not_v2`, or another 400 on the finish | Couldn't send. See Details. | None: the button reads Send to Animus, disabled; the bytes and reason stay |
 | 413 | This workout stays on this device. | None |
 | Other 400, 404, 409, 422 | Couldn't send. Try again. | The same bytes |
 | Other status, lost connection | Can't reach Animus. Check your connection and try again. | The same operation id and bytes |
 
 A selection of another account or data space, or of another store generation,
-also shows the wrong-account message and sends nothing more. A
-connection that is not confirmed shows "Sign in again: tap Reconnect in
-Profile." A rejected or uncertain attempt also adds a local review record.
+also shows the wrong-account message; the sender sends nothing more while the
+account is wrong. A send that waits for the recovery review also shows
+"Couldn't send. See Details.", with the review under Details. A frozen
+selection not yet sent, read with no confirmed connection, shows "Sign in
+again: tap Reconnect in Profile." A rejected or uncertain attempt also adds a local
+review record.
 
 ## Retry and replay
 
@@ -160,15 +163,25 @@ and its exercise and set counts; Cancel sends nothing, though discovery may
 already have been read. No startup, timer or background action sends workouts.
 
 **Saved locally** always shows. The front then shows **Sending to Animus…**,
-**Sent to Animus**, or **Try again** with one message: offline, sign in again,
-wrong account, Animus needs an update, or "Couldn't send. Try again." A refusal
-that repeats on every try says the workout stays on this device and offers no
-Try again. Without a confirmed connection History says "Connect in Profile to
-send this workout." and offers **Open Profile**.
+**Sent to Animus**, or one message. **Try again** goes with the five that
+another try may fix: offline, sign in again, wrong account, Animus needs an
+update, and "Couldn't send. Try again." A failure another try does not fix
+(values the server refused, a recovery review that comes first) shows
+"Couldn't send. See Details.", and a refusal that repeats on every try says
+the workout stays on this device; for both the button reads **Send to
+Animus** and stays disabled. Try again is disabled only while there is no
+confirmed connection or another send runs.
+
+A sent workout shows **Sent to Animus** with or without a connection: with
+none, its state is read from local evidence with no request, and nothing asks
+to connect. Any other workout read with no confirmed connection says "Connect
+in Profile to send this workout." (or the sign-in-again message) and offers
+**Open Profile**. A refusal of the selection itself, which freezes nothing,
+shows until the connection changes or a send starts or ends.
 
 **Details** holds the state (copy verified, result uncertain, needs review),
 the reason, the server's reason, the account and data space, the frozen
-selection with its exercises, **Verify sent copy** and, after a failed or
+selection with its exercises, **Verify sent copy** (only while connected) and, after a failed or
 uncertain send, the [recovery review](#server-recovery-and-reviewed-retry).
 Disconnect stops further requests and keeps uncertain evidence for retry. The
 panels are in English, Italian, German and Spanish.

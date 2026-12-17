@@ -45,7 +45,9 @@ or its plain error. Below it the front offers:
   local workouts, drafts, pending changes and backups;
 - **Connect to Animus**, for a first or new account, and **Reconnect** while
   disconnected. Reconnect restores the saved connection; there is no automatic
-  restore. History's sign-in-again message points to Reconnect;
+  restore. History's sign-in-again message points to Reconnect, and its
+  wrong-account message to changing the account here (**Change account**,
+  under Details);
 - **Confirm account and space** and Cancel while a sign-in waits for
   confirmation; the account and data space then stay on the front;
 - Cancel while a sign-in or check runs.
