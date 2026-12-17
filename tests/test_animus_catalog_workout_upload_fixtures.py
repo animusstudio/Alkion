@@ -437,14 +437,14 @@ class CheckerCatchesViolationsTest(unittest.TestCase):
                       privacy_problems(self.root))
 
     def test_planted_private_path(self):
-        self.plant("06-workout-read.response.json", "/home/someone/projects/private/export.json")
+        self.plant("06-workout-read.response.json", "/" + "home/someone/projects/private/export.json")
         self.assertIn("06-workout-read.response.json: home directory", privacy_problems(self.root))
         self.rewrite(MANIFEST, '"provenance": "', '"provenance": "apps/server/internal/handlers ')
         problems = privacy_problems(self.root)
         self.assertIn(f"{MANIFEST}: private path", problems)
 
     def test_planted_host_email_and_server_names(self):
-        self.plant("04-definition-press-read.response.json", "owner@mail.example.com via https://api.example.net")
+        self.plant("04-definition-press-read.response.json", "owner" + "@mail.example.com via https://api.example.net")
         self.rewrite(MANIFEST, '"provenance": "', '"provenance": "TestSomething SOME_ENV=development ')
         problems = "\n".join(privacy_problems(self.root))
         for expected in ("04-definition-press-read.response.json: e-mail address",
