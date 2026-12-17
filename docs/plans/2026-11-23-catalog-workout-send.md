@@ -130,4 +130,6 @@ T2b comes after T3 because recovery and entry tests still create native exercise
 | T4 Panels | Open | | |
 | T5 Docs and acceptance | Open | | |
 
-Next: the polish step, then T4.
+Polish step (from the T2c and T3 reviews): a recovery record whose ref id is not a string, and a staged workout read that is not a JSON object, are refused as `remote_inventory_invalid` (`15ac23e4`); a reviewed retry never offers an attempt whose translation is not the catalog send's (`2cd05a0b`); the v1 record check stays, because `send` still posts and reads back whatever attempt a catalog selection's finish operation holds, and a constructed test now covers it (`3eb66f51`); a zero offset of either sign is pinned as `Z` in a v2 instant (`8462d504`). Checks at `8462d504`: `make -C app test TEST=test/animus` → +625 ~3; `make -C app analyze` → no issues; `make -C app format` → 0 changed; `make -C app test TEST=--concurrency=2` → +5818 ~6.
+
+Next: T4.
