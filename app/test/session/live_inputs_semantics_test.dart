@@ -11,6 +11,7 @@ import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/widgets/ruler_picker.dart';
 
 import '../support/app_fonts.dart';
+import '../support/catalog_rows.dart';
 import '../support/l10n_harness.dart';
 
 // P7: the busy Finish bar, set-line and RIR semantics and the coarse
@@ -18,18 +19,20 @@ import '../support/l10n_harness.dart';
 
 final AppLocalizations _l = lookupAppLocalizations(const Locale('en'));
 
+/// A catalog set of [load] kg × [reps], as every live set is.
 SetState _s({
   bool done = false,
   bool warmup = false,
   int? rir = 1,
-  double w = 140,
-  int reps = 6,
-}) => SetState(
-  id: 's1',
-  weightKg: w,
+  String load = '140',
+  String reps = '6',
+}) => syntheticLiveSet(
+  's1',
+  syntheticSelection('press'),
+  load: load,
   reps: reps,
   rir: warmup ? null : rir,
-  isWarmup: warmup,
+  warmup: warmup,
   done: done,
 );
 
@@ -99,7 +102,6 @@ void main() {
     Widget line(SetState s, {int idx = 1}) => SetLine(
       set: s,
       workIndex: s.isWarmup ? -1 : idx,
-      unit: UnitService(),
       isLiveTop: false,
       isLivePr: false,
       showRirPrompt: false,
@@ -111,10 +113,15 @@ void main() {
       ('logged', _s(done: true), 1, 'Set 1, 140 kg × 6, RIR 1, done'),
       // A pending line is blank on screen and reads no values either.
       ('pending', _s(), 3, 'Set 3, not done'),
-      ('warm-up', _s(warmup: true, w: 70, reps: 8), -1, 'Warm-up, not done'),
+      (
+        'warm-up',
+        _s(warmup: true, load: '70', reps: '8'),
+        -1,
+        'Warm-up, not done',
+      ),
       (
         'logged warm-up',
-        _s(warmup: true, w: 70, reps: 8, done: true),
+        _s(warmup: true, load: '70', reps: '8', done: true),
         -1,
         'Warm-up, 70 kg × 8, done',
       ),
@@ -131,12 +138,13 @@ void main() {
       });
     }
 
-    test('an unknown weight reads as no value, never zero', () {
-      final set = _s(done: true)..weightUnavailable = true;
-      expect(
-        setLineSemanticsLabel(_l, UnitService(), set, 2),
-        'Set 2, no value × 6, RIR 1, done',
-      );
+    test('a logged set without values reads as no value, never zero', () {
+      final set = _s(done: true)
+        ..catalog = CatalogSetEvidence(
+          selection: syntheticSelection('press'),
+          metrics: const {},
+        );
+      expect(setLineSemanticsLabel(_l, set, 2), 'Set 2, no value, RIR 1, done');
     });
   });
 

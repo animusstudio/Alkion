@@ -550,7 +550,6 @@ class _ExerciseBlockState extends State<ExerciseBlock>
         builder: (context) => SetLine(
           set: s,
           workIndex: workIdx,
-          unit: widget.unit,
           isLiveTop: isLiveTop,
           isLivePr: isLivePr,
           showRir: widget.showRir,

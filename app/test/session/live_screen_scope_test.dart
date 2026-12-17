@@ -643,8 +643,7 @@ void main() {
       ),
       l.sessionYesterday,
     ].join(' · ');
-    String lineFor(AppLocalizations l) =>
-        setLineSemanticsLabel(l, live.units, warmUp, -1);
+    String lineFor(AppLocalizations l) => setLineSemanticsLabel(l, warmUp, -1);
     expect(_shown(tester, reference), referenceFor(_l));
     expect(find.bySemanticsLabel(lineFor(_l)), findsOneWidget);
     expect(find.bySemanticsLabel(_l.sessionExerciseOptions), findsNWidgets(2));

@@ -8,7 +8,6 @@ import '../theme/alkion_icon.dart';
 import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
-import '../units/unit_service.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/pr_badge.dart';
 import '../widgets/rir_picker.dart';
@@ -20,9 +19,13 @@ import 'active_session_controller.dart';
 /// additionally shows the RIR correction strip under it while
 /// [showRirPrompt] is true.
 ///
-/// Logged: `1  140kg × 6  [RIR 1] [TOP SET|PR]  ●✓` (a typed set: `18 kg × 12`)
+/// Logged: `1  18 kg × 12  [RIR 1] [TOP SET|PR]  ●✓` (the set's catalog
+/// evidence in its compact form)
 /// Pending: `3   ○` (blank until logged; the live card holds the values)
-/// Warm-up: `   [WARM-UP] 60kg × 12  ●✓`, pending `   [WARM-UP]  ○`
+/// Warm-up: `   [WARM-UP] 10 kg × 12  ●✓`, pending `   [WARM-UP]  ○`
+///
+/// Every set carries catalog evidence: no profile the app opens holds one
+/// without it (catalog send follow-ups D3).
 ///
 /// The exercise is named by the block header; a set done in another variant
 /// or setup shows that once, dim, as [variantLabel].
@@ -31,7 +34,6 @@ class SetLine extends StatelessWidget {
     super.key,
     required this.set,
     required this.workIndex,
-    required this.unit,
     required this.isLiveTop,
     required this.isLivePr,
     required this.showRirPrompt,
@@ -47,7 +49,6 @@ class SetLine extends StatelessWidget {
 
   /// 1-based working-set index; -1 for warm-ups.
   final int workIndex;
-  final UnitService unit;
   final bool isLiveTop;
   final bool isLivePr;
   final bool showRirPrompt;
@@ -86,7 +87,6 @@ class SetLine extends StatelessWidget {
       button: true,
       label: setLineSemanticsLabel(
         l,
-        unit,
         set,
         workIndex,
         showRir: showRir,
@@ -158,15 +158,9 @@ class SetLine extends StatelessWidget {
                                       ),
                                     ),
                                   ),
-                                if (done)
+                                if (done && set.catalog != null)
                                   ExcludeSemantics(
-                                    child: set.catalog != null
-                                        ? CatalogSetText(set.catalog!)
-                                        : _ClassicValues(
-                                            set: set,
-                                            unit: unit,
-                                            tokens: tokens,
-                                          ),
+                                    child: CatalogSetText(set.catalog!),
                                   ),
                                 if (rir != null)
                                   ExcludeSemantics(
@@ -269,69 +263,13 @@ class _FitTag extends StatelessWidget {
   );
 }
 
-/// A logged classic set's `140kg × 6`, laid out at its natural width and
-/// scaled down as a whole when the row is too narrow.
-class _ClassicValues extends StatelessWidget {
-  const _ClassicValues({
-    required this.set,
-    required this.unit,
-    required this.tokens,
-  });
-
-  final SetState set;
-  final UnitService unit;
-  final WorkoutTokens tokens;
-
-  @override
-  Widget build(BuildContext context) {
-    final weightShown =
-        set.weightTouched ||
-        (!set.weightUnavailable && double.tryParse(set.weightText) != null);
-    final number = WorkoutType.mono(
-      size: 15,
-      weight: FontWeight.w500,
-      color: tokens.text,
-    );
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: AlignmentDirectional.centerStart,
-      child: Text.rich(
-        TextSpan(
-          children: [
-            TextSpan(
-              text: weightShown ? unit.fmtWt(set.weightKg) : '—',
-              style: number,
-            ),
-            TextSpan(
-              text: unit.uLabel,
-              style: WorkoutType.mono(size: 12, color: tokens.dim),
-            ),
-            TextSpan(
-              text: '  ×  ',
-              style: WorkoutType.mono(size: 12, color: tokens.faint),
-            ),
-            TextSpan(
-              text: set.repsAvailable ? '${set.reps}' : '—',
-              style: number,
-            ),
-          ],
-        ),
-        maxLines: 1,
-        softWrap: false,
-      ),
-    );
-  }
-}
-
-/// What a screen reader says for [set]'s line: "Set 2, 140 kg × 6, RIR 1,
-/// done" (warm-up: "Warm-up, …"; a typed set reads its compact form, "Set 2,
-/// 18 kg × 12, done"). A pending set has no values on screen and reads "Set 3,
-/// not done". A logged set in a different variant or setup ([variantLabel])
+/// What a screen reader says for [set]'s line: its catalog evidence in the
+/// compact form, "Set 2, 18 kg × 12, RIR 1, done" (warm-up: "Warm-up, …").
+/// A pending set has no values on screen and reads "Set 3, not done". A logged set in a different variant or setup ([variantLabel])
 /// reads it after the name.
 /// The visual digits and marks are excluded so nothing repeats.
 String setLineSemanticsLabel(
   AppLocalizations l,
-  UnitService unit,
   SetState set,
   int workIndex, {
   bool showRir = true,
@@ -341,20 +279,11 @@ String setLineSemanticsLabel(
       ? l.sessionWarmupSpoken
       : l.sessionSetSpoken(workIndex);
   final String? values;
-  if (!set.done) {
-    values = null;
-  } else if (set.catalog case final evidence?) {
+  if (set.catalog case final evidence? when set.done) {
     final compact = catalogSetCompact(evidence, l);
     values = compact.isEmpty ? l.sessionSetNoValue : compact;
   } else {
-    final weightShown =
-        set.weightTouched ||
-        (!set.weightUnavailable && double.tryParse(set.weightText) != null);
-    final weight = weightShown
-        ? '${unit.fmtWt(set.weightKg)} ${unit.uLabel}'
-        : l.sessionSetNoValue;
-    final reps = set.repsAvailable ? '${set.reps}' : l.sessionSetNoValue;
-    values = '$weight × $reps';
+    values = null;
   }
   final rir = showRir && set.done && !set.isWarmup ? set.rir : null;
   return [

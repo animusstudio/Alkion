@@ -5,7 +5,6 @@ import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/set_line.dart';
-import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/widgets/tag.dart';
 
 import '../support/app_fonts.dart';
@@ -15,20 +14,28 @@ import '../support/rir_expect.dart';
 import 'package:alkion/widgets/rir_picker.dart';
 import '../support/fold_trace.dart';
 
+/// A catalog set of [load] [unit] × [reps], as every live set is.
 SetState _s({
   bool done = false,
   bool warmup = false,
   int? rir = 1,
-  double w = 140,
-  int reps = 6,
+  String load = '140',
+  String reps = '6',
+  String unit = 'kg',
 }) => SetState(
   id: 's1',
-  weightKg: w,
-  reps: reps,
+  weightKg: 0,
+  reps: 0,
   rir: warmup ? null : rir,
   isWarmup: warmup,
   done: done,
-);
+  catalog: _typed(
+    metrics: {
+      'reported_load': _q('reported_load', load, unit),
+      'repetitions': _q('repetitions', reps),
+    },
+  ),
+)..weightUnavailable = true;
 
 CatalogSetEvidence _typed({
   String profile = 'load_reps',
@@ -71,7 +78,6 @@ void main() {
   }) => SetLine(
     set: s,
     workIndex: s.isWarmup ? -1 : idx,
-    unit: UnitService(),
     isLiveTop: top,
     isLivePr: false,
     showRirPrompt: prompt,
@@ -87,7 +93,7 @@ void main() {
       await tester.pumpWidget(wrapL10n(line(_s(done: true), top: true)));
       final node = tester.getSemantics(find.byType(SetLine));
       expect(node.flagsCollection.isButton, isTrue);
-      expect(find.text('140kg  ×  6'), findsOneWidget);
+      expect(find.text('140 kg × 6'), findsOneWidget);
       expect(find.text('TOP SET'), findsOneWidget);
       handle.dispose();
     },
@@ -224,7 +230,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(wrapL10n(line(_s(done: true, rir: null))));
-    expect(find.text('140kg  ×  6'), findsOneWidget);
+    expect(find.text('140 kg × 6'), findsOneWidget);
     expect(find.textContaining('RIR'), findsNothing);
   });
 
@@ -377,13 +383,13 @@ void main() {
         wrapL10n(
           SizedBox(
             width: 380,
-            child: line(_s(done: true, w: 142.5, reps: 10), top: true),
+            child: line(_s(done: true, load: '142.5', reps: '10'), top: true),
           ),
         ),
       );
       await tester.pumpAndSettle();
       final para = tester.renderObject<RenderParagraph>(
-        find.text('142.5kg  ×  10'),
+        find.text('142.5 kg × 10'),
       );
       expect(para.didExceedMaxLines, isFalse);
     },
@@ -419,10 +425,14 @@ void main() {
             tester.view.physicalSize = Size(width, 900);
             tester.view.devicePixelRatio = 1;
             addTearDown(tester.view.reset);
-            final units = UnitService();
-            if (lb) units.setUnit(Unit.lb);
             final reps = lb ? 10 : 12;
-            final set = _s(done: true, rir: 2, w: lb ? 65 : 142.5, reps: reps);
+            final set = _s(
+              done: true,
+              rir: 2,
+              load: lb ? '65' : '142.5',
+              reps: '$reps',
+              unit: lb ? 'lb' : 'kg',
+            );
             await tester.pumpWidget(
               MediaQuery(
                 data: MediaQueryData(
@@ -435,7 +445,6 @@ void main() {
                     child: SetLine(
                       set: set,
                       workIndex: 1,
-                      unit: units,
                       isLiveTop: !pr,
                       isLivePr: pr,
                       showRirPrompt: false,
@@ -502,7 +511,6 @@ void main() {
               child: SetLine(
                 set: set,
                 workIndex: 1,
-                unit: UnitService(),
                 isLiveTop: true,
                 isLivePr: true,
                 showRirPrompt: false,
