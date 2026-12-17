@@ -15,6 +15,7 @@ import 'package:alkion/util/error_message.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:sqlite3/sqlite3.dart' as sqlite;
 
 import '../../../tool/alkion_verify_backup.dart';
 import '../../support/backup_proof.dart' as proof;
@@ -411,6 +412,20 @@ void main() {
       _refused('backup_corrupt'),
     );
     expect(File(missing).existsSync(), isFalse);
+  });
+
+  test('a snapshot on which a marker query fails is refused as corrupt, '
+      'never read as holding no marker', () {
+    // A real SQLite file without the store's tables: the first marker query
+    // fails on it (no such table).
+    final empty = p.join(temp.path, 'empty-snapshot.sqlite');
+    sqlite.sqlite3.open(empty)
+      ..execute('CREATE TABLE unrelated (id INTEGER)')
+      ..close();
+    expect(
+      () => snapshotHoldsLegacyMarker(empty, currentSchemaVersion),
+      _refused('backup_corrupt'),
+    );
   });
 
   test('the clean backup\'s planted twins differ from it only by the planted '
