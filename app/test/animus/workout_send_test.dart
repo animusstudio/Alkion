@@ -24,6 +24,7 @@ import 'package:alkion/recovery/backup.dart';
 import 'package:alkion/recovery/restore.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/store/local_store.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:uuid/uuid.dart';
@@ -376,6 +377,50 @@ void main() {
     ))
       _command((row['outcome_bytes'] as List).cast<int>()),
   ];
+
+  // Edits the first set of workout [id] in History, unchanged.
+  Future<void> historyEdit(String id) async {
+    final history = SessionRepository.local(store);
+    final workout = (await history.sessionById(id))!;
+    final set = (await history.setsForSession(id)).first;
+    await history.commitPrepared(
+      history.prepareCatalogSetEdit(
+        sessionId: id,
+        workoutRevision: workout.localRevision!,
+        setId: set.id,
+        setRevision: set.localRevision!,
+        evidence: set.catalog!,
+        dependencies: await CatalogExecutionRepository.local(
+          store,
+        ).dependenciesForSelection(set.catalog!.selection),
+      ),
+    );
+  }
+
+  // A new local revision of the custom row: its personal groups, or only
+  // whether it is compound, which leaves its definition as it was.
+  Future<String> editRow({Set<String>? groups}) async {
+    final row = (await seed.setup('custom_row')).exercise;
+    final exercises = ExerciseRepository.local(store);
+    final current = (await exercises.byId(row.id))!;
+    final definition = current.executionDefinition!;
+    await exercises.updateExercise(
+      row.id,
+      ExerciseDraft(
+        name: current.name,
+        compound: groups == null ? !current.compound : current.compound,
+        localRevision: current.localRevision,
+        executionDefinition: groups == null
+            ? definition
+            : CatalogExecutionDefinition(
+                profile: definition.profile,
+                displayLabel: definition.displayLabel,
+                personalGroups: groups,
+              ),
+      ),
+    );
+    return row.id;
+  }
 
   setUp(() async {
     root = await Directory.systemTemp.createTemp('alkion-catalog-send-');
@@ -1225,6 +1270,181 @@ void main() {
     );
   }
 
+  test(
+    'a definition whose acknowledgement was lost is sent again with its bytes by another workout that shares it, which depends on it (C3)',
+    () async {
+      final row = (await seed.setup('custom_row')).exercise.id;
+      api.loseAt = 3;
+      await sender.send(await sender.select(session));
+      expect(api.posts, hasLength(3));
+      expect((await state(session)).status, AnimusWorkoutSendStatus.uncertain);
+      final lost = api.posts[2];
+      final later = await seed.workout('40-workout-stale-definition-revision');
+      // No capture holds a finish of this workout pinning the first
+      // revision: its reply is lost.
+      api.uncaptured.add(later);
+      final next = await sender.select(later);
+      final selection = await frozen(later);
+      final shared = selection.definitions.single['operation_id'] as String;
+      expect(shared, (await frozen(session)).definitions.last['operation_id']);
+      await sender.send(next);
+      expect(api.posts, hasLength(5));
+      // The server answers the repeat as a replay (constructed from the
+      // captured create 03: no capture holds a definition replay).
+      expect(api.posts[3], lost);
+      expect(
+        (await outcomes(
+          shared,
+        )).where((o) => o['kind'] == 'acknowledged').single['replayed'],
+        isTrue,
+      );
+      expect(
+        api.posts[4],
+        catalogCommandBytes(
+          selection.translate().finishCommand(
+            definitionRevisions: {row: 1},
+            dependencies: [shared],
+          ),
+        ).wire,
+      );
+      // The first workout pins the acknowledged revision, written already.
+      await sender.send(await state(session));
+      expect(api.posts, hasLength(6));
+      final finish = _command(api.posts.last);
+      expect(finish.containsKey('dependencies'), isFalse);
+      expect(
+        [
+          for (final base in uploadMap(finish['workout'])['definition_bases'])
+            uploadMap(base)['revision'],
+        ],
+        [1, 1, 1],
+      );
+      expect((await state(session)).readBackVerified, isTrue);
+    },
+  );
+
+  test(
+    'a custom exercise edited without changing its definition is pinned at its acknowledged revision, not written again (C1)',
+    () async {
+      await sender.send(await sender.select(session));
+      expect(api.posts, hasLength(4));
+      final row = await editRow();
+      final later = await seed.workout('40-workout-stale-definition-revision');
+      // No capture holds a finish of this workout pinning the first
+      // revision: its reply is lost.
+      api.uncaptured.add(later);
+      final next = await sender.select(later);
+      final selection = await frozen(later);
+      // The edit is another local operation with the same definition.
+      expect(
+        selection.definitions.single['operation_id'],
+        isNot((await frozen(session)).definitions.last['operation_id']),
+      );
+      await sender.send(next);
+      expect(api.posts, hasLength(5));
+      expect(
+        api.posts.last,
+        catalogCommandBytes(
+          selection.translate().finishCommand(definitionRevisions: {row: 1}),
+        ).wire,
+      );
+    },
+  );
+
+  test(
+    'an operation an active recovery stage holds blocks the send before any request',
+    () async {
+      final selected = await sender.select(session);
+      final selection = await frozen(session);
+      // Constructed: an active stage that names one definition operation of
+      // the selection and no local record.
+      await store.writeTransaction(
+        (tx) => tx.putLocalState(
+          LocalStateKind.semanticSetting,
+          'animus.recovery.active-stage/1/${sha256.convert(localBytes(selection.binding))}',
+          localBytes({
+            'format': 'alkion-animus-active-stage/1',
+            'blocked_operations': [selection.operations[1]],
+            'blocked_local_records': <String>[],
+          }),
+          expectedRevision: 0,
+        ),
+      );
+      await sender.send(selected);
+      expect(api.posts, isEmpty);
+      expect(api.gets, isEmpty);
+      expect(
+        (await state(session)).issue,
+        AnimusWorkoutSendIssue.recoveryBlocked,
+      );
+    },
+  );
+
+  test(
+    'a workout edited in History after it was selected is not sent',
+    () async {
+      final selected = await sender.select(session);
+      expect(selected.status, AnimusWorkoutSendStatus.ready);
+      await historyEdit(session);
+      await sender.send(selected);
+      expect(api.posts, isEmpty);
+      expect(api.gets, isEmpty);
+      expect(
+        (await state(session)).issue,
+        AnimusWorkoutSendIssue.unsupportedWorkout,
+      );
+    },
+  );
+
+  test(
+    'a selection refuses two definitions whose revisions one local operation wrote',
+    () async {
+      final exercises = <String>{
+        for (final row in await store.getAll(
+          'SELECT exercise_id FROM sets WHERE session_id=? ORDER BY set_number',
+          [session],
+        ))
+          row['exercise_id'] as String,
+      }.take(2).toList();
+      // Constructed: no app action writes two catalog exercises at once.
+      // One local action writes a new revision of two, unchanged, so both
+      // current revisions are its operation's.
+      final base = await store.readTransaction(
+        (tx) => tx.latestRevision(
+          LocalRef(store.profileId, RecordKind.exercise, exercises.first),
+        ),
+      );
+      await store.apply(
+        prepareDomain(
+          store,
+          RecordKind.exercise,
+          LocalActionKind.definitionEdit,
+          exercises.first,
+          base,
+          const {'fields': <String, Object?>{}},
+        ).action,
+        (tx) async {
+          for (final id in exercises) {
+            final ref = LocalRef(tx.profileId, RecordKind.exercise, id);
+            final row = (await tx.record(ref))!;
+            await putDomain(
+              tx,
+              ref,
+              projectionFields(row),
+              sourceRevisionId: row['source_revision_id'] as String?,
+            );
+          }
+          return {'ids': exercises};
+        },
+        expected: store.token,
+      );
+      final selected = await sender.select(session);
+      expect(selected.issue, AnimusWorkoutSendIssue.unsupportedDefinition);
+      expect(selected.selectionId, isEmpty);
+      expect(api.posts, isEmpty);
+    },
+  );
+
   group('a workout that stays local', () {
     Future<void> local(
       String id,
@@ -1243,21 +1463,7 @@ void main() {
 
     test('after a History edit', () async {
       final id = await seed.workout('43-workout-revision-unknown-to-server');
-      final history = SessionRepository.local(store);
-      final workout = (await history.sessionById(id))!;
-      final set = (await history.setsForSession(id)).first;
-      await history.commitPrepared(
-        history.prepareCatalogSetEdit(
-          sessionId: id,
-          workoutRevision: workout.localRevision!,
-          setId: set.id,
-          setRevision: set.localRevision!,
-          evidence: set.catalog!,
-          dependencies: await CatalogExecutionRepository.local(
-            store,
-          ).dependenciesForSelection(set.catalog!.selection),
-        ),
-      );
+      await historyEdit(id);
       await local(id, AnimusWorkoutSendIssue.unsupportedWorkout);
     });
 
