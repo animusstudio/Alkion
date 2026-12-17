@@ -1,6 +1,6 @@
 # Send catalog workouts to Animus
 
-2026-11-23 · Full lane · **Approved**. Approved by the owner on 2026-11-23 ("I confirm every decision"), with every recommended default.
+2026-11-23 · Full lane · **Approved**. Approved by the owner on 2026-11-23 ("I confirm every decision"), with every recommended default. Implemented on `feat/catalog-workout-send-20261216` (T1 to T5); the T4 review and the final review are pending.
 Parent: [app cleanup roadmap](2026-11-23-app-cleanup-roadmap.md) (wave 3). Baseline: `104232d` when written; `7b628076` since the [amendments of 2026-12-16](#amendments-2026-12-16), which win over the text they correct. `lib/`, `test/` and `tool/` paths are relative to `app/`.
 Private spec: "Catalog workout send" (Animus coordination repository, same date); this plan implements its client side.
 
@@ -132,7 +132,7 @@ T2b comes after T3 because recovery and entry tests still create native exercise
 | T3 Remove native send | Done | `c4a05dc9`, `6e1f0237` | PASS with minors (Sonnet) |
 | T2b Writer refusals | Done | `2b965704` (test ports), `bb4fa256`, `7ae171f6` | PASS with minors (Sonnet) |
 | T4 Panels | Done | `37501607`, `e53ad6f6` | |
-| T5 Docs and acceptance | Open | | |
+| T5 Docs and acceptance | Done | `a787ef13`, `4fae548e` | |
 
 Polish step (from the T2c, T3 and T2b reviews): a recovery record whose ref id is not a string, and a staged workout read that is not a JSON object, are refused as `remote_inventory_invalid` (`15ac23e4`); a reviewed retry never offers an attempt whose translation is not the catalog send's (`2cd05a0b`); `send` refuses before any request when the finish or a definition operation holds an attempt of another translation, as it refuses a native selection (`d6b66c9b`); with no path left to it, the v1 record check and the test `3eb66f51` added for it are deleted (`74b81587`); a zero offset of either sign is pinned as `Z` in a v2 instant (`8462d504`); a set write that keeps its stored evidence also runs the catalog bytes check (`5877d9e0`). Checks at `5877d9e0`: `make -C app test TEST=test/animus` → +626 ~3; `make -C app test TEST='test/data test/alkion test/session'` → +2234; `make -C app analyze` → no issues; `make -C app format` → 0 changed; `make -C app test TEST=--concurrency=2` → +5819 ~6.
 
@@ -140,4 +140,8 @@ T4 note: list `catalog_bytes_required` in `historyWriteIsPermanent` (`app/lib/ui
 
 T4: Profile shows one status row ("Connected as …" or the sign-in state) with Disconnect, or Connect with Reconnect (`restore()`) while disconnected, and a Details fold holding the account and space, the access result, Verify access, Change account and, without an account, Disconnect; a sign-in that waits for confirmation keeps its account and space on the front. The recovery review left Profile. History shows Send, Sent or Try again and one message from `animusSendMessage` (`app/lib/ui/animus_workout_send.dart`): offline, sign in again (Reconnect), wrong account, Animus needs an update, or "Couldn't send. Try again."; a refusal that repeats on every try says the workout stays on this device and offers no Try again. The reason, the server reason, the account and space, the selection, the copy check and, after a failed or uncertain send, the recovery review are under Details. The confirmation carries one line of what is sent. `catalog_bytes_required` is permanent in `historyWriteIsPermanent` (`37501607`). Checks at `e53ad6f6`: `make -C app test TEST='test/ui/animus_workout_send_test.dart test/animus/profile_test.dart test/ui/profile_lines_test.dart test/layout test/l10n test/animus/sign_in_screen_test.dart test/ui/history_write_permanent_test.dart'` → +295; `make -C app test TEST=test/animus` → +629 ~3; `make -C app analyze` → no issues; `make -C app format` → 0 changed; `make -C app test TEST=--concurrency=2` → +5831 ~6.
 
-Next: T5.
+Polish re-check: PASS with minors (Sonnet). The `requireCatalogBytes` call in `putWorkoutSet` (`5877d9e0`) is a consistency call that cannot fire today (its "fix" subject overstates it); the finish-attempt guard in `send()` now runs before the invalid-values and binding refusals, which changes the refusal order only for hand-built states.
+
+T5: the [contract](../alkion/animus-workout-upload.md) is rewritten for `alkion-catalog-workout-send/1`; [acceptance](../alkion/acceptance.md#catalog-workout-send-host-checks-2026-12-17) maps C1 to C10 to their tests and the fixture checker, with checks at `e53ad6f6` and `5877d9e0`; [storage](../alkion/storage.md#legacy-profile-gate) records the writer refusal from schema 5; [connection](../alkion/animus-connection.md#profile-controls) describes the Profile front; `AGENTS.md`, `app/AGENTS.md`, both READMEs, `development.md` and `legacy-retirement.md` name the catalog send. Checks at `4fae548e`: `make -C app analyze` → no issues; `python3 -m unittest discover -s tests -p 'test_*.py'` → 51 passed.
+
+Next: T4 review, then the final review.
