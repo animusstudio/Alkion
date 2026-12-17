@@ -23,6 +23,13 @@ const catalogPrSql =
 const prUnitSql =
     "s.exercise_id||':'||COALESCE((SELECT json_extract(CAST(d.coverage_bytes AS TEXT),'\$.compatibilityKey') FROM derived_results d WHERE d.profile_id=s.profile_id AND d.result_id='catalog-workout:'||s.session_id||':'||se.revision||':set:'||s.id||':'||s.revision),'')";
 
+/// The one PR rule: a workout's PRs, one per PR unit ([prUnitSql]: the
+/// exercise and its machine) with any set that is a stored catalog PR
+/// ([catalogPrSql]). An aggregate over one workout's sets `s` in its session
+/// `se`; History, Progress and Today all count with it.
+const workoutPrCountSql =
+    'COUNT(DISTINCT CASE WHEN $catalogPrSql = 1 THEN $prUnitSql END)';
+
 /// One set of the latest qualified session in an exact context, in
 /// `set_number` order: its warm-up flag and its stored metrics, verbatim.
 final class CatalogLastSet {

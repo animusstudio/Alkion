@@ -129,27 +129,32 @@ class StatsRepository {
     );
   }
 
-  /// Live count of PR sets logged since [weekStart]: catalog PRs by their
-  /// stored derived result ([catalogPrSql]).
+  /// Live count of PRs logged since [weekStart], by the one PR rule
+  /// ([workoutPrCountSql]) History and Progress count with: one per exercise
+  /// and machine per workout, summed over the week's workouts.
   Stream<int> watchPrsThisWeek({required DateTime weekStart}) {
     return reListenable(
       () => db
-          .watch(
-            'SELECT COUNT(*) AS n '
-            'FROM sets s '
-            'JOIN sessions se ON se.id = s.session_id AND se.profile_id = s.profile_id '
-            'WHERE s.deleted=0 AND se.deleted=0 AND $catalogPrSql = 1 AND $_qualifiedStatsDay AND se.date >= ?',
-            parameters: [isoDate(weekStart)],
-          )
+          .watch(prsSinceSql, parameters: [isoDate(weekStart)])
           .map((rs) => rs.first['n'] as int? ?? 0),
     );
   }
 
+  /// [watchPrsThisWeek]' read: the PRs of each workout with one since the
+  /// day bound as its parameter, summed.
+  @visibleForTesting
+  static const prsSinceSql =
+      'SELECT COALESCE(SUM(n),0) AS n FROM ('
+      'SELECT $workoutPrCountSql AS n '
+      'FROM sets s '
+      'JOIN sessions se ON se.id = s.session_id AND se.profile_id = s.profile_id '
+      'WHERE s.deleted=0 AND se.deleted=0 AND $catalogPrSql = 1 AND $_qualifiedStatsDay AND se.date >= ? '
+      'GROUP BY se.id)';
+
   /// Live PRs per ISO week of [window], for Progress's Overview: one bounded
   /// read of the window's sessions on a qualified calendar day. A workout
-  /// counts each PR unit ([prUnitSql]: the exercise and its catalog setup)
-  /// once when any of its sets is a stored catalog PR ([catalogPrSql]), as
-  /// History counts a workout's PRs; the weeks sum their workouts.
+  /// counts by the one PR rule ([workoutPrCountSql]), as History and Today
+  /// do; the weeks sum their workouts.
   /// Re-listenable; create it once, never in `build`.
   Stream<ProgressPrWeeks> watchPrWeeks(ProgressWindow window) => reListenable(
     () => db
@@ -174,7 +179,7 @@ class StatsRepository {
   /// profile id, first week, exclusive end. Uses the session date index.
   @visibleForTesting
   static const progressPrWeeksSql =
-      'SELECT se.date AS date, COUNT(DISTINCT $prUnitSql) AS n '
+      'SELECT se.date AS date, $workoutPrCountSql AS n '
       'FROM sessions se JOIN sets s ON s.profile_id=se.profile_id AND s.session_id=se.id '
       'WHERE se.profile_id=? AND se.deleted=0 AND se.date>=? AND se.date<? '
       'AND $_qualifiedStatsDay AND s.deleted=0 AND $catalogPrSql = 1 '
@@ -225,8 +230,11 @@ class StatsRepository {
 
   // ── List streams ──────────────────────────────────────────────────────────
 
-  /// Live stream of the most-recent [limit] PR sets, newest session first:
-  /// catalog PRs by their stored derived result ([catalogPrSql]).
+  /// Live stream of the most-recent [limit] PRs, newest session first, by
+  /// the one PR rule ([workoutPrCountSql]): one row per exercise and machine
+  /// ([prUnitSql]) per workout, the latest of its PR sets in the workout
+  /// when there is more than one. Catalog PRs come from their stored derived
+  /// result ([catalogPrSql]).
   ///
   /// A legacy set's load and reps come from its exact `weight_kg`/`reps`
   /// evidence; a catalog set's from its stored catalog set bytes, decoded as
@@ -240,10 +248,13 @@ class StatsRepository {
             // `s.*` rather than naming `catalog_set_bytes`: a store from
             // before catalog execution has no such column, and its sets are
             // all legacy.
-            'SELECT s.*, se.date '
+            // SQLite takes the bare columns of a group from the row that
+            // holds its MAX: the unit's last PR set in the workout.
+            'SELECT s.*, se.date, MAX(s.set_number) AS last_pr_set '
             'FROM sets s '
             'JOIN sessions se ON se.id = s.session_id AND se.profile_id = s.profile_id '
             'WHERE s.deleted=0 AND se.deleted=0 AND s.is_warmup = 0 AND $catalogPrSql = 1 '
+            'GROUP BY se.id, $prUnitSql '
             'ORDER BY se.date DESC, se.created_at DESC '
             'LIMIT ?',
             parameters: [limit],
