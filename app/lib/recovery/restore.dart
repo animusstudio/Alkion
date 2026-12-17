@@ -145,8 +145,9 @@ final class RestoreService {
   /// profile, a backup older than [restorableSince] ([backupTooOld]), a
   /// backup the open-time gate would refuse ([backupLegacyProfile], checked
   /// in verification before the previous store is opened) and a legacy
-  /// profile ([legacyProfilePreserved]) are refused before a byte changes. Every container version this build reads restores the same
-  /// way: a version 3 snapshot is decompressed and checked in memory first.
+  /// profile ([legacyProfilePreserved]) are refused before a byte changes.
+  /// Every container version this build reads restores the same way: a
+  /// version 3 snapshot is decompressed and checked in memory first.
   Future<RestoreOutcome> restore(File backup) async {
     final verified = await verifyBackupFile(
       backup,
