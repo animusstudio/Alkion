@@ -1,6 +1,6 @@
 # Catalog send follow-ups
 
-2026-12-17 · Full lane (T2, T3 and T4 touch draft, History and restore data; the other tasks are standard) · **Approved**. The owner asked for the follow-ups on 2026-12-17 ("Go with follow ups then") under the standing approval of plans. Branch `chore/catalog-send-follow-ups-20261217` from `1b299c55`. `lib/`, `test/` and `tool/` paths are relative to `app/`.
+2026-12-17 · Full lane (T2, T3 and T4 touch draft, History and restore data; the other tasks are standard) · **Done** (PR #65, 2026-12-18). The owner asked for the follow-ups on 2026-12-17 ("Go with follow ups then") under the standing approval of plans. Branch `chore/catalog-send-follow-ups-20261217` from `1b299c55`. `lib/`, `test/` and `tool/` paths are relative to `app/`.
 Parent: [catalog workout send](2026-11-23-catalog-workout-send.md), amendment 14 and the limits of its delivery (PR #64).
 
 ## Outcome and why
@@ -111,4 +111,4 @@ At `d87fdf06`, the final code state (the commits after it change docs only; the 
 - T7 done at `98da3a4b` (`53939e18`..`98da3a4b`): the send contract (rejection table, 409 and 401 behaviour, the 403 limit, 86 cases with the captured null start), storage (D3 paths, the fixture store, the D4 restore rule), backup and recovery (the new refusal and the host report), `app/AGENTS.md` (removed names and rules), `legacy-retirement.md` (what this plan removed) and the acceptance entry. Dated plans, specs and history records were left as they are; `docs/alkion/source-manifest.md` still lists `set_editor_sheet` files as a historical mechanical manifest.
 - Final review (2026-12-17, at `2287537e`): PASS with minors, publishable with notes; full suite +5781 ~6 reproduced, analyze and format clean, Python checkers 51 OK, store recovery PASS 36 cases; F1 to F10 met; 64 commits all with the noreply author, subject-only; 11 of 13 mutations caught. Minors closed here: the 409 paragraph of the send contract, the unpinned restore sentence, two stale lines. Recorded and left: `remote_recovery_repository_test.dart` opens schema 5 throughout as its subject (migration to 6); dead public symbols `ActiveSessionController.addSet` (refuse-only), `dayTemplateUpsertOp`, `deleteSessionOp`; the nullable selection passed to `newSlotDefaults` in `day_editor.dart`; the data-layer native action kinds, which all end in the write refusal; a `scrollIntoView` target that never appears now fails after its rounds instead of at once.
 
-Next: the owner's approval of the range, then delivery.
+Delivered: the owner approved the range on 2026-12-17; PR #65 merged on 2026-12-18. Next: nothing.
