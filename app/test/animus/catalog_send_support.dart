@@ -131,7 +131,8 @@ final class CatalogSeed {
 
   /// Stores the workout the captured finish request [name] sends and returns
   /// its session id: a fresh finish, with the capture's span between its
-  /// start and finish as its elapsed seconds. [splitLabel] replaces the
+  /// start and finish as its elapsed seconds, or, where the capture sent no
+  /// start (57, 58), its elapsed seconds. [splitLabel] replaces the
   /// captured label; [session] patches the stored session text after the
   /// writer prepared it; [time] false leaves the time evidence out (an old
   /// finish); [resumed] finishes the workout a second time, as a resumed one.
@@ -178,9 +179,11 @@ final class CatalogSeed {
     }
     final finished = workout['finished_at'] as String;
     final offset = finished.substring(finished.length - 6);
-    final elapsed = DateTime.parse(
-      finished,
-    ).difference(DateTime.parse(draft['started_at'] as String)).inSeconds;
+    final elapsed = draft['started_at'] == null
+        ? draft['elapsed_seconds'] as int
+        : DateTime.parse(
+            finished,
+          ).difference(DateTime.parse(draft['started_at'] as String)).inSeconds;
     final id = uploadMap(request['target'])['id'] as String;
     final write = SessionWrite(
       id: id,
@@ -304,8 +307,10 @@ final _arrivals = () {
 /// once and consistently from the captured id to the one the store made
 /// (exercise, setup and binding ids derive from the store's profile; the
 /// selection allocates the definition operation ids), and the finish's time:
-/// the capture sent a start and no elapsed seconds, the app sends the span
-/// as elapsed seconds and no start. The reply is the captured response with
+/// a capture that sent a start and no elapsed seconds is compared as the app
+/// sends it, the span as elapsed seconds and no start; a capture that sent
+/// the app's form (57, 58) is compared as captured. The reply is the
+/// captured response with
 /// the same ids mapped. Constructed replies are named where a test asks for
 /// them ([replies], [alterRead], [alterAck]) and here: a definition repeated
 /// with the same bytes, which no capture holds. Nothing else is synthesized:
@@ -334,6 +339,7 @@ class CatalogSendApi implements AnimusUploadHttpPort {
     '11-workout-two-setups-first-digest':
         '14-workout-first-digest-replay-after-upgrade',
     '46-workout-first-arrival': '48-workout-retry-same-bytes',
+    '57-workout-null-start-elapsed': '58-workout-null-start-replay',
   };
 
   /// Workout targets that no capture holds a finish of: their finish is
@@ -440,7 +446,7 @@ class CatalogSendApi implements AnimusUploadHttpPort {
     if (captured['workout'] case {
       'finished_at': final String finished,
       'draft': final Map draft,
-    }) {
+    } when draft['started_at'] != null) {
       draft['elapsed_seconds'] =
           elapsed ??
           DateTime.parse(

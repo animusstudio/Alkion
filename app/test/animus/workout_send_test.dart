@@ -1093,6 +1093,108 @@ void main() {
     );
   }
 
+  // Captured: the server's request and reply pair of a finish with no start
+  // and 2730 elapsed seconds (57), and its reply to the same request again
+  // (58). Constructed: the stored workout, seeded from the captured request
+  // the way the app writes one (its elapsed seconds the stored timer); the
+  // send of 05 before it, so the press it pins is already written, as on
+  // the server; and, for 58, a lost first reply, so the retry meets the
+  // replay.
+  const nullStart = '57-workout-null-start-elapsed';
+  for (final (reply, replay) in [
+    (nullStart, false),
+    ('58-workout-null-start-replay', true),
+  ]) {
+    test(
+      'a finish with no start and its stored elapsed seconds sends the captured request, '
+      '${replay ? 'is a replay when sent again' : 'is accepted'} (case $reply), '
+      'and reads back as (elapsed + 30) ~/ 60 minutes (C3)',
+      () async {
+        await sender.send(await sender.select(session));
+        expect((await state(session)).status, AnimusWorkoutSendStatus.sent);
+        final start = await seed.workout(nullStart);
+        final stored = uploadMap(
+          uploadMap(
+            (await frozen(
+              (await sender.select(start)).sessionId,
+            )).data['finish'],
+          )['input'],
+        );
+        final elapsed =
+            uploadMap(stored['finish_time_evidence'])['elapsed_seconds'] as int;
+        final captured = catalogRequest(nullStart);
+        final capturedDraft = uploadMap(
+          uploadMap(captured['workout'])['draft'],
+        );
+        expect(capturedDraft['started_at'], isNull);
+        expect(elapsed, capturedDraft['elapsed_seconds']);
+        expect(elapsed, 2730);
+
+        api.loseFinish = replay;
+        await sender.send(await state(start));
+        // The client's own finish: no definition to write, the captured
+        // fields the contract fixes, and the captured bytes once the
+        // captured ids are mapped to the store's.
+        expect(api.posts, hasLength(5));
+        final draft = uploadMap(_finishOf(api.posts.last)['draft']);
+        expect(draft['started_at'], isNull);
+        expect(draft['elapsed_seconds'], capturedDraft['elapsed_seconds']);
+        expect(
+          api.posts.last,
+          api.mapped(
+            catalogFixtureBytes(
+              uploadMap(catalogCase(nullStart)['request'])['file'] as String,
+            ),
+          ),
+        );
+        if (replay) {
+          expect(
+            (await state(start)).status,
+            AnimusWorkoutSendStatus.uncertain,
+          );
+          await sender.send(await state(start));
+          expect(api.posts, hasLength(6));
+          expect(api.posts[5], api.posts[4]);
+        }
+        final result = await state(start);
+        expect(result.status, AnimusWorkoutSendStatus.sent);
+        expect(result.readBackVerified, isTrue);
+        expect(result.issue, isNull);
+        final kept = [
+          for (final o in await outcomes((await frozen(start)).operationId))
+            if (o['kind'] != 'uncertain') o,
+        ];
+        expect(
+          [for (final o in kept) o['kind']],
+          ['acknowledged', 'read_back'],
+        );
+        final ack = kept.first;
+        expect(ack['replayed'], replay);
+        // The captured record's minutes, acknowledged and read back.
+        for (final record in [
+          uploadMap(ack['record']),
+          uploadMap(kept.last['record']),
+        ]) {
+          expect(
+            uploadMap(record['workout_v2'])['duration_min'],
+            (elapsed + 30) ~/ 60,
+          );
+        }
+        expect((elapsed + 30) ~/ 60, 46);
+        expect(
+          uploadMap(
+            uploadMap(
+              catalogFixture(
+                uploadMap(catalogCase(reply)['response'])['file'] as String,
+              )['record'],
+            )['workout_v2'],
+          )['duration_min'],
+          46,
+        );
+      },
+    );
+  }
+
   for (final (aspect, alter) in _alterations) {
     test(
       'a read-back with $aspect keeps Sent with the check failed, and its retry checks again without sending (C3)',

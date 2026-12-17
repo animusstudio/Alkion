@@ -102,10 +102,12 @@ CONTRACT = {
     "50-workout-wrong-space": (403, "forbidden", ""),
     "51-workout-canonical-budget": (400, "malformed_value", ""),
     "52-workout-wire-budget": (413, "", ""),
+    "57-workout-null-start-elapsed": (200, "", ""),
+    "58-workout-null-start-replay": (200, "", ""),
 }
 REPLAYS = ("09-workout-identical-replay", "14-workout-first-digest-replay-after-upgrade",
            "41-workout-replay-after-definition-edit", "42-workout-replay-after-manifest-change",
-           "48-workout-retry-same-bytes")
+           "48-workout-retry-same-bytes", "58-workout-null-start-replay")
 
 
 def _load(path):
@@ -375,7 +377,7 @@ class CatalogWorkoutUploadFixtureTest(unittest.TestCase):
         problems = integrity_problems(FIXTURES)
         self.assertEqual(problems, [], "\n".join(problems))
         manifest = _load(FIXTURES / MANIFEST)
-        self.assertEqual(len(manifest["cases"]), 84)
+        self.assertEqual(len(manifest["cases"]), 86)
         self.assertEqual(len(manifest["files"]) + 1, len(_files(FIXTURES)))
 
     def test_cases_have_the_blocks_the_client_reads(self):
