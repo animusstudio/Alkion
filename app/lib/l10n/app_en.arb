@@ -1606,6 +1606,7 @@
   "animusSendReadBackFailed": "Animus acknowledged the send, but its copy could not be verified. Verify the sent copy again; this does not create another workout.",
   "animusSendCancelled": "Sending stopped after the connection changed or was cancelled. Any uncertain request is kept for the same selection.",
   "animusSendTooLarge": "This workout is larger than Animus accepts. It stays on this device.",
+  "animusSendRetiredSendRecords": "This profile holds send records from an earlier version of the app, so its workouts cannot be sent to Animus. They stay on this device.",
   "animusSendBusy": "Another send is still running. Try again when it ends.",
   "animusSendConnectionBusy": "A selected workout is sending from History. Disconnecting stops further requests; an uncertain result is kept for retry.",
   "animusSendOffline": "Can't reach Animus. Check your connection and try again.",

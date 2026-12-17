@@ -1212,6 +1212,72 @@ void main() {
     );
   });
 
+  group('a profile holding the retired native send attachment', () {
+    // Constructed: the attachment the retired native send wrote, as its
+    // build made it: the current binding but for its translation, with
+    // [change] applied, and one identity allocation.
+    Future<void> attach(void Function(Map<String, dynamic>) change) async {
+      final native = {
+        ...workoutBinding(
+          store.profile.installationId,
+          store.token,
+          connection.config!,
+          connection.identity!,
+        ),
+        'translation': animusWorkoutTranslation,
+      };
+      change(native);
+      final id = _uuid.v4();
+      await store.writeTransaction(
+        (tx) => tx.putLocalState(
+          LocalStateKind.semanticSetting,
+          _attachmentKey,
+          localBytes({
+            'format': 'alkion-native-workout-attachment/1',
+            'binding': native,
+            'exercises': {id: id},
+          }),
+          expectedRevision: 0,
+        ),
+      );
+    }
+
+    test(
+      'under the same account and space: stays local, nothing sent or changed',
+      () async {
+        await attach((_) {});
+        final before = await store.inventory();
+        final selected = await sender.select(session);
+        expect(selected.selectionId, isEmpty);
+        expect(selected.status, AnimusWorkoutSendStatus.unsupported);
+        expect(selected.issue, AnimusWorkoutSendIssue.retiredSendRecords);
+        expect(api.posts, isEmpty);
+        expect(api.gets, isEmpty);
+        expect(await store.inventory(), before);
+      },
+    );
+
+    test('under another account: another scope, as before', () async {
+      await attach((binding) => binding['subject'] = 'another-subject');
+      final before = await store.inventory();
+      final selected = await sender.select(session);
+      expect(selected.selectionId, isEmpty);
+      expect(selected.issue, AnimusWorkoutSendIssue.differentScope);
+      expect(api.posts, isEmpty);
+      expect(api.gets, isEmpty);
+      expect(await store.inventory(), before);
+    });
+
+    test('in another data space: another scope, as before', () async {
+      await attach((binding) => binding['data_space_id'] = _uuid.v4());
+      expect(
+        (await sender.select(session)).issue,
+        AnimusWorkoutSendIssue.differentScope,
+      );
+      expect(api.posts, isEmpty);
+    });
+  });
+
   test(
     'a backup restore keeps uncertain request bytes and cannot rebind them to the new generation',
     () async {

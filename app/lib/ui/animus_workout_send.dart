@@ -84,7 +84,8 @@ AnimusSendMessage? animusSendMessage(
     AnimusWorkoutSendIssue.unsupportedWorkout ||
     AnimusWorkoutSendIssue.unsupportedDefinition ||
     AnimusWorkoutSendIssue.missingTimeEvidence ||
-    AnimusWorkoutSendIssue.requestTooLarge => AnimusSendMessage.staysLocal,
+    AnimusWorkoutSendIssue.requestTooLarge ||
+    AnimusWorkoutSendIssue.retiredSendRecords => AnimusSendMessage.staysLocal,
     // Refused locally before anything was frozen: refused again every time.
     AnimusWorkoutSendIssue.invalidValues
         when status == AnimusWorkoutSendStatus.unsupported =>
@@ -590,4 +591,5 @@ String _issue(
   AnimusWorkoutSendIssue.cancelled => l.animusSendCancelled,
   AnimusWorkoutSendIssue.requestTooLarge => l.animusSendTooLarge,
   AnimusWorkoutSendIssue.busy => l.animusSendBusy,
+  AnimusWorkoutSendIssue.retiredSendRecords => l.animusSendRetiredSendRecords,
 };

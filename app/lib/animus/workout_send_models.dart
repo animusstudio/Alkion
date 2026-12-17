@@ -27,6 +27,9 @@ enum AnimusWorkoutSendIssue {
   cancelled,
   requestTooLarge,
   busy,
+  // The profile holds the attachment the retired native send made under
+  // this same account and space: catalog sends never use it.
+  retiredSendRecords,
 }
 
 @immutable

@@ -1077,6 +1077,20 @@ void main() {
         enabled: true,
         frozen: false,
       ),
+      // The retired native send's attachment: no account change lifts it.
+      row(
+        unsupported,
+        AnimusWorkoutSendIssue.retiredSendRecords,
+        staysLocal,
+        enabled: false,
+        frozen: false,
+      ),
+      row(
+        review,
+        AnimusWorkoutSendIssue.retiredSendRecords,
+        staysLocal,
+        enabled: false,
+      ),
       row(uncertain, null, failed, enabled: true),
       row(review, null, failed, enabled: true),
     ];
@@ -1284,6 +1298,51 @@ void main() {
       expect(find.text(l.animusSendUnsupported), findsOneWidget);
       expect(find.text(l.animusSendRetry), findsNothing);
       expect(tester.widget<TextButton>(find.byKey(_sendKey)).onPressed, isNull);
+      expect(sender.sent, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a profile holding the retired native send stays on this '
+        'device and says why under Details', (tester) async {
+      await connect();
+      final l = lookupAppLocalizations(const Locale('en'));
+      // Refused by `select` with nothing frozen, as the sender does.
+      sender
+        ..current = null
+        ..refusal = _selection(
+          selectionId: '',
+          status: AnimusWorkoutSendStatus.unsupported,
+          issue: AnimusWorkoutSendIssue.retiredSendRecords,
+        );
+      await tester.pumpWidget(_wrap(sender, connection));
+      await _pump(tester);
+      await tester.tap(find.byKey(_sendKey));
+      await _pump(tester);
+      expect(sender.selectedIds, [_session]);
+      expect(find.text(l.animusSendConfirmTitle), findsNothing);
+      expect(find.byKey(_frontKey), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(_frontKey)).data,
+        l.animusSendUnsupported,
+      );
+      expect(find.text(l.animusSendWrongAccount), findsNothing);
+      expect(find.text(l.animusSendRetry), findsNothing);
+      final button = tester.widget<TextButton>(find.byKey(_sendKey));
+      expect(button.onPressed, isNull);
+      expect(
+        tester
+            .widget<Text>(
+              find.descendant(
+                of: find.byKey(_sendKey),
+                matching: find.byType(Text),
+              ),
+            )
+            .data,
+        l.animusSend,
+      );
+      await _openDetails(tester);
+      expect(find.text(l.animusSendRetiredSendRecords), findsOneWidget);
+      expect(find.text(l.animusSendDifferentScope), findsNothing);
       expect(sender.sent, isEmpty);
       await tester.pumpWidget(const SizedBox());
     });

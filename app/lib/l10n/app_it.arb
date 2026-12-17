@@ -844,6 +844,7 @@
   "animusSendReadBackFailed": "Animus ha confermato l’invio, ma non è stato possibile verificare la copia. Verificala di nuovo: non verrà creato un altro allenamento.",
   "animusSendCancelled": "L’invio si è fermato dopo una modifica o un annullamento della connessione. Le richieste incerte vengono conservate per la stessa selezione.",
   "animusSendTooLarge": "Questo allenamento supera le dimensioni accettate da Animus. Resta su questo dispositivo.",
+  "animusSendRetiredSendRecords": "Questo profilo contiene dati di invio di una versione precedente dell’app, quindi i suoi allenamenti non possono essere inviati ad Animus. Restano su questo dispositivo.",
   "animusSendBusy": "Un altro invio è ancora in corso. Riprova quando termina.",
   "animusSendConnectionBusy": "È in corso l’invio di un allenamento selezionato dalla Cronologia. Scollegare interrompe le richieste successive; un esito incerto viene conservato per riprovare.",
   "animusSendOffline": "Animus non è raggiungibile. Controlla la connessione e riprova.",

@@ -844,6 +844,7 @@
   "animusSendReadBackFailed": "Animus confirmó el envío, pero no se pudo verificar su copia. Vuelve a verificar la copia enviada; esto no crea otro entrenamiento.",
   "animusSendCancelled": "El envío se detuvo tras cambiar o cancelar la conexión. Las solicitudes inciertas se conservan para la misma selección.",
   "animusSendTooLarge": "Este entrenamiento es más grande de lo que Animus acepta. Se queda en este dispositivo.",
+  "animusSendRetiredSendRecords": "Este perfil contiene datos de envío de una versión anterior de la app, así que sus entrenamientos no se pueden enviar a Animus. Se quedan en este dispositivo.",
   "animusSendBusy": "Otro envío sigue en curso. Inténtalo de nuevo cuando termine.",
   "animusSendConnectionBusy": "Se está enviando un entrenamiento seleccionado desde Historial. Desconectar detiene nuevas solicitudes; un resultado incierto se conserva para reintentar.",
   "animusSendOffline": "No se puede conectar con Animus. Comprueba tu conexión e inténtalo de nuevo.",

@@ -175,10 +175,21 @@ final class WorkoutUploadRepository {
       LocalStateKind.semanticSetting,
       _attachmentKey,
     );
-    if (attachment != null &&
-        _hash(_decode(attachment['payload_bytes'])['binding']) !=
-            _hash(binding)) {
-      _block(AnimusWorkoutSendIssue.differentScope);
+    if (attachment != null) {
+      final stored = _decode(attachment['payload_bytes'])['binding'];
+      if (_hash(stored) != _hash(binding)) {
+        // The retired native send's attachment under this same account and
+        // space differs only in its translation. Changing the account cannot
+        // lift it: it is told apart, kept and never released here.
+        _block(
+          stored is Map &&
+                  stored['translation'] == animusWorkoutTranslation &&
+                  _hash({...stored, 'translation': binding['translation']}) ==
+                      _hash(binding)
+              ? AnimusWorkoutSendIssue.retiredSendRecords
+              : AnimusWorkoutSendIssue.differentScope,
+        );
+      }
     }
     final recoveryRow = await tx.localState(
       LocalStateKind.semanticSetting,

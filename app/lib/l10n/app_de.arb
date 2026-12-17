@@ -844,6 +844,7 @@
   "animusSendReadBackFailed": "Animus hat das Senden bestätigt, aber die Kopie konnte nicht geprüft werden. Prüfe die gesendete Kopie erneut; dabei entsteht kein weiteres Training.",
   "animusSendCancelled": "Das Senden wurde nach einer Verbindungsänderung oder einem Abbruch gestoppt. Ungewisse Anfragen bleiben für dieselbe Auswahl erhalten.",
   "animusSendTooLarge": "Dieses Training ist größer, als Animus annimmt. Es bleibt auf diesem Gerät.",
+  "animusSendRetiredSendRecords": "Dieses Profil enthält Sendedaten aus einer früheren Version der App, daher können seine Trainings nicht an Animus gesendet werden. Sie bleiben auf diesem Gerät.",
   "animusSendBusy": "Ein anderer Sendevorgang läuft noch. Versuche es erneut, wenn er beendet ist.",
   "animusSendConnectionBusy": "Ein ausgewähltes Training wird aus dem Verlauf gesendet. Trennen stoppt weitere Anfragen; ein ungewisses Ergebnis bleibt für einen erneuten Versuch erhalten.",
   "animusSendOffline": "Animus ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
