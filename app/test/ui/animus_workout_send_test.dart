@@ -1347,6 +1347,72 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('across every state, Try again is offered only where the '
+        'button can be pressed, but for a missing connection', (tester) async {
+      final l = lookupAppLocalizations(const Locale('en'));
+      final retry = l.animusSendRetry.toLowerCase();
+      // Every status x issue x frozen x verified x connected. None is
+      // skipped: combinations the sender never produces (a ready or sent
+      // state with a refusal issue, a verified unsent state) are checked
+      // too, so a new mapping cannot slip through an unlisted state.
+      var checked = 0;
+      for (final connected in [false, true]) {
+        if (connected) await connect();
+        expect(connection.confirmed, connected);
+        for (final status in AnimusWorkoutSendStatus.values) {
+          for (final issue in [null, ...AnimusWorkoutSendIssue.values]) {
+            for (final frozen in [false, true]) {
+              for (final verified in [false, true]) {
+                final where =
+                    '$status $issue frozen $frozen verified $verified '
+                    'connected $connected';
+                sender.current = _selection(
+                  status: status,
+                  issue: issue,
+                  verified: verified,
+                  selectionId: frozen ? 'original-frozen-selection' : '',
+                );
+                await tester.pumpWidget(_wrap(sender, connection));
+                await _pump(tester);
+                final front = find.byKey(_frontKey);
+                final frontText = front.evaluate().isEmpty
+                    ? ''
+                    : tester.widget<Text>(front).data!;
+                final label = tester
+                    .widget<Text>(
+                      find.descendant(
+                        of: find.byKey(_sendKey),
+                        matching: find.byType(Text),
+                      ),
+                    )
+                    .data!;
+                final pressable =
+                    tester.widget<TextButton>(find.byKey(_sendKey)).onPressed !=
+                    null;
+                final offersRetry =
+                    label == l.animusSendRetry ||
+                    frontText.toLowerCase().contains(retry);
+                if (offersRetry && connected) {
+                  expect(pressable, isTrue, reason: where);
+                }
+                expect(sender.sent, isEmpty, reason: where);
+                await tester.pumpWidget(const SizedBox());
+                checked++;
+              }
+            }
+          }
+        }
+      }
+      expect(
+        checked,
+        2 *
+            AnimusWorkoutSendStatus.values.length *
+            (AnimusWorkoutSendIssue.values.length + 1) *
+            2 *
+            2,
+      );
+    });
+
     testWidgets('sign in again points to Reconnect without the connect note', (
       tester,
     ) async {
