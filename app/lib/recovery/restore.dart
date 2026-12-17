@@ -142,9 +142,10 @@ final class RestoreService {
   /// Verifies [backup] on the receiving side, then restores it. The same
   /// profile is replaced with preservation and reconciliation; an empty
   /// support root receives the profile as separate storage; any other
-  /// profile, a backup older than [restorableSince] ([backupTooOld]) and a
-  /// legacy profile ([legacyProfilePreserved]) are refused before a byte
-  /// changes. Every container version this build reads restores the same
+  /// profile, a backup older than [restorableSince] ([backupTooOld]), a
+  /// backup the open-time gate would refuse ([backupLegacyProfile], checked
+  /// in verification before the previous store is opened) and a legacy
+  /// profile ([legacyProfilePreserved]) are refused before a byte changes. Every container version this build reads restores the same
   /// way: a version 3 snapshot is decompressed and checked in memory first.
   Future<RestoreOutcome> restore(File backup) async {
     final verified = await verifyBackupFile(
