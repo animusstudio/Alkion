@@ -4,7 +4,7 @@ import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
 import '../theme/typography.dart';
 import '../util/dates.dart';
-import '../widgets/stat_tile.dart';
+import '../widgets/stat_band.dart';
 import 'today_labels.dart';
 
 /// One recent PR set, as `StatsRepository.watchRecentPrs` reports it.
@@ -27,106 +27,80 @@ TodayStatState todayStatState(AsyncSnapshot<Object?> snap) {
   return TodayStatState.ready;
 }
 
-/// A [StatTile] whose value is not available: the dash, with a spoken label that
-/// says whether it is loading or could not be read, and one "Couldn't load"
-/// line on error.
-class _MissingStatTile extends StatelessWidget {
-  const _MissingStatTile({super.key, required this.label, required this.state});
-
-  final String label;
-  final TodayStatState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final unavailable = state == TodayStatState.unavailable;
-    return Semantics(
-      container: true,
-      label:
-          '$label, ${unavailable ? l.plainTodayCouldntLoad : l.todayStatLoading}',
-      excludeSemantics: true,
-      child: StatTile(
-        label: label,
-        value: l.plainTodayNoValue,
-        sub: unavailable ? l.plainTodayCouldntLoad : null,
-      ),
-    );
-  }
+/// A [StatCell] whose value is not available: the dash, spoken as loading
+/// while it loads, and one "Couldn't load" detail line on error (spoken once,
+/// by that line).
+StatCell _missingCell(
+  AppLocalizations l, {
+  required Key key,
+  required String label,
+  required TodayStatState state,
+}) {
+  final unavailable = state == TodayStatState.unavailable;
+  return StatCell(
+    key: key,
+    label: label,
+    value: l.plainTodayNoValue,
+    semanticsLabel: unavailable ? '' : l.todayStatLoading,
+    detail: unavailable ? l.plainTodayCouldntLoad : null,
+  );
 }
 
-/// Today's "Sets this week" tile: this week's working sets and the change
+/// Today's "Sets this week" cell: this week's working sets and the change
 /// from last week.
-class TodaySetsTile extends StatelessWidget {
-  const TodaySetsTile({
-    super.key,
-    required this.thisWeek,
-    required this.lastWeek,
-  });
-
-  final AsyncSnapshot<int> thisWeek;
-  final AsyncSnapshot<int> lastWeek;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final state = todayStatState(thisWeek);
-    if (state != TodayStatState.ready) {
-      return _MissingStatTile(
-        key: const Key('today-sets-missing'),
-        label: l.todaySetsThisWeek,
-        state: state,
-      );
-    }
-    final sets = thisWeek.requireData;
-    // The comparison needs last week's count too; without it, say nothing
-    // rather than compare with zero.
-    final sub = switch (todayStatState(lastWeek)) {
-      TodayStatState.ready => setsVsLastWeek(l, sets, lastWeek.requireData),
-      TodayStatState.unavailable => l.plainTodayCouldntLoad,
-      TodayStatState.loading => null,
-    };
-    return StatTile(label: l.todaySetsThisWeek, value: '$sets', sub: sub);
+StatCell todaySetsCell(
+  AppLocalizations l, {
+  required AsyncSnapshot<int> thisWeek,
+  required AsyncSnapshot<int> lastWeek,
+}) {
+  const key = Key('today-stat-sets');
+  final state = todayStatState(thisWeek);
+  if (state != TodayStatState.ready) {
+    return _missingCell(l, key: key, label: l.todaySetsThisWeek, state: state);
   }
+  final sets = thisWeek.requireData;
+  // The comparison needs last week's count too; without it, say nothing
+  // rather than compare with zero.
+  final detail = switch (todayStatState(lastWeek)) {
+    TodayStatState.ready => setsVsLastWeek(l, sets, lastWeek.requireData),
+    TodayStatState.unavailable => l.plainTodayCouldntLoad,
+    TodayStatState.loading => null,
+  };
+  return StatCell(
+    key: key,
+    label: l.todaySetsThisWeek,
+    value: '$sets',
+    detail: detail,
+  );
 }
 
-/// Today's "PRs this week" tile: this week's PR count and the date of the
+/// Today's "PRs this week" cell: this week's PR count and the date of the
 /// latest PR.
-class TodayPrsTile extends StatelessWidget {
-  const TodayPrsTile({super.key, required this.prs, required this.recent});
-
-  final AsyncSnapshot<int> prs;
-  final AsyncSnapshot<List<TodayRecentPr>> recent;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final state = todayStatState(prs);
-    if (state != TodayStatState.ready) {
-      return _MissingStatTile(
-        key: const Key('today-prs-missing'),
-        label: l.todayPrsThisWeek,
-        state: state,
-      );
-    }
-    final sub = switch (todayStatState(recent)) {
-      TodayStatState.ready =>
-        recent.requireData.isEmpty
-            ? l.todayNoPrsShort
-            : _lastPrLine(
-                l,
-                recent.requireData.first.date,
-                Localizations.localeOf(context).toLanguageTag(),
-              ),
-      TodayStatState.unavailable => l.plainTodayCouldntLoad,
-      TodayStatState.loading => null,
-    };
-    return StatTile(
-      label: l.todayPrsThisWeek,
-      value: '${prs.requireData}',
-      sub: sub,
-      fitSub: true,
-    );
+StatCell todayPrsCell(
+  AppLocalizations l, {
+  required String localeName,
+  required AsyncSnapshot<int> prs,
+  required AsyncSnapshot<List<TodayRecentPr>> recent,
+}) {
+  const key = Key('today-stat-prs');
+  final state = todayStatState(prs);
+  if (state != TodayStatState.ready) {
+    return _missingCell(l, key: key, label: l.todayPrsThisWeek, state: state);
   }
+  final detail = switch (todayStatState(recent)) {
+    TodayStatState.ready =>
+      recent.requireData.isEmpty
+          ? l.todayNoPrsShort
+          : _lastPrLine(l, recent.requireData.first.date, localeName),
+    TodayStatState.unavailable => l.plainTodayCouldntLoad,
+    TodayStatState.loading => null,
+  };
+  return StatCell(
+    key: key,
+    label: l.todayPrsThisWeek,
+    value: '${prs.requireData}',
+    detail: detail,
+  );
 }
 
 /// "last 3 Nov", or just "No date" when the latest PR has no calendar day.

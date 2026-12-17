@@ -21,7 +21,6 @@ import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/ui/today_screen.dart';
 import 'package:alkion/ui/profile_screen.dart';
-import 'package:alkion/widgets/sparkline.dart';
 import 'package:alkion/theme/alkion_icon.dart';
 import '../../support/screen_harness.dart';
 import '../../support/app_fonts.dart';
@@ -32,7 +31,7 @@ final _en = lookupAppLocalizations(const Locale('en'));
 void main() {
   for (final raw in [null, '', 'invalid', 'unavailable']) {
     testWidgets(
-      'real Today and Profile keep latest $raw unavailable with older known chart dates',
+      'real Today and Profile keep latest $raw unavailable with older known dates',
       (tester) async {
         final h = ScreenHarness();
         await h.open(
@@ -69,10 +68,10 @@ void main() {
           expect(find.textContaining('3 Oct'), findsWidgets);
           expect(find.textContaining('2 Oct'), findsWidgets);
           expect(find.textContaining('2026-10-0'), findsNothing);
-          final sparks = tester.widgetList<Sparkline>(find.byType(Sparkline));
+          // The band names the latest entry's day and the last known one.
           expect(
-            sparks.any((s) => s.values.length == 2 && s.values.last == 81.5),
-            isTrue,
+            find.textContaining(_en.alkionOlderKnownOn('2 Oct')),
+            findsOneWidget,
           );
           expect(find.text(_en.plainTodayNoValue), findsWidgets);
           await tester.pumpWidget(
@@ -151,7 +150,8 @@ void main() {
           );
           await settleReal(tester);
           expect(find.text(_en.plainTodayNoValue), findsWidgets);
-          expect(find.text('No date'), findsWidgets);
+          // The band's detail: "No date", then the last known day.
+          expect(find.textContaining('No date'), findsWidgets);
           expect(find.textContaining('Date unavailable'), findsNothing);
           if (day case final String raw when raw.isNotEmpty) {
             expect(find.textContaining(raw), findsNothing);

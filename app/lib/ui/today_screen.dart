@@ -36,10 +36,9 @@ import '../widgets/fit_label.dart';
 import '../widgets/plan_form.dart';
 import '../widgets/prescription_controls.dart';
 import '../widgets/section_label.dart';
-import '../widgets/sparkline.dart';
 import '../widgets/split_card.dart';
 import 'body_figure.dart';
-import '../widgets/stat_tile.dart';
+import '../widgets/stat_band.dart';
 import '../widgets/volume_bars.dart';
 import '../widgets/week_strip.dart';
 import '../widgets/glyph_loading.dart';
@@ -77,7 +76,7 @@ String resumeSessionTitle(
 ///      banner while the session is expired
 ///   2. SplitCard hero pager (split picker + Start button)
 ///   3. This week (WeekStrip)
-///   4. Stat tiles (bodyweight / sets this week / PRs this week)
+///   4. Stat band (bodyweight / sets this week / PRs this week)
 ///   5. Recent PRs (up to 4 rows)
 ///   6. Weekly volume (VolumeBars vs targets)
 ///
@@ -547,21 +546,13 @@ class _TodayScreenState extends State<TodayScreen> {
             ),
           ),
 
-        // ── 4. Stat tiles ──────────────────────────────────────────────────────
+        // ── 4. Stat band ───────────────────────────────────────────────────────
         _TodaySection(
           index: 3,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: tokens.bg,
-                  border: Border.symmetric(
-                    horizontal: BorderSide(color: tokens.line),
-                  ),
-                ),
-                child: _buildStatTiles(units, tokens),
-              ),
+              ColoredBox(color: tokens.bg, child: _buildStatBand(units)),
               StreamBuilder<({int known, int total})>(
                 stream: _dateCoverageStream,
                 builder: (context, snapshot) {
@@ -735,136 +726,100 @@ class _TodayScreenState extends State<TodayScreen> {
     );
   }
 
-  Widget _buildStatTiles(UnitService units, WorkoutTokens tokens) {
+  /// The stat band: bodyweight, sets this week and PRs this week, in the
+  /// shared [StatBand].
+  Widget _buildStatBand(UnitService units) {
     return StreamBuilder<List<BodyweightEntry>>(
       stream: _bwStream,
-      builder: (context, bwSnap) {
-        final l = AppLocalizations.of(context);
-        final localeName = Localizations.localeOf(context).toLanguageTag();
-        final bwEntries = bwSnap.data ?? [];
-        final knownEntries = bwEntries
-            .where(
-              (e) =>
-                  e.dateAvailable && e.weightKg != null && e.weightKg!.isFinite,
-            )
-            .toList();
-        final known = bwEntries
-            .where((e) => e.dateAvailable)
-            .map((e) => e.weightKg)
-            .whereType<double>()
-            .where((kg) => kg.isFinite)
-            .toList();
-        final lastUpTo18 = known.length > 18
-            ? known.sublist(known.length - 18)
-            : known;
-        final uncertainDay = bwEntries
-            .where((e) => !e.dateAvailable)
-            .firstOrNull;
-        final current = bwEntries.isEmpty || uncertainDay != null
-            ? null
-            : bwEntries.last.weightKg;
-        final hasBw = current != null && current.isFinite;
-        final bwValue = current != null && current.isFinite
-            ? units.fmtBw(current)
-            : l.plainTodayNoValue;
-        final bwUnit = hasBw ? units.uLabel : null;
-        final sparkValues = lastUpTo18;
-
-        final tiles = <Widget>[
-          UnitSwap(
-            unitKey: bwUnit ?? '',
-            child: StatTile(
-              label: l.todayBodyweight,
-              value: bwValue,
-              unit: bwUnit,
-              spark: !hasBw && bwEntries.isNotEmpty
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        FitLabel(
-                          uncertainDay != null
-                              ? l.plainTodayNoDate
-                              : l.alkionUnavailableOn(
-                                  todayDateLabel(
-                                    l,
-                                    bwEntries.last.date,
-                                    localeName,
-                                  ),
-                                ),
-                          style: WorkoutType.body(size: 12, color: tokens.dim),
-                          maxLines: 3,
-                        ),
-                        if (sparkValues.length >= 2)
-                          Sparkline(values: sparkValues, stroke: tokens.dim),
-                        if (knownEntries.isNotEmpty)
-                          FitLabel(
-                            l.alkionOlderKnownOn(
-                              todayDateLabel(
-                                l,
-                                knownEntries.last.date,
-                                localeName,
-                              ),
-                            ),
-                            style: WorkoutType.body(
-                              size: 12,
-                              color: tokens.dim,
-                            ),
-                            maxLines: 3,
-                          ),
-                      ],
-                    )
-                  : sparkValues.length >= 2
-                  ? Sparkline(values: sparkValues, stroke: tokens.dim)
-                  : null,
-              onTap: () => widget.onOpenExercise('__bodyweight__'),
-            ),
-          ),
-          StreamBuilder<int>(
-            stream: _setsWeekStream,
-            builder: (context, setsSnap) => StreamBuilder<int>(
-              stream: _setsLastWeekStream,
-              builder: (context, lastWeekSnap) =>
-                  TodaySetsTile(thisWeek: setsSnap, lastWeek: lastWeekSnap),
-            ),
-          ),
-          StreamBuilder<int>(
+      builder: (context, bwSnap) => StreamBuilder<int>(
+        stream: _setsWeekStream,
+        builder: (context, setsSnap) => StreamBuilder<int>(
+          stream: _setsLastWeekStream,
+          builder: (context, lastWeekSnap) => StreamBuilder<int>(
             stream: _prsWeekStream,
             builder: (context, prsSnap) => StreamBuilder<List<TodayRecentPr>>(
               stream: _recentPrsStream,
-              builder: (context, recentSnap) =>
-                  TodayPrsTile(prs: prsSnap, recent: recentSnap),
+              builder: (context, recentSnap) {
+                final l = AppLocalizations.of(context);
+                final localeName = Localizations.localeOf(
+                  context,
+                ).toLanguageTag();
+                return UnitSwap(
+                  unitKey: units.uLabel,
+                  child: StatBand(
+                    key: const Key('today-stats-band'),
+                    cells: [
+                      _bodyweightCell(l, units, bwSnap, localeName),
+                      todaySetsCell(
+                        l,
+                        thisWeek: setsSnap,
+                        lastWeek: lastWeekSnap,
+                      ),
+                      todayPrsCell(
+                        l,
+                        localeName: localeName,
+                        prs: prsSnap,
+                        recent: recentSnap,
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
           ),
-        ];
-        return LayoutBuilder(
-          builder: (context, box) {
-            final stacked =
-                box.maxWidth < 360 &&
-                MediaQuery.textScalerOf(context).scale(12) > 18;
-            return stacked
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var i = 0; i < tiles.length; i++) ...[
-                        if (i > 0) const SizedBox(height: 12),
-                        tiles[i],
-                      ],
-                    ],
-                  )
-                : IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var i = 0; i < tiles.length; i++) ...[
-                          if (i > 0) const SizedBox(width: 12),
-                          Expanded(child: tiles[i]),
-                        ],
-                      ],
-                    ),
-                  );
-          },
-        );
-      },
+        ),
+      ),
+    );
+  }
+
+  /// The bodyweight figure: the latest entry, or the dash with a line that
+  /// says why (no value on its day, or no day) and the last known day.
+  StatCell _bodyweightCell(
+    AppLocalizations l,
+    UnitService units,
+    AsyncSnapshot<List<BodyweightEntry>> bwSnap,
+    String localeName,
+  ) {
+    final bwEntries = bwSnap.data ?? [];
+    final knownEntries = bwEntries
+        .where(
+          (e) => e.dateAvailable && e.weightKg != null && e.weightKg!.isFinite,
+        )
+        .toList();
+    final uncertainDay = bwEntries.where((e) => !e.dateAvailable).firstOrNull;
+    final current = bwEntries.isEmpty || uncertainDay != null
+        ? null
+        : bwEntries.last.weightKg;
+    final hasBw = current != null && current.isFinite;
+    final detail = !hasBw && bwEntries.isNotEmpty
+        ? [
+            uncertainDay != null
+                ? l.plainTodayNoDate
+                : l.alkionUnavailableOn(
+                    todayDateLabel(l, bwEntries.last.date, localeName),
+                  ),
+            if (knownEntries.isNotEmpty)
+              l.alkionOlderKnownOn(
+                todayDateLabel(l, knownEntries.last.date, localeName),
+              ),
+          ].join('\n')
+        : null;
+    return StatCell(
+      key: const Key('today-stat-bodyweight'),
+      label: l.todayBodyweight,
+      value: hasBw ? units.fmtBw(current) : l.plainTodayNoValue,
+      unit: hasBw ? units.uLabel : null,
+      detail: detail,
+      // The dash speaks why: the detail line says it for an entry; with
+      // none, the read's state does.
+      semanticsLabel: hasBw || detail != null
+          ? (hasBw ? null : '')
+          : bwSnap.hasError
+          ? l.plainTodayCouldntLoad
+          : bwSnap.hasData
+          ? l.bodyweightEmpty
+          : l.todayStatLoading,
+      onTap: () => widget.onOpenExercise('__bodyweight__'),
     );
   }
 
