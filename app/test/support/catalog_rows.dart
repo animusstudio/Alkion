@@ -14,16 +14,22 @@ import 'package:alkion/store/local_store.dart';
 
 /// The custom selection pinned for [exerciseId]'s synthetic context. Its
 /// [label] is the name the app shows for it (`Synthetic <id>` by default).
+/// With [externalLoad] its load is an external reported mass (a barbell's),
+/// so its sets count toward volume and load progression; by default the
+/// resistance is unknown, as for a custom exercise.
 CatalogSelectionEvidence syntheticSelection(
   String exerciseId, {
   String profile = 'load_reps',
   String? label,
+  bool externalLoad = false,
 }) => CatalogSelectionEvidence(
   exerciseId: exerciseId,
   contextId: '$exerciseId-context',
   contextRevision: 1,
   profile: CatalogMeasurementProfileEvidence.forKey(profile),
   displayLabel: label ?? 'Synthetic $exerciseId',
+  resistanceSource: externalLoad ? 'external' : 'unknown',
+  loadConvention: externalLoad ? 'reported_mass' : 'unknown',
 );
 
 /// Execution definition bytes for a definition row's
@@ -46,8 +52,15 @@ Future<void> seedSyntheticContext(
   String exerciseId, {
   String profile = 'load_reps',
   String? label,
+  bool externalLoad = false,
 }) => db.writeTransaction(
-  (tx) => putSyntheticContext(tx, exerciseId, profile: profile, label: label),
+  (tx) => putSyntheticContext(
+    tx,
+    exerciseId,
+    profile: profile,
+    label: label,
+    externalLoad: externalLoad,
+  ),
 );
 
 /// [seedSyntheticContext] inside the caller's transaction [tx].
@@ -56,11 +69,13 @@ Future<void> putSyntheticContext(
   String exerciseId, {
   String profile = 'load_reps',
   String? label,
+  bool externalLoad = false,
 }) async {
   final selection = syntheticSelection(
     exerciseId,
     profile: profile,
     label: label,
+    externalLoad: externalLoad,
   );
   final ref = LocalRef(
     tx.profileId,
@@ -70,8 +85,8 @@ Future<void> putSyntheticContext(
   final fields = <String, Object?>{
     'exercise_id': exerciseId,
     'label': selection.displayLabel,
-    'resistance_source': 'unknown',
-    'load_convention': 'unknown',
+    'resistance_source': selection.resistanceSource,
+    'load_convention': selection.loadConvention,
     'execution_bytes': localBytes(selection.toJson()),
   };
   final revision = await tx.writeRevision(

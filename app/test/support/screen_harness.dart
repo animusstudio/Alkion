@@ -90,19 +90,26 @@ class ScreenHarness {
   /// `catalog:`), and after seeding a real [CatalogRuntimeState] is
   /// initialized over the store, as the app does at startup. [wrap] then
   /// provides it above the MaterialApp, so pushed routes see it too.
+  ///
+  /// [preCatalogSchema4] opens [FixtureDatabase.openPreCatalogSchema4]
+  /// instead, for the few tests whose subject only that store still reaches;
+  /// the caller says why.
   Future<void> open(
     WidgetTester tester, {
     Map<String, Object> prefs = const {},
     Future<void> Function(FixtureDatabase) seed = seedLong,
     DateTime? lastSyncedAt,
     CatalogBundle? catalog,
+    bool preCatalogSchema4 = false,
   }) async {
     _tester = tester;
     await tester.runAsync(() async {
       _zone = Zone.current;
       final dir = await Directory.systemTemp.createTemp('alkion-screen-');
       _dir = dir;
-      final d = await FixtureDatabase.open(dir);
+      final d = preCatalogSchema4
+          ? await FixtureDatabase.openPreCatalogSchema4(dir)
+          : await FixtureDatabase.open(dir);
       _db = d;
       await seed(d);
       final local = RealZoneDatabase(d, _zone);
@@ -406,7 +413,9 @@ class FixtureDatabase extends RealZoneDatabase {
             if (catalogColumns)
               'execution_definition_bytes': syntheticDefinitionBytes(ex.id),
           });
-          if (catalogColumns) await putSyntheticContext(tx, ex.id);
+          if (catalogColumns) {
+            await putSyntheticContext(tx, ex.id, externalLoad: true);
+          }
         }
       }
       if (table == 'sessions' && row['day_template_id'] != null) {
@@ -655,7 +664,10 @@ Future<String> seedExercise(
       if (catalogRow) syntheticDefinitionBytes(id, label: name),
     ],
   );
-  if (catalogRow) await seedSyntheticContext(d, id, label: name);
+  // A barbell exercise: its load is an external reported mass.
+  if (catalogRow) {
+    await seedSyntheticContext(d, id, label: name, externalLoad: true);
+  }
   return id;
 }
 

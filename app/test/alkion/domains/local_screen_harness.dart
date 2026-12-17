@@ -14,6 +14,7 @@ import 'package:provider/single_child_widget.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
+import 'package:alkion/store/schema.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/l10n/app_localizations.dart';
@@ -52,6 +53,7 @@ class ScreenHarness {
     Map<String, Object> prefs = const {},
     Future<void> Function(LocalStore) seed = seedLong,
     bool withWorkoutHistory = false,
+    bool preCatalogSchema4 = false,
   }) async {
     _tester = tester;
     await tester.runAsync(() async {
@@ -63,9 +65,13 @@ class ScreenHarness {
       );
       // The app's current schema: an exercise, plan slot or set row
       // without catalog bytes is refused, so the seeds write catalog rows.
+      // [preCatalogSchema4] is for the few tests whose subject only the
+      // pre-catalog schema-4 store still reaches (it has no catalog bytes
+      // columns, so the seeds write pre-catalog rows); the caller says why.
       _store = await LocalStore.open(
         profile: profile,
         expectedProfileId: profile.profileId,
+        schema: preCatalogSchema4 ? prescriptionSchemaRegistry() : null,
       );
       await seed(database);
       units = UnitService.local(localDatabase);
@@ -209,6 +215,7 @@ Future<void> seedExercise(
   String base = '20.00',
   String? label,
 }) async {
+  final catalog = await hasCatalogColumns(db);
   final intent = prepareDomain(
     db,
     RecordKind.exercise,
@@ -229,15 +236,16 @@ Future<void> seedExercise(
         'default_working_sets': 3,
         'default_rir_low': 1,
         'default_rir_high': 2,
-        'execution_definition_bytes': syntheticDefinitionBytes(
-          id,
-          label: label,
-        ),
+        if (catalog)
+          'execution_definition_bytes': syntheticDefinitionBytes(
+            id,
+            label: label,
+          ),
       },
     },
   );
   await ExerciseRepository.local(db).commitPrepared(intent);
-  await seedSyntheticContext(db, id, label: label);
+  if (catalog) await seedSyntheticContext(db, id, label: label);
 }
 
 /// Every slot pins its definition's [syntheticSelection], with
@@ -252,9 +260,11 @@ Future<void> seedDay(
   int? weekday,
   Map<String, String> catalogTargets = const {},
 }) async {
+  final catalog = await hasCatalogColumns(db);
   final labels = [
-    for (final exerciseId in exerciseIds)
-      await syntheticContextLabel(db, exerciseId),
+    if (catalog)
+      for (final exerciseId in exerciseIds)
+        await syntheticContextLabel(db, exerciseId),
   ];
   final intent = prepareDomain(
     db,
@@ -264,7 +274,7 @@ Future<void> seedDay(
     0,
     {
       'fields': {'name': name, 'focus': focus, 'scheduled_weekday': weekday},
-      'catalog_contract': 1,
+      if (catalog) 'catalog_contract': 1,
       'slots': [
         for (var i = 0; i < exerciseIds.length; i++)
           {
@@ -279,11 +289,12 @@ Future<void> seedDay(
               'target_rep_high': 10,
               'target_rir_low': 1,
               'target_rir_high': 2,
-              ...syntheticSlotFields(
-                exerciseIds[i],
-                targets: catalogTargets,
-                label: labels[i],
-              ),
+              if (catalog)
+                ...syntheticSlotFields(
+                  exerciseIds[i],
+                  targets: catalogTargets,
+                  label: labels[i],
+                ),
             },
           },
       ],
@@ -291,6 +302,15 @@ Future<void> seedDay(
   );
   await DayTemplateRepository.local(db).commitPrepared(intent);
 }
+
+/// Whether [db] has the catalog bytes columns (schema 5 or later). Only a
+/// pre-catalog schema-4 store has not; its seeds write pre-catalog rows.
+Future<bool> hasCatalogColumns(LocalDatabase db) async =>
+    (await db.getOptional(
+      "SELECT 1 FROM pragma_table_info('exercises') "
+      "WHERE name='execution_definition_bytes'",
+    )) !=
+    null;
 
 Future<void> seedLong(LocalStore db) async {
   await seedExercise(
