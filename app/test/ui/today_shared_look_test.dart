@@ -8,10 +8,8 @@ import 'package:alkion/ui/today_screen.dart';
 import 'package:alkion/util/dates.dart';
 import 'package:alkion/widgets/card.dart';
 import 'package:alkion/widgets/split_card.dart';
-import 'package:alkion/widgets/stat_band.dart';
 import 'package:alkion/widgets/volume_bars.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/screen_harness.dart';
