@@ -87,6 +87,8 @@ final _alterations = <(String, void Function(Map<String, dynamic> record))>[
   ),
   ('a changed date', (r) => r['workout_v2']['date'] = '2026-12-06'),
   ('a wrong record kind', (r) => r['kind'] = 'exercise'),
+  // A finish creates its workout: the record is at revision 1.
+  ('another record revision', (r) => r['workout_v2']['revision'] = 2),
 ];
 
 /// The sets of the record's first block: two warm-ups, then RIR 2 and 0.
@@ -1477,10 +1479,11 @@ void main() {
       await sender.send(selected);
       expect(api.posts, isEmpty);
       expect(api.gets, isEmpty);
-      expect(
-        (await state(session)).issue,
-        AnimusWorkoutSendIssue.unsupportedWorkout,
-      );
+      // The frozen selection stays as evidence; its workout no longer
+      // passes the gate, so it needs review.
+      final refused = await state(session);
+      expect(refused.issue, AnimusWorkoutSendIssue.unsupportedWorkout);
+      expect(refused.status, AnimusWorkoutSendStatus.needsReview);
     },
   );
 
@@ -1682,6 +1685,106 @@ void main() {
       final refused = await state(pulls);
       expect(refused.status, AnimusWorkoutSendStatus.unsupported);
       expect(refused.issue, AnimusWorkoutSendIssue.unsupportedDefinition);
+    },
+  );
+
+  test(
+    'a workout whose definition a later workout wrote, unacknowledged, resolves that write and then never writes its older one over it (C3)',
+    () async {
+      // The first workout is selected at an edit of the custom row; the
+      // second after the edit is undone, so its definition is the newer one.
+      final row = await editRow(groups: {'Synthetic group', 'Synthetic pulls'});
+      final pulls = await seed.workout('40-workout-stale-definition-revision');
+      final first = await sender.select(pulls);
+      await editRow(groups: {'Synthetic group'});
+      final later = await _finishController(
+        store,
+        (await ExerciseRepository.local(store).byId(row))!,
+        typed: await seed.setup('custom_row'),
+      );
+      // No capture holds a finish of these two workouts: their replies are
+      // lost. The server commits the later workout's create; its reply is
+      // lost too.
+      api.uncaptured.addAll([pulls, later]);
+      api.loseAt = 1;
+      await sender.send(await sender.select(later));
+      expect(api.posts, hasLength(1));
+      final create = api.posts.single;
+      final operation =
+          (await frozen(later)).definitions.single['operation_id'] as String;
+      expect(_command(create)['operation_id'], operation);
+      expect(
+        [for (final o in await outcomes(operation)) o['kind']],
+        ['uncertain'],
+      );
+
+      // The first workout resolves the lost create with its own bytes (a
+      // constructed replay), and then finds its own definition older than
+      // the one written: no edit, no finish.
+      await sender.send(first);
+      expect(api.posts, hasLength(2));
+      expect(api.posts.last, create);
+      expect(
+        [for (final o in await outcomes(operation)) o['kind']],
+        ['uncertain', 'acknowledged'],
+      );
+      expect(
+        await store.getAll(
+          'SELECT * FROM operation_attempts WHERE operation_id IN (?,?)',
+          [
+            (await frozen(pulls)).definitions.single['operation_id'],
+            (await frozen(pulls)).operationId,
+          ],
+        ),
+        isEmpty,
+      );
+      final refused = await state(pulls);
+      expect(refused.status, AnimusWorkoutSendStatus.unsupported);
+      expect(refused.issue, AnimusWorkoutSendIssue.unsupportedDefinition);
+    },
+  );
+
+  test(
+    'a custom exercise edited without changing its definition after an edit was sent is pinned at that acknowledged revision 2 (C1)',
+    () async {
+      await sender.send(await sender.select(session));
+      expect(api.posts, hasLength(4));
+      final row = await editRow(groups: {'Synthetic group', 'Synthetic pulls'});
+      final pulls = await seed.workout('40-workout-stale-definition-revision');
+      // No capture holds a finish of these two workouts: their replies are
+      // lost.
+      api.uncaptured.add(pulls);
+      await sender.send(await sender.select(pulls));
+      expect(api.posts, hasLength(6));
+      final edit =
+          (await frozen(pulls)).definitions.single['operation_id'] as String;
+      expect(_command(api.posts[4])['operation_id'], edit);
+      expect(uploadMap(_command(api.posts[4])['definition'])['action'], 'edit');
+      expect(
+        [for (final o in await outcomes(edit)) o['kind']],
+        ['acknowledged'],
+      );
+
+      // Another local revision with the same definition: a later workout
+      // pins the edit's revision, by its body, and writes nothing.
+      await editRow();
+      final later = await _finishController(
+        store,
+        (await ExerciseRepository.local(store).byId(row))!,
+        typed: await seed.setup('custom_row'),
+      );
+      api.uncaptured.add(later);
+      final next = await sender.select(later);
+      final selection = await frozen(later);
+      expect(selection.definitions.single['operation_id'], isNot(edit));
+      await sender.send(next);
+      expect(api.posts, hasLength(7));
+      expect(
+        api.posts.last,
+        catalogCommandBytes(
+          selection.translate().finishCommand(definitionRevisions: {row: 2}),
+        ).wire,
+      );
     },
   );
 
