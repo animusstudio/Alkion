@@ -12,7 +12,6 @@ import 'package:alkion/catalog/catalog_artwork.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/store/schema.dart';
 import 'package:alkion/ui/slot_summary.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:flutter/material.dart';
@@ -184,7 +183,6 @@ void main() {
       db = await LocalStore.open(
         profile: identity,
         expectedProfileId: identity.profileId,
-        schema: catalogExecutionSchemaRegistry(),
       );
       final repo = CatalogExecutionRepository.local(db);
       bundle = SyntheticMuscleCatalog().load();

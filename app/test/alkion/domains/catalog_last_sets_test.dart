@@ -8,7 +8,6 @@ import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/store/schema.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../catalog/catalog_fixture.dart';
@@ -29,7 +28,6 @@ void main() {
     store = await LocalStore.open(
       profile: profile,
       expectedProfileId: profile.profileId,
-      schema: catalogExecutionSchemaRegistry(),
     );
   });
   tearDown(() async {

@@ -16,7 +16,6 @@ import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/store/schema.dart';
 import '../../support/catalog_rows.dart';
 
 Future<void> archiveOwned(Directory root) async {
@@ -82,11 +81,8 @@ Future<void> seed(
   );
   await tx.putRecord(ref, revision, fields);
 });
-Future<LocalStore> reopen(AlkionProfile p) => LocalStore.open(
-  profile: p,
-  expectedProfileId: p.profileId,
-  schema: prescriptionSchemaRegistry(),
-);
+Future<LocalStore> reopen(AlkionProfile p) =>
+    LocalStore.open(profile: p, expectedProfileId: p.profileId);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

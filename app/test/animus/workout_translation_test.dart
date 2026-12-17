@@ -13,7 +13,6 @@ import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart' show localBytes;
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/store/schema.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uuid/uuid.dart';
 
@@ -668,7 +667,6 @@ void main() {
         final store = await LocalStore.open(
           profile: profile,
           expectedProfileId: profile.profileId,
-          schema: catalogExecutionSchemaRegistry(),
         );
         try {
           final catalog = CatalogExecutionRepository.local(store);

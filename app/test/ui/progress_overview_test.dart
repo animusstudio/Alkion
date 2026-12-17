@@ -9,7 +9,6 @@ import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/store/schema.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/ui/progress_overview.dart';
@@ -775,7 +774,6 @@ void main() {
       store = await LocalStore.open(
         profile: identity,
         expectedProfileId: identity.profileId,
-        schema: catalogExecutionSchemaRegistry(),
       );
       db = RealZoneDatabase(store, Zone.current);
       final fixture = SyntheticMuscleCatalog();

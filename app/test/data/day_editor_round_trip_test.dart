@@ -11,7 +11,6 @@ import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/store/schema.dart';
 import 'package:alkion/ui/day_editor.dart';
 import 'package:alkion/ui/editor_guard.dart';
 import 'package:alkion/ui/slot_modes.dart';
@@ -39,7 +38,6 @@ void main() {
     db = await LocalStore.open(
       profile: identity,
       expectedProfileId: identity.profileId,
-      schema: catalogExecutionSchemaRegistry(),
     );
     final fixture = SyntheticMuscleCatalog();
     configure(fixture, [compound.first]);

@@ -145,7 +145,6 @@ void main() {
       final store = await LocalStore.open(
         profile: profile,
         expectedProfileId: profile.profileId,
-        schema: prescriptionSchemaRegistry(),
       );
       final identity = IdentityService.local(store);
       await identity.init(
