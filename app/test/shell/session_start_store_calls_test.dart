@@ -711,7 +711,7 @@ void main() {
     final controllers = <ActiveSessionController>[];
     setUp(() async {
       root = await Directory.systemTemp.createTemp('alkion-upgrade-');
-      store = await FixtureDatabase.open(root, catalog: true);
+      store = await FixtureDatabase.open(root);
       final old = SyntheticMuscleCatalog();
       bundle = SyntheticMuscleCatalog(previous: old, role: 'secondary').load();
       await seedOlderDay(store, old);

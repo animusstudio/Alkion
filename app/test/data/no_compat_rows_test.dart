@@ -162,8 +162,10 @@ void main() {
   // and an edit no longer bumps the revisions of the sets it did not touch.
   // On the current schema the data layer refuses those writes (a row without
   // catalog bytes; `catalog_bytes_refusal_test.dart`), so they run on the
-  // test-only schema-4 fixture store, which has no catalog bytes columns and
-  // is below that refusal.
+  // explicit pre-catalog schema-4 fixture store, which has no catalog bytes
+  // columns and is below that refusal. The subject is the live workout
+  // controller's native block path, which the catalog send follow-ups plan
+  // (T2) removes.
   test('a set without catalog bytes finishes and edits with no '
       'reps-compat/1 row', () async {
     final press = ExerciseDraft(
@@ -174,7 +176,7 @@ void main() {
       defaultRepLow: 5,
       defaultRepHigh: 5,
     );
-    final store = await FixtureDatabase.open(
+    final store = await FixtureDatabase.openPreCatalogSchema4(
       Directory('${temporary.path}/fixture'),
     );
     addTearDown(store.close);

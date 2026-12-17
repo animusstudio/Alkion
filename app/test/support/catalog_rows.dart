@@ -12,16 +12,18 @@ import 'package:alkion/store/local_store.dart';
 // definition row, the tracking context its selection pins, and catalog set
 // evidence. Needs a catalog-execution schema (version 5 or later).
 
-/// The custom selection pinned for [exerciseId]'s synthetic context.
+/// The custom selection pinned for [exerciseId]'s synthetic context. Its
+/// [label] is the name the app shows for it (`Synthetic <id>` by default).
 CatalogSelectionEvidence syntheticSelection(
   String exerciseId, {
   String profile = 'load_reps',
+  String? label,
 }) => CatalogSelectionEvidence(
   exerciseId: exerciseId,
   contextId: '$exerciseId-context',
   contextRevision: 1,
   profile: CatalogMeasurementProfileEvidence.forKey(profile),
-  displayLabel: 'Synthetic $exerciseId',
+  displayLabel: label ?? 'Synthetic $exerciseId',
 );
 
 /// Execution definition bytes for a definition row's
@@ -29,10 +31,11 @@ CatalogSelectionEvidence syntheticSelection(
 Uint8List syntheticDefinitionBytes(
   String exerciseId, {
   String profile = 'load_reps',
+  String? label,
 }) => localBytes(
   CatalogExecutionDefinition(
     profile: CatalogMeasurementProfileEvidence.forKey(profile),
-    displayLabel: 'Synthetic $exerciseId',
+    displayLabel: label ?? 'Synthetic $exerciseId',
   ).toJson(),
 );
 
@@ -42,8 +45,23 @@ Future<void> seedSyntheticContext(
   LocalDatabase db,
   String exerciseId, {
   String profile = 'load_reps',
-}) => db.writeTransaction((tx) async {
-  final selection = syntheticSelection(exerciseId, profile: profile);
+  String? label,
+}) => db.writeTransaction(
+  (tx) => putSyntheticContext(tx, exerciseId, profile: profile, label: label),
+);
+
+/// [seedSyntheticContext] inside the caller's transaction [tx].
+Future<void> putSyntheticContext(
+  LocalTransaction tx,
+  String exerciseId, {
+  String profile = 'load_reps',
+  String? label,
+}) async {
+  final selection = syntheticSelection(
+    exerciseId,
+    profile: profile,
+    label: label,
+  );
   final ref = LocalRef(
     tx.profileId,
     RecordKind.trackingContext,
@@ -62,15 +80,34 @@ Future<void> seedSyntheticContext(
     layer: 'sourceSelection',
   );
   await tx.putRecord(ref, revision, fields);
-});
+}
+
+/// The label of [exerciseId]'s stored synthetic context, or null when none
+/// is stored: pass it to [syntheticSlotFields] so a slot pins the selection
+/// its context holds.
+Future<String?> syntheticContextLabel(
+  LocalDatabase db,
+  String exerciseId,
+) async {
+  final row = await db.getOptional(
+    'SELECT execution_bytes FROM exercise_tracking_contexts WHERE id = ?',
+    [syntheticSelection(exerciseId).contextId],
+  );
+  return row == null
+      ? null
+      : CatalogSelectionEvidence.fromJson(
+          decodeCatalogBytes(row['execution_bytes'] as Object),
+        ).displayLabel;
+}
 
 /// Catalog slot fields pinning [exerciseId]'s synthetic selection, with
 /// optional [targets] (metric → exact text).
 Map<String, Object?> syntheticSlotFields(
   String exerciseId, {
   Map<String, String> targets = const {},
+  String? label,
 }) {
-  final selection = syntheticSelection(exerciseId);
+  final selection = syntheticSelection(exerciseId, label: label);
   return {
     'tracking_context_id': selection.contextId,
     'catalog_selection_bytes': localBytes(selection.toJson()),

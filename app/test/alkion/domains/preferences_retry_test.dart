@@ -165,7 +165,6 @@ Future<void> seedPreferences(LocalStore store) async {
     'exact-kg',
     'Synthetic bench',
     base: '80.12500000000000000100',
-    catalog: true,
   );
   final settings = SettingsService.local(store);
   await settings.load();

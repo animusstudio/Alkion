@@ -1269,7 +1269,7 @@ void main() {
 
   group('A13 later workouts and History delete', () {
     Future<void> finishSession(String id) async {
-      await seedExercise(store, 'bench', 'Bench', catalog: true);
+      await seedExercise(store, 'bench', 'Bench');
       final drafts = DraftStore.local(store);
       await drafts.load();
       final draft = _draft(id: 'draft-$id');

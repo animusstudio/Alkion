@@ -14,7 +14,7 @@ void main() {
   late StoreCallCounter counter;
   setUp(() async {
     root = await Directory.systemTemp.createTemp('alkion-store-counter');
-    store = await FixtureDatabase.open(root, catalog: true);
+    store = await FixtureDatabase.open(root);
     counter = StoreCallCounter(store);
   });
   tearDown(() async {

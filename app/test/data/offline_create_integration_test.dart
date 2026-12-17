@@ -11,7 +11,7 @@ void main() {
   late FixtureDatabase store;
   setUp(() async {
     root = await Directory.systemTemp.createTemp('alkion-offline');
-    store = await FixtureDatabase.open(root, catalog: true);
+    store = await FixtureDatabase.open(root);
   });
   tearDown(() async {
     await store.close();

@@ -14,7 +14,6 @@ import 'package:provider/single_child_widget.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/store/schema.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/l10n/app_localizations.dart';
@@ -62,10 +61,11 @@ class ScreenHarness {
       final profile = await AlkionProfile.open(
         supportRoot: Directory('${dir.path}/dev.animusstudio.alkion.dev'),
       );
+      // The app's current schema: an exercise, plan slot or set row
+      // without catalog bytes is refused, so the seeds write catalog rows.
       _store = await LocalStore.open(
         profile: profile,
         expectedProfileId: profile.profileId,
-        schema: prescriptionSchemaRegistry(),
       );
       await seed(database);
       units = UnitService.local(localDatabase);
@@ -196,9 +196,10 @@ Future<LocalStore> openDomainStore(Directory root) async {
   );
 }
 
-/// With [catalog], the definition carries a synthetic custom execution
-/// definition and its pinned tracking context ([syntheticSelection]), so the
-/// profile stays catalog-only (spec D1) and reopens. Needs version 5 or later.
+/// The definition carries a synthetic custom execution definition and its
+/// pinned tracking context ([syntheticSelection], labelled [label] or
+/// `Synthetic <id>`), so the profile stays catalog-only (spec D1) and
+/// reopens: the store refuses a definition without catalog bytes.
 Future<void> seedExercise(
   LocalDatabase db,
   String id,
@@ -206,7 +207,7 @@ Future<void> seedExercise(
   String muscle = 'chest',
   bool compound = true,
   String base = '20.00',
-  bool catalog = false,
+  String? label,
 }) async {
   final intent = prepareDomain(
     db,
@@ -228,16 +229,19 @@ Future<void> seedExercise(
         'default_working_sets': 3,
         'default_rir_low': 1,
         'default_rir_high': 2,
-        if (catalog) 'execution_definition_bytes': syntheticDefinitionBytes(id),
+        'execution_definition_bytes': syntheticDefinitionBytes(
+          id,
+          label: label,
+        ),
       },
     },
   );
   await ExerciseRepository.local(db).commitPrepared(intent);
-  if (catalog) await seedSyntheticContext(db, id);
+  await seedSyntheticContext(db, id, label: label);
 }
 
-/// With [catalog], every slot pins its definition's [syntheticSelection],
-/// with [catalogTargets] (metric → exact text).
+/// Every slot pins its definition's [syntheticSelection], with
+/// [catalogTargets] (metric → exact text).
 Future<void> seedDay(
   LocalDatabase db,
   String id,
@@ -246,9 +250,12 @@ Future<void> seedDay(
   String focus = '',
   List<String> exerciseIds = const [],
   int? weekday,
-  bool catalog = false,
   Map<String, String> catalogTargets = const {},
 }) async {
+  final labels = [
+    for (final exerciseId in exerciseIds)
+      await syntheticContextLabel(db, exerciseId),
+  ];
   final intent = prepareDomain(
     db,
     RecordKind.trainingDay,
@@ -257,7 +264,7 @@ Future<void> seedDay(
     0,
     {
       'fields': {'name': name, 'focus': focus, 'scheduled_weekday': weekday},
-      if (catalog) 'catalog_contract': 1,
+      'catalog_contract': 1,
       'slots': [
         for (var i = 0; i < exerciseIds.length; i++)
           {
@@ -272,8 +279,11 @@ Future<void> seedDay(
               'target_rep_high': 10,
               'target_rir_low': 1,
               'target_rir_high': 2,
-              if (catalog)
-                ...syntheticSlotFields(exerciseIds[i], targets: catalogTargets),
+              ...syntheticSlotFields(
+                exerciseIds[i],
+                targets: catalogTargets,
+                label: labels[i],
+              ),
             },
           },
       ],
@@ -289,10 +299,17 @@ Future<void> seedLong(LocalStore db) async {
     longExercise,
     muscle: 'shoulders',
     compound: false,
+    label: longExercise,
   );
-  await seedExercise(db, 'ex2', longExercise2);
-  await seedExercise(db, 'ex3', 'Bench Press');
-  await seedExercise(db, 'ex4', 'Brand New Movement', muscle: 'back');
+  await seedExercise(db, 'ex2', longExercise2, label: longExercise2);
+  await seedExercise(db, 'ex3', 'Bench Press', label: 'Bench Press');
+  await seedExercise(
+    db,
+    'ex4',
+    'Brand New Movement',
+    muscle: 'back',
+    label: 'Brand New Movement',
+  );
   await seedDay(
     db,
     'd1',

@@ -79,15 +79,8 @@ void main() {
   test(
     'observed deletion plus all day/slot revisions is atomic and never resurrected on reopen',
     () async {
-      await seedExercise(store, 'ex', 'Bench', catalog: true);
-      await seedDay(
-        store,
-        'day',
-        'Push',
-        position: 1,
-        exerciseIds: ['ex'],
-        catalog: true,
-      );
+      await seedExercise(store, 'ex', 'Bench');
+      await seedDay(store, 'day', 'Push', position: 1, exerciseIds: ['ex']);
       final repo = ExerciseRepository.local(store);
       final ex = (await repo.byId('ex'))!;
       final action = repo.prepareDelete(

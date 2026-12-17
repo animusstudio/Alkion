@@ -65,7 +65,7 @@ void main() {
     late FixtureDatabase db;
     setUp(() async {
       dir = await Directory.systemTemp.createTemp('alkion-migrated-inert-');
-      db = await FixtureDatabase.open(dir, catalog: true);
+      db = await FixtureDatabase.open(dir);
     });
     tearDown(() async {
       await db.close();
@@ -219,9 +219,7 @@ void main() {
     final dir = (await tester.runAsync(
       () => Directory.systemTemp.createTemp('alkion-migrated-inert-ui-'),
     ))!;
-    final db = (await tester.runAsync(
-      () => FixtureDatabase.open(dir, catalog: true),
-    ))!;
+    final db = (await tester.runAsync(() => FixtureDatabase.open(dir)))!;
     addTearDown(() async {
       await tester.runAsync(() async {
         await db.close();

@@ -189,8 +189,8 @@ extension SyntheticCatalogLookup on CatalogBundle {
 /// Seeds a catalog-bound exercise for variant [variantKey] through the
 /// production [CatalogExecutionRepository], with the arguments the runtime's
 /// `CatalogRuntimeState.materialize` passes for a default-setup choice. The
-/// [db] needs the catalog execution schema (a `ScreenHarness` opened with a
-/// `catalog`, or `FixtureDatabase.open(..., catalog: true)`).
+/// [db] needs the catalog execution schema (a `ScreenHarness` or
+/// `FixtureDatabase.open`, both at the app's current schema).
 ///
 /// Unlike materialize, it records no recent choice. The stored exercise id
 /// and name come from the repository and the catalog label; use the result.

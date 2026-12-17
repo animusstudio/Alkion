@@ -19,7 +19,7 @@ void main() {
   late FixtureDatabase db;
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('alkion-legacy-draft-');
-    db = await FixtureDatabase.open(dir, catalog: true);
+    db = await FixtureDatabase.open(dir);
   });
   tearDown(() async {
     await db.close();
