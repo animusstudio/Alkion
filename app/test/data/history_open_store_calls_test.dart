@@ -138,7 +138,7 @@ void main() {
   late List<CatalogOwnedSelection> owned;
   setUp(() async {
     root = await Directory.systemTemp.createTemp('alkion-history-open');
-    store = await FixtureDatabase.open(root, catalog: true);
+    store = await FixtureDatabase.open(root);
     owned = await seedWorkouts(store, syntheticCatalogBundle());
     counter = StoreCallCounter(store);
   });

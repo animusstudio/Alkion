@@ -70,6 +70,8 @@ void main() {
               onRir: (_, __, ___) {},
               onMarkNotDone: (_, __) {},
               onMenu: (_) {},
+              // No live set: the values editor is never built.
+              valuesEditorBuilder: (_) => const SizedBox.shrink(),
             ),
           ),
         ),
@@ -144,6 +146,8 @@ void main() {
               onRir: (_, __, ___) {},
               onMarkNotDone: (_, __) {},
               onMenu: (_) {},
+              // No live set: the values editor is never built.
+              valuesEditorBuilder: (_) => const SizedBox.shrink(),
             ),
           ),
         ),

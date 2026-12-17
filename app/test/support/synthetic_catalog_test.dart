@@ -96,7 +96,7 @@ void main() {
     final bundle = syntheticCatalogBundle(targetGroups: syntheticTargetGroups);
     setUp(() async {
       dir = await Directory.systemTemp.createTemp('alkion-synthetic-catalog-');
-      db = await FixtureDatabase.open(dir, catalog: true);
+      db = await FixtureDatabase.open(dir);
     });
     tearDown(() async {
       await db.close();

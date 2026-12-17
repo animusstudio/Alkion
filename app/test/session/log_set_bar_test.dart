@@ -5,6 +5,7 @@ import 'package:alkion/data/models.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/active_session_controller.dart';
+import 'package:alkion/session/catalog_set_values_editor.dart';
 import 'package:alkion/session/live_set_card.dart';
 import 'package:alkion/session/log_set_bar.dart';
 import 'package:alkion/units/unit_service.dart';
@@ -88,6 +89,44 @@ SetState _typed(
     },
   ),
 );
+
+/// [set]'s block in its selection's context, as the live workout builds it.
+BlockState _catalogBlock(SetState set) => BlockState(
+  exercise: _ex,
+  resolved: const ResolvedSlot(
+    exercise: _ex,
+    workSets: 1,
+    warmupSets: 0,
+    repLow: 6,
+    repHigh: 8,
+    rirLow: 1,
+    rirHigh: 1,
+  ),
+  catalogSelection: set.catalog!.selection,
+  warmupSets: [],
+  workingSets: [set],
+  expanded: true,
+);
+
+/// The live card's values editor for [set], wired as the workout screen
+/// wires it: each ruler or typed change is a value change of the set.
+Widget _editor(ActiveSessionController c, SetState set, StateSetter setState) =>
+    CatalogSetValuesEditor(
+      evidence: set.catalog!,
+      unit: UnitService(),
+      onMetricChanged: (metric, text, unit) => setState(
+        () => c.updateCatalogMetric(
+          set,
+          metric,
+          text,
+          unit: unit,
+          asValueChange: true,
+        ),
+      ),
+    );
+
+/// The load of [set]'s evidence, exactly as typed.
+Object? _load(SetState set) => set.catalog!.metrics['reported_load']?.raw;
 
 void main() {
   setUpAll(preloadAppFonts);
@@ -296,11 +335,9 @@ void main() {
     expect(finishes, 1);
   });
 
-  testWidgets('the bar logs exactly what the weight ruler shows', (
-    tester,
-  ) async {
-    final s = _s('a1');
-    final block = _block([], [s]);
+  testWidgets('the bar logs exactly what the load ruler shows', (tester) async {
+    final s = _typed('a1', load: '140');
+    final block = _catalogBlock(s);
     final c = ActiveSessionController()
       ..seedForTest(
         SessionDraft(
@@ -325,6 +362,7 @@ void main() {
                 unit: unit,
                 onChanged: () => setState(() => c.valueChanged(s)),
                 onMarkNotDone: () {},
+                valuesEditor: _editor(c, s, setState),
               ),
               const Spacer(),
               LogSetBar(
@@ -342,7 +380,7 @@ void main() {
     // ~180 dp/s: comfortably above the 120 dp/s zoom-in threshold and below
     // the 300 dp/s fling dead zone, so it stays a plain 2-step coarse swipe.
     await tester.timedDrag(
-      find.byKey(const Key('live-weight')),
+      find.byKey(const Key('catalog-ruler-reported_load')),
       const Offset(-2 * RulerPicker.defaultItemExtent, 0),
       const Duration(milliseconds: 800),
     );
@@ -351,15 +389,15 @@ void main() {
     expect(find.text('Log set 1'), findsOneWidget);
     await tester.tap(find.byKey(const Key('log-set-bar')));
     await tester.pump();
-    expect(s.weightKg, 142);
+    expect(_load(s), '142');
     expect(s.done, isTrue);
   });
 
   testWidgets(
     'tapping the bar mid-fling logs the value shown and stops the tape',
     (tester) async {
-      final s = _s('a1');
-      final block = _block([], [s]);
+      final s = _typed('a1', load: '140');
+      final block = _catalogBlock(s);
       final c = ActiveSessionController()
         ..seedForTest(
           SessionDraft(
@@ -384,6 +422,7 @@ void main() {
                   unit: unit,
                   onChanged: () => setState(() => c.valueChanged(s)),
                   onMarkNotDone: () {},
+                  valuesEditor: _editor(c, s, setState),
                 ),
                 const Spacer(),
                 LogSetBar(
@@ -399,18 +438,18 @@ void main() {
         ),
       );
       await tester.fling(
-        find.byKey(const Key('live-weight')),
+        find.byKey(const Key('catalog-ruler-reported_load')),
         const Offset(-150, 0),
         3000,
       );
       await tester.pump(const Duration(milliseconds: 16));
       await tester.pump(const Duration(milliseconds: 16));
-      final shown = s.weightKg;
+      final shown = _load(s);
       await tester.tap(find.byKey(const Key('log-set-bar')));
       await tester.pumpAndSettle();
       expect(s.done, isTrue);
       expect(
-        s.weightKg,
+        _load(s),
         shown,
         reason: 'the fling kept writing after the set was logged',
       );

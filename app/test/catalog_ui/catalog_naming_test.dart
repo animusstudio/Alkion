@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../catalog/catalog_fixture.dart';
+import '../support/catalog_rows.dart';
 import '../support/screen_harness.dart';
 
 void main() {
@@ -30,8 +31,11 @@ void main() {
         'locale': 'it',
         'target': {'kind': 'variant', 'id': seated['id']},
       });
+      // Materialized exercises carry an execution definition, as the store
+      // requires of every exercise row.
       final state = MemoryCatalogState(
         CatalogBundle.fromJsonString(jsonEncode(source)),
+        definitions: true,
       );
       addTearDown(state.dispose);
       final standing = CatalogChoice.variant(source['variants'][4]['id']);
@@ -73,13 +77,28 @@ void main() {
         expect(first.name, 'Distensioni in piedi con bilanciere');
         expect(second.name, 'Distensioni sedute con manubri');
         expect((await repo.all()).length, 2);
+        // The memory state pins no selection: each slot pins a synthetic
+        // one labelled with its exercise's name, as a slot must carry one.
+        for (final exercise in [first, second]) {
+          await seedSyntheticContext(
+            h.database,
+            exercise.id,
+            label: exercise.name,
+          );
+        }
         final days = DayTemplateRepository.local(h.database);
         await days.saveDay(
           draft: DayDraft(
             name: 'Synthetic names',
             slots: [
-              SlotDraft(exerciseId: first.id),
-              SlotDraft(exerciseId: second.id),
+              for (final exercise in [first, second])
+                SlotDraft(
+                  exerciseId: exercise.id,
+                  catalog: syntheticSelection(
+                    exercise.id,
+                    label: exercise.name,
+                  ),
+                ),
             ],
           ),
         );

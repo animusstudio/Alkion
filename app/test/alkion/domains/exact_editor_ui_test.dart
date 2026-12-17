@@ -11,6 +11,7 @@ import 'package:alkion/ui/add_weight_sheet.dart';
 import 'package:alkion/data/bodyweight_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/units/unit_service.dart';
+import '../../support/catalog_rows.dart';
 import 'local_screen_harness.dart';
 import 'measurements_targets_test.dart' show sourceMeasurement;
 
@@ -80,6 +81,12 @@ void main() {
               'default_rir_low': 9,
               'default_rir_high': -1,
               'created_at': '2026-10-13T08:09:10',
+              // A custom exercise: every exercise row carries its catalog
+              // bytes from schema 5.
+              'execution_definition_bytes': syntheticDefinitionBytes(
+                'source-exercise',
+                label: 'Bench',
+              ),
             };
             final revision = await tx.writeRevision(
               ref,

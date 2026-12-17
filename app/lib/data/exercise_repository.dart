@@ -88,9 +88,10 @@ const _catalogBytesColumns = {
 /// already stored are never rewritten to pass: the write is refused instead.
 ///
 /// It applies from [catalogExecutionVersion], where the open-time legacy
-/// gate judges these columns. Below it the columns do not exist; only the
-/// test-only fixture schemas stay there, since a production open migrates to
-/// the latest version before any write.
+/// gate judges these columns. Below it the columns do not exist, and a
+/// production open migrates to the latest version before any write. The test
+/// fixture store applies the same refusal to its seed rows, unless a test
+/// opts out by name (`plantWithoutCatalogBytes`).
 void requireCatalogBytes(
   LocalTransaction tx,
   RecordKind kind,

@@ -441,7 +441,39 @@ inside the write transaction, so the whole action and its outbox entry roll
 back; `putWorkoutSet` runs the same check. The refusal applies from schema 5
 (`catalogExecutionVersion`), the boundary where the legacy gate judges these
 columns; every production open migrates to the latest schema before a write.
-The test-only schema-4 fixture store is exempt. History's editors count this
-refusal as permanent (`historyWriteIsPermanent`) and do not keep retrying. Restore does not check rows before
-staging, so a backup holding such a row restores and is then refused at its
-next open, data kept.
+History's editors count this refusal as permanent (`historyWriteIsPermanent`)
+and do not keep retrying.
+
+No app path builds, edits or shows as editable an exercise, plan slot or set
+without catalog data
+([catalog send follow-ups](../plans/2026-12-17-catalog-send-follow-ups.md),
+D3): not the live workout, resume, the History editor, the day view, Today,
+the slot summary or the day editor. A call that still arrives without a
+catalog selection fails with `catalog_bytes_required` before anything is
+stored in the draft, the store or the outbox, and the caller shows its
+existing write-failed message. What remains for such rows is read-only
+display in History and in the export, and the write refusal above.
+
+In tests, the fixture store (`test/support/screen_harness.dart`) opens the
+latest schema and applies the same refusal to its raw SQL writes. A test that
+plants such a row on purpose opts out by name, with its reason
+(`plantWithoutCatalogBytes`). `seedStoredRows` (`test/support/stored_rows.dart`)
+writes stored records as given, and each of its callers that relies on rows
+without catalog bytes says so.
+
+In-app restore refuses, before a byte changes, a backup that this gate would
+refuse at open ([catalog send follow-ups](../plans/2026-12-17-catalog-send-follow-ups.md),
+D4). Backup verification applies the gate's own rule
+(`LocalStore.legacyMarkerPresent`, the one predicate the open-time check and
+migration 8 also call) to the inspection copy, over a read-only connection, at
+the snapshot's own schema version, after the inventory check. It runs for
+snapshots at schema 8 and 9, and only for the app's restore
+(`restorableOnly`). A refused backup fails with `restore_backup_legacy_profile`,
+and nothing is staged, moved aside or selected. Profile restore, first-use
+restore and the legacy profile screen all verify before they act. As at open,
+a tombstoned row counts and a draft that cannot be decoded does not. Below
+schema 8 the too-old rule is unchanged: such a backup answers
+`restore_backup_too_old`, and its rows are not checked. A pending restore that
+an older build staged is not verified again; this build completes it and the
+gate judges the result after selection. The host verifier reports this
+refusal in its `in_app_restore` field ([backup](backup.md#version-floor)).

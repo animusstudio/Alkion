@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/domain/catalog_execution.dart';
+import 'package:alkion/domain/evidence.dart' show localBytes;
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/session_summary_screen.dart';
 import 'package:alkion/theme/app_theme.dart';
@@ -296,9 +297,32 @@ void main() {
           );
           total = working.length;
           for (final row in unknown < 0 ? working : working.take(unknown)) {
+            // The seeded sets are catalog ones: their load is read from
+            // their catalog evidence, which now holds unreadable text.
+            final stored = CatalogSetEvidence.fromJson(
+              decodeCatalogBytes(
+                (await d.get(
+                      'SELECT catalog_set_bytes FROM sets WHERE id = ?',
+                      [row['id']],
+                    ))['catalog_set_bytes']
+                    as Object,
+              ),
+            );
+            final unreadable = CatalogSetEvidence(
+              selection: stored.selection,
+              metrics: {
+                ...stored.metrics,
+                'reported_load': CatalogMetricEvidence.fromInput(
+                  'unknown',
+                  metric: 'reported_load',
+                  unit: 'kg',
+                ),
+              },
+            );
             await d.execute(
-              "UPDATE sets SET weight_kg = 'unknown' WHERE id = ?",
-              [row['id']],
+              "UPDATE sets SET weight_kg = 'unknown', catalog_set_bytes = ? "
+              'WHERE id = ?',
+              [localBytes(unreadable.toJson()), row['id']],
             );
           }
         },

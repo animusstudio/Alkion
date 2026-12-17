@@ -8,7 +8,6 @@ import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/store/schema.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../catalog/catalog_fixture.dart';
@@ -29,7 +28,6 @@ void main() {
     store = await LocalStore.open(
       profile: profile,
       expectedProfileId: profile.profileId,
-      schema: catalogExecutionSchemaRegistry(),
     );
   });
   tearDown(() async {
@@ -203,7 +201,18 @@ void main() {
       'S reported_load=55,repetitions=6',
     ]);
     final mixed = await history.setsForSession('mixed');
-    await history.deleteSet(mixed.first.id);
+    // The History editor's delete of a catalog set.
+    await history.commitPrepared(
+      history.prepareHistoryEdit(
+        'mixed',
+        (await history.sessionById('mixed'))!.localRevision!,
+        {
+          'catalog_contract': 1,
+          'mode': 'delete',
+          'set': {'id': mixed.first.id, 'base': mixed.first.localRevision},
+        },
+      ),
+    );
     expect(await read(), ['S reported_load=55,repetitions=6']);
     final session = await history.sessionById('mixed');
     await history.deleteSession(

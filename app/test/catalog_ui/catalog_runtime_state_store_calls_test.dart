@@ -100,7 +100,7 @@ void main() {
   final states = <CatalogRuntimeState>[];
   setUp(() async {
     root = await Directory.systemTemp.createTemp('alkion-catalog-state');
-    store = await FixtureDatabase.open(root, catalog: true);
+    store = await FixtureDatabase.open(root);
     bundle = syntheticCatalogBundle();
   });
   tearDown(() async {

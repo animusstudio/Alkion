@@ -13,6 +13,7 @@ import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/active_session_screen.dart';
+import 'package:alkion/session/catalog_set_values_editor.dart';
 import 'package:alkion/session/live_set_card.dart';
 import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/settings/settings_service.dart';
@@ -21,6 +22,7 @@ import 'package:alkion/store/local_store.dart';
 import 'package:alkion/units/unit_service.dart';
 import '../alkion/domains/local_screen_harness.dart';
 import '../support/app_fonts.dart';
+import '../support/catalog_rows.dart';
 import '../support/l10n_harness.dart';
 import '../support/layout_expect.dart';
 
@@ -52,6 +54,22 @@ Slot slot({
   rirPolicy: policy,
 );
 
+/// [resolved]'s catalog block in `plain`'s synthetic context, every set
+/// holding typed evidence, so it can be logged.
+BlockState catalogBlock(ResolvedSlot resolved) {
+  final selection = syntheticSelection('plain');
+  final block = buildCatalogBlock(resolved: resolved, selection: selection);
+  for (final set in block.allSets) {
+    set.catalog = syntheticSetEvidence(
+      'plain',
+      '20',
+      '8',
+      selection: selection,
+    );
+  }
+  return block;
+}
+
 SessionDraft draft(BlockState block) => SessionDraft(
   templateId: 'day',
   name: 'Synthetic',
@@ -59,33 +77,6 @@ SessionDraft draft(BlockState block) => SessionDraft(
   startedAt: DateTime.now(),
   blocks: [block],
 );
-
-Future<DayTemplate> createDay(
-  LocalDatabase db, {
-  String name = 'Synthetic',
-  String? policy = RirPolicy.off,
-  int? low = 8,
-  int? high = 8,
-}) async {
-  final repo = DayTemplateRepository.local(db);
-  final prepared = repo.prepareDay(
-    DayDraft(
-      name: name,
-      slots: [
-        SlotDraft(
-          exerciseId: 'ex3',
-          workSets: 2,
-          warmupSets: 0,
-          repLow: low,
-          repHigh: high,
-          rirPolicy: policy,
-        ),
-      ],
-    ),
-  );
-  await repo.commitPrepared(prepared);
-  return (await repo.byId(prepared.action.target.id))!;
-}
 
 class GateDraftStore extends DraftStore {
   GateDraftStore(super.database) : super.local();
@@ -136,7 +127,7 @@ void main() {
     test(
       'fresh $policy keeps targets separate from actual observations and added sets',
       () {
-        final r = resolveFreshPrescription(
+        final r = resolveSlot(
           slot(
             policy: policy,
             rirLow: policy == RirPolicy.target ? 0 : null,
@@ -144,7 +135,7 @@ void main() {
           ),
           exercise,
         );
-        final block = buildBlock(resolved: r);
+        final block = catalogBlock(r);
         final c = ActiveSessionController()..seedForTest(draft(block));
         addTearDown(c.dispose);
         expect(block.allSets.map((s) => s.rir), everyElement(isNull));
@@ -178,8 +169,8 @@ void main() {
         slot(policy: RirPolicy.inherit),
         slot(policy: RirPolicy.target, rirLow: 9, rirHigh: -1),
       ]) {
-        final r = resolveFreshPrescription(source, noDefault);
-        final b = buildBlock(resolved: r);
+        final r = resolveSlot(source, noDefault);
+        final b = catalogBlock(r);
         final c = ActiveSessionController()..seedForTest(draft(b));
         addTearDown(c.dispose);
         c.logLiveSet();
@@ -196,34 +187,11 @@ void main() {
       }
     },
   );
-  for (final pair in [(8, null), (null, 12), (12, 8), (0, 8), (8, 100)]) {
-    test('fresh source reps $pair refuse before mixed target generation', () {
-      expect(
-        () => resolveFreshPrescription(
-          slot(low: pair.$1, high: pair.$2),
-          exercise,
-        ),
-        throwsA(isA<FreshPrescriptionUnavailableException>()),
-      );
-    });
-  }
-  test('unknown policy cannot generate a draft rejected by the decoder', () {
-    expect(
-      () => resolveFreshPrescription(slot(policy: 'future-policy'), exercise),
-      throwsA(
-        isA<FreshPrescriptionUnavailableException>().having(
-          (e) => e.rirPolicy,
-          'RIR policy',
-          true,
-        ),
-      ),
-    );
-  });
   test(
     'old numeric draft and exact existing observations/timers are never recomputed',
     () {
-      final b = buildBlock(
-        resolved: resolveFreshPrescription(
+      final b = catalogBlock(
+        resolveSlot(
           slot(policy: RirPolicy.target, rirLow: 1, rirHigh: 2),
           exercise,
         ),
@@ -271,32 +239,67 @@ void main() {
       await tester.runAsync(() async {
         final repo = ExerciseRepository.local(h.database),
             sessions = SessionRepository.local(h.database);
-        final plainId = await repo.createExercise(
-          ExerciseDraft(name: 'No defaults', compound: false),
+        // A custom exercise without defaults, in its synthetic context.
+        await repo.commitPrepared(
+          prepareDomain(
+            h.database,
+            RecordKind.exercise,
+            LocalActionKind.definitionCreate,
+            'plain-custom',
+            0,
+            {
+              'fields': {
+                'name': 'No defaults',
+                'compound': 0,
+                'execution_definition_bytes': syntheticDefinitionBytes(
+                  'plain-custom',
+                  label: 'No defaults',
+                ),
+              },
+            },
+          ),
         );
-        final plain = (await repo.byId(plainId))!;
+        await seedSyntheticContext(
+          h.database,
+          'plain-custom',
+          label: 'No defaults',
+        );
+        final plain = (await repo.byId('plain-custom'))!;
         final store = DraftStore.local(h.database);
         await store.load();
         final c = ActiveSessionController(draftStore: store)
           ..seedEmpty(name: 'Custom', focus: '');
         try {
-          await c.addBlock(plain, sessionRepo: sessions);
+          await c.addBlock(
+            plain,
+            sessionRepo: sessions,
+            catalogSelection: syntheticSelection(
+              'plain-custom',
+              label: 'No defaults',
+            ),
+          );
           expect(
             c.draft.blocks.first.targetRepRange,
             isNull,
             reason: 'default actual seeds are not authored targets',
           );
+          // Without exercise defaults the block captures the plain slot
+          // defaults and no RIR policy.
           expect(
             (
               c.draft.blocks.first.resolved.repLow,
               c.draft.blocks.first.resolved.repHigh,
               c.draft.blocks.first.resolved.rirPolicy,
             ),
-            (8, 8, RirPolicy.off),
+            (8, 12, null),
           );
           await h.settings.setRepEntry(RepEntry.range);
           await h.settings.setRirControls(RirControls.show);
-          await c.addBlock((await repo.byId('ex3'))!, sessionRepo: sessions);
+          await c.addBlock(
+            (await repo.byId('ex3'))!,
+            sessionRepo: sessions,
+            catalogSelection: syntheticSelection('ex3', label: 'Bench Press'),
+          );
           final second = c.draft.blocks.last;
           expect(second.targetRepRange, (low: 6, high: 10));
           expect(
@@ -319,16 +322,13 @@ void main() {
               low: 6,
               high: 10,
             ));
-            expect(
-              restored.draft.blocks.first.resolved.rirPolicy,
-              RirPolicy.off,
-            );
+            expect(restored.draft.blocks.first.resolved.rirPolicy, isNull);
             expect(
               (
                 restored.draft.blocks.first.resolved.repLow,
                 restored.draft.blocks.first.resolved.repHigh,
               ),
-              (8, 8),
+              (8, 12),
             );
             expect(restored.draft.blocks.first.workingSets.first.rir, 0);
             expect(restored.restStart, c.restStart);
@@ -347,7 +347,8 @@ void main() {
   );
 
   testWidgets(
-    'malformed reps and unknown RIR policy preserve an existing native draft and source bytes',
+    'slots without a catalog selection (malformed reps, unknown RIR policy) '
+    'refuse and preserve an existing draft and source bytes',
     (tester) async {
       final h = ScreenHarness();
       addTearDown(h.close);
@@ -387,7 +388,13 @@ void main() {
                 exerciseRepo: ExerciseRepository.local(h.database),
                 sessionRepo: SessionRepository.local(h.database),
               ),
-              throwsA(isA<FreshPrescriptionUnavailableException>()),
+              throwsA(
+                isA<StoreException>().having(
+                  (e) => e.category,
+                  'category',
+                  catalogBytesRequired,
+                ),
+              ),
             );
             expect(c.hasSession, isFalse);
             await c.flushPersistence();
@@ -408,12 +415,12 @@ void main() {
       'manual actual RIR add/zero/clear remains optional and readable at 320dp 2x $code',
       (tester) async {
         setPhone(tester, width: 320, textScale: 2);
-        final s = SetState(
-          id: 'actual',
-          weightKg: 20,
-          reps: 8,
+        final s = syntheticLiveSet(
+          'actual',
+          syntheticSelection(exercise.id),
+          load: '20',
+          reps: '8',
           rir: 9,
-          isWarmup: false,
           done: true,
         );
         var changes = 0;
@@ -429,6 +436,11 @@ void main() {
                 unit: UnitService(),
                 onChanged: () => changes++,
                 onMarkNotDone: () {},
+                valuesEditor: CatalogSetValuesEditor(
+                  evidence: s.catalog!,
+                  unit: UnitService(),
+                  onMetricChanged: (_, __, ___) {},
+                ),
               ),
             ),
           ),
@@ -597,10 +609,15 @@ void main() {
       expect(active.draft.blocks.single.allSets.map((s) => s.id), ids);
       tester.state<NavigatorState>(find.byType(Navigator).first).pop();
       await settleReal(tester);
-      active.draft.blocks.single.workingSets.first
-        ..done = true
-        ..rir = 0;
+      final logged = active.draft.blocks.single.workingSets.first;
       await tester.runAsync(() async {
+        // The day's slot is a catalog one: its set carries the values typed.
+        active
+          ..updateCatalogMetric(logged, 'reported_load', '60')
+          ..updateCatalogMetric(logged, 'repetitions', '5');
+        logged
+          ..done = true
+          ..rir = 0;
         await active.flushPersistence();
         await finishWorkout(
           active,

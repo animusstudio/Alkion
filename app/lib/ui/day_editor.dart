@@ -280,14 +280,13 @@ class _DayEditorState extends State<DayEditor> {
         daySnapshot(_currentDraft()) != baseline;
   }
 
-  /// The catalog choice a slot shows: its persisted selection, else the
-  /// routine context or the exercise's own choice.
+  /// The catalog choice of a slot's persisted selection. Every slot has
+  /// one: a stored slot without it is refused at open and an added slot
+  /// takes the picked choice's (catalog send follow-ups D3).
   CatalogChoice? _choiceFor(DaySlotState slot, CatalogRuntimeState? scope) {
-    if (scope == null) return null;
     final selection = slot.draft.catalog;
-    if (selection != null) return scope.choiceForSelection(selection);
-    return scope.routineContexts[slot.instanceKey] ??
-        scope.exercises[slot.exerciseId];
+    if (scope == null || selection == null) return null;
+    return scope.choiceForSelection(selection);
   }
 
   // ── slot actions ──────────────────────────────────────────────────────────
@@ -635,14 +634,7 @@ class _DayEditorState extends State<DayEditor> {
                         isTemplate: true,
                       ),
                     );
-                    final scope = CatalogScope.maybeOf(context);
-                    final choice = _choiceFor(slot, scope);
                     final selection = slot.draft.catalog;
-                    // Without selection evidence, the catalog choice's
-                    // profile decides whether the slot measures reps.
-                    final profile = selection == null && choice != null
-                        ? scope!.measurement(choice)
-                        : null;
                     return Reveal(
                       key: ValueKey(slot.instanceKey),
                       child: Padding(
@@ -651,21 +643,8 @@ class _DayEditorState extends State<DayEditor> {
                           instanceKey: slot.instanceKey,
                           draft: slot.draft,
                           exercise: ex,
-                          displayName:
-                              selection?.displayLabel ??
-                              (choice == null
-                                  ? null
-                                  : scope!.identifyingLabel(
-                                      choice,
-                                      Localizations.localeOf(
-                                        context,
-                                      ).languageCode,
-                                    )),
+                          displayName: selection?.displayLabel,
                           reorderIndex: i,
-                          measuresReps:
-                              profile == null ||
-                              profile.requiredMetrics.contains('repetitions') ||
-                              profile.optionalMetrics.contains('repetitions'),
                           unit: unit,
                           rirControls: _rirControls,
                           loadReference: selection == null

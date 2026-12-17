@@ -14,7 +14,6 @@ import 'package:provider/single_child_widget.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/store/schema.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/l10n/app_localizations.dart';
@@ -62,10 +61,11 @@ class ScreenHarness {
       final profile = await AlkionProfile.open(
         supportRoot: Directory('${dir.path}/dev.animusstudio.alkion.dev'),
       );
+      // The app's current schema: an exercise, plan slot or set row
+      // without catalog bytes is refused, so the seeds write catalog rows.
       _store = await LocalStore.open(
         profile: profile,
         expectedProfileId: profile.profileId,
-        schema: prescriptionSchemaRegistry(),
       );
       await seed(database);
       units = UnitService.local(localDatabase);
@@ -196,9 +196,10 @@ Future<LocalStore> openDomainStore(Directory root) async {
   );
 }
 
-/// With [catalog], the definition carries a synthetic custom execution
-/// definition and its pinned tracking context ([syntheticSelection]), so the
-/// profile stays catalog-only (spec D1) and reopens. Needs version 5 or later.
+/// The definition carries a synthetic custom execution definition and its
+/// pinned tracking context ([syntheticSelection], labelled [label] or
+/// `Synthetic <id>`), so the profile stays catalog-only (spec D1) and
+/// reopens: the store refuses a definition without catalog bytes.
 Future<void> seedExercise(
   LocalDatabase db,
   String id,
@@ -206,8 +207,9 @@ Future<void> seedExercise(
   String muscle = 'chest',
   bool compound = true,
   String base = '20.00',
-  bool catalog = false,
+  String? label,
 }) async {
+  final catalog = await hasCatalogColumns(db);
   final intent = prepareDomain(
     db,
     RecordKind.exercise,
@@ -228,16 +230,20 @@ Future<void> seedExercise(
         'default_working_sets': 3,
         'default_rir_low': 1,
         'default_rir_high': 2,
-        if (catalog) 'execution_definition_bytes': syntheticDefinitionBytes(id),
+        if (catalog)
+          'execution_definition_bytes': syntheticDefinitionBytes(
+            id,
+            label: label,
+          ),
       },
     },
   );
   await ExerciseRepository.local(db).commitPrepared(intent);
-  if (catalog) await seedSyntheticContext(db, id);
+  if (catalog) await seedSyntheticContext(db, id, label: label);
 }
 
-/// With [catalog], every slot pins its definition's [syntheticSelection],
-/// with [catalogTargets] (metric → exact text).
+/// Every slot pins its definition's [syntheticSelection], with
+/// [catalogTargets] (metric → exact text).
 Future<void> seedDay(
   LocalDatabase db,
   String id,
@@ -246,9 +252,14 @@ Future<void> seedDay(
   String focus = '',
   List<String> exerciseIds = const [],
   int? weekday,
-  bool catalog = false,
   Map<String, String> catalogTargets = const {},
 }) async {
+  final catalog = await hasCatalogColumns(db);
+  final labels = [
+    if (catalog)
+      for (final exerciseId in exerciseIds)
+        await syntheticContextLabel(db, exerciseId),
+  ];
   final intent = prepareDomain(
     db,
     RecordKind.trainingDay,
@@ -273,7 +284,11 @@ Future<void> seedDay(
               'target_rir_low': 1,
               'target_rir_high': 2,
               if (catalog)
-                ...syntheticSlotFields(exerciseIds[i], targets: catalogTargets),
+                ...syntheticSlotFields(
+                  exerciseIds[i],
+                  targets: catalogTargets,
+                  label: labels[i],
+                ),
             },
           },
       ],
@@ -282,6 +297,15 @@ Future<void> seedDay(
   await DayTemplateRepository.local(db).commitPrepared(intent);
 }
 
+/// Whether [db] has the catalog bytes columns (schema 5 or later). Only a
+/// pre-catalog schema-4 store has not; its seeds write pre-catalog rows.
+Future<bool> hasCatalogColumns(LocalDatabase db) async =>
+    (await db.getOptional(
+      "SELECT 1 FROM pragma_table_info('exercises') "
+      "WHERE name='execution_definition_bytes'",
+    )) !=
+    null;
+
 Future<void> seedLong(LocalStore db) async {
   await seedExercise(
     db,
@@ -289,10 +313,17 @@ Future<void> seedLong(LocalStore db) async {
     longExercise,
     muscle: 'shoulders',
     compound: false,
+    label: longExercise,
   );
-  await seedExercise(db, 'ex2', longExercise2);
-  await seedExercise(db, 'ex3', 'Bench Press');
-  await seedExercise(db, 'ex4', 'Brand New Movement', muscle: 'back');
+  await seedExercise(db, 'ex2', longExercise2, label: longExercise2);
+  await seedExercise(db, 'ex3', 'Bench Press', label: 'Bench Press');
+  await seedExercise(
+    db,
+    'ex4',
+    'Brand New Movement',
+    muscle: 'back',
+    label: 'Brand New Movement',
+  );
   await seedDay(
     db,
     'd1',
@@ -398,7 +429,8 @@ Finder verticalScrollableIn(Finder within) => find
     .first;
 
 /// Scrolls the vertical list under [within] until [target] is built, then
-/// brings it on screen.
+/// brings it on screen. Scans the list again, after a short settle, while the
+/// target is not built yet, up to 25 rounds.
 Future<void> scrollIntoView(
   WidgetTester tester,
   Finder within,
@@ -407,22 +439,37 @@ Future<void> scrollIntoView(
   final position = tester
       .state<ScrollableState>(verticalScrollableIn(within))
       .position;
-  for (
-    var i = 0;
-    i < 40 &&
-        target.evaluate().isEmpty &&
-        position.pixels < position.maxScrollExtent;
-    i++
-  ) {
-    position.jumpTo(
-      math.min(
-        position.pixels + position.viewportDimension / 2,
-        position.maxScrollExtent,
-      ),
-    );
-    await settleReal(tester, ticks: 2);
+  // A screen may build the target only after its streams emit, so a scroll
+  // that reaches the end first waits and scans the list again from the top.
+  var rounds = 0;
+  for (; rounds < 25 && target.evaluate().isEmpty; rounds++) {
+    if (rounds > 0) {
+      await settleReal(tester, ticks: 4);
+      if (target.evaluate().isNotEmpty) break;
+      position.jumpTo(position.minScrollExtent);
+      await settleReal(tester, ticks: 2);
+    }
+    for (
+      var i = 0;
+      i < 40 &&
+          target.evaluate().isEmpty &&
+          position.pixels < position.maxScrollExtent;
+      i++
+    ) {
+      position.jumpTo(
+        math.min(
+          position.pixels + position.viewportDimension / 2,
+          position.maxScrollExtent,
+        ),
+      );
+      await settleReal(tester, ticks: 2);
+    }
   }
-  expect(target, findsWidgets, reason: 'scrolled $within without finding it');
+  expect(
+    target,
+    findsWidgets,
+    reason: 'scrolled $within to its end in $rounds rounds without finding it',
+  );
   await tester.ensureVisible(target.first);
   await settleReal(tester, ticks: 2);
 }

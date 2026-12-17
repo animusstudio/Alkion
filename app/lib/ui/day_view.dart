@@ -175,14 +175,14 @@ class _DayViewState extends State<DayView> {
 
   /// Whether [inputs] already hold every exercise and selection [day] uses,
   /// so a reload after a Save can keep showing counts instead of flashing.
+  /// Every slot carries a selection: no profile the app opens holds one
+  /// without (catalog send follow-ups D3).
   static bool _covers(PlanWorkloadInputs inputs, DayTemplate day) =>
       day.slots.every(
         (slot) =>
             inputs.exercisesById.containsKey(slot.exerciseId) &&
-            (slot.catalog == null ||
-                inputs.resolutions.containsKey(
-                  slot.catalog!.muscleResolutionKey,
-                )),
+            slot.catalog != null &&
+            inputs.resolutions.containsKey(slot.catalog!.muscleResolutionKey),
       );
 
   /// The inputs that describe [day] now: null while they load.
@@ -616,7 +616,7 @@ class _ExerciseRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SlotThumbnail(exerciseId: slot.exerciseId, selection: slot.catalog),
+          SlotThumbnail(selection: slot.catalog),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -652,15 +652,13 @@ class _ExerciseRow extends StatelessWidget {
     );
   }
 
-  /// The slot's catalog choice, resolved as [slotArtwork] resolves the
-  /// thumbnail: the persisted selection, else the exercise's default choice.
-  /// Null without a catalog or for an exercise the catalog does not know.
+  /// The choice of the slot's persisted selection. Null without a catalog,
+  /// or for a slot without a selection, which no profile the app opens holds
+  /// (catalog send follow-ups D3).
   CatalogChoice? _choice(CatalogRuntimeState? scope) {
-    if (scope == null) return null;
     final selection = slot.catalog;
-    return selection != null
-        ? scope.choiceForSelection(selection)
-        : scope.exercises[slot.exerciseId];
+    if (scope == null || selection == null) return null;
+    return scope.choiceForSelection(selection);
   }
 
   /// The choice the details sheet shows. Null for a missing exercise, without

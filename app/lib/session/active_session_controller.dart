@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'notification_action.dart';
 import 'dart:convert';
-import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
@@ -17,8 +16,6 @@ import '../data/session_writer.dart';
 import '../util/calendar_keys.dart';
 import '../util/prescription_format.dart';
 import '../store/local_store.dart';
-import '../units/unit_service.dart';
-import '../util/number_input.dart' show clampRound2;
 import '../domain/catalog_execution.dart';
 import '../domain/local_action.dart';
 import '../domain/evidence.dart';
@@ -50,66 +47,6 @@ class FreshSessionLimitException implements Exception {
   final String? exerciseName;
 }
 
-/// Fresh generation needs a qualified source prescription, never a mixed pair
-/// or a policy that the lossless draft decoder cannot admit.
-class FreshPrescriptionUnavailableException implements Exception {
-  const FreshPrescriptionUnavailableException(
-    this.exerciseName, {
-    this.rirPolicy = false,
-  });
-  final String exerciseName;
-  final bool rirPolicy;
-}
-
-ResolvedSlot resolveFreshPrescription(Slot slot, Exercise exercise) {
-  final reps = resolveRepPair(slot, exercise);
-  if (reps == null) throw FreshPrescriptionUnavailableException(exercise.name);
-  final resolved = resolveSlot(slot, exercise);
-  final result = ResolvedSlot(
-    exercise: exercise,
-    workSets: resolved.workSets,
-    warmupSets: resolved.warmupSets,
-    repLow: reps.low,
-    repHigh: reps.high,
-    rirLow: resolved.rirLow,
-    rirHigh: resolved.rirHigh,
-    rirState: resolved.rirState,
-    rirPolicy: resolved.rirPolicy,
-  );
-  _validateFreshCounts(result);
-  return result;
-}
-
-void _validateFreshCounts(ResolvedSlot resolved) {
-  if (qualifiedRepPair(resolved.repLow, resolved.repHigh) == null) {
-    throw FreshPrescriptionUnavailableException(resolved.exercise.name);
-  }
-  if (resolved.rirPolicy != null &&
-      !const {
-        RirPolicy.inherit,
-        RirPolicy.off,
-        RirPolicy.target,
-      }.contains(resolved.rirPolicy)) {
-    throw FreshPrescriptionUnavailableException(
-      resolved.exercise.name,
-      rirPolicy: true,
-    );
-  }
-  if (resolved.rirState == RirTargetState.available &&
-      (resolved.rirPolicy == RirPolicy.off ||
-          resolved.rirLow == null ||
-          resolved.rirHigh == null ||
-          resolved.rirLow! < rirMin ||
-          resolved.rirHigh! > rirMax ||
-          resolved.rirLow! > resolved.rirHigh!)) {
-    throw FreshPrescriptionUnavailableException(
-      resolved.exercise.name,
-      rirPolicy: true,
-    );
-  }
-  _validateSetCounts(resolved);
-}
-
 /// Throws the named [FreshSessionLimit.workingSets] or
 /// [FreshSessionLimit.warmupSets] limit, with its count and exercise name,
 /// when [resolved] asks for no working sets or more than 99 of either.
@@ -128,118 +65,6 @@ void _validateSetCounts(ResolvedSlot resolved) {
       exerciseName: resolved.exercise.name,
     );
   }
-}
-
-/// Rounds [v] to the nearest [step].
-///
-/// Example: `roundTo(38.75, 2.5) == 40.0`.
-double roundTo(double v, double step) => (v / step).round() * step;
-
-/// The plate step non-catalog suggestions round to in kg.
-const double kgSuggestionStep = 2.5;
-
-/// The plate step suggestions round to in lb: whole 5 lb.
-const double lbSuggestionStep = 5;
-
-/// The weight a non-catalog suggestion starts from when the exercise has no
-/// last top set.
-const double suggestionSeedKg = 20;
-
-/// Rounds a suggested weight [kg] to the grid the user sees: [stepKg] in kg,
-/// [lbSuggestionStep] in lb, converted back to kg so it displays as a
-/// multiple of 5 lb.
-double roundSuggestion(double kg, double stepKg, Unit unit) {
-  if (unit != Unit.lb) return roundTo(kg, stepKg);
-  final lb = roundTo(UnitService.fromKg(kg, Unit.lb), lbSuggestionStep);
-  return clampRound2(UnitService.toKg(lb, Unit.lb));
-}
-
-/// The suggested working weight from [seedKg]: one plate up for a compound
-/// exercise ([kgSuggestionStep] in kg, [lbSuggestionStep] in lb), on the
-/// [unit]'s grid.
-double suggestedWeightKg(double seedKg, Exercise exercise, Unit unit) {
-  const step = kgSuggestionStep;
-  if (unit != Unit.lb) {
-    return roundTo(seedKg + (exercise.compound ? step : 0), step);
-  }
-  final lb = roundTo(
-    UnitService.fromKg(seedKg, Unit.lb) +
-        (exercise.compound ? lbSuggestionStep : 0),
-    lbSuggestionStep,
-  );
-  return clampRound2(UnitService.toKg(lb, Unit.lb));
-}
-
-/// Builds a [BlockState] from a fully-resolved slot, seeding weights from
-/// [lastTopKg], or [suggestionSeedKg] without one.
-///
-/// The warm-up ramp formula:
-///   weight_i = roundTo(suggested * (0.5 + 0.18 * i), step)
-///   reps_i   = max(1, 8 − 2*i)
-///
-/// Working sets use [suggested] weight and [repLow] reps; actual RIR is absent.
-///
-/// In lb ([unit]) the suggestion and the ramp round to whole 5 lb instead of
-/// the kg plate step (see [roundSuggestion]); weights stay stored in kg.
-BlockState buildBlock({
-  required ResolvedSlot resolved,
-  RepPair? repRange,
-  double? lastTopKg,
-  String? originSlotId,
-  int? originSlotRevision,
-  Unit unit = Unit.kg,
-}) {
-  _validateFreshCounts(resolved);
-  final exercise = resolved.exercise;
-  const step = kgSuggestionStep;
-
-  // Seed: the last known top weight, else the fixed suggestion seed.
-  final seed = lastTopKg ?? suggestionSeedKg;
-
-  // Compound exercises bump one plate on top of the seed to encourage
-  // progressive overload; isolation exercises stay at the seed.
-  final suggested = suggestedWeightKg(seed, exercise, unit);
-
-  // Warm-up ramp
-  final warmups = <SetState>[];
-  for (var i = 0; i < resolved.warmupSets; i++) {
-    warmups.add(
-      SetState(
-        id: uuid.v4(),
-        weightKg: roundSuggestion(suggested * (0.5 + 0.18 * i), step, unit),
-        reps: max(1, 8 - 2 * i),
-        rir: null,
-        isWarmup: true,
-        done: false,
-      ),
-    );
-  }
-
-  // Working sets
-  final working = <SetState>[];
-  for (var i = 0; i < resolved.workSets; i++) {
-    working.add(
-      SetState(
-        id: uuid.v4(),
-        weightKg: suggested,
-        reps: resolved.repLow,
-        rir: null,
-        isWarmup: false,
-        done: false,
-      ),
-    );
-  }
-
-  return BlockState(
-    originSlotId: originSlotId,
-    originSlotRevision: originSlotRevision,
-    targetRepRange: repRange,
-    exercise: exercise,
-    resolved: resolved,
-    warmupSets: warmups,
-    workingSets: working,
-    expanded: true,
-  );
 }
 
 /// Only authored target bounds count for presentation. Resolver defaults and
@@ -347,47 +172,6 @@ void attachCatalogReference(
 
 /// A set together with the block it belongs to.
 typedef LiveSet = ({BlockState block, SetState set});
-
-/// The heaviest done working set in [block] and whether it beats the
-/// block's all-time best. A PR needs a previous best: a first-ever lift is
-/// not one. The same rule the block header, the finish-time PR flag and the
-/// catalog derivation use.
-({double topKg, bool isPr}) liveTopOf(BlockState block) {
-  if (block.catalogSelection != null) {
-    final selection = block.catalogSelection!;
-    if (!selection.supportsLoadProgression) return (topKg: 0, isPr: false);
-    ExactDecimal? exactTop;
-    final top = block.workingSets
-        .where(
-          (s) =>
-              s.done &&
-              s.catalog != null &&
-              sameCatalogCompatibilityKey(
-                s.catalog!.selection.compatibilityKey,
-                selection.compatibilityKey,
-              ),
-        )
-        .fold<double>(0, (best, set) {
-          final exact = set.catalog?.metrics['reported_load']?.loadKg;
-          if (exact != null &&
-              (exactTop == null || exact.compareTo(exactTop!) > 0)) {
-            exactTop = exact;
-          }
-          final load = exact?.displayDouble;
-          return load != null && load.isFinite && load > best ? load : best;
-        });
-    final best = block.catalogBaselines[selection.compatibilityKey]?.loadKg;
-    return (
-      topKg: top,
-      isPr: exactTop != null && best != null && exactTop!.compareTo(best) > 0,
-    );
-  }
-  final top = block.workingSets
-      .where((s) => s.done)
-      .fold<double>(0, (m, s) => s.weightKg > m ? s.weightKg : m);
-  final best = block.bestKg;
-  return (topKg: top, isPr: best != null && top > best);
-}
 
 /// A fresh workout opens with only its first exercise expanded; the live set
 /// expands the others as the workout reaches them.
@@ -1678,21 +1462,16 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// Initialises the controller from a [DayTemplate].
   ///
-  /// Resolves each slot, queries the last/best top set for seeding and PR
-  /// detection, then builds the block list.
-  final Map<BlockState, String> _originSlotIds = {};
-  String? originSlotIdFor(BlockState block) =>
-      block.originSlotId ?? _originSlotIds[block];
-  final Map<BlockState, int?> _originSlotRevisions = {};
-  int? originSlotRevisionFor(BlockState block) =>
-      block.originSlotRevision ?? _originSlotRevisions[block];
-
+  /// Resolves each slot's catalog selection, reads its load reference for
+  /// the prefill and PR detection, then builds the block list. A slot
+  /// without a selection fails as `catalog_bytes_required`
+  /// ([catalogBytesRequired]) before anything is built or stored: no
+  /// profile the app opens holds one.
   Future<void> buildFromTemplate(
     DayTemplate template, {
     required ExerciseRepository exerciseRepo,
     required SessionRepository sessionRepo,
     CatalogBundle? currentBundle,
-    Unit unit = Unit.kg,
   }) async {
     // Count all slots, including unresolved references, before any lookup.
     if (template.slots.length > freshTemplateSlotLimit) {
@@ -1701,17 +1480,20 @@ class ActiveSessionController extends ChangeNotifier {
         count: template.slots.length,
       );
     }
+    if (template.slots.any((slot) => slot.catalog == null)) {
+      throw const StoreException(catalogBytesRequired);
+    }
     final prescriptions = <ResolvedSlot>[];
     final originSlotIds = <String?>[];
     final originSlotRevisions = <int?>[];
-    final selections = <CatalogSelectionEvidence?>[];
+    final selections = <CatalogSelectionEvidence>[];
     final catalogTargets = <Map<String, CatalogMetricEvidence>>[];
     final authoredRepRanges = <RepPair?>[];
     // The muscle resolution key of each slot whose upgrade writes, by slot.
     final upgrades = <int, String>{};
     final upgradeRequests = <String, CatalogSelectionEvidence>{};
-    final references = <int, CatalogLoadReference>{};
-    final dependencies = <int, List<OperationDependency>>{};
+    final references = <CatalogLoadReference>[];
+    final dependencies = <List<OperationDependency>>[];
     final repository = CatalogExecutionRepository.local(sessionRepo.db);
     // Every slot is read in one transaction; nothing is written.
     await sessionRepo.db.readTransaction((tx) async {
@@ -1722,14 +1504,8 @@ class ActiveSessionController extends ChangeNotifier {
           continue;
         }
 
-        final resolved = slot.catalog == null
-            ? resolveFreshPrescription(slot, exercise)
-            : resolveSlot(slot, exercise);
-        if (slot.catalog == null) {
-          _validateFreshCounts(resolved);
-        } else {
-          _validateSetCounts(resolved);
-        }
+        final resolved = resolveSlot(slot, exercise);
+        _validateSetCounts(resolved);
         // Subtract only validated bounded counts; stop before exceeding the cap.
         if (resolved.workSets > remaining ||
             resolved.warmupSets > remaining - resolved.workSets) {
@@ -1742,7 +1518,7 @@ class ActiveSessionController extends ChangeNotifier {
         prescriptions.add(resolved);
         originSlotIds.add(slot.id);
         originSlotRevisions.add(slot.localRevision);
-        selections.add(slot.catalog);
+        selections.add(slot.catalog!);
         catalogTargets.add(slot.catalogTargets);
         authoredRepRanges.add(authoredRepRangeFor(slot, exercise));
       }
@@ -1755,18 +1531,14 @@ class ActiveSessionController extends ChangeNotifier {
       if (currentBundle != null) {
         final resolutions = await repository.resolveMusclesIn(
           tx,
-          [
-            for (final selection in selections)
-              if (selection != null) selection,
-          ],
+          selections,
           currentBundle: currentBundle,
           currentAssessment: true,
         );
         final upgraded = <String, CatalogSelectionEvidence>{};
         for (var i = 0; i < selections.length; i++) {
           final selection = selections[i];
-          if (selection == null ||
-              resolutions[selection.muscleResolutionKey]?.profile == null) {
+          if (resolutions[selection.muscleResolutionKey]?.profile == null) {
             continue;
           }
           if (selection.bundleDigest == currentBundle.digest) continue;
@@ -1799,15 +1571,11 @@ class ActiveSessionController extends ChangeNotifier {
           selections[i] = frozen;
         }
       }
-      for (var i = 0; i < selections.length; i++) {
-        if (selections[i] case final selection?) {
-          references[i] = await readCatalogLoadReference(
-            tx,
-            selection,
-            includeLastSets: true,
-          );
-          dependencies[i] = await catalogSelectionDependencies(tx, selection);
-        }
+      for (final selection in selections) {
+        references.add(
+          await readCatalogLoadReference(tx, selection, includeLastSets: true),
+        );
+        dependencies.add(await catalogSelectionDependencies(tx, selection));
       }
     });
     // No generated block, per-set UUID or draft mutation precedes preflight.
@@ -1816,52 +1584,26 @@ class ActiveSessionController extends ChangeNotifier {
       for (final MapEntry(:key, value: request) in upgradeRequests.entries)
         key: _PendingUpgrade(currentBundle!, request),
     };
-    _originSlotIds.clear();
-    _originSlotRevisions.clear();
     for (var i = 0; i < prescriptions.length; i++) {
-      final resolved = prescriptions[i];
-      final exerciseId = resolved.exercise.id;
-      if (selections[i] case final selection?) {
-        final block = buildCatalogBlock(
-          resolved: resolved,
-          selection: selection,
-          targets: catalogTargets[i],
-          repRange: authoredRepRanges[i],
-          originSlotId: originSlotIds[i],
-          originSlotRevision: originSlotRevisions[i],
-          reference: references[i]!,
-        );
-        block.catalogDependencies.addAll(dependencies[i]!);
-        blocks.add(block);
-        if (upgrades[i] case final key?) {
-          pending[key]!.blocks.add((
-            block: block,
-            selection: selection,
-            targets: catalogTargets[i],
-            fingerprint: _upgradeFingerprint(block),
-          ));
-        }
-        continue;
-      }
-      final reference = await sessionRepo.lastTopSetEvidence(exerciseId);
-      final lastTop = reference.value;
-      final bestKg = await sessionRepo.bestTopSet(exerciseId);
-
-      final block = buildBlock(
-        resolved: resolved,
+      final selection = selections[i];
+      final block = buildCatalogBlock(
+        resolved: prescriptions[i],
+        selection: selection,
+        targets: catalogTargets[i],
         repRange: authoredRepRanges[i],
-        lastTopKg: lastTop?.weight,
         originSlotId: originSlotIds[i],
         originSlotRevision: originSlotRevisions[i],
-        unit: unit,
+        reference: references[i],
       );
-      block.bestKg = bestKg;
-      block.lastTop = lastTop;
-      block.lastTopUnavailable = reference.unavailable;
+      block.catalogDependencies.addAll(dependencies[i]);
       blocks.add(block);
-      if (originSlotIds[i] case final slotId?) {
-        _originSlotIds[block] = slotId;
-        _originSlotRevisions[block] = originSlotRevisions[i];
+      if (upgrades[i] case final key?) {
+        pending[key]!.blocks.add((
+          block: block,
+          selection: selection,
+          targets: catalogTargets[i],
+          fingerprint: _upgradeFingerprint(block),
+        ));
       }
     }
 
@@ -2346,37 +2088,32 @@ class ActiveSessionController extends ChangeNotifier {
                 (s.localRevision == null || s.catalogTouched),
           );
 
-  /// Number of exercise blocks that have beaten their all-time best in this
-  /// session, using the current local best evidence. As in [liveTopOf], a
-  /// block with no previous best has no PR.
+  /// Number of exercise contexts that have beaten their best in this
+  /// session, using the current local best evidence: per block, each
+  /// selection context of its done working sets counts once. As for the set
+  /// badge (`catalogTopForSet`), a context with no previous best has no PR,
+  /// and a block without a selection has none (catalog send follow-ups D3).
   int get prCount {
     var count = 0;
     for (final block in draft.blocks) {
-      if (block.catalogSelection != null) {
-        final contexts = <String, List<SetState>>{};
-        for (final set in block.workingSets.where((s) => s.done)) {
-          final selection = set.catalog?.selection;
-          if (selection?.supportsLoadProgression == true) {
-            (contexts[selection!.compatibilityKey] ??= []).add(set);
-          }
+      if (block.catalogSelection == null) continue;
+      final contexts = <String, List<SetState>>{};
+      for (final set in block.workingSets.where((s) => s.done)) {
+        final selection = set.catalog?.selection;
+        if (selection?.supportsLoadProgression == true) {
+          (contexts[selection!.compatibilityKey] ??= []).add(set);
         }
-        for (final entry in contexts.entries) {
-          final best = block.catalogBaselines[entry.key]?.loadKg;
-          if (best != null &&
-              entry.value.any((s) {
-                final load = s.catalog!.metrics['reported_load']?.loadKg;
-                return load != null && load.compareTo(best) > 0;
-              })) {
-            count++;
-          }
-        }
-        continue;
       }
-      final maxDoneWorking = block.workingSets
-          .where((s) => s.done)
-          .fold<double>(0, (m, s) => s.weightKg > m ? s.weightKg : m);
-      final best = block.bestKg;
-      if (best != null && maxDoneWorking > best) count++;
+      for (final entry in contexts.entries) {
+        final best = block.catalogBaselines[entry.key]?.loadKg;
+        if (best != null &&
+            entry.value.any((s) {
+              final load = s.catalog!.metrics['reported_load']?.loadKg;
+              return load != null && load.compareTo(best) > 0;
+            })) {
+          count++;
+        }
+      }
     }
     return count;
   }
@@ -2488,29 +2225,15 @@ class ActiveSessionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Appends a new working set to [block] (cloning weight/reps from the last
-  /// working set in the block, or using the block's default suggested weight).
-  /// In lb ([unit]) the default suggestion rounds to whole 5 lb.
-  void addSet(BlockState block, {Unit unit = Unit.kg}) {
-    if (block.catalogSelection case final selection?) {
-      appendCatalogSet(block, selection);
-      return;
-    }
-    final last = block.workingSets.isNotEmpty ? block.workingSets.last : null;
-    final suggested = suggestedWeightKg(suggestionSeedKg, block.exercise, unit);
-    block.workingSets.add(
-      SetState(
-        id: uuid.v4(),
-        weightKg: last?.weightKg ?? suggested,
-        reps: last?.reps ?? block.resolved.repLow,
-        rir: null,
-        isWarmup: false,
-        done: false,
-      ),
-    );
-    _structureEdited = true;
-    _closeRirPrompt();
-    notifyListeners();
+  /// Appends a new working set to [block]: a catalog set in its selection's
+  /// context ([appendCatalogSet]). A block without a selection fails as
+  /// `catalog_bytes_required` ([catalogBytesRequired]) before anything
+  /// changes: no profile the app opens holds one (catalog send follow-ups
+  /// D3).
+  void addSet(BlockState block) {
+    final selection = block.catalogSelection;
+    if (selection == null) throw const StoreException(catalogBytesRequired);
+    appendCatalogSet(block, selection);
   }
 
   /// Removes [set] (warm-up or working) from [block] and returns its index in
@@ -2544,38 +2267,14 @@ class ActiveSessionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Appends a warm-up set to [block], continuing the same ramp
-  /// [buildBlock] uses: the i-th warm-up is `(0.5 + 0.18 * i)` of the first
-  /// working set's weight (or, with no working set, the block's suggested
-  /// weight), rounded to the plate step and never above it; reps
-  /// `max(1, 8 - 2 * i)`. In lb ([unit]) both round to whole 5 lb.
-  void addWarmupSet(BlockState block, {Unit unit = Unit.kg}) {
-    if (block.catalogSelection case final selection?) {
-      appendCatalogSet(block, selection, isWarmup: true);
-      return;
-    }
-    final reference = block.workingSets.isNotEmpty
-        ? block.workingSets.first.weightKg
-        : suggestedWeightKg(suggestionSeedKg, block.exercise, unit);
-    final i = block.warmupSets.length;
-    final weight = roundSuggestion(
-      reference * (0.5 + 0.18 * i),
-      kgSuggestionStep,
-      unit,
-    );
-    block.warmupSets.add(
-      SetState(
-        id: uuid.v4(),
-        weightKg: weight > reference ? reference : weight,
-        reps: max(1, 8 - 2 * i),
-        rir: null,
-        isWarmup: true,
-        done: false,
-      ),
-    );
-    _structureEdited = true;
-    _closeRirPrompt();
-    notifyListeners();
+  /// Appends a warm-up set to [block]: a catalog set in its selection's
+  /// context ([appendCatalogSet]). A block without a selection fails as
+  /// `catalog_bytes_required` ([catalogBytesRequired]) before anything
+  /// changes, as in [addSet].
+  void addWarmupSet(BlockState block) {
+    final selection = block.catalogSelection;
+    if (selection == null) throw const StoreException(catalogBytesRequired);
+    appendCatalogSet(block, selection, isWarmup: true);
   }
 
   /// Moves [block] [delta] positions in the workout (negative = up). A move
@@ -2630,92 +2329,33 @@ class ActiveSessionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Whether the workout already has a block for the exercise [exerciseId].
-  bool hasExercise(String exerciseId) =>
-      draft.blocks.any((b) => b.exercise.id == exerciseId);
-
-  /// Appends a new block using qualified exercise defaults and captured
-  /// creation choices, without recomputing any existing block.
-  /// Does nothing if the workout already has that exercise.
-  ///
-  /// Seeds the block from logged history exactly like [buildFromTemplate] so a
-  /// mid-workout add shows previous data ("last time …"), a history-based
-  /// suggested weight, and PR detection — for custom and template exercises
-  /// alike. (Previously this skipped the lookup, so any added exercise read as
-  /// "No previous data" even when it had history.)
+  /// Appends a block for [exercise] in [catalogSelection]'s context
+  /// ([addCatalogBlock]). Without a selection it fails as
+  /// `catalog_bytes_required` ([catalogBytesRequired]) before anything is
+  /// read, built or stored: every exercise the app adds carries one.
   Future<void> addBlock(
     Exercise exercise, {
     required SessionRepository sessionRepo,
     bool allowRepeat = false,
     CatalogSelectionEvidence? catalogSelection,
-    Unit unit = Unit.kg,
   }) async {
-    if (catalogSelection != null) {
-      await addCatalogBlock(
-        exercise,
-        catalogSelection,
-        sessionRepo: sessionRepo,
-        allowRepeat: allowRepeat,
-      );
-      return;
+    if (catalogSelection == null) {
+      throw const StoreException(catalogBytesRequired);
     }
-    // Build a default slot from the exercise's own defaults (no slot overrides).
-    final hasRepEvidence =
-        exercise.defaultRepLow != null ||
-        exercise.defaultRepHigh != null ||
-        exercise.rawFields['default_rep_low'] != null ||
-        exercise.rawFields['default_rep_high'] != null;
-    final slot = Slot(
-      exerciseId: exercise.id,
-      position: draft.blocks.length,
-      repLow: hasRepEvidence ? null : 8,
-      repHigh: hasRepEvidence ? null : 8,
-      rirPolicy:
-          exercise.defaultRirLow != null ||
-              exercise.defaultRirHigh != null ||
-              exercise.rawFields['default_rir_low'] != null ||
-              exercise.rawFields['default_rir_high'] != null
-          ? RirPolicy.inherit
-          : RirPolicy.off,
+    await addCatalogBlock(
+      exercise,
+      catalogSelection,
+      sessionRepo: sessionRepo,
+      allowRepeat: allowRepeat,
     );
-    final resolved = resolveFreshPrescription(slot, exercise);
-    _validateFreshCounts(resolved);
-    // A resumed workout's own finished rows stay in the DB until it is
-    // finished again; exclude them so the PR baseline and the "Last" row are
-    // the pre-workout ones (a fresh workout has no sessionId: no filter).
-    final reference = await sessionRepo.lastTopSetEvidence(
-      exercise.id,
-      excludeSessionId: draft.sessionId,
-    );
-    final lastTop = reference.value;
-    final bestKg = await sessionRepo.bestTopSet(
-      exercise.id,
-      excludeSessionId: draft.sessionId,
-    );
-    // An exercise appears once per workout: blocks are keyed by exercise id
-    // on screen. Checked after the lookups, so a second add that was already
-    // in flight is dropped too.
-    if (!allowRepeat && hasExercise(exercise.id)) {
-      return;
-    }
-    final block = buildBlock(
-      resolved: resolved,
-      lastTopKg: lastTop?.weight,
-      repRange: authoredRepRangeFor(
-        Slot(exerciseId: exercise.id, position: draft.blocks.length),
-        exercise,
-      ),
-      unit: unit,
-    );
-    block.bestKg = bestKg;
-    block.lastTop = lastTop;
-    block.lastTopUnavailable = reference.unavailable;
-    draft.blocks.add(block);
-    _structureEdited = true;
-    _closeRirPrompt();
-    notifyListeners();
   }
 
+  /// Appends a block for [exercise] in [selection]'s exact context, without
+  /// recomputing any existing block. Its sets prefill from the last session
+  /// in that context, as a block built from a plan does, which also gives
+  /// the "Last" row and the PR baseline; a resumed workout's own finished
+  /// rows are left out. Does nothing if the workout already has a block in
+  /// that context, unless [allowRepeat].
   Future<void> addCatalogBlock(
     Exercise exercise,
     CatalogSelectionEvidence selection, {
@@ -2805,89 +2445,45 @@ class ActiveSessionController extends ChangeNotifier {
         ? d.name
         : '${d.name} · ${d.focus}'; // omit empty focus
 
-    // Collect all sets: warm-ups (is_warmup=true) then working, per block.
-    // set_number runs across the whole workout (not per exercise) — it is the
-    // only persisted record of exercise order: History and the summary order
-    // exercises by their first set_number (see SessionRepository.setsForSession).
+    // Every block, logged or not, goes into the finish's recovery snapshot,
+    // and a stored snapshot with a block without a catalog selection makes
+    // the next open refuse the profile: such a block fails the finish as
+    // `catalog_bytes_required` before anything is prepared or stored.
+    if (d.blocks.any((block) => block.catalogSelection == null)) {
+      throw const StoreException(catalogBytesRequired);
+    }
+
+    // Collect the done sets in on-screen order, per block. set_number runs
+    // across the whole workout (not per exercise) — it is the only persisted
+    // record of exercise order: History and the summary order exercises by
+    // their first set_number (see SessionRepository.setsForSession).
     final sets = <SetWrite>[];
     var setNum = 1;
     for (final block in d.blocks) {
-      final blockSets = <SetWrite>[];
-      if (block.catalogSelection != null) {
-        for (final s in block.allSets.where((s) => s.done)) {
-          final evidence = s.catalog;
-          if (evidence == null ||
-              (!evidence.validForLogging &&
-                  (s.localRevision == null || s.catalogTouched))) {
-            throw const StoreException('catalog_measurements_required');
-          }
-          blockSets.add(
-            SetWrite(
-              id: s.id,
-              exerciseId: evidence.selection.exerciseId,
-              setNumber: setNum++,
-              weightKg: null,
-              reps: 0,
-              rir: s.isWarmup ? null : s.rir,
-              isWarmup: s.isWarmup,
-              catalog: evidence,
-              rawUntouched: s.rawUntouched,
-              blockId: block.blockId,
-              originSlotId: block.originSlotId,
-              originSlotRevision: block.originSlotRevision,
-            ),
-          );
+      for (final s in block.allSets.where((s) => s.done)) {
+        final evidence = s.catalog;
+        if (evidence == null ||
+            (!evidence.validForLogging &&
+                (s.localRevision == null || s.catalogTouched))) {
+          throw const StoreException('catalog_measurements_required');
         }
-        sets.addAll(blockSets);
-        continue;
-      }
-      for (final s in block.warmupSets.where((s) => s.done)) {
-        blockSets.add(
+        sets.add(
           SetWrite(
             id: s.id,
-            exerciseId: block.exercise.id,
+            exerciseId: evidence.selection.exerciseId,
             setNumber: setNum++,
-            weightKg: s.persistedWeight,
-            reps: s.reps,
+            weightKg: null,
+            reps: 0,
+            rir: s.isWarmup ? null : s.rir,
+            isWarmup: s.isWarmup,
+            catalog: evidence,
             rawUntouched: s.rawUntouched,
-            rir: null,
-            isWarmup: true,
+            blockId: block.blockId,
+            originSlotId: block.originSlotId,
+            originSlotRevision: block.originSlotRevision,
           ),
         );
       }
-      for (final s in block.workingSets.where((s) => s.done)) {
-        blockSets.add(
-          SetWrite(
-            id: s.id,
-            exerciseId: block.exercise.id,
-            setNumber: setNum++,
-            weightKg: s.persistedWeight,
-            reps: s.reps,
-            rawUntouched: s.rawUntouched,
-            rir: s.rir,
-            isWarmup: false,
-          ),
-        );
-      }
-      final topIdx = topSetIndex(blockSets);
-      if (topIdx >= 0) {
-        final top = blockSets[topIdx];
-        final topWeight = double.tryParse(top.weightKg?.toString() ?? '') ?? 0;
-        final isPr = block.bestKg != null && topWeight > block.bestKg!;
-        blockSets[topIdx] = SetWrite(
-          id: top.id,
-          exerciseId: top.exerciseId,
-          setNumber: top.setNumber,
-          weightKg: top.weightKg,
-          reps: top.reps,
-          rawUntouched: top.rawUntouched,
-          rir: top.rir,
-          isWarmup: top.isWarmup,
-          isTopSet: true,
-          isPr: isPr,
-        );
-      }
-      sets.addAll(blockSets);
     }
 
     final elapsedAtFinish = now.difference(d.startedAt);

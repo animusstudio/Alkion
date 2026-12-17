@@ -6,6 +6,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
@@ -59,6 +60,15 @@ const restorableUserVersion = 8;
 /// In-app refusal of a backup, or of a pending restore's backup, older than
 /// [restorableUserVersion].
 const backupTooOld = 'restore_backup_too_old';
+
+/// In-app refusal of a backup at [restorableUserVersion] or newer whose
+/// snapshot the open-time legacy gate would refuse
+/// ([LocalStore.legacyMarkerPresent]): rows without catalog data, the gate's
+/// other legacy markers, or a stored draft or finish recovery with a block
+/// without a catalog selection (catalog send follow-ups D4). Refused before
+/// anything is staged, moved or selected; a pending restore an older build
+/// staged is not judged here.
+const backupLegacyProfile = 'restore_backup_legacy_profile';
 
 /// The oldest snapshot schema a build with [registry] restores: dated
 /// registries before version 8 model older builds, which restored any known
@@ -331,6 +341,24 @@ Future<SnapshotFacts> inspectSnapshot(
   }
 }
 
+/// Whether the closed single-file snapshot at [path], which [inspectSnapshot]
+/// accepted at [version], holds what the open-time gate refuses: the gate's
+/// own rule ([LocalStore.legacyMarkerPresent]) over a READONLY connection.
+/// A snapshot that cannot be opened or read is `backup_corrupt`, as in
+/// [inspectSnapshot].
+@visibleForTesting
+bool snapshotHoldsLegacyMarker(String path, int version) {
+  sqlite.Database? db;
+  try {
+    final open = db = sqlite.sqlite3.open(path, mode: sqlite.OpenMode.readOnly);
+    return LocalStore.legacyMarkerPresent(version, (sql) => open.select(sql));
+  } on sqlite.SqliteException {
+    throw const StoreException('backup_corrupt');
+  } finally {
+    db?.close();
+  }
+}
+
 /// A backup whose container, digests, schema, integrity, profile metadata and
 /// complete covered inventory were all checked on the receiving side.
 final class VerifiedBackup {
@@ -371,9 +399,11 @@ final class VerifiedBackup {
 ///
 /// In-app callers keep [restorableOnly]: a snapshot older than
 /// [restorableSince] is refused with [backupTooOld] once the container and
-/// its digest are checked, before an inspection copy is written. Only the
-/// host receiving verifier and a backup's own publication readback inspect
-/// every known version.
+/// its digest are checked, before an inspection copy is written, and one the
+/// open-time legacy gate would refuse with [backupLegacyProfile] after every
+/// other check of the inspection copy. Only the host receiving verifier and
+/// a backup's own publication readback inspect every known version, and
+/// they do not apply the gate's rule.
 ///
 /// [maxBytes] bounds the file, its declared sizes and the decompressed
 /// snapshot; only tests pass a smaller bound than [maxBackupBytes].
@@ -589,6 +619,17 @@ Future<VerifiedBackup> _verifyBytes(
       facts.state.manifestInventory(),
     )) {
       throw const StoreException('backup_inventory_mismatch');
+    }
+    // Plan D4: what the open-time gate would refuse is refused here, on the
+    // inspection copy at the snapshot's own version, as the gate judges a
+    // store before migrating it. Last, like the gate, so every check above
+    // keeps its code. Only for the app's restore, and only at
+    // [restorableUserVersion] or newer: no older snapshot is judged by it.
+    final userVersion = facts.schema['user_version']! as int;
+    if (restorableOnly &&
+        userVersion >= restorableUserVersion &&
+        snapshotHoldsLegacyMarker(path, userVersion)) {
+      throw const StoreException(backupLegacyProfile);
     }
     return VerifiedBackup._(
       manifest,

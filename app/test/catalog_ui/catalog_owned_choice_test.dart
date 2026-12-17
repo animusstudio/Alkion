@@ -28,7 +28,7 @@ void main() {
     "an older build's persisted owned choice is dropped silently at startup",
     () async {
       final root = await Directory.systemTemp.createTemp('alkion-owned-');
-      final database = await FixtureDatabase.open(root, catalog: true);
+      final database = await FixtureDatabase.open(root);
       final bundle = syntheticCatalogBundle();
       final variant = bundle.variantByKey(SyntheticVariant.standingPress).id;
       CatalogRuntimeState? state;

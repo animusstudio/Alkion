@@ -13,7 +13,6 @@ import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/domain/evidence.dart' show localBytes;
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/store/schema.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -396,11 +395,8 @@ void main() {
     late Directory root;
     late AlkionProfile profile;
     late LocalStore store;
-    Future<LocalStore> open() => LocalStore.open(
-      profile: profile,
-      expectedProfileId: profile.profileId,
-      schema: catalogExecutionSchemaRegistry(),
-    );
+    Future<LocalStore> open() =>
+        LocalStore.open(profile: profile, expectedProfileId: profile.profileId);
     setUp(() async {
       resetCatalogSharedPartCache();
       root = await Directory.systemTemp.createTemp('alkion-real-catalog-');

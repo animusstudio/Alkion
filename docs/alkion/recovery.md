@@ -43,7 +43,11 @@ and the [durable catalog integration contract](../specs/2026-10-30-catalog-in-al
 ## Pending restores and the version floor
 
 Restore needs a backup at schema `user_version` 8 or newer; older ones fail as
-`restore_backup_too_old` before staging ([backup](backup.md#version-floor)). At
+`restore_backup_too_old` before staging ([backup](backup.md#version-floor)). A
+backup at schema 8 or 9 that the legacy check would refuse at open fails as
+`restore_backup_legacy_profile`, also before staging
+([storage](storage.md#legacy-profile-gate)); the host verifier reports it as
+not restorable in the app. At
 launch `abandonUnrestorable()` abandons a pending restore left by an older
 build, with reason `backup_not_restorable_here`, and the app shows a notice
 that it was set aside. Abandonment is the one write before the legacy check:
@@ -69,7 +73,10 @@ When the store refuses with `legacy_profile_preserved`
   is pending. Animus must be attached again: the old attachment and pending
   sends stay with the old profile.
 - **Restore backup** is Start new followed by the first-start fresh restore. A
-  restore never replaces a legacy-refused profile in place.
+  restore never replaces a legacy-refused profile in place. The backup is
+  verified before the root moves: one that is too old, or that the legacy
+  check would refuse (`restore_backup_legacy_profile`), is refused with
+  nothing moved.
 - **Save a copy** writes a raw ustar `.tar` of the support root through the
   document picker.
 

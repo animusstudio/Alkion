@@ -124,18 +124,8 @@ void main() {
           expect(await _rows(store, 'SELECT * FROM exercises'), isEmpty);
           // Catalog definitions and slots (spec D1): a profile holding
           // pre-catalog ones refuses to reopen.
-          await seedExercise(
-            store,
-            'acceptance-ex-a',
-            'Synthetic Press',
-            catalog: true,
-          );
-          await seedExercise(
-            store,
-            'acceptance-ex-b',
-            'Synthetic Row',
-            catalog: true,
-          );
+          await seedExercise(store, 'acceptance-ex-a', 'Synthetic Press');
+          await seedExercise(store, 'acceptance-ex-b', 'Synthetic Row');
           final exercises = await _rows(
             store,
             'SELECT id FROM exercises WHERE profile_id=? AND deleted=0 ORDER BY name,id',
@@ -152,7 +142,6 @@ void main() {
               exercises[0]['id'] as String,
               exercises[1]['id'] as String,
             ],
-            catalog: true,
             catalogTargets: {'reported_load': '40', 'repetitions': '8'},
           );
           final days = DayTemplateRepository.local(store);

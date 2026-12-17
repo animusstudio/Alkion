@@ -414,6 +414,9 @@ void main() {
                     rirLow: s.rirLow,
                     rirHigh: s.rirHigh,
                     rirPolicy: s.rirPolicy,
+                    // The slot's catalog selection, kept as stored.
+                    catalog: s.catalog,
+                    catalogTargets: s.catalogTargets,
                     localRevision: s.localRevision,
                     rawFields: s.rawFields,
                     changedFields: {},

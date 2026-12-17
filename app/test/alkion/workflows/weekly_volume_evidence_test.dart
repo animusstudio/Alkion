@@ -248,8 +248,21 @@ void main() {
               // A real set tombstone changes the counts; later error must hide the stale note.
               await tester.runAsync(() async {
                 final repo = SessionRepository.local(h.localDatabase);
-                await repo.setsForSession('week');
-                await repo.deleteSet('known');
+                final known = (await repo.setsForSession(
+                  'week',
+                )).singleWhere((s) => s.id == 'known');
+                // The History editor's delete of a catalog set.
+                await repo.commitPrepared(
+                  repo.prepareHistoryEdit(
+                    'week',
+                    (await repo.sessionById('week'))!.localRevision!,
+                    {
+                      'catalog_contract': 1,
+                      'mode': 'delete',
+                      'set': {'id': known.id, 'base': known.localRevision},
+                    },
+                  ),
+                );
               });
               await settleReal(tester, ticks: 5);
               final value = await tester.runAsync(

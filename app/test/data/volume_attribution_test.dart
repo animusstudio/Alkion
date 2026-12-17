@@ -160,19 +160,16 @@ void main() {
     });
 
     test('a stored muscle group is never attribution; no blank row', () async {
-      // This fixture schema predates catalog execution: there is no binding
-      // table, and the stat falls back to no variant instead of failing.
-      expect(
-        await db.getOptional(
-          "SELECT 1 FROM sqlite_master WHERE type='table' "
-          "AND name='exercise_catalog_bindings'",
-        ),
-        isNull,
-      );
+      // The seeded exercises are custom ones: they have no catalog binding,
+      // so the stat reads no variant for them.
       await seedExercise(db, 'tab', 'Tab label', muscle: '\t');
       await seedExercise(db, 'labeled', 'Labeled press', muscle: 'chest');
       await seedExercise(db, 'blank', 'Blank label', muscle: '');
       await seedExercise(db, 'spaces', 'Spaces label', muscle: '  ');
+      expect(
+        await db.getAll('SELECT 1 FROM exercise_catalog_bindings'),
+        isEmpty,
+      );
       await seedSession(
         db,
         'week',

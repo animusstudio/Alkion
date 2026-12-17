@@ -34,11 +34,8 @@ void main() {
   late Directory root;
   late AlkionProfile profile;
   late LocalStore store;
-  Future<LocalStore> open() => LocalStore.open(
-    profile: profile,
-    expectedProfileId: profile.profileId,
-    schema: catalogExecutionSchemaRegistry(),
-  );
+  Future<LocalStore> open() =>
+      LocalStore.open(profile: profile, expectedProfileId: profile.profileId);
   setUp(() async {
     // The verified shared-part cache is process-wide; start every test cold.
     resetCatalogSharedPartCache();
@@ -245,15 +242,11 @@ void main() {
         '${root.path}/muscle-restored/dev.animusstudio.alkion.dev',
       );
       await target.parent.create(recursive: true);
-      await RestoreService(
-        target,
-        schema: catalogExecutionSchemaRegistry(),
-      ).restore(File(backup.path));
+      await RestoreService(target).restore(File(backup.path));
       final restoredProfile = await AlkionProfile.open(supportRoot: target);
       final restored = await LocalStore.open(
         profile: restoredProfile,
         expectedProfileId: restoredProfile.profileId,
-        schema: catalogExecutionSchemaRegistry(),
       );
       try {
         final pins = await CatalogExecutionRepository.local(
@@ -1162,7 +1155,6 @@ void main() {
         final second = await LocalStore.open(
           profile: otherProfile,
           expectedProfileId: otherProfile.profileId,
-          schema: catalogExecutionSchemaRegistry(),
         );
         addTearDown(second.close);
         expect(second.profileId, isNot(store.profileId));
@@ -1255,7 +1247,6 @@ void main() {
       final otherStore = await LocalStore.open(
         profile: otherProfile,
         expectedProfileId: otherProfile.profileId,
-        schema: catalogExecutionSchemaRegistry(),
       );
       try {
         final otherRepo = CatalogExecutionRepository.local(otherStore);
@@ -1477,15 +1468,11 @@ void main() {
         '${root.path}/restored/dev.animusstudio.alkion.dev',
       );
       await target.parent.create(recursive: true);
-      await RestoreService(
-        target,
-        schema: catalogExecutionSchemaRegistry(),
-      ).restore(File(backup.path));
+      await RestoreService(target).restore(File(backup.path));
       final targetProfile = await AlkionProfile.open(supportRoot: target);
       final restored = await LocalStore.open(
         profile: targetProfile,
         expectedProfileId: targetProfile.profileId,
-        schema: catalogExecutionSchemaRegistry(),
       );
       try {
         final rows = await SessionRepository.local(
@@ -1517,7 +1504,6 @@ void main() {
       final reference = await history.catalogLoadReference(first.selection);
       expect(reference.bestKg, closeTo(45.359237, 1e-10));
       expect(reference.lastMetrics!['reported_load']!.raw, '100.0000');
-      expect(await history.bestTopSet(first.exercise.id), isNull);
       expect(
         (await ProgressRepository.local(
           store,
@@ -1719,7 +1705,6 @@ void main() {
       final foreign = await LocalStore.open(
         profile: foreignProfile,
         expectedProfileId: foreignProfile.profileId,
-        schema: catalogExecutionSchemaRegistry(),
       );
       try {
         await expectLater(

@@ -15,7 +15,6 @@ import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/store/schema.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../catalog/muscle_fixture.dart';
 
@@ -464,7 +463,6 @@ void main() {
     Future<LocalStore> open() => LocalStore.open(
       profile: identity,
       expectedProfileId: identity.profileId,
-      schema: catalogExecutionSchemaRegistry(),
     );
     setUp(() async {
       root = await Directory.systemTemp.createTemp(

@@ -12,13 +12,7 @@ void main() {
       final root = await Directory.systemTemp.createTemp('alkion-preferences');
       var store = await openDomainStore(root);
       try {
-        await seedExercise(
-          store,
-          'ex',
-          'Bench',
-          base: '80.125000000000000001',
-          catalog: true,
-        );
+        await seedExercise(store, 'ex', 'Bench', base: '80.125000000000000001');
         final settings = SettingsService.local(store);
         await settings.load();
         await settings.setBodyweightGoal(BodyweightGoal.cut);

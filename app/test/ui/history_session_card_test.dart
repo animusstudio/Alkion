@@ -9,7 +9,7 @@ import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/session/resume.dart';
 import 'package:alkion/ui/history_screen.dart';
-import 'package:alkion/ui/set_editor_sheet.dart';
+import 'package:alkion/ui/catalog_history_editor.dart';
 import 'package:alkion/data/session_writer.dart' show UnsavedEditors;
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/units/unit_service.dart';
@@ -856,11 +856,11 @@ void main() {
     expect(find.text(l.catalogNotIncluded), findsOneWidget);
     // No list of stored exercises and no set editor to add one with.
     expect(find.text('Bench'), findsOneWidget, reason: 'only the card row');
-    expect(find.byType(SetEditorSheet), findsNothing);
+    expect(find.byType(CatalogHistoryEditor), findsNothing);
     await tester.tap(find.text(l.commonOk));
     await tester.pumpAndSettle();
     expect(find.text(l.catalogNotIncludedTitle), findsNothing);
-    expect(find.byType(SetEditorSheet), findsNothing);
+    expect(find.byType(CatalogHistoryEditor), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

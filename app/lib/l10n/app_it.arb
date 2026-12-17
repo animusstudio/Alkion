@@ -76,8 +76,6 @@
   "sessionFinishWorkout": "Termina allenamento",
   "sessionEmptyTitle": "Allenamento vuoto",
   "sessionEmptySubtitle": "Aggiungi il primo esercizio per iniziare.",
-  "sessionColWeight": "PESO",
-  "sessionColReps": "RIP.",
   "sessionColRir": "RIR",
   "sessionAddSet": "Aggiungi serie",
   "sessionRemoveExercise": "Rimuovi esercizio",
@@ -85,7 +83,6 @@
   "sessionYesterday": "ieri",
   "sessionDaysAgo": "{count}g fa",
   "sessionWeeksAgo": "{count} sett. fa",
-  "sessionWarmupShort": "R",
   "sessionRir": "RIR {value}",
   "sessionLogSet": "Registra serie {index}",
   "sessionLogWarmup": "Registra riscaldamento",
@@ -125,7 +122,6 @@
   "a11yIncreaseGeneric": "Aumenta",
   "commonBack": "Indietro",
   "sessionMinimize": "Riduci",
-  "sessionWeight": "Peso",
   "sessionReps": "Ripetizioni",
   "sessionRepsUnit": "rip.",
   "sessionReorderExercises": "Riordina esercizi",
@@ -208,13 +204,9 @@
   "historySetPr": "PR",
   "historyWeekOf": "SETTIMANA DEL {date}",
   "historyExerciseCountShort": "{count, plural, =1{1\u00a0esercizio} other{{count}\u00a0esercizi}}",
-  "historyEditSets": "Modifica serie",
   "historyDeleteSessionTitle": "Eliminare l'allenamento?",
   "historyDeleteSessionMessage": "Rimuove definitivamente l'allenamento e tutte le sue serie. Non si può annullare.",
   "historyDeleteSession": "Elimina allenamento",
-  "historyDeleteSetTitle": "Eliminare la serie?",
-  "historyDeleteSetMessage": "Questo rimuove definitivamente questa serie.",
-  "historyDeleteSet": "Elimina serie",
   "historyResumeWorkout": "Riprendi allenamento",
   "historyResumeBlockedTitle": "Allenamento in corso",
   "historyResumeBlockedMessage": "Termina o scarta l'allenamento in corso prima di riprenderne un altro.",
@@ -524,6 +516,7 @@
   "alkionRestoreInterruptedError": "Il ripristino non è terminato. Il backup è integro; riprova.",
   "alkionRestoreTargetNotEmpty": "Questo dispositivo ha già dei dati, quindi il backup non può essere ripristinato qui. Non è stato modificato nulla.",
   "alkionRestoreStagingChanged": "Il file di backup è cambiato durante il ripristino. Sceglilo di nuovo e riprova.",
+  "alkionRestoreBackupFromOlderApp": "Questo backup viene da una versione precedente dell'app e non può essere ripristinato. Scegli un altro backup.",
   "alkionRestoreInterruptedTitle": "Un ripristino è stato interrotto",
   "alkionRestoreInterruptedBody": "Completa il ripristino o mantieni i dati attuali.",
   "alkionRestoreComplete": "Completa ripristino",
@@ -736,22 +729,6 @@
       }
     }
   },
-  "trainingRepStartUnavailable": "Controlla le ripetizioni di {name} nel Piano.",
-  "@trainingRepStartUnavailable": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "trainingRirPolicyUnavailable": "Controlla il RIR (ripetizioni in riserva) di {name} nel Piano.",
-  "@trainingRirPolicyUnavailable": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "catalogRecent": "Scelte recenti",
   "catalogFavorites": "Preferiti",
   "catalogDetails": "Dettagli",
@@ -921,8 +898,6 @@
   "sessionSetStateNotDone": "non fatta",
   "sessionSetNoValue": "nessun valore",
   "numberEntryInvalid": "Inserisci un numero",
-  "numberEntryMax": "Inserisci {max} o meno",
-  "numberEntryMin": "Inserisci {min} o più",
   "sessionDiscardChangesOnlyMessage": "Le modifiche a questo allenamento andranno perse.",
   "dayViewTitle": "Giorno di allenamento",
   "dayViewEdit": "Modifica",

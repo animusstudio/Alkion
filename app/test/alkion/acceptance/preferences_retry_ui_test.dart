@@ -45,7 +45,6 @@ void main() {
                 'exact-kg',
                 'Synthetic bench',
                 base: '80.12500000000000000100',
-                catalog: true,
               );
               inventories.add(await runtime!.store.inventory());
               // A synthetic competing revision exercises the real callback refusal.

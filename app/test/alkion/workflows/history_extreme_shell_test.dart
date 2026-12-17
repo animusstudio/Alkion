@@ -14,14 +14,12 @@ import 'package:alkion/domain/evidence.dart' show localBytes;
 import 'package:alkion/domain/local_action.dart' show LocalRef, RecordKind;
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/session_manager.dart';
-import 'package:alkion/session/set_values_editor.dart';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/shell/app_shell.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/ui/history_screen.dart';
-import 'package:alkion/ui/set_editor_sheet.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/util/dates.dart';
 import 'package:alkion/widgets/fit_label.dart';
@@ -314,49 +312,6 @@ const kgRows = [
   '0kg ×5',
 ];
 
-/// Opens the set editor on the overflow row and its editing card, checks the
-/// unavailable line, seed and caption, then closes without an edit.
-Future<void> openOverflowEditor(
-  WidgetTester tester,
-  AppLocalizations l,
-  String overflowSet,
-  String exerciseName,
-) async {
-  await tester.ensureVisible(find.text(exerciseName));
-  await tester.tap(find.text(exerciseName));
-  await settleReal(tester, ticks: 10);
-  final sheet = find.byType(SetEditorSheet);
-  expect(sheet, findsOneWidget);
-  final line = find.byKey(Key('set-line-$overflowSet'));
-  final text = tester
-      .widgetList<RichText>(
-        find.descendant(of: line, matching: find.byType(RichText)),
-      )
-      .map((r) => r.text.toPlainText(includeSemanticsLabels: false))
-      .join(' | ');
-  expect(text, contains('—  ×  5'));
-  expect(text, isNot(contains('kg')));
-  await tester.tap(line);
-  await settleReal(tester, ticks: 8);
-  expect(
-    tester.widget<SetValuesEditor>(find.byType(SetValuesEditor)).weightKg,
-    0,
-  );
-  final ruler = tester.getSemantics(find.byKey(const Key('live-weight')));
-  expect(ruler.value, '0');
-  expect(
-    find.descendant(of: sheet, matching: find.text(l.alkionLoadUnavailable)),
-    findsOneWidget,
-  );
-}
-
-/// Dismisses the sheet's route without an edit, as its barrier does.
-Future<void> closeSheet(WidgetTester tester) async {
-  Navigator.of(tester.element(find.byType(SetEditorSheet))).pop();
-  await settleReal(tester, ticks: 10);
-  expect(find.byType(SetEditorSheet), findsNothing);
-}
-
 void main() {
   testWidgets(
     'imported extreme History mounts offstage in the shell without any error',
@@ -606,16 +561,12 @@ void main() {
     ('en', 412.0, 1.0),
   ]) {
     final l = lookupAppLocalizations(Locale(locale));
-    testWidgets('extreme History and its set editor hold at '
+    testWidgets('extreme History holds at '
         '${width.toInt()}dp ${scale}x in $locale', (tester) async {
       final h = ConsumerHarness();
-      late Map<String, String> sets;
       await h.open(
         tester,
-        seed: (db) async {
-          await seedInto(db, historyExtremeBytes(DateTime.now()));
-          sets = await localIds(db, 'sets');
-        },
+        seed: (db) => seedInto(db, historyExtremeBytes(DateTime.now())),
       );
       try {
         setPhone(tester, width: width, textScale: scale);
@@ -677,20 +628,7 @@ void main() {
           find.byType(HistoryScreen),
           find.text('Imported overflow'),
         );
-        await openOverflowEditor(
-          tester,
-          l,
-          sets['overflow']!,
-          'Imported overflow',
-        );
         expect(tester.takeException(), isNull);
-        expectNoSplitWords(
-          tester,
-          within: find.byType(SetEditorSheet),
-          where: 'set editor $locale',
-        );
-        expectWhole(tester, l.alkionLoadUnavailable);
-        await closeSheet(tester);
       } finally {
         await h.unmount(tester);
         await h.close(tester);

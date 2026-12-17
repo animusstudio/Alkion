@@ -10,7 +10,6 @@ import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import '../units/unit_service.dart';
 import '../util/prescription_format.dart';
-import '../widgets/pr_badge.dart';
 import '../widgets/pending_input.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/w_dialog.dart';
@@ -182,7 +181,7 @@ class ExerciseBlock extends StatefulWidget {
     required this.onMarkNotDone,
     this.onRemoveSet,
     required this.onMenu,
-    this.valuesEditorBuilder,
+    required this.valuesEditorBuilder,
     this.referenceBuilder,
     this.selectionLabel,
     this.onSetMenu,
@@ -225,7 +224,9 @@ class ExerciseBlock extends StatefulWidget {
 
   /// The header's ⋯ button (add set / warm-up, reorder, remove exercise).
   final void Function(BlockState) onMenu;
-  final Widget Function(SetState)? valuesEditorBuilder;
+
+  /// The live set's values editor ([LiveSetCard.valuesEditor]).
+  final Widget Function(SetState) valuesEditorBuilder;
 
   /// A typed set's last-session reference; null (or an empty `SizedBox`)
   /// when there is none, so the card keeps no gap for it.
@@ -256,12 +257,10 @@ class _ExerciseBlockState extends State<ExerciseBlock>
     final block = widget.block;
     final ex = block.exercise;
     final resolved = block.resolved;
-    final unit = widget.unit;
 
     final working = block.workingSets;
     final doneWorking = working.where((s) => s.done).length;
     final allDone = working.isNotEmpty && doneWorking == working.length;
-    final top = liveTopOf(block);
     final containsLive =
         widget.liveSetId != null &&
         block.allSets.any((s) => s.id == widget.liveSetId);
@@ -381,46 +380,6 @@ class _ExerciseBlockState extends State<ExerciseBlock>
                           maxLines: 3,
                           style: WorkoutType.body(size: 12, color: tokens.dim),
                         ),
-                        if (!typed && top.topKg > 0) ...[
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Flexible(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: Text.rich(
-                                    TextSpan(
-                                      children: [
-                                        TextSpan(
-                                          text: unit.fmtWt(top.topKg),
-                                          style: WorkoutType.mono(
-                                            size: 14,
-                                            weight: FontWeight.w500,
-                                            color: tokens.text,
-                                          ),
-                                        ),
-                                        TextSpan(
-                                          text: unit.uLabel,
-                                          style: WorkoutType.mono(
-                                            size: 12,
-                                            color: tokens.dim,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    maxLines: 1,
-                                    softWrap: false,
-                                  ),
-                                ),
-                              ),
-                              if (top.isPr) ...[
-                                const SizedBox(width: 8),
-                                const PRBadge(small: true),
-                              ],
-                            ],
-                          ),
-                        ],
                       ],
                     );
                     final controls = Row(
@@ -506,16 +465,7 @@ class _ExerciseBlockState extends State<ExerciseBlock>
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final s in block.allSets)
-                    _setWidget(
-                      block,
-                      s,
-                      top,
-                      topSetIdOf(block, top.topKg),
-                      tokens,
-                    ),
-                ],
+                children: [for (final s in block.allSets) _setWidget(block, s)],
               ),
             ),
           ),
@@ -524,13 +474,7 @@ class _ExerciseBlockState extends State<ExerciseBlock>
     );
   }
 
-  Widget _setWidget(
-    BlockState block,
-    SetState s,
-    ({double topKg, bool isPr}) top,
-    String? topSetId,
-    WorkoutTokens tokens,
-  ) {
+  Widget _setWidget(BlockState block, SetState s) {
     final targetRange = block.targetRepRange;
     final workIdx = s.isWarmup ? -1 : block.workingSets.indexOf(s) + 1;
     final Widget child;
@@ -557,9 +501,7 @@ class _ExerciseBlockState extends State<ExerciseBlock>
             : null,
         onChanged: () => widget.onSetChanged(block, s),
         onMarkNotDone: () => widget.onMarkNotDone(block, s),
-        valuesEditor: s.catalog == null
-            ? null
-            : widget.valuesEditorBuilder?.call(s),
+        valuesEditor: widget.valuesEditorBuilder(s),
         reference: s.catalog == null
             ? null
             : _presentReference(widget.referenceBuilder?.call(s)),
@@ -573,12 +515,8 @@ class _ExerciseBlockState extends State<ExerciseBlock>
           : KeyedSubtree(key: widget.liveCardKey, child: card);
     } else {
       final catalogTop = catalogTopForSet(block, s);
-      final isLiveTop = s.catalog == null
-          ? s.id == topSetId
-          : s.id == catalogTop.id;
-      final isLivePr = s.catalog == null
-          ? isLiveTop && top.isPr
-          : catalogTop.isPr;
+      final isLiveTop = s.id == catalogTop.id;
+      final isLivePr = catalogTop.isPr;
       final showRirPrompt = widget.showRir && s.id == widget.rirPromptSetId;
       final variantLabel = s.catalog == null
           ? null
@@ -612,7 +550,6 @@ class _ExerciseBlockState extends State<ExerciseBlock>
         builder: (context) => SetLine(
           set: s,
           workIndex: workIdx,
-          unit: widget.unit,
           isLiveTop: isLiveTop,
           isLivePr: isLivePr,
           showRir: widget.showRir,
@@ -673,19 +610,4 @@ class _ExerciseBlockState extends State<ExerciseBlock>
       widget.onRemoveSet?.call(block, set);
     }
   }
-}
-
-/// The one set the live block marks as its top set: among done working sets
-/// at [topKg], the most reps wins, then the earliest set. Null when nothing is
-/// logged. Display only: finishing the workout does not flag a top set by
-/// this rule.
-@visibleForTesting
-String? topSetIdOf(BlockState block, double topKg) {
-  if (topKg <= 0) return null;
-  SetState? best;
-  for (final s in block.workingSets) {
-    if (!s.done || s.weightKg != topKg) continue;
-    if (best == null || s.reps > best.reps) best = s;
-  }
-  return best?.id;
 }

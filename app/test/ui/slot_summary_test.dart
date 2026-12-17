@@ -12,7 +12,6 @@ import 'package:alkion/catalog/catalog_artwork.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/store/schema.dart';
 import 'package:alkion/ui/slot_summary.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:flutter/material.dart';
@@ -20,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import '../catalog/muscle_fixture.dart';
+import '../support/catalog_rows.dart';
 import '../support/l10n_harness.dart';
 import '../support/memory_catalog_state.dart';
 import '../support/synthetic_catalog.dart';
@@ -49,6 +49,52 @@ CatalogMetricEvidence metric(String text, String name, {String? unit}) =>
 /// A memory catalog holding one variant with reviewed owner artwork.
 MemoryCatalogState artState() => MemoryCatalogState.synthetic(artwork: true);
 
+/// A selection of [state]'s artwork variant, pinned to its bundle, so it
+/// resolves to that variant; pinned to another [bundleDigest], the bundle
+/// does not resolve it.
+CatalogSelectionEvidence artSelection(
+  CatalogRuntimeState state, {
+  String? bundleDigest,
+}) {
+  final variant = state.bundle.variants[syntheticArtworkVariantId]!;
+  return CatalogSelectionEvidence(
+    exerciseId: 'owned-bench',
+    contextId: 'owned-bench-context',
+    contextRevision: 1,
+    profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+    displayLabel: 'Bench',
+    bindingId: 'owned-bench-binding',
+    bindingRevision: 1,
+    familyId: variant.familyId,
+    variantId: variant.id,
+    variantRevision: variant.revision,
+    bundleDigest: bundleDigest ?? state.bundle.digest,
+  );
+}
+
+/// A slot of [exerciseId]'s synthetic custom selection, as every slot
+/// carries one (catalog send follow-ups D3).
+Slot customSlot({
+  int? workSets,
+  int? warmupSets,
+  int? repLow,
+  int? repHigh,
+  int? rirLow,
+  int? rirHigh,
+  String? rirPolicy,
+}) => Slot(
+  exerciseId: 'bench',
+  position: 0,
+  workSets: workSets,
+  warmupSets: warmupSets,
+  repLow: repLow,
+  repHigh: repHigh,
+  rirLow: rirLow,
+  rirHigh: rirHigh,
+  rirPolicy: rirPolicy,
+  catalog: syntheticSelection('bench'),
+);
+
 /// Settings whose body style changes without a store.
 class _BodyStyleSettings extends SettingsService {
   String _style = 'male';
@@ -65,27 +111,23 @@ class _BodyStyleSettings extends SettingsService {
 }
 
 void main() {
-  group('slotSummary on legacy slots', () {
-    test('null slot resolves as the workout builds it', () {
-      final summary = slotSummary(
-        const Slot(exerciseId: 'bench', position: 0),
-        bench,
-      );
+  group('slotSummary on custom slots', () {
+    test('a blank slot resolves as the workout builds it', () {
+      final summary = slotSummary(customSlot(), bench);
       expect(summary.workSets, 3);
       expect(summary.warmupSets, 0);
-      expect(summary.reps, (low: 8, high: 8));
+      // No rep evidence: no reps chip rather than an invented 8.
+      expect(summary.reps, isNull);
       expect(summary.repsUnavailable, isFalse);
       expect(summary.rir, isNull);
       expect(summary.loadKg, isNull);
-      expect(summary.labels(en, kg), ['3×8']);
+      expect(summary.labels(en, kg), [en.slotSetCount(3)]);
     });
 
     test('fixed reps, RIR target and warm-ups each get a chip', () {
       expect(
         labels(
-          const Slot(
-            exerciseId: 'bench',
-            position: 0,
+          customSlot(
             workSets: 4,
             warmupSets: 2,
             repLow: 10,
@@ -100,26 +142,17 @@ void main() {
     });
 
     test('a range uses the formatPrescription text', () {
-      expect(
-        labels(
-          const Slot(
-            exerciseId: 'bench',
-            position: 0,
-            workSets: 3,
-            repLow: 8,
-            repHigh: 12,
-          ),
-        ),
-        ['3×8–12'],
-      );
+      expect(labels(customSlot(workSets: 3, repLow: 8, repHigh: 12)), [
+        '3×8–12',
+      ]);
     });
 
     test('RIR off shows no RIR chip', () {
       expect(
         labels(
-          const Slot(
-            exerciseId: 'bench',
-            position: 0,
+          customSlot(
+            repLow: 8,
+            repHigh: 8,
             rirLow: 1,
             rirHigh: 1,
             rirPolicy: RirPolicy.off,
@@ -131,13 +164,7 @@ void main() {
 
     test('unavailable evidence reads unavailable, never a guess', () {
       final summary = slotSummary(
-        const Slot(
-          exerciseId: 'bench',
-          position: 0,
-          repLow: 12,
-          repHigh: 8,
-          rirPolicy: 'imported-unknown',
-        ),
+        customSlot(repLow: 12, repHigh: 8, rirPolicy: 'imported-unknown'),
         bench,
       );
       expect(summary.reps, isNull);
@@ -158,6 +185,7 @@ void main() {
       repHigh: 6,
       rawFields: const {'target_rep_low': '6', 'target_rep_high': 6},
       changedFields: {'target_rep_low'},
+      catalog: syntheticSelection('bench'),
     );
     final slot = slotFromDraft(draft, position: 2);
     expect(slot.id, 'item');
@@ -184,7 +212,6 @@ void main() {
       db = await LocalStore.open(
         profile: identity,
         expectedProfileId: identity.profileId,
-        schema: catalogExecutionSchemaRegistry(),
       );
       final repo = CatalogExecutionRepository.local(db);
       bundle = SyntheticMuscleCatalog().load();
@@ -303,11 +330,9 @@ void main() {
         scope.choiceForSelection(selection).variantId,
         SyntheticMuscleCatalog.variantId,
       );
-      expect(
-        slotArtwork(scope, exerciseId: 'bench', selection: selection),
-        isNull,
-      );
-      expect(slotArtwork(null, exerciseId: 'bench'), isNull);
+      expect(slotArtwork(scope, selection: selection), isNull);
+      expect(slotArtwork(null, selection: selection), isNull);
+      expect(slotArtwork(scope), isNull);
       scope.dispose();
     });
   });
@@ -337,54 +362,51 @@ void main() {
     await tester.pumpWidget(
       wrapL10n(
         SlotSummaryChips(
-          summary: slotSummary(
-            const Slot(exerciseId: 'bench', position: 0),
-            bench,
-          ),
+          summary: slotSummary(customSlot(repLow: 8, repHigh: 8), bench),
         ),
       ),
     );
     expect(find.text('3×8'), findsOneWidget);
   });
 
-  testWidgets('thumbnail shows the default choice art, else a neutral tile', (
-    tester,
-  ) async {
+  testWidgets('thumbnail shows the selection\'s variant art, else a neutral '
+      'tile', (tester) async {
     final state = artState();
-    state.exercises['owned-bench'] = CatalogChoice.variant(
-      syntheticArtworkVariantId,
+    final art = artSelection(state);
+    Future<void> show(
+      CatalogSelectionEvidence? selection, {
+      bool scoped = true,
+    }) => tester.pumpWidget(
+      wrapL10n(
+        Center(
+          child: scoped
+              ? CatalogScope(
+                  state: state,
+                  child: SlotThumbnail(selection: selection),
+                )
+              : SlotThumbnail(selection: selection),
+        ),
+      ),
     );
-    state.exercises['owned-custom'] = CatalogChoice.custom(
-      'Custom',
-      'load_reps',
-    );
-    Future<void> show(String exerciseId, {bool scoped = true}) =>
-        tester.pumpWidget(
-          wrapL10n(
-            Center(
-              child: scoped
-                  ? CatalogScope(
-                      state: state,
-                      child: SlotThumbnail(exerciseId: exerciseId),
-                    )
-                  : SlotThumbnail(exerciseId: exerciseId),
-            ),
-          ),
-        );
 
-    await show('owned-bench');
+    await show(art);
     expect(find.byType(CatalogArtworkThumbnail), findsOneWidget);
     expect(
       tester.getSize(find.byType(CatalogArtworkThumbnail)),
       const Size(SlotThumbnail.defaultWidth, SlotThumbnail.defaultHeight),
     );
 
-    for (final (id, scoped) in [
-      ('owned-custom', true),
-      ('legacy', true),
-      ('owned-bench', false),
+    final stale = artSelection(state, bundleDigest: 'stale-bundle-digest');
+    expect(stale.bundleDigest, isNot(state.bundle.digest));
+    for (final (selection, scoped) in [
+      // A custom selection, a variant selection pinned to a bundle digest
+      // this bundle does not resolve, no selection, and no catalog scope.
+      (syntheticSelection('owned-custom'), true),
+      (stale, true),
+      (null, true),
+      (art, false),
     ]) {
-      await show(id, scoped: scoped);
+      await show(selection, scoped: scoped);
       expect(find.byType(CatalogArtworkThumbnail), findsNothing);
       final tile = find.byKey(const Key('slot-thumbnail-neutral'));
       expect(tile, findsOneWidget);
@@ -399,17 +421,15 @@ void main() {
 
   test('slot art follows the requested edition', () {
     final state = artState();
-    state.exercises['owned-bench'] = CatalogChoice.variant(
-      syntheticArtworkVariantId,
-    );
+    final art = artSelection(state);
     expect(
-      slotArtwork(state, exerciseId: 'owned-bench')!.asset,
+      slotArtwork(state, selection: art)!.asset,
       'assets/exercise_artwork/images/barbell_bench_press.webp',
     );
     expect(
       slotArtwork(
         state,
-        exerciseId: 'owned-bench',
+        selection: art,
         edition: CatalogArtworkEdition.female,
       )!.asset,
       'assets/exercise_artwork/female/barbell_bench_press.webp',
@@ -423,18 +443,16 @@ void main() {
     final settings = _BodyStyleSettings();
     addTearDown(settings.dispose);
     final state = artState();
-    state.exercises['owned-bench'] = CatalogChoice.variant(
-      syntheticArtworkVariantId,
-    );
+    final art = artSelection(state);
     Future<void> show(
-      String exerciseId, {
+      CatalogSelectionEvidence? selection, {
       Size? size,
       bool withSettings = true,
     }) {
       final thumbnail = size == null
-          ? SlotThumbnail(exerciseId: exerciseId)
+          ? SlotThumbnail(selection: selection)
           : SlotThumbnail(
-              exerciseId: exerciseId,
+              selection: selection,
               width: size.width,
               height: size.height,
             );
@@ -459,7 +477,7 @@ void main() {
         .artwork
         .asset;
 
-    await show('owned-bench');
+    await show(art);
     expect(asset(), 'assets/exercise_artwork/images/barbell_bench_press.webp');
     await settings.setBodyStyle('female');
     await tester.pump();
@@ -468,15 +486,15 @@ void main() {
     await tester.pump();
     expect(asset(), 'assets/exercise_artwork/images/barbell_bench_press.webp');
     // Without settings the default edition shows.
-    await show('owned-bench', withSettings: false);
+    await show(art, withSettings: false);
     expect(asset(), 'assets/exercise_artwork/images/barbell_bench_press.webp');
 
     const small = Size(44, 48);
     await settings.setBodyStyle('female');
-    await show('owned-bench', size: small);
+    await show(art, size: small);
     expect(asset(), 'assets/exercise_artwork/female/barbell_bench_press.webp');
     expect(tester.getSize(find.byType(CatalogArtworkThumbnail)), small);
-    await show('legacy', size: small);
+    await show(null, size: small);
     expect(
       tester.getSize(find.byKey(const Key('slot-thumbnail-neutral'))),
       small,
@@ -489,9 +507,7 @@ void main() {
     final settings = _BodyStyleSettings();
     addTearDown(settings.dispose);
     final state = artState();
-    state.exercises['owned-bench'] = CatalogChoice.variant(
-      syntheticArtworkVariantId,
-    );
+    final selection = artSelection(state);
     await tester.pumpWidget(
       wrapL10n(
         Center(
@@ -499,7 +515,7 @@ void main() {
             value: settings,
             child: CatalogScope(
               state: state,
-              child: const SlotThumbnail(exerciseId: 'owned-bench'),
+              child: SlotThumbnail(selection: selection),
             ),
           ),
         ),
@@ -539,9 +555,7 @@ void main() {
     tester.view.devicePixelRatio = 3.5;
     addTearDown(tester.view.reset);
     final state = artState();
-    state.exercises['owned-bench'] = CatalogChoice.variant(
-      syntheticArtworkVariantId,
-    );
+    final art = artSelection(state);
     int decodeWidth() =>
         (tester.widget<Image>(find.byType(Image)).image as ResizeImage).width!;
     for (final (size, expected) in const [
@@ -554,7 +568,7 @@ void main() {
             child: CatalogScope(
               state: state,
               child: SlotThumbnail(
-                exerciseId: 'owned-bench',
+                selection: art,
                 width: size.width,
                 height: size.height,
               ),

@@ -13,7 +13,6 @@ import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart' show localBytes;
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/store/schema.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uuid/uuid.dart';
 
@@ -71,8 +70,8 @@ void main() {
           );
           hashed++;
         }
-        expect(sized, 39);
-        expect(hashed, 27);
+        expect(sized, 41);
+        expect(hashed, 29);
         expect(refused, 5);
       },
     );
@@ -101,19 +100,23 @@ void main() {
               name == _unnormalized) {
             continue;
           }
-          // The capture sent a start and no elapsed seconds; the span between
-          // its start and finish is the elapsed time the app stored.
+          // A capture that sent a start and no elapsed seconds: the span
+          // between its start and finish is the elapsed time the app stored.
+          // One that sent no start (57, 58) holds the stored elapsed seconds.
           final workout = uploadMap(_request(name)['workout']);
+          final draft = uploadMap(workout['draft']);
           final elapsed = _time(_stored(name).finish)['elapsed_seconds'];
-          expect(
-            DateTime.parse(workout['finished_at'] as String).difference(
+          if (draft['started_at'] == null) {
+            expect(draft['elapsed_seconds'], elapsed, reason: name);
+          } else {
+            expect(
               DateTime.parse(
-                uploadMap(workout['draft'])['started_at'] as String,
-              ),
-            ),
-            Duration(seconds: elapsed as int),
-            reason: name,
-          );
+                workout['finished_at'] as String,
+              ).difference(DateTime.parse(draft['started_at'] as String)),
+              Duration(seconds: elapsed as int),
+              reason: name,
+            );
+          }
           expect(
             utf8.decode(catalogCommandBytes(_finishCommand(name)).wire),
             jsonEncode(_sentForm(name)),
@@ -124,12 +127,15 @@ void main() {
         // Reps and load, duration, a custom exercise, warm-ups, RIR null
         // and 0, lb, optional metrics absent, missing and empty, a zero
         // load, two setups on one and two digests (C10), the server's
-        // refusals and the replays.
-        expect(covered, hasLength(21));
+        // refusals and the replays, and a finish captured with no start
+        // and its replay.
+        expect(covered, hasLength(23));
         expect(
           covered,
           containsAll([
             '05-workout-finish',
+            '57-workout-null-start-elapsed',
+            '58-workout-null-start-replay',
             '11-workout-two-setups-first-digest',
             '12-workout-two-setups-two-digests',
             '30-workout-optional-absent-missing-empty-zero-load',
@@ -668,7 +674,6 @@ void main() {
         final store = await LocalStore.open(
           profile: profile,
           expectedProfileId: profile.profileId,
-          schema: catalogExecutionSchemaRegistry(),
         );
         try {
           final catalog = CatalogExecutionRepository.local(store);
@@ -972,9 +977,11 @@ typedef _Change =
                 int.parse(offset.substring(4))) *
             (offset.startsWith('-') ? -1 : 1),
         'timezone': 'Synthetic',
-        'elapsed_seconds': DateTime.parse(
-          finished,
-        ).difference(DateTime.parse(draft['started_at'] as String)).inSeconds,
+        'elapsed_seconds': draft['started_at'] == null
+            ? draft['elapsed_seconds']
+            : DateTime.parse(finished)
+                  .difference(DateTime.parse(draft['started_at'] as String))
+                  .inSeconds,
       },
     },
     'dependencies': <Object?>[],
@@ -1033,10 +1040,12 @@ Map<String, Object?> _finishCommand(
 
 /// The captured finish request of [name] in the form the app sends it: no
 /// start, and the span between the captured start and finish as its elapsed
-/// seconds. The capture's own elapsed seconds are none.
+/// seconds. The capture's own elapsed seconds are none. A capture already in
+/// that form (57, 58) is returned as captured.
 Map<String, dynamic> _sentForm(String name) {
   final request = _request(name);
   final workout = request['workout'] as Map, draft = workout['draft'] as Map;
+  if (draft['started_at'] == null) return request;
   expect(draft['elapsed_seconds'], 0, reason: name);
   draft['elapsed_seconds'] = DateTime.parse(
     workout['finished_at'] as String,

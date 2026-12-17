@@ -159,7 +159,7 @@ void main() {
   test(
     'mutable day/slot draft cannot change prepared bytes or SQL after apply awaits',
     () async {
-      await seedExercise(store, 'ex', 'Bench', catalog: true);
+      await seedExercise(store, 'ex', 'Bench');
       final gate = Completer<void>(), fault = FaultDatabase(store, gate: gate);
       final repo = DayTemplateRepository.local(fault),
           slot = SlotDraft(

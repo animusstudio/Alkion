@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/data/session_repository.dart';
+import '../support/catalog_rows.dart';
 import '../support/screen_harness.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/data/active_session_draft.dart';
@@ -24,6 +25,9 @@ class _FailingCommit extends RealZoneDatabase {
   }, expected: expected);
 }
 
+/// The selection of the synthetic context `seedExercise` stores for Bench.
+final _bench = syntheticSelection('bench', label: 'Bench', externalLoad: true);
+
 SessionDraft draftWith({String? sessionId, String? sessionDate}) {
   final ex = Exercise(
     id: 'bench',
@@ -42,6 +46,7 @@ SessionDraft draftWith({String? sessionId, String? sessionDate}) {
     blocks: [
       BlockState(
         exercise: ex,
+        catalogSelection: _bench,
         resolved: ResolvedSlot(
           exercise: ex,
           workSets: 2,
@@ -52,32 +57,18 @@ SessionDraft draftWith({String? sessionId, String? sessionDate}) {
           rirHigh: 2,
         ),
         warmupSets: [
-          SetState(
-            id: 'w1',
-            weightKg: 40,
-            reps: 8,
-            rir: null,
-            isWarmup: true,
+          syntheticLiveSet(
+            'w1',
+            _bench,
+            load: '40',
+            reps: '8',
+            warmup: true,
             done: true,
           ),
         ],
         workingSets: [
-          SetState(
-            id: 's1',
-            weightKg: 100,
-            reps: 5,
-            rir: 1,
-            isWarmup: false,
-            done: true,
-          ),
-          SetState(
-            id: 's2',
-            weightKg: 100,
-            reps: 5,
-            rir: 1,
-            isWarmup: false,
-            done: false,
-          ),
+          syntheticLiveSet('s1', _bench, load: '100', rir: 1, done: true),
+          syntheticLiveSet('s2', _bench, load: '100', rir: 1),
         ],
         expanded: true,
         bestKg: 90,
@@ -94,10 +85,7 @@ void main() {
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('alkion-finish-resume-');
     db = await FixtureDatabase.open(dir);
-    await db.execute(
-      'INSERT INTO exercises (id,name,is_template) VALUES (?,?,0)',
-      ['bench', 'Bench'],
-    );
+    await seedExercise(db, 'bench', 'Bench');
     await db.execute(
       'INSERT INTO day_templates (id,name,is_template) VALUES (?,?,0)',
       ['d1', 'Upper A'],
@@ -192,8 +180,16 @@ void main() {
     final original = draftWith();
     final c = await controller(original);
     await c.commitFinish(WorkoutRepository.local(db));
-    original.blocks.single.workingSets.first.weightKg = 1;
-    expect(c.lastFinished!.draft.blocks.single.workingSets.first.weightKg, 100);
+    original.blocks.single.workingSets.first.catalog = syntheticSetEvidence(
+      'bench',
+      '1',
+      '5',
+      selection: _bench,
+    );
+    expect(
+      syntheticLoadOf(c.lastFinished!.draft.blocks.single.workingSets.first),
+      '100',
+    );
   });
 
   test(
@@ -215,7 +211,7 @@ void main() {
         (await db.get('SELECT action FROM operations WHERE target_id=?', [
           'S',
         ]))['action'],
-        'workoutReplace',
+        'catalogWorkoutReplace',
       );
       final sets = await db.getAll(
         'SELECT * FROM sets WHERE deleted=0 ORDER BY set_number',

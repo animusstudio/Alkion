@@ -34,7 +34,6 @@ import '../widgets/stat_band.dart';
 import '../util/error_message.dart';
 import '../widgets/w_dialog.dart';
 import '../widgets/w_toast.dart';
-import 'set_editor_sheet.dart';
 import 'catalog_history_editor.dart';
 import 'history_discard_dialog.dart';
 import '../catalog_ui/catalog_set_format.dart';
@@ -1189,7 +1188,7 @@ class _ExerciseBlocksState extends State<_ExerciseBlocks> {
       owed.kind == 'history_delete' &&
           owed.key.contains(':${widget.session.id}:');
 
-  static const _editorKinds = {'history_sets', 'catalog_history'};
+  static const _editorKinds = {'catalog_history'};
 
   /// Owed History writes whose user may discard them after they failed for
   /// good (editor writes and session deletes).
@@ -1308,41 +1307,27 @@ class _ExerciseBlocksState extends State<_ExerciseBlocks> {
       if (fresh == null) return;
       block = fresh;
     }
-    if (block.sets.first.catalog != null) {
-      await showWSheet<void>(
+    if (block.sets.first.catalog == null) {
+      // No profile the app opens holds a set without catalog data (catalog
+      // send follow-ups D3): show the save failure and write nothing.
+      await showWriteFailed(
         context,
-        tall: true,
-        isDismissible: false,
-        enableDrag: false,
-        builder: (_) => CatalogHistoryEditor(
-          sessionId: widget.session.id,
-          block: block,
-          repository: widget.sessionRepo,
-        ),
+        const StoreException(catalogBytesRequired),
       );
-      if (mounted) _reload();
-      return;
-    }
-    // A deleted exercise's row is read-only (no tap reaches here); keep the
-    // guard for a catalog that changed meanwhile.
-    final exercise = widget.catalogMap[block.exerciseId];
-    if (exercise == null) {
       return;
     }
     await showWSheet<void>(
       context,
-      useSafeArea: false,
-      builder: (_) => SetEditorSheet(
-        block: block,
-        exercise: exercise,
+      tall: true,
+      isDismissible: false,
+      enableDrag: false,
+      builder: (_) => CatalogHistoryEditor(
         sessionId: widget.session.id,
-        sessionRepo: widget.sessionRepo,
-        units: widget.units,
+        block: block,
+        repository: widget.sessionRepo,
       ),
     );
-    if (mounted) {
-      _reload();
-    }
+    if (mounted) _reload();
   }
 
   /// Picks an exercise, then opens its set editor on an empty block: nothing
@@ -1688,7 +1673,6 @@ class _BlockRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SlotThumbnail(
-                  exerciseId: block.exerciseId,
                   selection: catalog?.selection,
                   width: 44,
                   height: 48,

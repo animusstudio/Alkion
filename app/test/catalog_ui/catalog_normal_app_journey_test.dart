@@ -373,10 +373,7 @@ void main() {
             );
             expect(cold.draft.blocks.single.workingSets, hasLength(3));
             expect(cold.draft.blocks.single.warmupSets, hasLength(1));
-            expect(
-              cold.originSlotIdFor(cold.draft.blocks.single),
-              day.slots.single.id,
-            );
+            expect(cold.draft.blocks.single.originSlotId, day.slots.single.id);
             cold.dispose();
           });
         }

@@ -13,50 +13,7 @@ import 'models.dart';
 import 're_listenable.dart';
 import 'session_writer.dart' show putWorkoutSet;
 
-// ── Mutation builders (pure) ──────────────────────────────────────────────────
-//
-// These build the SQL + args for editing logged history. They never touch
-// is_top_set / is_pr; derivation is a separate local workflow/evidence concern.
-
-({String sql, List<Object?> args}) updateSetOp(
-  String id, {
-  required String weightKg,
-  required int reps,
-  required int? rir,
-}) => (
-  sql: 'UPDATE sets SET weight_kg = ?, reps = ?, rir = ? WHERE id = ?',
-  args: [weightKg, reps, rir, id],
-);
-
-({String sql, List<Object?> args}) insertSetOp(
-  String id, {
-  required String sessionId,
-  required String exerciseId,
-  required int setNumber,
-  required String weightKg,
-  required int reps,
-  required int? rir,
-  required bool isWarmup,
-}) => (
-  sql:
-      'INSERT INTO sets (id, session_id, exercise_id, set_number, weight_kg, reps, rir, is_warmup, is_top_set, is_pr) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-  args: [
-    id,
-    sessionId,
-    exerciseId,
-    setNumber,
-    weightKg,
-    reps,
-    isWarmup ? null : rir,
-    isWarmup ? 1 : 0,
-    0,
-    0,
-  ],
-);
-
-({String sql, List<Object?> args}) deleteSetOp(String id) =>
-    (sql: 'DELETE FROM sets WHERE id = ?', args: [id]);
+// ── Mutation builder (pure) ───────────────────────────────────────────────────
 
 ({String sql, List<Object?> args}) deleteSessionOp(String id) =>
     (sql: 'DELETE FROM sessions WHERE id = ?', args: [id]);
@@ -161,22 +118,9 @@ class SessionRepository {
   /// The resolver each observed set's evidence was read with, so a
   /// synchronous prepare decodes it as that read did.
   final _observedCatalog = <String, CatalogSetResolver>{};
-  final _sessionBases = <String, int>{};
   final _pending = <String, PreparedDomainAction>{};
 
   // ── Top-set lookups ───────────────────────────────────────────────────────
-
-  /// The last top set of [exerciseId], as a recorded reference.
-  ///
-  /// A catalog exercise's last load comes from [catalogLoadReference]. Its
-  /// sets were never flagged top in the retired pre-catalog rows that
-  /// answered here, so this is always an absent reference. The signature
-  /// stays for the pre-catalog branches of the session controller and resume.
-  Future<LastTopReference> lastTopSetEvidence(
-    String exerciseId, {
-    String? beforeDate,
-    String? excludeSessionId,
-  }) async => const LastTopReference(null);
 
   /// The rows a [scope]'s order is chosen from. Only the training-day
   /// rotation has one; any other scope (the retired pre-catalog last-top
@@ -325,16 +269,6 @@ class SessionRepository {
       );
     }, expected: token);
   }
-
-  /// The all-time best top-set weight (kg) of [exerciseId], or null.
-  ///
-  /// A catalog exercise's best comes from [catalogLoadReference]'s `bestKg`;
-  /// catalog sets never counted here, so this is always null. The signature
-  /// stays for the pre-catalog branches of the session controller and resume.
-  Future<double?> bestTopSet(
-    String exerciseId, {
-    String? excludeSessionId,
-  }) async => null;
 
   // ── User id ───────────────────────────────────────────────────────────────
 
@@ -496,14 +430,9 @@ class SessionRepository {
   Future<SessionSummaryRow?> sessionById(String id) async =>
       _observeSession(id, await db.getOptional(_sessionByIdSql, [id]));
 
-  /// [row], the [_sessionByIdSql] row of session [id], recording its
-  /// revision as the base of later edits.
-  SessionSummaryRow? _observeSession(String id, Map<String, dynamic>? row) {
-    if (row != null && row['revision'] is int) {
-      _sessionBases[id] = row['revision'] as int;
-    }
-    return row == null ? null : SessionSummaryRow.fromRow(row);
-  }
+  /// [row], the [_sessionByIdSql] row of session [id].
+  SessionSummaryRow? _observeSession(String id, Map<String, dynamic>? row) =>
+      row == null ? null : SessionSummaryRow.fromRow(row);
 
   // ── Set reads ─────────────────────────────────────────────────────────────
 
@@ -961,123 +890,6 @@ class SessionRepository {
     };
   }
 
-  Future<LocalActionResult> _commitHistory(
-    String key,
-    PreparedDomainAction Function() prepare,
-  ) async {
-    final intent = _pending[key] ??= prepare();
-    final outcome = await commitPrepared(intent);
-    final result = jsonDecode(utf8.decode(outcome.bytes)) as Map;
-    _sessionBases[intent.action.target.id] = result['revision'] as int;
-    final changed = Map<String, dynamic>.from(result['sets'] as Map? ?? {});
-    for (final entry in changed.entries) {
-      _observedSets[entry.key]?['revision'] = entry.value;
-    }
-    if (identical(_pending[key], intent)) {
-      _pending.remove(key);
-    }
-    return outcome;
-  }
-
-  Future<void> updateSet(
-    String id, {
-    required String weightKg,
-    required int reps,
-    required int? rir,
-  }) {
-    final row = _observedSets[id];
-    if (row == null) {
-      return Future.error(const StoreException('observed_revision_required'));
-    }
-    final sessionId = row['session_id'] as String,
-        base = _sessionBases[row['session_id']];
-    if (base == null) {
-      return Future.error(const StoreException('observed_revision_required'));
-    }
-    final fields = <String, Object?>{
-      if (double.tryParse(weightKg) !=
-          (double.tryParse(row['weight_kg']?.toString() ?? '') ?? 0))
-        'weight_kg': weightKg,
-      if (reps != (row['reps'] ?? 0)) 'reps': reps,
-      if (rir != row['rir']) 'rir': rir,
-    };
-    // Prepare executes synchronously inside _commitHistory before its first await.
-    return _commitHistory(
-      'set:$id',
-      () => prepareHistoryEdit(sessionId, base, {
-        'mode': 'edit',
-        'set': {'id': id, 'base': row['revision'], 'fields': fields},
-      }),
-    ).then((_) {
-      row.addAll(fields);
-    });
-  }
-
-  Future<String> addSet(
-    String sessionId,
-    String exerciseId, {
-    required String weightKg,
-    required int reps,
-    required int? rir,
-    required bool isWarmup,
-  }) {
-    final base = _sessionBases[sessionId];
-    if (base == null) {
-      return Future.error(const StoreException('observed_revision_required'));
-    }
-    final existing = _pending['add:$sessionId'];
-    final id = existing?.input['set']['id'] as String? ?? domainUuid.v4();
-    return _commitHistory(
-      'add:$sessionId',
-      () => prepareHistoryEdit(sessionId, base, {
-        'mode': 'add',
-        'set': {
-          'id': id,
-          'base': 0,
-          'exercise_id': exerciseId,
-          'is_warmup': isWarmup ? 1 : 0,
-          'fields': {
-            'weight_kg': weightKg,
-            'reps': reps,
-            'rir': isWarmup ? null : rir,
-          },
-        },
-      }),
-    ).then((_) {
-      _observedSets[id] = {
-        'id': id,
-        'revision': 1,
-        'session_id': sessionId,
-        'exercise_id': exerciseId,
-        'weight_kg': weightKg,
-        'reps': reps,
-        'rir': rir,
-      };
-      return id;
-    });
-  }
-
-  Future<void> deleteSet(String id) {
-    final row = _observedSets[id];
-    if (row == null) {
-      return Future.error(const StoreException('observed_revision_required'));
-    }
-    final base = _sessionBases[row['session_id']];
-    if (base == null) {
-      return Future.error(const StoreException('observed_revision_required'));
-    }
-    return _commitHistory(
-      'set:$id',
-      () => prepareHistoryEdit(row['session_id'] as String, base, {
-        'mode': 'delete',
-        'set': {'id': id, 'base': row['revision']},
-      }),
-    ).then((_) {
-      _observedSets.remove(id);
-      _observedCatalog.remove(id);
-    });
-  }
-
   Future<Map<String, int>> allSetBases(String sessionId) async => {
     for (final row in await db.getAll(
       'SELECT id,revision FROM sets WHERE session_id=?',
@@ -1136,11 +948,4 @@ int _compareInstants(String a, String b) {
   if (seconds != 0) return seconds;
   final width = x.$2.length > y.$2.length ? x.$2.length : y.$2.length;
   return x.$2.padRight(width, '0').compareTo(y.$2.padRight(width, '0'));
-}
-
-class LastTopReference {
-  const LastTopReference(this.value) : unavailable = false;
-  const LastTopReference.unavailable() : value = null, unavailable = true;
-  final ({double weight, int reps, String date})? value;
-  final bool unavailable;
 }

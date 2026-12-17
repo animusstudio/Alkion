@@ -666,6 +666,26 @@
       "sha256": "3ae7fd8a7aaf930e9795032829eb748af05e2aa3101dbe000e4411b5d64e5b73"
     },
     {
+      "file": "57-workout-null-start-elapsed.request.json",
+      "bytes": 1989,
+      "sha256": "4244106385fbdffc721da4b42383aa0e2b5256738cb4e6ccd2a13616f1539cdb"
+    },
+    {
+      "file": "57-workout-null-start-elapsed.response.json",
+      "bytes": 2062,
+      "sha256": "3d9145403fb2ef37741a84102eb7b7ad9b31446e44f54fb7f5755fb4b7111c39"
+    },
+    {
+      "file": "58-workout-null-start-replay.request.json",
+      "bytes": 1989,
+      "sha256": "4244106385fbdffc721da4b42383aa0e2b5256738cb4e6ccd2a13616f1539cdb"
+    },
+    {
+      "file": "58-workout-null-start-replay.response.json",
+      "bytes": 2061,
+      "sha256": "dbb3fc481c09d61be4e7d51c6176d5286a7de801582a87155db2634051784082"
+    },
+    {
       "file": "alkion-selections.json",
       "bytes": 9221,
       "sha256": "4fe86e9d60a21a6fc40778d2acc3d2f4598ff3c307337ae179f05b57acff14fc"
@@ -2819,6 +2839,70 @@
         "file": "56-workouts-v1-changes.response.json",
         "bytes": 5547,
         "sha256": "3ae7fd8a7aaf930e9795032829eb748af05e2aa3101dbe000e4411b5d64e5b73"
+      }
+    },
+    {
+      "case": "57-workout-null-start-elapsed",
+      "acceptance": [
+        "S1"
+      ],
+      "note": "Alkion's catalog finish: started_at null, elapsed_seconds 2730; duration_min is (2730 + 30) / 60 = 46.",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "57-workout-null-start-elapsed.request.json",
+        "bytes": 1989,
+        "sha256": "4244106385fbdffc721da4b42383aa0e2b5256738cb4e6ccd2a13616f1539cdb"
+      },
+      "response": {
+        "file": "57-workout-null-start-elapsed.response.json",
+        "bytes": 2062,
+        "sha256": "3d9145403fb2ef37741a84102eb7b7ad9b31446e44f54fb7f5755fb4b7111c39"
+      },
+      "canonical": {
+        "wire_bytes": 1989,
+        "canonical_bytes": 2030,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "ca7e478c1c190f4f831899b52377aa3400faad50d0a2459c167da19687a8b428",
+        "prepared": true
+      }
+    },
+    {
+      "case": "58-workout-null-start-replay",
+      "acceptance": [
+        "S1",
+        "S6"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "58-workout-null-start-replay.request.json",
+        "bytes": 1989,
+        "sha256": "4244106385fbdffc721da4b42383aa0e2b5256738cb4e6ccd2a13616f1539cdb"
+      },
+      "response": {
+        "file": "58-workout-null-start-replay.response.json",
+        "bytes": 2061,
+        "sha256": "dbb3fc481c09d61be4e7d51c6176d5286a7de801582a87155db2634051784082"
+      },
+      "canonical": {
+        "wire_bytes": 1989,
+        "canonical_bytes": 2030,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "ca7e478c1c190f4f831899b52377aa3400faad50d0a2459c167da19687a8b428",
+        "prepared": true
       }
     },
     {

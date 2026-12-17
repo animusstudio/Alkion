@@ -463,7 +463,7 @@ final class LocalStore implements LocalDatabase {
       // Last, so the checks above keep their codes (spec S11), and on the
       // verified shape, so no marker query can name a missing column.
       if (legacyGate &&
-          _legacyMarkerPresent(version, (sql) => reader!.select(sql))) {
+          legacyMarkerPresent(version, (sql) => reader!.select(sql))) {
         throw const StoreException(legacyProfilePreserved);
       }
     } on StoreException {
@@ -648,7 +648,11 @@ final class LocalStore implements LocalDatabase {
   static const _storedBlocksQuery =
       "SELECT state_kind,payload_bytes FROM local_state WHERE state_kind IN ('draft','finishedRecovery')";
 
-  static bool _legacyMarkerPresent(
+  /// Spec D1, the open-time gate's one rule: whether a store or snapshot at
+  /// [version], whose rows [select] reads, holds any legacy marker. The gate
+  /// applies it at open; in-app restore verification applies it to a
+  /// backup's snapshot (catalog send follow-ups D4).
+  static bool legacyMarkerPresent(
     int version,
     Iterable<Map<String, Object?>> Function(String sql) select,
   ) => _legacyMarkerQueries(version).any(
@@ -692,7 +696,7 @@ final class LocalStore implements LocalDatabase {
       for (final sql in _legacyMarkerQueries(version))
         sql: await tx.getAll(sql),
     };
-    if (_legacyMarkerPresent(version, (sql) => results[sql]!)) {
+    if (legacyMarkerPresent(version, (sql) => results[sql]!)) {
       throw const StoreException(legacyProfilePreserved);
     }
     return _tableRowDigests(tx, version);

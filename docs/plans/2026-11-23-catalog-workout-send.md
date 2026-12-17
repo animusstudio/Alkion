@@ -1,6 +1,6 @@
 # Send catalog workouts to Animus
 
-2026-11-23 · Full lane · **Approved**. Approved by the owner on 2026-11-23 ("I confirm every decision"), with every recommended default. Implemented on `feat/catalog-workout-send-20261216` (T1 to T5); final review PASS with minors, the minors closed; the owner's approval of the range and delivery are pending.
+2026-11-23 · Full lane · **Done** 2026-12-17 (PR #64). Approved by the owner on 2026-11-23 ("I confirm every decision"), with every recommended default. Implemented on `feat/catalog-workout-send-20261216` (T1 to T5); final review PASS with minors, the minors closed; the owner approved the range on 2026-12-17. Follow-ups: [catalog send follow-ups](2026-12-17-catalog-send-follow-ups.md).
 Parent: [app cleanup roadmap](2026-11-23-app-cleanup-roadmap.md) (wave 3). Baseline: `104232d` when written; `7b628076` since the [amendments of 2026-12-16](#amendments-2026-12-16), which win over the text they correct. `lib/`, `test/` and `tool/` paths are relative to `app/`.
 Private spec: "Catalog workout send" (Animus coordination repository, same date); this plan implements its client side.
 
@@ -148,4 +148,4 @@ T5: the [contract](../alkion/animus-workout-upload.md) is rewritten for `alkion-
 
 T4 fix re-check: covered by the final review. Final review: PASS with minors (Sonnet), minors closed in `8570614f`, `c6143f4d`, `556b598f`, `fe60e31f`. A profile holding the retired native send's attachment under the same account and space stays on this device with its own reason instead of the wrong-account message; the captured refusals 35 and 36 are replayed; Try again is checked against every send state; the read-back minute rounding is pinned with elapsed seconds that are not whole minutes; the contract and acceptance say what is captured and what is constructed, and that no capture proves the null-start form. The outgoing range review found the range publishable with notes. Checks at `556b598f`: `make -C app test TEST=test/animus` → +644 ~3; `make -C app test TEST='test/ui/animus_workout_send_test.dart test/animus/profile_test.dart test/ui/profile_lines_test.dart test/layout test/l10n test/animus/sign_in_screen_test.dart test/ui/history_write_permanent_test.dart'` → +302; `make -C app analyze` → no issues; `make -C app format` → 0 changed; `python3 -m unittest discover -s tests -p 'test_*.py'` → 51 passed; `make -C app test TEST=--concurrency=2` → +5852 ~6.
 
-Next: the owner's approval of the range, then delivery.
+Next: none here; see the [follow-ups](2026-12-17-catalog-send-follow-ups.md).

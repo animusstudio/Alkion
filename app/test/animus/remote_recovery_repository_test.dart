@@ -80,6 +80,8 @@ Future<String> localExercise(LocalStore store, String name) async {
 }
 
 Future<void> seedRichState(LocalStore store) async {
+  // Rows without catalog bytes, on purpose, as a schema-5 store held them:
+  // the remote recovery upgrade must keep every such row byte for byte.
   await seedStoredRows(store, fixtureData('full-rich-synthetic-v1.json'));
   final bundle = CatalogBundle.fromJsonString(jsonEncode(syntheticCatalog()));
   final repo = CatalogExecutionRepository.local(store);

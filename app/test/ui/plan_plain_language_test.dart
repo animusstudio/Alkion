@@ -38,7 +38,8 @@ Object? _fields(Slot s) => (
     for (final e in s.rawFields.entries)
       if (e.key != 'revision') e.key: e.value,
   }.toString(),
-  s.catalog,
+  // The selection by value: its digest names its canonical bytes.
+  s.catalog?.digest,
   s.catalogTargets.toString(),
 );
 

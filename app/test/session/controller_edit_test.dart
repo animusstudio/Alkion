@@ -8,6 +8,7 @@ import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/data/session_repository.dart'
     show CatalogLastSet, CatalogLoadReference;
 import 'package:alkion/domain/catalog_execution.dart';
+import '../support/catalog_rows.dart';
 
 Future<ActiveSessionController> _persistedController(
   ActiveSessionController source,
@@ -18,11 +19,10 @@ Future<ActiveSessionController> _persistedController(
   final db = await FixtureDatabase.open(dir);
   final drafts = DraftStore.local(db);
   await drafts.load();
+  // Each block's exercise as a custom definition whose synthetic context
+  // pins the block's selection ([_catalogBlock]).
   for (final b in draft.blocks) {
-    await db.execute(
-      'INSERT INTO exercises (id,name,is_template) VALUES (?,?,0)',
-      [b.exercise.id, b.exercise.name],
-    );
+    await seedExercise(db, b.exercise.id, b.exercise.name);
   }
   await drafts.save(draft);
   final c = ActiveSessionController.fromDraft(draft, draftStore: drafts);
@@ -34,33 +34,23 @@ Future<ActiveSessionController> _persistedController(
   return c;
 }
 
-Exercise _ex(String id, {double step = 2.5}) =>
+Exercise _ex(String id) =>
     Exercise(id: id, name: id, slug: id, compound: true, isTemplate: false);
 
-SetState _set(
-  String id,
-  double w, {
-  bool warmup = false,
-  bool done = false,
-  int reps = 5,
-}) => SetState(
-  id: id,
-  weightKg: w,
-  reps: reps,
-  rir: warmup ? null : 1,
-  isWarmup: warmup,
-  done: done,
-);
+/// The selection of [exId]'s synthetic context as `seedExercise` stores it.
+CatalogSelectionEvidence _selection(String exId) =>
+    syntheticSelection(exId, label: exId, externalLoad: true);
 
-BlockState _block(
+/// [exId]'s block in its synthetic catalog context.
+BlockState _catalogBlock(
   String exId, {
   List<SetState>? warm,
   List<SetState>? work,
-  double step = 2.5,
 }) {
-  final e = _ex(exId, step: step);
+  final e = _ex(exId);
   return BlockState(
     exercise: e,
+    catalogSelection: _selection(exId),
     resolved: ResolvedSlot(
       exercise: e,
       workSets: 3,
@@ -75,6 +65,20 @@ BlockState _block(
     expanded: true,
   );
 }
+
+/// A pending catalog set of [load] kg × 5 in [exId]'s context.
+SetState _pending(String id, String exId, String load, {bool warmup = false}) =>
+    syntheticLiveSet(
+      id,
+      _selection(exId),
+      load: load,
+      rir: warmup ? null : 1,
+      warmup: warmup,
+    );
+
+/// A logged catalog set of [load] kg × 5 in [exId]'s context.
+SetState _logged(String id, String exId, String load) =>
+    syntheticLiveSet(id, _selection(exId), load: load, rir: 1, done: true);
 
 ActiveSessionController _seeded(List<BlockState> blocks) =>
     ActiveSessionController()..seedForTest(
@@ -91,7 +95,10 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   group('removeSet', () {
     test('removes a working set and notifies', () {
-      final b = _block('bench', work: [_set('s1', 100), _set('s2', 100)]);
+      final b = _catalogBlock(
+        'bench',
+        work: [_pending('s1', 'bench', '100'), _pending('s2', 'bench', '100')],
+      );
       final c = _seeded([b]);
       var notifies = 0;
       c.addListener(() => notifies++);
@@ -101,10 +108,10 @@ void main() {
     });
 
     test('removes a warm-up set', () {
-      final b = _block(
+      final b = _catalogBlock(
         'bench',
-        warm: [_set('w1', 40, warmup: true)],
-        work: [_set('s1', 100)],
+        warm: [_pending('w1', 'bench', '40', warmup: true)],
+        work: [_pending('s1', 'bench', '100')],
       );
       final c = _seeded([b]);
       c.removeSet(b, b.warmupSets.single);
@@ -115,12 +122,12 @@ void main() {
     test(
       'a removed done set is not written at finish, and set numbers stay contiguous',
       () async {
-        final b = _block(
+        final b = _catalogBlock(
           'bench',
           work: [
-            _set('s1', 100, done: true),
-            _set('s2', 95, done: true),
-            _set('s3', 95, done: true),
+            _logged('s1', 'bench', '100'),
+            _logged('s2', 'bench', '95'),
+            _logged('s3', 'bench', '95'),
           ],
         );
         final c = _seeded([b]);
@@ -139,68 +146,13 @@ void main() {
     );
   });
 
-  group('addWarmupSet', () {
-    test(
-      'the first warm-up is half the first working weight, 8 reps, unticked',
-      () {
-        final b = _block('bench', work: [_set('s1', 100), _set('s2', 100)]);
-        final c = _seeded([b]);
-        var notifies = 0;
-        c.addListener(() => notifies++);
-        c.addWarmupSet(b);
-        final w = b.warmupSets.single;
-        expect(w.isWarmup, isTrue);
-        expect(w.weightKg, 50);
-        expect(w.reps, 8);
-        expect(w.rir, isNull);
-        expect(w.done, isFalse);
-        expect(notifies, 1);
-      },
-    );
-
-    test('later warm-ups follow the ramp, rounded to the plate step', () {
-      final b = _block(
-        'bench',
-        warm: [_set('w1', 50, warmup: true, reps: 8)],
-        work: [_set('s1', 100)],
-      );
-      final c = _seeded([b]);
-      c.addWarmupSet(b);
-      c.addWarmupSet(b);
-      expect(b.warmupSets.map((s) => s.weightKg), [50, 67.5, 85]);
-      expect(b.warmupSets.map((s) => s.reps), [8, 6, 4]);
-      expect(b.warmupSets.map((s) => s.id).toSet().length, 3);
-    });
-
-    test('a warm-up never exceeds the working weight', () {
-      final b = _block(
-        'bench',
-        warm: [for (var i = 0; i < 4; i++) _set('w$i', 50, warmup: true)],
-        work: [_set('s1', 100)],
-      );
-      final c = _seeded([b]);
-      c.addWarmupSet(b); // ramp step 4 → 1.22 × 100
-      expect(b.warmupSets.last.weightKg, 100);
-      expect(b.warmupSets.last.reps, 1);
-    });
-
-    test('with no working sets the ramp is based on the exercise seed', () {
-      final b = _block('curl');
-      final c = _seeded([b]);
-      c.addWarmupSet(b);
-      // No base weight → the 20 kg floor used for new sets, plus one plate for a
-      // compound (22.5); half of that rounded to the 2.5 plate step is 12.5.
-      expect(b.warmupSets.single.weightKg, 12.5);
-    });
-  });
-
   group('moveBlock', () {
     late BlockState a, b, d;
     late ActiveSessionController c;
     setUp(() {
-      a = _block('a');
-      b = _block('b');
-      d = _block('d');
+      a = _catalogBlock('a');
+      b = _catalogBlock('b');
+      d = _catalogBlock('d');
       c = _seeded([a, b, d]);
     });
 
@@ -224,8 +176,8 @@ void main() {
     });
 
     test('the finished workout keeps the new order', () async {
-      a.workingSets.add(_set('sa', 50, done: true));
-      d.workingSets.add(_set('sd', 50, done: true));
+      a.workingSets.add(_logged('sa', 'a', '50'));
+      d.workingSets.add(_logged('sd', 'd', '50'));
       c.moveBlock(d, -2);
       final local = await _persistedController(c);
       await local.flushPersistence();

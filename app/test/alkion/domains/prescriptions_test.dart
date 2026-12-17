@@ -42,13 +42,7 @@ void main() {
   setUp(() async {
     root = await Directory.systemTemp.createTemp('alkion-prescriptions-');
     store = await openDomainStore(root);
-    await seedExercise(
-      store,
-      'ex',
-      'Bench',
-      base: '80.125000000000000001',
-      catalog: true,
-    );
+    await seedExercise(store, 'ex', 'Bench', base: '80.125000000000000001');
   });
   tearDown(() async {
     await store.close();
@@ -172,7 +166,6 @@ void main() {
           position: i + 1,
           weekday: i,
           exerciseIds: ['ex'],
-          catalog: true,
         );
       }
       final repo = DayTemplateRepository.local(store);
@@ -245,14 +238,7 @@ void main() {
     test(
       'status retry after ${afterCommit ? 'lost return' : 'deferred COMMIT failure'} reconciles same bytes once',
       () async {
-        await seedDay(
-          store,
-          'day',
-          'Push',
-          position: 1,
-          exerciseIds: ['ex'],
-          catalog: true,
-        );
+        await seedDay(store, 'day', 'Push', position: 1, exerciseIds: ['ex']);
         final before = await store.inventory();
         final fault = FaultDatabase(
           store,
@@ -290,22 +276,8 @@ void main() {
     'reordering must retain inactive saved days and their content',
     () async {
       final repo = DayTemplateRepository.local(store);
-      await seedDay(
-        store,
-        'a',
-        'A',
-        position: 1,
-        exerciseIds: ['ex'],
-        catalog: true,
-      );
-      await seedDay(
-        store,
-        'b',
-        'B',
-        position: 2,
-        exerciseIds: ['ex'],
-        catalog: true,
-      );
+      await seedDay(store, 'a', 'A', position: 1, exerciseIds: ['ex']);
+      await seedDay(store, 'b', 'B', position: 2, exerciseIds: ['ex']);
       await repo.commitPrepared(repo.prepareSetActive('a', 1, false));
       final before = await store.inventory();
       final days = await repo.allDays();

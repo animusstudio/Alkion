@@ -25,6 +25,7 @@ import 'package:alkion/util/prescription_format.dart';
 import 'package:alkion/widgets/plan_form.dart';
 import 'package:alkion/theme/alkion_icon.dart';
 import '../alkion/domains/local_screen_harness.dart';
+import '../support/catalog_rows.dart';
 import '../support/layout_expect.dart';
 import '../alkion/domains/prepared_intent_retry_test.dart' show FaultDatabase;
 import '../support/icon_finders.dart';
@@ -143,14 +144,11 @@ void main() {
   test(
     'rep qualification uses whole pairs and never repairs evidence implicitly',
     () {
-      expect(resolveRepPair(const Slot(exerciseId: 'e', position: 1), ex), (
-        low: 8,
-        high: 8,
-      ));
       for (final pair in [(null, 12), (12, 8), (0, 8), (8, 100)]) {
         expect(qualifiedRepPair(pair.$1, pair.$2), isNull);
+        // Present but unqualified evidence stays unavailable, never a guess.
         expect(
-          resolveRepPair(
+          authoredRepPair(
             Slot(
               exerciseId: 'e',
               position: 1,
@@ -159,7 +157,7 @@ void main() {
             ),
             ex,
           ),
-          isNull,
+          (reps: null),
         );
       }
       expect(
@@ -212,10 +210,9 @@ void main() {
     // A half-specified RIR pair never prints.
     expect(formatPrescription(workSets: 3, reps: null, rirLow: 1), '3×…');
   });
-  test('authored rep pairs omit the fallback that resolveRepPair adds', () {
+  test('authored rep pairs add no fallback', () {
     const blank = Slot(exerciseId: 'e', position: 1);
     expect(authoredRepPair(blank, ex), isNull);
-    expect(resolveRepPair(blank, ex), (low: 8, high: 8));
     expect(
       authoredRepPair(
         const Slot(exerciseId: 'e', position: 1, repLow: 6, repHigh: 9),
@@ -600,6 +597,12 @@ void main() {
               'default_rep_high': 'unknown',
               'default_rir_low': 'unknown',
               'default_rir_high': 1,
+              // A custom exercise: every exercise row carries its catalog
+              // bytes from schema 5.
+              'execution_definition_bytes': syntheticDefinitionBytes(
+                'unknown',
+                label: 'Unknown evidence',
+              ),
             };
             final revision = await tx.writeRevision(
               ref,
@@ -618,8 +621,11 @@ void main() {
       expect(unknown.defaultRepLow, isNull);
       expect(unknown.rawFields['default_rep_low'], 'unknown');
       expect(
-        resolveRepPair(const Slot(exerciseId: 'unknown', position: 1), unknown),
-        isNull,
+        authoredRepPair(
+          const Slot(exerciseId: 'unknown', position: 1),
+          unknown,
+        ),
+        (reps: null),
       );
       final mapped = Slot.fromRow({
         'id': 'slot',

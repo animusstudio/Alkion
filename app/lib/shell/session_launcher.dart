@@ -19,7 +19,6 @@ import '../settings/settings_service.dart';
 import '../store/local_store.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
-import '../units/unit_service.dart';
 import '../util/dates.dart';
 import '../util/timing_log.dart';
 import '../widgets/w_dialog.dart';
@@ -42,8 +41,6 @@ Future<void> startSession(
   // Read before any await so the context is still valid (used for the
   // localized custom-session name below).
   final customName = AppLocalizations.of(context).todayCustomSession;
-  // Suggested weights round on the grid the user sees (5 lb in lb).
-  final unit = context.read<UnitService?>()?.unit ?? Unit.kg;
   final settings = context.read<SettingsService?>();
 
   // A workout is already running → resume it instead of starting a new one.
@@ -98,7 +95,6 @@ Future<void> startSession(
             exerciseRepo: ExerciseRepository.local(database),
             sessionRepo: sessionRepo,
             currentBundle: currentBundle,
-            unit: unit,
           );
           break;
         } on HistoryOrderReview catch (review) {
@@ -133,15 +129,6 @@ Future<void> startSession(
     manager.register(controller);
     unregisteredController = null; // SessionManager now owns the controller.
     registered = controller;
-  } on FreshPrescriptionUnavailableException catch (error) {
-    if (context.mounted) {
-      await showFreshPrescriptionUnavailable(
-        context,
-        error,
-        onOpenPlan: onOpenPlan,
-      );
-    }
-    return;
   } on FreshSessionLimitException catch (error) {
     manager.endLaunch();
     launchReleased = true;
@@ -203,21 +190,6 @@ Future<void> _showPlanRefusal(
     ],
   );
   if (open == true && context.mounted) onOpenPlan?.call();
-}
-
-Future<void> showFreshPrescriptionUnavailable(
-  BuildContext context,
-  FreshPrescriptionUnavailableException error, {
-  VoidCallback? onOpenPlan,
-}) {
-  final l = AppLocalizations.of(context);
-  return _showPlanRefusal(
-    context,
-    error.rirPolicy
-        ? l.trainingRirPolicyUnavailable(error.exerciseName)
-        : l.trainingRepStartUnavailable(error.exerciseName),
-    onOpenPlan: onOpenPlan,
-  );
 }
 
 /// Explains a refused fresh prescription without changing its source.

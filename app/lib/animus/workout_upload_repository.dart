@@ -108,6 +108,7 @@ final class FrozenWorkoutSelection {
     AnimusWorkoutSendIssue? issue,
     bool verified = false,
     String? serverReason,
+    int? httpStatus,
   }) => AnimusWorkoutSelection(
     sessionId: sessionId,
     selectionId: id,
@@ -133,6 +134,7 @@ final class FrozenWorkoutSelection {
         '',
     readBackVerified: verified,
     serverReason: serverReason,
+    httpStatus: httpStatus,
   );
 }
 
@@ -684,6 +686,9 @@ final class WorkoutUploadRepository {
       issue: issue,
       serverReason: last?['kind'] == 'rejected'
           ? last!['reason'] as String?
+          : null,
+      httpStatus: last?['kind'] == 'rejected'
+          ? last!['http_status'] as int?
           : null,
     );
   }

@@ -13,7 +13,7 @@ import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/theme/alkion_icon.dart';
 import 'package:alkion/ui/history_screen.dart';
-import 'package:alkion/ui/set_editor_sheet.dart';
+import 'package:alkion/ui/catalog_history_editor.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/util/dates.dart';
 import 'package:flutter/material.dart';
@@ -174,17 +174,17 @@ void main() {
           'one discard dialog: Keep editing keeps it, Discard drops it', (
         tester,
       ) async {
-        const key = 'history_sets:synthetic';
+        const key = 'catalog-history:synthetic';
         Future<void> write() =>
             Future.error(const StoreException('revision_conflict'));
-        UnsavedEditors.instance.owe(key, 'history_sets', write);
+        UnsavedEditors.instance.owe(key, 'catalog_history', write);
         await tester.pumpWidget(_card(_Repository(), locale));
         await _expand(tester);
 
         Future<void> openOwed() async {
           await tester.tap(find.text('Bench'));
           await tester.pumpAndSettle();
-          expect(find.byType(SetEditorSheet), findsNothing);
+          expect(find.byType(CatalogHistoryEditor), findsNothing);
           expect(find.text(l.editorSaveFailed), findsOneWidget);
           await tester.tap(find.text(l.commonDiscard));
           await tester.pumpAndSettle();

@@ -5,6 +5,7 @@ import 'package:alkion/data/catalog_execution_repository.dart'
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
+import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/store/local_store.dart';
 
 // Synthetic catalog data under caller-chosen ids, for fixtures that must stay
@@ -12,16 +13,24 @@ import 'package:alkion/store/local_store.dart';
 // definition row, the tracking context its selection pins, and catalog set
 // evidence. Needs a catalog-execution schema (version 5 or later).
 
-/// The custom selection pinned for [exerciseId]'s synthetic context.
+/// The custom selection pinned for [exerciseId]'s synthetic context. Its
+/// [label] is the name the app shows for it (`Synthetic <id>` by default).
+/// With [externalLoad] its load is an external reported mass (a barbell's),
+/// so its sets count toward volume and load progression; by default the
+/// resistance is unknown, as for a custom exercise.
 CatalogSelectionEvidence syntheticSelection(
   String exerciseId, {
   String profile = 'load_reps',
+  String? label,
+  bool externalLoad = false,
 }) => CatalogSelectionEvidence(
   exerciseId: exerciseId,
   contextId: '$exerciseId-context',
   contextRevision: 1,
   profile: CatalogMeasurementProfileEvidence.forKey(profile),
-  displayLabel: 'Synthetic $exerciseId',
+  displayLabel: label ?? 'Synthetic $exerciseId',
+  resistanceSource: externalLoad ? 'external' : 'unknown',
+  loadConvention: externalLoad ? 'reported_mass' : 'unknown',
 );
 
 /// Execution definition bytes for a definition row's
@@ -29,10 +38,11 @@ CatalogSelectionEvidence syntheticSelection(
 Uint8List syntheticDefinitionBytes(
   String exerciseId, {
   String profile = 'load_reps',
+  String? label,
 }) => localBytes(
   CatalogExecutionDefinition(
     profile: CatalogMeasurementProfileEvidence.forKey(profile),
-    displayLabel: 'Synthetic $exerciseId',
+    displayLabel: label ?? 'Synthetic $exerciseId',
   ).toJson(),
 );
 
@@ -42,8 +52,32 @@ Future<void> seedSyntheticContext(
   LocalDatabase db,
   String exerciseId, {
   String profile = 'load_reps',
-}) => db.writeTransaction((tx) async {
-  final selection = syntheticSelection(exerciseId, profile: profile);
+  String? label,
+  bool externalLoad = false,
+}) => db.writeTransaction(
+  (tx) => putSyntheticContext(
+    tx,
+    exerciseId,
+    profile: profile,
+    label: label,
+    externalLoad: externalLoad,
+  ),
+);
+
+/// [seedSyntheticContext] inside the caller's transaction [tx].
+Future<void> putSyntheticContext(
+  LocalTransaction tx,
+  String exerciseId, {
+  String profile = 'load_reps',
+  String? label,
+  bool externalLoad = false,
+}) async {
+  final selection = syntheticSelection(
+    exerciseId,
+    profile: profile,
+    label: label,
+    externalLoad: externalLoad,
+  );
   final ref = LocalRef(
     tx.profileId,
     RecordKind.trackingContext,
@@ -52,8 +86,8 @@ Future<void> seedSyntheticContext(
   final fields = <String, Object?>{
     'exercise_id': exerciseId,
     'label': selection.displayLabel,
-    'resistance_source': 'unknown',
-    'load_convention': 'unknown',
+    'resistance_source': selection.resistanceSource,
+    'load_convention': selection.loadConvention,
     'execution_bytes': localBytes(selection.toJson()),
   };
   final revision = await tx.writeRevision(
@@ -62,15 +96,34 @@ Future<void> seedSyntheticContext(
     layer: 'sourceSelection',
   );
   await tx.putRecord(ref, revision, fields);
-});
+}
+
+/// The label of [exerciseId]'s stored synthetic context, or null when none
+/// is stored: pass it to [syntheticSlotFields] so a slot pins the selection
+/// its context holds.
+Future<String?> syntheticContextLabel(
+  LocalDatabase db,
+  String exerciseId,
+) async {
+  final row = await db.getOptional(
+    'SELECT execution_bytes FROM exercise_tracking_contexts WHERE id = ?',
+    [syntheticSelection(exerciseId).contextId],
+  );
+  return row == null
+      ? null
+      : CatalogSelectionEvidence.fromJson(
+          decodeCatalogBytes(row['execution_bytes'] as Object),
+        ).displayLabel;
+}
 
 /// Catalog slot fields pinning [exerciseId]'s synthetic selection, with
 /// optional [targets] (metric → exact text).
 Map<String, Object?> syntheticSlotFields(
   String exerciseId, {
   Map<String, String> targets = const {},
+  String? label,
 }) {
-  final selection = syntheticSelection(exerciseId);
+  final selection = syntheticSelection(exerciseId, label: label);
   return {
     'tracking_context_id': selection.contextId,
     'catalog_selection_bytes': localBytes(selection.toJson()),
@@ -88,13 +141,15 @@ Map<String, Object?> syntheticSlotFields(
   };
 }
 
-/// Catalog set evidence of load and repetitions, exactly as typed.
+/// Catalog set evidence of load and repetitions, exactly as typed, under
+/// [selection] ([exerciseId]'s [syntheticSelection] by default).
 CatalogSetEvidence syntheticSetEvidence(
   String exerciseId,
   String load,
-  String reps,
-) => CatalogSetEvidence(
-  selection: syntheticSelection(exerciseId),
+  String reps, {
+  CatalogSelectionEvidence? selection,
+}) => CatalogSetEvidence(
+  selection: selection ?? syntheticSelection(exerciseId),
   metrics: {
     'reported_load': CatalogMetricEvidence.fromInput(
       load,
@@ -108,6 +163,36 @@ CatalogSetEvidence syntheticSetEvidence(
     ),
   },
 );
+
+/// A live-workout set of [load] kg × [reps] in [selection]'s context, held
+/// as the live workout holds a catalog set: no weight of its own, only the
+/// typed evidence ([syntheticSetEvidence]).
+SetState syntheticLiveSet(
+  String id,
+  CatalogSelectionEvidence selection, {
+  String load = '20',
+  String reps = '5',
+  int? rir,
+  bool warmup = false,
+  bool done = false,
+}) => SetState(
+  id: id,
+  weightKg: 0,
+  reps: 0,
+  rir: rir,
+  isWarmup: warmup,
+  done: done,
+  catalog: syntheticSetEvidence(
+    selection.exerciseId,
+    load,
+    reps,
+    selection: selection,
+  ),
+)..weightUnavailable = true;
+
+/// The load of [set]'s catalog evidence, exactly as typed.
+Object? syntheticLoadOf(SetState set) =>
+    set.catalog?.metrics['reported_load']?.raw;
 
 /// Catalog set columns for a stored set row of [exerciseId].
 Map<String, Object?> syntheticSetFields(

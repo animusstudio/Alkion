@@ -22,6 +22,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/catalog_rows.dart';
 import '../support/screen_harness.dart';
 
 class ActionDatabase extends RealZoneDatabase {
@@ -95,14 +96,8 @@ void main() {
     late SetState logged;
     late DateTime earlier;
     Future<void> logWithRest() async {
-      logged = SetState(
-        id: 'undo-set',
-        weightKg: 100,
-        reps: 5,
-        rir: null,
-        isWarmup: false,
-        done: false,
-      );
+      final selection = syntheticSelection('synthetic');
+      logged = syntheticLiveSet('undo-set', selection, load: '100');
       const ex = Exercise(
         id: 'synthetic',
         name: 'Synthetic',
@@ -118,6 +113,7 @@ void main() {
           startedAt: DateTime.now(),
           blocks: [
             BlockState(
+              catalogSelection: selection,
               exercise: ex,
               resolved: const ResolvedSlot(
                 exercise: ex,
@@ -131,14 +127,7 @@ void main() {
               warmupSets: [],
               workingSets: [
                 logged,
-                SetState(
-                  id: 'next-set',
-                  weightKg: 100,
-                  reps: 5,
-                  rir: null,
-                  isWarmup: false,
-                  done: false,
-                ),
+                syntheticLiveSet('next-set', selection, load: '100'),
               ],
               expanded: true,
             ),
@@ -843,13 +832,17 @@ void main() {
           isTemplate: false,
           defaultRestSeconds: 90,
         );
-        final set = SetState(
-          id: 'synthetic-set',
-          weightKg: 40,
-          reps: 8,
+        final selection = syntheticSelection(
+          exercise.id,
+          label: exercise.name,
+          externalLoad: true,
+        );
+        final set = syntheticLiveSet(
+          'synthetic-set',
+          selection,
+          load: '40',
+          reps: '8',
           rir: 1,
-          isWarmup: false,
-          done: false,
         );
         await tester.runAsync(() async {
           c.seedForTest(
@@ -860,6 +853,7 @@ void main() {
               startedAt: DateTime.now(),
               blocks: [
                 BlockState(
+                  catalogSelection: selection,
                   exercise: exercise,
                   resolved: ResolvedSlot(
                     exercise: exercise,

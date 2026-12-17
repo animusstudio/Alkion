@@ -7,7 +7,6 @@ import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/store/schema.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../catalog/muscle_fixture.dart';
@@ -30,7 +29,6 @@ void main() {
     db = await LocalStore.open(
       profile: identity,
       expectedProfileId: identity.profileId,
-      schema: catalogExecutionSchemaRegistry(),
     );
     final fixture = SyntheticMuscleCatalog();
     configure(fixture, const [

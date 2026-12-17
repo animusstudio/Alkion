@@ -2,24 +2,52 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/data/volume_attribution.dart';
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/live_weekly_volume.dart';
+import 'package:alkion/store/local_store.dart';
 import 'package:alkion/ui/today_labels.dart';
 
-/// Answers only the two lookups `addBlock` makes.
+import '../support/catalog_rows.dart';
+
+/// What `addBlock` reads for a selection, from a store with no history:
+/// no load reference and no recorded dependency.
 class _Lookups implements SessionRepository {
   @override
-  Future<LastTopReference> lastTopSetEvidence(
-    String exerciseId, {
-    String? beforeDate,
-    String? excludeSessionId,
-  }) async => const LastTopReference(null);
+  LocalDatabase get db => _EmptyStore();
 
   @override
-  Future<double?> bestTopSet(
-    String exerciseId, {
+  Future<CatalogLoadReference> catalogLoadReference(
+    CatalogSelectionEvidence selection, {
     String? excludeSessionId,
-  }) async => null;
+    bool includeLastSets = false,
+  }) async => const CatalogLoadReference();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Every read inside a read transaction finds no row.
+final class _EmptyStore implements LocalDatabase {
+  @override
+  Future<T> readTransaction<T>(
+    Future<T> Function(LocalRead tx) callback, {
+    StoreToken? expected,
+  }) => callback(_EmptyRead());
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _EmptyRead implements LocalRead {
+  @override
+  String get profileId => 'synthetic-profile';
+
+  @override
+  Future<Map<String, dynamic>?> getOptional(
+    String sql, [
+    List<Object?> parameters = const [],
+  ]) async => null;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -39,6 +67,8 @@ SetState _set(String id, {bool done = false, bool warmup = false}) => SetState(
   done: done,
 );
 
+/// A catalog block of [id]: it carries [id]'s synthetic selection, and each
+/// set the typed evidence of its 20 kg × 8.
 BlockState _block(
   String id, {
   String muscle = '',
@@ -46,8 +76,13 @@ BlockState _block(
   List<SetState> work = const [],
 }) {
   final e = _ex(id, muscle: muscle);
+  final selection = syntheticSelection(id);
+  for (final set in [...warm, ...work]) {
+    set.catalog = syntheticSetEvidence(id, '20', '8', selection: selection);
+  }
   return BlockState(
     exercise: e,
+    catalogSelection: selection,
     resolved: ResolvedSlot(
       exercise: e,
       workSets: work.length,
@@ -318,7 +353,11 @@ void main() {
         {'chest': 1},
       ]);
 
-      await controller.addBlock(_ex('squat'), sessionRepo: _Lookups());
+      await controller.addBlock(
+        _ex('squat'),
+        sessionRepo: _Lookups(),
+        catalogSelection: syntheticSelection('squat'),
+      );
       final squat = controller.draft.blocks.last;
       expect(read()[1]['quads'], squat.workingSets.length);
       expect(squat.workingSets, isNotEmpty);

@@ -4,7 +4,6 @@ import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/ui/catalog_history_editor.dart';
 import 'package:alkion/ui/history_screen.dart';
-import 'package:alkion/ui/set_editor_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -142,7 +141,7 @@ void main() {
       // The catalog picker, not a flat list grouped by muscle.
       expect(find.byType(CatalogPicker), findsOneWidget);
       expect(find.text(_l.catalogNotIncludedTitle), findsNothing);
-      expect(find.byType(SetEditorSheet), findsNothing);
+      expect(find.byType(CatalogHistoryEditor), findsNothing);
       for (final group in ['CHEST', 'BACK', 'Chest', 'Back']) {
         expect(find.text(group), findsNothing, reason: group);
       }
@@ -266,7 +265,6 @@ void main() {
       );
       expect(find.text(_l.historyNoSetupToLog), findsOneWidget);
       expect(find.byType(CatalogHistoryEditor), findsNothing);
-      expect(find.byType(SetEditorSheet), findsNothing);
       expect(await sets(tester), before);
       expect(tester.takeException(), isNull);
       await harness.unmount(tester);

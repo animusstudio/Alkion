@@ -8,6 +8,7 @@ import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/ui/body_figure.dart';
 import 'package:alkion/units/unit_service.dart';
+import '../support/catalog_rows.dart';
 import '../support/l10n_harness.dart';
 
 void main() {
@@ -26,23 +27,28 @@ void main() {
         compound: true,
         isTemplate: false,
       );
-      final done = SetState(
-        id: 'done',
-        weightKg: 20,
-        reps: 8,
+      final selection = syntheticSelection(
+        'bench',
+        label: 'Bench',
+        externalLoad: true,
+      );
+      final done = syntheticLiveSet(
+        'done',
+        selection,
+        load: '20',
+        reps: '8',
         rir: 1,
-        isWarmup: false,
         done: true,
       );
-      final pending = SetState(
-        id: 'pending',
-        weightKg: 20,
-        reps: 8,
+      final pending = syntheticLiveSet(
+        'pending',
+        selection,
+        load: '20',
+        reps: '8',
         rir: 1,
-        isWarmup: false,
-        done: false,
       );
       final block = BlockState(
+        catalogSelection: selection,
         exercise: exercise,
         resolved: const ResolvedSlot(
           exercise: exercise,
@@ -89,16 +95,16 @@ void main() {
       );
       await tester.pump();
       await tester.fling(
-        find.byKey(const Key('live-weight')),
+        find.byKey(const Key('catalog-ruler-reported_load')),
         const Offset(-150, 0),
         3000,
       );
       await tester.pump(const Duration(milliseconds: 16));
-      final shownWeight = pending.weightKg;
+      final shownWeight = syntheticLoadOf(pending);
       await tester.tap(find.byKey(const Key('session-menu')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(pending.weightKg, shownWeight);
+      expect(syntheticLoadOf(pending), shownWeight);
       await tester.tap(find.text('Workout workload'));
       // First finish the menu's reverse transition; its awaited result then
       // pushes the workload route, which needs its own first frame.
@@ -106,8 +112,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      // The sheet's counts follow the live draft. The exercise is not
-      // catalog-backed, so its stored `chest` group colors no region.
+      // The sheet's counts follow the live draft. The custom selection has
+      // no target group, so no region is colored.
       int counted() => tester
           .widget<BodyWorkloadCounts>(find.byType(BodyWorkloadCounts))
           .workload

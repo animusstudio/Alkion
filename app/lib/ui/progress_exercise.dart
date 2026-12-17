@@ -416,7 +416,6 @@ class _ExerciseHeader extends StatelessWidget {
               child: Row(
                 children: [
                   SlotThumbnail(
-                    exerciseId: shown.selection.exerciseId,
                     selection: shown.selection,
                     width: compact ? 52 : 76,
                     height: compact ? 56 : 82,

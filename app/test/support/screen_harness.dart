@@ -17,6 +17,7 @@ import 'package:alkion/data/active_session_draft.dart';
 import 'package:alkion/data/finished_session_store.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/domain/local_action.dart';
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
@@ -35,6 +36,7 @@ import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/util/dates.dart';
 import 'package:alkion/theme/alkion_icon.dart';
 import 'app_fonts.dart';
+import 'catalog_rows.dart';
 import 'layout_expect.dart';
 import 'synthetic_catalog.dart';
 
@@ -81,8 +83,9 @@ class ScreenHarness {
   CatalogRuntimeState get catalog =>
       _catalog ?? (throw StateError('Harness opened without a catalog'));
 
-  /// Opens and seeds a disposable store. With [catalog] the store uses the
-  /// app's schema, [seed] may create catalog-bound and custom exercises
+  /// Opens and seeds a disposable store at the app's current schema
+  /// ([FixtureDatabase.open]). With [catalog], [seed] may create
+  /// catalog-bound and custom exercises through the production repository
   /// (`seedCatalogExercise`, `seedCustomExercise`, or `seedExercise` with
   /// `catalog:`), and after seeding a real [CatalogRuntimeState] is
   /// initialized over the store, as the app does at startup. [wrap] then
@@ -99,7 +102,7 @@ class ScreenHarness {
       _zone = Zone.current;
       final dir = await Directory.systemTemp.createTemp('alkion-screen-');
       _dir = dir;
-      final d = await FixtureDatabase.open(dir, catalog: catalog != null);
+      final d = await FixtureDatabase.open(dir);
       _db = d;
       await seed(d);
       final local = RealZoneDatabase(d, _zone);
@@ -285,14 +288,12 @@ class FixtureDatabase extends RealZoneDatabase {
   FixtureDatabase(this.store) : super(store, Zone.current);
   final LocalStore store;
 
-  /// Opens a disposable store under [root]. By default it uses the
-  /// pre-catalog prescription schema; [catalog] opens the app's current
-  /// schema, which has the catalog execution tables that catalog-bound and
-  /// custom seeds (`synthetic_catalog.dart`) need.
-  static Future<FixtureDatabase> open(
-    Directory root, {
-    bool catalog = false,
-  }) async {
+  /// Opens a disposable store under [root] at the app's current schema, as
+  /// a production open does: an exercise, plan slot or set row written
+  /// without catalog bytes is refused (`catalog_bytes_required`), so seeds
+  /// write catalog or custom rows (`synthetic_catalog.dart`,
+  /// `catalog_rows.dart`).
+  static Future<FixtureDatabase> open(Directory root) async {
     final profile = await AlkionProfile.open(
       supportRoot: Directory('${root.path}/dev.animusstudio.alkion.dev'),
     );
@@ -300,9 +301,7 @@ class FixtureDatabase extends RealZoneDatabase {
       await LocalStore.open(
         profile: profile,
         expectedProfileId: profile.profileId,
-        schema: catalog
-            ? remoteRecoverySchemaRegistry()
-            : prescriptionSchemaRegistry(),
+        schema: remoteRecoverySchemaRegistry(),
       ),
     );
   }
@@ -311,10 +310,37 @@ class FixtureDatabase extends RealZoneDatabase {
   Future<T> writeLock<T>(Future<T> Function(LocalTransaction) body) =>
       writeTransaction(body);
   Future<void> close() => store.close();
-  Future<void> execute(
+
+  /// Runs one synthetic seed statement against a staging copy of its table
+  /// and publishes the resulting rows as revisioned records.
+  ///
+  /// Like the app's own writes ([requireCatalogBytes]), an exercise, plan
+  /// slot or set row without catalog bytes is refused
+  /// (`catalog_bytes_required`) before anything is published. A test that
+  /// plants such a row on purpose uses [plantWithoutCatalogBytes].
+  Future<void> execute(String sql, [List<Object?> args = const []]) =>
+      _execute(sql, args, checked: true);
+
+  /// The opt-out of [execute]'s catalog bytes refusal, for a test that plants
+  /// an exercise, plan slot or set row without catalog bytes on purpose (the
+  /// open-time legacy gate, the refusal's own tests, how a screen treats a
+  /// row it should never see). [reason] says why, in one line.
+  Future<void> plantWithoutCatalogBytes(
+    String reason,
     String sql, [
     List<Object?> args = const [],
-  ]) => writeTransaction((tx) async {
+  ]) {
+    if (reason.trim().isEmpty) {
+      throw ArgumentError.value(reason, 'reason', 'Say why the row is planted');
+    }
+    return _execute(sql, args, checked: false);
+  }
+
+  Future<void> _execute(
+    String sql,
+    List<Object?> args, {
+    required bool checked,
+  }) => writeTransaction((tx) async {
     final match = RegExp(
       r'^(?:INSERT(?: OR REPLACE)? INTO|UPDATE|DELETE FROM)\s+(\w+)',
       caseSensitive: false,
@@ -376,11 +402,15 @@ class FixtureDatabase extends RealZoneDatabase {
           row['exercise_id'] as String,
         );
         if (await tx.record(ex) == null) {
+          // A custom row with a synthetic definition and context, so the
+          // store holds no exercise without catalog bytes.
           await _putFixture(tx, ex, {
             'name': ex.id,
             'is_template': 0,
             'plate_step_kg': '2.50',
+            'execution_definition_bytes': syntheticDefinitionBytes(ex.id),
           });
+          await putSyntheticContext(tx, ex.id, externalLoad: true);
         }
       }
       if (table == 'sessions' && row['day_template_id'] != null) {
@@ -396,7 +426,13 @@ class FixtureDatabase extends RealZoneDatabase {
       fields.removeWhere(
         (k, v) => v == null && {'ancestry_bytes', 'evidence_bytes'}.contains(k),
       );
-      await _putFixture(tx, ref, fields, deleted: row['deleted'] == 1);
+      await _putFixture(
+        tx,
+        ref,
+        fields,
+        deleted: row['deleted'] == 1,
+        checked: checked,
+      );
     }
     if (!insert) {
       final ids = rows.map((r) => r['id']).toSet();
@@ -406,6 +442,7 @@ class FixtureDatabase extends RealZoneDatabase {
           LocalRef(tx.profileId, RecordKind.values[index], row['id'] as String),
           projectionFields(row),
           deleted: true,
+          checked: checked,
         );
       }
     }
@@ -501,7 +538,8 @@ Finder verticalScrollableIn(Finder within) => find
     .first;
 
 /// Scrolls the vertical list under [within] until [target] is built, then
-/// brings it on screen.
+/// brings it on screen. Scans the list again, after a short settle, while the
+/// target is not built yet, up to 25 rounds.
 Future<void> scrollIntoView(
   WidgetTester tester,
   Finder within,
@@ -510,22 +548,37 @@ Future<void> scrollIntoView(
   final position = tester
       .state<ScrollableState>(verticalScrollableIn(within))
       .position;
-  for (
-    var i = 0;
-    i < 40 &&
-        target.evaluate().isEmpty &&
-        position.pixels < position.maxScrollExtent;
-    i++
-  ) {
-    position.jumpTo(
-      math.min(
-        position.pixels + position.viewportDimension / 2,
-        position.maxScrollExtent,
-      ),
-    );
-    await settleReal(tester, ticks: 2);
+  // A screen may build the target only after its streams emit, so a scroll
+  // that reaches the end first waits and scans the list again from the top.
+  var rounds = 0;
+  for (; rounds < 25 && target.evaluate().isEmpty; rounds++) {
+    if (rounds > 0) {
+      await settleReal(tester, ticks: 4);
+      if (target.evaluate().isNotEmpty) break;
+      position.jumpTo(position.minScrollExtent);
+      await settleReal(tester, ticks: 2);
+    }
+    for (
+      var i = 0;
+      i < 40 &&
+          target.evaluate().isEmpty &&
+          position.pixels < position.maxScrollExtent;
+      i++
+    ) {
+      position.jumpTo(
+        math.min(
+          position.pixels + position.viewportDimension / 2,
+          position.maxScrollExtent,
+        ),
+      );
+      await settleReal(tester, ticks: 2);
+    }
   }
-  expect(target, findsWidgets, reason: 'scrolled $within without finding it');
+  expect(
+    target,
+    findsWidgets,
+    reason: 'scrolled $within to its end in $rounds rounds without finding it',
+  );
   await tester.ensureVisible(target.first);
   await settleReal(tester, ticks: 2);
 }
@@ -574,11 +627,13 @@ Future<void> expectLayoutHoldsWhileScrolling(
 
 /// Seeds one exercise and returns its stored id.
 ///
-/// Without [catalog] it writes a pre-catalog row with exactly [id], [name]
-/// and the legacy [muscle] column. `muscle_group` stays on the store until the
+/// Without [catalog] it writes a stored custom row with exactly [id], [name]
+/// and the legacy [muscle] column, carrying a synthetic execution definition
+/// and its pinned tracking context (`catalog_rows.dart`), so the store holds
+/// no row without catalog bytes. `muscle_group` stays on the store until the
 /// legacy store plan removes it; new fixtures must not rely on it.
 ///
-/// With [catalog] (the store must be opened with a catalog) the exercise goes
+/// With [catalog] the exercise goes
 /// through the production catalog repository instead: with [variant] (a
 /// [SyntheticVariant] key) it is catalog-bound and takes the catalog label,
 /// so [name] is unused; without it, it is a custom exercise named [name],
@@ -612,8 +667,9 @@ Future<String> seedExercise(
     'INSERT INTO exercises (id, slug, name, muscle_group, equip, compound, '
     'base_weight_kg, plate_step_kg, default_rep_low, default_rep_high, '
     'default_warmup_sets, default_working_sets, default_rir_low, '
-    'default_rir_high, created_by, is_template, created_at) '
-    "VALUES (?, ?, ?, ?, 'barbell', ?, '20.00', '2.50', 6, 10, 1, 3, 1, 2, 'u1', 0, ?)",
+    'default_rir_high, created_by, is_template, created_at, '
+    'execution_definition_bytes) '
+    "VALUES (?, ?, ?, ?, 'barbell', ?, '20.00', '2.50', 6, 10, 1, 3, 1, 2, 'u1', 0, ?, ?)",
     [
       id,
       '$id-slug',
@@ -621,10 +677,17 @@ Future<String> seedExercise(
       muscle,
       compound ? 1 : 0,
       DateTime.now().toUtc().toIso8601String(),
+      syntheticDefinitionBytes(id, label: name),
     ],
   );
+  // A barbell exercise: its load is an external reported mass.
+  await seedSyntheticContext(d, id, label: name, externalLoad: true);
   return id;
 }
+
+/// Exact load text for [kg] as a person types it: `17.5`, `20`.
+String syntheticLoadText(double kg) =>
+    kg == kg.roundToDouble() ? kg.toInt().toString() : '$kg';
 
 Future<void> seedDay(
   FixtureDatabase d,
@@ -649,20 +712,50 @@ Future<void> seedDay(
     ],
   );
   for (var p = 0; p < exerciseIds.length; p++) {
+    // Each slot pins its exercise's synthetic selection (`catalog_rows.dart`),
+    // as a slot of a seeded custom row; a catalog-bound exercise seeded
+    // through the repository has no synthetic context, so a slot of one
+    // pins its stored selection instead.
+    final slot = await _slotSelectionFields(d, exerciseIds[p]);
     await d.execute(
       'INSERT INTO day_template_items (id, day_template_id, exercise_id, position, '
       'target_warmup_sets, target_working_sets, target_rep_low, target_rep_high, '
-      'target_rir_low, target_rir_high, is_template, created_by, created_at) '
-      "VALUES (?, ?, ?, ?, 1, 3, 6, 10, 1, 2, 0, 'u1', ?)",
+      'target_rir_low, target_rir_high, is_template, created_by, created_at, '
+      'tracking_context_id, catalog_selection_bytes) '
+      "VALUES (?, ?, ?, ?, 1, 3, 6, 10, 1, 2, 0, 'u1', ?, ?, ?)",
       [
         '$id-i$p',
         id,
         exerciseIds[p],
         p,
         DateTime.now().toUtc().toIso8601String(),
+        slot.contextId,
+        slot.bytes,
       ],
     );
   }
+}
+
+/// The selection a slot of [exerciseId] pins: the synthetic one of a seeded
+/// custom row, or the stored selection of the context the catalog
+/// repository wrote for a catalog-bound or custom exercise.
+Future<({String contextId, Uint8List bytes})> _slotSelectionFields(
+  FixtureDatabase d,
+  String exerciseId,
+) async {
+  final synthetic = syntheticSelection(exerciseId);
+  final stored = await d.getAll(
+    'SELECT id, execution_bytes FROM exercise_tracking_contexts '
+    'WHERE exercise_id = ? AND deleted = 0 ORDER BY id = ? DESC, id LIMIT 1',
+    [exerciseId, synthetic.contextId],
+  );
+  if (stored.isEmpty) {
+    throw StateError('No tracking context for $exerciseId: seed it first');
+  }
+  return (
+    contextId: stored.single['id'] as String,
+    bytes: stored.single['execution_bytes'] as Uint8List,
+  );
 }
 
 /// One finished session; [sets] = (exerciseId, kg, reps, rir, warmup).
@@ -700,9 +793,24 @@ Future<void> seedSession(
   }
   for (var i = 0; i < sets.length; i++) {
     final s = sets[i];
+    // Catalog set evidence of the exact load and reps, under the exercise's
+    // stored selection, one block per exercise (`catalog_rows.dart`).
+    final slot = await _slotSelectionFields(d, s.$1);
+    final evidence = CatalogSetEvidence(
+      selection: CatalogSelectionEvidence.fromJson(
+        decodeCatalogBytes(slot.bytes),
+      ),
+      metrics: syntheticSetEvidence(
+        s.$1,
+        syntheticLoadText(s.$2),
+        '${s.$3}',
+      ).metrics,
+    );
     await d.execute(
       'INSERT INTO sets (id, session_id, exercise_id, user_id, set_number, weight_kg, '
-      "reps, rir, is_warmup, is_top_set, is_pr, created_at, updated_at) VALUES (?, ?, ?, 'u1', ?, ?, ?, ?, ?, ?, 0, ?, ?)",
+      'reps, rir, is_warmup, is_top_set, is_pr, created_at, updated_at, '
+      'tracking_context_id, block_id, catalog_set_bytes) '
+      "VALUES (?, ?, ?, 'u1', ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)",
       [
         '$id-s$i',
         id,
@@ -715,6 +823,9 @@ Future<void> seedSession(
         top[s.$1] == i ? 1 : 0,
         date.toUtc().toIso8601String(),
         date.toUtc().toIso8601String(),
+        slot.contextId,
+        '$id-${s.$1}',
+        localBytes(evidence.toJson()),
       ],
     );
   }
@@ -796,7 +907,10 @@ Future<void> seedLong(FixtureDatabase d) async {
 }
 
 /// A live workout with the long names: a started block, a collapsed one and
-/// a brand-new exercise.
+/// a brand-new exercise. Every block carries its exercise's synthetic
+/// selection and every set its typed evidence of the same values, as the
+/// app builds them: the live workout has no block without a selection
+/// (catalog send follow-ups D3).
 SessionDraft longDraft() {
   Exercise ex(String id, String name, {bool compound = true}) => Exercise(
     id: id,
@@ -845,7 +959,7 @@ SessionDraft longDraft() {
     ),
     bestKg: 17.5,
   );
-  return SessionDraft(
+  final draft = SessionDraft(
     templateId: 'd1',
     name: longDay,
     focus: longFocus,
@@ -873,6 +987,27 @@ SessionDraft longDraft() {
       ),
     ],
   );
+  for (final block in draft.blocks) {
+    final selection = syntheticSelection(
+      block.exercise.id,
+      label: block.exercise.name,
+      externalLoad: true,
+    );
+    block.catalogSelection = selection;
+    for (final set in block.allSets) {
+      set
+        ..catalog = syntheticSetEvidence(
+          block.exercise.id,
+          syntheticLoadText(set.weightKg),
+          '${set.reps}',
+          selection: selection,
+        )
+        ..weightKg = 0
+        ..reps = 0
+        ..weightUnavailable = true;
+    }
+  }
+  return draft;
 }
 
 /// Flutter fake timers must not own production SQLite queue/watch lifetimes.
@@ -935,13 +1070,17 @@ class RealZoneDatabase implements LocalDatabase {
 }
 
 /// Seed snapshots are synthetic source-selection revisions, never authored
-/// user commands. The production authored-action admission remains enforced.
+/// user commands. The production authored-action admission remains enforced,
+/// and so, unless [checked] is false, is the app's catalog bytes refusal
+/// ([requireCatalogBytes]).
 Future<void> _putFixture(
   LocalTransaction tx,
   LocalRef ref,
   Map<String, Object?> fields, {
   bool deleted = false,
+  bool checked = true,
 }) async {
+  if (checked) requireCatalogBytes(tx, ref.kind, fields);
   final revision = await tx.writeRevision(
     ref,
     localBytes(fields),

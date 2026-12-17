@@ -15,7 +15,7 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     dir = await Directory.systemTemp.createTemp('reps-relisten');
-    db = await FixtureDatabase.open(dir, catalog: true);
+    db = await FixtureDatabase.open(dir);
   });
 
   tearDown(() async {

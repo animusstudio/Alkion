@@ -8,37 +8,20 @@ import '../theme/typography.dart';
 import 'fit_label.dart';
 import 'w_sheet.dart';
 
-/// A modal sheet for typing one exact number (the ruler picker's typed-entry
-/// path). Modal on purpose: nothing else on screen can act while the typed
-/// value is uncommitted, which rules out the act-while-editing bug class.
+/// A modal sheet for typing one exact number (the typed-entry path of the
+/// catalog set values). Modal on purpose: nothing else on screen can act
+/// while the typed value is uncommitted, which rules out the
+/// act-while-editing bug class.
 ///
 /// Resolves to [parse] of the typed text, or null when dismissed or when it
 /// is unchanged from [initialText] — the last guards a lossy seed (lb shown
 /// as whole pounds) from being written back as if it were a real edit.
+/// Callers validate the text without converting its original decimal
+/// spelling through a double.
 ///
 /// Typed text that is refused stays in the open sheet with an inline error:
 /// [validate]'s message (for example over a limit), or "Enter a number" when
 /// [parse] returns null.
-Future<double?> showNumberEntrySheet(
-  BuildContext context, {
-  required String title,
-  required String initialText,
-  required bool allowDecimal,
-  required double? Function(String text) parse,
-  String? Function(String text)? validate,
-}) => _showNumberEntrySheet<double>(
-  context,
-  title: title,
-  initialText: initialText,
-  allowDecimal: allowDecimal,
-  parse: parse,
-  validate: validate,
-);
-
-/// The same protected modal interaction for exact, typed quantity evidence.
-/// Callers validate the text without converting its original decimal spelling
-/// through a double. An unchanged Done or dismissal produces no edit; refused
-/// text keeps the sheet open with an inline error, as above.
 Future<String?> showExactNumberEntrySheet(
   BuildContext context, {
   required String title,

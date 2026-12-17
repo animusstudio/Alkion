@@ -52,38 +52,31 @@ Future<List<BlockState>> referenceBuild(
   final prescriptions = <ResolvedSlot>[];
   final originSlotIds = <String?>[];
   final originSlotRevisions = <int?>[];
-  final selections = <CatalogSelectionEvidence?>[];
+  final selections = <CatalogSelectionEvidence>[];
   final catalogTargets = <Map<String, CatalogMetricEvidence>>[];
   final authoredRepRanges = <RepPair?>[];
   for (final slot in template.slots) {
     final exercise = await exerciseRepo.byId(slot.exerciseId);
     if (exercise == null) continue;
-    prescriptions.add(
-      slot.catalog == null
-          ? resolveFreshPrescription(slot, exercise)
-          : resolveSlot(slot, exercise),
-    );
+    prescriptions.add(resolveSlot(slot, exercise));
     originSlotIds.add(slot.id);
     originSlotRevisions.add(slot.localRevision);
-    selections.add(slot.catalog);
+    // Every slot the app can open carries its selection.
+    selections.add(slot.catalog!);
     catalogTargets.add(slot.catalogTargets);
     authoredRepRanges.add(authoredRepRangeFor(slot, exercise));
   }
   if (currentBundle != null) {
     final repository = CatalogExecutionRepository.local(db);
     final resolutions = await repository.resolveMuscles(
-      [
-        for (final selection in selections)
-          if (selection != null) selection,
-      ],
+      selections,
       currentBundle: currentBundle,
       currentAssessment: true,
     );
     final upgraded = <String, CatalogSelectionEvidence>{};
     for (var i = 0; i < selections.length; i++) {
       final selection = selections[i];
-      if (selection == null ||
-          resolutions[selection.muscleResolutionKey]?.profile == null) {
+      if (resolutions[selection.muscleResolutionKey]?.profile == null) {
         continue;
       }
       if (selection.bundleDigest == currentBundle.digest) continue;
@@ -106,41 +99,24 @@ Future<List<BlockState>> referenceBuild(
   }
   final blocks = <BlockState>[];
   for (var i = 0; i < prescriptions.length; i++) {
-    final resolved = prescriptions[i];
-    if (selections[i] case final selection?) {
-      final reference = await sessionRepo.catalogLoadReference(
-        selection,
-        includeLastSets: true,
-      );
-      final dependencies = await CatalogExecutionRepository.local(
-        db,
-      ).dependenciesForSelection(selection);
-      final block = buildCatalogBlock(
-        resolved: resolved,
-        selection: selection,
-        targets: catalogTargets[i],
-        repRange: authoredRepRanges[i],
-        originSlotId: originSlotIds[i],
-        originSlotRevision: originSlotRevisions[i],
-        reference: reference,
-      );
-      block.catalogDependencies.addAll(dependencies);
-      blocks.add(block);
-      continue;
-    }
-    final reference = await sessionRepo.lastTopSetEvidence(
-      resolved.exercise.id,
+    final selection = selections[i];
+    final reference = await sessionRepo.catalogLoadReference(
+      selection,
+      includeLastSets: true,
     );
-    final block = buildBlock(
-      resolved: resolved,
+    final dependencies = await CatalogExecutionRepository.local(
+      db,
+    ).dependenciesForSelection(selection);
+    final block = buildCatalogBlock(
+      resolved: prescriptions[i],
+      selection: selection,
+      targets: catalogTargets[i],
       repRange: authoredRepRanges[i],
-      lastTopKg: reference.value?.weight,
       originSlotId: originSlotIds[i],
       originSlotRevision: originSlotRevisions[i],
+      reference: reference,
     );
-    block.bestKg = await sessionRepo.bestTopSet(resolved.exercise.id);
-    block.lastTop = reference.value;
-    block.lastTopUnavailable = reference.unavailable;
+    block.catalogDependencies.addAll(dependencies);
     blocks.add(block);
   }
   expandOnlyFirst(blocks);
@@ -486,7 +462,7 @@ void main() {
     expect(blocks, hasLength(8));
     expect(blocks.map(comparable).toList(), expected.map(comparable).toList());
     expect(
-      [for (final b in blocks) controller.originSlotIdFor(b)],
+      [for (final b in blocks) b.originSlotId],
       [for (final s in launch.day.slots) s.id],
     );
     expect(controller.draft.templateId, launch.day.id);
@@ -711,7 +687,7 @@ void main() {
     final controllers = <ActiveSessionController>[];
     setUp(() async {
       root = await Directory.systemTemp.createTemp('alkion-upgrade-');
-      store = await FixtureDatabase.open(root, catalog: true);
+      store = await FixtureDatabase.open(root);
       final old = SyntheticMuscleCatalog();
       bundle = SyntheticMuscleCatalog(previous: old, role: 'secondary').load();
       await seedOlderDay(store, old);

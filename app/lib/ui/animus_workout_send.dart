@@ -22,7 +22,8 @@ enum AnimusSendMessage {
   /// Animus could not be reached; trying again may work.
   offline,
 
-  /// The connection is not confirmed: Reconnect in Profile.
+  /// The connection is not confirmed, or Animus refused the sign-in after
+  /// its one refresh (401): Reconnect in Profile.
   signInAgain,
 
   /// Another account or space, or access was taken away: nothing more is
@@ -36,8 +37,9 @@ enum AnimusSendMessage {
   /// Anything else, unknown errors included. The reason stays under Details.
   failed,
 
-  /// A failure another try does not fix, such as values the server refused
-  /// or a recovery review that must come first: Details says why.
+  /// A failure another try does not fix, such as values the server refused,
+  /// a conflict with what the server holds (409) or a recovery review that
+  /// must come first: Details says why.
   failedDetails,
 
   /// Refused before any request, and refused again on every try: the
@@ -62,6 +64,18 @@ bool animusSendOffersRetry(AnimusSendMessage? message) =>
 /// there is nothing to report ([selection] ready, sending or sent).
 /// [localFailure] is a local read or send error with no durable state. A
 /// failure that cannot be tried again never reads as one that can.
+///
+/// A server refusal reads by its stored issue and HTTP status
+/// (`httpStatus`); the issue already holds what a stable `reason` says
+/// (`serverReason`). The captured refusals tell these apart:
+/// - 401 that survived the one token refresh: sign in again, not another
+///   account;
+/// - 403: another account or space, or access taken away. A definition the
+///   server does not have answers the same 403 with the same body as
+///   another data space, so it reads the same;
+/// - 409: the frozen bytes conflict with what the server holds (a deleted
+///   definition, a stale definition revision, an operation reused with
+///   other bytes), and a retry sends the same bytes: Details, no Try again.
 AnimusSendMessage? animusSendMessage(
   AnimusWorkoutSelection? selection, {
   bool localFailure = false,
@@ -78,6 +92,8 @@ AnimusSendMessage? animusSendMessage(
   final message = switch (selection.issue) {
     AnimusWorkoutSendIssue.network => AnimusSendMessage.offline,
     AnimusWorkoutSendIssue.notConnected => AnimusSendMessage.signInAgain,
+    AnimusWorkoutSendIssue.accessDenied when selection.httpStatus == 401 =>
+      AnimusSendMessage.signInAgain,
     AnimusWorkoutSendIssue.accessDenied ||
     AnimusWorkoutSendIssue.differentScope => AnimusSendMessage.wrongAccount,
     AnimusWorkoutSendIssue.capabilityMissing => AnimusSendMessage.needsUpdate,
@@ -90,6 +106,8 @@ AnimusSendMessage? animusSendMessage(
     AnimusWorkoutSendIssue.invalidValues
         when status == AnimusWorkoutSendStatus.unsupported =>
       AnimusSendMessage.staysLocal,
+    AnimusWorkoutSendIssue.dependencyFailed when selection.httpStatus == 409 =>
+      AnimusSendMessage.failedDetails,
     _ => AnimusSendMessage.failed,
   };
   return animusSendOffersRetry(message) && !animusSendRetryable(selection)

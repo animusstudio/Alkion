@@ -46,6 +46,7 @@ final class AnimusWorkoutSelection {
     this.savedDay = '',
     this.readBackVerified = false,
     this.serverReason,
+    this.httpStatus,
   });
   final String sessionId, selectionId, workoutLabel, savedDay;
   final int exerciseCount, setCount;
@@ -57,6 +58,12 @@ final class AnimusWorkoutSelection {
   /// The stable `reason` of the server's rejection behind [issue], such as
   /// `measurement_mismatch`, for Details; never shown as the message.
   final String? serverReason;
+
+  /// The HTTP status of the server's reply behind [issue]: the one a
+  /// rejection was stored with, or the one this run met. Read with [issue]
+  /// and [serverReason] for the front message; it adds nothing to what is
+  /// stored.
+  final int? httpStatus;
   bool get canRetry =>
       selectionId.isNotEmpty &&
       issue != AnimusWorkoutSendIssue.invalidValues &&
@@ -69,6 +76,7 @@ final class AnimusWorkoutSelection {
     AnimusWorkoutSendStatus value,
     AnimusWorkoutSendIssue? reason, {
     String? serverReason,
+    int? httpStatus,
   }) => AnimusWorkoutSelection(
     sessionId: sessionId,
     selectionId: selectionId,
@@ -81,6 +89,7 @@ final class AnimusWorkoutSelection {
     savedDay: savedDay,
     readBackVerified: readBackVerified,
     serverReason: serverReason,
+    httpStatus: httpStatus,
   );
 }
 
@@ -93,8 +102,11 @@ abstract interface class AnimusWorkoutSendPort implements Listenable {
 }
 
 final class WorkoutUploadBlocked implements Exception {
-  const WorkoutUploadBlocked(this.issue);
+  const WorkoutUploadBlocked(this.issue, {this.httpStatus});
   final AnimusWorkoutSendIssue issue;
+
+  /// The HTTP status of the reply that blocked the send, when one did.
+  final int? httpStatus;
   @override
   String toString() => 'Animus workout upload blocked: ${issue.name}';
 }

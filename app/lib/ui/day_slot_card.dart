@@ -67,7 +67,6 @@ class DaySlotCard extends StatefulWidget {
     required this.onChanged,
     this.displayName,
     this.loadReference,
-    this.measuresReps = true,
     this.enabled = true,
   });
 
@@ -91,11 +90,6 @@ class DaySlotCard extends StatefulWidget {
   /// The last logged load in this slot's context, which seeds a switch from
   /// Last to Fixed. Null seeds 20 kg or 45 lb.
   final CatalogLoadReference? loadReference;
-
-  /// False for a slot without selection evidence whose catalog choice
-  /// measures no repetitions (a duration-only exercise, say): it then has no
-  /// Reps row and no reps in its summary. Selection evidence decides itself.
-  final bool measuresReps;
 
   final bool expanded;
   final VoidCallback onToggle;
@@ -138,21 +132,11 @@ class _DaySlotCardState extends State<DaySlotCard> {
   SlotDraft get _draft => widget.draft;
   String get _name => widget.displayName ?? widget.exercise.name;
 
-  bool get _hasReps =>
-      hasRepsRow(_draft) && (_draft.catalog != null || widget.measuresReps);
+  bool get _hasReps => hasRepsRow(_draft);
 
-  /// As [slotSummary], without reps where the slot has no Reps row.
-  SlotSummary get _summary {
-    final summary = slotSummary(slotFromDraft(_draft), widget.exercise);
-    if (_hasReps || _draft.catalog != null) return summary;
-    return SlotSummary(
-      workSets: summary.workSets,
-      warmupSets: summary.warmupSets,
-      rir: summary.rir,
-      rirUnavailable: summary.rirUnavailable,
-      loadKg: summary.loadKg,
-    );
-  }
+  /// The draft's [slotSummary].
+  SlotSummary get _summary =>
+      slotSummary(slotFromDraft(_draft), widget.exercise);
 
   @override
   void didUpdateWidget(DaySlotCard oldWidget) {
@@ -273,10 +257,7 @@ class _DaySlotCardState extends State<DaySlotCard> {
         excludeSemantics: true,
         child: Row(
           children: [
-            SlotThumbnail(
-              exerciseId: _draft.exerciseId,
-              selection: _draft.catalog,
-            ),
+            SlotThumbnail(selection: _draft.catalog),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

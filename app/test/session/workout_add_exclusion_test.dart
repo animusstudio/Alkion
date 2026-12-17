@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import '../support/catalog_rows.dart';
 import '../support/screen_harness.dart';
 
 const _transition = Duration(milliseconds: 300);
@@ -17,26 +18,28 @@ void main() {
     'ordinary workout Add still excludes an exercise already in the session',
     (tester) async {
       final store = ScreenHarness();
-      await store.open(tester, seed: (_) async {});
+      // A custom exercise in its synthetic catalog context, already in the
+      // workout.
+      await store.open(
+        tester,
+        seed: (db) =>
+            seedExercise(db, 'curl', 'Synthetic machine curl', compound: false),
+      );
       addTearDown(store.close);
       late Exercise exercise;
       await tester.runAsync(() async {
-        final repo = ExerciseRepository.local(store.database);
-        final id = await repo.createExercise(
-          ExerciseDraft(
-            name: 'Synthetic machine curl',
-            equip: null,
-            compound: false,
-            defaultWarmupSets: 0,
-            defaultWorkingSets: 1,
-            defaultRepLow: 8,
-            defaultRepHigh: 8,
-          ),
-        );
-        exercise = (await repo.byId(id))!;
+        exercise = (await ExerciseRepository.local(
+          store.database,
+        ).byId('curl'))!;
       });
+      final selection = syntheticSelection(
+        'curl',
+        label: 'Synthetic machine curl',
+        externalLoad: true,
+      );
       final block = BlockState(
         exercise: exercise,
+        catalogSelection: selection,
         resolved: ResolvedSlot(
           exercise: exercise,
           workSets: 1,
@@ -47,16 +50,7 @@ void main() {
           rirHigh: null,
         ),
         warmupSets: [],
-        workingSets: [
-          SetState(
-            id: 'pending',
-            weightKg: 20,
-            reps: 8,
-            rir: null,
-            isWarmup: false,
-            done: false,
-          ),
-        ],
+        workingSets: [syntheticLiveSet('pending', selection, reps: '8')],
         expanded: true,
       );
       final controller = ActiveSessionController()

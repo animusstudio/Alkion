@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/session/active_session_controller.dart';
+import 'package:alkion/session/catalog_set_values_editor.dart';
 import 'package:alkion/session/exercise_block.dart';
 import 'package:alkion/session/live_set_card.dart';
 import 'package:alkion/session/set_line.dart';
@@ -12,9 +13,19 @@ import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/widgets/pr_badge.dart';
 
 import '../support/app_fonts.dart';
+import '../support/catalog_rows.dart';
 import '../support/l10n_harness.dart';
 import '../support/layout_expect.dart';
 
+/// The bench block's selection: an external load, so its sets can be the
+/// top set and a PR.
+final _bench = syntheticSelection(
+  'e1',
+  label: 'Bench Press',
+  externalLoad: true,
+);
+
+/// A catalog block of two 60 kg × 8 sets, as the live workout holds it.
 BlockState _block({bool firstDone = false, bool expanded = true}) {
   const exercise = Exercise(
     id: 'e1',
@@ -34,28 +45,39 @@ BlockState _block({bool firstDone = false, bool expanded = true}) {
       rirLow: 1,
       rirHigh: 2,
     ),
+    catalogSelection: _bench,
     warmupSets: [],
     workingSets: [
-      SetState(
-        id: 's1',
-        weightKg: 60,
-        reps: 8,
-        rir: 1,
-        isWarmup: false,
-        done: firstDone,
-      ),
-      SetState(
-        id: 's2',
-        weightKg: 60,
-        reps: 8,
-        rir: 1,
-        isWarmup: false,
-        done: false,
-      ),
+      syntheticLiveSet('s1', _bench, load: '60', reps: '8', rir: 1)
+        ..done = firstDone,
+      syntheticLiveSet('s2', _bench, load: '60', reps: '8', rir: 1),
     ],
     expanded: expanded,
   );
 }
+
+/// [block]'s best load in the bench context: the baseline a PR beats.
+void _baseline(BlockState block, String kg) =>
+    block.catalogBaselines[_bench.compatibilityKey] =
+        CatalogMetricEvidence.fromInput(
+          kg,
+          metric: 'reported_load',
+          unit: 'kg',
+        );
+
+/// The live set's values editor, applying each metric change to the set's
+/// evidence as the controller does (`updateCatalogMetric`).
+Widget _editor(SetState set) => CatalogSetValuesEditor(
+  evidence: set.catalog!,
+  unit: UnitService(),
+  onMetricChanged: (metric, text, unit) => set.catalog = CatalogSetEvidence(
+    selection: set.catalog!.selection,
+    metrics: {
+      ...set.catalog!.metrics,
+      metric: CatalogMetricEvidence.fromInput(text, metric: metric, unit: unit),
+    },
+  ),
+);
 
 CatalogSetEvidence _typed(String context, {bool logged = false}) =>
     CatalogSetEvidence(
@@ -141,6 +163,7 @@ void main() {
         onMarkNotDone: (_, __) {},
         onRemoveSet: (_, s) => removed.add(s.id),
         onMenu: (_) => menus++,
+        valuesEditorBuilder: _editor,
       ),
     ),
   );
@@ -159,7 +182,8 @@ void main() {
   testWidgets('tied top sets: only the first one is marked TOP', (
     tester,
   ) async {
-    final b = _block(firstDone: true)..bestKg = 100; // no PR: plain TOP tags
+    final b = _block(firstDone: true);
+    _baseline(b, '100'); // no PR: plain TOP tags
     b.workingSets[1].done = true; // both done at 60kg
     await tester.pumpWidget(host(b, live: null));
     await tester.pumpAndSettle();
@@ -175,7 +199,8 @@ void main() {
     tester,
   ) async {
     // A previous best below the tie makes the top set a PR.
-    final b = _block(firstDone: true)..bestKg = 50;
+    final b = _block(firstDone: true);
+    _baseline(b, '50');
     b.workingSets[1].done = true;
     await tester.pumpWidget(host(b, live: null));
     await tester.pumpAndSettle();
@@ -183,17 +208,6 @@ void main() {
       find.descendant(of: find.byType(SetLine), matching: find.byType(PRBadge)),
       findsOneWidget,
     );
-  });
-
-  test('topSetIdOf: a weight tie goes to more reps, then the earliest set', () {
-    final b = _block(firstDone: true);
-    b.workingSets[1]
-      ..done = true
-      ..reps = 10;
-    expect(topSetIdOf(b, 60), 's2');
-    b.workingSets[1].reps = 8;
-    expect(topSetIdOf(b, 60), 's1');
-    expect(topSetIdOf(b, 0), isNull);
   });
 
   testWidgets('a long press on the header reports it', (tester) async {
@@ -212,6 +226,7 @@ void main() {
             onRir: (_, __, ___) {},
             onMarkNotDone: (_, __) {},
             onMenu: (_) {},
+            valuesEditorBuilder: _editor,
             onLongPressHeader: () => longPresses++,
           ),
         ),
@@ -286,7 +301,7 @@ void main() {
     await tester.drag(find.byType(SetLine), const Offset(-600, 0));
     await tester.pumpAndSettle();
     await tester.drag(
-      find.byKey(const Key('live-weight')),
+      find.byKey(const Key('catalog-ruler-reported_load')),
       const Offset(-100, 0),
     );
     await tester.pumpAndSettle();
@@ -343,7 +358,7 @@ void main() {
     await tester.pumpWidget(host(block));
     await tester.pumpAndSettle();
     await tester.fling(
-      find.byKey(const Key('live-weight')),
+      find.byKey(const Key('catalog-ruler-reported_load')),
       const Offset(-120, 0),
       3000,
     );
@@ -385,6 +400,7 @@ void main() {
                 onMarkNotDone: (_, __) {},
                 onRemoveSet: (_, __) {},
                 onMenu: (_) {},
+                valuesEditorBuilder: _editor,
               ),
             ),
           ),

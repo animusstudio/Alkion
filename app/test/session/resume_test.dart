@@ -1,10 +1,16 @@
 import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:alkion/data/exercise_repository.dart' show catalogBytesRequired;
 import 'package:alkion/data/finished_session_store.dart';
 import 'package:alkion/data/models.dart';
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/resume.dart';
+import 'package:alkion/store/local_store.dart' show StoreException;
+
+import '../support/catalog_rows.dart';
+import '../support/screen_harness.dart' show syntheticLoadText;
 
 FinishedSession fin({
   String id = 'S',
@@ -30,8 +36,25 @@ FinishedSession fin({
 Exercise ex(String id) =>
     Exercise(id: id, name: id, slug: id, compound: true, isTemplate: false);
 
+/// The catalog selection of [exId]'s blocks and rows.
+CatalogSelectionEvidence selection(String exId) =>
+    syntheticSelection(exId, label: exId, externalLoad: true);
+
+/// [w] kg × [reps] as catalog evidence in [exId]'s selection.
+CatalogSetEvidence evidence(String exId, double w, int reps) =>
+    syntheticSetEvidence(
+      exId,
+      syntheticLoadText(w),
+      '$reps',
+      selection: selection(exId),
+    );
+
+/// A catalog block of [exId]: its selection, and each set's weight and reps
+/// as its catalog evidence.
 BlockState block(String exId, List<SetState> warm, List<SetState> work) =>
     BlockState(
+      blockId: 'block-$exId',
+      catalogSelection: selection(exId),
       exercise: ex(exId),
       resolved: ResolvedSlot(
         exercise: ex(exId),
@@ -42,8 +65,12 @@ BlockState block(String exId, List<SetState> warm, List<SetState> work) =>
         rirLow: 1,
         rirHigh: 2,
       ),
-      warmupSets: warm,
-      workingSets: work,
+      warmupSets: [
+        for (final s in warm) s..catalog = evidence(exId, s.weightKg, s.reps),
+      ],
+      workingSets: [
+        for (final s in work) s..catalog = evidence(exId, s.weightKg, s.reps),
+      ],
       expanded: true,
       bestKg: 90,
     );
@@ -63,6 +90,8 @@ SetState mkSet(
   done: done,
 );
 
+/// A stored catalog row of [exId]'s block; with [catalog] false, a row
+/// without catalog data (no profile the app opens holds one).
 LoggedSet row(
   String id,
   String exId,
@@ -71,6 +100,7 @@ LoggedSet row(
   int reps = 5,
   int? rir = 1,
   bool warmup = false,
+  bool catalog = true,
 }) => LoggedSet(
   id: id,
   exerciseId: exId,
@@ -81,6 +111,8 @@ LoggedSet row(
   isWarmup: warmup,
   isTopSet: false,
   isPr: false,
+  catalog: catalog ? evidence(exId, w, reps) : null,
+  blockId: catalog ? 'block-$exId' : null,
 );
 
 /// Snapshot: row block first (t1 done, t2 planned), then bench (w1, s1, s2
@@ -303,6 +335,8 @@ void main() {
       expect(s2.reps, 6);
       expect(s2.rir, 2);
       expect(s2.done, isTrue);
+      expect(s2.catalog!.metrics['reported_load']!.raw, '97.5');
+      expect(s2.catalog!.metrics['repetitions']!.raw, '6');
     });
 
     test('a set deleted in History is dropped', () {
@@ -316,19 +350,65 @@ void main() {
       );
     });
 
-    test('sets added in History join their block in set order', () {
+    test('sets added in History come back as one run of their block and '
+        'context, in set order', () {
       final rows = unchangedRows()
         ..add(row('h2', 'bench', 6, w: 80, reps: 10))
         ..add(row('h1', 'bench', 5, w: 80, reps: 10));
-      final bench = mergeLoggedSets(snapshot(), rows).draft.blocks[1];
-      expect(bench.workingSets.map((s) => s.id), [
+      final m = mergeLoggedSets(snapshot(), rows);
+      expect(m.draft.blocks[1].workingSets.map((s) => s.id), [
         's1',
         's2',
         's3',
-        'h1',
-        'h2',
       ]);
-      expect(bench.workingSets.last.done, isTrue);
+      expect(m.unmatched.single.exerciseId, 'bench');
+      expect(m.unmatched.single.rows.map((r) => r.id), ['h1', 'h2']);
+    });
+
+    test('a run ends where the block or the context changes', () {
+      final rows = unchangedRows()
+        ..add(row('h3', 'bench', 8))
+        ..add(row('x1', 'curl', 7, w: 20))
+        ..add(row('h2', 'bench', 6))
+        ..add(row('h1', 'bench', 5));
+      final m = mergeLoggedSets(snapshot(), rows);
+      expect(
+        m.unmatched.map(
+          (u) => '${u.exerciseId}: ${u.rows.map((r) => r.id).join(' ')}',
+        ),
+        ['bench: h1 h2', 'curl: x1', 'bench: h3'],
+      );
+    });
+
+    test('a block without a selection or a row without catalog data fails '
+        'as catalog_bytes_required', () {
+      Matcher refused() => throwsA(
+        isA<StoreException>().having(
+          (e) => e.category,
+          'category',
+          catalogBytesRequired,
+        ),
+      );
+      final source = snapshot();
+      final dips = source.blocks.last;
+      source.blocks.last = BlockState(
+        exercise: dips.exercise,
+        resolved: dips.resolved,
+        warmupSets: [],
+        workingSets: [for (final s in dips.workingSets) s..catalog = null],
+        expanded: true,
+      );
+      expect(() => mergeLoggedSets(source, unchangedRows()), refused());
+
+      final rows = unchangedRows();
+      rows.last = row('t1', 'row', 1, w: 50, catalog: false);
+      expect(() => mergeLoggedSets(snapshot(), rows), refused());
+
+      // Control: the same snapshot and rows with their catalog data merge.
+      expect(
+        mergeLoggedSets(snapshot(), unchangedRows()).draft.blocks,
+        hasLength(3),
+      );
     });
 
     test(
@@ -376,6 +456,10 @@ void main() {
         ..add(row('s2', 'bench', 3, w: 97.5));
       mergeLoggedSets(source, rows);
       expect(source.blocks[1].workingSets[1].weightKg, 95);
+      expect(
+        source.blocks[1].workingSets[1].catalog!.metrics['reported_load']!.raw,
+        '95',
+      );
     });
   });
 

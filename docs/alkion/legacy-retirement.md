@@ -35,18 +35,38 @@ Deferred, by owner decision on 2026-11-30:
 
 - The inert legacy fields `Exercise.muscleGroup`, `ExerciseDraft.muscleGroup`,
   `baseWeightKg` and `plateStepKg` stay in code and columns until after wave 2
-  integration, because other plans still read them. `watchPrTopSets` stays and
-  always emits `{}`; `bestTopSet`, `lastTopSetEvidence` and `topSetIndex` stay
-  with catalog-only bodies. Done on 2026-12-05 by the
+  integration, because other plans still read them. `watchPrTopSets` was to
+  stay, always emitting `{}`, and `bestTopSet`, `lastTopSetEvidence` and
+  `topSetIndex` with catalog-only bodies. Done on 2026-12-05 by the
   [store follow-ups](../plans/2026-12-05-store-follow-ups.md): the fields,
-  their evidence companions and `watchPrTopSets` are deleted. The columns stay,
-  and so do the catalog-only top-set readers.
+  their evidence companions and `watchPrTopSets` are deleted. The columns stay.
+  The catalog-only top-set readers went on 2026-12-17 (below).
 - Data-layer refusal of non-catalog writes moves to the wave-3 catalog send
   plan. Done there: writes without catalog bytes are refused from schema 5
   ([storage](storage.md#legacy-profile-gate)).
 - 13 Animus native-send reopen tests are skipped until wave 3 restores
   catalog-send coverage. Done there: they run on catalog workouts and no send
   test is skipped.
+
+The [catalog send follow-ups](../plans/2026-12-17-catalog-send-follow-ups.md)
+(2026-12-17) remove the paths that handled an exercise, plan slot or set
+without catalog data, which no profile the app opens can hold:
+
+- The live workout's native paths: a block without a selection (`buildBlock`),
+  its sets, suggestions and top-set readers (`topSetIndex`, `bestTopSet`,
+  `lastTopSetEvidence`, `liveTopOf`), and the native repeat and routine
+  branches. A call without a selection now fails with `catalog_bytes_required`
+  before anything is stored ([storage](storage.md#legacy-profile-gate)).
+- Resume's native merge; History's native set editor (`SetEditorSheet`,
+  `SetValuesEditor`, `showNumberEntrySheet`) and its native add and edit; the
+  fallbacks of the day view, Today (`resolveFreshPrescription`), the slot
+  summary (`resolveRepPair`) and the day editor.
+- The unused SQL builders `insertSetOp`, `updateSetOp`, `deleteSetOp`,
+  `slotUpsertOp` and `reconcileDay`, and the test-only schema-4 fixture store.
+- In-app restore refuses a backup the legacy check would refuse, as
+  `restore_backup_legacy_profile` ([backup](backup.md#version-floor)).
+
+History and the export still display such rows read-only.
 
 ## Runtime and delivery removal
 

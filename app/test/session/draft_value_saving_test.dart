@@ -203,7 +203,7 @@ final class _World {
     bool upgrade = false,
   }) async {
     final temp = await Directory.systemTemp.createTemp('alkion-draft-value-');
-    final store = await FixtureDatabase.open(temp, catalog: true);
+    final store = await FixtureDatabase.open(temp);
     final clock = _Clock();
     final db = _Db(store, clock);
     final w = _World._(temp, store, db, _Drafts(db, clock), clock);
@@ -366,7 +366,7 @@ final class _World {
   /// again, the store is closed and opened again from its files.
   Future<void> endAndReopen() async {
     await store.close();
-    store = await FixtureDatabase.open(temp, catalog: true);
+    store = await FixtureDatabase.open(temp);
   }
 
   Future<void> close() async {
@@ -566,6 +566,7 @@ void main() {
           w.row.exercise,
           sessionRepo: SessionRepository.local(w.store),
           allowRepeat: true,
+          catalogSelection: w.row.selection,
         ),
         'add exercise': () async {
           final catalog = CatalogExecutionRepository.local(w.store);

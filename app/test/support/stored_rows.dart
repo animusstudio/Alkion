@@ -35,6 +35,12 @@ Map<String, Object?> dataOf(Uint8List bytes) =>
 /// and no outbox entry. [data] maps table names to rows that carry an `id`;
 /// unknown tables and fields a table does not have are skipped. The row ids
 /// are the stored ids. Returns the stored ids per table.
+///
+/// It writes the rows as given, through `putRecord`, past the write refusal:
+/// an exercise, plan slot or set without catalog bytes is planted as is, so
+/// a test can show what a branch for such rows does. Pass
+/// `catalogStoredRows(data)` (`catalog_rows.dart`) for rows a current
+/// profile can hold.
 Future<Map<String, List<String>>> seedStoredRows(
   LocalDatabase db,
   Map<String, Object?> data,

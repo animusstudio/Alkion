@@ -6,6 +6,39 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Catalog send follow-ups: host checks, 2026-12-17
+
+[Plan](../plans/2026-12-17-catalog-send-follow-ups.md), branch
+`chore/catalog-send-follow-ups-20261217` (baseline `1b299c55`), code at `d87fdf06`.
+Contracts: [storage](storage.md#legacy-profile-gate), [backup](backup.md#version-floor),
+[catalog workout send](animus-workout-upload.md#rejections). Commits, review verdicts and
+mutation checks per task are in the plan's task state.
+
+- PASS on the host at `d87fdf06`: `make -C app test TEST=--concurrency=2` (5,781 passed,
+  6 skipped), `make -C app test TEST='test/alkion test/layout test/l10n'` (1,271 passed),
+  `make -C app test TEST='test/animus test/ui/animus_workout_send_test.dart'` (676 passed,
+  3 skipped: the opt-in live checks), `make -C app analyze`, `make -C app format`,
+  `python3 -m unittest discover -s tests -p 'test_*.py'` (51 passed),
+  `make -C app alkion-store-recovery` (36 cases). One review per task.
+- What was checked: tests run on the current schema with the write refusal active, and
+  the fixture store refuses a row without catalog data unless a test opts out by name
+  (F1, F2, F5); the live workout, resume, History, the day view and Today refuse a block
+  or set without a selection before anything is stored, and the unused builders are gone
+  (F3, F4); in-app restore refuses a backup the open-time legacy gate would refuse,
+  through Profile restore, first-use restore and the legacy profile screen, with the
+  support root unchanged byte for byte, and the host verifier reports that refusal
+  (F6 to F8); the 401, 409 and 403 messages follow the stored status, also for a reply
+  met on another workout's definition write (F9); the captured null start finish (case
+  57) and its replay (58) are replayed and the app's own bytes equal case 57 (F10).
+- Limits: no live check against an Animus server and no device check; host PASS is not
+  device qualification. A definition the server does not have answers the same 403 as
+  another data space, so it reads "Wrong Animus account" until the server gives a
+  distinct reason. Details shows no server reason for a 409. The tap-target and 320 dp
+  layout checks of the History catalog editor and the 5 lb ruler step of a catalog load
+  lost their tests with the native History sheet and have no catalog twin. Seen and not
+  changed: a set added in History to an exercise that is not last in the workout reads
+  back as a second block of that exercise; owed History writes live in memory only.
+
 ## Catalog workout send: host checks, 2026-12-17
 
 [Plan](../plans/2026-11-23-catalog-workout-send.md), branch `feat/catalog-workout-send-20261216`

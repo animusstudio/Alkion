@@ -136,6 +136,8 @@ void main() {
       final h = await StoreHarness.open('export-history');
       try {
         await seedPrivateWork(h.store);
+        // Rows without catalog bytes, on purpose: the export's branch for sets
+        // without catalog evidence (exact `weight_kg`/`reps` text).
         await seedStoredRows(h.store, richData(withoutSet5: true));
         await seedStoredRows(h.store, fixtureData(seams));
         final service = ExportService(h.store);
@@ -240,7 +242,9 @@ void main() {
     () async {
       final h = await StoreHarness.open('export-history-ties');
       try {
-        // set2 takes set1's ordinal: a tie inside one exercise of s1.
+        // set2 takes set1's ordinal: a tie inside one exercise of s1. Rows
+        // without catalog bytes, on purpose: the export's order and tie
+        // branch for sets without catalog evidence.
         await seedStoredRows(
           h.store,
           richData(id: 'set2', edit: {'set_number': 1, 'weight_kg': '82.5000'}),

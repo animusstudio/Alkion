@@ -1,3 +1,4 @@
+import '../support/catalog_rows.dart';
 import '../support/screen_harness.dart';
 import 'dart:async';
 import 'dart:io';
@@ -43,11 +44,32 @@ void main() {
     String exerciseId,
     int n, {
     bool warmup = false,
-  }) => db.execute(
-    'INSERT INTO sets (id, session_id, exercise_id, set_number, weight_kg, reps, rir, '
-    'is_warmup, is_top_set, is_pr) VALUES (?, ?, ?, ?, ?, 5, 1, ?, 0, 0)',
-    [id, sessionId, exerciseId, n, '50.00', warmup ? 1 : 0],
-  );
+  }) {
+    // A catalog set of the exercise's synthetic custom context, as every
+    // set on a profile the app opens carries.
+    final catalog = syntheticSetFields(
+      exerciseId,
+      '50.00',
+      '5',
+      blockId: '$sessionId-$exerciseId',
+    );
+    return db.execute(
+      'INSERT INTO sets (id, session_id, exercise_id, set_number, weight_kg, reps, rir, '
+      'is_warmup, is_top_set, is_pr, tracking_context_id, block_id, '
+      'catalog_set_bytes) VALUES (?, ?, ?, ?, ?, 5, 1, ?, 0, 0, ?, ?, ?)',
+      [
+        id,
+        sessionId,
+        exerciseId,
+        n,
+        '50.00',
+        warmup ? 1 : 0,
+        catalog['tracking_context_id'],
+        catalog['block_id'],
+        catalog['catalog_set_bytes'],
+      ],
+    );
+  }
 
   test('no history: returns null', () async {
     expect(await repo.lastTrainedExerciseId(), isNull);

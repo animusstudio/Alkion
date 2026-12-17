@@ -32,6 +32,7 @@ import 'package:alkion/widgets/fit_label.dart';
 import '../support/l10n_harness.dart';
 import '../support/app_fonts.dart';
 import '../support/layout_expect.dart';
+import '../support/catalog_rows.dart';
 import '../support/fake_stores.dart';
 import '../support/screen_harness.dart' as real;
 import '../alkion/domains/prepared_intent_retry_test.dart' show FaultDatabase;
@@ -84,12 +85,44 @@ const _compound = Exercise(
   isTemplate: false,
 );
 
+/// A block of [ex], as the app builds one: it carries a selection (its
+/// first typed set's, else [ex]'s synthetic one), and a set given without
+/// typed evidence gets the evidence of its own weight and reps under it.
 BlockState _block({
   required List<SetState> warm,
   required List<SetState> work,
   Exercise ex = _compound,
+}) {
+  final selection =
+      [
+        ...warm,
+        ...work,
+      ].map((s) => s.catalog?.selection).nonNulls.firstOrNull ??
+      syntheticSelection(ex.id, label: ex.name, externalLoad: true);
+  for (final set in [...warm, ...work]) {
+    if (set.catalog != null) continue;
+    set
+      ..catalog = syntheticSetEvidence(
+        ex.id,
+        real.syntheticLoadText(set.weightKg),
+        '${set.reps}',
+        selection: selection,
+      )
+      ..weightKg = 0
+      ..reps = 0
+      ..weightUnavailable = true;
+  }
+  return _blockOf(warm: warm, work: work, ex: ex, selection: selection);
+}
+
+BlockState _blockOf({
+  required List<SetState> warm,
+  required List<SetState> work,
+  required Exercise ex,
+  required CatalogSelectionEvidence selection,
 }) => BlockState(
   exercise: ex,
+  catalogSelection: selection,
   targetRepRange: (low: 8, high: 10),
   resolved: ResolvedSlot(
     exercise: ex,
@@ -193,7 +226,7 @@ void main() {
   setUpAll(preloadAppFonts);
   for (final range in [null, (low: 5, high: 9)]) {
     testWidgets(
-      'legacy target $range survives draft separately from default actual seeds',
+      'target $range survives draft separately from default actual seeds',
       (tester) async {
         final harness = real.ScreenHarness();
         addTearDown(harness.close);
@@ -201,7 +234,7 @@ void main() {
         await tester.runAsync(
           () => harness.settings.setRepEntry(RepEntry.range),
         );
-        final original = buildBlock(
+        final original = buildCatalogBlock(
           resolved: const ResolvedSlot(
             exercise: _compound,
             workSets: 1,
@@ -211,6 +244,7 @@ void main() {
             rirLow: null,
             rirHigh: null,
           ),
+          selection: _typedEvidence().selection,
           repRange: range,
         );
         final observations = original.workingSets.single.toJson();
@@ -236,7 +270,11 @@ void main() {
         );
         if (range != null) expect(find.text('5–9'), findsOneWidget);
         expect(restored.workingSets.single.toJson(), observations);
-        expect(restored.workingSets.single.reps, 8);
+        expect(
+          restored.workingSets.single.catalog!.metrics,
+          isEmpty,
+          reason: 'neither the resolved seed nor a range target is an actual',
+        );
         await _teardown(tester);
       },
     );
@@ -428,12 +466,16 @@ void main() {
         SessionManager? manager;
         final releases = <Completer<void>>[];
         try {
+          // Bench as a custom definition whose synthetic context pins
+          // the block's selection.
           await harness.open(
             tester,
-            seed: (db) => db.execute(
-              'INSERT INTO exercises (id,name,is_template) VALUES (?,?,0)',
-              ['bench', 'Bench'],
-            ),
+            seed: (db) => real.seedExercise(db, 'bench', 'Bench'),
+          );
+          final bench = syntheticSelection(
+            'bench',
+            label: 'Bench',
+            externalLoad: true,
           );
           late Zone zone;
           late FaultDatabase database;
@@ -453,16 +495,14 @@ void main() {
                       ex: _bench,
                       warm: [],
                       work: [
-                        SetState(
-                          id: 'finish-set',
-                          weightKg: 20,
-                          reps: 5,
+                        syntheticLiveSet(
+                          'finish-set',
+                          bench,
                           rir: 1,
-                          isWarmup: false,
                           done: true,
                         ),
                       ],
-                    ),
+                    )..catalogSelection = bench,
                   ],
                 ),
               );
@@ -613,7 +653,7 @@ void main() {
           );
           final operations = await tester.runAsync(
             () => harness.database.getAll(
-              "SELECT * FROM operations WHERE action='workoutFinish'",
+              "SELECT * FROM operations WHERE action='catalogWorkoutFinish'",
             ),
           );
           final sets = await tester.runAsync(
@@ -623,7 +663,13 @@ void main() {
           expect(operations!.single['operation_id'], intent.action.operationId);
           expect(operations.single['input_hash'], intent.action.hash);
           expect(sets!.single['id'], 'finish-set');
-          expect(sets.single['reps'], 5);
+          final stored = await tester.runAsync(
+            () => storedCatalogSet(
+              harness.database,
+              sets.single['catalog_set_bytes'] as Object,
+            ),
+          );
+          expect(stored!.metrics['repetitions']!.raw, '5');
           expect(manager!.lastFinished!.sessionId, intent.action.target.id);
           expect(tester.takeException(), isNull);
         } finally {
@@ -849,21 +895,21 @@ void main() {
     // ~180 dp/s: comfortably above the 120 dp/s zoom-in threshold and below
     // the 300 dp/s fling dead zone, so it stays a plain 2-step coarse swipe.
     await tester.timedDrag(
-      find.byKey(const Key('live-weight')),
+      find.byKey(const Key('catalog-ruler-reported_load')),
       const Offset(-2 * RulerPicker.defaultItemExtent, 0),
       const Duration(milliseconds: 800),
     );
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100)); // let the tape snap
     }
-    expect(s0.weightKg, 102);
+    expect(syntheticLoadOf(s0), '102');
 
     await tester.tap(find.byType(SetLine));
     await tester.pump();
 
     expect(tester.takeException(), isNull);
-    expect(s0.weightKg, 102);
-    expect(s1.weightKg, 120);
+    expect(syntheticLoadOf(s0), '102');
+    expect(syntheticLoadOf(s1), '120');
     expect(controller.liveSet!.set.id, 's1');
 
     await _teardown(tester);
@@ -873,52 +919,6 @@ void main() {
   // value tick (saved by its timed save); on a logged set it stays an
   // immediate change.
   for (final logged in [false, true]) {
-    testWidgets('the weight ruler reports '
-        '${logged ? 'immediate changes on a logged set' : 'value ticks'}', (
-      tester,
-    ) async {
-      final controller = ActiveSessionController();
-      final s0 = SetState(
-        id: 's0',
-        weightKg: 100,
-        reps: 8,
-        rir: 1,
-        isWarmup: false,
-        done: logged,
-      );
-      final s1 = SetState(
-        id: 's1',
-        weightKg: 120,
-        reps: 8,
-        rir: 1,
-        isWarmup: false,
-        done: false,
-      );
-      controller.seedForTest(
-        _draftWith([
-          _block(warm: [], work: [s0, s1]),
-        ]),
-      );
-      if (logged) controller.focusSet(s0);
-      await tester.pumpWidget(_harness(controller));
-      await tester.pump(const Duration(milliseconds: 400));
-      final heard = <bool>[];
-      controller.addListener(() => heard.add(controller.notifyingValueTick));
-      await tester.timedDrag(
-        find.byKey(const Key('live-weight')),
-        const Offset(-2 * RulerPicker.defaultItemExtent, 0),
-        const Duration(milliseconds: 800),
-      );
-      for (var i = 0; i < 10; i++) {
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-      expect(s0.weightKg, 102);
-      expect(heard, isNotEmpty);
-      expect(heard, everyElement(!logged));
-      expect(tester.takeException(), isNull);
-      await _teardown(tester);
-    });
-
     testWidgets('the catalog load ruler reports '
         '${logged ? 'immediate changes on a logged set' : 'value ticks'}', (
       tester,
@@ -1055,6 +1055,90 @@ void main() {
     );
   }
 
+  // Catalog send follow-ups D3 and F3: no block the app builds lacks a
+  // selection, so Add set (the block menu) and Add warm-up (a set's menu) on
+  // one show the existing save failure and change nothing.
+  testWidgets('Add set and Add warm-up on a block without a selection show '
+      'the save failure and change nothing', (tester) async {
+    real.setPhone(tester, width: 412, height: 2400);
+    final l = lookupAppLocalizations(const Locale('en'));
+    final controller = ActiveSessionController();
+    addTearDown(controller.dispose);
+    final squat = _block(
+      warm: [],
+      work: [
+        SetState(
+          id: 'q1',
+          weightKg: 100,
+          reps: 8,
+          rir: 1,
+          isWarmup: false,
+          done: false,
+        ),
+      ],
+    );
+    // Logged, so the live card stays on the catalog block.
+    final native = BlockState(
+      exercise: _bench,
+      resolved: const ResolvedSlot(
+        exercise: _bench,
+        workSets: 1,
+        warmupSets: 0,
+        repLow: 8,
+        repHigh: 10,
+        rirLow: 1,
+        rirHigh: 1,
+      ),
+      warmupSets: [],
+      workingSets: [
+        SetState(
+          id: 'b1',
+          weightKg: 80,
+          reps: 8,
+          rir: 1,
+          isWarmup: false,
+          done: true,
+        ),
+      ],
+      expanded: true,
+    );
+    controller.seedForTest(_draftWith([squat, native]));
+    final before = jsonEncode(controller.draft.toJson());
+    final edited = controller.hasEdits;
+    await tester.pumpWidget(_harness(controller));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    Future<void> pick(String menu, String label) async {
+      await tester.ensureVisible(find.byKey(ValueKey(menu)));
+      await tester.tap(find.byKey(ValueKey(menu)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text(label));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    await pick('block-menu-bench', l.sessionAddSet);
+    expect(find.text(l.catalogSaveFailed), findsOneWidget);
+    expect(jsonEncode(controller.draft.toJson()), before);
+    expect(controller.hasEdits, edited);
+    await tester.pump(const Duration(seconds: 5));
+
+    await pick('set-menu-b1', l.sessionAddWarmupSet);
+    expect(find.text(l.catalogSaveFailed), findsOneWidget);
+    expect(jsonEncode(controller.draft.toJson()), before);
+    expect(controller.hasEdits, edited);
+    await tester.pump(const Duration(seconds: 5));
+
+    // Control: on the catalog block both add a set.
+    await pick('block-menu-squat', l.sessionAddSet);
+    await pick('set-menu-q1', l.sessionAddWarmupSet);
+    expect(squat.workingSets, hasLength(2));
+    expect(squat.warmupSets, hasLength(1));
+    expect(find.text(l.catalogSaveFailed), findsNothing);
+    await _teardown(tester);
+  });
+
   testWidgets('long-pressing a block header opens exercise reordering', (
     tester,
   ) async {
@@ -1103,56 +1187,6 @@ void main() {
     await _teardown(tester);
   });
 
-  testWidgets(
-    'switching sets mid-fling leaves the first set at the value shown',
-    (tester) async {
-      final controller = ActiveSessionController();
-      final s0 = SetState(
-        id: 's0',
-        weightKg: 100,
-        reps: 8,
-        rir: 1,
-        isWarmup: false,
-        done: false,
-      );
-      final s1 = SetState(
-        id: 's1',
-        weightKg: 120,
-        reps: 8,
-        rir: 1,
-        isWarmup: false,
-        done: false,
-      );
-      controller.seedForTest(
-        _draftWith([
-          _block(warm: [], work: [s0, s1]),
-        ]),
-      );
-
-      await tester.pumpWidget(_harness(controller));
-      await tester.pump(const Duration(milliseconds: 400));
-
-      await tester.fling(
-        find.byKey(const Key('live-weight')),
-        const Offset(-150, 0),
-        3000,
-      );
-      await tester.pump(const Duration(milliseconds: 16));
-      await tester.pump(const Duration(milliseconds: 16));
-      final shown = s0.weightKg;
-      await tester.tap(find.byType(SetLine));
-      for (var i = 0; i < 20; i++) {
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-
-      expect(tester.takeException(), isNull);
-      expect(controller.liveSet!.set.id, 's1');
-      expect(s0.weightKg, shown);
-      expect(s1.weightKg, 120);
-
-      await _teardown(tester);
-    },
-  );
   for (final mode in ['log', 'next']) {
     testWidgets('catalog $mode settles a fling on its own immutable evidence', (
       tester,
@@ -1392,8 +1426,8 @@ void main() {
         expect(tester.renderObject<RenderFitLabel>(title).ellipsized, isFalse);
         expect(tester.getSize(title).height, greaterThan(50));
         final l = lookupAppLocalizations(Locale(language));
-        // The sub-label is the prescription alone: no muscle, no separator
-        // in front of it.
+        // The sub-label is the block's context alone: no muscle, no
+        // separator in front of it.
         for (final label in tester.widgetList<FitLabel>(
           find.byType(FitLabel),
         )) {
@@ -1404,7 +1438,7 @@ void main() {
           tester.getSize(find.byKey(const ValueKey('block-menu-ex1'))).height,
           greaterThanOrEqualTo(48),
         );
-        final reps = find.byKey(const Key('live-reps'));
+        final reps = find.byKey(const Key('catalog-ruler-repetitions'));
         await tester.ensureVisible(reps);
         await tester.pumpAndSettle();
         expect(
