@@ -397,6 +397,30 @@ void main() {
     );
   }
 
+  // Changes the stored selection of workout [id]: a constructed selection.
+  Future<void> rewrite(
+    String id,
+    void Function(Map<String, dynamic> data) change,
+  ) async {
+    final key = 'animus.native-workout.selection/1/$id';
+    final row = await store.get(
+      'SELECT revision,payload_bytes FROM local_state WHERE state_key=?',
+      [key],
+    );
+    final data =
+        jsonDecode(utf8.decode((row['payload_bytes'] as List).cast<int>()))
+            as Map<String, dynamic>;
+    change(data);
+    await store.writeTransaction(
+      (tx) => tx.putLocalState(
+        LocalStateKind.semanticSetting,
+        key,
+        localBytes(data),
+        expectedRevision: row['revision'] as int,
+      ),
+    );
+  }
+
   // A new local revision of the custom row: its personal groups, or only
   // whether it is compound, which leaves its definition as it was.
   Future<String> editRow({Set<String>? groups}) async {
@@ -789,9 +813,9 @@ void main() {
     ),
     (
       '34-workout-v1-definition',
-      AnimusWorkoutSendIssue.dependencyFailed,
+      AnimusWorkoutSendIssue.invalidValues,
       'definition_not_v2',
-      true,
+      false,
     ),
     (
       '21-workout-metric-key-outside-profile',
@@ -831,6 +855,37 @@ void main() {
             AnimusWorkoutSendStatus.needsReview,
           );
         }
+      },
+    );
+  }
+
+  for (final (reply, reason) in [
+    ('21-workout-metric-key-outside-profile', 'measurement_mismatch'),
+    ('34-workout-v1-definition', 'definition_not_v2'),
+  ]) {
+    test(
+      'a definition refused for $reason keeps its reason and is not sent again (C2)',
+      () async {
+        // Constructed: no capture holds a definition refused so; the
+        // captured refusal of a finish answers the custom row's create.
+        api.replies['03-definition-custom-row-create'] = reply;
+        await sender.send(await sender.select(session));
+        expect(api.posts, hasLength(3));
+        final refused = await state(session);
+        expect(refused.status, AnimusWorkoutSendStatus.needsReview);
+        expect(refused.issue, AnimusWorkoutSendIssue.invalidValues);
+        expect(refused.serverReason, reason);
+        expect(refused.canRetry, isFalse);
+        await reopen();
+        expect(
+          (await state(session)).issue,
+          AnimusWorkoutSendIssue.invalidValues,
+        );
+        expect((await state(session)).serverReason, reason);
+        api.replies.clear();
+        await sender.send(await state(session));
+        expect(api.posts, hasLength(3));
+        expect(api.gets, ['/v1/system/info']);
       },
     );
   }
@@ -987,6 +1042,39 @@ void main() {
       },
     );
   }
+
+  test(
+    'a frozen finish is retried and read back as frozen once its stored action no longer translates (C3)',
+    () async {
+      api.loseFinish = true;
+      await sender.send(await sender.select(session));
+      expect((await state(session)).status, AnimusWorkoutSendStatus.uncertain);
+      final exact = api.posts.last;
+      // Constructed: the stored finish loses its time evidence after the
+      // finish was frozen, so translating it again would be refused.
+      await rewrite(
+        session,
+        (data) =>
+            (data['finish']['input'] as Map).remove('finish_time_evidence'),
+      );
+      expect(
+        (await frozen(session)).translate,
+        throwsA(
+          isA<WorkoutUploadBlocked>().having(
+            (e) => e.issue,
+            'issue',
+            AnimusWorkoutSendIssue.missingTimeEvidence,
+          ),
+        ),
+      );
+      await sender.send(await state(session));
+      expect(api.posts, hasLength(5));
+      expect(api.posts.last, exact);
+      final result = await state(session);
+      expect(result.status, AnimusWorkoutSendStatus.sent);
+      expect(result.readBackVerified, isTrue);
+    },
+  );
 
   test(
     'a dependency denial stops before the finish, then the same attempt retries after the grant returns (C3)',
@@ -1442,6 +1530,158 @@ void main() {
       expect(selected.issue, AnimusWorkoutSendIssue.unsupportedDefinition);
       expect(selected.selectionId, isEmpty);
       expect(api.posts, isEmpty);
+    },
+  );
+
+  test(
+    'a definition its shared operation already wrote differently stops the send before any request',
+    () async {
+      final row = (await seed.setup('custom_row')).exercise.id;
+      final pulls = await seed.workout('40-workout-stale-definition-revision');
+      // No capture holds a finish of this workout pinning the first
+      // revision: its reply is lost.
+      api.uncaptured.add(pulls);
+      await sender.send(await sender.select(pulls));
+      expect(api.posts, hasLength(2));
+      final gets = api.gets.length;
+      final selected = await sender.select(session);
+      expect(
+        (await frozen(session)).definitions.last['operation_id'],
+        (await frozen(pulls)).definitions.single['operation_id'],
+      );
+      // Constructed: every selection of one exercise revision freezes the
+      // same definition; this one is changed after it was frozen, so it
+      // differs from what their shared operation wrote.
+      await rewrite(
+        session,
+        (data) => data['execution_definitions'][row]['personalGroups'] = [
+          'Synthetic group',
+          'Synthetic pulls',
+        ],
+      );
+      await sender.send(selected);
+      // The press and the hold come first, and are not written either.
+      expect(api.posts, hasLength(2));
+      expect(api.gets, hasLength(gets));
+      final refused = await state(session);
+      expect(refused.status, AnimusWorkoutSendStatus.unsupported);
+      expect(refused.issue, AnimusWorkoutSendIssue.unsupportedDefinition);
+      expect(refused.canRetry, isFalse);
+    },
+  );
+
+  test(
+    'a workout whose definition a later workout edited and sent stays local instead of pinning the stale revision (C3)',
+    () async {
+      api.loseAt = 3;
+      await sender.send(await sender.select(session));
+      expect(api.posts, hasLength(3));
+      final create = api.posts[2];
+      final row = await editRow(groups: {'Synthetic group', 'Synthetic pulls'});
+      final later = await seed.workout('40-workout-stale-definition-revision');
+      // No capture holds a finish pinning the edit: its reply is lost.
+      api.uncaptured.add(later);
+      final next = await sender.select(later);
+      final selection = await frozen(later);
+      final translation = selection.translate();
+      final edit = selection.definitions.single['operation_id'] as String;
+      await sender.send(next);
+      // The lost create is resolved first with its own bytes (a constructed
+      // replay), then the edit is written at the revision it made.
+      expect(api.posts, hasLength(6));
+      expect(api.posts[3], create);
+      expect(
+        api.posts[4],
+        catalogCommandBytes(
+          translation.definitions.single.command(
+            operationId: edit,
+            baseRevision: 1,
+          ),
+        ).wire,
+      );
+      expect(
+        api.posts[5],
+        catalogCommandBytes(
+          translation.finishCommand(
+            definitionRevisions: {row: 2},
+            dependencies: [edit],
+          ),
+        ).wire,
+      );
+
+      // The first workout's definition is no longer the exercise's: it is
+      // neither pinned at its revision nor written over the edit.
+      await sender.send(await state(session));
+      expect(api.posts, hasLength(6));
+      expect(
+        await store.getAll(
+          'SELECT * FROM operation_attempts WHERE operation_id=?',
+          [(await frozen(session)).operationId],
+        ),
+        isEmpty,
+      );
+      final refused = await state(session);
+      expect(refused.status, AnimusWorkoutSendStatus.unsupported);
+      expect(refused.issue, AnimusWorkoutSendIssue.unsupportedDefinition);
+      expect(refused.canRetry, isFalse);
+      // The refusal is not stored: after a restart a tap refuses again
+      // before any request.
+      await reopen();
+      final gets = api.gets.length;
+      await sender.send(await state(session));
+      expect(api.posts, hasLength(6));
+      expect(api.gets, hasLength(gets));
+      expect(
+        (await state(session)).status,
+        AnimusWorkoutSendStatus.unsupported,
+      );
+    },
+  );
+
+  test(
+    'workouts sent out of order pin a later write of their own definition, and never write an older one over it (C3)',
+    () async {
+      // The first workout is selected at the custom row's first revision,
+      // the second at an edit, the third after the edit is undone.
+      final first = await sender.select(session);
+      final row = await editRow(groups: {'Synthetic group', 'Synthetic pulls'});
+      final pulls = await seed.workout('40-workout-stale-definition-revision');
+      final second = await sender.select(pulls);
+      await editRow(groups: {'Synthetic group'});
+      final third = await _finishController(
+        store,
+        (await ExerciseRepository.local(store).byId(row))!,
+        typed: await seed.setup('custom_row'),
+      );
+      // No capture holds a finish of these two workouts: their replies are
+      // lost.
+      api.uncaptured.addAll([pulls, third]);
+      await sender.send(await sender.select(third));
+      expect(api.posts, hasLength(2));
+      expect(
+        _command(api.posts.first)['operation_id'],
+        (await frozen(third)).definitions.single['operation_id'],
+      );
+
+      // The first workout's definition is the one written: pinned.
+      await sender.send(first);
+      expect(api.posts, hasLength(5));
+      expect(
+        [
+          for (final base in _finishOf(api.posts.last)['definition_bases'])
+            uploadMap(base)['revision'],
+        ],
+        [1, 1, 1],
+      );
+      expect((await state(session)).readBackVerified, isTrue);
+
+      // The second workout's is older than the one written: never written
+      // over it, nor pinned.
+      await sender.send(second);
+      expect(api.posts, hasLength(5));
+      final refused = await state(pulls);
+      expect(refused.status, AnimusWorkoutSendStatus.unsupported);
+      expect(refused.issue, AnimusWorkoutSendIssue.unsupportedDefinition);
     },
   );
 

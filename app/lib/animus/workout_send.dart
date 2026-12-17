@@ -221,8 +221,6 @@ final class AnimusWorkoutSender extends ChangeNotifier
             AnimusWorkoutSendIssue.unsupportedWorkout,
           );
         }
-        // The same commands every time: nothing is sent unless they translate.
-        final translation = selection.translate();
         final saved = await _repository.summary(selection);
         if (saved.status == AnimusWorkoutSendStatus.needsReview &&
             saved.issue == AnimusWorkoutSendIssue.invalidValues) {
@@ -232,6 +230,14 @@ final class AnimusWorkoutSender extends ChangeNotifier
         }
         await _repository.check(binding, selection);
         scopeCheck();
+        // A frozen finish is retried and read back as frozen, never
+        // translated again. Otherwise the same commands every time: nothing
+        // is sent unless they translate and every definition can be written.
+        final frozenFinish = await _repository.attempt(selection.operationId);
+        final translation = frozenFinish == null ? selection.translate() : null;
+        for (final definition in translation?.definitions ?? const []) {
+          await _checkDefinition(selection, binding, definition);
+        }
         final requests = _ForegroundRequests(
           this,
           selection,
@@ -243,36 +249,15 @@ final class AnimusWorkoutSender extends ChangeNotifier
         // including when retrying an existing selection after reconnecting.
         final info = await requests.get(['v1', 'system', 'info']);
         _requireCapability(info);
-        var attempt = await _repository.attempt(selection.operationId);
-        if (attempt == null) {
-          // Definitions first, then the finish pinning each acknowledged
-          // revision. Once frozen, the finish is never rebuilt.
-          final revisions = <String, int>{}, dependencies = <String>[];
-          for (final definition in translation.definitions) {
-            final written = await _definition(
+        final attempt =
+            frozenFinish ??
+            await _finish(
               requests,
               selection,
               binding,
-              definition,
-              selection.definitions.singleWhere(
-                    (d) => d['local_id'] == definition.exerciseId,
-                  )['operation_id']
-                  as String,
+              translation!,
               scopeCheck,
             );
-            revisions[definition.exerciseId] = written.revision;
-            if (written.operation case final String op) dependencies.add(op);
-          }
-          attempt = await _repository.freezeAttempt(
-            selection,
-            binding,
-            translation.finishCommand(
-              definitionRevisions: revisions,
-              dependencies: dependencies,
-            ),
-            scopeCheck,
-          );
-        }
         await _written(requests, selection, binding, attempt, scopeCheck);
         // A read failure after an acknowledged remote commit does not erase it.
         try {
@@ -322,6 +307,12 @@ final class AnimusWorkoutSender extends ChangeNotifier
               ? AnimusWorkoutSendStatus.needsReview
               : summary.status == AnimusWorkoutSendStatus.sent
               ? AnimusWorkoutSendStatus.sent
+              // Refused locally with nothing pending: it stays local, and a
+              // retry would refuse it again.
+              : summary.status == AnimusWorkoutSendStatus.ready &&
+                    (issue == AnimusWorkoutSendIssue.unsupportedWorkout ||
+                        issue == AnimusWorkoutSendIssue.unsupportedDefinition)
+              ? AnimusWorkoutSendStatus.unsupported
               : issue == AnimusWorkoutSendIssue.network ||
                     issue == AnimusWorkoutSendIssue.invalidResponse ||
                     issue == AnimusWorkoutSendIssue.localCommitUncertain ||
@@ -340,19 +331,49 @@ final class AnimusWorkoutSender extends ChangeNotifier
     return done.future;
   }
 
-  /// Writes [definition] unless this attachment already holds it as sent,
-  /// and returns the revision the finish pins, with the operation that wrote
-  /// it in this send, if one did: an earlier write needs no ordering.
-  Future<({int revision, String? operation})> _definition(
+  /// Definitions first, then the finish pinning each acknowledged revision,
+  /// frozen: once frozen, the finish is never rebuilt.
+  Future<WorkoutUploadAttempt> _finish(
     _ForegroundRequests requests,
     FrozenWorkoutSelection selection,
     Map<String, dynamic> binding,
-    CatalogDefinitionV2 definition,
-    String operationId,
+    CatalogWorkoutTranslation translation,
     void Function() current,
   ) async {
-    Map<String, dynamic> record(Map<String, dynamic> ack) =>
-        uploadMap(uploadMap(ack['record'])['definition_v2']);
+    final revisions = <String, int>{}, dependencies = <String>[];
+    final fresh = <String>{};
+    for (final definition in translation.definitions) {
+      final pinned = await _definition(
+        requests,
+        selection,
+        binding,
+        definition,
+        fresh,
+        current,
+      );
+      revisions[definition.exerciseId] = pinned.revision;
+      if (pinned.operation case final String op) dependencies.add(op);
+    }
+    return _repository.freezeAttempt(
+      selection,
+      binding,
+      translation.finishCommand(
+        definitionRevisions: revisions,
+        dependencies: dependencies,
+      ),
+      current,
+    );
+  }
+
+  /// Refuses [definition] before any request when it cannot be sent: its
+  /// operation wrote another command before, or the attachment holds a
+  /// write that supersedes it.
+  Future<void> _checkDefinition(
+    FrozenWorkoutSelection selection,
+    Map<String, dynamic> binding,
+    CatalogDefinitionV2 definition,
+  ) async {
+    final operationId = _operation(selection, definition);
     // The exercise's revision operation wrote it before, for this or another
     // selection: the same command or nothing.
     final own = await _repository.attempt(operationId);
@@ -369,36 +390,33 @@ final class AnimusWorkoutSender extends ChangeNotifier
           AnimusWorkoutSendIssue.unsupportedDefinition,
         );
       }
-      final held = await _repository.acknowledged(own) != null;
-      final ack = await _written(requests, selection, binding, own, current);
-      return (
-        revision: record(ack)['revision'] as int,
-        operation: held ? null : operationId,
+    }
+    if (await _stale(
+      definition,
+      operationId,
+      await _newest(binding, definition.exerciseId),
+      written: own != null && await _repository.acknowledged(own) != null,
+    )) {
+      throw const WorkoutUploadBlocked(
+        AnimusWorkoutSendIssue.unsupportedDefinition,
       );
     }
-    // What this attachment already wrote for the exercise: its newest
-    // acknowledged revision, then a write still unresolved at that revision,
-    // which is retried with its own operation id and bytes.
-    var revision = 0;
-    Object? body;
-    final earlier = await _repository.definitionAttempts(
-      binding,
-      definition.exerciseId,
-    );
-    for (final attempt in earlier) {
-      final ack = await _repository.acknowledged(attempt);
-      if (ack != null && (record(ack)['revision'] as int) > revision) {
-        revision = record(ack)['revision'] as int;
-        body = record(ack)['definition'];
-      }
-    }
-    for (final attempt in earlier) {
-      if (attempt.command['base_revision'] != revision ||
-          (await _repository.outcomes(attempt)).any(
-            (o) => o['kind'] == 'acknowledged' || o['kind'] == 'rejected',
-          )) {
-        continue;
-      }
+  }
+
+  /// Writes [definition] unless this attachment already holds it as sent,
+  /// and returns the revision the finish pins, with the operation that wrote
+  /// it when this send acknowledged it ([fresh]): an earlier write needs no
+  /// ordering.
+  Future<({int revision, String? operation})> _definition(
+    _ForegroundRequests requests,
+    FrozenWorkoutSelection selection,
+    Map<String, dynamic> binding,
+    CatalogDefinitionV2 definition,
+    Set<String> fresh,
+    void Function() current,
+  ) async {
+    Future<Map<String, dynamic>> written(WorkoutUploadAttempt attempt) async {
+      final held = await _repository.acknowledged(attempt) != null;
       final ack = await _written(
         requests,
         selection,
@@ -406,31 +424,110 @@ final class AnimusWorkoutSender extends ChangeNotifier
         attempt,
         current,
       );
-      revision = record(ack)['revision'] as int;
-      body = record(ack)['definition'];
-      break;
+      if (!held) fresh.add(attempt.operationId);
+      return ack;
     }
-    final command = definition.command(
-      operationId: operationId,
-      baseRevision: revision,
-    );
-    final sent = uploadMap(
-      jsonDecode(utf8.decode(catalogCommandBytes(command).wire)),
-    );
-    if (revision > 0 &&
-        catalogCanonicalJson(body) ==
-            catalogCanonicalJson(uploadMap(sent['definition'])['definition'])) {
-      return (revision: revision, operation: null);
+
+    final id = definition.exerciseId,
+        operationId = _operation(selection, definition);
+    // An unresolved write is resolved first, with its own operation id and
+    // bytes: this selection's own (checked before any request), then each
+    // write still unresolved at the newest acknowledged revision.
+    final own = await _repository.attempt(operationId);
+    if (own != null) await written(own);
+    while (true) {
+      final base = (await _newest(binding, id))?.revision ?? 0;
+      WorkoutUploadAttempt? unresolved;
+      for (final earlier in await _repository.definitionAttempts(binding, id)) {
+        if (earlier.command['base_revision'] == base &&
+            !(await _repository.outcomes(earlier)).any(
+              (o) => o['kind'] == 'acknowledged' || o['kind'] == 'rejected',
+            )) {
+          unresolved = earlier;
+          break;
+        }
+      }
+      if (unresolved == null) break;
+      await written(unresolved);
+    }
+    final newest = await _newest(binding, id);
+    // Its own write, or the same definition written by another operation,
+    // is pinned as acknowledged.
+    if (newest != null &&
+        (newest.operation == operationId ||
+            newest.body == _sentBody(definition, operationId))) {
+      return (
+        revision: newest.revision,
+        operation: fresh.contains(newest.operation) ? newest.operation : null,
+      );
+    }
+    if (await _stale(definition, operationId, newest, written: own != null)) {
+      throw const WorkoutUploadBlocked(
+        AnimusWorkoutSendIssue.unsupportedDefinition,
+      );
     }
     final attempt = await _repository.freezeAttempt(
       selection,
       binding,
-      command,
+      definition.command(
+        operationId: operationId,
+        baseRevision: newest?.revision ?? 0,
+      ),
       current,
     );
-    final ack = await _written(requests, selection, binding, attempt, current);
-    return (revision: record(ack)['revision'] as int, operation: operationId);
+    final ack = await written(attempt);
+    return (
+      revision: _definitionRecord(ack)['revision'] as int,
+      operation: operationId,
+    );
   }
+
+  /// The newest revision this attachment holds as acknowledged for
+  /// [exerciseId]: its number, the operation that wrote it and its
+  /// definition.
+  Future<({int revision, String operation, String body})?> _newest(
+    Map<String, dynamic> binding,
+    String exerciseId,
+  ) async {
+    ({int revision, String operation, String body})? newest;
+    for (final attempt in await _repository.definitionAttempts(
+      binding,
+      exerciseId,
+    )) {
+      final ack = await _repository.acknowledged(attempt);
+      if (ack == null) continue;
+      final record = _definitionRecord(ack);
+      final revision = record['revision'] as int;
+      if (newest == null || revision > newest.revision) {
+        newest = (
+          revision: revision,
+          operation: attempt.operationId,
+          body: catalogCanonicalJson(record['definition']),
+        );
+      }
+    }
+    return newest;
+  }
+
+  /// Whether [newest], another operation's write of a different definition,
+  /// supersedes this selection's: it was written over this selection's own
+  /// acknowledged write ([written]), or from a later local revision of the
+  /// exercise. Such a definition is never pinned, nor written over it.
+  Future<bool> _stale(
+    CatalogDefinitionV2 definition,
+    String operationId,
+    ({int revision, String operation, String body})? newest, {
+    required bool written,
+  }) async =>
+      newest != null &&
+      newest.operation != operationId &&
+      newest.body != _sentBody(definition, operationId) &&
+      (written ||
+          await _repository.laterRevision(
+            definition.exerciseId,
+            newest.operation,
+            than: operationId,
+          ));
 
   /// The acknowledgement of [attempt]: retained, or from posting its exact
   /// bytes.
@@ -480,6 +577,10 @@ final class AnimusWorkoutSender extends ChangeNotifier
             : reason == 'unknown_catalog_revision' ||
                   reason == 'catalog_pin_mismatch'
             ? AnimusWorkoutSendIssue.capabilityMissing
+            // Values or a definition the server will never take: the same
+            // bytes are not offered again; the reason stays with them.
+            : reason == 'measurement_mismatch' || reason == 'definition_not_v2'
+            ? AnimusWorkoutSendIssue.invalidValues
             : status == 400 && attempt.command['workout'] != null
             ? AnimusWorkoutSendIssue.invalidValues
             : AnimusWorkoutSendIssue.dependencyFailed;
@@ -756,6 +857,32 @@ String? _reason(AnimusHttpResponse response) {
   } on WorkoutUploadBlocked {
     return null;
   }
+}
+
+/// The operation [selection] writes [definition] with when it must.
+String _operation(
+  FrozenWorkoutSelection selection,
+  CatalogDefinitionV2 definition,
+) =>
+    selection.definitions.singleWhere(
+          (d) => d['local_id'] == definition.exerciseId,
+        )['operation_id']
+        as String;
+
+/// The definition an acknowledged write recorded.
+Map<String, dynamic> _definitionRecord(Map<String, dynamic> ack) =>
+    uploadMap(uploadMap(ack['record'])['definition_v2']);
+
+/// [definition] as its command sends it, in canonical form.
+String _sentBody(CatalogDefinitionV2 definition, String operationId) {
+  final sent = uploadMap(
+    jsonDecode(
+      utf8.decode(
+        catalogCommandBytes(definition.command(operationId: operationId)).wire,
+      ),
+    ),
+  );
+  return catalogCanonicalJson(uploadMap(sent['definition'])['definition']);
 }
 
 bool _v2(Map<String, dynamic> command) => const [

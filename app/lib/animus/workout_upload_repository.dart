@@ -487,6 +487,23 @@ final class WorkoutUploadRepository {
     return [for (final m in matching) m.attempt];
   });
 
+  /// Whether [operation] wrote a later local revision of exercise
+  /// [exerciseId] than [than] did; true when either wrote none.
+  Future<bool> laterRevision(
+    String exerciseId,
+    String operation, {
+    required String than,
+  }) => db.readTransaction((tx) async {
+    Future<int?> revision(String op) async =>
+        (await tx.get(
+              'SELECT MAX(revision) AS revision FROM record_revisions WHERE profile_id=? AND kind=? AND record_id=? AND operation_id=?',
+              [tx.profileId, 'exercise', exerciseId, op],
+            ))['revision']
+            as int?;
+    final later = await revision(operation), earlier = await revision(than);
+    return later == null || earlier == null || later > earlier;
+  });
+
   Future<WorkoutUploadAttempt> freezeAttempt(
     FrozenWorkoutSelection selection,
     Map<String, dynamic> binding,
