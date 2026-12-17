@@ -201,7 +201,18 @@ void main() {
       'S reported_load=55,repetitions=6',
     ]);
     final mixed = await history.setsForSession('mixed');
-    await history.deleteSet(mixed.first.id);
+    // The History editor's delete of a catalog set.
+    await history.commitPrepared(
+      history.prepareHistoryEdit(
+        'mixed',
+        (await history.sessionById('mixed'))!.localRevision!,
+        {
+          'catalog_contract': 1,
+          'mode': 'delete',
+          'set': {'id': mixed.first.id, 'base': mixed.first.localRevision},
+        },
+      ),
+    );
     expect(await read(), ['S reported_load=55,repetitions=6']);
     final session = await history.sessionById('mixed');
     await history.deleteSession(

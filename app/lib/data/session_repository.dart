@@ -118,7 +118,6 @@ class SessionRepository {
   /// The resolver each observed set's evidence was read with, so a
   /// synchronous prepare decodes it as that read did.
   final _observedCatalog = <String, CatalogSetResolver>{};
-  final _sessionBases = <String, int>{};
   final _pending = <String, PreparedDomainAction>{};
 
   // ── Top-set lookups ───────────────────────────────────────────────────────
@@ -431,14 +430,9 @@ class SessionRepository {
   Future<SessionSummaryRow?> sessionById(String id) async =>
       _observeSession(id, await db.getOptional(_sessionByIdSql, [id]));
 
-  /// [row], the [_sessionByIdSql] row of session [id], recording its
-  /// revision as the base of later edits.
-  SessionSummaryRow? _observeSession(String id, Map<String, dynamic>? row) {
-    if (row != null && row['revision'] is int) {
-      _sessionBases[id] = row['revision'] as int;
-    }
-    return row == null ? null : SessionSummaryRow.fromRow(row);
-  }
+  /// [row], the [_sessionByIdSql] row of session [id].
+  SessionSummaryRow? _observeSession(String id, Map<String, dynamic>? row) =>
+      row == null ? null : SessionSummaryRow.fromRow(row);
 
   // ── Set reads ─────────────────────────────────────────────────────────────
 
@@ -894,45 +888,6 @@ class SessionRepository {
       'set_id': id,
       'sets': {if (!deleting) id: setRevision},
     };
-  }
-
-  Future<LocalActionResult> _commitHistory(
-    String key,
-    PreparedDomainAction Function() prepare,
-  ) async {
-    final intent = _pending[key] ??= prepare();
-    final outcome = await commitPrepared(intent);
-    final result = jsonDecode(utf8.decode(outcome.bytes)) as Map;
-    _sessionBases[intent.action.target.id] = result['revision'] as int;
-    final changed = Map<String, dynamic>.from(result['sets'] as Map? ?? {});
-    for (final entry in changed.entries) {
-      _observedSets[entry.key]?['revision'] = entry.value;
-    }
-    if (identical(_pending[key], intent)) {
-      _pending.remove(key);
-    }
-    return outcome;
-  }
-
-  Future<void> deleteSet(String id) {
-    final row = _observedSets[id];
-    if (row == null) {
-      return Future.error(const StoreException('observed_revision_required'));
-    }
-    final base = _sessionBases[row['session_id']];
-    if (base == null) {
-      return Future.error(const StoreException('observed_revision_required'));
-    }
-    return _commitHistory(
-      'set:$id',
-      () => prepareHistoryEdit(row['session_id'] as String, base, {
-        'mode': 'delete',
-        'set': {'id': id, 'base': row['revision']},
-      }),
-    ).then((_) {
-      _observedSets.remove(id);
-      _observedCatalog.remove(id);
-    });
   }
 
   Future<Map<String, int>> allSetBases(String sessionId) async => {

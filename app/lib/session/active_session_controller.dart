@@ -173,44 +173,6 @@ void attachCatalogReference(
 /// A set together with the block it belongs to.
 typedef LiveSet = ({BlockState block, SetState set});
 
-/// The heaviest done working set in [block]'s selection context and whether
-/// it beats that context's best. A PR needs a previous best: a first-ever
-/// lift is not one. The same rule [ActiveSessionController.prCount], the
-/// set badge (`catalogTopForSet`) and the catalog derivation use. A block
-/// without a selection has no top: no profile the app opens holds one
-/// (catalog send follow-ups D3).
-({double topKg, bool isPr}) liveTopOf(BlockState block) {
-  final selection = block.catalogSelection;
-  if (selection == null || !selection.supportsLoadProgression) {
-    return (topKg: 0, isPr: false);
-  }
-  ExactDecimal? exactTop;
-  final top = block.workingSets
-      .where(
-        (s) =>
-            s.done &&
-            s.catalog != null &&
-            sameCatalogCompatibilityKey(
-              s.catalog!.selection.compatibilityKey,
-              selection.compatibilityKey,
-            ),
-      )
-      .fold<double>(0, (best, set) {
-        final exact = set.catalog?.metrics['reported_load']?.loadKg;
-        if (exact != null &&
-            (exactTop == null || exact.compareTo(exactTop!) > 0)) {
-          exactTop = exact;
-        }
-        final load = exact?.displayDouble;
-        return load != null && load.isFinite && load > best ? load : best;
-      });
-  final best = block.catalogBaselines[selection.compatibilityKey]?.loadKg;
-  return (
-    topKg: top,
-    isPr: exactTop != null && best != null && exactTop!.compareTo(best) > 0,
-  );
-}
-
 /// A fresh workout opens with only its first exercise expanded; the live set
 /// expands the others as the workout reaches them.
 void expandOnlyFirst(List<BlockState> blocks) {
@@ -2128,9 +2090,9 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// Number of exercise contexts that have beaten their best in this
   /// session, using the current local best evidence: per block, each
-  /// selection context of its done working sets counts once. As in
-  /// [liveTopOf], a context with no previous best has no PR, and a block
-  /// without a selection has none (catalog send follow-ups D3).
+  /// selection context of its done working sets counts once. As for the set
+  /// badge (`catalogTopForSet`), a context with no previous best has no PR,
+  /// and a block without a selection has none (catalog send follow-ups D3).
   int get prCount {
     var count = 0;
     for (final block in draft.blocks) {

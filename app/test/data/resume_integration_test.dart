@@ -838,8 +838,21 @@ void main() {
           ),
         ),
       );
-      await repo.setsForSession(f.sessionId);
-      await repo.deleteSet('t1');
+      final t1 = (await repo.setsForSession(
+        f.sessionId,
+      )).singleWhere((s) => s.id == 't1');
+      // The History editor's delete of a catalog set.
+      await repo.commitPrepared(
+        repo.prepareHistoryEdit(
+          f.sessionId,
+          (await repo.sessionById(f.sessionId))!.localRevision!,
+          {
+            'catalog_contract': 1,
+            'mode': 'delete',
+            'set': {'id': t1.id, 'base': t1.localRevision},
+          },
+        ),
+      );
       const added = 'history-added';
       await repo.commitPrepared(
         repo.prepareCatalogSetAdd(

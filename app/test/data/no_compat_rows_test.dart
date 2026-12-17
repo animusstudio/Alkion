@@ -140,8 +140,21 @@ void main() {
       ),
     );
     await none('History add');
-    await sessions.setsForSession(workout);
-    await sessions.deleteSet('history-add');
+    final added = (await sessions.setsForSession(
+      workout,
+    )).singleWhere((s) => s.id == 'history-add');
+    // The History editor's delete of a catalog set.
+    await sessions.commitPrepared(
+      sessions.prepareHistoryEdit(
+        workout,
+        (await sessions.sessionById(workout))!.localRevision!,
+        {
+          'catalog_contract': 1,
+          'mode': 'delete',
+          'set': {'id': added.id, 'base': added.localRevision},
+        },
+      ),
+    );
     await none('History set delete');
 
     final revision = (await sessions.sessionById(workout))!.localRevision!;
@@ -220,8 +233,21 @@ void main() {
       ),
     );
     await none('History add');
-    await sessions.setsForSession(workout);
-    await sessions.deleteSet(logged.last.id);
+    final last = (await sessions.setsForSession(
+      workout,
+    )).singleWhere((s) => s.id == logged.last.id);
+    // The History editor's delete of a catalog set.
+    await sessions.commitPrepared(
+      sessions.prepareHistoryEdit(
+        workout,
+        (await sessions.sessionById(workout))!.localRevision!,
+        {
+          'catalog_contract': 1,
+          'mode': 'delete',
+          'set': {'id': last.id, 'base': last.localRevision},
+        },
+      ),
+    );
     await none('History set delete');
   });
 }

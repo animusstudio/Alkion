@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/session/active_session_controller.dart';
+import 'package:alkion/session/exercise_block.dart' show catalogTopForSet;
 
 import '../support/catalog_rows.dart';
 import '../support/screen_harness.dart' show syntheticLoadText;
@@ -406,7 +407,8 @@ void main() {
   });
 
   group('helpers', () {
-    test('liveTopOf reports the heaviest done working set and PR status', () {
+    test('the set badge marks the heaviest done working set and its PR '
+        'status', () {
       final a = _b(
         'a',
         warm: [_s('w', warmup: true, done: true, w: 200)],
@@ -417,7 +419,9 @@ void main() {
         ],
         bestKg: 102.5,
       );
-      expect(liveTopOf(a), (topKg: 105.0, isPr: true));
+      final top = a.workingSets[1];
+      expect(catalogTopForSet(a, top), (id: 'a2', isPr: true));
+      expect(catalogTopForSet(a, a.workingSets.first), (id: 'a2', isPr: false));
       a.catalogBaselines[_selection(
         'a',
       ).compatibilityKey] = CatalogMetricEvidence.fromInput(
@@ -425,13 +429,18 @@ void main() {
         metric: 'reported_load',
         unit: 'kg',
       );
-      expect(liveTopOf(a).isPr, isFalse);
-      expect(liveTopOf(_b('b', work: [_s('b1')])), (topKg: 0.0, isPr: false));
+      expect(catalogTopForSet(a, top).isPr, isFalse);
+      final b = _b('b', work: [_s('b1')]);
+      expect(catalogTopForSet(b, b.workingSets.single), (
+        id: null,
+        isPr: false,
+      ));
       // A PR needs a previous best: a first-ever lift is not one.
-      expect(liveTopOf(_b('c', work: [_s('c1', done: true)])).isPr, isFalse);
+      final c = _b('c', work: [_s('c1', done: true)]);
+      expect(catalogTopForSet(c, c.workingSets.single).isPr, isFalse);
     });
 
-    test('prCount agrees with liveTopOf: no previous best, no PR', () {
+    test('prCount agrees with the set badge: no previous best, no PR', () {
       final first = _b('a', work: [_s('a1', done: true, w: 100)]);
       final beaten = _b(
         'b',
@@ -440,11 +449,14 @@ void main() {
       );
       final held = _b('c', work: [_s('c1', done: true, w: 100)], bestKg: 100);
       final c = _c([first, beaten, held]);
-      expect([first, beaten, held].map((b) => liveTopOf(b).isPr), [
-        false,
-        true,
-        false,
-      ]);
+      expect(
+        [
+          first,
+          beaten,
+          held,
+        ].map((b) => catalogTopForSet(b, b.workingSets.single).isPr),
+        [false, true, false],
+      );
       expect(c.prCount, 1);
     });
 

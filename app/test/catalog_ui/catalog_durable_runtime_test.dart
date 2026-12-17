@@ -15,6 +15,7 @@ import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/main.dart';
 import 'package:alkion/session/active_session_controller.dart';
+import 'package:alkion/session/exercise_block.dart' show catalogTopForSet;
 import 'package:alkion/session/resume.dart';
 import 'package:alkion/shell/session_launcher.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -586,10 +587,10 @@ void main() {
               blocks: [block],
             ),
           );
-        expect(liveTopOf(block).isPr, isTrue);
+        expect(catalogTopForSet(block, block.workingSets.single).isPr, isTrue);
         expect(controller.prCount, 1);
         final copy = controller.snapshot().blocks.single;
-        expect(liveTopOf(copy).isPr, isTrue);
+        expect(catalogTopForSet(copy, copy.workingSets.single).isPr, isTrue);
         controller.dispose();
       }
     },

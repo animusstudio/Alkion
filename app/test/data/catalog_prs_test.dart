@@ -12,6 +12,7 @@ import 'package:alkion/data/stats_repository.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/main.dart';
 import 'package:alkion/session/active_session_controller.dart';
+import 'package:alkion/session/exercise_block.dart' show catalogTopForSet;
 import 'package:alkion/shell/session_launcher.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/theme/alkion_icon.dart';
@@ -103,7 +104,7 @@ void main() {
         c.updateCatalogMetric(set, 'repetitions', '8');
         c.focusSet(set);
         c.logLiveSet(showRir: false);
-        live.add((top: liveTopOf(block).isPr, count: c.prCount));
+        live.add((top: catalogTopForSet(block, set).isPr, count: c.prCount));
         return finishWorkout(
           c,
           runtime.sessions,
