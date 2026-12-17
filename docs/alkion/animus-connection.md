@@ -4,8 +4,8 @@ The connection is an explicit foreground feature. First use offers optional
 Animus sign-in and a complete offline path; existing profiles open directly.
 Before an explicit connection action, startup creates no authentication manager,
 opens no browser, reads no session secrets and contacts no server. Connection
-alone sends no workouts. The separate [selected History workout action](animus-workout-upload.md#selected-workout-controls)
-requires another explicit confirmation before sending. Replica download,
+alone sends no workouts. The separate [History send action](animus-workout-upload.md#history-controls)
+sends one finished catalog workout after its own confirmation. Replica download,
 background refresh and summary APIs remain unavailable.
 
 ## First-use and offline behavior
@@ -33,6 +33,30 @@ records tested entry, restore, native and real-provider coverage. The later
 [selected-workout proof](acceptance.md#selected-workout-live-proof--2026-10-30)
 records the actual Android browser return and sender, with separate phone and
 rendering limits.
+
+## Profile controls
+
+Profile's Animus group (`app/lib/ui/animus_connection_panel.dart`) shows one
+status row: "Connected as …" (or "Connected to Animus" without a display name)
+once the account is confirmed and access verified, otherwise the sign-in state
+or its plain error. Below it the front offers:
+
+- **Disconnect** while an account is held, after a confirmation that keeps
+  local workouts, drafts, pending changes and backups;
+- **Connect to Animus**, for a first or new account, and **Reconnect** while
+  disconnected. Reconnect restores the saved connection; there is no automatic
+  restore. History's sign-in-again message points to Reconnect;
+- **Confirm account and space** and Cancel while a sign-in waits for
+  confirmation; the account and data space then stay on the front;
+- Cancel while a sign-in or check runs.
+
+**Details** (a fold, not shown while a sign-in waits for confirmation) holds
+the access result, the account (name, issuer and subject) and data space,
+**Verify access** and **Change account** when an account is held, Disconnect
+without one (it also revokes a saved connection that was not restored), and
+a note that sending is manual, one workout at a time from History. The
+recovery review is no longer in Profile: it is under a History workout's
+Details after a failed or uncertain send ([History controls](animus-workout-upload.md#history-controls)).
 
 ## Dependencies and platform setup
 

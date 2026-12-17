@@ -6,6 +6,40 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Catalog workout send: host checks, 2026-12-17
+
+[Plan](../plans/2026-11-23-catalog-workout-send.md), branch `feat/catalog-workout-send-20261216`
+(baseline `7b628076`), code at `e53ad6f6`. Contract: [catalog workout send](animus-workout-upload.md);
+Profile front: [connection](animus-connection.md#profile-controls). Commits and review
+verdicts per task are in the plan's task state.
+
+- PASS on the host at `e53ad6f6`: `make -C app test TEST=--concurrency=2` (5,831 passed,
+  6 skipped), `make -C app test TEST=test/animus` (629 passed, 3 skipped: the opt-in live
+  checks), `make -C app analyze`, `make -C app format`; at `5877d9e0`
+  `make -C app test TEST='test/data test/alkion test/session'` (2,234 passed). One review
+  per task with the fixes re-checked; the polish step re-check PASS with minors.
+- Where each criterion is proved (test paths under `app/test/`):
+
+| Criterion | Evidence |
+| --- | --- |
+| C1 send and read-back | `animus/workout_send_test.dart` (C1 tests: definitions then the pinned finish, optional metrics absent, missing and empty and a zero load, custom exercises edited and pinned); `animus/workout_translation_test.dart` (every captured request's canonical size, hash and budget; decimal text, units, warm-ups, RIR null versus 0; normalised form compared by canonical JSON) |
+| C2 refusals | `workout_send_test.dart` (C2: discovery without the capability or v2 versions, `unknown_catalog_revision` and `catalog_pin_mismatch` retried with the same bytes after the update, `measurement_mismatch` and `definition_not_v2` kept and not sent again, 413, over budget with nothing sent) |
+| C3 retry and replay | `workout_send_test.dart` (C3: lost acknowledgement, double tap, restart and replay with the same bytes and ids; a failed read-back keeps Sent; a frozen finish retried as frozen; dependency denial then retry); the 13 formerly skipped reopen tests run on catalog workouts |
+| C4 wrong account | `workout_send_test.dart` (C4: a data space the account does not hold; another account cannot retarget an attempt; a revoked write grant, constructed) |
+| C5 native send removed | `workout_send_test.dart` (C5: a native selection or attempt is never sent or retried); the native send code, fixtures and checker are deleted; persisted native names kept on purpose are listed in the [contract](animus-workout-upload.md#what-stays-local) |
+| C6 Profile and recovery | `animus/profile_test.dart`, `ui/profile_lines_test.dart`, `ui/animus_workout_send_test.dart` (recovery review under Details only after a failed or uncertain send); `animus/recovery_review_test.dart`, `animus/remote_recovery_repository_test.dart`, `animus/paired_recovery_integration_test.dart` (its opt-in live case skips); no skipped send test |
+| C7 wording | `ui/animus_workout_send_test.dart` (one mapping to the front messages, no raw error on the front, four locales at the layout sizes), `animus/profile_test.dart` (four locales), `l10n/` |
+| C8 synthetic fixtures | `tests/test_animus_catalog_workout_upload_fixtures.py` over `app/test/fixtures/animus_catalog_workout_upload/` (84 cases) |
+| C9 cases | `workout_translation_test.dart` (a warm-up with RIR and a warm-up after working sets, a custom exercise from its store); `workout_send_test.dart` (`definition_not_v2`); `remote_recovery_repository_test.dart` (binding round-trip with the catalog translation) |
+| C10 two digests | `workout_translation_test.dart` and `workout_send_test.dart` (two setups of one exercise on two digests share one definition and read back; the first finish replays unchanged after the binding upgrade) |
+| Writer refusals (T2b) | `data/catalog_bytes_refusal_test.dart` (refusal, normal use, schema boundary), `ui/history_write_permanent_test.dart`; see [storage](storage.md#legacy-profile-gate) |
+
+- Limits: no live check against an Animus server (fixtures and constructed cases only);
+  no deployment; no device qualification. Host PASS is not device qualification; the
+  phone check is a separate owner step after both repositories merge. The captured
+  deleted-definition case (`35-workout-deleted-definition`) is checked by the fixture
+  checker only; no client test replays it.
+
 ## Frame cost on the tab screens: host checks and phone record, 2026-12-16
 
 [Plan](../plans/2026-12-15-frame-cost.md), branch `perf/frame-cost-20261215`, code at `d8f91aa8`.
@@ -235,7 +269,7 @@ commands are in the plan's task state.
 | S9a older verifier | Met | The host verifier in a worktree at `09e4c727`, given the regenerated version 3 backup, failed with `backup_version_unsupported` |
 | S9b, S9c older registry | Met | `test/alkion/recovery/older_build_refusal_test.dart` (registry cut at schema 8): `backup_newer_schema` in containers 2 and 3, `newer_schema_preserved` on open, nothing staged or changed |
 | S10 isolation | Met | `catalog_set_v2_write_test.dart` S10 group |
-| S11 send unchanged | Met | `app/lib/animus/`, `workout_send_test.dart` and `app/test/fixtures/animus_workout_upload/` unchanged since `09e4c727`; they pass in the full suite and `tests/test_animus_workout_upload_fixtures.py` |
+| S11 send unchanged | Met | `app/lib/animus/`, `workout_send_test.dart` and `app/test/fixtures/animus_workout_upload/` unchanged since `09e4c727`; they pass in the full suite and `tests/test_animus_workout_upload_fixtures.py` (that native fixture folder and checker were removed on 2026-12-16 by the [catalog workout send](#catalog-workout-send-host-checks-2026-12-17)) |
 
 **S1 measurement.** The synthetic year (182 workouts, 4,032 sets, 57 catalog
 exercises), regenerated at `1414c3cf` against the staged private catalog by
@@ -1605,7 +1639,8 @@ C-T4 paired host qualification PASS at API
 [paired recovery tests](../../app/test/animus/paired_recovery_integration_test.dart)
 pass **2 tests, 0 skips**, including **27 acceptance checks**. The campaign uses
 actual loopback HTTP, PostgreSQL dump/restore and disposable SQLite with
-`native-workout-v1` and `workout_finish_definition_bases_v1`. Its two owned
+`native-workout-v1` and `workout_finish_definition_bases_v1` (the native send's
+capability; the catalog send needs `workout_catalog_sets_v1`). Its two owned
 container/network resources were removed; independent exact-ID and namespace
 checks confirmed no resources remained.
 
@@ -1634,8 +1669,9 @@ including the four-guide documentation fix re-check; delivery remains pending.
 
 The current-main integration retains schema 5 catalog execution, flexible
 prescriptions, discovery and typed History alongside the separately confirmed
-native weighted-workout sender. The current catalog boundary is recorded in the
-[selected-send contract](animus-workout-upload.md#current-catalog-boundary).
+native weighted-workout sender. The catalog boundary of that date was recorded in
+the selected-send contract, which the [catalog send contract](animus-workout-upload.md)
+replaced on 2026-12-16.
 The ordinary editor/repository defaults through a real controller and schema-5
 SQLite finish match new actual synthetic API definition/finish/read captures.
 All eight typed profiles retain complete evidence and remain local before any

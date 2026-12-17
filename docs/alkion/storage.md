@@ -432,7 +432,16 @@ digests before and after. Any difference aborts with `migration_rows_changed`
 and rolls back to version 7. A profile that is legacy at version 7 is refused
 before migration 8 runs.
 
-Deferred (owner decision 2026-11-30): the data layer does not yet refuse
-non-catalog writes; that arrives with the catalog send plan. Until then a v8
-profile that somehow gained a legacy marker is refused on its next open, data
-kept, and so is a v8 backup of it.
+The data layer also refuses writes that would create such a row
+([catalog send plan](../plans/2026-11-23-catalog-workout-send.md#amendments-2026-12-16),
+amendment 14). `putDomain`, the one write path of exercise, plan slot and set
+rows, refuses a resulting row without catalog bytes (`execution_definition_bytes`,
+`catalog_selection_bytes`, `catalog_set_bytes`) with `catalog_bytes_required`,
+inside the write transaction, so the whole action and its outbox entry roll
+back; `putWorkoutSet` runs the same check. The refusal applies from schema 5
+(`catalogExecutionVersion`), the boundary where the legacy gate judges these
+columns; every production open migrates to the latest schema before a write.
+The test-only schema-4 fixture store is exempt. History's editors count this
+refusal as permanent (`historyWriteIsPermanent`) and do not keep retrying. Restore does not check rows before
+staging, so a backup holding such a row restores and is then refused at its
+next open, data kept.
