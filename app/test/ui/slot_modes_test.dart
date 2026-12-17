@@ -158,8 +158,17 @@ void main() {
       expect(saved(d).patch, isEmpty);
       applyRepsFixed(d, 8);
       expect(repsMode(d, bench), RepsMode.fixed);
-      expect(saved(d).patch, containsPair('target_rep_low', 8));
-      expect(saved(d).patch, containsPair('target_rep_high', 8));
+      // Fixed writes both columns and a repetitions target, which Save sends
+      // with the slot's selection; nothing else.
+      expect(saved(d).patch, {
+        'target_rep_low': 8,
+        'target_rep_high': 8,
+        'tracking_context_id': 'synthetic-context',
+        'catalog_selection_bytes': localBytes(selection('load_reps').toJson()),
+        'catalog_targets_bytes': localBytes(
+          catalogTargetsJson({'repetitions': metric('repetitions', '8')}),
+        ),
+      });
     });
   });
 
