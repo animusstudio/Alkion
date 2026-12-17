@@ -384,7 +384,11 @@ void main() {
         expect(find.text(l.alkionRestoreConfirmTitle), findsNothing);
         await settleReal(tester, ticks: 3);
         _fits(tester, '$locale Profile restore dialog');
-        await tester.tap(find.byKey(const Key('w-details-toggle')));
+        // At 2x text the dialog scrolls; Details may sit below its fold.
+        final toggle = find.byKey(const Key('w-details-toggle'));
+        await tester.ensureVisible(toggle);
+        await tester.pump();
+        await tester.tap(toggle);
         await tester.pump();
         expect(find.text(backupLegacyProfile), findsOneWidget, reason: locale);
         _fits(tester, '$locale Profile restore details');

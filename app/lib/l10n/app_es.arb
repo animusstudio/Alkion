@@ -516,7 +516,7 @@
   "alkionRestoreInterruptedError": "La restauración no terminó. La copia está bien; inténtalo de nuevo.",
   "alkionRestoreTargetNotEmpty": "Este dispositivo ya tiene datos, así que la copia no se puede restaurar aquí. No se cambió nada.",
   "alkionRestoreStagingChanged": "El archivo de copia cambió durante la restauración. Elígelo de nuevo e inténtalo otra vez.",
-  "alkionRestoreBackupFromOlderApp": "Esta copia de seguridad es de una versión anterior de la app y no se puede restaurar.",
+  "alkionRestoreBackupFromOlderApp": "Esta copia de seguridad es de una versión anterior de la app y no se puede restaurar. Elige otra copia.",
   "alkionRestoreInterruptedTitle": "Se interrumpió una restauración",
   "alkionRestoreInterruptedBody": "Termina la restauración o conserva tus datos actuales.",
   "alkionRestoreComplete": "Terminar restauración",

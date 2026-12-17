@@ -1141,7 +1141,7 @@
   "alkionRestoreInterruptedError": "The restore didn't finish. The backup is fine; try again.",
   "alkionRestoreTargetNotEmpty": "This device already has data, so the backup can't be restored here. Nothing was changed.",
   "alkionRestoreStagingChanged": "The backup file changed while restoring. Choose it again and try again.",
-  "alkionRestoreBackupFromOlderApp": "This backup is from an older version of the app and can't be restored.",
+  "alkionRestoreBackupFromOlderApp": "This backup is from an older version of the app and can't be restored. Choose a different backup.",
   "@alkionRestoreBackupFromOlderApp": {
     "description": "Error when the chosen backup holds data this version of the app no longer opens (from before the exercise catalog), so it is refused before anything changes."
   },
