@@ -46,8 +46,8 @@ Restore needs a backup at schema `user_version` 8 or newer; older ones fail as
 `restore_backup_too_old` before staging ([backup](backup.md#version-floor)). A
 backup at schema 8 or 9 that the legacy check would refuse at open fails as
 `restore_backup_legacy_profile`, also before staging
-([storage](storage.md#legacy-profile-gate)); the host verifier still reports
-it as restorable in the app. At
+([storage](storage.md#legacy-profile-gate)); the host verifier reports it as
+not restorable in the app. At
 launch `abandonUnrestorable()` abandons a pending restore left by an older
 build, with reason `backup_not_restorable_here`, and the app shows a notice
 that it was set aside. Abandonment is the one write before the legacy check:

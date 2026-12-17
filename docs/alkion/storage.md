@@ -475,5 +475,5 @@ a tombstoned row counts and a draft that cannot be decoded does not. Below
 schema 8 the too-old rule is unchanged: such a backup answers
 `restore_backup_too_old`, and its rows are not checked. A pending restore that
 an older build staged is not verified again; this build completes it and the
-gate judges the result after selection. The host verifier does not apply this
-rule ([backup](backup.md#version-floor)).
+gate judges the result after selection. The host verifier reports this
+refusal in its `in_app_restore` field ([backup](backup.md#version-floor)).
