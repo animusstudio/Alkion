@@ -9,7 +9,7 @@ observed: 2026-11-11
 ## Today, Plan volume and the workout summary in the shared look: host checks, 2026-12-17
 
 [Plan](../plans/2026-12-17-today-ui.md) T1, T2, T4 and T5, branch `feat/today-ui-20261217`
-(baseline `2287537e`), code at `25a7c4a4`. The live workout (T6) is a separate entry.
+(baseline `2287537e`), code at `25a7c4a4`; the live workout (T6) merged at `2f4d3a10`.
 
 - PASS on the host at `25a7c4a4`: `make -C app test TEST=--concurrency=2` (5,812 passed, 6 skipped),
   `make -C app test TEST='test/ui test/layout test/widgets
@@ -30,6 +30,11 @@ observed: 2026-11-11
   `ui/split_volume_card_test.dart`, `session/session_summary_layout_test.dart`); Plan's
   volume block has no card and the day view's list draws no bars; the summary shows its
   figures in the band with the PR accent.
+- T6, host only, at `58176aca` (`make -C app test TEST=--concurrency=2`: 5,814 passed,
+  6 skipped): the live workout's exercises are flat sections closed by a hairline, the live
+  set is the one box among them and Add exercise is a flat row of at least 48 dp
+  (`session/live_flat_sections_test.dart`), with no overflow at 320 dp and 2.0 text
+  (`layout/live_layout_test.dart`); no device claim.
 - Limits: host only, no device check; the owner looks at it on the phone. Host renders show
   no body figure (a native view). Which PR sets qualify did not change: Today's week still
   runs from the local Monday with no end, where Progress buckets ISO weeks, so a workout
