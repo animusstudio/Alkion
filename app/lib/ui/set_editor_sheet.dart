@@ -820,13 +820,14 @@ class _SetEditorSheetState extends State<SetEditorSheet> {
 }
 
 /// Whether a History write failed for good: retrying the same prepared
-/// write cannot succeed (the set or workout changed or is gone, or a base
-/// was never observed). Store recovery refusals and other errors are
-/// transient and keep retrying.
+/// write cannot succeed (the set or workout changed or is gone, a base was
+/// never observed, or the row would hold no catalog bytes). Store recovery
+/// refusals and other errors are transient and keep retrying.
 bool historyWriteIsPermanent(Object error) {
   if (isStoreRecoveryRefusal(error)) return false;
   if (errorBucket(error) == ErrorBucket.conflict) return true;
   return const {
+    catalogBytesRequired,
     'not_found',
     'deleted_target',
     'missing_reference',
