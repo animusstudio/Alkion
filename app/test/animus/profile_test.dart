@@ -581,7 +581,7 @@ void main() {
     final toggle = find.byKey(const Key('animus-details'));
     expect(
       tester.getSemantics(toggle),
-      containsSemantics(
+      isSemantics(
         label: l.animusDetails,
         isButton: true,
         hasTapAction: true,
@@ -592,7 +592,7 @@ void main() {
     await _openDetails(tester);
     expect(
       tester.getSemantics(toggle),
-      containsSemantics(
+      isSemantics(
         label: l.animusDetails,
         isButton: true,
         hasTapAction: true,

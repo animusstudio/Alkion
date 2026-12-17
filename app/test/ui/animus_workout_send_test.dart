@@ -1418,7 +1418,7 @@ void main() {
     await _pump(tester);
     expect(
       tester.getSemantics(find.byKey(_detailsKey)),
-      containsSemantics(
+      isSemantics(
         label: l.animusDetails,
         isButton: true,
         hasTapAction: true,
@@ -1429,7 +1429,7 @@ void main() {
     await _openDetails(tester);
     expect(
       tester.getSemantics(find.byKey(_detailsKey)),
-      containsSemantics(
+      isSemantics(
         label: l.animusDetails,
         isButton: true,
         hasTapAction: true,
