@@ -215,6 +215,25 @@ void main() {
     expect(c.persistenceOwed, isTrue);
   });
 
+  /// After a refused finish saving is still alive: the callbacks are not
+  /// frozen, and an edit of the catalog set is owed a save that a flush
+  /// writes. Returns the state after that save.
+  Future<Map<String, Object?>> stillSaving(String reps) async {
+    expect(c.callbacksFrozenListenable.value, isFalse);
+    expect(c.persistenceOwed, isFalse);
+    final set = c.draft.blocks.first.workingSets.first;
+    c.updateCatalogMetric(set, 'repetitions', reps);
+    expect(c.persistenceOwed, isTrue);
+    final after = await state(c);
+    expect(c.persistenceOwed, isFalse);
+    final stored = (await DraftStore.local(db).load())!;
+    expect(
+      stored.blocks.first.workingSets.first.catalog!.toStoredJson(),
+      set.catalog!.toStoredJson(),
+    );
+    return after;
+  }
+
   for (final done in [true, false]) {
     test(
       'prepareFinish with a block without a selection '
@@ -227,7 +246,7 @@ void main() {
         }
         // Added in memory only: no path of the app builds one.
         c.draft.blocks.add(nativeBlock(done: done));
-        final before = await state(c);
+        var before = await state(c);
         expect(
           c.draft.blocks.expand((b) => b.allSets).any((s) => s.done),
           done,
@@ -238,12 +257,14 @@ void main() {
         expect(c.pendingFinish, isNull);
         expect(c.finishPending, isFalse);
         expect(await state(c), before);
+        before = await stillSaving('6');
 
         // The production finish refuses the same way.
         await expectLater(c.commitFinish(repository), refused());
         expect(c.pendingFinish, isNull);
         expect(c.hasSession, isTrue);
         expect(await state(c), before);
+        await stillSaving('7');
         expect(
           await db.getAll('SELECT * FROM operations WHERE action LIKE ?', [
             '%Finish',
