@@ -341,6 +341,10 @@ class CatalogSendApi implements AnimusUploadHttpPort {
   final uncaptured = <String>{};
   bool loseFinish = false, failRead = false;
 
+  /// Constructed: the elapsed seconds a finish is expected to send in place
+  /// of the captured span; the replies stay the captured ones.
+  int? elapsed;
+
   /// Constructed: every request answered 401 with an empty body.
   bool always401 = false;
 
@@ -434,9 +438,11 @@ class CatalogSendApi implements AnimusUploadHttpPort {
       'finished_at': final String finished,
       'draft': final Map draft,
     }) {
-      draft['elapsed_seconds'] = DateTime.parse(
-        finished,
-      ).difference(DateTime.parse(draft['started_at'] as String)).inSeconds;
+      draft['elapsed_seconds'] =
+          elapsed ??
+          DateTime.parse(
+            finished,
+          ).difference(DateTime.parse(draft['started_at'] as String)).inSeconds;
       draft['started_at'] = null;
     }
     _walk(captured, command, name);

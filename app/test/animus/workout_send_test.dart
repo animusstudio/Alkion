@@ -825,9 +825,23 @@ void main() {
       'measurement_mismatch',
       false,
     ),
+    // Captured refusals that name no reason, only an error: today's
+    // reading of their status, kept for a retry of the same bytes.
+    (
+      '35-workout-deleted-definition',
+      AnimusWorkoutSendIssue.dependencyFailed,
+      null,
+      true,
+    ),
+    (
+      '36-workout-missing-definition',
+      AnimusWorkoutSendIssue.accessDenied,
+      null,
+      true,
+    ),
   ]) {
     test(
-      'a finish refused for $reason keeps its intent and reason${retry ? ', and later sends the same bytes' : ' and is not sent again'} (C2)',
+      'a finish refused ${reason == null ? 'as $reply' : 'for $reason'} keeps its intent and reason${retry ? ', and later sends the same bytes' : ' and is not sent again'} (C2)',
       () async {
         api.replies['05-workout-finish'] = reply;
         final selected = await sender.select(session);
@@ -988,6 +1002,51 @@ void main() {
       expect((await state(session)).readBackVerified, isTrue);
     },
   );
+
+  // The server records the minutes of a start-less finish as its elapsed
+  // seconds rounded half up, (elapsed + 30) ~/ 60: the captured record holds
+  // 60 for the captured span of 3600 seconds. Constructed: the frozen finish
+  // holds the elapsed seconds below, and the server answers with the
+  // captured record.
+  for (final (elapsed, minutes) in [
+    (3570, 60),
+    (3629, 60),
+    (3569, 59),
+    (3630, 61),
+  ]) {
+    test(
+      'a finish of $elapsed elapsed seconds reads back as $minutes minutes (C3)',
+      () async {
+        await sender.select(session);
+        await rewrite(
+          session,
+          (data) =>
+              data['finish']['input']['finish_time_evidence']['elapsed_seconds'] =
+                  elapsed,
+        );
+        api.elapsed = elapsed;
+        await sender.send(await state(session));
+        expect(api.posts, hasLength(4));
+        final draft = uploadMap(_finishOf(api.posts.last)['draft']);
+        expect(draft['elapsed_seconds'], elapsed);
+        expect(draft['started_at'], isNull);
+        final result = await state(session);
+        final kinds = [
+          for (final o in await outcomes((await frozen(session)).operationId))
+            o['kind'],
+        ];
+        if (minutes == 60) {
+          expect(result.status, AnimusWorkoutSendStatus.sent);
+          expect(result.readBackVerified, isTrue);
+          expect(kinds, ['acknowledged', 'read_back']);
+        } else {
+          // A record of 60 minutes is not the one this finish makes.
+          expect(result.status, AnimusWorkoutSendStatus.uncertain);
+          expect(kinds, ['uncertain']);
+        }
+      },
+    );
+  }
 
   for (final (aspect, alter) in _alterations) {
     test(
