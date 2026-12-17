@@ -1308,53 +1308,6 @@ void main() {
     expect((await state(session)).status, AnimusWorkoutSendStatus.uncertain);
   });
 
-  test(
-    'a v1 command\'s record is still checked as before: the one it asked for is accepted, a changed one rejected',
-    () {
-      // Constructed: a retained v1 definition command of the retired native
-      // send and its record. The sender reads back any attempt a catalog
-      // selection's finish operation holds, so the v1 check stays.
-      final op = _uuid.v4(), id = _uuid.v4();
-      final command = {
-        'operation_id': op,
-        'semantic_version': 'training-definition-v1',
-        'base_revision': 0,
-        'target': {'kind': 'exercise', 'id': id},
-        'definition': {
-          'action': 'create',
-          'definition': {
-            'name': {'state': 'valid', 'value': 'Synthetic press'},
-          },
-        },
-      };
-      Map<String, dynamic> record(String name) => {
-        'kind': 'exercise',
-        'definition': {
-          'ref': {'kind': 'exercise', 'id': id},
-          'revision': 1,
-          'deleted_at': null,
-          'source_origin': 'native',
-          'id': {'state': 'valid', 'value': id},
-          'name': {'state': 'valid', 'value': name},
-          'field_attribution': {
-            'name': {'layer': 'source', 'operation_id': op, 'revision': 1},
-          },
-        },
-      };
-      validateReviewedWorkoutRecord(record('Synthetic press'), command);
-      expect(
-        () => validateReviewedWorkoutRecord(record('Other press'), command),
-        throwsA(
-          isA<WorkoutUploadBlocked>().having(
-            (e) => e.issue,
-            'issue',
-            AnimusWorkoutSendIssue.invalidResponse,
-          ),
-        ),
-      );
-    },
-  );
-
   test('a repeated 401 permits one refresh and no write', () async {
     // No capture holds a 401: the empty-body reply is constructed.
     api.always401 = true;

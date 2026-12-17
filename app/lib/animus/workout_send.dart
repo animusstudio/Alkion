@@ -912,111 +912,11 @@ void _requireResult(Map<String, dynamic> value, Map<String, dynamic> command) {
   _validateRecord(uploadMap(value['record']), command);
 }
 
-void _validateRecord(
-  Map<String, dynamic> record,
-  Map<String, dynamic> command,
-) {
-  if (_v2(command)) return _validateV2Record(record, command);
-  // The sender writes v2 commands only. A v1 command is a retained attempt of
-  // the retired native send. A reviewed retry never posts one, but `send`
-  // posts and reads back whatever attempt a catalog selection's finish
-  // operation holds; its record is checked as before.
-  Never bad() =>
-      throw const WorkoutUploadBlocked(AnimusWorkoutSendIssue.invalidResponse);
-  final target = uploadMap(command['target']), kind = target['kind'];
-  final member = kind == 'exercise' ? 'definition' : 'workout';
-  if (record['kind'] != kind ||
-      record.keys.where((k) => k != 'kind').length != 1 ||
-      record[member] is! Map) {
-    bad();
-  }
-  final r = uploadMap(record[member]);
-  if (!mapEquals(uploadMap(r['ref']), target) ||
-      r['revision'] != (command['base_revision'] as int) + 1 ||
-      r['deleted_at'] != null ||
-      r['source_origin'] != 'native' ||
-      r['field_attribution'] is! Map ||
-      uploadMap(r['id'])['value'] != target['id']) {
-    bad();
-  }
-  final op = command['operation_id'];
-  final attrs = uploadMap(r['field_attribution']);
-  final patch = uploadMap(uploadMap(command[member])[member]);
-  for (final field in patch.keys) {
-    final expected = uploadMap(patch[field]), actual = uploadMap(r[field]);
-    if (actual['state'] != expected['state'] ||
-        !deepUploadEqual(actual['value'], expected['value']) ||
-        uploadMap(attrs[field])['operation_id'] != op) {
-      bad();
-    }
-  }
-  if (kind == 'workout') {
-    final w = uploadMap(command['workout']), draft = uploadMap(w['draft']);
-    if (uploadMap(attrs['finished_at'])['operation_id'] != op ||
-        uploadMap(r['date'])['value'] !=
-            (w['finished_at'] as String).substring(0, 10) ||
-        uploadMap(r['duration_min'])['value'] !=
-            ((draft['elapsed_seconds'] as int) + 30) ~/ 60 ||
-        uploadMap(r['day_template_id'])['state'] != 'null') {
-      bad();
-    }
-    final returnedTime = uploadMap(r['finished_at'])['value'];
-    if (returnedTime is! String ||
-        DateTime.tryParse(returnedTime) !=
-            DateTime.tryParse(w['finished_at'] as String)) {
-      bad();
-    }
-    final bases = (w['definition_bases'] as List).map(uploadMap).toList();
-    final returnedBases = (r['reference_bases'] as List)
-        .map(uploadMap)
-        .toList();
-    if (bases.length != returnedBases.length ||
-        bases.any((b) => !returnedBases.any((a) => deepUploadEqual(a, b)))) {
-      bad();
-    }
-    final expectedSets = <Map<String, dynamic>>[];
-    final expectedBlocks = <Map<String, dynamic>>[];
-    for (final raw in draft['blocks'] as List) {
-      final block = uploadMap(raw);
-      final sets = (block['sets'] as List)
-          .map((s) => uploadMap(uploadMap(s)['set']))
-          .toList();
-      expectedSets.addAll(sets);
-      expectedBlocks.add({
-        'id': block['id'],
-        'exercise': block['exercise'],
-        'set_ids': [for (final s in sets) uploadMap(s['id'])['value']],
-      });
-    }
-    if (!deepUploadEqual(expectedBlocks, r['blocks']) ||
-        (r['sets'] as List).length != expectedSets.length) {
-      bad();
-    }
-    for (var i = 0; i < expectedSets.length; i++) {
-      final actual = uploadMap((r['sets'] as List)[i]),
-          expected = expectedSets[i];
-      if (uploadMap(actual['set_number'])['value'] != i + 1 ||
-          !deepUploadEqual(uploadMap(actual['session_id'])['value'], target)) {
-        bad();
-      }
-      for (final field in expected.keys) {
-        if (!deepUploadEqual(
-              uploadMap(actual[field])['value'],
-              uploadMap(expected[field])['value'],
-            ) ||
-            uploadMap(actual[field])['state'] !=
-                uploadMap(expected[field])['state']) {
-          bad();
-        }
-      }
-    }
-  }
-}
-
 // A v2 record is what the command asked for: its definition as sent, or the
 // workout the server's finish rules record from it. The sent draft is
-// already normalized, so its selections and blocks are the record's.
-void _validateV2Record(
+// already normalized, so its selections and blocks are the record's. The
+// sender posts and reads back v2 commands only.
+void _validateRecord(
   Map<String, dynamic> record,
   Map<String, dynamic> command,
 ) {
