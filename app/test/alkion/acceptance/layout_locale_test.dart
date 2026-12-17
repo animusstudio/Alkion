@@ -1,6 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:alkion/data/catalog_execution_repository.dart';
+import 'package:alkion/data/day_template_repository.dart';
+import 'package:alkion/data/models.dart';
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/main.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/active_session_screen.dart';
@@ -13,7 +17,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/app_fonts.dart';
 import '../../support/layout_expect.dart';
-import '../domains/local_screen_harness.dart' show seedDay, seedExercise;
 import 'acceptance_support.dart';
 
 /// Retained narrow-phone/large-text/localization behavior on the actual
@@ -39,22 +42,49 @@ void main() {
           runtime = await AlkionRuntime.open(
             Directory('${temp.path}/dev.animusstudio.alkion.dev'),
           );
-          await seedExercise(
-            runtime!.store,
-            'acceptance-ex-a',
-            'Kurzhantel-Schrägbankdrücken mit neutralem Griff und Pause',
-          );
-          await seedExercise(
-            runtime!.store,
-            'acceptance-ex-b',
-            'Single-Arm Cable Lateral Raise with Wrist Strap (Behind Back)',
-          );
-          await seedDay(
-            runtime!.store,
-            'acceptance-day',
-            'Oberkörper Schwerpunkt Brust & Schultern',
-            position: 1,
-            exerciseIds: ['acceptance-ex-a', 'acceptance-ex-b'],
+          // Two custom exercises with long names and a plan day of their
+          // catalog slots, written as the picker and the day editor write
+          // them: a profile of this schema refuses rows without catalog
+          // bytes.
+          final executions = CatalogExecutionRepository.local(runtime!.store);
+          final owned = [
+            for (final (id, name) in [
+              (
+                'acceptance-ex-a',
+                'Kurzhantel-Schrägbankdrücken mit neutralem Griff und Pause',
+              ),
+              (
+                'acceptance-ex-b',
+                'Single-Arm Cable Lateral Raise with Wrist Strap (Behind Back)',
+              ),
+            ])
+              await executions.commitPrepared(
+                await executions.prepareSelection(
+                  displayLabel: name,
+                  customId: id,
+                  profile: CatalogMeasurementProfileEvidence.forKey(
+                    'load_reps',
+                  ),
+                ),
+              ),
+          ];
+          await DayTemplateRepository.local(runtime!.store).saveDay(
+            draft: DayDraft(
+              name: 'Oberkörper Schwerpunkt Brust & Schultern',
+              slots: [
+                for (final o in owned)
+                  SlotDraft(
+                    exerciseId: o.exercise.id,
+                    workSets: 3,
+                    warmupSets: 1,
+                    repLow: 6,
+                    repHigh: 10,
+                    rirLow: 1,
+                    rirHigh: 2,
+                    catalog: o.selection,
+                  ),
+              ],
+            ),
           );
         });
         Future<void> mountApp() =>

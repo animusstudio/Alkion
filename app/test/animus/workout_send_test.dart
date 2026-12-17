@@ -1855,14 +1855,37 @@ void main() {
       await local(id, AnimusWorkoutSendIssue.unsupportedWorkout);
     });
 
+    // A set without catalog evidence is refused by the data layer, so the
+    // non-catalog finish normal use still writes is a workout finished with
+    // nothing logged (`workoutFinish`).
     test('when it is a native (non-catalog) finish', () async {
-      final exercises = ExerciseRepository.local(store);
-      final id = await exercises.createExercise(
-        ExerciseDraft(name: 'Synthetic native', compound: false),
-      );
-      final workout = await _finishController(
-        store,
-        (await exercises.byId(id))!,
+      final drafts = DraftStore.local(store);
+      await drafts.load();
+      final at = DateTime.utc(2026, 10, 30, 14, 51, 50);
+      final controller = ActiveSessionController(draftStore: drafts)
+        ..seedForTest(
+          SessionDraft(
+            templateId: null,
+            name: 'Custom',
+            focus: '',
+            startedAt: at.subtract(const Duration(seconds: 260)),
+            blocks: [],
+          ),
+        );
+      final String workout;
+      try {
+        await controller.flushPersistence();
+        final repository = WorkoutRepository.local(store);
+        controller.prepareFinish(repository, at: at);
+        workout = await controller.commitFinish(repository);
+      } finally {
+        controller.dispose();
+      }
+      expect(
+        (await store.get('SELECT action FROM operations WHERE target_id=?', [
+          workout,
+        ]))['action'],
+        LocalActionKind.workoutFinish.name,
       );
       await local(workout, AnimusWorkoutSendIssue.unsupportedWorkout);
     });

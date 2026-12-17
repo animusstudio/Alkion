@@ -7,8 +7,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
-import 'package:alkion/data/exercise_repository.dart' show DomainRecovery;
+import 'package:alkion/data/exercise_repository.dart'
+    show DomainRecovery, projectionFields;
 import 'package:alkion/data/session_repository.dart';
+import 'package:alkion/domain/evidence.dart' show localBytes;
+import 'package:alkion/domain/local_action.dart' show LocalRef, RecordKind;
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/session/set_values_editor.dart';
@@ -26,7 +29,7 @@ import 'package:alkion/theme/alkion_icon.dart';
 
 import '../../support/layout_expect.dart';
 import '../domains/best_load_consumers_test.dart'
-    show ConsumerHarness, editLoad, importedBytes, visibility;
+    show ConsumerHarness, importedBytes, visibility;
 import '../domains/local_screen_harness.dart';
 import '../../support/stored_rows.dart';
 
@@ -190,6 +193,28 @@ class ErrorLog {
 Future<void> seedInto(LocalStore db, Uint8List bytes) async {
   await seedStoredRows(db, dataOf(bytes));
 }
+
+/// Writes the next stored revision of the set [id] with [changes] (or its
+/// tombstone), the way [seedStoredRows] holds the imported rows: no domain
+/// action. These rows have no catalog bytes, like the pre-catalog data they
+/// stand for, so a History edit of one is refused; what History shows for
+/// the changed rows is the subject here.
+Future<void> changeStoredSet(
+  LocalDatabase db,
+  String id, {
+  Map<String, Object?> changes = const {},
+  bool deleted = false,
+}) => db.writeTransaction((tx) async {
+  final ref = LocalRef(tx.profileId, RecordKind.workoutSet, id);
+  final fields = {...projectionFields((await tx.record(ref))!), ...changes};
+  final revision = await tx.writeRevision(
+    ref,
+    localBytes(fields),
+    deleted: deleted,
+    layer: 'sourceSelection',
+  );
+  await tx.putRecord(ref, revision, fields, deleted: deleted);
+});
 
 /// Stored ids of [table]; the synthetic row ids are the stored ids.
 Future<Map<String, String>> localIds(LocalDatabase db, String table) async => {
@@ -453,24 +478,10 @@ void main() {
           summaryValue(_en, _en.historySummarySessions, '2'),
           findsOneWidget,
         );
-        await tester.runAsync(() async {
-          final db = h.localDatabase;
-          final workout = sessions['in']!;
-          final parent = await db.get(
-            'SELECT revision FROM sessions WHERE id=?',
-            [workout],
-          );
-          final set = await db.get('SELECT revision FROM sets WHERE id=?', [
-            sets['dropped'],
-          ]);
-          final repo = SessionRepository.local(db);
-          await repo.commitPrepared(
-            repo.prepareHistoryEdit(workout, parent['revision'] as int, {
-              'mode': 'delete',
-              'set': {'id': sets['dropped'], 'base': set['revision']},
-            }),
-          );
-        });
+        await tester.runAsync(
+          () =>
+              changeStoredSet(h.localDatabase, sets['dropped']!, deleted: true),
+        );
         await settleReal(tester, ticks: 10);
         expect(inHistory(historyVolume('730kg')), findsOneWidget);
         await tester.runAsync(
@@ -689,7 +700,7 @@ void main() {
     testWidgets('the longest safe volume strings fit at '
         '${width.toInt()}dp ${scale}x in $locale', (tester) async {
       final h = ConsumerHarness();
-      late String workout, set;
+      late String set;
       await h.open(
         tester,
         seed: (db) async {
@@ -700,7 +711,6 @@ void main() {
               [setRow('a', 's', '-9007199254740991')],
             ),
           );
-          workout = (await localIds(db, 'sessions'))['s']!;
           set = (await localIds(db, 'sets'))['a']!;
         },
       );
@@ -720,7 +730,11 @@ void main() {
             h.units.setUnit(unit);
           }
           await tester.runAsync(
-            () => editLoad(h.localDatabase, workout, set, load),
+            () => changeStoredSet(
+              h.localDatabase,
+              set,
+              changes: {'weight_kg': load},
+            ),
           );
           await settleReal(tester, ticks: 10);
           expect(

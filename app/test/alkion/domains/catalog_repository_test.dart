@@ -6,6 +6,7 @@ import 'package:alkion/data/models.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/store/local_store.dart';
+import '../../support/catalog_rows.dart' show syntheticDefinitionBytes;
 import 'local_screen_harness.dart';
 
 void main() {
@@ -41,6 +42,11 @@ void main() {
             'default_rir_high': -1,
             'default_working_sets': null,
             'default_rest_seconds': null,
+            // A custom exercise: its execution definition is its catalog
+            // bytes.
+            'execution_definition_bytes': syntheticDefinitionBytes(
+              'source-like',
+            ),
           },
         },
       );

@@ -11,6 +11,8 @@ import 'package:alkion/catalog_ui/catalog_runtime_state.dart';
 import '../support/memory_catalog_state.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
+import 'package:alkion/domain/evidence.dart' show localBytes;
+import 'package:alkion/domain/local_action.dart' show LocalRef, RecordKind;
 import 'package:alkion/main.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:alkion/ui/exercise_library_tab.dart';
@@ -780,18 +782,33 @@ void main() {
       late Exercise legacy, custom, catalogOwned;
       await tester.runAsync(() async {
         final repo = ExerciseRepository.local(database);
-        final intent = repo.prepareExercise(
-          ExerciseDraft(
-            name: 'Shared synthetic name',
-            compound: false,
-            defaultWarmupSets: 0,
-            defaultWorkingSets: 1,
-            defaultRepLow: 8,
-            defaultRepHigh: 8,
-          ),
-        );
-        await repo.commitPrepared(intent);
-        legacy = (await repo.byId(intent.action.target.id))!;
+        // The stored exercise without catalog data is this test's subject. A
+        // repository write of one is refused (no catalog bytes), so it is
+        // planted as a stored row: revision 1, no domain action.
+        await database.writeTransaction((tx) async {
+          final ref = LocalRef(tx.profileId, RecordKind.exercise, 'legacy');
+          final fields = {
+            ...exerciseDraftFields(
+              ExerciseDraft(
+                name: 'Shared synthetic name',
+                compound: false,
+                defaultWarmupSets: 0,
+                defaultWorkingSets: 1,
+                defaultRepLow: 8,
+                defaultRepHigh: 8,
+              ),
+            ),
+            'slug': uniqueSlug('Shared synthetic name', 'legacy'),
+            'is_template': 0,
+          };
+          final revision = await tx.writeRevision(
+            ref,
+            localBytes(fields),
+            layer: 'sourceSelection',
+          );
+          await tx.putRecord(ref, revision, fields);
+        });
+        legacy = (await repo.byId('legacy'))!;
         custom = await state.materialize(
           CatalogChoice.custom(
             'Shared synthetic name',

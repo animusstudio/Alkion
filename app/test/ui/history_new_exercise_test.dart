@@ -242,8 +242,9 @@ void main() {
         },
       );
       // A memory catalog, nearer than the harness's, creates the exercise
-      // but records no setup for it.
-      final catalog = MemoryCatalogState.synthetic();
+      // (with its execution definition, which this store requires) but
+      // records no setup for it.
+      final catalog = MemoryCatalogState.synthetic(definitions: true);
       addTearDown(catalog.dispose);
       await mountHistory(
         tester,

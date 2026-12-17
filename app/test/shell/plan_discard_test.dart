@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show debugPrintSynchronously;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:alkion/domain/evidence.dart' show localBytes;
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/l10n/app_localizations.dart';
@@ -119,20 +120,28 @@ Future<void> _seedWithCustom(FixtureDatabase d) async {
     'Bench Press',
     catalog: _bundle,
   );
-  _newId = await seedExercise(
+  final added = await seedCustomExercise(
     d,
-    'custom-new',
+    _bundle,
     'Brand New Movement',
-    catalog: _bundle,
+    customId: 'custom-new',
   );
+  _newId = added.exercise.id;
   // A slot of its own on day d1, so deleting it asks about days and
-  // removes the slot.
+  // removes the slot. It pins the exercise's selection, as the day editor
+  // writes it: a slot without one is refused when the delete removes it.
   await d.execute(
     'INSERT INTO day_template_items (id, day_template_id, exercise_id, position, '
     'target_warmup_sets, target_working_sets, target_rep_low, target_rep_high, '
-    'target_rir_low, target_rir_high, is_template, created_by, created_at) '
-    "VALUES ('d1-custom', 'd1', ?, 4, 1, 3, 6, 10, 1, 2, 0, 'u1', ?)",
-    [_newId, DateTime.now().toUtc().toIso8601String()],
+    'target_rir_low, target_rir_high, is_template, created_by, created_at, '
+    'tracking_context_id, catalog_selection_bytes) '
+    "VALUES ('d1-custom', 'd1', ?, 4, 1, 3, 6, 10, 1, 2, 0, 'u1', ?, ?, ?)",
+    [
+      _newId,
+      DateTime.now().toUtc().toIso8601String(),
+      added.selection.contextId,
+      localBytes(added.selection.toJson()),
+    ],
   );
 }
 
