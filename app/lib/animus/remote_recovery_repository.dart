@@ -1166,12 +1166,14 @@ final class RemoteRecoveryRepository {
     return RemoteExchange._(id, attachmentId, generation, origin);
   }
 
-  /// A record's typed body and the definitions a workout body references:
+  /// A record's typed body and the definition ids a workout body references:
   /// v1 `definition` or `workout` with `reference_bases`, or the catalog
   /// workout send's `definition_v2` or `workout_v2` with `definition_bases`.
-  /// A record holding both shapes is refused.
-  (Map, List) _recordBody(Map value) {
-    final v1 = value['kind'] == 'exercise' ? 'definition' : 'workout',
+  /// Only a workout's closure is read. A record holding both shapes, or a
+  /// workout closure that is not a list of targets, is refused.
+  (Map, List<String>) _recordBody(Map value) {
+    final workout = value['kind'] == 'workout',
+        v1 = value['kind'] == 'exercise' ? 'definition' : 'workout',
         v2 = '${v1}_v2',
         catalog = value.containsKey(v2),
         body = value[catalog ? v2 : v1];
@@ -1180,10 +1182,20 @@ final class RemoteRecoveryRepository {
         body['ref'] is! Map) {
       _deny('remote_inventory_invalid');
     }
+    if (!workout) return (body, const []);
+    final bases = body[catalog ? 'definition_bases' : 'reference_bases'];
+    if (bases != null && bases is! List) _deny('remote_inventory_invalid');
     return (
       body,
-      body[catalog ? 'definition_bases' : 'reference_bases'] as List? ??
-          const [],
+      [
+        for (final base in bases as List? ?? const [])
+          if (base is Map &&
+              base['target'] is Map &&
+              (base['target'] as Map)['id'] is String)
+            (base['target'] as Map)['id'] as String
+          else
+            _deny('remote_inventory_invalid'),
+      ],
     );
   }
 
@@ -1218,10 +1230,8 @@ final class RemoteRecoveryRepository {
         (body['ref'] as Map)['id'] as String,
         value,
       );
-      if (kind == 'workout') {
-        for (final base in bases) {
-          add('definitions', ((base as Map)['target'] as Map)['id'] as String);
-        }
+      for (final id in bases) {
+        add('definitions', id);
       }
     }
 
@@ -1445,8 +1455,7 @@ final class RemoteRecoveryRepository {
         final record = decodeStrictAnimusJson(utf8.decode(body)) as Map;
         final (_, bases) = _recordBody(record);
         final targets = stage.targets;
-        for (final base in bases) {
-          final id = ((base as Map)['target'] as Map)['id'] as String;
+        for (final id in bases) {
           if (!_validGeneration(id)) _deny('remote_inventory_invalid');
           if (!targets.any((t) => t.dataset == 'definitions' && t.id == id)) {
             targets.add(RecoveryTarget('definitions', id, const []));

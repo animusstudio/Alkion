@@ -1281,6 +1281,114 @@ void main() {
   );
 
   test(
+    'an exercise record\'s closure members are never read: a malformed one still joins the inventory with its exact bytes',
+    () async {
+      await upgrade();
+      final (repo, id) = await attached();
+      // Constructed: the captured v2 and v1 exercise records, each with a
+      // closure member an exercise record does not carry.
+      final v2 = record('44-definition-pull-create');
+      (v2['definition_v2'] as Map)['definition_bases'] = 'not a list';
+      final v1 = uploadMap(
+        catalogFixture('53-definition-v1-read.response.json'),
+      );
+      (v1['definition'] as Map)['reference_bases'] = {'not': 'a list'};
+      await acknowledged(
+        '44-definition-pull-create',
+        '44-definition-pull-create',
+        record: v2,
+      );
+      await acknowledged(
+        '01-definition-press-create',
+        '01-definition-press-create',
+        record: v1,
+      );
+      final stage = await staged(repo, id, uuid.v4());
+      expect(
+        {
+          for (final t in stage.targets)
+            if (t.expected.isNotEmpty) t.key: t.expected,
+        },
+        {
+          'definitions/${ref(v2)}': [v2],
+          'definitions/${ref(v1)}': [v1],
+        },
+      );
+    },
+  );
+
+  for (final (name, closure) in [
+    ('not a list', 'not a list' as Object),
+    ('a base that is not a map', [7]),
+    (
+      'a base without a target',
+      [
+        {'revision': 1},
+      ],
+    ),
+    (
+      'a target without a string id',
+      [
+        {
+          'target': {'kind': 'exercise', 'id': 7},
+          'revision': 1,
+        },
+      ],
+    ),
+  ]) {
+    for (final (response, member, bases) in [
+      ('46-workout-first-arrival', 'workout_v2', 'definition_bases'),
+      ('54-workout-v1-finish', 'workout', 'reference_bases'),
+    ]) {
+      // Constructed: the captured workout record with a malformed closure.
+      Map<String, dynamic> malformed(Map<String, dynamic> value) =>
+          value..[member] = {...(value[member] as Map), bases: closure};
+
+      test(
+        'a retained $member whose closure is $name is refused as an invalid inventory, never thrown',
+        () async {
+          await upgrade();
+          final (repo, id) = await attached();
+          await acknowledged(
+            response,
+            response,
+            record: malformed(record(response)),
+          );
+          await expectLater(
+            staged(repo, id, uuid.v4()),
+            category('remote_inventory_invalid'),
+          );
+        },
+      );
+
+      test(
+        'a staged $member whose closure is $name is refused as an invalid inventory, never thrown',
+        () async {
+          await upgrade();
+          final (repo, id) = await attached();
+          await acknowledged(response, response);
+          final stage = await staged(repo, id, uuid.v4());
+          final target = stage.targets.singleWhere(
+            (t) => t.dataset == 'workouts',
+          );
+          await expectLater(
+            repo.finishStageRead(
+              stage.id,
+              await repo.beginStageRead(stage.id, target, () {}),
+              target,
+              status: 200,
+              body: utf8.encode(jsonEncode(malformed(record(response)))),
+              generation: otherG,
+              current: () {},
+            ),
+            category('remote_inventory_invalid'),
+          );
+        },
+      );
+    }
+  }
+
+  test(
     'a staged workout holding both its v1 and v2 members is refused',
     () async {
       await upgrade();
