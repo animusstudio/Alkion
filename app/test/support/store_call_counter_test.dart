@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'screen_harness.dart';
@@ -60,9 +61,17 @@ void main() {
   });
 
   test('an apply counts as a write transaction', () async {
-    await ExerciseRepository.local(
-      counter,
-    ).createExercise(ExerciseDraft(name: 'New', compound: false));
+    // A custom exercise: its execution definition is its catalog bytes.
+    await ExerciseRepository.local(counter).createExercise(
+      ExerciseDraft(
+        name: 'New',
+        compound: false,
+        executionDefinition: CatalogExecutionDefinition(
+          profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+          displayLabel: 'New',
+        ),
+      ),
+    );
     expect(
       counter.calls.keys.where((k) => k.startsWith('apply ')),
       hasLength(1),

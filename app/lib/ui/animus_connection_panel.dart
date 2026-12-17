@@ -4,17 +4,32 @@ import 'package:provider/provider.dart';
 import '../animus/connection.dart';
 import '../animus/workout_send.dart';
 import '../l10n/app_localizations.dart';
+import '../theme/alkion_icon.dart';
 import '../theme/app_theme.dart';
+import '../theme/motion.dart';
+import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import '../widgets/w_dialog.dart';
-import 'animus_recovery_review.dart';
 import 'animus_sign_in.dart';
 import 'profile_rows.dart';
 
 /// Optional, foreground-only connection controls. Absent providers keep legacy
 /// local screen harnesses and the account-free Profile unchanged.
-class AnimusConnectionPanel extends StatelessWidget {
+///
+/// The front is one status row ("Connected as …" or the sign-in state), then
+/// Disconnect when an account is connected, or Connect, with Reconnect for a
+/// saved connection while disconnected. The account and space, the access
+/// check and the remaining actions are under Details. While a sign-in waits
+/// for confirmation, its account and space stay on the front.
+class AnimusConnectionPanel extends StatefulWidget {
   const AnimusConnectionPanel({super.key});
+
+  @override
+  State<AnimusConnectionPanel> createState() => _AnimusConnectionPanelState();
+}
+
+class _AnimusConnectionPanelState extends State<AnimusConnectionPanel> {
+  bool _details = false;
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +47,10 @@ class AnimusConnectionPanel extends StatelessWidget {
         final state = connection.state;
         final confirming = state == AnimusConnectionState.awaitingConfirmation;
         final account = connection.identity;
-        final text = WorkoutType.body(size: 14, color: tokens.text);
+        final connected =
+            account != null &&
+            connection.confirmed &&
+            state == AnimusConnectionState.verified;
         final note = WorkoutType.body(size: 12, color: tokens.dim);
         final actions = <Widget>[
           if (confirming) ...[
@@ -43,33 +61,20 @@ class AnimusConnectionPanel extends StatelessWidget {
             _Action(label: l.commonCancel, onTap: connection.cancel),
           ] else if (connection.busy) ...[
             _Action(label: l.commonCancel, onTap: connection.cancel),
-          ] else ...[
-            if (account != null)
-              _Action(label: l.animusVerify, onTap: connection.verify),
-            _Action(
-              label: account == null ? l.animusConnect : l.animusChangeAccount,
-              onTap: connection.connect,
-            ),
-            if (account == null)
-              _Action(label: l.animusRestore, onTap: connection.restore),
+          ] else if (account != null) ...[
             _Action(
               label: l.animusDisconnect,
-              onTap: () async {
-                final confirmed = await showWConfirm(
-                  context,
-                  title: l.animusDisconnect,
-                  message: l.animusDisconnectBody,
-                  confirmLabel: l.animusDisconnect,
-                );
-                if (confirmed == true && context.mounted) {
-                  await connection.disconnect();
-                }
-              },
+              onTap: () => _disconnect(connection),
             ),
+          ] else ...[
+            _Action(label: l.animusConnect, onTap: connection.connect),
+            // A saved connection is restored only on this tap.
+            if (state == AnimusConnectionState.disconnected)
+              _Action(label: l.animusRestore, onTap: connection.restore),
           ],
         ];
-        // A labelled group, as Profile's settings are: the status and account
-        // as text inset 16 dp, then the actions as hairline rows.
+        // A labelled group, as Profile's settings are: the status as text
+        // inset 16 dp, then the actions as hairline rows.
         return Column(
           key: const Key('animus-connection-panel'),
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -93,34 +98,15 @@ class AnimusConnectionPanel extends StatelessWidget {
                   Semantics(
                     liveRegion: true,
                     child: Text(
-                      _status(l, connection),
+                      connected
+                          ? _connectedAs(l, connection)
+                          : _status(l, connection),
                       key: const Key('animus-status'),
-                      style: text,
+                      style: WorkoutType.body(size: 14, color: tokens.text),
                     ),
                   ),
-                  if (account != null) ...[
-                    const SizedBox(height: 12),
-                    Text(l.animusAccount, style: note),
-                    if (account.displayName case final String name
-                        when name.isNotEmpty)
-                      Text(name, style: text),
-                    // Trusted issuer and subject remain visible even when a
-                    // provider label is absent, duplicated or misleading.
-                    Text(
-                      '${account.issuer}\n${account.subject}',
-                      key: const Key('animus-account-identity'),
-                      style: note,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(l.animusDataSpace, style: note),
-                    Text(
-                      connection.dataSpaceId ?? '',
-                      key: const Key('animus-data-space'),
-                      style: WorkoutType.body(size: 12, color: tokens.text),
-                    ),
-                  ],
-                  const AnimusRecoveryReviewPanel(),
-                  if (confirming) ...[
+                  if (confirming && account != null) ...[
+                    _AccountAndSpace(connection),
                     const SizedBox(height: 8),
                     Text(
                       l.animusConfirmBody,
@@ -133,26 +119,172 @@ class AnimusConnectionPanel extends StatelessWidget {
             if (state != AnimusConnectionState.misconfigured) ...[
               const ProfileHairline(),
               ...actions,
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  profileInset,
-                  12,
-                  profileInset,
-                  0,
+              if (sender?.busy == true)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    profileInset,
+                    12,
+                    profileInset,
+                    12,
+                  ),
+                  child: Text(l.animusSendConnectionBusy, style: note),
                 ),
-                child: Text(
-                  sender?.busy == true
-                      ? l.animusSendConnectionBusy
-                      : l.animusReadOnly,
-                  style: note,
+              if (!confirming) ...[
+                _detailsToggle(l, tokens),
+                Fold(
+                  open: _details,
+                  child: _details
+                      ? _detailsBody(l, connection, connected: connected)
+                      : null,
                 ),
-              ),
+              ],
             ],
           ],
         );
       },
     );
   }
+
+  Future<void> _disconnect(AnimusConnectionController connection) async {
+    final l = AppLocalizations.of(context);
+    final confirmed = await showWConfirm(
+      context,
+      title: l.animusDisconnect,
+      message: l.animusDisconnectBody,
+      confirmLabel: l.animusDisconnect,
+    );
+    if (confirmed == true && mounted) await connection.disconnect();
+  }
+
+  /// Merged, so the one focusable node is the row with its label and
+  /// expanded state.
+  Widget _detailsToggle(AppLocalizations l, WorkoutTokens tokens) =>
+      MergeSemantics(
+        child: Semantics(
+          expanded: _details,
+          child: ProfileRow(
+            key: const Key('animus-details'),
+            title: l.animusDetails,
+            onTap: () => setState(() => _details = !_details),
+            trailing: FoldChevron(
+              open: _details,
+              turns: Directionality.of(context) == TextDirection.rtl
+                  ? -0.25
+                  : 0.25,
+              child: AlkionIcon(
+                AlkionGlyph.chevronRight,
+                size: 16,
+                color: tokens.faint,
+              ),
+            ),
+          ),
+        ),
+      );
+
+  /// The account and space, the result of the access check, the check
+  /// itself, a change of account, and what sending does.
+  Widget _detailsBody(
+    AppLocalizations l,
+    AnimusConnectionController connection, {
+    required bool connected,
+  }) {
+    final tokens = context.tokens;
+    final account = connection.identity;
+    final note = WorkoutType.body(size: 12, color: tokens.dim);
+    return Column(
+      key: const Key('animus-details-body'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (account != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              profileInset,
+              12,
+              profileInset,
+              12,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // The front says "Connected as"; the check's result is here.
+                if (connected)
+                  Text(
+                    _status(l, connection),
+                    key: const Key('animus-access'),
+                    style: WorkoutType.body(size: 14, color: tokens.text),
+                  ),
+                _AccountAndSpace(connection),
+              ],
+            ),
+          ),
+        if (!connection.busy) ...[
+          if (account != null) ...[
+            _Action(label: l.animusVerify, onTap: connection.verify),
+            _Action(label: l.animusChangeAccount, onTap: connection.connect),
+          ] else
+            // Also revokes a saved connection that was not restored.
+            _Action(
+              label: l.animusDisconnect,
+              onTap: () => _disconnect(connection),
+            ),
+        ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            profileInset,
+            12,
+            profileInset,
+            12,
+          ),
+          child: Text(l.animusReadOnly, style: note),
+        ),
+      ],
+    );
+  }
+}
+
+/// The account's name, its issuer and subject, and the data space. Trusted
+/// issuer and subject remain visible even when a provider label is absent,
+/// duplicated or misleading.
+class _AccountAndSpace extends StatelessWidget {
+  const _AccountAndSpace(this.connection);
+  final AnimusConnectionController connection;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final tokens = context.tokens;
+    final account = connection.identity!;
+    final text = WorkoutType.body(size: 14, color: tokens.text);
+    final note = WorkoutType.body(size: 12, color: tokens.dim);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 12),
+        Text(l.animusAccount, style: note),
+        if (account.displayName case final String name when name.isNotEmpty)
+          Text(name, style: text),
+        Text(
+          '${account.issuer}\n${account.subject}',
+          key: const Key('animus-account-identity'),
+          style: note,
+        ),
+        const SizedBox(height: 8),
+        Text(l.animusDataSpace, style: note),
+        Text(
+          connection.dataSpaceId ?? '',
+          key: const Key('animus-data-space'),
+          style: WorkoutType.body(size: 12, color: tokens.text),
+        ),
+      ],
+    );
+  }
+}
+
+String _connectedAs(AppLocalizations l, AnimusConnectionController connection) {
+  final name = connection.identity?.displayName;
+  return name == null || name.isEmpty
+      ? l.animusConnected
+      : l.animusConnectedAs(name);
 }
 
 String _status(AppLocalizations l, AnimusConnectionController connection) {

@@ -2,7 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:alkion/animus/catalog_workout_translation.dart';
+import 'package:alkion/animus/contracts.dart';
+import 'package:alkion/animus/recovery_stage_models.dart';
 import 'package:alkion/animus/remote_recovery_repository.dart';
+import 'package:alkion/animus/workout_translation.dart';
+import 'package:alkion/animus/workout_upload_repository.dart';
 import 'package:alkion/catalog/catalog.dart';
 import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/exercise_repository.dart';
@@ -22,6 +27,8 @@ import 'package:uuid/uuid.dart';
 
 import '../catalog/catalog_fixture.dart';
 import '../support/stored_rows.dart';
+import 'catalog_send_support.dart';
+import 'support.dart';
 
 const g = '10000000-0000-4000-8000-000000000001';
 const otherG = '10000000-0000-4000-8000-000000000002';
@@ -1043,6 +1050,432 @@ void main() {
         category('newer_schema_preserved'),
       );
       expect(File(path).readAsBytesSync(), bytes);
+    },
+  );
+
+  test(
+    'a workout binding round-trips with the catalog translation and names another attachment than the native one',
+    () async {
+      await upgrade();
+      final config = syntheticAnimusConfig();
+      final value = workoutBinding(
+        store.profile.installationId,
+        store.token,
+        config,
+        AnimusIdentity(issuer: config.issuer, subject: 'synthetic-owner'),
+      );
+      expect(value['translation'], animusCatalogWorkoutTranslation);
+      final scope = RemoteRecoveryBinding.fromWorkoutBinding(value);
+      expect(jsonDecode(utf8.decode(scope.bytes)), value);
+      expect(scope.id, digest(scope.bytes));
+      expect(
+        RemoteRecoveryBinding.fromWorkoutBinding(
+          uploadMap(jsonDecode(utf8.decode(scope.bytes))),
+        ).id,
+        scope.id,
+      );
+      expect(
+        RemoteRecoveryBinding.fromWorkoutBinding({
+          ...value,
+          'translation': animusWorkoutTranslation,
+        }).id,
+        isNot(scope.id),
+      );
+      expect(
+        () => RemoteRecoveryBinding.fromWorkoutBinding({
+          ...value,
+          'translation': '',
+        }),
+        throwsFormatException,
+      );
+      final repo = RemoteRecoveryRepository(store);
+      await repo.settleInitialDiscovery(
+        await repo.beginDiscovery(scope),
+        generation: g,
+        body: discoveryBody(g),
+      );
+      await upgrade();
+      final reopened = RemoteRecoveryRepository(store);
+      expect((await reopened.requireReady(scope.id)).generation, g);
+      expect(
+        (await store.get(
+          'SELECT binding_bytes FROM animus_remote_attachments WHERE attachment_id=?',
+          [scope.id],
+        ))['binding_bytes'],
+        scope.bytes,
+      );
+    },
+  );
+
+  // Retained attempts and acknowledgements as the sender records them, from
+  // the captured catalog requests and replies; each operation is a local one.
+  Future<void> acknowledged(
+    String request,
+    String response, {
+    Map<String, dynamic>? record,
+  }) async {
+    final operation = await localExercise(store, request);
+    final captured = catalogFixture('$request.request.json')['operation_id'];
+    final bytes = utf8.encode(
+      utf8
+          .decode(catalogFixtureBytes('$request.request.json'))
+          .replaceAll(captured as String, operation),
+    );
+    await store.writeTransaction((tx) async {
+      final attempt = uuid.v4();
+      await tx.execute(
+        'INSERT INTO operation_attempts VALUES(?,?,?,?,?,?,?,?,?,?)',
+        [
+          tx.profileId,
+          'workouts',
+          operation,
+          attempt,
+          animusCatalogWorkoutTranslation,
+          Uint8List.fromList(bytes),
+          digest(bytes),
+          localBytes(binding(store)),
+          '0',
+          '2026-12-06T00:00:00Z',
+        ],
+      );
+      await tx.execute('INSERT INTO attempt_outcomes VALUES(?,?,?,?,?,?,?,?)', [
+        tx.profileId,
+        'workouts',
+        operation,
+        attempt,
+        uuid.v4(),
+        localBytes({
+          'kind': 'acknowledged',
+          'record':
+              record ?? catalogFixture('$response.response.json')['record'],
+        }),
+        null,
+        '2026-12-06T00:01:00Z',
+      ]);
+    });
+  }
+
+  // A fence after the retained work, and a stage of its finite inventory
+  // under a changed generation.
+  Future<RecoveryStage> staged(
+    RemoteRecoveryRepository repo,
+    String id,
+    String probe,
+  ) async {
+    final scope = RemoteRecoveryBinding.fromWorkoutBinding(binding(store));
+    await repo.beginExchange(id, const RemoteApiRequest.discovery());
+    await repo.fence(id);
+    await repo.capture(id);
+    final discovery = await repo.beginReviewDiscovery(scope, () {});
+    return repo.startStage(
+      scope,
+      discovery,
+      generation: otherG,
+      probeId: probe,
+      body: discoveryBody(otherG),
+      current: () {},
+    );
+  }
+
+  Map<String, dynamic> record(String response) =>
+      uploadMap(catalogFixture('$response.response.json')['record']);
+  String ref(Map<String, dynamic> record) =>
+      uploadMap(
+            uploadMap(
+              record[record.keys.singleWhere((k) => k != 'kind')],
+            )['ref'],
+          )['id']
+          as String;
+
+  test(
+    'v2 acknowledgements join the inventory with their records, definition_bases close a staged v2 workout, and v1 records are still read',
+    () async {
+      await upgrade();
+      final (repo, id) = await attached();
+      await acknowledged(
+        '44-definition-pull-create',
+        '44-definition-pull-create',
+      );
+      await acknowledged(
+        '46-workout-first-arrival',
+        '46-workout-first-arrival',
+      );
+      await acknowledged('54-workout-v1-finish', '54-workout-v1-finish');
+      final probe = uuid.v4(), extra = uuid.v4();
+      var stage = await staged(repo, id, probe);
+      final pull = ref(record('44-definition-pull-create')),
+          workout = ref(record('46-workout-first-arrival')),
+          v1Workout = ref(record('54-workout-v1-finish'));
+      // The v1 workout's `reference_bases`, the v2 one's `definition_bases`.
+      const v1Definition = '18e10edc-6eee-5918-862c-33a4ebdaf491';
+      expect(
+        {for (final t in stage.targets) t.key: t.expected},
+        {
+          'definitions/$probe': isEmpty,
+          'definitions/$pull': [record('44-definition-pull-create')],
+          'definitions/$v1Definition': isEmpty,
+          'workouts/$workout': [record('46-workout-first-arrival')],
+          'workouts/$v1Workout': [record('54-workout-v1-finish')],
+        },
+      );
+      // The current v2 workout names one more definition: it joins.
+      final current = catalogFixture('49-workout-retry-read.response.json');
+      ((current['workout_v2'] as Map)['definition_bases'] as List).add({
+        'target': {'kind': 'exercise', 'id': extra},
+        'revision': 1,
+      });
+      final reads = <String, Object?>{
+        'definitions/$pull': record('44-definition-pull-create'),
+        'workouts/$workout': current,
+        'workouts/$v1Workout': record('54-workout-v1-finish'),
+      };
+      final done = <String>{};
+      while (true) {
+        final target = stage.targets
+            .where((t) => !done.contains(t.key))
+            .firstOrNull;
+        if (target == null) break;
+        final exchange = await repo.beginStageRead(stage.id, target, () {});
+        final body = reads[target.key];
+        stage = await repo.finishStageRead(
+          stage.id,
+          exchange,
+          target,
+          status: body == null ? 404 : 200,
+          body: utf8.encode(jsonEncode(body ?? {'error': 'not_found'})),
+          generation: otherG,
+          current: () {},
+        );
+        done.add(target.key);
+      }
+      expect(stage.targets.map((t) => t.key), contains('definitions/$extra'));
+      stage = await repo.verifyStage(stage.id, () {});
+      expect(stage.comparisons, {
+        'definitions/$probe': RecoveryComparison.uncertainMissing,
+        'definitions/$pull': RecoveryComparison.unchanged,
+        'definitions/$v1Definition': RecoveryComparison.uncertainMissing,
+        'definitions/$extra': RecoveryComparison.uncertainMissing,
+        'workouts/$workout': RecoveryComparison.changed,
+        'workouts/$v1Workout': RecoveryComparison.unchanged,
+      });
+    },
+  );
+
+  test(
+    'a record holding both its v1 and v2 members cannot join the inventory or a staged closure',
+    () async {
+      await upgrade();
+      final (repo, id) = await attached();
+      final both = record('46-workout-first-arrival');
+      both['workout'] = both['workout_v2'];
+      await acknowledged(
+        '46-workout-first-arrival',
+        '46-workout-first-arrival',
+        record: both,
+      );
+      await expectLater(
+        staged(repo, id, uuid.v4()),
+        category('remote_inventory_invalid'),
+      );
+    },
+  );
+
+  test(
+    'an exercise record\'s closure members are never read: a malformed one still joins the inventory with its exact bytes',
+    () async {
+      await upgrade();
+      final (repo, id) = await attached();
+      // Constructed: the captured v2 and v1 exercise records, each with a
+      // closure member an exercise record does not carry.
+      final v2 = record('44-definition-pull-create');
+      (v2['definition_v2'] as Map)['definition_bases'] = 'not a list';
+      final v1 = uploadMap(
+        catalogFixture('53-definition-v1-read.response.json'),
+      );
+      (v1['definition'] as Map)['reference_bases'] = {'not': 'a list'};
+      await acknowledged(
+        '44-definition-pull-create',
+        '44-definition-pull-create',
+        record: v2,
+      );
+      await acknowledged(
+        '01-definition-press-create',
+        '01-definition-press-create',
+        record: v1,
+      );
+      final stage = await staged(repo, id, uuid.v4());
+      expect(
+        {
+          for (final t in stage.targets)
+            if (t.expected.isNotEmpty) t.key: t.expected,
+        },
+        {
+          'definitions/${ref(v2)}': [v2],
+          'definitions/${ref(v1)}': [v1],
+        },
+      );
+    },
+  );
+
+  for (final (name, closure) in [
+    ('not a list', 'not a list' as Object),
+    ('a base that is not a map', [7]),
+    (
+      'a base without a target',
+      [
+        {'revision': 1},
+      ],
+    ),
+    (
+      'a target without a string id',
+      [
+        {
+          'target': {'kind': 'exercise', 'id': 7},
+          'revision': 1,
+        },
+      ],
+    ),
+  ]) {
+    for (final (response, member, bases) in [
+      ('46-workout-first-arrival', 'workout_v2', 'definition_bases'),
+      ('54-workout-v1-finish', 'workout', 'reference_bases'),
+    ]) {
+      // Constructed: the captured workout record with a malformed closure.
+      Map<String, dynamic> malformed(Map<String, dynamic> value) =>
+          value..[member] = {...(value[member] as Map), bases: closure};
+
+      test(
+        'a retained $member whose closure is $name is refused as an invalid inventory, never thrown',
+        () async {
+          await upgrade();
+          final (repo, id) = await attached();
+          await acknowledged(
+            response,
+            response,
+            record: malformed(record(response)),
+          );
+          await expectLater(
+            staged(repo, id, uuid.v4()),
+            category('remote_inventory_invalid'),
+          );
+        },
+      );
+
+      test(
+        'a staged $member whose closure is $name is refused as an invalid inventory, never thrown',
+        () async {
+          await upgrade();
+          final (repo, id) = await attached();
+          await acknowledged(response, response);
+          final stage = await staged(repo, id, uuid.v4());
+          final target = stage.targets.singleWhere(
+            (t) => t.dataset == 'workouts',
+          );
+          await expectLater(
+            repo.finishStageRead(
+              stage.id,
+              await repo.beginStageRead(stage.id, target, () {}),
+              target,
+              status: 200,
+              body: utf8.encode(jsonEncode(malformed(record(response)))),
+              generation: otherG,
+              current: () {},
+            ),
+            category('remote_inventory_invalid'),
+          );
+        },
+      );
+    }
+  }
+
+  for (final (response, member) in [
+    ('44-definition-pull-create', 'definition_v2'),
+    ('46-workout-first-arrival', 'workout_v2'),
+    ('54-workout-v1-finish', 'workout'),
+  ]) {
+    for (final (name, ref) in [
+      ('a number', {'kind': 'exercise', 'id': 7} as Object?),
+      ('absent', {'kind': 'exercise'}),
+    ]) {
+      test(
+        'a retained $member whose ref id is $name is refused as an invalid inventory, never thrown',
+        () async {
+          await upgrade();
+          final (repo, id) = await attached();
+          // Constructed: the captured record with a malformed ref.
+          final value = record(response);
+          value[member] = {...(value[member] as Map), 'ref': ref};
+          await acknowledged(response, response, record: value);
+          await expectLater(
+            staged(repo, id, uuid.v4()),
+            category('remote_inventory_invalid'),
+          );
+        },
+      );
+    }
+  }
+
+  for (final (name, value) in [
+    ('a list', <Object?>[]),
+    ('a string', 'workout' as Object?),
+    ('a number', 7),
+    ('null', null),
+  ]) {
+    test(
+      'a staged workout body that is $name, not an object, is refused as an invalid inventory, never thrown',
+      () async {
+        await upgrade();
+        final (repo, id) = await attached();
+        await acknowledged(
+          '46-workout-first-arrival',
+          '46-workout-first-arrival',
+        );
+        final stage = await staged(repo, id, uuid.v4());
+        final target = stage.targets.singleWhere(
+          (t) => t.dataset == 'workouts',
+        );
+        // Constructed: a 200 reply whose JSON body is not an object.
+        await expectLater(
+          repo.finishStageRead(
+            stage.id,
+            await repo.beginStageRead(stage.id, target, () {}),
+            target,
+            status: 200,
+            body: utf8.encode(jsonEncode(value)),
+            generation: otherG,
+            current: () {},
+          ),
+          category('remote_inventory_invalid'),
+        );
+      },
+    );
+  }
+
+  test(
+    'a staged workout holding both its v1 and v2 members is refused',
+    () async {
+      await upgrade();
+      final (repo, id) = await attached();
+      await acknowledged(
+        '46-workout-first-arrival',
+        '46-workout-first-arrival',
+      );
+      final stage = await staged(repo, id, uuid.v4());
+      final target = stage.targets.singleWhere((t) => t.dataset == 'workouts');
+      final both = catalogFixture('49-workout-retry-read.response.json');
+      both['workout'] = both['workout_v2'];
+      await expectLater(
+        repo.finishStageRead(
+          stage.id,
+          await repo.beginStageRead(stage.id, target, () {}),
+          target,
+          status: 200,
+          body: utf8.encode(jsonEncode(both)),
+          generation: otherG,
+          current: () {},
+        ),
+        category('remote_inventory_invalid'),
+      );
     },
   );
 }

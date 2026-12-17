@@ -4,9 +4,11 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:uuid/uuid.dart';
 
+import '../domain/catalog_execution.dart' show decodeCatalogBytes;
 import '../domain/evidence.dart';
 import '../domain/local_action.dart';
 import '../store/local_store.dart';
+import 'catalog_workout_translation.dart';
 import 'config.dart';
 import 'contracts.dart';
 import 'workout_send_models.dart';
@@ -14,6 +16,8 @@ import 'workout_translation.dart';
 
 const _attachmentKey = 'animus.native-workout.attachment/1';
 const _selectionPrefix = 'animus.native-workout.selection/1/';
+const _selectionFormat = 'alkion-catalog-workout-selection/1';
+const _nativeSelectionFormat = 'alkion-native-workout-selection/1';
 const _uuid = Uuid();
 
 Map<String, dynamic> _decode(Object? bytes) =>
@@ -21,6 +25,21 @@ Map<String, dynamic> _decode(Object? bytes) =>
 String _hash(Object? value) => sha256.convert(localBytes(value)).toString();
 Never _block(AnimusWorkoutSendIssue reason) =>
     throw WorkoutUploadBlocked(reason);
+
+/// The issue a workout that stays local shows for [reason].
+AnimusWorkoutSendIssue catalogRefusalIssue(CatalogSendRefusal reason) =>
+    switch (reason) {
+      CatalogSendRefusal.unsupportedWorkout =>
+        AnimusWorkoutSendIssue.unsupportedWorkout,
+      CatalogSendRefusal.missingTimeEvidence =>
+        AnimusWorkoutSendIssue.missingTimeEvidence,
+      CatalogSendRefusal.missingMetric ||
+      CatalogSendRefusal.metricState ||
+      CatalogSendRefusal.invalidValues => AnimusWorkoutSendIssue.invalidValues,
+      CatalogSendRefusal.unsupportedExercise =>
+        AnimusWorkoutSendIssue.unsupportedDefinition,
+      CatalogSendRefusal.tooLarge => AnimusWorkoutSendIssue.requestTooLarge,
+    };
 
 /// An attachment contains identity and allocation evidence only, never tokens.
 Map<String, dynamic> workoutBinding(
@@ -30,7 +49,7 @@ Map<String, dynamic> workoutBinding(
   AnimusIdentity identity,
 ) => {
   'format': 'alkion-native-workout-binding/1',
-  'translation': animusWorkoutTranslation,
+  'translation': animusCatalogWorkoutTranslation,
   'installation_id': installation,
   'profile_id': token.profileId,
   'generation': token.generation,
@@ -41,6 +60,9 @@ Map<String, dynamic> workoutBinding(
   'data_space_id': config.dataSpaceId,
 };
 
+/// One selected finished workout, frozen with the stored finish and the
+/// custom exercise definitions it is sent with. Remote ids are the local
+/// ids: the workout targets its session id, each definition its exercise id.
 final class FrozenWorkoutSelection {
   FrozenWorkoutSelection(this.data);
   final Map<String, dynamic> data;
@@ -48,12 +70,44 @@ final class FrozenWorkoutSelection {
   String get sessionId => data['session_id'] as String;
   String get operationId => uploadMap(data['finish'])['operation_id'] as String;
   Map<String, dynamic> get binding => uploadMap(data['binding']);
+
+  /// Frozen for the catalog send. An older native selection stays readable
+  /// as recovery evidence only; it is never sent again.
+  bool get catalog => data['format'] == _selectionFormat;
+
+  /// One entry per definition of [translate], in its order: the exercise id
+  /// (`local_id`, `target_id`), the operation id this selection writes it
+  /// with when it must (the local operation of the exercise's revision when
+  /// selected, which another selection of the same revision shares), and
+  /// its label.
   List<Map<String, dynamic>> get definitions =>
       (data['definitions'] as List).map(uploadMap).toList();
+
+  /// Every operation this selection may send: its definitions', then its
+  /// finish.
+  List<String> get operations => [
+    for (final d in definitions)
+      if (d['operation_id'] case final String op) op,
+    operationId,
+  ];
+
+  /// The v2 commands of the frozen finish. Pure: the same bytes every time.
+  CatalogWorkoutTranslation translate() {
+    try {
+      return translateCatalogWorkout(
+        uploadMap(data['finish']),
+        executionDefinitions: uploadMap(data['execution_definitions']),
+      );
+    } on CatalogWorkoutRefused catch (e) {
+      _block(catalogRefusalIssue(e.reason));
+    }
+  }
+
   AnimusWorkoutSelection summary({
     AnimusWorkoutSendStatus status = AnimusWorkoutSendStatus.ready,
     AnimusWorkoutSendIssue? issue,
     bool verified = false,
+    String? serverReason,
   }) => AnimusWorkoutSelection(
     sessionId: sessionId,
     selectionId: id,
@@ -61,7 +115,7 @@ final class FrozenWorkoutSelection {
     setCount:
         (uploadMap(uploadMap(data['finish'])['input'])['sets'] as List).length,
     exerciseNames: List.unmodifiable(
-      definitions.map((d) => uploadMap(d['fields'])['name'] as String),
+      definitions.map((d) => d['name'] as String? ?? ''),
     ),
     status: status,
     issue: issue,
@@ -78,6 +132,7 @@ final class FrozenWorkoutSelection {
             as String? ??
         '',
     readBackVerified: verified,
+    serverReason: serverReason,
   );
 }
 
@@ -120,10 +175,21 @@ final class WorkoutUploadRepository {
       LocalStateKind.semanticSetting,
       _attachmentKey,
     );
-    if (attachment != null &&
-        _hash(_decode(attachment['payload_bytes'])['binding']) !=
-            _hash(binding)) {
-      _block(AnimusWorkoutSendIssue.differentScope);
+    if (attachment != null) {
+      final stored = _decode(attachment['payload_bytes'])['binding'];
+      if (_hash(stored) != _hash(binding)) {
+        // The retired native send's attachment under this same account and
+        // space differs only in its translation. Changing the account cannot
+        // lift it: it is told apart, kept and never released here.
+        _block(
+          stored is Map &&
+                  stored['translation'] == animusWorkoutTranslation &&
+                  _hash({...stored, 'translation': binding['translation']}) ==
+                      _hash(binding)
+              ? AnimusWorkoutSendIssue.retiredSendRecords
+              : AnimusWorkoutSendIssue.differentScope,
+        );
+      }
     }
     final recoveryRow = await tx.localState(
       LocalStateKind.semanticSetting,
@@ -139,14 +205,7 @@ final class WorkoutUploadRepository {
                   selection.definitions.any(
                     (d) => blockedRecords.contains('exercise/${d['local_id']}'),
                   ) ||
-                  blockedOperations.contains(selection.operationId) ||
-                  selection.definitions.any(
-                    (d) => (d['chain'] as List).any(
-                      (step) => blockedOperations.contains(
-                        uploadMap(uploadMap(step)['action'])['operation_id'],
-                      ),
-                    ),
-                  ))) {
+                  selection.operations.any(blockedOperations.contains))) {
         _block(AnimusWorkoutSendIssue.recoveryBlocked);
       }
     }
@@ -155,7 +214,7 @@ final class WorkoutUploadRepository {
         _block(AnimusWorkoutSendIssue.differentScope);
       }
       // Changed/replaced/deleted/source-backed workouts must never be relabelled
-      // as the original selected native finish. Definitions use frozen revisions.
+      // as the original selected finish. Definitions use frozen evidence.
       final w = await tx.record(
         LocalRef(tx.profileId, RecordKind.workout, selection.sessionId),
       );
@@ -182,13 +241,7 @@ final class WorkoutUploadRepository {
           LocalStateKind.semanticSetting,
           '$_selectionPrefix$sessionId',
         );
-        if (row == null) return null;
-        final data = _decode(row['payload_bytes']);
-        if (data['format'] != 'alkion-native-workout-selection/1' ||
-            data['translation'] != animusWorkoutTranslation) {
-          _block(AnimusWorkoutSendIssue.differentScope);
-        }
-        return FrozenWorkoutSelection(data);
+        return row == null ? null : _frozen(_decode(row['payload_bytes']));
       });
 
   Future<FrozenWorkoutSelection> select(
@@ -206,11 +259,14 @@ final class WorkoutUploadRepository {
       '$_selectionPrefix$sessionId',
     );
     if (old != null) {
-      final selected = FrozenWorkoutSelection(_decode(old['payload_bytes']));
+      final selected = _frozen(_decode(old['payload_bytes']));
+      if (!selected.catalog) _block(AnimusWorkoutSendIssue.unsupportedWorkout);
       await gate(tx, binding, selection: selected);
       current();
       return selected;
     }
+    // Only a fresh catalog finish is sent: the server has nothing else. A
+    // workout edited in History or resumed after finishing stays local.
     final workout = await tx.record(
       LocalRef(tx.profileId, RecordKind.workout, sessionId),
     );
@@ -234,36 +290,56 @@ final class WorkoutUploadRepository {
       [tx.profileId, 'workouts', revisions.single['operation_id']],
     );
     if (finishRow == null ||
-        finishRow['action'] != 'workoutFinish' ||
-        finishRow['base_local_revision'] != 0) {
+        finishRow['action'] != LocalActionKind.catalogWorkoutFinish.name ||
+        finishRow['base_local_revision'] != 0 ||
+        finishRow['target_id'] != sessionId) {
       _block(AnimusWorkoutSendIssue.unsupportedWorkout);
     }
-    final finish = _nativeAction(finishRow, tx.profileId);
-    final input = uploadMap(finish['input']);
-    final session = uploadMap(input['session']);
-    _checkWorkoutMetadata(session);
-    final time = input['finish_time_evidence'];
-    if (time is! Map || !_validTime(uploadMap(time), session['date'])) {
-      _block(AnimusWorkoutSendIssue.missingTimeEvidence);
+    final finish = _finishAction(finishRow, tx.profileId);
+    // The stored definitions of the workout's custom exercises; the
+    // translation checks everything else the finish holds.
+    final stored = uploadMap(finish['input'])['sets'];
+    final exerciseIds = <String>{
+      if (stored is List)
+        for (final set in stored)
+          if (set is Map && set['exercise_id'] is String)
+            set['exercise_id'] as String,
+    };
+    final executions = <String, Object?>{};
+    for (final id in exerciseIds) {
+      await gate(tx, binding, localRecords: ['exercise/$id']);
+      final row = await tx.record(
+        LocalRef(tx.profileId, RecordKind.exercise, id),
+      );
+      if (row == null ||
+          row['deleted'] != 0 ||
+          row['source_revision_id'] != null ||
+          row['is_template'] != 0) {
+        _block(AnimusWorkoutSendIssue.unsupportedDefinition);
+      }
+      final bytes = row['execution_definition_bytes'];
+      if (bytes != null) {
+        try {
+          executions[id] = decodeCatalogBytes(bytes);
+        } on Object {
+          _block(AnimusWorkoutSendIssue.unsupportedDefinition);
+        }
+      }
     }
-    final sets = (input['sets'] as List).map(uploadMap).toList();
-    // Typed quantities/setup/provenance must never become scalar observations.
-    if (input.containsKey('catalog_contract') ||
-        sets.any(
-          (set) =>
-              set['catalog_set_bytes'] != null ||
-              set['tracking_context_id'] != null,
-        )) {
-      _block(AnimusWorkoutSendIssue.unsupportedWorkout);
-    }
-    if (sets.isEmpty || sets.length > 1000) {
-      _block(AnimusWorkoutSendIssue.invalidValues);
+    final CatalogWorkoutTranslation translation;
+    try {
+      translation = translateCatalogWorkout(
+        finish,
+        executionDefinitions: executions,
+      );
+    } on CatalogWorkoutRefused catch (e) {
+      _block(catalogRefusalIssue(e.reason));
     }
     final actualSets = await tx.getAll(
       'SELECT id,revision,deleted,source_revision_id FROM sets WHERE profile_id=? AND session_id=?',
       [tx.profileId, sessionId],
     );
-    if (actualSets.length != sets.length ||
+    if (actualSets.length != (stored as List).length ||
         actualSets.any(
           (s) =>
               s['revision'] != 1 ||
@@ -271,47 +347,6 @@ final class WorkoutUploadRepository {
               s['source_revision_id'] != null,
         )) {
       _block(AnimusWorkoutSendIssue.unsupportedWorkout);
-    }
-    final exerciseIds = <String>[];
-    var previous = '', expectedNumber = 1;
-    var seenWorking = false, anyWorking = false;
-    for (final set in sets) {
-      final id = set['exercise_id'];
-      if (id is! String ||
-          set['set_number'] != expectedNumber++ ||
-          !isCanonicalAnimusUuid(set['id'] as String? ?? '') ||
-          set['reps'] is! int ||
-          (set['reps'] as int) < 0 ||
-          (set['rir'] != null &&
-              (set['rir'] is! int ||
-                  (set['rir'] as int) < 0 ||
-                  (set['rir'] as int) > 5)) ||
-          (set['is_warmup'] != 0 && set['is_warmup'] != 1) ||
-          (set['weight_kg'] != null &&
-              (set['weight_kg'] is! String ||
-                  !RegExp(
-                    r'^-?(?:0|[1-9]\d*)(?:\.\d+)?$',
-                  ).hasMatch(set['weight_kg'] as String)))) {
-        _block(AnimusWorkoutSendIssue.invalidValues);
-      }
-      if (previous != id) {
-        if (exerciseIds.contains(id)) {
-          _block(AnimusWorkoutSendIssue.invalidValues);
-        }
-        exerciseIds.add(id);
-        previous = id;
-        seenWorking = false;
-      }
-      if (set['is_warmup'] == 1 && (seenWorking || set['rir'] != null)) {
-        _block(AnimusWorkoutSendIssue.invalidValues);
-      }
-      if (set['is_warmup'] == 0) {
-        seenWorking = true;
-        anyWorking = true;
-      }
-    }
-    if (!anyWorking || exerciseIds.length > 100) {
-      _block(AnimusWorkoutSendIssue.invalidValues);
     }
     final attachmentRow = await tx.localState(
       LocalStateKind.semanticSetting,
@@ -324,85 +359,55 @@ final class WorkoutUploadRepository {
             'exercises': <String, dynamic>{},
           }
         : _decode(attachmentRow['payload_bytes']);
+    // Each remote id is the local one, recorded as an identity allocation.
+    // A definition is written with the operation of the exercise's current
+    // revision: the local action whose state it sends.
     final allocations = uploadMap(attachment['exercises']);
-    final definitions = <Map<String, dynamic>>[];
-    for (final id in exerciseIds) {
-      await gate(tx, binding, localRecords: ['exercise/$id']);
-      final row = await tx.record(
-        LocalRef(tx.profileId, RecordKind.exercise, id),
-      );
-      if (row == null ||
-          row['deleted'] != 0 ||
-          row['source_revision_id'] != null ||
-          row['is_template'] != 0 ||
-          row['execution_definition_bytes'] != null) {
+    final operations = <String>{finishRow['operation_id'] as String};
+    final written = <String, String>{};
+    for (final definition in translation.definitions) {
+      final id = definition.exerciseId;
+      if ((allocations[id] ??= id) != id) {
         _block(AnimusWorkoutSendIssue.unsupportedDefinition);
       }
-      final history = await tx.getAll(
-        'SELECT * FROM record_revisions WHERE profile_id=? AND kind=? AND record_id=? ORDER BY revision',
+      final revision = await tx.getOptional(
+        'SELECT family,operation_id FROM record_revisions WHERE profile_id=? AND kind=? AND record_id=? ORDER BY revision DESC LIMIT 1',
         [tx.profileId, 'exercise', id],
       );
-      final chain = <Map<String, dynamic>>[];
-      var base = 0;
-      for (final revision in history) {
-        if (revision['revision'] != base + 1 ||
-            revision['layer'] != 'authored' ||
-            revision['source_revision_id'] != null ||
-            revision['deleted'] != 0) {
-          _block(AnimusWorkoutSendIssue.unsupportedDefinition);
-        }
-        final op = await tx.get(
-          'SELECT * FROM operations WHERE profile_id=? AND family=? AND operation_id=?',
-          [tx.profileId, 'workouts', revision['operation_id']],
-        );
-        if (op['action'] !=
-                (base == 0 ? 'definitionCreate' : 'definitionEdit') ||
-            op['target_id'] != id ||
-            op['base_local_revision'] != base) {
-          _block(AnimusWorkoutSendIssue.unsupportedDefinition);
-        }
-        final action = _nativeAction(op, tx.profileId);
-        final patch = uploadMap(action['input']);
-        // Batch/template/absorption and source-copy actions need a separate
-        // reviewed translation. This slice admits native field actions only.
-        if (patch.keys.any((k) => k != 'fields')) {
-          _block(AnimusWorkoutSendIssue.unsupportedDefinition);
-        }
-        try {
-          final fields = uploadMap(patch['fields']);
-          final translated = nativeDefinitionPatch(fields, create: base == 0);
-          if (fields.keys.any((key) => !translated.containsKey(key))) {
-            _block(AnimusWorkoutSendIssue.unsupportedDefinition);
-          }
-        } on FormatException {
-          _block(AnimusWorkoutSendIssue.invalidValues);
-        }
-        chain.add({'revision': revision['revision'], 'action': action});
-        base++;
-      }
-      if (base != row['revision'] || chain.isEmpty) {
+      final op = revision?['operation_id'];
+      if (op is! String ||
+          revision!['family'] != 'workouts' ||
+          !isCanonicalAnimusUuid(op) ||
+          !operations.add(op)) {
         _block(AnimusWorkoutSendIssue.unsupportedDefinition);
       }
-      allocations[id] ??= _uuid.v4();
-      definitions.add({
-        'local_id': id,
-        'target_id': allocations[id],
-        'revision': base,
-        'fields': _decode(history.last['payload_bytes']),
-        'chain': chain,
-      });
+      written[id] = op;
     }
     final selected = FrozenWorkoutSelection({
-      'format': 'alkion-native-workout-selection/1',
-      'translation': animusWorkoutTranslation,
+      'format': _selectionFormat,
+      'translation': animusCatalogWorkoutTranslation,
       'selection_id': _uuid.v4(),
       'session_id': sessionId,
-      'target_id': _uuid.v4(),
+      'target_id': translation.workoutId,
       'binding': binding,
       'finish': finish,
-      'definitions': definitions,
-      'block_ids': {for (final id in exerciseIds) id: _uuid.v4()},
-      'set_ids': {for (final set in sets) set['id'] as String: _uuid.v4()},
+      'execution_definitions': {
+        for (final d in translation.definitions)
+          if (d.custom) d.exerciseId: executions[d.exerciseId],
+      },
+      'definitions': [
+        for (final d in translation.definitions)
+          {
+            'local_id': d.exerciseId,
+            'target_id': d.exerciseId,
+            'operation_id': written[d.exerciseId],
+            'name': translation.selections
+                .map((e) => uploadMap(e['selection']))
+                .firstWhere(
+                  (s) => s['exerciseId'] == d.exerciseId,
+                )['displayLabel'],
+          },
+      ],
     });
     if (prepareOrigins != null) await prepareOrigins(tx, selected);
     current();
@@ -423,17 +428,34 @@ final class WorkoutUploadRepository {
     return selected;
   }, expected: db.token);
 
-  Map<String, dynamic> _nativeAction(Map<String, dynamic> row, String profile) {
+  FrozenWorkoutSelection _frozen(Map<String, dynamic> data) {
+    final format = data['format'], translation = data['translation'];
+    if (!(format == _selectionFormat &&
+            translation == animusCatalogWorkoutTranslation ||
+        format == _nativeSelectionFormat &&
+            translation == animusWorkoutTranslation)) {
+      _block(AnimusWorkoutSendIssue.differentScope);
+    }
+    return FrozenWorkoutSelection(data);
+  }
+
+  // The stored local action of the finish, exactly as committed. Its
+  // eligibility was written before catalog finishes could be sent; only an
+  // explicitly local-only action stays local.
+  Map<String, dynamic> _finishAction(Map<String, dynamic> row, String profile) {
     final action = _decode(row['input_bytes']);
     if (action['format'] != 'alkion-local-action/1' ||
         action['semantic_version'] != 1 ||
         action['origin'] != null ||
-        action['eligibility'] != 'awaitingAttachment' ||
+        ![
+          SyncEligibility.awaitingAttachment.name,
+          SyncEligibility.unsupportedMapping.name,
+        ].contains(action['eligibility']) ||
         uploadMap(action['target'])['profile_id'] != profile ||
         !isCanonicalAnimusUuid(action['operation_id'] as String? ?? '') ||
         sha256.convert((row['input_bytes'] as List).cast<int>()).toString() !=
             row['input_hash']) {
-      _block(AnimusWorkoutSendIssue.unsupportedDefinition);
+      _block(AnimusWorkoutSendIssue.unsupportedWorkout);
     }
     return action;
   }
@@ -449,14 +471,62 @@ final class WorkoutUploadRepository {
     return rows.isEmpty ? null : WorkoutUploadAttempt(rows.single);
   });
 
+  /// Every definition attempt of [binding] that targets [exerciseId], by base
+  /// revision, then in the order they were made.
+  Future<List<WorkoutUploadAttempt>> definitionAttempts(
+    Map<String, dynamic> binding,
+    String exerciseId,
+  ) => db.readTransaction((tx) async {
+    final rows = await tx.getAll(
+      'SELECT * FROM operation_attempts WHERE profile_id=? AND family=? AND translation_version=? ORDER BY attempted_at,attempt_id',
+      [tx.profileId, 'workouts', animusCatalogWorkoutTranslation],
+    );
+    final found = [
+      for (final row in rows)
+        if (_hash(_decode(row['binding_bytes'])) == _hash(binding))
+          WorkoutUploadAttempt(row),
+    ];
+    final matching = [
+      for (final (index, attempt) in found.indexed)
+        if (attempt.command case {
+          'semantic_version': animusDefinitionV2,
+          'target': {'kind': 'exercise', 'id': final String id},
+          'base_revision': final int base,
+        } when id == exerciseId)
+          (base: base, index: index, attempt: attempt),
+    ]..sort((a, b) => a.base != b.base ? a.base - b.base : a.index - b.index);
+    return [for (final m in matching) m.attempt];
+  });
+
+  /// Whether [operation] wrote a later local revision of exercise
+  /// [exerciseId] than [than] did; true when either wrote none.
+  Future<bool> laterRevision(
+    String exerciseId,
+    String operation, {
+    required String than,
+  }) => db.readTransaction((tx) async {
+    Future<int?> revision(String op) async =>
+        (await tx.get(
+              'SELECT MAX(revision) AS revision FROM record_revisions WHERE profile_id=? AND kind=? AND record_id=? AND operation_id=?',
+              [tx.profileId, 'exercise', exerciseId, op],
+            ))['revision']
+            as int?;
+    final later = await revision(operation), earlier = await revision(than);
+    return later == null || earlier == null || later > earlier;
+  });
+
   Future<WorkoutUploadAttempt> freezeAttempt(
     FrozenWorkoutSelection selection,
     Map<String, dynamic> binding,
     Map<String, dynamic> command,
     void Function() current,
   ) async {
-    final encoded = AnimusCommandBytes(command);
-    if (!encoded.withinBudget) _block(AnimusWorkoutSendIssue.requestTooLarge);
+    final AnimusCommandBytes encoded;
+    try {
+      encoded = catalogCommandBytes(command);
+    } on CatalogWorkoutRefused {
+      _block(AnimusWorkoutSendIssue.requestTooLarge);
+    }
     return db.writeTransaction((tx) async {
       current();
       await gate(tx, binding, selection: selection);
@@ -469,7 +539,7 @@ final class WorkoutUploadRepository {
       if (existing.isNotEmpty) {
         final row = existing.single;
         if (_hash(_decode(row['binding_bytes'])) != _hash(binding) ||
-            row['translation_version'] != animusWorkoutTranslation ||
+            row['translation_version'] != animusCatalogWorkoutTranslation ||
             row['request_hash'] != encoded.wireHash) {
           _block(AnimusWorkoutSendIssue.differentScope);
         }
@@ -481,7 +551,7 @@ final class WorkoutUploadRepository {
         'attempt_id': id,
         'request_bytes': encoded.wire,
         'request_hash': encoded.wireHash,
-        'translation_version': animusWorkoutTranslation,
+        'translation_version': animusCatalogWorkoutTranslation,
         'binding_bytes': localBytes(binding),
         'server_base_revision': '${command['base_revision']}',
         'attempted_at': now,
@@ -493,7 +563,7 @@ final class WorkoutUploadRepository {
           'workouts',
           op,
           id,
-          animusWorkoutTranslation,
+          animusCatalogWorkoutTranslation,
           encoded.wire,
           encoded.wireHash,
           localBytes(binding),
@@ -506,19 +576,25 @@ final class WorkoutUploadRepository {
     }, expected: db.token);
   }
 
-  Future<Map<String, dynamic>?> acknowledged(
+  /// The outcomes recorded for [attempt], oldest first.
+  Future<List<Map<String, dynamic>>> outcomes(
     WorkoutUploadAttempt attempt,
   ) => db.readTransaction((tx) async {
     final rows = await tx.getAll(
       'SELECT outcome_bytes FROM attempt_outcomes WHERE profile_id=? AND family=? AND operation_id=? AND attempt_id=? ORDER BY received_at,outcome_id',
       [tx.profileId, 'workouts', attempt.operationId, attempt.id],
     );
-    for (final row in rows.reversed) {
-      final out = _decode(row['outcome_bytes']);
+    return [for (final row in rows) _decode(row['outcome_bytes'])];
+  });
+
+  Future<Map<String, dynamic>?> acknowledged(
+    WorkoutUploadAttempt attempt,
+  ) async {
+    for (final out in (await outcomes(attempt)).reversed) {
       if (out['kind'] == 'acknowledged') return out;
     }
     return null;
-  });
+  }
 
   Future<void> outcome(
     FrozenWorkoutSelection selection,
@@ -567,27 +643,17 @@ final class WorkoutUploadRepository {
   ) async {
     var a = await attempt(selection.operationId);
     if (a == null) {
-      for (final definition in selection.definitions) {
-        for (final raw in definition['chain'] as List) {
-          final op =
-              uploadMap(uploadMap(raw)['action'])['operation_id'] as String;
-          final dependency = await attempt(op);
-          if (dependency != null && await acknowledged(dependency) == null) {
-            a = dependency;
-            break;
-          }
+      for (final op in selection.operations) {
+        final dependency = await attempt(op);
+        if (dependency != null && await acknowledged(dependency) == null) {
+          a = dependency;
+          break;
         }
-        if (a != null) break;
       }
       if (a == null) return selection.summary();
     }
-    final ack = await acknowledged(a);
-    final outcomes = await db.getAll(
-      'SELECT outcome_bytes FROM attempt_outcomes WHERE profile_id=? AND family=? AND operation_id=? AND attempt_id=? ORDER BY received_at,outcome_id',
-      [db.profileId, 'workouts', a.operationId, a.id],
-    );
-    final decoded = outcomes.map((r) => _decode(r['outcome_bytes'])).toList();
-    if (ack != null) {
+    final decoded = await outcomes(a);
+    if (decoded.any((o) => o['kind'] == 'acknowledged')) {
       return selection.summary(
         status: AnimusWorkoutSendStatus.sent,
         verified: decoded.any((o) => o['kind'] == 'read_back'),
@@ -597,10 +663,14 @@ final class WorkoutUploadRepository {
       );
     }
     final last = decoded.isEmpty ? null : decoded.last;
+    final command = a.command;
+    // A native rejection of a workout's values was once recorded as a
+    // dependency failure; its retained evidence keeps that reading.
     final issue =
         last?['kind'] == 'rejected' &&
             last?['http_status'] == 400 &&
-            a.command['workout'] != null
+            command['workout'] != null &&
+            command['semantic_version'] != animusWorkoutV2
         ? AnimusWorkoutSendIssue.invalidValues
         : last == null
         ? null
@@ -612,45 +682,9 @@ final class WorkoutUploadRepository {
           ? AnimusWorkoutSendStatus.needsReview
           : AnimusWorkoutSendStatus.uncertain,
       issue: issue,
+      serverReason: last?['kind'] == 'rejected'
+          ? last!['reason'] as String?
+          : null,
     );
-  }
-}
-
-void _checkWorkoutMetadata(Map<String, dynamic> session) {
-  try {
-    nativeWorkoutMetadata(session);
-  } on FormatException {
-    _block(AnimusWorkoutSendIssue.invalidValues);
-  }
-}
-
-bool _validTime(Map<String, dynamic> t, Object? day) {
-  if (t['format'] != 'alkion-native-finish-time/1' ||
-      t['finished_at'] is! String ||
-      t['offset_minutes'] is! int ||
-      t['timezone'] is! String ||
-      (t['timezone'] as String).isEmpty ||
-      t['elapsed_seconds'] is! int ||
-      (t['elapsed_seconds'] as int) < 0) {
-    return false;
-  }
-  final instant = t['finished_at'] as String;
-  final match = RegExp(
-    r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(Z|([+-])(\d{2}):(\d{2}))$',
-  ).firstMatch(instant);
-  if (match == null) return false;
-  final offset = match[1] == 'Z'
-      ? 0
-      : (int.parse(match[3]!) * 60 + int.parse(match[4]!)) *
-            (match[2] == '-' ? -1 : 1);
-  try {
-    OperationInstant(instant);
-    CalendarDay(instant.substring(0, 10));
-    return offset == t['offset_minutes'] &&
-        day == instant.substring(0, 10) &&
-        (match[1] == 'Z' || int.parse(match[4]!) < 60) &&
-        offset.abs() < 24 * 60;
-  } on FormatException {
-    return false;
   }
 }

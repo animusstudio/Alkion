@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../domain/evidence.dart';
 import '../domain/local_action.dart';
 import '../store/local_store.dart';
+import '../store/schema.dart' show catalogExecutionVersion;
 import 'models.dart';
 import 're_listenable.dart';
 
@@ -66,6 +67,46 @@ Map<String, Object?> projectionFields(Map<String, dynamic> row) =>
         'source_revision_id',
       }.contains(k),
     );
+
+/// The refusal of a write whose resulting exercise, plan slot or set row
+/// would hold no catalog bytes. Such a row is pre-catalog data: one of them,
+/// tombstoned or not, makes the profile a preserved legacy profile at its
+/// next open (`legacy_profile_preserved`, legacy store removal spec D1).
+const catalogBytesRequired = 'catalog_bytes_required';
+
+/// The column holding the catalog bytes of each record kind that must carry
+/// them: an exercise's execution definition (catalog and custom exercises
+/// alike), a plan slot's catalog selection and a set's catalog evidence.
+const _catalogBytesColumns = {
+  RecordKind.exercise: 'execution_definition_bytes',
+  RecordKind.trainingSlot: 'catalog_selection_bytes',
+  RecordKind.workoutSet: 'catalog_set_bytes',
+};
+
+/// Refuses [fields], the whole resulting row of a [kind] record written in
+/// [tx], when the kind must carry catalog bytes and the row holds none. Rows
+/// already stored are never rewritten to pass: the write is refused instead.
+///
+/// It applies from [catalogExecutionVersion], where the open-time legacy
+/// gate judges these columns. Below it the columns do not exist; only the
+/// test-only fixture schemas stay there, since a production open migrates to
+/// the latest version before any write.
+void requireCatalogBytes(
+  LocalTransaction tx,
+  RecordKind kind,
+  Map<String, Object?> fields,
+) {
+  final column = _catalogBytesColumns[kind];
+  if (tx.schemaVersion >= catalogExecutionVersion &&
+      column != null &&
+      fields[column] == null) {
+    throw const StoreException(catalogBytesRequired);
+  }
+}
+
+/// Writes one revision of [ref] and its projection row. [fields] is the
+/// whole resulting row; an exercise, plan slot or set row without catalog
+/// bytes is refused ([requireCatalogBytes]) before anything is written.
 Future<int> putDomain(
   LocalTransaction tx,
   LocalRef ref,
@@ -73,6 +114,7 @@ Future<int> putDomain(
   bool deleted = false,
   String? sourceRevisionId,
 }) async {
+  requireCatalogBytes(tx, ref.kind, fields);
   fields = Map<String, Object?>.from(fields);
   for (final key
       in fields.keys.where((key) => key.endsWith('_bytes')).toList()) {

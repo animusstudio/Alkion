@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../store/local_store.dart';
 import 'adapters/http.dart';
+import 'catalog_workout_translation.dart' show animusCatalogWorkoutTranslation;
 import 'connection.dart';
 import 'config.dart';
 import 'contracts.dart';
@@ -14,6 +15,7 @@ import 'recovery_protocol.dart';
 import 'recovery_review_models.dart';
 import 'remote_recovery_repository.dart';
 import 'workout_send.dart';
+import 'workout_translation.dart' show animusDefinitionV2, animusWorkoutV2;
 import 'workout_upload_repository.dart';
 
 export 'recovery_review_models.dart';
@@ -232,7 +234,7 @@ final class AnimusRecoveryReview extends ChangeNotifier
       throw const _ReviewDenied();
     }
     final generation = requireRecoveryDiscovery(response);
-    requireNativeWorkoutCapability(response);
+    requireCatalogWorkoutCapability(response);
     return generation;
   }
 
@@ -258,8 +260,13 @@ final class AnimusRecoveryReview extends ChangeNotifier
       return;
     }
     if (response.statusCode != 200) throw const AnimusRecoveryFailure();
-    final kind = target.dataset == 'definitions' ? 'exercise' : 'workout',
-        member = target.dataset == 'definitions' ? 'definition' : 'workout';
+    // A v1 record, or a v2 one of the catalog workout send: no field
+    // attribution, its semantic version instead, and `definition_bases`.
+    final definitions = target.dataset == 'definitions',
+        kind = definitions ? 'exercise' : 'workout',
+        v1 = definitions ? 'definition' : 'workout',
+        catalog = object.containsKey('${v1}_v2'),
+        member = catalog ? '${v1}_v2' : v1;
     final body = object[member];
     if (object['kind'] != kind ||
         AnimusDefinitionReadContract.recordMembers.any(
@@ -271,7 +278,10 @@ final class AnimusRecoveryReview extends ChangeNotifier
         (body['ref'] as Map)['id'] != target.id ||
         body['revision'] is! int ||
         (body['revision'] as int) < 1 ||
-        body['field_attribution'] is! Map) {
+        (catalog
+            ? body['semantic_version'] !=
+                  (definitions ? animusDefinitionV2 : animusWorkoutV2)
+            : body['field_attribution'] is! Map)) {
       throw const FormatException('Invalid current record');
     }
     if (target.dataset == 'definitions' &&
@@ -280,10 +290,11 @@ final class AnimusRecoveryReview extends ChangeNotifier
       throw const FormatException('Invalid shared metadata');
     }
     if (target.dataset == 'workouts') {
-      if (body['reference_bases'] is! List) {
+      final bases = body[catalog ? 'definition_bases' : 'reference_bases'];
+      if (bases is! List) {
         throw const FormatException('Missing definition closure');
       }
-      for (final base in body['reference_bases'] as List) {
+      for (final base in bases) {
         if (base is! Map ||
             base['target'] is! Map ||
             (base['target'] as Map)['kind'] != 'exercise' ||
@@ -439,21 +450,22 @@ final class AnimusRecoveryReview extends ChangeNotifier
     RemoteRecoveryBinding binding,
   ) async {
     final selected = await _uploads.load(sessionId);
+    // A retained native selection is evidence only: it is never sent again.
     if (selected == null ||
+        !selected.catalog ||
         RemoteRecoveryBinding.fromWorkoutBinding(selected.binding).id !=
             binding.id) {
       return null;
     }
-    final operations = [
-      for (final definition in selected.definitions)
-        for (final raw in definition['chain'] as List)
-          ((raw as Map)['action'] as Map)['operation_id'] as String,
-      selected.operationId,
-    ];
     WorkoutUploadAttempt? last;
-    for (final op in operations) {
+    for (final op in selected.operations) {
       final attempt = await _uploads.attempt(op);
       if (attempt == null) continue;
+      // So is an attempt of another translation, such as the native one.
+      if (attempt.row['translation_version'] !=
+          animusCatalogWorkoutTranslation) {
+        return null;
+      }
       last = attempt;
       if (await _uploads.acknowledged(attempt) == null) return attempt;
     }
@@ -570,7 +582,8 @@ final class AnimusRecoveryReview extends ChangeNotifier
           (object['related'] as List).isNotEmpty ||
           object['replayed'] is! bool ||
           object['position'] is! int ||
-          (object['position'] as int) < 1) {
+          !_v2(attempt.command) ||
+          (object['position'] as int) < 0) {
         throw const AnimusRecoveryFailure();
       }
       validateReviewedWorkoutRecord(
@@ -614,6 +627,13 @@ final class AnimusRecoveryReview extends ChangeNotifier
     super.dispose();
   }
 }
+
+/// Only a v2 command is retried; its record can be the first change of its
+/// dataset, at position 0. Any other command's result is refused.
+bool _v2(Map<String, dynamic> command) => const [
+  animusDefinitionV2,
+  animusWorkoutV2,
+].contains(command['semantic_version']);
 
 final class _ReviewDenied implements Exception {
   const _ReviewDenied();

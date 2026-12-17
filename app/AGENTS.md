@@ -9,7 +9,7 @@ account-free and offline; no connection I/O precedes an explicit action.
 Explicit configuration enables the [optional Animus connection](../docs/alkion/animus-connection.md):
 in-app sign-in with a browser fallback, scoped session storage and a confirmed foreground
 read-access check. A separate confirmed History action may manually send one
-supported native workout and its required definitions. No automatic/background
+finished catalog workout and its exercise definitions. No automatic/background
 sending, bulk history attachment, replica download or OTA update transport is
 enabled. Final release identity/signing remain separate work.
 
@@ -63,9 +63,9 @@ visual contract is `docs/superpowers/specs/2026-09-24-live-set-focus-design.md`.
 
 **Data:**
 - Imported numeric text may be empty, invalid or unknown: parse display values with `double.tryParse`, preserve exact source evidence, and never replace unknown data with zero. Compatibility booleans are 0/1. Calendar days and timestamps have separate validation/timezone contracts; never normalize an invalid calendar rollover.
-- Domain writes use the local revision/action contracts and commit an immutable outbox entry atomically. Only an explicit selected-native-workout send is enabled; source writer authority stays closed. Preserve exact imported evidence; do not invent a server base or normalize unknown values.
+- Domain writes use the local revision/action contracts and commit an immutable outbox entry atomically. Only an explicit send of one selected catalog workout is enabled; source writer authority stays closed. From schema 5 the data layer refuses an exercise, plan slot or set row without catalog bytes (`catalog_bytes_required`, `requireCatalogBytes` in `data/exercise_repository.dart`). Preserve exact imported evidence; do not invent a server base or normalize unknown values.
 - `is_template=1` rows stay out of owned catalog/day views. Keep deterministic template IDs.
-- **Legacy rows (schema 8):** no `lib/` code references `reps_compat1_` or `legacy_local_` outside the schema migrations. A profile holding legacy rows is refused (`legacy_profile_preserved`), never converted, rewritten or deleted; Start new moves the whole root aside. The `muscle_group`, `base_weight_kg` and `plate_step_kg` columns stay, but no model field reads or writes them since 2026-12-05. Values that migrated rows still hold stay byte-exact; only the export and the Animus translation still read the columns. Non-catalog suggestions use a fixed 2.5 kg step and a 20 kg seed. A source guard keeps the deleted names out of `lib/`.
+- **Legacy rows (schema 8):** no `lib/` code references `reps_compat1_` or `legacy_local_` outside the schema migrations. A profile holding legacy rows is refused (`legacy_profile_preserved`), never converted, rewritten or deleted; Start new moves the whole root aside. The `muscle_group`, `base_weight_kg` and `plate_step_kg` columns stay, but no model field reads or writes them since 2026-12-05. Values that migrated rows still hold stay byte-exact; only the export still reads `muscle_group`. Non-catalog suggestions use a fixed 2.5 kg step and a 20 kg seed. A source guard keeps the deleted names out of `lib/`.
 - **In-app restore needs a backup at schema 8 or newer** (`restorableUserVersion`); older ones fail as `restore_backup_too_old` before staging. `alkion-verify-backup` verifies schema versions 1 to 9 in backup containers 1 to 3. See `docs/alkion/{storage,backup,recovery}.md`.
 - Import `package:uuid/uuid.dart` directly for UUIDs; `sqlite_async` backs the local store; `crypto` and `uuid` have active store, catalog, backup and Animus callers.
 - Custom-exercise slugs: `uniqueSlug(name, id)` = slugify + `-id8` suffix (local dedup can't see other users' slugs).

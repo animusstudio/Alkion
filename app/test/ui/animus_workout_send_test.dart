@@ -23,10 +23,14 @@ import 'package:provider/provider.dart';
 import '../animus/support.dart';
 import '../support/app_fonts.dart';
 import '../support/l10n_harness.dart';
+import '../support/layout_expect.dart';
 import '../support/pump_until.dart';
 import '../support/screen_harness.dart';
 
 const _sendKey = Key('animus-workout-send-action');
+const _detailsKey = Key('animus-workout-send-details');
+const _frontKey = Key('animus-workout-send-status');
+const _verifyKey = Key('animus-workout-send-verify');
 const _captureKey = Key('send-capture');
 const _session = 'selected-session';
 const _frozenName = 'Single-Arm Cable Lateral Raise with Wrist Strap';
@@ -35,9 +39,11 @@ AnimusWorkoutSelection _selection({
   AnimusWorkoutSendStatus status = AnimusWorkoutSendStatus.ready,
   AnimusWorkoutSendIssue? issue,
   bool verified = false,
+  String? serverReason,
+  String selectionId = 'original-frozen-selection',
 }) => AnimusWorkoutSelection(
   sessionId: _session,
-  selectionId: 'original-frozen-selection',
+  selectionId: selectionId,
   exerciseCount: 1,
   setCount: 4,
   exerciseNames: const [_frozenName],
@@ -46,12 +52,17 @@ AnimusWorkoutSelection _selection({
   status: status,
   issue: issue,
   readBackVerified: verified,
+  serverReason: serverReason,
 );
 
 class _Sender extends ChangeNotifier implements AnimusWorkoutSendPort {
   AnimusWorkoutSelection? current;
   final selectedIds = <String>[];
   final sent = <AnimusWorkoutSelection>[];
+
+  /// What `select` refuses with: nothing is frozen, so later reads return
+  /// no selection, and the read its notification starts races the result.
+  AnimusWorkoutSelection? refusal;
   Completer<void>? gate;
   AnimusWorkoutSelection result = _selection(
     status: AnimusWorkoutSendStatus.uncertain,
@@ -64,10 +75,14 @@ class _Sender extends ChangeNotifier implements AnimusWorkoutSendPort {
   @override
   Future<AnimusWorkoutSelection> select(String id) async {
     selectedIds.add(id);
+    if (refusal case final refused?) {
+      notifyListeners();
+      return refused;
+    }
     return current = _selection();
   }
 
-  void publish(AnimusWorkoutSelection value) {
+  void publish(AnimusWorkoutSelection? value) {
     current = value;
     notifyListeners();
   }
@@ -296,6 +311,16 @@ Future<void> _pump(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 250));
 }
 
+/// Opens Details and lets its fold settle.
+Future<void> _openDetails(WidgetTester tester, {Key key = _detailsKey}) async {
+  final toggle = find.byKey(key);
+  await tester.ensureVisible(toggle);
+  await tester.tap(toggle);
+  for (var i = 0; i < 20; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
 Future<void> _confirm(WidgetTester tester, AppLocalizations l) async {
   final action = find.widgetWithText(TextButton, l.animusSend).last;
   await tester.ensureVisible(action);
@@ -383,20 +408,38 @@ void main() {
     await _pump(tester);
     final l = lookupAppLocalizations(const Locale('en'));
     expect(find.text(l.animusSendConfirmTitle), findsOneWidget);
-    final body = find.textContaining('synthetic-selected-owner');
+    // One confirmation with a short line of what is sent: no identifiers.
+    final body = find.textContaining('Frozen Synthetic Upper A');
     expect(body, findsOneWidget);
     final text = tester.widget<Text>(body).data!;
-    expect(text, contains(connection.dataSpaceId));
-    expect(text, contains(_frozenName));
-    expect(text, contains('Frozen Synthetic Upper A'));
-    expect(text, contains('2030-01-01'));
-    expect(text, contains('1 workout · Exercises: 1 · Sets: 4'));
+    expect(
+      text,
+      'Frozen Synthetic Upper A · 2030-01-01\n'
+      '1 workout · Exercises: 1 · Sets: 4\n\n'
+      'The workout also stays on this device.',
+    );
+    expect(text, isNot(contains('synthetic-selected-owner')));
+    expect(text, isNot(contains('identity.example.test')));
+    expect(text, isNot(contains(connection.dataSpaceId!)));
     expect(sender.sent, isEmpty);
     await tester.tap(find.text(l.commonCancel));
     await _pump(tester);
     expect(sender.sent, isEmpty);
     expect(sender.selectedIds, [_session]);
     expect(find.text('Saved locally'), findsOneWidget);
+    // The exact scope is under Details: account, space and exercises.
+    expect(find.textContaining('synthetic-selected-owner'), findsNothing);
+    await _openDetails(tester);
+    expect(find.textContaining('synthetic-selected-owner'), findsOneWidget);
+    expect(find.text(connection.dataSpaceId!), findsOneWidget);
+    final scope = tester
+        .widget<Text>(find.byKey(const Key('animus-workout-send-scope')))
+        .data!;
+    expect(scope, contains(_frozenName));
+    expect(scope, contains('Frozen Synthetic Upper A'));
+    expect(scope, contains('2030-01-01'));
+    expect(scope, contains('1 workout · Exercises: 1 · Sets: 4'));
+    expect(sender.sent, isEmpty);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -418,6 +461,11 @@ void main() {
       await _capture(tester, 'sending');
       sender.gate!.complete();
       await _pump(tester);
+      // The front says it plainly; the state and its reason are in Details.
+      expect(find.text(l.animusSendOffline), findsOneWidget);
+      expect(find.text(l.animusSendRetry), findsOneWidget);
+      expect(find.text(l.animusSendNetwork), findsNothing);
+      await _openDetails(tester);
       expect(find.text(l.animusSendUncertain), findsOneWidget);
       expect(find.text(l.animusSendNetwork), findsOneWidget);
       await _capture(tester, 'uncertain');
@@ -438,7 +486,10 @@ void main() {
       expect(find.text(l.animusSendReadBackFailed), findsOneWidget);
       expect(find.text(l.animusSendVerifyCopy), findsOneWidget);
       expect(find.text(l.animusSavedLocally), findsOneWidget);
-      await tester.tap(find.byKey(_sendKey));
+      // Sent stays Sent on the front; the copy check is under Details.
+      expect(tester.widget<TextButton>(find.byKey(_sendKey)).onPressed, isNull);
+      expect(find.byKey(_frontKey), findsNothing);
+      await tester.tap(find.byKey(_verifyKey));
       await _pump(tester);
       expect(find.textContaining('already-sent copy'), findsOneWidget);
       expect(sender.sent, hasLength(2));
@@ -462,9 +513,11 @@ void main() {
     await _pump(tester);
     final l = lookupAppLocalizations(const Locale('en'));
     expect(find.text(l.animusSendUnsupported), findsOneWidget);
-    expect(find.text(l.animusSendMissingTime), findsOneWidget);
+    expect(find.text(l.animusSendRetry), findsNothing);
     expect(find.text(l.animusSavedLocally), findsOneWidget);
     expect(tester.widget<TextButton>(find.byKey(_sendKey)).onPressed, isNull);
+    await _openDetails(tester);
+    expect(find.text(l.animusSendMissingTime), findsOneWidget);
     expect(sender.sent, isEmpty);
     await _capture(tester, 'unsupported');
     await tester.pumpWidget(const SizedBox());
@@ -489,6 +542,11 @@ void main() {
           isNull,
           reason: '$code needs review layout',
         );
+        final l = lookupAppLocalizations(Locale(code));
+        expect(find.text(l.animusSendWrongAccount), findsOneWidget);
+        await _openDetails(tester);
+        expect(find.text(l.animusSendAccessDenied), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: '$code details');
         if (code == 'de') await _capture(tester, 'german-large-text');
         sender.publish(_selection());
         await _pump(tester);
@@ -503,7 +561,6 @@ void main() {
         if (code == 'de') {
           await _capture(tester, 'german-confirmation-large-text');
         }
-        final l = lookupAppLocalizations(Locale(code));
         await tester.ensureVisible(find.text(l.commonCancel));
         await tester.tap(find.text(l.commonCancel));
         await _pump(tester);
@@ -526,6 +583,8 @@ void main() {
     final l = lookupAppLocalizations(const Locale('de'));
     expect(find.text(l.animusSendConnectionBusy), findsOneWidget);
     expect(find.text(l.animusDisconnect), findsOneWidget);
+    // The account is under Details.
+    await _openDetails(tester, key: const Key('animus-details'));
     expect(find.textContaining('synthetic-selected-owner'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await _capture(tester, 'profile-german-large-text');
@@ -579,6 +638,13 @@ void main() {
       expect(review.adoptions, isEmpty);
       expect(sender.sent, isEmpty);
       expect(tester.widget<TextButton>(find.byKey(_sendKey)).onPressed, isNull);
+      // Not on the front: the review is under Details.
+      expect(find.byKey(const Key('animus-recovery-review')), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await _pump(tester);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byKey(const Key('animus-recovery-review')), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await _pump(tester);
@@ -619,11 +685,15 @@ void main() {
       await tester.pumpWidget(_wrap(sender, connection, review: review));
       await _pump(tester);
       final l = lookupAppLocalizations(const Locale('en'));
+      await _openDetails(tester);
       await tester.tap(find.byKey(const Key('animus-recovery-open')));
       await _pump(tester);
       await tester.tap(find.byKey(const Key('animus-recovery-compare')));
       await _pump(tester);
       expect(review.comparisons, 1);
+      await tester.ensureVisible(
+        find.byKey(const Key('animus-recovery-adopt')),
+      );
       await tester.tap(find.byKey(const Key('animus-recovery-adopt')));
       await _pump(tester);
       expect(review.adoptions, isEmpty);
@@ -634,12 +704,18 @@ void main() {
       expect(review.adoptions, ['synthetic-stage']);
       expect(tester.widget<TextButton>(find.byKey(_sendKey)).onPressed, isNull);
       expect(sender.sent, isEmpty);
+      await tester.ensureVisible(
+        find.byKey(const Key('animus-recovery-retry')),
+      );
       await tester.tap(find.byKey(const Key('animus-recovery-retry')));
       await _pump(tester);
       expect(review.retries, isEmpty);
       await tester.tap(find.text(l.commonCancel));
       await _pump(tester);
       expect(review.retries, isEmpty);
+      await tester.ensureVisible(
+        find.byKey(const Key('animus-recovery-retry')),
+      );
       await tester.tap(find.byKey(const Key('animus-recovery-retry')));
       await _pump(tester);
       await tester.tap(
@@ -660,13 +736,23 @@ void main() {
       final review = _Review();
       addTearDown(review.dispose);
       await review.compare();
+      // The review is reachable after a failed send, under Details.
+      sender.current = _selection(
+        status: AnimusWorkoutSendStatus.needsReview,
+        issue: AnimusWorkoutSendIssue.recoveryBlocked,
+      );
       await tester.pumpWidget(_wrap(sender, connection, review: review));
       await _pump(tester);
       final l = lookupAppLocalizations(const Locale('en'));
+      await _openDetails(tester);
       await tester.tap(find.byKey(const Key('animus-recovery-open')));
       await _pump(tester);
+      await tester.ensureVisible(
+        find.byKey(const Key('animus-recovery-adopt')),
+      );
       await tester.tap(find.byKey(const Key('animus-recovery-adopt')));
       await _pump(tester);
+      expect(find.text(l.animusRecoveryAdoptBody), findsOneWidget);
       review.publish(
         RecoveryReviewSnapshot(
           required: true,
@@ -684,8 +770,12 @@ void main() {
       expect(review.adoptions, isEmpty);
       await review.adopt('newer-stage');
       await _pump(tester);
+      await tester.ensureVisible(
+        find.byKey(const Key('animus-recovery-retry')),
+      );
       await tester.tap(find.byKey(const Key('animus-recovery-retry')));
       await _pump(tester);
+      expect(find.text(l.animusRecoveryRetryBody), findsOneWidget);
       await connection.disconnect();
       await tester.tap(
         find.widgetWithText(TextButton, l.animusRecoveryRetry).last,
@@ -727,6 +817,7 @@ void main() {
             ),
           );
           await _pump(tester);
+          await _openDetails(tester);
           await tester.ensureVisible(
             find.byKey(const Key('animus-recovery-open')),
           );
@@ -805,4 +896,770 @@ void main() {
       await harness.unmount(tester);
     },
   );
+
+  group('front messages', () {
+    const ready = AnimusWorkoutSendStatus.ready,
+        sending = AnimusWorkoutSendStatus.sending,
+        sent = AnimusWorkoutSendStatus.sent,
+        uncertain = AnimusWorkoutSendStatus.uncertain,
+        review = AnimusWorkoutSendStatus.needsReview,
+        unsupported = AnimusWorkoutSendStatus.unsupported;
+    const failed = AnimusSendMessage.failed,
+        failedDetails = AnimusSendMessage.failedDetails,
+        staysLocal = AnimusSendMessage.staysLocal;
+    // One row: the state, its front message, and whether the button can be
+    // pressed while connected. [frozen] is false for what `select` refuses
+    // with, which freezes nothing.
+    ({
+      AnimusWorkoutSendStatus status,
+      AnimusWorkoutSendIssue? issue,
+      AnimusSendMessage? message,
+      bool enabled,
+      bool frozen,
+    })
+    row(
+      AnimusWorkoutSendStatus status,
+      AnimusWorkoutSendIssue? issue,
+      AnimusSendMessage? message, {
+      required bool enabled,
+      bool frozen = true,
+    }) => (
+      status: status,
+      issue: issue,
+      message: message,
+      enabled: enabled,
+      frozen: frozen,
+    );
+    // Every issue, with the states the sender gives it. A new issue must be
+    // added here: the mapping test checks that every issue is listed.
+    final cases = [
+      row(ready, null, null, enabled: true),
+      row(sending, null, null, enabled: false),
+      row(sent, null, null, enabled: false),
+      row(sent, AnimusWorkoutSendIssue.readBackFailed, null, enabled: false),
+      row(
+        uncertain,
+        AnimusWorkoutSendIssue.network,
+        AnimusSendMessage.offline,
+        enabled: true,
+      ),
+      row(
+        unsupported,
+        AnimusWorkoutSendIssue.network,
+        AnimusSendMessage.offline,
+        enabled: true,
+        frozen: false,
+      ),
+      // Enabled once connected; while disconnected see its own test.
+      row(
+        review,
+        AnimusWorkoutSendIssue.notConnected,
+        AnimusSendMessage.signInAgain,
+        enabled: true,
+      ),
+      // The stored issue stays until a new attempt: after the account is
+      // changed, Try again must still be pressable.
+      row(
+        review,
+        AnimusWorkoutSendIssue.accessDenied,
+        AnimusSendMessage.wrongAccount,
+        enabled: true,
+      ),
+      row(
+        review,
+        AnimusWorkoutSendIssue.differentScope,
+        AnimusSendMessage.wrongAccount,
+        enabled: true,
+      ),
+      row(
+        unsupported,
+        AnimusWorkoutSendIssue.differentScope,
+        AnimusSendMessage.wrongAccount,
+        enabled: true,
+        frozen: false,
+      ),
+      row(
+        review,
+        AnimusWorkoutSendIssue.capabilityMissing,
+        AnimusSendMessage.needsUpdate,
+        enabled: true,
+      ),
+      row(
+        unsupported,
+        AnimusWorkoutSendIssue.capabilityMissing,
+        AnimusSendMessage.needsUpdate,
+        enabled: true,
+        frozen: false,
+      ),
+      // A server refusal of the values: not tried again, Details says why.
+      row(
+        review,
+        AnimusWorkoutSendIssue.invalidValues,
+        failedDetails,
+        enabled: false,
+      ),
+      // Refused locally before anything was frozen: refused every time.
+      row(
+        unsupported,
+        AnimusWorkoutSendIssue.invalidValues,
+        staysLocal,
+        enabled: false,
+        frozen: false,
+      ),
+      row(
+        review,
+        AnimusWorkoutSendIssue.unsupportedWorkout,
+        staysLocal,
+        enabled: false,
+      ),
+      row(
+        unsupported,
+        AnimusWorkoutSendIssue.unsupportedWorkout,
+        staysLocal,
+        enabled: false,
+      ),
+      row(
+        unsupported,
+        AnimusWorkoutSendIssue.unsupportedWorkout,
+        staysLocal,
+        enabled: false,
+        frozen: false,
+      ),
+      row(
+        unsupported,
+        AnimusWorkoutSendIssue.unsupportedDefinition,
+        staysLocal,
+        enabled: false,
+      ),
+      row(
+        unsupported,
+        AnimusWorkoutSendIssue.missingTimeEvidence,
+        staysLocal,
+        enabled: false,
+        frozen: false,
+      ),
+      row(
+        review,
+        AnimusWorkoutSendIssue.requestTooLarge,
+        staysLocal,
+        enabled: false,
+      ),
+      row(
+        review,
+        AnimusWorkoutSendIssue.dependencyFailed,
+        failed,
+        enabled: true,
+      ),
+      row(
+        uncertain,
+        AnimusWorkoutSendIssue.invalidResponse,
+        failed,
+        enabled: true,
+      ),
+      row(
+        uncertain,
+        AnimusWorkoutSendIssue.localCommitUncertain,
+        failed,
+        enabled: true,
+      ),
+      row(uncertain, AnimusWorkoutSendIssue.cancelled, failed, enabled: true),
+      // The recovery review comes first: Details holds it.
+      row(
+        review,
+        AnimusWorkoutSendIssue.recoveryBlocked,
+        failedDetails,
+        enabled: false,
+      ),
+      row(
+        unsupported,
+        AnimusWorkoutSendIssue.busy,
+        failed,
+        enabled: true,
+        frozen: false,
+      ),
+      // The retired native send's attachment: no account change lifts it.
+      row(
+        unsupported,
+        AnimusWorkoutSendIssue.retiredSendRecords,
+        staysLocal,
+        enabled: false,
+        frozen: false,
+      ),
+      row(
+        review,
+        AnimusWorkoutSendIssue.retiredSendRecords,
+        staysLocal,
+        enabled: false,
+      ),
+      row(uncertain, null, failed, enabled: true),
+      row(review, null, failed, enabled: true),
+    ];
+    AnimusWorkoutSelection selectionOf(
+      ({
+        AnimusWorkoutSendStatus status,
+        AnimusWorkoutSendIssue? issue,
+        AnimusSendMessage? message,
+        bool enabled,
+        bool frozen,
+      })
+      c,
+    ) => _selection(
+      status: c.status,
+      issue: c.issue,
+      selectionId: c.frozen ? 'original-frozen-selection' : '',
+      serverReason: c.issue == AnimusWorkoutSendIssue.invalidValues && c.frozen
+          ? 'measurement_mismatch'
+          : null,
+    );
+
+    test('one function maps every state to one of the messages', () {
+      for (final c in cases) {
+        expect(
+          animusSendMessage(selectionOf(c)),
+          c.message,
+          reason: '${c.status} ${c.issue} frozen ${c.frozen}',
+        );
+      }
+      expect(
+        {for (final c in cases) ?c.issue},
+        AnimusWorkoutSendIssue.values.toSet(),
+        reason: 'every issue has a case',
+      );
+      // A local read or send error with no durable state is the generic one.
+      expect(animusSendMessage(null), isNull);
+      expect(
+        animusSendMessage(null, localFailure: true),
+        AnimusSendMessage.failed,
+      );
+      expect(
+        animusSendMessage(_selection(), localFailure: true),
+        AnimusSendMessage.failed,
+      );
+      expect(
+        animusSendMessage(
+          _selection(status: sent, verified: true),
+          localFailure: true,
+        ),
+        isNull,
+      );
+    });
+
+    testWidgets('the front shows only the mapped message and never offers a '
+        'Try again it cannot do; the reasons stay under Details', (
+      tester,
+    ) async {
+      await connect();
+      final l = lookupAppLocalizations(const Locale('en'));
+      for (final c in cases) {
+        sender.current = selectionOf(c);
+        await tester.pumpWidget(_wrap(sender, connection));
+        await _pump(tester);
+        final where = '${c.status} ${c.issue} frozen ${c.frozen}';
+        final message = c.message;
+        final front = find.byKey(_frontKey);
+        final frontText = front.evaluate().isEmpty
+            ? ''
+            : tester.widget<Text>(front).data!;
+        if (message != null) {
+          expect(frontText, animusSendMessageText(l, message), reason: where);
+        } else if (c.status != sending) {
+          expect(front, findsNothing, reason: where);
+        }
+        expect(find.textContaining('_'), findsNothing, reason: where);
+        expect(
+          find.byKey(const Key('animus-workout-send-reason')),
+          findsNothing,
+          reason: where,
+        );
+        final button = tester.widget<TextButton>(find.byKey(_sendKey));
+        final label = tester
+            .widget<Text>(
+              find.descendant(
+                of: find.byKey(_sendKey),
+                matching: find.byType(Text),
+              ),
+            )
+            .data!;
+        expect(button.onPressed != null, c.enabled, reason: '$where enabled');
+        expect(
+          label,
+          c.status == sent
+              ? l.animusSendSent
+              : animusSendOffersRetry(message)
+              ? l.animusSendRetry
+              : l.animusSend,
+          reason: where,
+        );
+        // The rule: Try again, in the message or on the button, only where
+        // the button can be pressed.
+        final offersRetry =
+            label == l.animusSendRetry ||
+            frontText.toLowerCase().contains(l.animusSendRetry.toLowerCase());
+        if (offersRetry) {
+          expect(button.onPressed, isNotNull, reason: '$where: Try again');
+        }
+        if (!c.enabled && c.status != sending && c.status != sent) {
+          expect(label, l.animusSend, reason: '$where: disabled reads Send');
+        }
+        await _openDetails(tester);
+        if (c.issue != null && c.status != sent) {
+          expect(
+            find.byKey(const Key('animus-workout-send-reason')),
+            findsOneWidget,
+            reason: where,
+          );
+        }
+        expect(
+          find.text(l.animusSendServerReason('measurement_mismatch')),
+          c.issue == AnimusWorkoutSendIssue.invalidValues && c.frozen
+              ? findsOneWidget
+              : findsNothing,
+          reason: where,
+        );
+        expect(tester.takeException(), isNull, reason: where);
+        await tester.pumpWidget(const SizedBox());
+      }
+      expect(sender.sent, isEmpty);
+    });
+
+    testWidgets('an unknown error falls to the generic message and keeps its '
+        'text under Details', (tester) async {
+      await connect();
+      final l = lookupAppLocalizations(const Locale('en'));
+      sender.current = _selection(
+        status: AnimusWorkoutSendStatus.uncertain,
+        issue: AnimusWorkoutSendIssue.invalidResponse,
+      );
+      await tester.pumpWidget(_wrap(sender, connection));
+      await _pump(tester);
+      expect(find.text(l.animusSendFailed), findsOneWidget);
+      expect(find.text(l.animusSendInvalidResponse), findsNothing);
+      expect(
+        tester.widget<TextButton>(find.byKey(_sendKey)).onPressed,
+        isNotNull,
+      );
+      await _openDetails(tester);
+      expect(find.text(l.animusSendUncertain), findsOneWidget);
+      expect(find.text(l.animusSendInvalidResponse), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a workout that stays on this device offers no Try again', (
+      tester,
+    ) async {
+      await connect();
+      final l = lookupAppLocalizations(const Locale('en'));
+      for (final (status, issue) in [
+        // A selection frozen before it was edited in History.
+        (
+          AnimusWorkoutSendStatus.needsReview,
+          AnimusWorkoutSendIssue.unsupportedWorkout,
+        ),
+        (
+          AnimusWorkoutSendStatus.unsupported,
+          AnimusWorkoutSendIssue.unsupportedDefinition,
+        ),
+      ]) {
+        sender.current = _selection(status: status, issue: issue);
+        await tester.pumpWidget(_wrap(sender, connection));
+        await _pump(tester);
+        expect(find.text(l.animusSendUnsupported), findsOneWidget);
+        expect(find.text(l.animusSendRetry), findsNothing);
+        expect(
+          tester.widget<TextButton>(find.byKey(_sendKey)).onPressed,
+          isNull,
+        );
+        await _openDetails(tester);
+        expect(
+          find.text(
+            issue == AnimusWorkoutSendIssue.unsupportedWorkout
+                ? l.animusSendUnsupportedWorkout
+                : l.animusSendUnsupportedDefinition,
+          ),
+          findsOneWidget,
+        );
+        await tester.pumpWidget(const SizedBox());
+      }
+      // Refused by `select` with nothing frozen: the refusal stays shown
+      // although the read its notification starts finds no selection.
+      sender
+        ..current = null
+        ..refusal = _selection(
+          selectionId: '',
+          status: AnimusWorkoutSendStatus.unsupported,
+          issue: AnimusWorkoutSendIssue.unsupportedWorkout,
+        );
+      await tester.pumpWidget(_wrap(sender, connection));
+      await _pump(tester);
+      await tester.tap(find.byKey(_sendKey));
+      await _pump(tester);
+      expect(sender.selectedIds, [_session]);
+      expect(find.text(l.animusSendConfirmTitle), findsNothing);
+      expect(find.text(l.animusSendUnsupported), findsOneWidget);
+      expect(find.text(l.animusSendRetry), findsNothing);
+      expect(tester.widget<TextButton>(find.byKey(_sendKey)).onPressed, isNull);
+      expect(sender.sent, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a profile holding the retired native send stays on this '
+        'device and says why under Details', (tester) async {
+      await connect();
+      final l = lookupAppLocalizations(const Locale('en'));
+      // Refused by `select` with nothing frozen, as the sender does.
+      sender
+        ..current = null
+        ..refusal = _selection(
+          selectionId: '',
+          status: AnimusWorkoutSendStatus.unsupported,
+          issue: AnimusWorkoutSendIssue.retiredSendRecords,
+        );
+      await tester.pumpWidget(_wrap(sender, connection));
+      await _pump(tester);
+      await tester.tap(find.byKey(_sendKey));
+      await _pump(tester);
+      expect(sender.selectedIds, [_session]);
+      expect(find.text(l.animusSendConfirmTitle), findsNothing);
+      expect(find.byKey(_frontKey), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(_frontKey)).data,
+        l.animusSendUnsupported,
+      );
+      expect(find.text(l.animusSendWrongAccount), findsNothing);
+      expect(find.text(l.animusSendRetry), findsNothing);
+      final button = tester.widget<TextButton>(find.byKey(_sendKey));
+      expect(button.onPressed, isNull);
+      expect(
+        tester
+            .widget<Text>(
+              find.descendant(
+                of: find.byKey(_sendKey),
+                matching: find.byType(Text),
+              ),
+            )
+            .data,
+        l.animusSend,
+      );
+      await _openDetails(tester);
+      expect(find.text(l.animusSendRetiredSendRecords), findsOneWidget);
+      expect(find.text(l.animusSendDifferentScope), findsNothing);
+      expect(sender.sent, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('across every state, Try again is offered only where the '
+        'button can be pressed, but for a missing connection', (tester) async {
+      final l = lookupAppLocalizations(const Locale('en'));
+      final retry = l.animusSendRetry.toLowerCase();
+      // Every status x issue x frozen x verified x connected. None is
+      // skipped: combinations the sender never produces (a ready or sent
+      // state with a refusal issue, a verified unsent state) are checked
+      // too, so a new mapping cannot slip through an unlisted state.
+      var checked = 0;
+      for (final connected in [false, true]) {
+        if (connected) await connect();
+        expect(connection.confirmed, connected);
+        for (final status in AnimusWorkoutSendStatus.values) {
+          for (final issue in [null, ...AnimusWorkoutSendIssue.values]) {
+            for (final frozen in [false, true]) {
+              for (final verified in [false, true]) {
+                final where =
+                    '$status $issue frozen $frozen verified $verified '
+                    'connected $connected';
+                sender.current = _selection(
+                  status: status,
+                  issue: issue,
+                  verified: verified,
+                  selectionId: frozen ? 'original-frozen-selection' : '',
+                );
+                await tester.pumpWidget(_wrap(sender, connection));
+                await _pump(tester);
+                final front = find.byKey(_frontKey);
+                final frontText = front.evaluate().isEmpty
+                    ? ''
+                    : tester.widget<Text>(front).data!;
+                final label = tester
+                    .widget<Text>(
+                      find.descendant(
+                        of: find.byKey(_sendKey),
+                        matching: find.byType(Text),
+                      ),
+                    )
+                    .data!;
+                final pressable =
+                    tester.widget<TextButton>(find.byKey(_sendKey)).onPressed !=
+                    null;
+                final offersRetry =
+                    label == l.animusSendRetry ||
+                    frontText.toLowerCase().contains(retry);
+                if (offersRetry && connected) {
+                  expect(pressable, isTrue, reason: where);
+                }
+                expect(sender.sent, isEmpty, reason: where);
+                await tester.pumpWidget(const SizedBox());
+                checked++;
+              }
+            }
+          }
+        }
+      }
+      expect(
+        checked,
+        2 *
+            AnimusWorkoutSendStatus.values.length *
+            (AnimusWorkoutSendIssue.values.length + 1) *
+            2 *
+            2,
+      );
+    });
+
+    testWidgets('sign in again points to Reconnect without the connect note', (
+      tester,
+    ) async {
+      final l = lookupAppLocalizations(const Locale('en'));
+      sender.current = _selection(
+        status: AnimusWorkoutSendStatus.needsReview,
+        issue: AnimusWorkoutSendIssue.notConnected,
+      );
+      await tester.pumpWidget(_wrap(sender, connection));
+      await _pump(tester);
+      expect(find.text(l.animusSendSignInAgain), findsOneWidget);
+      expect(l.animusSendSignInAgain, contains(l.animusRestore));
+      expect(find.text(l.animusSendConnectInProfile), findsNothing);
+      expect(tester.widget<TextButton>(find.byKey(_sendKey)).onPressed, isNull);
+      expect(auth.calls, 0);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  testWidgets('a sent workout shows Sent with no connection and asks for '
+      'none; the copy check waits for one', (tester) async {
+    final l = lookupAppLocalizations(const Locale('en'));
+    for (final selection in [
+      _selection(status: AnimusWorkoutSendStatus.sent, verified: true),
+      _selection(
+        status: AnimusWorkoutSendStatus.sent,
+        issue: AnimusWorkoutSendIssue.readBackFailed,
+      ),
+    ]) {
+      sender.current = selection;
+      await tester.pumpWidget(_wrap(sender, connection));
+      await _pump(tester);
+      final where = '${selection.issue}';
+      expect(connection.confirmed, isFalse);
+      expect(find.text(l.animusSendSent), findsOneWidget, reason: where);
+      expect(
+        tester.widget<TextButton>(find.byKey(_sendKey)).onPressed,
+        isNull,
+        reason: where,
+      );
+      expect(find.byKey(_frontKey), findsNothing, reason: where);
+      expect(find.text(l.animusSendConnectInProfile), findsNothing);
+      expect(find.text(l.animusSendSignInAgain), findsNothing);
+      await _openDetails(tester);
+      expect(find.byKey(_verifyKey), findsNothing, reason: where);
+      await tester.pumpWidget(const SizedBox());
+    }
+    // Connected, the copy check that failed is offered under Details.
+    await connect();
+    await tester.pumpWidget(_wrap(sender, connection));
+    await _pump(tester);
+    await _openDetails(tester);
+    expect(find.byKey(_verifyKey), findsOneWidget);
+    expect(auth.calls, 2);
+    expect(sender.sent, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  group('a refusal of select', () {
+    AnimusWorkoutSelection refused(AnimusWorkoutSendIssue issue) => _selection(
+      selectionId: '',
+      status: AnimusWorkoutSendStatus.unsupported,
+      issue: issue,
+    );
+
+    testWidgets('is dropped when the connection changes', (tester) async {
+      await connect();
+      final l = lookupAppLocalizations(const Locale('en'));
+      sender.refusal = refused(AnimusWorkoutSendIssue.network);
+      await tester.pumpWidget(_wrap(sender, connection));
+      await _pump(tester);
+      await tester.tap(find.byKey(_sendKey));
+      await _pump(tester);
+      expect(find.text(l.animusSendOffline), findsOneWidget);
+      await connection.disconnect();
+      await _pump(tester);
+      expect(find.text(l.animusSendOffline), findsNothing);
+      expect(find.byKey(_frontKey), findsNothing);
+      // And after a reconnect.
+      await connect();
+      await _pump(tester);
+      await tester.tap(find.byKey(_sendKey));
+      await _pump(tester);
+      expect(find.text(l.animusSendOffline), findsOneWidget);
+      await connection.verify();
+      await _pump(tester);
+      expect(find.text(l.animusSendOffline), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('is dropped when a send starts or ends', (tester) async {
+      await connect();
+      final l = lookupAppLocalizations(const Locale('en'));
+      sender.refusal = refused(AnimusWorkoutSendIssue.unsupportedWorkout);
+      await tester.pumpWidget(_wrap(sender, connection));
+      await _pump(tester);
+      await tester.tap(find.byKey(_sendKey));
+      await _pump(tester);
+      expect(find.text(l.animusSendUnsupported), findsOneWidget);
+      // Another workout's send starts.
+      sender
+        ..busy = true
+        ..publish(null);
+      await _pump(tester);
+      expect(find.text(l.animusSendUnsupported), findsNothing);
+      // It ends: a refusal kept while it ran no longer holds.
+      sender
+        ..busy = false
+        ..publish(null);
+      await _pump(tester);
+      expect(find.text(l.animusSendUnsupported), findsNothing);
+      await tester.tap(find.byKey(_sendKey));
+      await _pump(tester);
+      expect(find.text(l.animusSendUnsupported), findsOneWidget);
+      expect(sender.sent, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  testWidgets('the Details toggle is one button node with its expanded state', (
+    tester,
+  ) async {
+    await connect();
+    final l = lookupAppLocalizations(const Locale('en'));
+    sender.current = _selection();
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(_wrap(sender, connection));
+    await _pump(tester);
+    expect(
+      tester.getSemantics(find.byKey(_detailsKey)),
+      isSemantics(
+        label: l.animusDetails,
+        isButton: true,
+        hasTapAction: true,
+        hasExpandedState: true,
+        isExpanded: false,
+      ),
+    );
+    await _openDetails(tester);
+    expect(
+      tester.getSemantics(find.byKey(_detailsKey)),
+      isSemantics(
+        label: l.animusDetails,
+        isButton: true,
+        hasTapAction: true,
+        hasExpandedState: true,
+        isExpanded: true,
+      ),
+    );
+    semantics.dispose();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the recovery review is under Details only after a failed or '
+      'uncertain send', (tester) async {
+    await connect();
+    final review = _Review();
+    addTearDown(review.dispose);
+    for (final (status, issue, shown) in [
+      (AnimusWorkoutSendStatus.ready, null, false),
+      (AnimusWorkoutSendStatus.sent, null, false),
+      (
+        AnimusWorkoutSendStatus.sent,
+        AnimusWorkoutSendIssue.readBackFailed,
+        false,
+      ),
+      (
+        AnimusWorkoutSendStatus.unsupported,
+        AnimusWorkoutSendIssue.unsupportedWorkout,
+        false,
+      ),
+      (AnimusWorkoutSendStatus.uncertain, AnimusWorkoutSendIssue.network, true),
+      (
+        AnimusWorkoutSendStatus.needsReview,
+        AnimusWorkoutSendIssue.recoveryBlocked,
+        true,
+      ),
+    ]) {
+      sender.current = _selection(status: status, issue: issue);
+      await tester.pumpWidget(_wrap(sender, connection, review: review));
+      await _pump(tester);
+      final where = '$status $issue';
+      expect(
+        find.byKey(const Key('animus-recovery-review')),
+        findsNothing,
+        reason: '$where front',
+      );
+      await _openDetails(tester);
+      expect(
+        find.byKey(const Key('animus-recovery-review')),
+        shown ? findsOneWidget : findsNothing,
+        reason: '$where details',
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
+    expect(review.comparisons, 0);
+    expect(review.adoptions, isEmpty);
+    expect(sender.sent, isEmpty);
+  });
+
+  testWidgets('all four locales hold at the layout sizes, Details open', (
+    tester,
+  ) async {
+    await connect();
+    for (final width in const [320.0, 412.0]) {
+      for (final textScale in const [1.0, 2.0]) {
+        setPhone(tester, width: width, textScale: textScale);
+        for (final code in ['en', 'de', 'es', 'it']) {
+          for (final selection in [
+            _selection(
+              status: AnimusWorkoutSendStatus.needsReview,
+              issue: AnimusWorkoutSendIssue.invalidValues,
+              serverReason: 'measurement_mismatch',
+            ),
+            _selection(
+              status: AnimusWorkoutSendStatus.needsReview,
+              issue: AnimusWorkoutSendIssue.capabilityMissing,
+            ),
+            _selection(
+              status: AnimusWorkoutSendStatus.unsupported,
+              issue: AnimusWorkoutSendIssue.unsupportedWorkout,
+            ),
+            _selection(
+              status: AnimusWorkoutSendStatus.sent,
+              issue: AnimusWorkoutSendIssue.readBackFailed,
+            ),
+          ]) {
+            final where =
+                '${width.round()}dp ${textScale}x $code '
+                '${selection.status.name} ${selection.issue?.name}';
+            sender.current = selection;
+            await tester.pumpWidget(
+              _wrap(sender, connection, locale: Locale(code)),
+            );
+            await _pump(tester);
+            expect(tester.takeException(), isNull, reason: where);
+            expectNoSplitWords(
+              tester,
+              within: find.byKey(const Key('animus-workout-send')),
+              where: where,
+            );
+            await _openDetails(tester);
+            expect(tester.takeException(), isNull, reason: '$where details');
+            await tester.pumpWidget(const SizedBox());
+          }
+        }
+      }
+    }
+  });
 }

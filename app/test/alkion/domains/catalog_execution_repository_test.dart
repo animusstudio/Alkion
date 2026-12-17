@@ -1897,8 +1897,11 @@ void main() {
       );
     },
   );
+  // Before the data layer refused sets without catalog bytes, the sibling was
+  // such a set, edited through the native History edit. It is now a lighter
+  // catalog set of the same block, edited through the catalog History edit.
   test(
-    'mixed legacy edits and workout restore retain typed top/PR and exact bytes',
+    'a sibling set edit and workout restore retain typed top/PR and exact bytes',
     () async {
       final owned = await select();
       await finish('earlier-baseline', [
@@ -1935,14 +1938,15 @@ void main() {
               blockId: 'typed-block',
             ),
             SetWrite(
-              id: 'legacy-mixed',
+              id: 'sibling-mixed',
               exerciseId: owned.exercise.id,
               setNumber: 2,
-              weightKg: '5.00',
-              reps: 8,
+              weightKg: null,
+              reps: 0,
               rir: null,
               isWarmup: false,
-              isTopSet: true,
+              catalog: metrics(owned.selection, load: '5.00'),
+              blockId: 'typed-block',
             ),
           ],
         ),
@@ -1961,11 +1965,16 @@ void main() {
       final original = await store.get(
         "SELECT * FROM sets WHERE id='typed-mixed'",
       );
-      await history.updateSet(
-        'legacy-mixed',
-        weightKg: '7.00',
-        reps: 9,
-        rir: null,
+      final sibling = sets.singleWhere((set) => set.id == 'sibling-mixed');
+      await history.preloadCatalogDependencies(owned.selection);
+      await history.commitPrepared(
+        history.prepareCatalogSetEdit(
+          sessionId: 'mixed',
+          workoutRevision: (await history.sessionById('mixed'))!.localRevision!,
+          setId: sibling.id,
+          setRevision: sibling.localRevision!,
+          evidence: metrics(owned.selection, load: '7.00'),
+        ),
       );
       sets = await history.setsForSession('mixed');
       expect(sets.first.isTopSet, isTrue);

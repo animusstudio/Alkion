@@ -15,6 +15,7 @@ import 'package:alkion/theme/alkion_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/finished_catalog_workout.dart';
 import '../../support/icon_finders.dart';
 import '../../support/screen_harness.dart';
 import '../../support/sheet_motion_expect.dart';
@@ -275,8 +276,9 @@ void main() {
   openCard(
     WidgetTester tester,
     ScreenHarness harness,
-    _ApplyFaults fault,
-  ) async {
+    _ApplyFaults fault, {
+    String exerciseId = 'bench',
+  }) async {
     late SessionRepository repository;
     late Exercise exercise;
     late Map<String, dynamic> session;
@@ -286,7 +288,7 @@ void main() {
       repository = SessionRepository.local(
         RealZoneDatabase(fault, Zone.current),
       );
-      exercise = (await ExerciseRepository.local(store).byId('bench'))!;
+      exercise = (await ExerciseRepository.local(store).byId(exerciseId))!;
       session = await store.get("SELECT * FROM sessions WHERE id='w'");
       operations = (await store.getAll('SELECT * FROM operations')).length;
     });
@@ -305,7 +307,7 @@ void main() {
                 prCount: 0,
                 tonnageKg: 0,
               ),
-              catalogMap: {'bench': exercise},
+              catalogMap: {exerciseId: exercise},
               sessionRepo: repository,
               units: harness.units,
             ),
@@ -859,12 +861,25 @@ void main() {
       final harness = ScreenHarness();
       addTearDown(harness.close);
       final bundle = syntheticCatalogBundle();
-      late String custom;
+      late String bench, custom;
+      // The sheet write is the catalog editor's: on a profile with the
+      // catalog bytes columns a set without them is refused, so the workout
+      // is a catalog one (the native sheet only opens for native blocks).
       await harness.open(
         tester,
         catalog: bundle,
         seed: (d) async {
-          await _seed(d);
+          final owned = await seedCustomExercise(
+            d,
+            bundle,
+            'Bench',
+            customId: 'bench',
+          );
+          bench = owned.exercise.id;
+          await finishCatalogWorkout(d, 'w', DateTime(2026, 11, 2, 9), [
+            (owned, exactKg, '5', false),
+            (owned, exactKg, '5', false),
+          ]);
           custom = await seedExercise(
             d,
             'synthetic-custom',
@@ -877,11 +892,31 @@ void main() {
       await tester.runAsync(() async {
         fault = _ApplyFaults(harness.database.store, afterCommit: false);
       });
-      final card = await openCard(tester, harness, fault);
+      Future<void> typeMetric(String metric, String value) async {
+        final typed = find.byKey(ValueKey('catalog-type-$metric'));
+        final control = typed.evaluate().isNotEmpty
+            ? typed.first
+            : find.byKey(ValueKey('catalog-ruler-$metric')).first;
+        await tester.ensureVisible(control);
+        await tester.pump();
+        await tester.tap(control);
+        await settleReal(tester, ticks: 5);
+        await tester.enterText(
+          find.byKey(const Key('number-entry-field')),
+          value,
+        );
+        await tester.tap(find.byKey(const Key('number-entry-done')));
+        await settleReal(tester, ticks: 5);
+      }
+
+      final card = await openCard(tester, harness, fault, exerciseId: bench);
       await tester.tap(find.text('Bench'));
       await settleReal(tester, ticks: 5);
-      await rir(tester, 's0', 2);
-      await closeSheet(tester);
+      expect(find.byType(CatalogHistoryEditor), findsOneWidget);
+      await typeMetric('repetitions', '6');
+      await tester.tap(find.text('Save'));
+      await settleReal(tester, ticks: 10);
+      expect(find.byType(CatalogHistoryEditor), findsNothing);
       // The card still holds the revision it was built with.
       await tester.tap(find.byKey(const ValueKey('history-add-exercise')));
       await settleReal(tester, ticks: 5);
@@ -911,20 +946,7 @@ void main() {
         ('reported_load', '20'),
         ('repetitions', '5'),
       ]) {
-        final typed = find.byKey(ValueKey('catalog-type-$metric'));
-        final control = typed.evaluate().isNotEmpty
-            ? typed
-            : find.byKey(ValueKey('catalog-ruler-$metric'));
-        await tester.ensureVisible(control);
-        await tester.pump();
-        await tester.tap(control);
-        await settleReal(tester, ticks: 5);
-        await tester.enterText(
-          find.byKey(const Key('number-entry-field')),
-          value,
-        );
-        await tester.tap(find.byKey(const Key('number-entry-done')));
-        await settleReal(tester, ticks: 5);
+        await typeMetric(metric, value);
       }
       await tester.tap(find.text('Save'));
       await settleReal(tester, ticks: 10);

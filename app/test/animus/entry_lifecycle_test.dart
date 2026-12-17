@@ -7,9 +7,11 @@ import 'package:alkion/animus/contracts.dart';
 import 'package:alkion/animus/entry.dart';
 import 'package:alkion/animus/ports.dart';
 import 'package:alkion/animus/probe.dart';
+import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/identity/alkion_identity.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/identity/entry_journal.dart';
@@ -548,20 +550,30 @@ Future<void> _expectPrescriptionWrites(LocalStore store) async {
     currentSchemaVersion,
   );
   final exercises = ExerciseRepository.local(store);
-  final exerciseId = await exercises.createExercise(
-    ExerciseDraft(
-      name: 'Synthetic entry exercise',
-      compound: true,
-      defaultRepLow: 8,
-      defaultRepHigh: 8,
+  // A custom exercise and its catalog slot, as the picker and the day editor
+  // write them.
+  final executions = CatalogExecutionRepository.local(store);
+  final owned = await executions.commitPrepared(
+    await executions.prepareSelection(
+      displayLabel: 'Synthetic entry exercise',
+      customId: 'synthetic-entry-exercise',
+      profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
     ),
   );
+  final exerciseId = owned.exercise.id;
   final days = DayTemplateRepository.local(store);
   final intent = days.prepareDay(
     DayDraft(
       name: 'Synthetic entry day',
-      slots: [SlotDraft(exerciseId: exerciseId, rirPolicy: RirPolicy.off)],
+      slots: [
+        SlotDraft(
+          exerciseId: exerciseId,
+          rirPolicy: RirPolicy.off,
+          catalog: owned.selection,
+        ),
+      ],
     ),
+    dependencies: owned.dependencies,
   );
   await days.commitPrepared(intent);
   final day = (await days.byId(intent.action.target.id))!;

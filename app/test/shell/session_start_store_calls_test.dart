@@ -169,15 +169,16 @@ const _variants = [
   SyntheticVariant.seatedPress,
 ];
 
-/// Six catalog exercises, a custom one and a plain one on one plan day, and
-/// earlier workouts on four of them so their blocks prefill.
+/// Six catalog exercises and a custom one on one plan day, and earlier
+/// workouts on four of them so their blocks prefill; then one more custom
+/// exercise with no workout (a non-catalog slot would be refused).
 Future<void> seedFullDay(FixtureDatabase d, CatalogBundle bundle) async {
   final owned = [
     for (final variant in _variants)
       await seedCatalogExercise(d, bundle, variant),
     await seedCustomExercise(d, bundle, 'Synthetic band row'),
   ];
-  await seedExercise(d, 'plain-lift', 'Plain lift');
+  final plain = await seedCustomExercise(d, bundle, 'Synthetic plain lift');
   await finishCatalogWorkout(d, 'week-1', DateTime(2026, 12, 1), [
     (owned[0], '40', '8', false),
     (owned[0], '42.5', '6', false),
@@ -201,7 +202,12 @@ Future<void> seedFullDay(FixtureDatabase d, CatalogBundle bundle) async {
             warmupSets: i.isEven ? 1 : 0,
             catalog: o.selection,
           ),
-        SlotDraft(exerciseId: 'plain-lift', workSets: 2, warmupSets: 1),
+        SlotDraft(
+          exerciseId: plain.exercise.id,
+          workSets: 2,
+          warmupSets: 1,
+          catalog: plain.selection,
+        ),
       ],
     ),
   );

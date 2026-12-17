@@ -473,9 +473,10 @@ class WorkoutRepository {
 /// does, except for its catalog set evidence (storage footprint D3): the
 /// revision payload carries `catalog_set_bytes` as the evidence's canonical
 /// JSON object, never as a JSON number array, while the `sets` column keeps
-/// its canonical bytes. A set without evidence is written exactly as
-/// [putDomain] writes it. A revision of stored evidence that is not a JSON
-/// object (never written by a catalog build) is refused, not re-encoded.
+/// its canonical bytes. A set without evidence goes to [putDomain], which
+/// refuses it ([requireCatalogBytes]). A revision of stored evidence that is
+/// not a JSON object (never written by a catalog build) is refused, not
+/// re-encoded.
 Future<int> putWorkoutSet(
   LocalTransaction tx,
   LocalRef ref,
@@ -494,6 +495,8 @@ Future<int> putWorkoutSet(
       sourceRevisionId: sourceRevisionId,
     );
   }
+  // Passes here, as the branch needs the evidence: one check, every write.
+  requireCatalogBytes(tx, ref.kind, fields);
   final projection = Map<String, Object?>.from(fields);
   for (final key
       in projection.keys.where((key) => key.endsWith('_bytes')).toList()) {

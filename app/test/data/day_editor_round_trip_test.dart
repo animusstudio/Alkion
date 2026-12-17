@@ -27,8 +27,7 @@ import 'catalog_body_workload_test.dart' show compound, configure;
 void main() {
   late Directory root;
   late LocalStore db;
-  late CatalogOwnedSelection owned;
-  late String legacyId;
+  late CatalogOwnedSelection owned, custom;
 
   setUp(() async {
     root = await Directory.systemTemp.createTemp('alkion-day-editor-trip-');
@@ -52,9 +51,16 @@ void main() {
         displayLabel: 'Synthetic compound',
       ),
     );
-    legacyId = await ExerciseRepository.local(
-      db,
-    ).createExercise(ExerciseDraft(name: 'Legacy row', compound: true));
+    // A custom exercise whose profile measures repetitions but no load.
+    custom = await executions.commitPrepared(
+      await executions.prepareSelection(
+        displayLabel: 'Custom row',
+        customId: 'custom-row',
+        profile: CatalogMeasurementProfileEvidence.forKey(
+          'reps_distance_optional',
+        ),
+      ),
+    );
   });
   tearDown(() async {
     await db.close();
@@ -116,9 +122,9 @@ void main() {
         },
   ];
 
-  test('Fixed reps and load reach the workout; a Range legacy slot keeps '
-      'its target', () async {
-    final legacy = (await ExerciseRepository.local(db).byId(legacyId))!;
+  test('Fixed reps and load reach the workout; a Range slot without a load '
+      'keeps its target', () async {
+    final ranged = custom.exercise;
     final catalogSlot = newSlotDefaults(
       exercise: owned.exercise,
       repEntry: RepEntry.fixed,
@@ -128,14 +134,15 @@ void main() {
     expect(hasLoadRow(catalogSlot), isTrue);
     applyRepsFixed(catalogSlot, 5);
     applyLoadFixed(catalogSlot, 102.5, Unit.kg);
-    final legacySlot = newSlotDefaults(
-      exercise: legacy,
+    final rangeSlot = newSlotDefaults(
+      exercise: ranged,
       repEntry: RepEntry.range,
       rirControls: RirControls.off,
+      selection: custom.selection,
     );
-    applyRepsRange(legacySlot, 6, 10);
+    applyRepsRange(rangeSlot, 6, 10);
     final id = await save(
-      DayDraft(name: 'Round trip', slots: [catalogSlot, legacySlot]),
+      DayDraft(name: 'Round trip', slots: [catalogSlot, rangeSlot]),
     );
 
     final (day, drafts) = await reopen(id);
@@ -144,8 +151,8 @@ void main() {
     expect(loadMode(drafts[0]), LoadMode.fixed);
     expect(loadDisplay(drafts[0], Unit.kg), 102.5);
     expect(drafts[0].catalogTargets['reported_load']!.unit, 'kg');
-    expect(repsMode(drafts[1], legacy), RepsMode.range);
-    expect(slotReps(drafts[1], legacy), (low: 6, high: 10));
+    expect(repsMode(drafts[1], ranged), RepsMode.range);
+    expect(slotReps(drafts[1], ranged), (low: 6, high: 10));
     expect(hasLoadRow(drafts[1]), isFalse);
 
     final controller = ActiveSessionController();

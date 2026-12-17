@@ -1269,7 +1269,7 @@ void main() {
 
   group('A13 later workouts and History delete', () {
     Future<void> finishSession(String id) async {
-      await seedExercise(store, 'bench', 'Bench');
+      await seedExercise(store, 'bench', 'Bench', catalog: true);
       final drafts = DraftStore.local(store);
       await drafts.load();
       final draft = _draft(id: 'draft-$id');
@@ -1282,15 +1282,17 @@ void main() {
             dateIso: '2026-09-23',
             splitLabel: 'Upper A',
             durationMin: 40,
-            sets: const [
+            sets: [
               SetWrite(
                 id: 'set-1',
                 exerciseId: 'bench',
                 setNumber: 1,
-                weightKg: '60.00',
-                reps: 5,
+                weightKg: null,
+                reps: 0,
                 rir: 1,
                 isWarmup: false,
+                catalog: syntheticSetEvidence('bench', '60.00', '5'),
+                blockId: 'block-1',
               ),
             ],
           ),

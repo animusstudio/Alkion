@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:alkion/catalog/catalog.dart';
 import 'package:alkion/catalog_ui/catalog_scope.dart';
+import 'package:alkion/data/active_session_draft.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_repository.dart';
@@ -15,12 +16,13 @@ import 'package:alkion/store/local_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../catalog/catalog_fixture.dart';
+import '../support/screen_harness.dart' show FixtureDatabase;
 
 CatalogBundle _bundle() =>
     CatalogBundle.fromJsonString(jsonEncode(syntheticCatalog()));
 
 /// Every derived row of the retired pre-catalog model, by either key.
-Future<List<Map<String, dynamic>>> _compatRows(LocalStore store) =>
+Future<List<Map<String, dynamic>>> _compatRows(LocalDatabase store) =>
     store.getAll(
       'SELECT result_id FROM derived_results '
       "WHERE profile_version='reps-compat/1' OR view='legacy-local'",
@@ -158,31 +160,37 @@ void main() {
   // compat row per set: a finish of a set without catalog bytes, and a
   // History edit that re-copied its exercise's sets. Neither writes one now,
   // and an edit no longer bumps the revisions of the sets it did not touch.
+  // On the current schema the data layer refuses those writes (a row without
+  // catalog bytes; `catalog_bytes_refusal_test.dart`), so they run on the
+  // test-only schema-4 fixture store, which has no catalog bytes columns and
+  // is below that refusal.
   test('a set without catalog bytes finishes and edits with no '
       'reps-compat/1 row', () async {
-    final runtime = await open();
-    final store = runtime.store;
+    final press = ExerciseDraft(
+      name: 'Synthetic press',
+      compound: true,
+      defaultWarmupSets: 0,
+      defaultWorkingSets: 2,
+      defaultRepLow: 5,
+      defaultRepHigh: 5,
+    );
+    final store = await FixtureDatabase.open(
+      Directory('${temporary.path}/fixture'),
+    );
+    addTearDown(store.close);
     final sessions = SessionRepository.local(store);
     final exercises = ExerciseRepository.local(store);
     Future<void> none(String step) async =>
         expect(await _compatRows(store), isEmpty, reason: step);
 
-    final created = exercises.prepareExercise(
-      ExerciseDraft(
-        name: 'Synthetic press',
-        compound: true,
-        defaultWarmupSets: 0,
-        defaultWorkingSets: 2,
-        defaultRepLow: 5,
-        defaultRepHigh: 5,
-      ),
-    );
+    final created = exercises.prepareExercise(press);
     await exercises.commitPrepared(created);
-    final press = (await exercises.byId(created.action.target.id))!;
-    final c = ActiveSessionController(draftStore: runtime.sessions.draftStore)
+    final native = (await exercises.byId(created.action.target.id))!;
+    final drafts = DraftStore.local(store);
+    await drafts.load();
+    final c = ActiveSessionController(draftStore: drafts)
       ..seedEmpty(name: 'Plain', focus: '');
-    runtime.sessions.register(c);
-    await c.addBlock(press, sessionRepo: sessions);
+    await c.addBlock(native, sessionRepo: sessions);
     for (final set in c.draft.blocks.single.workingSets) {
       set
         ..weightKg = 60
@@ -194,7 +202,7 @@ void main() {
     await none('draft');
     final workout = await finishWorkout(
       c,
-      runtime.sessions,
+      null,
       repository: WorkoutRepository.local(store),
     );
     await none('finish');
@@ -215,7 +223,7 @@ void main() {
     expect(after[logged.last.id], logged.last.localRevision);
     await sessions.addSet(
       workout,
-      press.id,
+      native.id,
       weightKg: '65',
       reps: 3,
       rir: 0,

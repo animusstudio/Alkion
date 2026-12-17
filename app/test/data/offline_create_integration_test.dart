@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/models.dart';
+import 'package:alkion/domain/catalog_execution.dart';
 import '../support/screen_harness.dart';
 
 void main() {
@@ -19,8 +20,16 @@ void main() {
   test('createExercise is immediately visible and leaves the inert columns '
       'NULL', () async {
     final repo = ExerciseRepository.local(store);
+    // A custom exercise: its execution definition is its catalog bytes.
     final id = await repo.createExercise(
-      ExerciseDraft(name: 'New', compound: false),
+      ExerciseDraft(
+        name: 'New',
+        compound: false,
+        executionDefinition: CatalogExecutionDefinition(
+          profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+          displayLabel: 'New',
+        ),
+      ),
     );
     final exercise = await repo.byId(id);
     expect(exercise, isNotNull);

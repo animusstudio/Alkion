@@ -9,7 +9,7 @@ provides browser sign-in, a confirmed foreground read-access check and a separat
 startup offers optional sign-in or Go fully offline, then Start new/Restore
 backup. Existing profiles open directly; Profile retains connect/disconnect.
 Startup performs no connection I/O before an explicit action. Sending confirms
-one supported native workout and its required exercise definitions. Automatic
+one finished catalog workout and its exercise definitions. Automatic
 or background sending, bulk history attachment, replica download and update
 transport remain unavailable.
 
@@ -176,7 +176,7 @@ it from `adb shell am start -W`.
 - `lib/data/`, `lib/session/`: repositories, drafts, finished workouts and timers.
 - `lib/recovery/`, `lib/export/`: backup, restore, quarantine and the history export.
 - `lib/animus/`: optional scoped auth, secret storage, foreground read verification
-  and explicit selected-native-workout transport.
+  and the explicit send of one selected catalog workout.
 - `lib/ui/`, `lib/shell/`, `lib/widgets/`, `lib/theme/`: application UI.
 - `test/`, `tool/`: unit/widget/native-boundary tests and focused local proof tools.
 

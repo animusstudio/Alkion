@@ -1,133 +1,190 @@
-# Selected-workout public contract
+# Catalog workout send contract
 
-The [approved selected-workout plan](../plans/2026-10-29-selected-workout-send.md)
-uses translation contract `alkion-native-workout-send/1`. The
-[synthetic fixtures](../../app/test/fixtures/animus_workout_upload/manifest.json)
-were captured through a configured provider and actual Animus API on 2026-10-30.
-They contain 42 actual HTTP cases, including six invalid-base requests and their
-workout/operation absence checks. Those T1 fixtures alone imply no sender or
-device result; the later [actual emulator proof](acceptance.md#selected-workout-live-proof--2026-10-30)
-records the production sender/browser flow separately.
+Alkion sends one finished catalog workout to Animus, by hand, after one
+confirmation. The translation contract is `alkion-catalog-workout-send/1`
+([plan](../plans/2026-11-23-catalog-workout-send.md)). It sends v2 definition
+and workout commands (`training-definition-v2`, `training-workout-v2`) and needs
+the server capability `workout_catalog_sets_v1`. The native weighted send
+(`alkion-native-workout-send/1`) is removed; what it stored stays as evidence
+(see [what stays local](#what-stays-local)).
 
-Request and response body files retain their captured bytes, synthetic UUIDs,
-timestamps, decimal text and nulls. The manifest records their SHA-256 and size,
-HTTP status and selected public response headers. Transport paths replace the
-synthetic space UUID with `{space}`; endpoint origin, credentials and private
-setup/source identity are excluded. The fixtures are public contract evidence,
-not a runnable account or connection configuration.
+Code: `app/lib/animus/catalog_workout_translation.dart` (translation, encoding,
+refusals), `workout_upload_repository.dart` (selection, attempts, outcomes),
+`workout_send.dart` (sender, discovery check, read-back) and
+`app/lib/ui/animus_workout_send.dart` (History panel).
 
-## Current catalog boundary
+## Which workouts can be sent
 
-Schema 6 preserves the schema-5 native weighted-workout translation alongside catalog and
-flexible-prescription workflows. Ordinary native exercise creation and its scalar
-weight/reps observations remain supported when the original finish has explicit
-time evidence. Catalog action families, typed measurements, tracking contexts,
-execution definitions and catalog/source provenance stay local, including custom
-load/reps choices created through the catalog picker. Their existing
-`unsupportedMapping` semantics are unchanged; no typed quantity or setup is
-flattened into this send format. Routine prescriptions remain local.
+Only a fresh catalog finish: a workout finished in the app
+(`catalogWorkoutFinish`, base revision 0) whose workout and sets still hold
+their first authored revision, not deleted and not from a source. A workout
+edited in History or resumed after finishing stays on this device, because the
+server has only a fresh finish. Each block exercise must be a catalog exercise
+or a custom exercise with its stored execution definition.
 
-## Mapping and ordering
+The translation is pure (no store, clock or random id) and refuses, before
+anything is sent, a finish that:
 
-Send definition actions first through
-`POST /v1/data-spaces/{space}/training/actions`. Create uses base zero;
-an edit uses its acknowledged server revision and an explicit native target.
-Persist each outcome before constructing the dependent finish. Operation UUID
-dependencies do not replace exercise revision preconditions.
+- is not a fresh catalog finish (`unsupportedWorkout`);
+- has no consistent time evidence: `alkion-native-finish-time/1` with an offset
+  instant, an offset and timezone that match it, elapsed seconds, and the saved
+  day equal to the instant's day (`missingTimeEvidence`);
+- has a set without a valid value for a metric its profile requires
+  (`missingMetric`), or a metric whose state is not valid, missing or empty
+  (`metricState`);
+- has unreadable set evidence, a selection of another exercise than its block,
+  an id that is not a UUID, a label outside the server's bounds (1,024 UTF-8
+  bytes, 100 personal groups), RIR outside 0–5, or no working set
+  (`invalidValues`);
+- has an exercise that is neither a catalog selection nor a custom definition,
+  or whose selections do not give one definition (`unsupportedExercise`);
+- has more than 100 blocks or 1,000 sets, or a command over its budget
+  (`tooLarge`).
 
-The captured finish is ad hoc: it has no routine/day target or invented start.
-Its original operation ID, newly allocated workout target and base zero remain
-unchanged on retry. `workout.definition_bases` covers exactly the two distinct
-draft-block exercises at acknowledged revisions 3 and 1. The server locks and
-checks their current revisions before applying a fresh finish.
+The History panel says "This workout stays on this device." for each of these;
+the reason is under Details.
 
-| Captured request evidence | Actual returned result |
-| --- | --- |
-| `finished_at = 2026-10-29T00:15:17+02:00` | Calendar day `2026-10-29`, UTC instant `2026-10-28T22:15:17Z` |
-| `draft.elapsed_seconds = 601`, no `started_at` | `duration_min = 10`; remote whole rounded minutes, not exact seconds |
-| kg text `20.125`, `62.50`, null, `0` | Same text/null values in the same order |
-| RIR null, 2, null, 0 | Same distinctions, including null versus zero |
-| Two blocks, four completed sets | Same block/set IDs and order, session-wide set numbers 1–4 |
-| Pinned definition revisions 3 and 1 | Same returned `reference_bases` |
+## What is sent
 
-Exact elapsed seconds remain in immutable local evidence. A finish without
-consistent original offset/time evidence stays local; do not infer its original
-day from the current timezone or rewrite old rows. Recovery internals, settings,
-routine links and legacy PR/top flags are outside the public finish mapping.
+Remote ids are the local ids: the workout targets its session id, each block
+and set keeps its stored id, and each definition targets its local exercise id. The attachment records these as identity allocations.
 
-## Preconditions, replay and admission
+**Definitions first.** One v2 definition per block exercise, through
+`POST /v1/data-spaces/{space}/training/actions`, `create` at base revision 0
+or `edit` at the acknowledged revision. Its operation id is the local operation
+of the exercise's current revision, so two workouts of the same revision share
+it. A catalog definition holds stable identity only: `catalogNamespace`,
+`exerciseId`, `variantId` and the measurement `profile`. A custom definition
+holds `displayLabel`, sorted `personalGroups` and `profile`. Revision pins
+(digests, binding and variant revisions, muscle pin) travel only in the
+workout's selections. A definition this attachment already holds as
+acknowledged, with the same body, is pinned and not written again. A definition
+that another workout wrote later, or wrote over this selection's own
+acknowledged write, is never pinned nor written over: the workout stays local.
 
-Explicit send preflight requires `workout_finish_definition_bases_v1` in
-`GET /v1/system/info` → `training.implemented` before any dependency write.
-It also requires the exact open recovery profile `native-workout-v1`, compatible
-datasets/actions and a valid server G matching the discovery response header.
-There is no fallback that labels an old operation with a new generation.
-The T1 capture proves the capability is present. The later production-sender
-check removed only that flag from the actual discovery response: the UI kept
-the workout local and made zero definition/workout POSTs. This was a controlled
-modified-discovery test, not evidence from an older API binary.
+**Then the finish.** One `training-workout-v2` command, `finish` at base 0 with
+the local finish operation id. `definition_bases` pins each definition at its
+acknowledged revision; `dependencies` lists the definition operations this send
+acknowledged. The `draft` carries:
 
-The stale pinned finish returns `409 revision_conflict`; reads of its workout
-and operation return 404. A separate current pinned finish succeeds, and its
-identical request replays the original record and feed position after another
-definition edit. The older omitted-field finish remains unpinned: its embedded
-revision 2 captures current server revision 3. Never use that older behavior
-for this translation. Envelope `related_bases` does not pin an exercise.
+- `selections`: each distinct selection once, the exact stored
+  `alkion-catalog-selection` object, with ids `s1`, `s2`, … in order of first
+  use;
+- `blocks`: thin sets with `id`, `is_warmup`, `rir`, `set_number`,
+  `selection_id` and `measurements`, each metric as stored, with no unit
+  conversion or rounding;
+- `elapsed_seconds`, the stored timer, and `started_at: null`: the app stores a
+  finish instant and an elapsed timer, not a start, so no start is invented.
 
-Explicit null, zero revision, duplicate bases, wrong kind and more than 100
-bases return 400. An empty array against the nonempty closure returns
-`409 incomplete_aggregate`. Each rejected request has no workout or operation.
+`finished_at` is the stored instant. `workout` holds `split_label` and `notes`
+as `{raw, state, value}` when the finish holds them; text it does not hold is
+left out, which the server records as null. Stored set evidence of
+`alkion-catalog-set/1` (selection embedded) and `/2` (selection named by digest,
+carried by the finish) translate alike.
 
-Current native grants and source gates still apply. Wrong space, revoked write
-grant and reserved-source native create return 403. In the historical T1 native
-non-enforcing capture, an omitted read-admission header returned 200 and an unknown
-supplied reader returned 403. That capture does not qualify the current enforced
-profile: this client requires its registered current-G reader for verification.
-An authority-epoch header without its required client context is rejected by
-the parser with 400; this is not an authority activation proof.
+**Normalised first.** The client applies the server's finish rules before
+encoding: done sets only, blocks in the order of their first stored set,
+warm-ups first in each block in stored order, set numbers 1…N across the
+workout, RIR null on a warm-up. A lone UTF-16 surrogate in text is sent as
+U+FFFD, as the server reads it. A second translation gives the same bytes.
 
-## Byte budgets and fixture check
+## Discovery and budgets
 
-The wire limit is 1 MiB. Production typed canonicalization includes zero fields,
-field order and HTML escaping, so wire SHA-256 is distinct from canonical
-SHA-256 and compact JSON length does not establish the canonical budget.
-The manifest retains the actual typed canonical measurements for 17 commands.
-It does not invent canonical bytes for malformed JSON shapes.
+`GET /v1/system/info` runs before a selection is frozen and again before the
+first write of every send, retry included. It must list
+`workout_catalog_sets_v1` in `training.implemented`, `max_command_bytes` of
+1 MiB, and `semantic_versions` holding `training-definition-v2` for
+`definitions` and `training-workout-v2` for `workouts`. With recovery required,
+the datasets must be exactly `definitions` (`create`, `edit`) and `workouts`
+(`finish`). Otherwise nothing is written and History says "Animus needs an
+update. The workout is kept to send later."
 
-| Actual boundary | Wire bytes | Typed canonical bytes | Limit | HTTP |
-| --- | ---: | ---: | ---: | ---: |
-| Definition canonical overflow | 24,593 | 145,532 | 65,536 | 400 |
-| Workout canonical overflow | 210,032 | 1,214,505 | 1,048,576 | 400 |
-| Workout wire overflow | 1,210,032 | 7,214,505 | 1,048,576 | 413 |
+The wire limit is 1 MiB. The canonical limit is 64 KiB for a definition and
+1 MiB for a workout. The translation checks the widest commands it can produce
+(every definition a dependency, every revision 19 digits wide) before anything
+is sent.
 
-Run the small fixture integrity/mapping/replay check from this repository root:
+## Acknowledgement and read-back
 
-```sh
-python3 -m unittest discover -s tests -p test_animus_workout_upload_fixtures.py
-```
+An action's 200 reply must hold one `record`, no `related` records, a boolean
+`replayed` and a `position` of 0 or more. The record holds exactly one member,
+`definition_v2` or `workout_v2`, whose `ref` is the command's target, revision
+the base plus one, the command's semantic version and no `deleted_at`. A
+definition record must hold the definition as sent.
 
-That check verifies unchanged body bytes, mapping, replay identity, statuses and
-captured budget measurements. It does not recreate the provider/API or itself
-qualify the production sender, SQLite durability or an Android device.
+After the finish, the sender reads
+`GET /v1/data-spaces/{space}/training/workouts/{session id}` and compares: the
+same `finished_at` instant, `date` equal to the day of the sent instant,
+`duration_min` as the elapsed seconds rounded to whole minutes, `split_label`
+and `notes`, the same `definition_bases`, and `selections` and `blocks` equal
+by canonical JSON (`catalogCanonicalJson`), not by byte order. Exact elapsed
+seconds stay in local evidence.
 
-## Selected-workout controls
+A read-back that fails after an acknowledged finish keeps **Sent**. **Verify
+sent copy**, under Details, reads it again after its own confirmation; it sends
+nothing and allocates no other workout.
 
-Expand one workout in History and choose **Send to Animus**. Profile retains
-sign-in, account/space confirmation, access verification and disconnect controls;
-a disconnected History card offers **Open Profile**. No startup, timer or
-background action sends workouts. Before sending definitions or the workout, a separate dialog
-shows the trusted account issuer/subject, configured data space, frozen workout
-label/day, included exercise definitions and set counts. Cancel leaves the
-workout local and sends no mutation; selection may already have checked discovery.
+## Rejections
 
-**Saved locally** stays visible independently of **Sending**, **Sent**,
-**Send result uncertain** and **Send needs review**. Unsupported workouts keep a
-concrete reason beside the action. Retry uses the original selection, including
-its frozen exercise definitions, rather than selecting edited History again.
-A sent workout whose ordinary same-G read-back failed remains **Sent** and offers
-**Verify sent copy**; this does not allocate another workout. Disconnect stops
-further scoped requests while retaining uncertain evidence for explicit retry.
-These controls are localized in English, German, Spanish and Italian.
+Each rejection is stored with its HTTP status and the server's stable `reason`;
+the reason shows under Details as "Reason from Animus: …", never on the front.
+
+| Server reply | Front message | Retry |
+| --- | --- | --- |
+| 401 or 403 | Wrong Animus account. Change it in Profile, then try again. | The same attempt, once the account or access is right: Try again stays pressable |
+| `unknown_catalog_revision`, `catalog_pin_mismatch` | Animus needs an update. The workout is kept to send later. | The same bytes, after the update |
+| `measurement_mismatch`, `definition_not_v2`, or another 400 on the finish | Couldn't send. See Details. | None: the button reads Send to Animus, disabled; the bytes and reason stay |
+| 413 | This workout stays on this device. | None |
+| Other 400, 404, 409, 422 | Couldn't send. Try again. | The same bytes |
+| Other status, lost connection | Can't reach Animus. Check your connection and try again. | The same operation id and bytes |
+
+A selection of another account or data space, or of another store generation,
+also shows the wrong-account message; the sender sends nothing more while the
+account is wrong. A send that waits for the recovery review also shows
+"Couldn't send. See Details.", with the review under Details. A frozen
+selection not yet sent, read with no confirmed connection, shows "Sign in
+again: tap Reconnect in Profile." A rejected or uncertain attempt also adds a local
+review record.
+
+## Retry and replay
+
+The sender commits the frozen selection and each attempt (operation id, exact
+wire bytes and hash, binding) before its request. Retry and replay send the
+original operation id and bytes; a frozen finish is never translated again,
+even when its stored action no longer translates. A replayed reply
+(`replayed: true`) returns the original record and creates no other workout.
+Retry uses the frozen selection, not the edited History workout.
+
+## History controls
+
+Expand one workout in History and choose **Send to Animus**. Choosing it
+freezes the selection, then one confirmation shows the workout label and day
+and its exercise and set counts; Cancel sends nothing, though discovery may
+already have been read. No startup, timer or background action sends workouts.
+
+**Saved locally** always shows. The front then shows **Sending to Animus…**,
+**Sent to Animus**, or one message. **Try again** goes with the five that
+another try may fix: offline, sign in again, wrong account, Animus needs an
+update, and "Couldn't send. Try again." A failure another try does not fix
+(values the server refused, a recovery review that comes first) shows
+"Couldn't send. See Details.", and a refusal that repeats on every try says
+the workout stays on this device; for both the button reads **Send to
+Animus** and stays disabled. Try again is disabled only while there is no
+confirmed connection or another send runs.
+
+A sent workout shows **Sent to Animus** with or without a connection: with
+none, its state is read from local evidence with no request, and nothing asks
+to connect. Any other workout read with no confirmed connection says "Connect
+in Profile to send this workout." (or the sign-in-again message) and offers
+**Open Profile**. A refusal of the selection itself, which freezes nothing,
+shows until the connection changes or a send starts or ends.
+
+**Details** holds the state (copy verified, result uncertain, needs review),
+the reason, the server's reason, the account and data space, the frozen
+selection with its exercises, **Verify sent copy** (only while connected) and, after a failed or
+uncertain send, the [recovery review](#server-recovery-and-reviewed-retry).
+Disconnect stops further requests and keeps uncertain evidence for retry. The
+panels are in English, Italian, German and Spanish.
 
 ## Server recovery and reviewed retry
 
@@ -136,7 +193,8 @@ reads, actions and status. It retains validated responses as recovery evidence;
 tokens and OIDC traffic are excluded. Personal requests carry current G, mutations
 carry immutable O, and status uses the original O in `operation_generation`.
 Exact request bodies and hashes remain unchanged. These intents, responses and
-verified archives are included in manual backups.
+verified archives are included in manual backups. Recovery, its inventory and
+its review read the v2 records (`definition_v2`, `workout_v2`, position 0).
 
 Recovery errors or changed/unexpected G stop sending before ordinary conflict,
 not-found or read-back handling. Keep **Saved locally** separate from remote
@@ -146,24 +204,71 @@ missing acknowledged work and missing old/unknown receipts stay unresolved.
 Adoption neither rewrites O nor allocates replacement targets for old work.
 
 One explicit reviewed retry submits the original ID/bytes/hash/O once under
-current access and the server's scoped decision. Reusing that confirmation sends
-nothing further; local dismissal grants no server permission. A late response
-remains original-exchange evidence without changing the active view. An attachment
-restored into another local generation remains blocked and unsupported; no rebind
-is enabled. See [server recovery](recovery.md#animus-server-recovery) and
-[qualification](acceptance.md) for the tested scope and remaining boundaries.
+current access and the server's scoped decision, after the same discovery check.
+It is offered only for attempts of the catalog translation. Reusing that
+confirmation sends nothing further; local dismissal grants no server permission.
+A late response remains original-exchange evidence without changing the active
+view. An attachment restored into another local generation remains blocked and
+unsupported; no rebind is enabled. See [server recovery](recovery.md#animus-server-recovery)
+and [qualification](acceptance.md) for the tested scope and remaining boundaries.
 
+## What stays local
 
-## Fresh notes and preserved rejections
+- A workout edited in History or resumed after finishing, a native or imported
+  workout, and any workout the translation refuses.
+- Evidence of the retired native send. A selection it froze
+  (`alkion-native-workout-selection/1`) and attempts stored under
+  `alkion-native-workout-send/1` keep their bytes and are never sent, retried or
+  read back: a send whose finish or definition operation holds such an attempt
+  is refused before any request, and the recovery review offers no retry of
+  one. The binding names its translation, so an attachment the native send
+  made does not match the catalog binding.
+- Every workout of a profile that holds the retired native send's records.
+  When the profile's attachment was made by the native send under the same
+  account and data space, no catalog workout of that profile can be sent: the
+  front says the workout stays on this device, Send to Animus is disabled, and
+  Details says the profile holds send records from an earlier version of the
+  app. Nothing is lost: nothing is sent, written, released or migrated. A
+  native attachment of another account or data space still shows the
+  wrong-account message.
+- Persisted names that recovery and one historical migration read keep their
+  native names: the local-state keys `animus.native-workout.attachment/1` and
+  `animus.native-workout.selection/1/…`, the binding, attachment and outcome
+  formats (`alkion-native-workout-binding/1`, `-attachment/1`, `-outcome/1`)
+  and the finish time format `alkion-native-finish-time/1`. A new selection uses
+  `alkion-catalog-workout-selection/1`.
 
-A fresh local finish may omit notes. The sender omits that field from the
-public request; it does not invent an explicit null or empty note. Supported
-string and empty-string values remain distinct. Explicit null is unsupported
-by this native command and blocks before network I/O.
+## Fixtures and check
 
-The first live UI attempt exposed an absent-to-null translation bug and received
-400 after its definition was acknowledged. The bounded client fix preserves
-that failed selection and exact request as non-retryable review evidence. It
-never rewrites those frozen bytes. A newly finished synthetic workout then
-passed real send, lost-acknowledgement recovery and exact read-back. No backend
-policy or authorization change was required.
+The [synthetic fixtures](../../app/test/fixtures/animus_catalog_workout_upload/manifest.json)
+(`alkion-catalog-workout-send-capture/1`) hold 84 cases captured over HTTP on
+2026-12-06 from a disposable Animus server loaded with a synthetic catalog
+manifest of two synthetic bundles. Body bytes are unchanged; the manifest
+records each file's SHA-256 and size, the HTTP status, selected response
+headers and, where prepared, the wire and canonical sizes. Paths name the data
+space `{space}`; credentials, origins and owner data are excluded. Cases marked
+constructed (for example discovery without the capability or without v2
+versions) were not captured. No action was captured under enforced recovery.
+
+The captured finish requests carry a start and zero elapsed seconds; the app
+sends a null start and the stored elapsed seconds. No captured request holds a
+null start with nonzero elapsed seconds: the tests rewrite the captured request
+into the app's form before comparing, so no capture proves that the server
+accepts this form and records it as the same workout. The read-back expects
+`duration_min` to be the elapsed seconds rounded half up, `(elapsed + 30) / 60`
+in whole minutes; tests pin that rule with constructed elapsed values against
+the captured record. The encoder alone reproduces each captured request's bytes
+and canonical hash.
+
+Run the fixture check from the repository root:
+
+```sh
+python3 -m unittest discover -s tests -p 'test_animus_catalog_workout_upload_fixtures.py'
+```
+
+It checks every file against the manifest, the case blocks the client tests
+read, and that nothing private is present (hosts, addresses, paths,
+credentials, real catalog digests, ids or labels, owner data). It does not
+recreate the server or qualify the sender, SQLite durability or a device. The
+client tests are `app/test/animus/workout_translation_test.dart` and
+`workout_send_test.dart`.

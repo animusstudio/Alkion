@@ -3,6 +3,7 @@ import 'package:alkion/catalog_ui/catalog_runtime_state.dart';
 import 'package:alkion/catalog_ui/catalog_scope.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/store/local_store.dart';
 
 import 'synthetic_catalog.dart';
@@ -24,13 +25,16 @@ class _InertDatabase implements LocalDatabase {
 /// An in-memory [CatalogRuntimeState] for picker, browser and label tests that
 /// need no admitted store. Recents, favorites and indexes stay in memory; an
 /// explicit [materialize] creates an ordinary exercise in the repository the
-/// caller passes, without catalog selection evidence.
+/// caller passes, without catalog selection evidence. With [definitions] the
+/// exercise carries an execution definition (its catalog bytes), which a
+/// store of the catalog schema requires, still without a selection.
 ///
 /// Tests that need stored catalog-bound or custom exercises use the real
 /// runtime instead: `ScreenHarness.open(tester, catalog: ...)` with the seeds
 /// in `synthetic_catalog.dart`.
 class MemoryCatalogState extends CatalogRuntimeState {
-  MemoryCatalogState(CatalogBundle bundle) : super(bundle, _InertDatabase());
+  MemoryCatalogState(CatalogBundle bundle, {this.definitions = false})
+    : super(bundle, _InertDatabase());
 
   /// Over the shared synthetic bundle; see [syntheticCatalogBundle] for
   /// [artwork] and the optional browse classification.
@@ -39,6 +43,7 @@ class MemoryCatalogState extends CatalogRuntimeState {
     Map<String, Set<String>>? targetGroups,
     Map<String, Set<String>> secondaryGroups = const {},
     Map<String, Set<String>> activityGroups = const {},
+    bool definitions = false,
   }) : this(
          syntheticCatalogBundle(
            artwork: artwork,
@@ -46,7 +51,10 @@ class MemoryCatalogState extends CatalogRuntimeState {
            secondaryGroups: secondaryGroups,
            activityGroups: activityGroups,
          ),
+         definitions: definitions,
        );
+
+  final bool definitions;
 
   final _indexes = <String, CatalogIndex>{};
   final _materialized = <String, Exercise>{};
@@ -107,6 +115,20 @@ class MemoryCatalogState extends CatalogRuntimeState {
             defaultWorkingSets: 1,
             defaultRepLow: 8,
             defaultRepHigh: 8,
+            executionDefinition: definitions
+                ? CatalogExecutionDefinition(
+                    profile: choice.variantId == null
+                        ? CatalogMeasurementProfileEvidence.forKey(
+                            choice.customProfile!,
+                          )
+                        : CatalogMeasurementProfileEvidence.fromCatalog(
+                            bundle.measurementFor(
+                              bundle.variants[choice.variantId]!,
+                            ),
+                          ),
+                    displayLabel: identifyingLabel(choice, locale),
+                  )
+                : null,
           ),
         ),
       );

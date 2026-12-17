@@ -1,0 +1,2866 @@
+{
+  "format": "alkion-catalog-workout-send-capture/1",
+  "captured_date": "2026-12-06",
+  "provenance": "Captured over HTTP from a disposable Animus server (its production request handlers and database store) loaded with a synthetic catalog manifest; every value is synthetic, and request and response body bytes are unchanged. The synthetic manifest holds the two synthetic catalog bundles in catalog-revision-1 and catalog-revision-2. Paths name the data space as {space}. Selections and metrics are Alkion's own objects (alkion-selections.json) unless a case is marked constructed. Credentials, endpoint origin and owner data are excluded. Every case ran with the server's recovery fence in its development legacy mode, except 00c and 00d: the discovery of the same server with recovery enforced (profile native-workout-v1), closed and then open. No action was captured under enforced recovery.",
+  "translation_contract": "alkion-catalog-workout-send/1",
+  "required_capability": "workout_catalog_sets_v1",
+  "required_semantic_versions": {
+    "definitions": "training-definition-v2",
+    "workouts": "training-workout-v2"
+  },
+  "catalog_manifest": "The disposable server knew the production catalog manifest plus the synthetic one. Cases marked production-manifest ran against the same database with the production manifest only, so the synthetic bundles were unknown to the server.",
+  "alkion_selections": {
+    "file": "alkion-selections.json",
+    "bytes": 9221,
+    "sha256": "4fe86e9d60a21a6fc40778d2acc3d2f4598ff3c307337ae179f05b57acff14fc"
+  },
+  "alkion_commit": "7b62807639b4502d40e5215373da7835d467550c",
+  "catalog_bundles": {
+    "revision_1": "6d6f60765cb36ba9adf5275e67da6d7d0bc0b20128c4505c81dd3fda20ec5fb7",
+    "revision_2": "0ed83fe5ea8eb9fa1b39794c6139aedec15e3fab75fc079bdadd61f318b2bbfa"
+  },
+  "files": [
+    {
+      "file": "00-system-info.response.json",
+      "bytes": 2625,
+      "sha256": "52e6baade3a4ec5ead5cdb69543f05d98efae7c2a4e2367a8b8c26940d642d8a"
+    },
+    {
+      "file": "00a-system-info-without-capability.constructed.json",
+      "bytes": 2599,
+      "sha256": "752a1c45a3e5495f4310ad3bf0b6cda772d2fce0d6aaa27fd0b186ec49e0c611"
+    },
+    {
+      "file": "00b-system-info-without-v2-versions.constructed.json",
+      "bytes": 2578,
+      "sha256": "9f82498333ccbe63006ba2c78b890d9dd1245f2666f4d793feb1df4494bcb78b"
+    },
+    {
+      "file": "00c-system-info-enforced-closed.response.json",
+      "bytes": 1235,
+      "sha256": "e7ae6fa7a75ce1b3010f9664a52340878e21c116c0ff28821f9f7b67be21bd4e"
+    },
+    {
+      "file": "00d-system-info-enforced-open.response.json",
+      "bytes": 1267,
+      "sha256": "1487a6bab1519efa41fcec87a0a983d0cd6c7e664edf750551d74193842b3f87"
+    },
+    {
+      "file": "01-definition-press-create.request.json",
+      "bytes": 575,
+      "sha256": "46d53b368f098df0ea8e9e0bc7679186de1552a13ab7e0d0a8879ef32a4338a1"
+    },
+    {
+      "file": "01-definition-press-create.response.json",
+      "bytes": 675,
+      "sha256": "7842b92a507cc836b6bf5c26f873642d55ddc00517353440e4513ba2e2fc9704"
+    },
+    {
+      "file": "02-definition-hold-create.request.json",
+      "bytes": 579,
+      "sha256": "129268b11ec407a7b2e8a3986f6f7de42dfce6ea55aa9bb4fdf9a926bd3f9b5d"
+    },
+    {
+      "file": "02-definition-hold-create.response.json",
+      "bytes": 679,
+      "sha256": "d965242b30d7595e4d0e25d9d9ae6dd732872e692984598b3150f365e4256a39"
+    },
+    {
+      "file": "03-definition-custom-row-create.request.json",
+      "bytes": 509,
+      "sha256": "bf4d1ec352d4f1e8362283d3bcb803560e09908a6e3de9a35eec71178963de73"
+    },
+    {
+      "file": "03-definition-custom-row-create.response.json",
+      "bytes": 609,
+      "sha256": "92eaec792446b2324f9bc4af9e93c10d80f24cb8df30f3e355c066d3095c1afe"
+    },
+    {
+      "file": "04-definition-press-read.response.json",
+      "bytes": 621,
+      "sha256": "765f39749e8aa53dabb711ff62ebba264dfe57bf0a9d0b4881678e8f2219caaa"
+    },
+    {
+      "file": "05-workout-finish.request.json",
+      "bytes": 5729,
+      "sha256": "3602090817dc70544920b768286367758b1a2b129ad8fd9047bb63369d6ef501"
+    },
+    {
+      "file": "05-workout-finish.response.json",
+      "bytes": 5650,
+      "sha256": "48c8a93c359b9994e1d6e7668464c01e12e51ab098a10d43eb7646fdb43927b8"
+    },
+    {
+      "file": "06-workout-read.response.json",
+      "bytes": 5596,
+      "sha256": "dda59abda4f540907fa673224cf87e5da54832fc6bbd4a14da3e72d3a795fb4e"
+    },
+    {
+      "file": "07-workout-operation-status.response.json",
+      "bytes": 270,
+      "sha256": "a9aa029d83b091774f09f024666b6443c59288efb4fb78b6af313876f401aed1"
+    },
+    {
+      "file": "08-workout-unnormalized-finish.request.json",
+      "bytes": 5592,
+      "sha256": "ffecc69f49111113b64b312e9cbe9545865e59d2e504acb83fb0bd038427200c"
+    },
+    {
+      "file": "08-workout-unnormalized-finish.response.json",
+      "bytes": 5650,
+      "sha256": "a77340b17dd691e0d59e33a166f62c3689131cee0474642973da07753aa36fe3"
+    },
+    {
+      "file": "09-workout-identical-replay.request.json",
+      "bytes": 5729,
+      "sha256": "3602090817dc70544920b768286367758b1a2b129ad8fd9047bb63369d6ef501"
+    },
+    {
+      "file": "09-workout-identical-replay.response.json",
+      "bytes": 5649,
+      "sha256": "55a54e71a3407e458adad0296e1ffb3c1514d939c4592520d2680fc75298afeb"
+    },
+    {
+      "file": "10-workout-changed-bytes-operation-reuse.request.json",
+      "bytes": 5745,
+      "sha256": "0d7066e11780eb24ea08b6e30054b732205d9b2d6b12707e6119add21dce2f6c"
+    },
+    {
+      "file": "10-workout-changed-bytes-operation-reuse.response.json",
+      "bytes": 31,
+      "sha256": "c9643793311defac58d785f506239599c9051fc99036faa5b7967415284e47f4"
+    },
+    {
+      "file": "11-workout-two-setups-first-digest.request.json",
+      "bytes": 3351,
+      "sha256": "ccdcecef538a0875229f9ddc896ae1ce7bec118af6ad8cf403b8e31d344b0ffa"
+    },
+    {
+      "file": "11-workout-two-setups-first-digest.response.json",
+      "bytes": 3406,
+      "sha256": "acab251198721067ae568928b31e4733fc7ba32917ce8f9b0e0b7656ebcdb589"
+    },
+    {
+      "file": "12-workout-two-setups-two-digests.request.json",
+      "bytes": 3351,
+      "sha256": "2597305b2ac2f728b97aa448d5514ad5592532db783cdf3060a07bf10fbb5264"
+    },
+    {
+      "file": "12-workout-two-setups-two-digests.response.json",
+      "bytes": 3405,
+      "sha256": "4c35ec6580cf68e3b28b0112302b1e53e75a26097c89cdf02e5efcb2f1290812"
+    },
+    {
+      "file": "13-workout-two-digests-read.response.json",
+      "bytes": 3351,
+      "sha256": "2c3b47d5b42b5072be75506f361e2c589f60dd797f4c3d0a3dc00587cfed5fc2"
+    },
+    {
+      "file": "14-workout-first-digest-replay-after-upgrade.request.json",
+      "bytes": 3351,
+      "sha256": "ccdcecef538a0875229f9ddc896ae1ce7bec118af6ad8cf403b8e31d344b0ffa"
+    },
+    {
+      "file": "14-workout-first-digest-replay-after-upgrade.response.json",
+      "bytes": 3405,
+      "sha256": "8ce56c6886498a91efd45f3ab53526c3b9449a1e988a797fe676b082e7b25412"
+    },
+    {
+      "file": "15-workout-first-digest-read-after-upgrade.response.json",
+      "bytes": 3352,
+      "sha256": "e05908a3bd687dc92017a5957b91b848a515ba0857fb4ea77f2adbd5d4d5e818"
+    },
+    {
+      "file": "16-workout-unknown-digest-no-operation.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "16-workout-unknown-digest-no-workout.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "16-workout-unknown-digest.request.json",
+      "bytes": 2009,
+      "sha256": "507fa3eac81461dccab4ce1d0f38c78cba4772fd8e0ab04a5ce36cf067ba1026"
+    },
+    {
+      "file": "16-workout-unknown-digest.response.json",
+      "bytes": 70,
+      "sha256": "3412ae7b6191bbf2869b9d200066db77258bba03612bba5615625da75c195b51"
+    },
+    {
+      "file": "17-workout-variant-revision-mismatch-no-operation.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "17-workout-variant-revision-mismatch-no-workout.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "17-workout-variant-revision-mismatch.request.json",
+      "bytes": 2009,
+      "sha256": "53aba01c0f229ced51ea9ae2631ec7a6e138e325fe3eeac4e3fb141a1572c72b"
+    },
+    {
+      "file": "17-workout-variant-revision-mismatch.response.json",
+      "bytes": 60,
+      "sha256": "fd8535b72d403d862cb12e89006a96ed055b2b0a15b26046791fb193a846549c"
+    },
+    {
+      "file": "18-workout-family-mismatch-no-operation.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "18-workout-family-mismatch-no-workout.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "18-workout-family-mismatch.request.json",
+      "bytes": 2009,
+      "sha256": "657c833734fae16444dff008645d1fdcc1f82aea15c999d22b2d7b73ce9bd691"
+    },
+    {
+      "file": "18-workout-family-mismatch.response.json",
+      "bytes": 60,
+      "sha256": "fd8535b72d403d862cb12e89006a96ed055b2b0a15b26046791fb193a846549c"
+    },
+    {
+      "file": "19-workout-partial-pins-no-operation.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "19-workout-partial-pins-no-workout.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "19-workout-partial-pins.request.json",
+      "bytes": 2012,
+      "sha256": "f8183b3ea861dad722700323e7d33edd1d5dd8a6293ed1ec356dce509d0c6bb8"
+    },
+    {
+      "file": "19-workout-partial-pins.response.json",
+      "bytes": 60,
+      "sha256": "fd8535b72d403d862cb12e89006a96ed055b2b0a15b26046791fb193a846549c"
+    },
+    {
+      "file": "20-workout-muscle-pin-mismatch-no-operation.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "20-workout-muscle-pin-mismatch-no-workout.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "20-workout-muscle-pin-mismatch.request.json",
+      "bytes": 2009,
+      "sha256": "91e8e403114c3e48740c7b067432433f88c520d00a8a444f0a31e76878c52816"
+    },
+    {
+      "file": "20-workout-muscle-pin-mismatch.response.json",
+      "bytes": 60,
+      "sha256": "fd8535b72d403d862cb12e89006a96ed055b2b0a15b26046791fb193a846549c"
+    },
+    {
+      "file": "21-workout-metric-key-outside-profile-no-workout.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "21-workout-metric-key-outside-profile.request.json",
+      "bytes": 2063,
+      "sha256": "c297604c631ad7308f4301c42c64c5aaca633d7d14cf8c35e2735c5d881db1be"
+    },
+    {
+      "file": "21-workout-metric-key-outside-profile.response.json",
+      "bytes": 60,
+      "sha256": "57707f60c0053c75aa46eeccefb3b0d50abe2ac576245687d99dcfc495e5729a"
+    },
+    {
+      "file": "22-workout-metric-unit-outside-profile-no-workout.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "22-workout-metric-unit-outside-profile.request.json",
+      "bytes": 2012,
+      "sha256": "64c754633155d63ea2323c3d249e72a4630081460bd5031c8763e54198eb414f"
+    },
+    {
+      "file": "22-workout-metric-unit-outside-profile.response.json",
+      "bytes": 60,
+      "sha256": "57707f60c0053c75aa46eeccefb3b0d50abe2ac576245687d99dcfc495e5729a"
+    },
+    {
+      "file": "23-workout-metric-missing-required-no-workout.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "23-workout-metric-missing-required.request.json",
+      "bytes": 1955,
+      "sha256": "9fe4a60b9a1c8ddf3bf43888dc86d78f4d959bacaf99483c095b6b77ed674fbc"
+    },
+    {
+      "file": "23-workout-metric-missing-required.response.json",
+      "bytes": 60,
+      "sha256": "57707f60c0053c75aa46eeccefb3b0d50abe2ac576245687d99dcfc495e5729a"
+    },
+    {
+      "file": "24-workout-metric-invalid-number-no-workout.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "24-workout-metric-invalid-number.request.json",
+      "bytes": 2010,
+      "sha256": "7e4b74a8bf510d23749b625d740101e4319b06230c42f320e30ce4cdafd21403"
+    },
+    {
+      "file": "24-workout-metric-invalid-number.response.json",
+      "bytes": 60,
+      "sha256": "57707f60c0053c75aa46eeccefb3b0d50abe2ac576245687d99dcfc495e5729a"
+    },
+    {
+      "file": "25-workout-metric-negative-load-no-workout.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "25-workout-metric-negative-load.request.json",
+      "bytes": 2010,
+      "sha256": "f2e6d5fd375811c7bc4148f6541350ed49b78d53a31a2cf91404f9e055a266ac"
+    },
+    {
+      "file": "25-workout-metric-negative-load.response.json",
+      "bytes": 60,
+      "sha256": "57707f60c0053c75aa46eeccefb3b0d50abe2ac576245687d99dcfc495e5729a"
+    },
+    {
+      "file": "26-workout-metric-zero-repetitions-no-workout.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "26-workout-metric-zero-repetitions.request.json",
+      "bytes": 2012,
+      "sha256": "9b9d8038c16cf72aad9305fa955ef1109b318d4cfcde7edd1d8268946aa0394d"
+    },
+    {
+      "file": "26-workout-metric-zero-repetitions.response.json",
+      "bytes": 60,
+      "sha256": "57707f60c0053c75aa46eeccefb3b0d50abe2ac576245687d99dcfc495e5729a"
+    },
+    {
+      "file": "27-workout-metric-zero-duration-no-workout.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "27-workout-metric-zero-duration.request.json",
+      "bytes": 1944,
+      "sha256": "95ce8ada788dab7a7aa1d1bfb31c4498bda3f218d5d5e86ee34fc36340b98363"
+    },
+    {
+      "file": "27-workout-metric-zero-duration.response.json",
+      "bytes": 60,
+      "sha256": "57707f60c0053c75aa46eeccefb3b0d50abe2ac576245687d99dcfc495e5729a"
+    },
+    {
+      "file": "28-workout-metric-non-digit-repetitions-no-workout.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "28-workout-metric-non-digit-repetitions.request.json",
+      "bytes": 2014,
+      "sha256": "b0013755c18ea3be7ad37d536b276c2709c34b58676765c7237c6a7d3c1d5c7d"
+    },
+    {
+      "file": "28-workout-metric-non-digit-repetitions.response.json",
+      "bytes": 60,
+      "sha256": "57707f60c0053c75aa46eeccefb3b0d50abe2ac576245687d99dcfc495e5729a"
+    },
+    {
+      "file": "29-workout-metric-required-empty-no-workout.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "29-workout-metric-required-empty.request.json",
+      "bytes": 2008,
+      "sha256": "899229e417e9af11bab79c2e249ad334007e9adfd105d02f476045cbc4f7c00b"
+    },
+    {
+      "file": "29-workout-metric-required-empty.response.json",
+      "bytes": 60,
+      "sha256": "57707f60c0053c75aa46eeccefb3b0d50abe2ac576245687d99dcfc495e5729a"
+    },
+    {
+      "file": "30-workout-optional-absent-missing-empty-zero-load.request.json",
+      "bytes": 3956,
+      "sha256": "6b0059caabbf44b6d791a35c9ddbb294c0b9b810094b619864b312ccc5bb7783"
+    },
+    {
+      "file": "30-workout-optional-absent-missing-empty-zero-load.response.json",
+      "bytes": 4011,
+      "sha256": "4484438b1290b626f20e6264c82c7bc68be3488c84e60c9185302fc276ab7cf9"
+    },
+    {
+      "file": "31-definition-v1-create.request.json",
+      "bytes": 325,
+      "sha256": "4dfde7e28d47464c9747defef554ab3d57143b8dc77b896c1d9b0fb4f6f20ebc"
+    },
+    {
+      "file": "31-definition-v1-create.response.json",
+      "bytes": 3468,
+      "sha256": "966756732e63ad0c7e0d2e514b0c41ce6c46d6482e66acb03b703079c5020d3e"
+    },
+    {
+      "file": "32-definition-v1-to-delete-create.request.json",
+      "bytes": 335,
+      "sha256": "769bea29c990496001b7bc1c317491d56c8a88174fdc8e49aac8e353c4afc3bf"
+    },
+    {
+      "file": "32-definition-v1-to-delete-create.response.json",
+      "bytes": 3478,
+      "sha256": "af7ea1125f1e298b3771351b3bf34ef5bb2aa5aa43c14f7cfdba70799da53789"
+    },
+    {
+      "file": "33-definition-v1-delete.request.json",
+      "bytes": 223,
+      "sha256": "09d7d9b89431f6b30e5e624ba03702acfd895438c8743cffcd4a6cc88fde6f3e"
+    },
+    {
+      "file": "33-definition-v1-delete.response.json",
+      "bytes": 3503,
+      "sha256": "8090b0492f4de623fd990fa6a79e40abbb9174f6d9d25670633dc4a870afc5a5"
+    },
+    {
+      "file": "34-workout-v1-definition-no-workout.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "34-workout-v1-definition.request.json",
+      "bytes": 1619,
+      "sha256": "da65a599d3e5547c48df0779b8212a28e0ec31fe79d89b67c93550c87fd2beb7"
+    },
+    {
+      "file": "34-workout-v1-definition.response.json",
+      "bytes": 63,
+      "sha256": "9bec5129f23fba7d94f3998838db9650b6ec6b9bfe7ec556349ddf49e626972e"
+    },
+    {
+      "file": "35-workout-deleted-definition-no-workout.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "35-workout-deleted-definition.request.json",
+      "bytes": 1621,
+      "sha256": "ea34eafd5c10a3b37337ff3c9912be61ec3d9e7c04f45ad2868ad44608539044"
+    },
+    {
+      "file": "35-workout-deleted-definition.response.json",
+      "bytes": 31,
+      "sha256": "102467c8bddcea4e0f53fb6da76a04b7c139c41053fec36f0d174d761fb0b500"
+    },
+    {
+      "file": "36-workout-missing-definition-no-workout.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "36-workout-missing-definition.request.json",
+      "bytes": 1621,
+      "sha256": "83ce69f181c21e74e9d1b715314efc794f1b339378f6b5d79896a78ef2cb11e0"
+    },
+    {
+      "file": "36-workout-missing-definition.response.json",
+      "bytes": 22,
+      "sha256": "b0d2df3ed9997f16da66684351204f2801753b44c7c9da45bc404c7674f16243"
+    },
+    {
+      "file": "37-definition-custom-with-pin.request.json",
+      "bytes": 561,
+      "sha256": "d6c6198243fa5bc349c7bbf427f3aa831fe9bba86265f29ceb7a85ce0bf8b0c0"
+    },
+    {
+      "file": "37-definition-custom-with-pin.response.json",
+      "bytes": 60,
+      "sha256": "fd8535b72d403d862cb12e89006a96ed055b2b0a15b26046791fb193a846549c"
+    },
+    {
+      "file": "38-definition-v1-with-catalog-field.request.json",
+      "bytes": 396,
+      "sha256": "b31fda0f984003a1eb2f3958ae03f85a20539f06f2c574fae655e84fd51c0000"
+    },
+    {
+      "file": "38-definition-v1-with-catalog-field.response.json",
+      "bytes": 28,
+      "sha256": "e7316a421dd2538cb55696b15062462d0689c695d94f454350935a6f2e3b44ef"
+    },
+    {
+      "file": "39-definition-custom-row-edit.request.json",
+      "bytes": 525,
+      "sha256": "02de18bbc029d2501910b07eea11dd312b9eb06f0bd0944ba02ae35838bfb153"
+    },
+    {
+      "file": "39-definition-custom-row-edit.response.json",
+      "bytes": 627,
+      "sha256": "a576535208cdb044da9095670d3bdd1387ca64f616973e3017f06a351044753a"
+    },
+    {
+      "file": "40-workout-stale-definition-revision.request.json",
+      "bytes": 1620,
+      "sha256": "d9fc01e1f48882bda29fa50baec1fa0775df19819d00bad259fd0cb95abcac4a"
+    },
+    {
+      "file": "40-workout-stale-definition-revision.response.json",
+      "bytes": 30,
+      "sha256": "6fc066192828d024e45a6c7738de9dba7c00a6085246a435bc6bdc280c79a2c1"
+    },
+    {
+      "file": "41-workout-replay-after-definition-edit.request.json",
+      "bytes": 5729,
+      "sha256": "3602090817dc70544920b768286367758b1a2b129ad8fd9047bb63369d6ef501"
+    },
+    {
+      "file": "41-workout-replay-after-definition-edit.response.json",
+      "bytes": 5649,
+      "sha256": "55a54e71a3407e458adad0296e1ffb3c1514d939c4592520d2680fc75298afeb"
+    },
+    {
+      "file": "42-workout-replay-after-manifest-change.request.json",
+      "bytes": 5729,
+      "sha256": "3602090817dc70544920b768286367758b1a2b129ad8fd9047bb63369d6ef501"
+    },
+    {
+      "file": "42-workout-replay-after-manifest-change.response.json",
+      "bytes": 5649,
+      "sha256": "55a54e71a3407e458adad0296e1ffb3c1514d939c4592520d2680fc75298afeb"
+    },
+    {
+      "file": "43-workout-revision-unknown-to-server.request.json",
+      "bytes": 2009,
+      "sha256": "ba74f25af180f09d97889de07de44cad01f7854f10c70b69b81ebfe1230cf9a1"
+    },
+    {
+      "file": "43-workout-revision-unknown-to-server.response.json",
+      "bytes": 70,
+      "sha256": "3412ae7b6191bbf2869b9d200066db77258bba03612bba5615625da75c195b51"
+    },
+    {
+      "file": "44-definition-pull-create.request.json",
+      "bytes": 575,
+      "sha256": "494143fc48933ac829d039108170cb98f74aee5e2e85b6925ab98457c0e747c4"
+    },
+    {
+      "file": "44-definition-pull-create.response.json",
+      "bytes": 675,
+      "sha256": "43aaf798ac2721b47e031b0fdfcf4683ccb8032881fbac1b403b7ae00d94b8aa"
+    },
+    {
+      "file": "45-workout-lost-before-arrival-status.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "46-workout-first-arrival.request.json",
+      "bytes": 2058,
+      "sha256": "3090dde492887300fc1c7cf095671346d63e6063f8dde8afe3f583b7b9a787fa"
+    },
+    {
+      "file": "46-workout-first-arrival.response.json",
+      "bytes": 2057,
+      "sha256": "42aa280ca24be7994d3895fc42a8dcb834d67efc70a570502f03711d5609579b"
+    },
+    {
+      "file": "47-workout-lost-response-status.response.json",
+      "bytes": 270,
+      "sha256": "6639560f4eed83067fa49f2436f81af4db82c7ca7359d6c5abfab0d9aff98ac8"
+    },
+    {
+      "file": "48-workout-retry-same-bytes.request.json",
+      "bytes": 2058,
+      "sha256": "3090dde492887300fc1c7cf095671346d63e6063f8dde8afe3f583b7b9a787fa"
+    },
+    {
+      "file": "48-workout-retry-same-bytes.response.json",
+      "bytes": 2056,
+      "sha256": "984b8e027412722f0b56f0a9750fee07e710a4828c6bd6010f9d8d4bd76fd7cf"
+    },
+    {
+      "file": "49-workout-retry-read.response.json",
+      "bytes": 2003,
+      "sha256": "dd5e9b3d17c339ca049a072081aeca21ffa9503f1d0a08f560da246b6756f7cb"
+    },
+    {
+      "file": "50-workout-wrong-space.request.json",
+      "bytes": 5729,
+      "sha256": "3602090817dc70544920b768286367758b1a2b129ad8fd9047bb63369d6ef501"
+    },
+    {
+      "file": "50-workout-wrong-space.response.json",
+      "bytes": 22,
+      "sha256": "b0d2df3ed9997f16da66684351204f2801753b44c7c9da45bc404c7674f16243"
+    },
+    {
+      "file": "51-workout-canonical-budget-no-workout.response.json",
+      "bytes": 22,
+      "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+    },
+    {
+      "file": "51-workout-canonical-budget.request.json",
+      "bytes": 202055,
+      "sha256": "9bf389f9eb43e7b13ec98dec97034d9d220027e5017b072cd8b5c8af0bcb9997"
+    },
+    {
+      "file": "51-workout-canonical-budget.response.json",
+      "bytes": 28,
+      "sha256": "defae3fc5461de014e19533a2818c8721d197845af094bed28926888ec084ec8"
+    },
+    {
+      "file": "52-workout-wire-budget.request.json",
+      "bytes": 1202055,
+      "sha256": "84b3f96eb4b3daa7f7ff870022ad5c09b3e6f7dd30ededb35b516a2da1fdab9c"
+    },
+    {
+      "file": "52-workout-wire-budget.response.json",
+      "bytes": 30,
+      "sha256": "d32750b4b366cba2c3a3cf5f3db705e33902887a0f3db97f24fabdbb410436d2"
+    },
+    {
+      "file": "53-definition-v1-read.response.json",
+      "bytes": 3414,
+      "sha256": "d3d61664a8bffe46f455446e9d271f3d6ac64073a4fec1d949f6e10987eabadb"
+    },
+    {
+      "file": "54-workout-v1-finish.request.json",
+      "bytes": 1239,
+      "sha256": "4f5e77efb6347f852902ec82fa6e299aa39e57ad40b9156370e9932882b55c2f"
+    },
+    {
+      "file": "54-workout-v1-finish.response.json",
+      "bytes": 4954,
+      "sha256": "064ac079967ddbd467d3d21c58d8ae60274c1a56621a2f2b9bc104765e40789a"
+    },
+    {
+      "file": "55-definitions-v1-changes.response.json",
+      "bytes": 11034,
+      "sha256": "5c343de9223122c35d2763c5db7bd1435ff982aa78ae63e1495f7fd582873e6e"
+    },
+    {
+      "file": "56-workouts-v1-changes.response.json",
+      "bytes": 5547,
+      "sha256": "3ae7fd8a7aaf930e9795032829eb748af05e2aa3101dbe000e4411b5d64e5b73"
+    },
+    {
+      "file": "alkion-selections.json",
+      "bytes": 9221,
+      "sha256": "4fe86e9d60a21a6fc40778d2acc3d2f4598ff3c307337ae179f05b57acff14fc"
+    },
+    {
+      "file": "catalog-revision-1/browse.json",
+      "bytes": 1915,
+      "sha256": "bad6dec340a2b0a0915f69883d6ac27337271d4d2b39c3f7e2216d22617b4066"
+    },
+    {
+      "file": "catalog-revision-1/catalog.json",
+      "bytes": 4646,
+      "sha256": "6d6f60765cb36ba9adf5275e67da6d7d0bc0b20128c4505c81dd3fda20ec5fb7"
+    },
+    {
+      "file": "catalog-revision-1/manifest.json",
+      "bytes": 2238,
+      "sha256": "39530616d3e738df23a6f7b95c560b129ad1afdee2447124273137f0ac70d1f4"
+    },
+    {
+      "file": "catalog-revision-1/muscle-scopes.json",
+      "bytes": 1566,
+      "sha256": "f44bd372a5dfaf108f294605312a0aa6237af04974e840bed1ad43f4df990b81"
+    },
+    {
+      "file": "catalog-revision-1/muscles.json",
+      "bytes": 10494,
+      "sha256": "51667300d178c2330905d16e7309aef276883660332322dcd4eb108261317b26"
+    },
+    {
+      "file": "catalog-revision-2/browse.json",
+      "bytes": 1915,
+      "sha256": "53c7aeface022d23af560a47d8144bd49844e577c2f1d61fdd9de878d1c8f89b"
+    },
+    {
+      "file": "catalog-revision-2/catalog.json",
+      "bytes": 4646,
+      "sha256": "0ed83fe5ea8eb9fa1b39794c6139aedec15e3fab75fc079bdadd61f318b2bbfa"
+    },
+    {
+      "file": "catalog-revision-2/manifest.json",
+      "bytes": 2238,
+      "sha256": "8212d1019fc7a5943382e69912322d23d9180129e9ca13ed849b7a1d3cdbda84"
+    },
+    {
+      "file": "catalog-revision-2/muscle-scopes.json",
+      "bytes": 1566,
+      "sha256": "f44bd372a5dfaf108f294605312a0aa6237af04974e840bed1ad43f4df990b81"
+    },
+    {
+      "file": "catalog-revision-2/muscles.json",
+      "bytes": 10494,
+      "sha256": "db46b40b0030c5496856e790171fe2f4427e5dbe1729f0e2205d15fa4459a501"
+    }
+  ],
+  "cases": [
+    {
+      "case": "00-system-info",
+      "acceptance": [
+        "S2"
+      ],
+      "method": "GET",
+      "path": "/v1/system/info",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response": {
+        "file": "00-system-info.response.json",
+        "bytes": 2625,
+        "sha256": "52e6baade3a4ec5ead5cdb69543f05d98efae7c2a4e2367a8b8c26940d642d8a"
+      }
+    },
+    {
+      "case": "00a-system-info-without-capability",
+      "acceptance": [
+        "S2"
+      ],
+      "constructed": "00-system-info with workout_catalog_sets_v1 removed from training.implemented",
+      "response": {
+        "file": "00a-system-info-without-capability.constructed.json",
+        "bytes": 2599,
+        "sha256": "752a1c45a3e5495f4310ad3bf0b6cda772d2fce0d6aaa27fd0b186ec49e0c611"
+      }
+    },
+    {
+      "case": "00b-system-info-without-v2-versions",
+      "acceptance": [
+        "S2"
+      ],
+      "constructed": "00-system-info with training-definition-v2 and training-workout-v2 removed from every dataset's semantic_versions",
+      "response": {
+        "file": "00b-system-info-without-v2-versions.constructed.json",
+        "bytes": 2578,
+        "sha256": "9f82498333ccbe63006ba2c78b890d9dd1245f2666f4d793feb1df4494bcb78b"
+      }
+    },
+    {
+      "case": "01-definition-press-create",
+      "acceptance": [
+        "S1"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "01-definition-press-create.request.json",
+        "bytes": 575,
+        "sha256": "46d53b368f098df0ea8e9e0bc7679186de1552a13ab7e0d0a8879ef32a4338a1"
+      },
+      "response": {
+        "file": "01-definition-press-create.response.json",
+        "bytes": 675,
+        "sha256": "7842b92a507cc836b6bf5c26f873642d55ddc00517353440e4513ba2e2fc9704"
+      },
+      "canonical": {
+        "wire_bytes": 575,
+        "canonical_bytes": 616,
+        "canonical_limit": 65536,
+        "canonical_sha256": "ad021494720fef655b9339c7877889e45d46ce7674905ac3a6de3b0eda503c86",
+        "prepared": true
+      }
+    },
+    {
+      "case": "02-definition-hold-create",
+      "acceptance": [
+        "S1"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "02-definition-hold-create.request.json",
+        "bytes": 579,
+        "sha256": "129268b11ec407a7b2e8a3986f6f7de42dfce6ea55aa9bb4fdf9a926bd3f9b5d"
+      },
+      "response": {
+        "file": "02-definition-hold-create.response.json",
+        "bytes": 679,
+        "sha256": "d965242b30d7595e4d0e25d9d9ae6dd732872e692984598b3150f365e4256a39"
+      },
+      "canonical": {
+        "wire_bytes": 579,
+        "canonical_bytes": 620,
+        "canonical_limit": 65536,
+        "canonical_sha256": "c4233fa694933d0c2f7fcd202156e33fbd8c7973cd9e4fd1bf286f1be5b77d6a",
+        "prepared": true
+      }
+    },
+    {
+      "case": "03-definition-custom-row-create",
+      "acceptance": [
+        "S1"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "03-definition-custom-row-create.request.json",
+        "bytes": 509,
+        "sha256": "bf4d1ec352d4f1e8362283d3bcb803560e09908a6e3de9a35eec71178963de73"
+      },
+      "response": {
+        "file": "03-definition-custom-row-create.response.json",
+        "bytes": 609,
+        "sha256": "92eaec792446b2324f9bc4af9e93c10d80f24cb8df30f3e355c066d3095c1afe"
+      },
+      "canonical": {
+        "wire_bytes": 509,
+        "canonical_bytes": 550,
+        "canonical_limit": 65536,
+        "canonical_sha256": "4630c6c4eecbeeb95ee947953504e53baef232718f403b0e75def0757f8cada3",
+        "prepared": true
+      }
+    },
+    {
+      "case": "04-definition-press-read",
+      "acceptance": [
+        "S1",
+        "S10"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/definitions/a856e3db-873a-536d-8c26-6c41b034a06f",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "04-definition-press-read.response.json",
+        "bytes": 621,
+        "sha256": "765f39749e8aa53dabb711ff62ebba264dfe57bf0a9d0b4881678e8f2219caaa"
+      }
+    },
+    {
+      "case": "05-workout-finish",
+      "acceptance": [
+        "S1"
+      ],
+      "note": "Alkion's normalized form: done sets only, warm-ups first, session-wide set numbers, RIR null on warm-ups. The local workout had a warm-up with RIR 3 after the working sets (see 08).",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "05-workout-finish.request.json",
+        "bytes": 5729,
+        "sha256": "3602090817dc70544920b768286367758b1a2b129ad8fd9047bb63369d6ef501"
+      },
+      "response": {
+        "file": "05-workout-finish.response.json",
+        "bytes": 5650,
+        "sha256": "48c8a93c359b9994e1d6e7668464c01e12e51ab098a10d43eb7646fdb43927b8"
+      },
+      "canonical": {
+        "wire_bytes": 5729,
+        "canonical_bytes": 5750,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "41d1365146849b72092a3f316dbc9f448fffea7af07fdd2a51ced7373e0e2a71",
+        "prepared": true
+      }
+    },
+    {
+      "case": "06-workout-read",
+      "acceptance": [
+        "S1"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/a44d7e97-01d0-46ff-bfa3-386b6697a132",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "06-workout-read.response.json",
+        "bytes": 5596,
+        "sha256": "dda59abda4f540907fa673224cf87e5da54832fc6bbd4a14da3e72d3a795fb4e"
+      }
+    },
+    {
+      "case": "07-workout-operation-status",
+      "acceptance": [
+        "S1",
+        "S7"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/operations/workouts/7a844255-0fba-4ba5-b022-3d10b8c4692e",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "response": {
+        "file": "07-workout-operation-status.response.json",
+        "bytes": 270,
+        "sha256": "a9aa029d83b091774f09f024666b6443c59288efb4fb78b6af313876f401aed1"
+      }
+    },
+    {
+      "case": "08-workout-unnormalized-finish",
+      "acceptance": [
+        "S1"
+      ],
+      "note": "The S1 local order before normalization (a warm-up with RIR 3 after a working set): the server moves warm-ups first, renumbers and drops warm-up RIR. Alkion sends the normalized form (05).",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "08-workout-unnormalized-finish.request.json",
+        "bytes": 5592,
+        "sha256": "ffecc69f49111113b64b312e9cbe9545865e59d2e504acb83fb0bd038427200c"
+      },
+      "response": {
+        "file": "08-workout-unnormalized-finish.response.json",
+        "bytes": 5650,
+        "sha256": "a77340b17dd691e0d59e33a166f62c3689131cee0474642973da07753aa36fe3"
+      },
+      "canonical": {
+        "wire_bytes": 5592,
+        "canonical_bytes": 5633,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "313e1503659cfa4f9b1f356c96f72c2b0880532375e232995e161c9105239d7b",
+        "prepared": true
+      }
+    },
+    {
+      "case": "09-workout-identical-replay",
+      "acceptance": [
+        "S6"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "09-workout-identical-replay.request.json",
+        "bytes": 5729,
+        "sha256": "3602090817dc70544920b768286367758b1a2b129ad8fd9047bb63369d6ef501"
+      },
+      "response": {
+        "file": "09-workout-identical-replay.response.json",
+        "bytes": 5649,
+        "sha256": "55a54e71a3407e458adad0296e1ffb3c1514d939c4592520d2680fc75298afeb"
+      },
+      "canonical": {
+        "wire_bytes": 5729,
+        "canonical_bytes": 5750,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "41d1365146849b72092a3f316dbc9f448fffea7af07fdd2a51ced7373e0e2a71",
+        "prepared": true
+      }
+    },
+    {
+      "case": "10-workout-changed-bytes-operation-reuse",
+      "acceptance": [
+        "S6"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 409,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "10-workout-changed-bytes-operation-reuse.request.json",
+        "bytes": 5745,
+        "sha256": "0d7066e11780eb24ea08b6e30054b732205d9b2d6b12707e6119add21dce2f6c"
+      },
+      "response": {
+        "file": "10-workout-changed-bytes-operation-reuse.response.json",
+        "bytes": 31,
+        "sha256": "c9643793311defac58d785f506239599c9051fc99036faa5b7967415284e47f4"
+      },
+      "canonical": {
+        "wire_bytes": 5745,
+        "canonical_bytes": 5766,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "272f83ab08966fabdad54826bb1abbbcd51d230f7f713924e5da4308cb960f29",
+        "prepared": true
+      }
+    },
+    {
+      "case": "11-workout-two-setups-first-digest",
+      "acceptance": [
+        "S13"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "11-workout-two-setups-first-digest.request.json",
+        "bytes": 3351,
+        "sha256": "ccdcecef538a0875229f9ddc896ae1ce7bec118af6ad8cf403b8e31d344b0ffa"
+      },
+      "response": {
+        "file": "11-workout-two-setups-first-digest.response.json",
+        "bytes": 3406,
+        "sha256": "acab251198721067ae568928b31e4733fc7ba32917ce8f9b0e0b7656ebcdb589"
+      },
+      "canonical": {
+        "wire_bytes": 3351,
+        "canonical_bytes": 3392,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "8e6933001004e8cfb8e94ce47405b8aa1a62dfda6875a3d1388d1a47cb5e7d64",
+        "prepared": true
+      }
+    },
+    {
+      "case": "12-workout-two-setups-two-digests",
+      "acceptance": [
+        "S13"
+      ],
+      "note": "s1 is on revision_1, s2 on revision_2 after Alkion's binding upgrade moved only that setup (bindingRevision 2, contextRevision 2).",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "12-workout-two-setups-two-digests.request.json",
+        "bytes": 3351,
+        "sha256": "2597305b2ac2f728b97aa448d5514ad5592532db783cdf3060a07bf10fbb5264"
+      },
+      "response": {
+        "file": "12-workout-two-setups-two-digests.response.json",
+        "bytes": 3405,
+        "sha256": "4c35ec6580cf68e3b28b0112302b1e53e75a26097c89cdf02e5efcb2f1290812"
+      },
+      "canonical": {
+        "wire_bytes": 3351,
+        "canonical_bytes": 3392,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "402813830c08577acef80c0fede7788eb44e54baf0ee1a60240add9769576091",
+        "prepared": true
+      }
+    },
+    {
+      "case": "13-workout-two-digests-read",
+      "acceptance": [
+        "S13"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/752b1f4a-d3bf-45b6-8991-1182e3ea465e",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "13-workout-two-digests-read.response.json",
+        "bytes": 3351,
+        "sha256": "2c3b47d5b42b5072be75506f361e2c589f60dd797f4c3d0a3dc00587cfed5fc2"
+      }
+    },
+    {
+      "case": "14-workout-first-digest-replay-after-upgrade",
+      "acceptance": [
+        "S13",
+        "S6"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "14-workout-first-digest-replay-after-upgrade.request.json",
+        "bytes": 3351,
+        "sha256": "ccdcecef538a0875229f9ddc896ae1ce7bec118af6ad8cf403b8e31d344b0ffa"
+      },
+      "response": {
+        "file": "14-workout-first-digest-replay-after-upgrade.response.json",
+        "bytes": 3405,
+        "sha256": "8ce56c6886498a91efd45f3ab53526c3b9449a1e988a797fe676b082e7b25412"
+      },
+      "canonical": {
+        "wire_bytes": 3351,
+        "canonical_bytes": 3392,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "8e6933001004e8cfb8e94ce47405b8aa1a62dfda6875a3d1388d1a47cb5e7d64",
+        "prepared": true
+      }
+    },
+    {
+      "case": "15-workout-first-digest-read-after-upgrade",
+      "acceptance": [
+        "S13"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/32372a9d-50dd-4b10-9a07-ac63cff20e07",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "15-workout-first-digest-read-after-upgrade.response.json",
+        "bytes": 3352,
+        "sha256": "e05908a3bd687dc92017a5957b91b848a515ba0857fb4ea77f2adbd5d4d5e818"
+      }
+    },
+    {
+      "case": "16-workout-unknown-digest",
+      "acceptance": [
+        "S3"
+      ],
+      "constructed": "selection s1: bundleDigest set to a digest no manifest holds",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 422,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "16-workout-unknown-digest.request.json",
+        "bytes": 2009,
+        "sha256": "507fa3eac81461dccab4ce1d0f38c78cba4772fd8e0ab04a5ce36cf067ba1026"
+      },
+      "response": {
+        "file": "16-workout-unknown-digest.response.json",
+        "bytes": 70,
+        "sha256": "3412ae7b6191bbf2869b9d200066db77258bba03612bba5615625da75c195b51"
+      },
+      "canonical": {
+        "wire_bytes": 2009,
+        "canonical_bytes": 2050,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "e2cdaf40714501b87f75d0dc00e8a1290d22298d87cd5fae03abb6d6506e3cad",
+        "prepared": true
+      }
+    },
+    {
+      "case": "16-workout-unknown-digest-no-workout",
+      "acceptance": [
+        "S3"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/ece6475a-a8a2-4ba1-b024-c514892d256a",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "16-workout-unknown-digest-no-workout.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "16-workout-unknown-digest-no-operation",
+      "acceptance": [
+        "S3"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/operations/workouts/652e5061-d668-4d39-889a-f4bce4a49a7c",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "response": {
+        "file": "16-workout-unknown-digest-no-operation.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "17-workout-variant-revision-mismatch",
+      "acceptance": [
+        "S3"
+      ],
+      "constructed": "selection s1: variantRevision 1 changed to 2 within a known digest",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 400,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "17-workout-variant-revision-mismatch.request.json",
+        "bytes": 2009,
+        "sha256": "53aba01c0f229ced51ea9ae2631ec7a6e138e325fe3eeac4e3fb141a1572c72b"
+      },
+      "response": {
+        "file": "17-workout-variant-revision-mismatch.response.json",
+        "bytes": 60,
+        "sha256": "fd8535b72d403d862cb12e89006a96ed055b2b0a15b26046791fb193a846549c"
+      },
+      "canonical": {
+        "wire_bytes": 2009,
+        "canonical_bytes": 2050,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "8b5c7a630585b26adbc4b33d04b76d81970fd6dee0a3264f5c3bfd10d190d428",
+        "prepared": true
+      }
+    },
+    {
+      "case": "17-workout-variant-revision-mismatch-no-workout",
+      "acceptance": [
+        "S3"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/8363ced5-714b-4ecc-a7c6-91bb42fab0db",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "17-workout-variant-revision-mismatch-no-workout.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "17-workout-variant-revision-mismatch-no-operation",
+      "acceptance": [
+        "S3"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/operations/workouts/20500a19-e2f5-4598-b291-169a167d4e27",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "response": {
+        "file": "17-workout-variant-revision-mismatch-no-operation.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "18-workout-family-mismatch",
+      "acceptance": [
+        "S3"
+      ],
+      "constructed": "selection s1: familyId changed to another synthetic family",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 400,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "18-workout-family-mismatch.request.json",
+        "bytes": 2009,
+        "sha256": "657c833734fae16444dff008645d1fdcc1f82aea15c999d22b2d7b73ce9bd691"
+      },
+      "response": {
+        "file": "18-workout-family-mismatch.response.json",
+        "bytes": 60,
+        "sha256": "fd8535b72d403d862cb12e89006a96ed055b2b0a15b26046791fb193a846549c"
+      },
+      "canonical": {
+        "wire_bytes": 2009,
+        "canonical_bytes": 2050,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "378936dca2772df9fd44c205dec2a75e8ba622e80bfc713ec74bb383493de557",
+        "prepared": true
+      }
+    },
+    {
+      "case": "18-workout-family-mismatch-no-workout",
+      "acceptance": [
+        "S3"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/3f78fe82-8a72-44d0-a1cf-2b691eac3d2a",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "18-workout-family-mismatch-no-workout.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "18-workout-family-mismatch-no-operation",
+      "acceptance": [
+        "S3"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/operations/workouts/625cdb3e-2e8a-426d-a9dc-bbd02d5a3c93",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "response": {
+        "file": "18-workout-family-mismatch-no-operation.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "19-workout-partial-pins",
+      "acceptance": [
+        "S3"
+      ],
+      "constructed": "selection s1: bindingRevision set to null, other catalog pins kept",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 400,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "19-workout-partial-pins.request.json",
+        "bytes": 2012,
+        "sha256": "f8183b3ea861dad722700323e7d33edd1d5dd8a6293ed1ec356dce509d0c6bb8"
+      },
+      "response": {
+        "file": "19-workout-partial-pins.response.json",
+        "bytes": 60,
+        "sha256": "fd8535b72d403d862cb12e89006a96ed055b2b0a15b26046791fb193a846549c"
+      },
+      "canonical": {
+        "wire_bytes": 2012,
+        "canonical_bytes": 2053,
+        "canonical_limit": 1048576,
+        "prepared": false
+      }
+    },
+    {
+      "case": "19-workout-partial-pins-no-workout",
+      "acceptance": [
+        "S3"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/77c3da9b-7bf3-4a1e-aab1-fdb713a6a751",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "19-workout-partial-pins-no-workout.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "19-workout-partial-pins-no-operation",
+      "acceptance": [
+        "S3"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/operations/workouts/1fbe43ba-47f5-4ce8-9eba-e5a2755e442c",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "response": {
+        "file": "19-workout-partial-pins-no-operation.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "20-workout-muscle-pin-mismatch",
+      "acceptance": [
+        "S3"
+      ],
+      "constructed": "selection s1: musclePinDigest set to the floor hold's recorded pin",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 400,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "20-workout-muscle-pin-mismatch.request.json",
+        "bytes": 2009,
+        "sha256": "91e8e403114c3e48740c7b067432433f88c520d00a8a444f0a31e76878c52816"
+      },
+      "response": {
+        "file": "20-workout-muscle-pin-mismatch.response.json",
+        "bytes": 60,
+        "sha256": "fd8535b72d403d862cb12e89006a96ed055b2b0a15b26046791fb193a846549c"
+      },
+      "canonical": {
+        "wire_bytes": 2009,
+        "canonical_bytes": 2050,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "e6d13dab70e708f997c112d4e8fd27e2ffe52499e3a49210d8f1c4bb011d73ba",
+        "prepared": true
+      }
+    },
+    {
+      "case": "20-workout-muscle-pin-mismatch-no-workout",
+      "acceptance": [
+        "S3"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/8bed7e18-0160-4e64-b8c2-6c2fdfa25b5c",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "20-workout-muscle-pin-mismatch-no-workout.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "20-workout-muscle-pin-mismatch-no-operation",
+      "acceptance": [
+        "S3"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/operations/workouts/079e0882-f786-4608-a74d-37411b3ec6a4",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "response": {
+        "file": "20-workout-muscle-pin-mismatch-no-operation.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "21-workout-metric-key-outside-profile",
+      "acceptance": [
+        "S4"
+      ],
+      "constructed": "set measurements: a duration metric on a load_reps set",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 400,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "21-workout-metric-key-outside-profile.request.json",
+        "bytes": 2063,
+        "sha256": "c297604c631ad7308f4301c42c64c5aaca633d7d14cf8c35e2735c5d881db1be"
+      },
+      "response": {
+        "file": "21-workout-metric-key-outside-profile.response.json",
+        "bytes": 60,
+        "sha256": "57707f60c0053c75aa46eeccefb3b0d50abe2ac576245687d99dcfc495e5729a"
+      },
+      "canonical": {
+        "wire_bytes": 2063,
+        "canonical_bytes": 2104,
+        "canonical_limit": 1048576,
+        "prepared": false
+      }
+    },
+    {
+      "case": "21-workout-metric-key-outside-profile-no-workout",
+      "acceptance": [
+        "S4"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/618b029a-20a1-43b7-8806-e3a15f5cb4a9",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "21-workout-metric-key-outside-profile-no-workout.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "22-workout-metric-unit-outside-profile",
+      "acceptance": [
+        "S4"
+      ],
+      "constructed": "set measurements: reported_load in unit g",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 400,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "22-workout-metric-unit-outside-profile.request.json",
+        "bytes": 2012,
+        "sha256": "64c754633155d63ea2323c3d249e72a4630081460bd5031c8763e54198eb414f"
+      },
+      "response": {
+        "file": "22-workout-metric-unit-outside-profile.response.json",
+        "bytes": 60,
+        "sha256": "57707f60c0053c75aa46eeccefb3b0d50abe2ac576245687d99dcfc495e5729a"
+      },
+      "canonical": {
+        "wire_bytes": 2012,
+        "canonical_bytes": 2053,
+        "canonical_limit": 1048576,
+        "prepared": false
+      }
+    },
+    {
+      "case": "22-workout-metric-unit-outside-profile-no-workout",
+      "acceptance": [
+        "S4"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/d99592fe-0c70-4159-97f5-d37bb0ad49f5",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "22-workout-metric-unit-outside-profile-no-workout.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "23-workout-metric-missing-required",
+      "acceptance": [
+        "S4"
+      ],
+      "constructed": "set measurements: repetitions absent from a load_reps set",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 400,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "23-workout-metric-missing-required.request.json",
+        "bytes": 1955,
+        "sha256": "9fe4a60b9a1c8ddf3bf43888dc86d78f4d959bacaf99483c095b6b77ed674fbc"
+      },
+      "response": {
+        "file": "23-workout-metric-missing-required.response.json",
+        "bytes": 60,
+        "sha256": "57707f60c0053c75aa46eeccefb3b0d50abe2ac576245687d99dcfc495e5729a"
+      },
+      "canonical": {
+        "wire_bytes": 1955,
+        "canonical_bytes": 1996,
+        "canonical_limit": 1048576,
+        "prepared": false
+      }
+    },
+    {
+      "case": "23-workout-metric-missing-required-no-workout",
+      "acceptance": [
+        "S4"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/fff1d5b9-091b-45cc-9f48-62b66fed15bc",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "23-workout-metric-missing-required-no-workout.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "24-workout-metric-invalid-number",
+      "acceptance": [
+        "S4"
+      ],
+      "constructed": "set measurements: reported_load raw 6x",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 400,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "24-workout-metric-invalid-number.request.json",
+        "bytes": 2010,
+        "sha256": "7e4b74a8bf510d23749b625d740101e4319b06230c42f320e30ce4cdafd21403"
+      },
+      "response": {
+        "file": "24-workout-metric-invalid-number.response.json",
+        "bytes": 60,
+        "sha256": "57707f60c0053c75aa46eeccefb3b0d50abe2ac576245687d99dcfc495e5729a"
+      },
+      "canonical": {
+        "wire_bytes": 2010,
+        "canonical_bytes": 2051,
+        "canonical_limit": 1048576,
+        "prepared": false
+      }
+    },
+    {
+      "case": "24-workout-metric-invalid-number-no-workout",
+      "acceptance": [
+        "S4"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/f05b05a0-9857-4151-982f-b5a0651d3a61",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "24-workout-metric-invalid-number-no-workout.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "25-workout-metric-negative-load",
+      "acceptance": [
+        "S4"
+      ],
+      "constructed": "set measurements: reported_load raw -5",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 400,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "25-workout-metric-negative-load.request.json",
+        "bytes": 2010,
+        "sha256": "f2e6d5fd375811c7bc4148f6541350ed49b78d53a31a2cf91404f9e055a266ac"
+      },
+      "response": {
+        "file": "25-workout-metric-negative-load.response.json",
+        "bytes": 60,
+        "sha256": "57707f60c0053c75aa46eeccefb3b0d50abe2ac576245687d99dcfc495e5729a"
+      },
+      "canonical": {
+        "wire_bytes": 2010,
+        "canonical_bytes": 2051,
+        "canonical_limit": 1048576,
+        "prepared": false
+      }
+    },
+    {
+      "case": "25-workout-metric-negative-load-no-workout",
+      "acceptance": [
+        "S4"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/04b416c4-0915-4f0c-b7f0-755b4aa1507e",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "25-workout-metric-negative-load-no-workout.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "26-workout-metric-zero-repetitions",
+      "acceptance": [
+        "S4"
+      ],
+      "constructed": "set measurements: repetitions raw 0",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 400,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "26-workout-metric-zero-repetitions.request.json",
+        "bytes": 2012,
+        "sha256": "9b9d8038c16cf72aad9305fa955ef1109b318d4cfcde7edd1d8268946aa0394d"
+      },
+      "response": {
+        "file": "26-workout-metric-zero-repetitions.response.json",
+        "bytes": 60,
+        "sha256": "57707f60c0053c75aa46eeccefb3b0d50abe2ac576245687d99dcfc495e5729a"
+      },
+      "canonical": {
+        "wire_bytes": 2012,
+        "canonical_bytes": 2053,
+        "canonical_limit": 1048576,
+        "prepared": false
+      }
+    },
+    {
+      "case": "26-workout-metric-zero-repetitions-no-workout",
+      "acceptance": [
+        "S4"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/3254b109-9146-447b-9620-a1544683c731",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "26-workout-metric-zero-repetitions-no-workout.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "27-workout-metric-zero-duration",
+      "acceptance": [
+        "S4"
+      ],
+      "constructed": "set measurements: duration raw 0",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 400,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "27-workout-metric-zero-duration.request.json",
+        "bytes": 1944,
+        "sha256": "95ce8ada788dab7a7aa1d1bfb31c4498bda3f218d5d5e86ee34fc36340b98363"
+      },
+      "response": {
+        "file": "27-workout-metric-zero-duration.response.json",
+        "bytes": 60,
+        "sha256": "57707f60c0053c75aa46eeccefb3b0d50abe2ac576245687d99dcfc495e5729a"
+      },
+      "canonical": {
+        "wire_bytes": 1944,
+        "canonical_bytes": 1985,
+        "canonical_limit": 1048576,
+        "prepared": false
+      }
+    },
+    {
+      "case": "27-workout-metric-zero-duration-no-workout",
+      "acceptance": [
+        "S4"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/b8faf21a-d588-4730-b012-e134bcf52ceb",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "27-workout-metric-zero-duration-no-workout.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "28-workout-metric-non-digit-repetitions",
+      "acceptance": [
+        "S4"
+      ],
+      "constructed": "set measurements: repetitions raw 8.0",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 400,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "28-workout-metric-non-digit-repetitions.request.json",
+        "bytes": 2014,
+        "sha256": "b0013755c18ea3be7ad37d536b276c2709c34b58676765c7237c6a7d3c1d5c7d"
+      },
+      "response": {
+        "file": "28-workout-metric-non-digit-repetitions.response.json",
+        "bytes": 60,
+        "sha256": "57707f60c0053c75aa46eeccefb3b0d50abe2ac576245687d99dcfc495e5729a"
+      },
+      "canonical": {
+        "wire_bytes": 2014,
+        "canonical_bytes": 2055,
+        "canonical_limit": 1048576,
+        "prepared": false
+      }
+    },
+    {
+      "case": "28-workout-metric-non-digit-repetitions-no-workout",
+      "acceptance": [
+        "S4"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/84e1ff51-6484-4827-a5ad-40344d186812",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "28-workout-metric-non-digit-repetitions-no-workout.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "29-workout-metric-required-empty",
+      "acceptance": [
+        "S4"
+      ],
+      "constructed": "set measurements: reported_load empty on a load_reps set",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 400,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "29-workout-metric-required-empty.request.json",
+        "bytes": 2008,
+        "sha256": "899229e417e9af11bab79c2e249ad334007e9adfd105d02f476045cbc4f7c00b"
+      },
+      "response": {
+        "file": "29-workout-metric-required-empty.response.json",
+        "bytes": 60,
+        "sha256": "57707f60c0053c75aa46eeccefb3b0d50abe2ac576245687d99dcfc495e5729a"
+      },
+      "canonical": {
+        "wire_bytes": 2008,
+        "canonical_bytes": 2049,
+        "canonical_limit": 1048576,
+        "prepared": false
+      }
+    },
+    {
+      "case": "29-workout-metric-required-empty-no-workout",
+      "acceptance": [
+        "S4"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/0987629f-adca-4462-b8e9-0c029932d076",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "29-workout-metric-required-empty-no-workout.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "30-workout-optional-absent-missing-empty-zero-load",
+      "acceptance": [
+        "S4"
+      ],
+      "note": "Accepted: optional repetitions absent, missing and empty on the hold; reported_load 0 on the press.",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "30-workout-optional-absent-missing-empty-zero-load.request.json",
+        "bytes": 3956,
+        "sha256": "6b0059caabbf44b6d791a35c9ddbb294c0b9b810094b619864b312ccc5bb7783"
+      },
+      "response": {
+        "file": "30-workout-optional-absent-missing-empty-zero-load.response.json",
+        "bytes": 4011,
+        "sha256": "4484438b1290b626f20e6264c82c7bc68be3488c84e60c9185302fc276ab7cf9"
+      },
+      "canonical": {
+        "wire_bytes": 3956,
+        "canonical_bytes": 3997,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "b7f227266272c1126a74270e05ff9d88ee18bc42c822c018248a67ace13cf231",
+        "prepared": true
+      }
+    },
+    {
+      "case": "31-definition-v1-create",
+      "acceptance": [
+        "S5",
+        "S10"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "31-definition-v1-create.request.json",
+        "bytes": 325,
+        "sha256": "4dfde7e28d47464c9747defef554ab3d57143b8dc77b896c1d9b0fb4f6f20ebc"
+      },
+      "response": {
+        "file": "31-definition-v1-create.response.json",
+        "bytes": 3468,
+        "sha256": "966756732e63ad0c7e0d2e514b0c41ce6c46d6482e66acb03b703079c5020d3e"
+      },
+      "canonical": {
+        "wire_bytes": 325,
+        "canonical_bytes": 1456,
+        "canonical_limit": 65536,
+        "canonical_sha256": "c5cb566083fc20e96a62fc7e632af09b2059e96c84d020ef25bc744e530f04d7",
+        "prepared": true
+      }
+    },
+    {
+      "case": "32-definition-v1-to-delete-create",
+      "acceptance": [
+        "S5"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "32-definition-v1-to-delete-create.request.json",
+        "bytes": 335,
+        "sha256": "769bea29c990496001b7bc1c317491d56c8a88174fdc8e49aac8e353c4afc3bf"
+      },
+      "response": {
+        "file": "32-definition-v1-to-delete-create.response.json",
+        "bytes": 3478,
+        "sha256": "af7ea1125f1e298b3771351b3bf34ef5bb2aa5aa43c14f7cfdba70799da53789"
+      },
+      "canonical": {
+        "wire_bytes": 335,
+        "canonical_bytes": 1466,
+        "canonical_limit": 65536,
+        "canonical_sha256": "ce385d8ef05a30b1921da68c16afa8c4f6f4e1393160145899ef99d80a844774",
+        "prepared": true
+      }
+    },
+    {
+      "case": "33-definition-v1-delete",
+      "acceptance": [
+        "S5"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "33-definition-v1-delete.request.json",
+        "bytes": 223,
+        "sha256": "09d7d9b89431f6b30e5e624ba03702acfd895438c8743cffcd4a6cc88fde6f3e"
+      },
+      "response": {
+        "file": "33-definition-v1-delete.response.json",
+        "bytes": 3503,
+        "sha256": "8090b0492f4de623fd990fa6a79e40abbb9174f6d9d25670633dc4a870afc5a5"
+      },
+      "canonical": {
+        "wire_bytes": 223,
+        "canonical_bytes": 1413,
+        "canonical_limit": 65536,
+        "canonical_sha256": "0f12980f8a0861480ec53dfa1a3d5a79d052f10943520e06fc5d9fc84a6e9b6b",
+        "prepared": true
+      }
+    },
+    {
+      "case": "34-workout-v1-definition",
+      "acceptance": [
+        "S5"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 422,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "34-workout-v1-definition.request.json",
+        "bytes": 1619,
+        "sha256": "da65a599d3e5547c48df0779b8212a28e0ec31fe79d89b67c93550c87fd2beb7"
+      },
+      "response": {
+        "file": "34-workout-v1-definition.response.json",
+        "bytes": 63,
+        "sha256": "9bec5129f23fba7d94f3998838db9650b6ec6b9bfe7ec556349ddf49e626972e"
+      },
+      "canonical": {
+        "wire_bytes": 1619,
+        "canonical_bytes": 1660,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "7f454d8279ad1018fd0e04fd538f7398d70fa8394018e09d5e9245133ecbcf41",
+        "prepared": true
+      }
+    },
+    {
+      "case": "34-workout-v1-definition-no-workout",
+      "acceptance": [
+        "S5"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/f91cd263-a312-48e9-a513-1609211a9c4f",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "34-workout-v1-definition-no-workout.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "35-workout-deleted-definition",
+      "acceptance": [
+        "S5"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 409,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "35-workout-deleted-definition.request.json",
+        "bytes": 1621,
+        "sha256": "ea34eafd5c10a3b37337ff3c9912be61ec3d9e7c04f45ad2868ad44608539044"
+      },
+      "response": {
+        "file": "35-workout-deleted-definition.response.json",
+        "bytes": 31,
+        "sha256": "102467c8bddcea4e0f53fb6da76a04b7c139c41053fec36f0d174d761fb0b500"
+      },
+      "canonical": {
+        "wire_bytes": 1621,
+        "canonical_bytes": 1662,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "3013942e01c85196d85ece600bd714e02c1607293ea507d0c98edae846e125e3",
+        "prepared": true
+      }
+    },
+    {
+      "case": "35-workout-deleted-definition-no-workout",
+      "acceptance": [
+        "S5"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/31ddb0b2-6508-44d1-952e-bf09cce55dc8",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "35-workout-deleted-definition-no-workout.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "36-workout-missing-definition",
+      "acceptance": [
+        "S5"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 403,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "36-workout-missing-definition.request.json",
+        "bytes": 1621,
+        "sha256": "83ce69f181c21e74e9d1b715314efc794f1b339378f6b5d79896a78ef2cb11e0"
+      },
+      "response": {
+        "file": "36-workout-missing-definition.response.json",
+        "bytes": 22,
+        "sha256": "b0d2df3ed9997f16da66684351204f2801753b44c7c9da45bc404c7674f16243"
+      },
+      "canonical": {
+        "wire_bytes": 1621,
+        "canonical_bytes": 1662,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "b89758cbfa833c409a7208ddfabb37cb39d74fbaf4b8d153d11d58135ee3390c",
+        "prepared": true
+      }
+    },
+    {
+      "case": "36-workout-missing-definition-no-workout",
+      "acceptance": [
+        "S5"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/4b124963-97d2-42e7-a0d0-d932a726a603",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "36-workout-missing-definition-no-workout.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "37-definition-custom-with-pin",
+      "acceptance": [
+        "S5"
+      ],
+      "constructed": "custom definition carrying the bar press variantId",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 400,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "37-definition-custom-with-pin.request.json",
+        "bytes": 561,
+        "sha256": "d6c6198243fa5bc349c7bbf427f3aa831fe9bba86265f29ceb7a85ce0bf8b0c0"
+      },
+      "response": {
+        "file": "37-definition-custom-with-pin.response.json",
+        "bytes": 60,
+        "sha256": "fd8535b72d403d862cb12e89006a96ed055b2b0a15b26046791fb193a846549c"
+      },
+      "canonical": {
+        "wire_bytes": 561,
+        "canonical_bytes": 0,
+        "canonical_limit": 65536,
+        "prepared": false
+      }
+    },
+    {
+      "case": "38-definition-v1-with-catalog-field",
+      "acceptance": [
+        "S5"
+      ],
+      "constructed": "v1 definition carrying a catalog object",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 400,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "38-definition-v1-with-catalog-field.request.json",
+        "bytes": 396,
+        "sha256": "b31fda0f984003a1eb2f3958ae03f85a20539f06f2c574fae655e84fd51c0000"
+      },
+      "response": {
+        "file": "38-definition-v1-with-catalog-field.response.json",
+        "bytes": 28,
+        "sha256": "e7316a421dd2538cb55696b15062462d0689c695d94f454350935a6f2e3b44ef"
+      },
+      "canonical": {
+        "wire_bytes": 396,
+        "canonical_bytes": 0,
+        "canonical_limit": 65536,
+        "prepared": false
+      }
+    },
+    {
+      "case": "39-definition-custom-row-edit",
+      "acceptance": [
+        "S5",
+        "S6"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "39-definition-custom-row-edit.request.json",
+        "bytes": 525,
+        "sha256": "02de18bbc029d2501910b07eea11dd312b9eb06f0bd0944ba02ae35838bfb153"
+      },
+      "response": {
+        "file": "39-definition-custom-row-edit.response.json",
+        "bytes": 627,
+        "sha256": "a576535208cdb044da9095670d3bdd1387ca64f616973e3017f06a351044753a"
+      },
+      "canonical": {
+        "wire_bytes": 525,
+        "canonical_bytes": 566,
+        "canonical_limit": 65536,
+        "canonical_sha256": "c08b17b442a6fcad81011260e2fa15db544e8113113a855422c2dcd4f54d1032",
+        "prepared": true
+      }
+    },
+    {
+      "case": "40-workout-stale-definition-revision",
+      "acceptance": [
+        "S5"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 409,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "40-workout-stale-definition-revision.request.json",
+        "bytes": 1620,
+        "sha256": "d9fc01e1f48882bda29fa50baec1fa0775df19819d00bad259fd0cb95abcac4a"
+      },
+      "response": {
+        "file": "40-workout-stale-definition-revision.response.json",
+        "bytes": 30,
+        "sha256": "6fc066192828d024e45a6c7738de9dba7c00a6085246a435bc6bdc280c79a2c1"
+      },
+      "canonical": {
+        "wire_bytes": 1620,
+        "canonical_bytes": 1661,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "b99f350de0eafb2bb5a5fd0b8ec902dab075772b0af5039a682f517fc1b6a7a6",
+        "prepared": true
+      }
+    },
+    {
+      "case": "41-workout-replay-after-definition-edit",
+      "acceptance": [
+        "S6"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "41-workout-replay-after-definition-edit.request.json",
+        "bytes": 5729,
+        "sha256": "3602090817dc70544920b768286367758b1a2b129ad8fd9047bb63369d6ef501"
+      },
+      "response": {
+        "file": "41-workout-replay-after-definition-edit.response.json",
+        "bytes": 5649,
+        "sha256": "55a54e71a3407e458adad0296e1ffb3c1514d939c4592520d2680fc75298afeb"
+      },
+      "canonical": {
+        "wire_bytes": 5729,
+        "canonical_bytes": 5750,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "41d1365146849b72092a3f316dbc9f448fffea7af07fdd2a51ced7373e0e2a71",
+        "prepared": true
+      }
+    },
+    {
+      "case": "42-workout-replay-after-manifest-change",
+      "acceptance": [
+        "S6"
+      ],
+      "server": "production-manifest",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "42-workout-replay-after-manifest-change.request.json",
+        "bytes": 5729,
+        "sha256": "3602090817dc70544920b768286367758b1a2b129ad8fd9047bb63369d6ef501"
+      },
+      "response": {
+        "file": "42-workout-replay-after-manifest-change.response.json",
+        "bytes": 5649,
+        "sha256": "55a54e71a3407e458adad0296e1ffb3c1514d939c4592520d2680fc75298afeb"
+      },
+      "canonical": {
+        "wire_bytes": 5729,
+        "canonical_bytes": 5750,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "41d1365146849b72092a3f316dbc9f448fffea7af07fdd2a51ced7373e0e2a71",
+        "prepared": true
+      }
+    },
+    {
+      "case": "43-workout-revision-unknown-to-server",
+      "acceptance": [
+        "S2",
+        "S3"
+      ],
+      "server": "production-manifest",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 422,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "43-workout-revision-unknown-to-server.request.json",
+        "bytes": 2009,
+        "sha256": "ba74f25af180f09d97889de07de44cad01f7854f10c70b69b81ebfe1230cf9a1"
+      },
+      "response": {
+        "file": "43-workout-revision-unknown-to-server.response.json",
+        "bytes": 70,
+        "sha256": "3412ae7b6191bbf2869b9d200066db77258bba03612bba5615625da75c195b51"
+      },
+      "canonical": {
+        "wire_bytes": 2009,
+        "canonical_bytes": 2050,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "0c10f85eae835107f55de6bfdc109af38e02156b8fe4f2d8835caf1184cfcfca",
+        "prepared": true
+      }
+    },
+    {
+      "case": "44-definition-pull-create",
+      "acceptance": [
+        "S7"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "44-definition-pull-create.request.json",
+        "bytes": 575,
+        "sha256": "494143fc48933ac829d039108170cb98f74aee5e2e85b6925ab98457c0e747c4"
+      },
+      "response": {
+        "file": "44-definition-pull-create.response.json",
+        "bytes": 675,
+        "sha256": "43aaf798ac2721b47e031b0fdfcf4683ccb8032881fbac1b403b7ae00d94b8aa"
+      },
+      "canonical": {
+        "wire_bytes": 575,
+        "canonical_bytes": 616,
+        "canonical_limit": 65536,
+        "canonical_sha256": "8b24db03ed90e0274366e654992892fed833b4842175617baeb87dabca34db4d",
+        "prepared": true
+      }
+    },
+    {
+      "case": "45-workout-lost-before-arrival-status",
+      "acceptance": [
+        "S7"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/operations/workouts/99b00f54-856c-4bb3-b81e-5cf1d986e4ee",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "response": {
+        "file": "45-workout-lost-before-arrival-status.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "46-workout-first-arrival",
+      "acceptance": [
+        "S7"
+      ],
+      "note": "The response of this send is treated as lost.",
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "46-workout-first-arrival.request.json",
+        "bytes": 2058,
+        "sha256": "3090dde492887300fc1c7cf095671346d63e6063f8dde8afe3f583b7b9a787fa"
+      },
+      "response": {
+        "file": "46-workout-first-arrival.response.json",
+        "bytes": 2057,
+        "sha256": "42aa280ca24be7994d3895fc42a8dcb834d67efc70a570502f03711d5609579b"
+      },
+      "canonical": {
+        "wire_bytes": 2058,
+        "canonical_bytes": 2079,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "da674395eb2bf7b20b9f1ca276316924d96e1b29b0e0559389bbe37a12f03134",
+        "prepared": true
+      }
+    },
+    {
+      "case": "47-workout-lost-response-status",
+      "acceptance": [
+        "S7"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/operations/workouts/99b00f54-856c-4bb3-b81e-5cf1d986e4ee",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "response": {
+        "file": "47-workout-lost-response-status.response.json",
+        "bytes": 270,
+        "sha256": "6639560f4eed83067fa49f2436f81af4db82c7ca7359d6c5abfab0d9aff98ac8"
+      }
+    },
+    {
+      "case": "48-workout-retry-same-bytes",
+      "acceptance": [
+        "S7"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "48-workout-retry-same-bytes.request.json",
+        "bytes": 2058,
+        "sha256": "3090dde492887300fc1c7cf095671346d63e6063f8dde8afe3f583b7b9a787fa"
+      },
+      "response": {
+        "file": "48-workout-retry-same-bytes.response.json",
+        "bytes": 2056,
+        "sha256": "984b8e027412722f0b56f0a9750fee07e710a4828c6bd6010f9d8d4bd76fd7cf"
+      },
+      "canonical": {
+        "wire_bytes": 2058,
+        "canonical_bytes": 2079,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "da674395eb2bf7b20b9f1ca276316924d96e1b29b0e0559389bbe37a12f03134",
+        "prepared": true
+      }
+    },
+    {
+      "case": "49-workout-retry-read",
+      "acceptance": [
+        "S7"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/4fe4c997-54b2-4bbf-a07b-d9d720834914",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "49-workout-retry-read.response.json",
+        "bytes": 2003,
+        "sha256": "dd5e9b3d17c339ca049a072081aeca21ffa9503f1d0a08f560da246b6756f7cb"
+      }
+    },
+    {
+      "case": "50-workout-wrong-space",
+      "acceptance": [
+        "S8"
+      ],
+      "note": "{other-space} is a fresh data space ID the synthetic owner does not hold.",
+      "method": "POST",
+      "path": "/v1/data-spaces/{other-space}/training/actions",
+      "status": 403,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "50-workout-wrong-space.request.json",
+        "bytes": 5729,
+        "sha256": "3602090817dc70544920b768286367758b1a2b129ad8fd9047bb63369d6ef501"
+      },
+      "response": {
+        "file": "50-workout-wrong-space.response.json",
+        "bytes": 22,
+        "sha256": "b0d2df3ed9997f16da66684351204f2801753b44c7c9da45bc404c7674f16243"
+      },
+      "canonical": {
+        "wire_bytes": 5729,
+        "canonical_bytes": 5750,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "41d1365146849b72092a3f316dbc9f448fffea7af07fdd2a51ced7373e0e2a71",
+        "prepared": true
+      }
+    },
+    {
+      "case": "51-workout-canonical-budget",
+      "acceptance": [
+        "S9"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 400,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "51-workout-canonical-budget.request.json",
+        "bytes": 202055,
+        "sha256": "9bf389f9eb43e7b13ec98dec97034d9d220027e5017b072cd8b5c8af0bcb9997"
+      },
+      "response": {
+        "file": "51-workout-canonical-budget.response.json",
+        "bytes": 28,
+        "sha256": "defae3fc5461de014e19533a2818c8721d197845af094bed28926888ec084ec8"
+      },
+      "canonical": {
+        "wire_bytes": 202055,
+        "canonical_bytes": 1202096,
+        "canonical_limit": 1048576,
+        "prepared": false
+      }
+    },
+    {
+      "case": "51-workout-canonical-budget-no-workout",
+      "acceptance": [
+        "S9"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/workouts/91194e29-4a7a-4e77-b68d-0e4cf417c6b0",
+      "status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "51-workout-canonical-budget-no-workout.response.json",
+        "bytes": 22,
+        "sha256": "fef916c279def93f790d739d8525fc7ffd697a4a492029472c5752bda04a4faf"
+      }
+    },
+    {
+      "case": "52-workout-wire-budget",
+      "acceptance": [
+        "S9"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 413,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "52-workout-wire-budget.request.json",
+        "bytes": 1202055,
+        "sha256": "84b3f96eb4b3daa7f7ff870022ad5c09b3e6f7dd30ededb35b516a2da1fdab9c"
+      },
+      "response": {
+        "file": "52-workout-wire-budget.response.json",
+        "bytes": 30,
+        "sha256": "d32750b4b366cba2c3a3cf5f3db705e33902887a0f3db97f24fabdbb410436d2"
+      },
+      "canonical": {
+        "wire_bytes": 1202055,
+        "canonical_bytes": 7202096,
+        "canonical_limit": 1048576,
+        "prepared": false
+      }
+    },
+    {
+      "case": "53-definition-v1-read",
+      "acceptance": [
+        "S10"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/definitions/18e10edc-6eee-5918-862c-33a4ebdaf491",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "53-definition-v1-read.response.json",
+        "bytes": 3414,
+        "sha256": "d3d61664a8bffe46f455446e9d271f3d6ac64073a4fec1d949f6e10987eabadb"
+      }
+    },
+    {
+      "case": "54-workout-v1-finish",
+      "acceptance": [
+        "S10"
+      ],
+      "method": "POST",
+      "path": "/v1/data-spaces/{space}/training/actions",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch"
+      },
+      "request": {
+        "file": "54-workout-v1-finish.request.json",
+        "bytes": 1239,
+        "sha256": "4f5e77efb6347f852902ec82fa6e299aa39e57ad40b9156370e9932882b55c2f"
+      },
+      "response": {
+        "file": "54-workout-v1-finish.response.json",
+        "bytes": 4954,
+        "sha256": "064ac079967ddbd467d3d21c58d8ae60274c1a56621a2f2b9bc104765e40789a"
+      },
+      "canonical": {
+        "wire_bytes": 1239,
+        "canonical_bytes": 5171,
+        "canonical_limit": 1048576,
+        "canonical_sha256": "a0c46c4a93844864f2e263ee5ae240cd1ac596ca4b9347dd68154ba3c8fc54c6",
+        "prepared": true
+      }
+    },
+    {
+      "case": "55-definitions-v1-changes",
+      "acceptance": [
+        "S10"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/sync/definitions/changes?after=0&limit=100",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "55-definitions-v1-changes.response.json",
+        "bytes": 11034,
+        "sha256": "5c343de9223122c35d2763c5db7bd1435ff982aa78ae63e1495f7fd582873e6e"
+      }
+    },
+    {
+      "case": "56-workouts-v1-changes",
+      "acceptance": [
+        "S10"
+      ],
+      "method": "GET",
+      "path": "/v1/data-spaces/{space}/training/sync/workouts/changes?after=0&limit=100",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Vary": "Authorization, X-Hub-Installation-ID, X-Hub-Binding-ID, X-Hub-Contract-ID, X-Hub-Contract-Revision, X-Hub-Expected-Authority-Epoch, X-Hub-Read-Admission"
+      },
+      "response": {
+        "file": "56-workouts-v1-changes.response.json",
+        "bytes": 5547,
+        "sha256": "3ae7fd8a7aaf930e9795032829eb748af05e2aa3101dbe000e4411b5d64e5b73"
+      }
+    },
+    {
+      "case": "00c-system-info-enforced-closed",
+      "acceptance": [
+        "S2"
+      ],
+      "note": "Enforced recovery (profile native-workout-v1), state closed; the generation is a fresh synthetic ID.",
+      "server": "enforced-recovery",
+      "method": "GET",
+      "path": "/v1/system/info",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response": {
+        "file": "00c-system-info-enforced-closed.response.json",
+        "bytes": 1235,
+        "sha256": "e7ae6fa7a75ce1b3010f9664a52340878e21c116c0ff28821f9f7b67be21bd4e"
+      }
+    },
+    {
+      "case": "00d-system-info-enforced-open",
+      "acceptance": [
+        "S2"
+      ],
+      "note": "Enforced recovery (profile native-workout-v1), state open; the generation is a fresh synthetic ID.",
+      "server": "enforced-recovery",
+      "method": "GET",
+      "path": "/v1/system/info",
+      "status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "X-Hub-Recovery-Generation": "e177ac56-a80a-4f85-9dc4-65defdf5b78d"
+      },
+      "response": {
+        "file": "00d-system-info-enforced-open.response.json",
+        "bytes": 1267,
+        "sha256": "1487a6bab1519efa41fcec87a0a983d0cd6c7e664edf750551d74193842b3f87"
+      }
+    }
+  ]
+}

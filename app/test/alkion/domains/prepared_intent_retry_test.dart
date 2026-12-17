@@ -7,6 +7,7 @@ import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/bodyweight_repository.dart';
 import 'package:alkion/data/models.dart';
+import '../../support/catalog_rows.dart' show syntheticSelection;
 import 'local_screen_harness.dart';
 
 /// Fault forwarding always executes real production SQLite, never fakes success.
@@ -158,10 +159,15 @@ void main() {
   test(
     'mutable day/slot draft cannot change prepared bytes or SQL after apply awaits',
     () async {
-      await seedExercise(store, 'ex', 'Bench');
+      await seedExercise(store, 'ex', 'Bench', catalog: true);
       final gate = Completer<void>(), fault = FaultDatabase(store, gate: gate);
       final repo = DayTemplateRepository.local(fault),
-          slot = SlotDraft(exerciseId: 'ex', rirLow: 9, rirHigh: -1);
+          slot = SlotDraft(
+            exerciseId: 'ex',
+            rirLow: 9,
+            rirHigh: -1,
+            catalog: syntheticSelection('ex'),
+          );
       final draft = DayDraft(name: 'Prepared', slots: [slot]);
       final intent = repo.prepareDay(draft);
       final saving = repo.commitPrepared(intent);
