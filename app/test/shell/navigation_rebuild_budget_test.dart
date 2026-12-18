@@ -15,13 +15,10 @@ import 'package:alkion/shell/app_shell.dart';
 import 'package:alkion/shell/session_indicator.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/shell/w_tab_bar.dart';
-import 'package:alkion/ui/progress_exercise.dart';
 import 'package:alkion/ui/progress_screen.dart';
 import 'package:alkion/ui/today_screen.dart';
-import 'package:alkion/ui/today_stat_tiles.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/util/dates.dart';
-import 'package:alkion/widgets/text_motion.dart';
 import 'package:alkion/widgets/ruler_picker.dart';
 import 'package:alkion/widgets/volume_bars.dart';
 import 'package:flutter/material.dart';
@@ -676,58 +673,6 @@ void main() {
     );
     await settleReal(tester, ticks: 10);
     expect(targets.evaluate().isNotEmpty, !shown);
-    await app.close(tester);
-  });
-
-  testWidgets('a Today PR row opens Progress on that exercise, again after '
-      'leaving it', (tester) async {
-    final app = _App();
-    await app.open(tester);
-    // Tall enough that Today builds every section.
-    setPhone(tester, width: 420, height: 2600);
-    await app.visitAll(tester);
-    await app.settleQuiet(tester);
-    final row = find
-        .byWidgetPredicate((w) => w.runtimeType.toString() == '_PrRow')
-        .first;
-    await tester.ensureVisible(row);
-    await settleReal(tester, ticks: 2);
-    // The row's exercise (a private widget: read through its public field).
-    final exerciseId =
-        ((tester.widget(row) as dynamic).pr as TodayRecentPr).exerciseId;
-    String shownExercise() => tester
-        .widget<RevealText>(find.byKey(const Key('progress-exercise-name')))
-        .text;
-    Future<void> openFromToday() async {
-      await tester.tap(row);
-      await settleReal(tester, ticks: 10);
-      expect(find.byType(TodayScreen), findsNothing);
-      expect(
-        tester
-            .widget<ProgressExerciseSection>(
-              find.byType(ProgressExerciseSection),
-            )
-            .initialExerciseId,
-        exerciseId,
-      );
-      await settleUntilFound(
-        tester,
-        find.byKey(const Key('progress-exercise-name')),
-        where: 'the Exercise section',
-      );
-    }
-
-    await openFromToday();
-    final exercise = shownExercise();
-    // Elsewhere in Progress and on another tab, then the same row again.
-    await app.section(tester, ProgressSection.overview);
-    expect(find.byType(ProgressExerciseSection), findsNothing);
-    await app.tab(tester, 2);
-    await app.tab(tester, 0);
-    await tester.ensureVisible(row);
-    await settleReal(tester, ticks: 2);
-    await openFromToday();
-    expect(shownExercise(), exercise);
     await app.close(tester);
   });
 

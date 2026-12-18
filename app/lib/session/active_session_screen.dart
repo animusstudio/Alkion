@@ -1187,12 +1187,17 @@ class _LiveListState extends State<_LiveList>
     _entrances.build(blocks);
     return AbsorbPointer(
       absorbing: controller.finishPending,
+      // The exercises are full-width sections on the page; their rows
+      // bleed to the screen edges and keep a 16dp content inset.
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        padding: const EdgeInsets.fromLTRB(0, 8, 0, 24),
         children: [
           if (blocks.isEmpty) ...[
             const SizedBox(height: 40),
-            _EmptySessionPlaceholder(tokens: tokens, l: l),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: _EmptySessionPlaceholder(tokens: tokens, l: l),
+            ),
             const SizedBox(height: 20),
           ],
           for (final block in blocks)
@@ -1615,16 +1620,16 @@ class _EmptySessionPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Container(
+        SizedBox(
           width: 56,
           height: 56,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: tokens.surface,
-            border: Border.all(color: tokens.line),
+          child: Center(
+            child: AlkionIcon(
+              AlkionGlyph.workout,
+              size: 26,
+              color: tokens.faint,
+            ),
           ),
-          alignment: Alignment.center,
-          child: AlkionIcon(AlkionGlyph.workout, size: 26, color: tokens.faint),
         ),
         const SizedBox(height: 16),
         Text(
@@ -1662,19 +1667,18 @@ class _AddExerciseButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A full-width row on the page, like History's actions: no fill, the
+    // shared press state, square so the highlight reaches the edges.
     return TextButton(
       onPressed: onTap,
       style: TextButton.styleFrom(
         minimumSize: Size(double.infinity, height),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         foregroundColor: tokens.text,
-        backgroundColor: tokens.surface2,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.control),
-        ),
+        alignment: AlignmentDirectional.centerStart,
+        shape: const RoundedRectangleBorder(),
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           AlkionIcon(icon, size: 20, color: tokens.dim),
           const SizedBox(width: 8),
@@ -1704,11 +1708,11 @@ class FinishNotSavedBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    // Text on the page over a danger rule, not a filled band.
     return Container(
       key: const Key('finish-not-saved-banner'),
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       decoration: BoxDecoration(
-        color: tokens.surface2,
         border: Border(bottom: BorderSide(color: tokens.danger)),
       ),
       child: Semantics(

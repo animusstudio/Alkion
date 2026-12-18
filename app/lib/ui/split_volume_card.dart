@@ -11,9 +11,10 @@ import '../widgets/split_card.dart';
 import 'body_figure.dart';
 import 'workload_top_muscles.dart';
 
-/// The Split tab's overview: the planned working sets of one rotation (or one
-/// week, when the schedule proves it) as the top five muscles beside exactly
-/// one body figure. The figure's pill opens the sheet with every region.
+/// The Split tab's overview, flat on the page: the planned working sets of
+/// one rotation (or one week, when the schedule proves it) as the top five
+/// muscles, each with a dot bar scaled to the first, beside exactly one body
+/// figure. The figure's pill opens the sheet with every region.
 ///
 /// [workload] is the caller's [plannedSplitWorkload]; loading shows the
 /// skeleton and an unavailable read the unavailable line, never zeros.
@@ -68,85 +69,84 @@ class SplitVolumeCard extends StatelessWidget {
     // A tab the shell keeps mounted but hidden (IndexedStack) must not hold a
     // second native renderer behind the visible one.
     final shown = Visibility.of(context);
-    return Container(
+    // On the page, as the day view shows the same figure: no card.
+    return Column(
       key: const Key('split-volume-card'),
-      padding: const EdgeInsets.all(AppSpacing.pad),
-      decoration: BoxDecoration(
-        color: t.surface,
-        border: Border.all(color: t.line),
-        borderRadius: BorderRadius.circular(AppRadius.panel),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Semantics(
-            key: const Key('split-volume-summary'),
-            container: true,
-            excludeSemantics: true,
-            label: summary(context, workload, basis),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                FitLabel(
-                  l.splitVolumeTitle,
-                  maxLines: 2,
-                  style: WorkoutType.display(size: 20, color: t.text),
-                ),
-                const SizedBox(height: 4),
-                FitLabel(
-                  basisLabel(l, basis),
-                  key: const Key('split-volume-basis'),
-                  maxLines: 3,
-                  style: WorkoutType.body(size: 12, color: t.accentText),
-                ),
-              ],
-            ),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          key: const Key('split-volume-summary'),
+          container: true,
+          excludeSemantics: true,
+          label: summary(context, workload, basis),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FitLabel(
+                l.splitVolumeTitle,
+                maxLines: 2,
+                style: WorkoutType.display(size: 20, color: t.text),
+              ),
+              const SizedBox(height: 4),
+              FitLabel(
+                basisLabel(l, basis),
+                key: const Key('split-volume-basis'),
+                maxLines: 3,
+                style: WorkoutType.body(size: 12, color: t.accentText),
+              ),
+            ],
           ),
-          const SizedBox(height: AppSpacing.md),
-          LayoutBuilder(
-            builder: (context, box) {
-              final stacked = splitOverviewStacked(context, box.maxWidth);
-              final width = splitFigureWidth(context, box.maxWidth);
-              // The summary above already speaks these rows.
-              final muscles = ExcludeSemantics(
-                child: WorkloadTopMuscles(workload: workload, limit: topLimit),
-              );
-              final figure = shown
-                  ? BodyFigure(
-                      introKey: SplitVolumeCard,
-                      width: width,
-                      workload: workload,
-                    )
-                  : SizedBox(
-                      key: const Key('split-volume-figure-hidden'),
-                      width: width,
-                      height: BodyFigure.heightFor(width),
-                    );
-              if (stacked) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    muscles,
-                    const SizedBox(height: AppSpacing.md),
-                    Center(child: figure),
-                  ],
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        LayoutBuilder(
+          builder: (context, box) {
+            final stacked = splitOverviewStacked(context, box.maxWidth);
+            final width = splitFigureWidth(context, box.maxWidth);
+            // The summary above already speaks these rows.
+            final muscles = ExcludeSemantics(
+              child: WorkloadTopMuscles(
+                workload: workload,
+                limit: topLimit,
+                bars: true,
+              ),
+            );
+            final figure = shown
+                ? BodyFigure(
+                    introKey: SplitVolumeCard,
+                    width: width,
+                    workload: workload,
+                    // The figure sits on the page: its box takes `bg`.
+                    background: t.bg,
+                  )
+                : SizedBox(
+                    key: const Key('split-volume-figure-hidden'),
+                    width: width,
+                    height: BodyFigure.heightFor(width),
+                  );
+            if (stacked) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(child: muscles),
-                  const SizedBox(width: AppSpacing.md),
-                  figure,
+                  muscles,
+                  const SizedBox(height: AppSpacing.md),
+                  Center(child: figure),
                 ],
               );
-            },
-          ),
-        ],
-      ),
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: muscles),
+                const SizedBox(width: AppSpacing.md),
+                figure,
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
 }

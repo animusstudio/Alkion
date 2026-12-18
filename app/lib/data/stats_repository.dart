@@ -5,9 +5,6 @@ import '../store/local_store.dart';
 import '../util/calendar_keys.dart';
 import 're_listenable.dart';
 import 'volume_attribution.dart';
-import '../domain/evidence.dart';
-import '../domain/catalog_execution.dart';
-import 'catalog_execution_repository.dart' show catalogSetResolverFor;
 import 'catalog_load_history.dart';
 import 'models.dart' show hasQualifiedCalendarDay;
 import 'progress_sets.dart' show ProgressWindow, progressWeekStart;
@@ -129,27 +126,32 @@ class StatsRepository {
     );
   }
 
-  /// Live count of PR sets logged since [weekStart]: catalog PRs by their
-  /// stored derived result ([catalogPrSql]).
+  /// Live count of PRs logged since [weekStart], by the one PR rule
+  /// ([workoutPrCountSql]) History and Progress count with: one per exercise
+  /// and machine per workout, summed over the week's workouts.
   Stream<int> watchPrsThisWeek({required DateTime weekStart}) {
     return reListenable(
       () => db
-          .watch(
-            'SELECT COUNT(*) AS n '
-            'FROM sets s '
-            'JOIN sessions se ON se.id = s.session_id AND se.profile_id = s.profile_id '
-            'WHERE s.deleted=0 AND se.deleted=0 AND $catalogPrSql = 1 AND $_qualifiedStatsDay AND se.date >= ?',
-            parameters: [isoDate(weekStart)],
-          )
+          .watch(prsSinceSql, parameters: [isoDate(weekStart)])
           .map((rs) => rs.first['n'] as int? ?? 0),
     );
   }
 
+  /// [watchPrsThisWeek]' read: the PRs of each workout with one since the
+  /// day bound as its parameter, summed.
+  @visibleForTesting
+  static const prsSinceSql =
+      'SELECT COALESCE(SUM(n),0) AS n FROM ('
+      'SELECT $workoutPrCountSql AS n '
+      'FROM sets s '
+      'JOIN sessions se ON se.id = s.session_id AND se.profile_id = s.profile_id '
+      'WHERE s.deleted=0 AND se.deleted=0 AND $catalogPrSql = 1 AND $_qualifiedStatsDay AND se.date >= ? '
+      'GROUP BY se.id)';
+
   /// Live PRs per ISO week of [window], for Progress's Overview: one bounded
   /// read of the window's sessions on a qualified calendar day. A workout
-  /// counts each PR unit ([prUnitSql]: the exercise and its catalog setup)
-  /// once when any of its sets is a stored catalog PR ([catalogPrSql]), as
-  /// History counts a workout's PRs; the weeks sum their workouts.
+  /// counts by the one PR rule ([workoutPrCountSql]), as History and Today
+  /// do; the weeks sum their workouts.
   /// Re-listenable; create it once, never in `build`.
   Stream<ProgressPrWeeks> watchPrWeeks(ProgressWindow window) => reListenable(
     () => db
@@ -174,7 +176,7 @@ class StatsRepository {
   /// profile id, first week, exclusive end. Uses the session date index.
   @visibleForTesting
   static const progressPrWeeksSql =
-      'SELECT se.date AS date, COUNT(DISTINCT $prUnitSql) AS n '
+      'SELECT se.date AS date, $workoutPrCountSql AS n '
       'FROM sessions se JOIN sets s ON s.profile_id=se.profile_id AND s.session_id=se.id '
       'WHERE se.profile_id=? AND se.deleted=0 AND se.date>=? AND se.date<? '
       'AND $_qualifiedStatsDay AND s.deleted=0 AND $catalogPrSql = 1 '
@@ -223,81 +225,32 @@ class StatsRepository {
     );
   }
 
-  // ── List streams ──────────────────────────────────────────────────────────
-
-  /// Live stream of the most-recent [limit] PR sets, newest session first:
-  /// catalog PRs by their stored derived result ([catalogPrSql]).
-  ///
-  /// A legacy set's load and reps come from its exact `weight_kg`/`reps`
-  /// evidence; a catalog set's from its stored catalog set bytes, decoded as
-  /// [catalogLoadObservations] does. An unavailable value is null, never 0.
-  Stream<List<({String exerciseId, double? weight, int? reps, String date})>>
-  watchRecentPrs({int limit = 6}) {
-    return reListenable(() {
-      final token = db.token;
-      return db
-          .watch(
-            // `s.*` rather than naming `catalog_set_bytes`: a store from
-            // before catalog execution has no such column, and its sets are
-            // all legacy.
-            'SELECT s.*, se.date '
-            'FROM sets s '
-            'JOIN sessions se ON se.id = s.session_id AND se.profile_id = s.profile_id '
-            'WHERE s.deleted=0 AND se.deleted=0 AND s.is_warmup = 0 AND $catalogPrSql = 1 '
-            'ORDER BY se.date DESC, se.created_at DESC '
-            'LIMIT ?',
-            parameters: [limit],
-          )
-          .asyncMap((rs) async {
-            final catalog = catalogSetResolverFor(db, expected: token);
-            await catalog.resolve(rs.map((row) => row['catalog_set_bytes']));
-            return [
-              for (final row in rs) recentPrFromRow(row, catalog: catalog),
-            ];
-          });
-    });
-  }
-
-  /// One Recent PRs row. A catalog set's load and reps come from its stored
-  /// set bytes, decoded by [catalog] (resolved over the read's rows); bytes
-  /// that cannot be decoded or resolved make that row's values unavailable
-  /// (null, never 0) without failing the other rows.
-  @visibleForTesting
-  static ({String exerciseId, double? weight, int? reps, String date})
-  recentPrFromRow(Map<String, dynamic> row, {CatalogSetResolver? catalog}) {
-    final date = row['date']?.toString() ?? '';
-    final exerciseId = row['exercise_id'] as String;
-    final bytes = row['catalog_set_bytes'];
-    if (bytes != null) {
-      double? weight;
-      int? reps;
-      try {
-        final metrics = (catalog ?? CatalogSetResolver.preResolved())
-            .decode(bytes)
-            .metrics;
-        final load = metrics['reported_load']?.loadKg?.displayDouble;
-        weight = load != null && load.isFinite ? load : null;
-        final repetition = metrics['repetitions'];
-        reps = repetition?.state == ValueState.valid
-            ? int.tryParse(repetition!.raw.toString())
-            : null;
-      } catch (_) {
-        weight = null;
-        reps = null;
-      }
-      return (exerciseId: exerciseId, weight: weight, reps: reps, date: date);
-    }
-    final weight = DecimalEvidence.fromRow(row, 'weight_kg');
-    final display = weight.state == ValueState.valid
-        ? weight.exact!.displayDouble
-        : null;
-    return (
-      exerciseId: exerciseId,
-      weight: display != null && display.isFinite ? display : null,
-      reps: row['reps'] is int ? row['reps'] as int : null,
-      date: date,
+  /// Live day of the latest PR, for the "last …" line under Today's PR
+  /// count: the session date of the newest working set the one PR result
+  /// ([catalogPrSql]) marks, as stored (the cell shows "No date" for text
+  /// that is not a calendar day; a missing date reads as empty text).
+  /// `lastDate` is null when no set is a PR.
+  Stream<({String? lastDate})> watchLatestPrDate() {
+    return reListenable(
+      () => db
+          .watch(latestPrDateSql)
+          .map(
+            (rs) => (
+              lastDate: rs.isEmpty ? null : rs.first['date']?.toString() ?? '',
+            ),
+          ),
     );
   }
+
+  /// [watchLatestPrDate]' read: one row, or none without a PR.
+  @visibleForTesting
+  static const latestPrDateSql =
+      'SELECT se.date AS date '
+      'FROM sets s '
+      'JOIN sessions se ON se.id = s.session_id AND se.profile_id = s.profile_id '
+      'WHERE s.deleted=0 AND se.deleted=0 AND s.is_warmup = 0 AND $catalogPrSql = 1 '
+      'ORDER BY se.date DESC, se.created_at DESC '
+      'LIMIT 1';
 
   /// Live stream of working-set volume by muscle group since [weekStart].
   ///

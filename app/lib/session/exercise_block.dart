@@ -157,14 +157,12 @@ class LiveEntrances<T> {
   bool claim(T item) => _toEnter.remove(item);
 }
 
-/// A collapsible accordion card for one exercise in the active session.
+/// A collapsible section for one exercise in the active session: a header
+/// row, its sets and a closing hairline, flat on the page.
 ///
 /// Renders the workout's live set as a [LiveSetCard] and every other set as
 /// a [SetLine]. The header's `⋯` button opens the exercise's menu (add set /
 /// warm-up, reorder, remove) via [onMenu].
-///
-/// Visual spec: `docs/design_handoff_workout_tracker/design/app/screen-log.jsx`
-/// `ExerciseBlock`.
 class ExerciseBlock extends StatefulWidget {
   const ExerciseBlock({
     super.key,
@@ -282,195 +280,201 @@ class _ExerciseBlockState extends State<ExerciseBlock>
     final subLabel =
         '$prescription${resolved.rirUnavailable ? ' · ${l.trainingRirUnavailable}' : ''}';
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: tokens.surface,
-        borderRadius: BorderRadius.circular(AppRadius.control),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // ── Header ─────────────────────────────────────────────────────
-          Semantics(
-            expanded: showSets,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: containsLive
-                  ? null
-                  : () {
-                      commitPendingInput();
-                      setState(() => block.expanded = !block.expanded);
-                    },
-              onLongPress: widget.onLongPressHeader,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final stacked =
-                        constraints.maxWidth - 128 <
-                        MediaQuery.textScalerOf(context).scale(16) * 8;
-                    final badge = Container(
-                      key: ValueKey('block-badge-${ex.id}'),
-                      constraints: const BoxConstraints(
-                        minWidth: 40,
-                        minHeight: 40,
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      decoration: BoxDecoration(
-                        color: allDone ? tokens.accent : tokens.surface2,
-                        borderRadius: BorderRadius.circular(AppRadius.control),
-                      ),
-                      alignment: Alignment.center,
-                      // The all-done badge is one of the live page's four
-                      // accent marks, filled like a logged set's ring; the
-                      // count stays neutral.
-                      child: allDone
-                          ? AlkionIcon(
-                              AlkionGlyph.check,
-                              size: 18,
-                              color: tokens.accentInk,
-                            )
-                          : Text(
-                              '$doneWorking/${working.length}',
-                              maxLines: 1,
-                              softWrap: false,
-                              style: WorkoutType.mono(
-                                size: 13,
-                                weight: FontWeight.w500,
-                                color: tokens.dim,
-                              ),
+    // A section on the page, not a card: the header row, its sets and a
+    // hairline that closes it. The rows bleed to the screen edges; their
+    // content keeps the 16dp inset.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // ── Header ─────────────────────────────────────────────────────
+        Semantics(
+          expanded: showSets,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: containsLive
+                ? null
+                : () {
+                    commitPendingInput();
+                    setState(() => block.expanded = !block.expanded);
+                  },
+            onLongPress: widget.onLongPressHeader,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final stacked =
+                      constraints.maxWidth - 128 <
+                      MediaQuery.textScalerOf(context).scale(16) * 8;
+                  final badge = Container(
+                    key: ValueKey('block-badge-${ex.id}'),
+                    constraints: const BoxConstraints(
+                      minWidth: 40,
+                      minHeight: 40,
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    decoration: allDone
+                        ? BoxDecoration(
+                            color: tokens.accent,
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.control,
                             ),
-                    );
-                    final labels = Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        FitLabel(
-                          key: ValueKey('block-title-${ex.id}'),
-                          typed
-                              ? (block.catalogSelection ??
-                                        block.allSets
-                                            .firstWhere(
-                                              (s) => s.catalog != null,
-                                            )
-                                            .catalog!
-                                            .selection)
-                                    .displayLabel
-                              : ex.name,
-                          maxLines: stacked ? 5 : 2,
-                          style: WorkoutType.body(
-                            size: 16,
-                            weight: FontWeight.w500,
-                            color: tokens.text,
+                          )
+                        : null,
+                    alignment: Alignment.center,
+                    // The all-done badge is one of the live page's four
+                    // accent marks, filled like a logged set's ring; the
+                    // count stays neutral text on the page.
+                    child: allDone
+                        ? AlkionIcon(
+                            AlkionGlyph.check,
+                            size: 18,
+                            color: tokens.accentInk,
+                          )
+                        : Text(
+                            '$doneWorking/${working.length}',
+                            maxLines: 1,
+                            softWrap: false,
+                            style: WorkoutType.mono(
+                              size: 13,
+                              weight: FontWeight.w500,
+                              color: tokens.dim,
+                            ),
+                          ),
+                  );
+                  final labels = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      FitLabel(
+                        key: ValueKey('block-title-${ex.id}'),
+                        typed
+                            ? (block.catalogSelection ??
+                                      block.allSets
+                                          .firstWhere((s) => s.catalog != null)
+                                          .catalog!
+                                          .selection)
+                                  .displayLabel
+                            : ex.name,
+                        maxLines: stacked ? 5 : 2,
+                        style: WorkoutType.body(
+                          size: 16,
+                          weight: FontWeight.w500,
+                          color: tokens.text,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      FitLabel(
+                        typed
+                            ? (block.catalogSelection ??
+                                      block.allSets
+                                          .firstWhere((s) => s.catalog != null)
+                                          .catalog!
+                                          .selection)
+                                  .contextLabel
+                            : subLabel,
+                        maxLines: 3,
+                        style: WorkoutType.body(size: 12, color: tokens.dim),
+                      ),
+                    ],
+                  );
+                  final controls = Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 14,
+                          horizontal: 4,
+                        ),
+                        // Down when closed, turning up with the sets.
+                        child: FoldChevron(
+                          open: showSets,
+                          turns: .5,
+                          child: AlkionIcon(
+                            AlkionGlyph.chevronDown,
+                            size: 20,
+                            color: tokens.dim,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        FitLabel(
-                          typed
-                              ? (block.catalogSelection ??
-                                        block.allSets
-                                            .firstWhere(
-                                              (s) => s.catalog != null,
-                                            )
-                                            .catalog!
-                                            .selection)
-                                    .contextLabel
-                              : subLabel,
-                          maxLines: 3,
-                          style: WorkoutType.body(size: 12, color: tokens.dim),
-                        ),
-                      ],
-                    );
-                    final controls = Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 14,
-                            horizontal: 4,
-                          ),
-                          // Down when closed, turning up with the sets.
-                          child: FoldChevron(
-                            open: showSets,
-                            turns: .5,
-                            child: AlkionIcon(
-                              AlkionGlyph.chevronDown,
+                      ),
+                      // Kept between the block's rebuilds; the tap reads the
+                      // current widget's callback.
+                      KeepBuilt(
+                        inputs: [tokens, l, block],
+                        builder: (context) => Semantics(
+                          container: true,
+                          button: true,
+                          label: l.sessionExerciseOptions,
+                          excludeSemantics: true,
+                          onTap: () => widget.onMenu(block),
+                          child: IconButton(
+                            key: ValueKey('block-menu-${ex.id}'),
+                            onPressed: () => widget.onMenu(block),
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
+                            icon: AlkionIcon(
+                              AlkionGlyph.more,
                               size: 20,
                               color: tokens.dim,
                             ),
                           ),
                         ),
-                        // Kept between the block's rebuilds; the tap reads the
-                        // current widget's callback.
-                        KeepBuilt(
-                          inputs: [tokens, l, block],
-                          builder: (context) => Semantics(
-                            container: true,
-                            button: true,
-                            label: l.sessionExerciseOptions,
-                            excludeSemantics: true,
-                            onTap: () => widget.onMenu(block),
-                            child: IconButton(
-                              key: ValueKey('block-menu-${ex.id}'),
-                              onPressed: () => widget.onMenu(block),
-                              constraints: const BoxConstraints(
-                                minWidth: 48,
-                                minHeight: 48,
-                              ),
-                              icon: AlkionIcon(
-                                AlkionGlyph.more,
-                                size: 20,
-                                color: tokens.dim,
-                              ),
-                            ),
-                          ),
+                      ),
+                    ],
+                  );
+                  if (stacked) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(children: [badge, const Spacer(), controls]),
+                        const SizedBox(height: 8),
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 12),
+                          child: labels,
                         ),
                       ],
                     );
-                    if (stacked) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(children: [badge, const Spacer(), controls]),
-                          const SizedBox(height: 8),
-                          Padding(
-                            padding: const EdgeInsetsDirectional.only(end: 12),
-                            child: labels,
-                          ),
-                        ],
-                      );
-                    }
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        badge,
-                        const SizedBox(width: 12),
-                        Expanded(child: labels),
-                        controls,
-                      ],
-                    );
-                  },
-                ),
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      badge,
+                      const SizedBox(width: 12),
+                      Expanded(child: labels),
+                      controls,
+                    ],
+                  );
+                },
               ),
             ),
           ),
+        ),
 
-          // ── Sets ───────────────────────────────────────────────────────
-          // Collapsed sets stay mounted, offstage, so they keep their state.
-          Fold(
-            open: showSets,
-            maintainState: true,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [for (final s in block.allSets) _setWidget(block, s)],
-              ),
+        // ── Sets ───────────────────────────────────────────────────────
+        // Collapsed sets stay mounted, offstage, so they keep their state.
+        // The end inset matches the header's, so the set menus line up
+        // with the exercise menu.
+        Fold(
+          open: showSets,
+          maintainState: true,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 4, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [for (final s in block.allSets) _setWidget(block, s)],
             ),
           ),
-        ],
-      ),
+        ),
+        // ── Rule ───────────────────────────────────────────────────────
+        Padding(
+          key: ValueKey('block-rule-${ex.id}'),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: ColoredBox(
+            color: tokens.line,
+            child: const SizedBox(height: 1),
+          ),
+        ),
+      ],
     );
   }
 
@@ -510,9 +514,15 @@ class _ExerciseBlockState extends State<ExerciseBlock>
             : widget.selectionLabel?.call(s),
         onMenu: _canOpenSetMenu ? () => _openSetMenu(block, s) : null,
       );
+      // The live set is the block's one box: it keeps the 16dp inset on
+      // both sides, past the end inset the set rows leave for their menus.
+      final inset = Padding(
+        padding: const EdgeInsetsDirectional.only(end: 12),
+        child: card,
+      );
       child = widget.liveCardKey == null
-          ? card
-          : KeyedSubtree(key: widget.liveCardKey, child: card);
+          ? inset
+          : KeyedSubtree(key: widget.liveCardKey, child: inset);
     } else {
       final catalogTop = catalogTopForSet(block, s);
       final isLiveTop = s.id == catalogTop.id;

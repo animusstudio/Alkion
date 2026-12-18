@@ -49,7 +49,8 @@ void main() {
           setPhone(tester, width: 412, height: 1700);
           await tester.pumpWidget(today(h, faults, locale));
           await settleReal(tester, ticks: 8);
-          expect(find.text(l.plainTodayNoDate), findsOneWidget);
+          // The band's detail line: "No date", then the last known day.
+          expect(find.textContaining(l.plainTodayNoDate), findsOneWidget);
           expect(find.textContaining('2026-02-31'), findsNothing);
           expect(find.textContaining('2026-10-02'), findsNothing);
           expect(

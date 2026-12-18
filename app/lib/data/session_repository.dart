@@ -286,10 +286,10 @@ class SessionRepository {
   /// A live stream of all sessions with aggregated stats (exercise count,
   /// PR count, tonnage), ordered newest first.
   ///
-  /// Uses a LEFT JOIN so sessions with no sets still appear. `pr_count` counts
-  /// distinct PR units ([prUnitSql]: the exercise and the catalog setup)
-  /// where any set is a stored catalog PR, read from its existing derived
-  /// result ([catalogPrSql]; read only). `tonnage` excludes warm-up sets
+  /// Uses a LEFT JOIN so sessions with no sets still appear. `pr_count` is
+  /// the one PR rule ([workoutPrCountSql]): distinct PR units ([prUnitSql]:
+  /// the exercise and the catalog setup) where any set is a stored catalog
+  /// PR, read from its existing derived result ([catalogPrSql]; read only). `tonnage` excludes warm-up sets
   /// and is legacy SQL arithmetic, not for display; History volume comes from
   /// the exact evidence of the same `coverage_sets` rows. A catalog set's
   /// evidence is its stored `catalog_set_bytes`, read beside them and
@@ -337,7 +337,7 @@ class SessionRepository {
                   json_group_array(json_object('id',s.id,'exercise_id',s.exercise_id,'set_number',s.set_number,'weight_kg',s.weight_kg,'reps',s.reps,'rir',s.rir,'is_warmup',s.is_warmup)) AS coverage_sets,
                   ${catalogEvidence ? "json_group_object(s.id, hex(s.catalog_set_bytes)) FILTER (WHERE s.catalog_set_bytes IS NOT NULL AND NOT (typeof(s.is_warmup) = 'integer' AND s.is_warmup != 0))" : "'{}'"} AS catalog_set_bytes,
                   COUNT(DISTINCT s.exercise_id) AS ex_count,
-                  COUNT(DISTINCT CASE WHEN $catalogPrSql = 1 THEN $prUnitSql END) AS pr_count,
+                  $workoutPrCountSql AS pr_count,
                   COALESCE(SUM(CASE WHEN s.is_warmup = 0 THEN CAST(s.weight_kg AS REAL) * s.reps ELSE 0 END), 0) AS tonnage
              FROM sessions se LEFT JOIN sets s ON s.session_id = se.id AND s.deleted=0 AND s.profile_id=se.profile_id
             WHERE se.deleted=0

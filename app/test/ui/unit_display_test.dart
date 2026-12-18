@@ -6,7 +6,6 @@ import 'package:alkion/ui/profile_screen.dart';
 import 'package:alkion/ui/progress_screen.dart';
 import 'package:alkion/ui/today_screen.dart';
 import 'package:alkion/widgets/line_chart.dart';
-import 'package:alkion/widgets/sparkline.dart';
 
 import '../support/screen_harness.dart';
 import '../alkion/workflows/history_extreme_shell_test.dart' show historyVolume;
@@ -132,7 +131,7 @@ void main() {
       await harness.open(tester, prefs: _lb);
       setPhone(tester, width: 412);
       await tester.pumpWidget(harness.wrap(_today()));
-      await settleUntilFound(tester, find.byType(Sparkline), where: 'Today lb');
+      await settleUntilFound(tester, find.text('181.7'), where: 'Today lb');
       expect(find.text('181.7'), findsOneWidget);
       expect(find.text('182'), findsNothing);
 
@@ -163,7 +162,7 @@ void main() {
       await harness.open(tester, seed: _seedBodyweightOnly);
       setPhone(tester, width: 412);
       await tester.pumpWidget(harness.wrap(_today()));
-      await settleUntilFound(tester, find.byType(Sparkline), where: 'Today kg');
+      await settleUntilFound(tester, find.text('82.4'), where: 'Today kg');
       expect(find.text('82.4'), findsOneWidget);
       expect(find.text('82.37'), findsNothing);
 

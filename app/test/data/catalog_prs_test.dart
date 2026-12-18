@@ -58,7 +58,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() => initializeDateFormatting());
 
-  testWidgets('catalog PRs count once each in History, Today and Recent PRs, '
+  testWidgets('catalog PRs count once each in History and Today, '
       'read without writes; a first-ever lift is no PR anywhere', (
     tester,
   ) async {
@@ -142,23 +142,17 @@ void main() {
         isFalse,
       );
 
-      // Today: this week's PR tile and Recent PRs.
+      // Today: this week's PR tile and its latest PR day.
       expect(
         await stats
             .watchPrsThisWeek(weekStart: weekStart(DateTime.now()))
             .first,
         1,
       );
-      final recent = await stats.watchRecentPrs().first;
-      // One catalog PR, its load and reps from the stored set bytes; not
-      // the first-ever lift.
-      expect(recent, hasLength(1));
-      expect(recent.where((r) => r.exerciseId == catalogExercise.id).single, (
-        exerciseId: catalogExercise.id,
-        weight: 45.0,
-        reps: 8,
-        date: recent.first.date,
-      ));
+      expect(
+        (await stats.watchLatestPrDate().first).lastDate,
+        rows.singleWhere((r) => r.id == catalogPr).date,
+      );
 
       // Nothing was written by any of the reads.
       expect(await _snapshot(store), before);
@@ -279,35 +273,6 @@ void main() {
       'catalog-stale': (null, 'row:'),
       'catalog-old-workout': (null, 'row:'),
     });
-  });
-
-  test('a Recent PRs row with corrupt catalog bytes reads as unavailable', () {
-    final corrupt = StatsRepository.recentPrFromRow({
-      'exercise_id': 'row',
-      'catalog_set_bytes': utf8.encode('{not json'),
-      'weight_kg': '0',
-      'reps': 0,
-      'date': '2026-11-08',
-    });
-    expect(corrupt, (
-      exerciseId: 'row',
-      weight: null,
-      reps: null,
-      date: '2026-11-08',
-    ));
-    final legacy = StatsRepository.recentPrFromRow({
-      'exercise_id': 'bench',
-      'catalog_set_bytes': null,
-      'weight_kg': '105.00',
-      'reps': 5,
-      'date': '2026-11-07',
-    });
-    expect(legacy, (
-      exerciseId: 'bench',
-      weight: 105.0,
-      reps: 5,
-      date: '2026-11-07',
-    ));
   });
 
   testWidgets(
@@ -441,15 +406,12 @@ void main() {
             )).where((s) => s.isPr).length,
             1,
           );
-          final recent = await stats.watchRecentPrs().first;
-          expect(
-            recent.map((r) => (r.weight, r.reps)).toList()
-              ..sort((x, y) => x.$1!.compareTo(y.$1!)),
-            [(45.0, 8)],
-          );
+          final prDay = (await sessions.sessionById(catalogPr))!.date;
+          expect((await stats.watchLatestPrDate().first).lastDate, prDay);
 
           // A fixture corruption of the remaining catalog PR's stored set
-          // bytes: that row reads as unavailable, never as zero.
+          // bytes: the PR stays a PR by its stored result, so Today's latest
+          // PR day does not change.
           final pr = (await sessions.setsForSession(
             catalogPr,
           )).singleWhere((s) => s.isPr);
@@ -459,13 +421,7 @@ void main() {
               [utf8.encode('{not json'), tx.profileId, pr.id],
             ),
           );
-          final damaged = await stats.watchRecentPrs().first;
-          expect(damaged.single, (
-            exerciseId: exercise.id,
-            weight: null,
-            reps: null,
-            date: damaged.single.date,
-          ));
+          expect((await stats.watchLatestPrDate().first).lastDate, prDay);
         } finally {
           await runtime.close();
           await temporary.delete(recursive: true);

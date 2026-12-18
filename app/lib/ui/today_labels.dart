@@ -21,14 +21,10 @@ String todayHeaderLine(
 
 /// A Today date in the locale's short form, or "No date" when [iso] is not a
 /// calendar day. Never the stored text itself.
-String todayDateLabel(
-  AppLocalizations l,
-  String iso,
-  String localeName, {
-  bool weekday = false,
-}) => qualifiedCalendarDate(iso) == null
+String todayDateLabel(AppLocalizations l, String iso, String localeName) =>
+    qualifiedCalendarDate(iso) == null
     ? l.plainTodayNoDate
-    : fmtDate(iso, localeName, weekday: weekday);
+    : fmtDate(iso, localeName);
 
 /// How long ago [iso] was ("today", "3d ago"), or "No date" when [iso] is not
 /// a calendar day.

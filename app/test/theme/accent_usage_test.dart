@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
-import 'package:alkion/widgets/sparkline.dart';
 import 'package:alkion/widgets/week_strip.dart';
 import 'package:alkion/theme/alkion_icon.dart';
 import '../support/icon_finders.dart';
@@ -21,29 +20,6 @@ Widget _host(ThemeData theme, Widget child) => MaterialApp(
 );
 
 void main() {
-  testWidgets(
-    'light theme: the sparkline stroke is accentText, not the raw accent',
-    (tester) async {
-      final theme = buildTheme(Brightness.light, accents[3]);
-      final t = theme.extension<WorkoutTokens>()!;
-      await tester.pumpWidget(
-        _host(theme, const Sparkline(values: [1, 3, 2, 4])),
-      );
-      await tester.pumpAndSettle();
-      final paint = tester.widget<CustomPaint>(
-        find
-            .descendant(
-              of: find.byType(Sparkline),
-              matching: find.byType(CustomPaint),
-            )
-            .first,
-      );
-      // The painter is private; a dynamic read reaches its stroke field.
-      expect((paint.painter as dynamic).stroke, t.accentText);
-      expect(t.accentText, isNot(t.accent));
-    },
-  );
-
   testWidgets(
     'light theme: a focused text field draws its floating label in accentText',
     (tester) async {

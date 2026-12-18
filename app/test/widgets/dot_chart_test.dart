@@ -517,6 +517,17 @@ void main() {
     expect(bar(1, _tokens.dim).shouldRepaint(bar(1, _tokens.dim)), isFalse);
     expect(bar(1, _tokens.dim).shouldRepaint(bar(2, _tokens.dim)), isTrue);
     expect(bar(1, _tokens.dim).shouldRepaint(bar(1, _tokens.accent)), isTrue);
+    DotBarPainter segments({num live = 0, num planned = 0}) => DotBarPainter(
+      value: 1,
+      max: 4,
+      live: live,
+      planned: planned,
+      empty: _tokens.surface3,
+      lit: _tokens.dim,
+    );
+    expect(segments(live: 1).shouldRepaint(segments(live: 1)), isFalse);
+    expect(segments().shouldRepaint(segments(live: 1)), isTrue);
+    expect(segments().shouldRepaint(segments(planned: 1)), isTrue);
   });
 
   testWidgets('a dot bar is decorative and lights its share', (tester) async {

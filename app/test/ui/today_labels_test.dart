@@ -17,18 +17,10 @@ void main() {
           todayDateLabel(ll, '2026-11-03', locale),
           locale == 'en' ? '3 Nov' : '3 nov',
         );
-        expect(
-          todayDateLabel(ll, '2026-11-03', locale, weekday: true),
-          locale == 'en' ? 'Tue 3 Nov' : 'mar 3 nov',
-        );
       });
       test('an invalid or empty day reads No date, never the stored text', () {
         for (final raw in ['2026-02-31', 'not-a-day', '']) {
           expect(todayDateLabel(ll, raw, locale), ll.plainTodayNoDate);
-          expect(
-            todayDateLabel(ll, raw, locale, weekday: true),
-            ll.plainTodayNoDate,
-          );
         }
       });
     });

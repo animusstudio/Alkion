@@ -245,17 +245,17 @@ void main() {
     expect(border.top.width, 1);
   });
 
-  // The fill barely differs from its block (dark surface/surface2 are
-  // near-identical, light surface2 equals surface3), so the outline carries
-  // the distinction: a non-text UI mark needs 3:1 against both sides.
+  // The fill sits close to the page around it (the exercise section is
+  // flat on `bg`, which `surface` barely lifts), so the outline carries the
+  // distinction: a non-text UI mark needs 3:1 against both sides.
   for (final brightness in Brightness.values) {
-    test('the outline reads against the block and the fill in '
+    test('the outline reads against the page and the fill in '
         '${brightness.name}', () {
       for (final accent in accents) {
         final t = brightness == Brightness.dark
             ? WorkoutTokens.dark(accent)
             : WorkoutTokens.light(accent);
-        for (final ground in [t.surface, t.surface2]) {
+        for (final ground in [t.bg, t.surface, t.surface2]) {
           expect(
             contrastRatio(t.accentText, ground),
             greaterThanOrEqualTo(3),

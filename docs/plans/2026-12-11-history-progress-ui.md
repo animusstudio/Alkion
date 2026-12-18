@@ -189,14 +189,14 @@ Exercise pickers; the Profile band, rows, tabs and swatches.
 | Plan | Thumbnails ignore the body style setting that the catalog picker follows | One lookup | T2 |
 | Wording | Sessions, variants and setups in Progress only | One vocabulary | T4 to T6 |
 | Profile | Settings groups and the Animus section are bordered panels with hairlines inside | Label and hairline rows | T8 |
-| Today | Weekly volume is a bordered card with pill tracks; stat tiles have no rules | Flat section with dot bars; shared band | Follow-up |
-| Plan | Plan volume is a bordered card while the day view shows the same figure flat; day-editor slots are stacked cards | Flat volume block; review the slots | Follow-up |
-| Workout summary | Filled stat tiles with a bottom line | Shared band | Follow-up |
+| Today | Weekly volume is a bordered card with pill tracks; stat tiles have no rules | Flat section with dot bars; shared band | Done in the [Today plan](2026-12-17-today-ui.md) (T1) |
+| Plan | Plan volume is a bordered card while the day view shows the same figure flat; day-editor slots are stacked cards | Flat volume block; review the slots | Volume block done in the [Today plan](2026-12-17-today-ui.md) (T4); the day-editor slots stay a follow-up |
+| Workout summary | Filled stat tiles with a bottom line | Shared band | Done in the [Today plan](2026-12-17-today-ui.md) (T5) |
 | Controls | The boxed segment is written three times; section headings come in five near-identical styles | One segment widget, one section label | Follow-up |
 | Shapes | Stadium toggles and chips beside 8-radius controls | One shape for small toggles | Follow-up |
 | Press | Action-sheet rows and a few cards are plain gesture rows with no pressed state | Give them the shared press state | Follow-up |
 | Progress | The title and section switcher stay fixed while other tabs scroll their title; tight on a small screen with the largest text | One scrolling shell | Follow-up |
-| Today | "PRs this week" counts PR sets; History and Progress count one per exercise and machine per workout | One PR rule | Follow-up |
+| Today | "PRs this week" counts PR sets; History and Progress count one per exercise and machine per workout | One PR rule | Done in the [Today plan](2026-12-17-today-ui.md) (T2) |
 | Comments | Widgets still cite the retired design spec | Remove with each widget's next change | Follow-up |
 | Profile | The recovery-review actions in the Animus section are plain buttons; a text tab that wraps sits 10 dp in from its label | The shared row; a flush wrap in `TextTabs` | Follow-up |
 

@@ -26,8 +26,6 @@
   "todayGreeting": "Ready to train",
   "todayThisWeek": "This week",
   "todayBodyweight": "Bodyweight",
-  "todayRecentPrs": "Recent PRs",
-  "todayNoPrsYet": "No PRs yet",
   "todayWeeklyVolume": "Weekly volume",
   "todayNoSetsLogged": "No sets logged this week",
   "todayActiveNow": "ACTIVE NOW",
@@ -1695,7 +1693,7 @@
   "volumeLegendDone": "Done this week",
   "volumeLegendLive": "This workout",
   "volumeLegendPlanned": "Planned",
-  "volumeLiveSemantics": "{muscle}: {done} sets done this week, {live} this workout, {planned} planned, target {target}",
+  "volumeLiveSemantics": "{muscle}: {done, plural, =1{1 set} other{{done} sets}} done this week, {live} this workout, {planned} planned, target {target}",
   "@volumeLiveSemantics": {
     "placeholders": {
       "muscle": {
@@ -1715,9 +1713,22 @@
       }
     }
   },
+  "volumeRowSemantics": "{muscle}: {done, plural, =1{1 set} other{{done} sets}} done this week, target {target}",
+  "@volumeRowSemantics": {
+    "placeholders": {
+      "muscle": {
+        "type": "String"
+      },
+      "done": {
+        "type": "int"
+      },
+      "target": {
+        "type": "int"
+      }
+    }
+  },
   "exerciseEditorCatalogGroups": "Muscle groups for this exercise come from the catalog.",
   "todayStatLoading": "Loading",
-  "todayRecentPrsLoading": "Loading recent PRs…",
   "catalogProgressNeverLogged": "Log this exercise to see progress.",
   "catalogProgressLoadFailed": "Progress couldn’t be loaded.",
   "planEditorDiscardChanges": "Discard changes",

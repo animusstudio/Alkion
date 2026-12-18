@@ -36,10 +36,9 @@ import '../widgets/fit_label.dart';
 import '../widgets/plan_form.dart';
 import '../widgets/prescription_controls.dart';
 import '../widgets/section_label.dart';
-import '../widgets/sparkline.dart';
 import '../widgets/split_card.dart';
 import 'body_figure.dart';
-import '../widgets/stat_tile.dart';
+import '../widgets/stat_band.dart';
 import '../widgets/volume_bars.dart';
 import '../widgets/week_strip.dart';
 import '../widgets/glyph_loading.dart';
@@ -71,15 +70,18 @@ String resumeSessionTitle(
 
 /// The Today dashboard — the landing screen of the app.
 ///
-/// Composes 6 sections:
+/// Composes 5 sections:
 ///   1. Greeting header (avatar, rotation-only date/next-day or active-workout
 ///      line, 'Ready to train' / 'Workout in progress'), then the sync-paused
 ///      banner while the session is expired
 ///   2. SplitCard hero pager (split picker + Start button)
 ///   3. This week (WeekStrip)
-///   4. Stat tiles (bodyweight / sets this week / PRs this week)
-///   5. Recent PRs (up to 4 rows)
-///   6. Weekly volume (VolumeBars vs targets)
+///   4. Stat band (bodyweight / sets this week / PRs this week)
+///   5. Weekly volume (VolumeBars vs targets)
+///
+/// Only the two heroes the user acts on (the split card with Start, the
+/// resume hero) are boxes; everything else is labels, hairline rows and
+/// figures on the page, inset 16 dp, hairlines included.
 ///
 /// All repos are instantiated from the global [db]. Stream-fed sections are
 /// wrapped in [StreamBuilder] and degrade gracefully when data is absent.
@@ -106,7 +108,7 @@ class TodayScreen extends StatefulWidget {
   /// Receives the chosen [DayTemplate], or null for a custom session.
   final void Function(DayTemplate?) onStart;
 
-  /// Called when the user taps a Recent PR row or the bodyweight tile.
+  /// Called when the user taps the bodyweight tile, with `__bodyweight__`.
   final void Function(String exId) onOpenExercise;
 
   /// Called when the user taps the avatar.
@@ -273,7 +275,7 @@ class _TodayScreenState extends State<TodayScreen> {
   late final Stream<({int known, int total})> _dateCoverageStream;
   late final Stream<int> _setsLastWeekStream;
   late final Stream<int> _prsWeekStream;
-  late final Stream<List<TodayRecentPr>> _recentPrsStream;
+  late final Stream<TodayLatestPr> _latestPrStream;
   late final Stream<List<Exercise>> _catalogStream;
   late final Stream<WeeklyMuscleVolume> _volumeStream;
   late final Stream<List<MuscleTarget>> _targetsStream;
@@ -321,7 +323,7 @@ class _TodayScreenState extends State<TodayScreen> {
     _setsWeekStream = _stats.watchSetsThisWeek(weekStart: _weekStart);
     _setsLastWeekStream = _stats.watchSetsLastWeek(weekStart: _weekStart);
     _prsWeekStream = _stats.watchPrsThisWeek(weekStart: _weekStart);
-    _recentPrsStream = _stats.watchRecentPrs(limit: 6);
+    _latestPrStream = _stats.watchLatestPrDate();
     _catalogStream = _exercises.watchCatalog();
     _workloadCatalogSub = _catalogStream.listen(
       (catalog) {
@@ -476,8 +478,6 @@ class _TodayScreenState extends State<TodayScreen> {
 
     return ListView(
       padding: EdgeInsets.only(
-        left: 16,
-        right: 16,
         top: 8 + MediaQuery.paddingOf(context).top,
         bottom: bottomNavInset(context),
       ),
@@ -490,10 +490,12 @@ class _TodayScreenState extends State<TodayScreen> {
             children: [
               ColoredBox(
                 color: tokens.bg,
-                child: _GreetingHeader(
-                  dateLabel: header,
-                  inProgress: hasActive,
-                  onTapProfile: widget.onOpenProfile,
+                child: _inset(
+                  _GreetingHeader(
+                    dateLabel: header,
+                    inProgress: hasActive,
+                    onTapProfile: widget.onOpenProfile,
+                  ),
                 ),
               ),
               const SizedBox(height: 24),
@@ -508,19 +510,23 @@ class _TodayScreenState extends State<TodayScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (hasActive)
-                _ResumeHero(
-                  controller: active,
-                  dayList: _allDays,
-                  onResume: widget.onResume,
+                _inset(
+                  _ResumeHero(
+                    controller: active,
+                    dayList: _allDays,
+                    onResume: widget.onResume,
+                  ),
                 )
               else ...[
                 // The card-shaped skeleton holds the card's height, so there
                 // is no layout jump when the rotation arrives.
-                GlyphReveal.builder(
-                  loading: !_rotationLoaded,
-                  shape: GlyphRevealShape.sweep,
-                  skeleton: const _SplitCardSkeleton(),
-                  builder: (_) => _buildSplitCard(),
+                _inset(
+                  GlyphReveal.builder(
+                    loading: !_rotationLoaded,
+                    shape: GlyphRevealShape.sweep,
+                    skeleton: const _SplitCardSkeleton(),
+                    builder: (_) => _buildSplitCard(),
+                  ),
                 ),
                 const SizedBox(height: 24),
               ],
@@ -538,71 +544,50 @@ class _TodayScreenState extends State<TodayScreen> {
               children: [
                 ColoredBox(
                   color: tokens.bg,
-                  child: SectionLabel(label: l.todayThisWeek),
+                  child: _inset(SectionLabel(label: l.todayThisWeek)),
                 ),
                 const SizedBox(height: 10),
-                _buildWeekStrip(_weekStart, hasActive),
+                _inset(_buildWeekStrip(_weekStart, hasActive)),
                 const SizedBox(height: 24),
               ],
             ),
           ),
 
-        // ── 4. Stat tiles ──────────────────────────────────────────────────────
+        // ── 4. Stat band ───────────────────────────────────────────────────────
         _TodaySection(
           index: 3,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: tokens.bg,
-                  border: Border.symmetric(
-                    horizontal: BorderSide(color: tokens.line),
-                  ),
+          child: _inset(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ColoredBox(color: tokens.bg, child: _buildStatBand(units)),
+                StreamBuilder<({int known, int total})>(
+                  stream: _dateCoverageStream,
+                  builder: (context, snapshot) {
+                    final coverage = snapshot.data;
+                    if (coverage == null || coverage.known == coverage.total) {
+                      return const SizedBox.shrink();
+                    }
+                    return Text(
+                      l.alkionDateWindowUnavailable(
+                        coverage.total - coverage.known,
+                      ),
+                      style: WorkoutType.body(size: 12, color: tokens.dim),
+                    );
+                  },
                 ),
-                child: _buildStatTiles(units, tokens),
-              ),
-              StreamBuilder<({int known, int total})>(
-                stream: _dateCoverageStream,
-                builder: (context, snapshot) {
-                  final coverage = snapshot.data;
-                  if (coverage == null || coverage.known == coverage.total) {
-                    return const SizedBox.shrink();
-                  }
-                  return Text(
-                    l.alkionDateWindowUnavailable(
-                      coverage.total - coverage.known,
-                    ),
-                    style: WorkoutType.body(size: 12, color: tokens.dim),
-                  );
-                },
-              ),
-              const SizedBox(height: 24),
-            ],
+                const SizedBox(height: 24),
+              ],
+            ),
           ),
         ),
 
-        // ── 5. Recent PRs ──────────────────────────────────────────────────────
+        // ── 5. Weekly volume ───────────────────────────────────────────────────
         _TodaySection(
           index: 4,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ColoredBox(
-                color: tokens.bg,
-                child: _buildRecentPrs(units, tokens),
-              ),
-              const SizedBox(height: 24),
-            ],
-          ),
-        ),
-
-        // ── 6. Weekly volume ───────────────────────────────────────────────────
-        _TodaySection(
-          index: 5,
           child: ColoredBox(
             color: tokens.bg,
-            child: _buildWeeklyVolume(tokens, active),
+            child: _inset(_buildWeeklyVolume(tokens, active)),
           ),
         ),
       ],
@@ -610,6 +595,12 @@ class _TodayScreenState extends State<TodayScreen> {
   }
 
   // ── Section builders ──────────────────────────────────────────────────────────
+
+  /// The page's content inset: 16 dp from each screen edge.
+  static Widget _inset(Widget child) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    child: child,
+  );
 
   /// Returns the index of [_nextDay] in [_dayList], or 0 if unresolved.
   int _nextIndex() {
@@ -735,184 +726,100 @@ class _TodayScreenState extends State<TodayScreen> {
     );
   }
 
-  Widget _buildStatTiles(UnitService units, WorkoutTokens tokens) {
+  /// The stat band: bodyweight, sets this week and PRs this week, in the
+  /// shared [StatBand].
+  Widget _buildStatBand(UnitService units) {
     return StreamBuilder<List<BodyweightEntry>>(
       stream: _bwStream,
-      builder: (context, bwSnap) {
-        final l = AppLocalizations.of(context);
-        final localeName = Localizations.localeOf(context).toLanguageTag();
-        final bwEntries = bwSnap.data ?? [];
-        final knownEntries = bwEntries
-            .where(
-              (e) =>
-                  e.dateAvailable && e.weightKg != null && e.weightKg!.isFinite,
-            )
-            .toList();
-        final known = bwEntries
-            .where((e) => e.dateAvailable)
-            .map((e) => e.weightKg)
-            .whereType<double>()
-            .where((kg) => kg.isFinite)
-            .toList();
-        final lastUpTo18 = known.length > 18
-            ? known.sublist(known.length - 18)
-            : known;
-        final uncertainDay = bwEntries
-            .where((e) => !e.dateAvailable)
-            .firstOrNull;
-        final current = bwEntries.isEmpty || uncertainDay != null
-            ? null
-            : bwEntries.last.weightKg;
-        final hasBw = current != null && current.isFinite;
-        final bwValue = current != null && current.isFinite
-            ? units.fmtBw(current)
-            : l.plainTodayNoValue;
-        final bwUnit = hasBw ? units.uLabel : null;
-        final sparkValues = lastUpTo18;
-
-        final tiles = <Widget>[
-          UnitSwap(
-            unitKey: bwUnit ?? '',
-            child: StatTile(
-              label: l.todayBodyweight,
-              value: bwValue,
-              unit: bwUnit,
-              spark: !hasBw && bwEntries.isNotEmpty
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        FitLabel(
-                          uncertainDay != null
-                              ? l.plainTodayNoDate
-                              : l.alkionUnavailableOn(
-                                  todayDateLabel(
-                                    l,
-                                    bwEntries.last.date,
-                                    localeName,
-                                  ),
-                                ),
-                          style: WorkoutType.body(size: 12, color: tokens.dim),
-                          maxLines: 3,
-                        ),
-                        if (sparkValues.length >= 2)
-                          Sparkline(values: sparkValues, stroke: tokens.dim),
-                        if (knownEntries.isNotEmpty)
-                          FitLabel(
-                            l.alkionOlderKnownOn(
-                              todayDateLabel(
-                                l,
-                                knownEntries.last.date,
-                                localeName,
-                              ),
-                            ),
-                            style: WorkoutType.body(
-                              size: 12,
-                              color: tokens.dim,
-                            ),
-                            maxLines: 3,
-                          ),
-                      ],
-                    )
-                  : sparkValues.length >= 2
-                  ? Sparkline(values: sparkValues, stroke: tokens.dim)
-                  : null,
-              onTap: () => widget.onOpenExercise('__bodyweight__'),
-            ),
-          ),
-          StreamBuilder<int>(
-            stream: _setsWeekStream,
-            builder: (context, setsSnap) => StreamBuilder<int>(
-              stream: _setsLastWeekStream,
-              builder: (context, lastWeekSnap) =>
-                  TodaySetsTile(thisWeek: setsSnap, lastWeek: lastWeekSnap),
-            ),
-          ),
-          StreamBuilder<int>(
+      builder: (context, bwSnap) => StreamBuilder<int>(
+        stream: _setsWeekStream,
+        builder: (context, setsSnap) => StreamBuilder<int>(
+          stream: _setsLastWeekStream,
+          builder: (context, lastWeekSnap) => StreamBuilder<int>(
             stream: _prsWeekStream,
-            builder: (context, prsSnap) => StreamBuilder<List<TodayRecentPr>>(
-              stream: _recentPrsStream,
-              builder: (context, recentSnap) =>
-                  TodayPrsTile(prs: prsSnap, recent: recentSnap),
+            builder: (context, prsSnap) => StreamBuilder<TodayLatestPr>(
+              stream: _latestPrStream,
+              builder: (context, latestSnap) {
+                final l = AppLocalizations.of(context);
+                final localeName = Localizations.localeOf(
+                  context,
+                ).toLanguageTag();
+                return UnitSwap(
+                  unitKey: units.uLabel,
+                  child: StatBand(
+                    key: const Key('today-stats-band'),
+                    cells: [
+                      _bodyweightCell(l, units, bwSnap, localeName),
+                      todaySetsCell(
+                        l,
+                        thisWeek: setsSnap,
+                        lastWeek: lastWeekSnap,
+                      ),
+                      todayPrsCell(
+                        l,
+                        localeName: localeName,
+                        prs: prsSnap,
+                        latest: latestSnap,
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
           ),
-        ];
-        return LayoutBuilder(
-          builder: (context, box) {
-            final stacked =
-                box.maxWidth < 360 &&
-                MediaQuery.textScalerOf(context).scale(12) > 18;
-            return stacked
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var i = 0; i < tiles.length; i++) ...[
-                        if (i > 0) const SizedBox(height: 12),
-                        tiles[i],
-                      ],
-                    ],
-                  )
-                : IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var i = 0; i < tiles.length; i++) ...[
-                          if (i > 0) const SizedBox(width: 12),
-                          Expanded(child: tiles[i]),
-                        ],
-                      ],
-                    ),
-                  );
-          },
-        );
-      },
+        ),
+      ),
     );
   }
 
-  Widget _buildRecentPrs(UnitService units, WorkoutTokens tokens) {
-    return StreamBuilder<List<TodayRecentPr>>(
-      stream: _recentPrsStream,
-      builder: (context, prsSnap) {
-        final l = AppLocalizations.of(context);
-        final placeholder = todayRecentPrsPlaceholder(context, prsSnap);
-        final displayPrs = (prsSnap.data ?? const <TodayRecentPr>[])
-            .take(4)
-            .toList();
-
-        return StreamBuilder<List<Exercise>>(
-          stream: _catalogStream,
-          builder: (context, exSnap) {
-            final exMap = {for (final ex in (exSnap.data ?? [])) ex.id: ex};
-
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SectionLabel(label: l.todayRecentPrs),
-                if (placeholder != null) ...[
-                  const SizedBox(height: 10),
-                  placeholder,
-                ] else ...[
-                  const SizedBox(height: 10),
-                  Column(
-                    children: [
-                      for (final pr in displayPrs)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: _PrRow(
-                            pr: pr,
-                            exercise: exMap[pr.exerciseId],
-                            units: units,
-                            tokens: tokens,
-                            onTap: () => widget.onOpenExercise(pr.exerciseId),
-                          ),
-                        ),
-                    ],
+  /// The bodyweight figure: the latest entry, or the dash with a line that
+  /// says why (no value on its day, or no day) and the last known day.
+  StatCell _bodyweightCell(
+    AppLocalizations l,
+    UnitService units,
+    AsyncSnapshot<List<BodyweightEntry>> bwSnap,
+    String localeName,
+  ) {
+    final bwEntries = bwSnap.data ?? [];
+    final knownEntries = bwEntries
+        .where(
+          (e) => e.dateAvailable && e.weightKg != null && e.weightKg!.isFinite,
+        )
+        .toList();
+    final uncertainDay = bwEntries.where((e) => !e.dateAvailable).firstOrNull;
+    final current = bwEntries.isEmpty || uncertainDay != null
+        ? null
+        : bwEntries.last.weightKg;
+    final hasBw = current != null && current.isFinite;
+    final detail = !hasBw && bwEntries.isNotEmpty
+        ? [
+            uncertainDay != null
+                ? l.plainTodayNoDate
+                : l.alkionUnavailableOn(
+                    todayDateLabel(l, bwEntries.last.date, localeName),
                   ),
-                ],
-              ],
-            );
-          },
-        );
-      },
+            if (knownEntries.isNotEmpty)
+              l.alkionOlderKnownOn(
+                todayDateLabel(l, knownEntries.last.date, localeName),
+              ),
+          ].join('\n')
+        : null;
+    return StatCell(
+      key: const Key('today-stat-bodyweight'),
+      label: l.todayBodyweight,
+      value: hasBw ? units.fmtBw(current) : l.plainTodayNoValue,
+      unit: hasBw ? units.uLabel : null,
+      detail: detail,
+      // The dash speaks why: the detail line says it for an entry; with
+      // none, the read's state does.
+      semanticsLabel: hasBw || detail != null
+          ? (hasBw ? null : '')
+          : bwSnap.hasError
+          ? l.plainTodayCouldntLoad
+          : bwSnap.hasData
+          ? l.bodyweightEmpty
+          : l.todayStatLoading,
+      onTap: () => widget.onOpenExercise('__bodyweight__'),
     );
   }
 
@@ -1157,9 +1064,9 @@ class _GreetingHeader extends StatelessWidget {
               minimumSize: const Size(48, 48),
               fixedSize: const Size(48, 48),
               padding: const EdgeInsets.all(8),
-              backgroundColor: tokens.surface2,
+              // The initials on the page, as Profile shows its name: no
+              // disc; the press highlight keeps the round target.
               foregroundColor: tokens.text,
-              side: BorderSide(color: tokens.line),
               shape: const CircleBorder(),
             ),
             icon: FittedBox(
@@ -1226,124 +1133,6 @@ class _TodaySectionState extends State<_TodaySection> {
     return enter
         ? StaggeredEntrance(index: widget.index, child: widget.child)
         : widget.child;
-  }
-}
-
-// ── PR row ────────────────────────────────────────────────────────────────────
-
-class _PrRow extends StatelessWidget {
-  const _PrRow({
-    required this.pr,
-    required this.exercise,
-    required this.units,
-    required this.tokens,
-    required this.onTap,
-  });
-
-  final TodayRecentPr pr;
-  final Exercise? exercise;
-  final UnitService units;
-  final WorkoutTokens tokens;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final name = exercise?.name ?? pr.exerciseId;
-
-    return TextButton(
-      style: TextButton.styleFrom(
-        minimumSize: const Size(48, 48),
-        padding: EdgeInsets.zero,
-        alignment: Alignment.centerLeft,
-        backgroundColor: tokens.bg,
-      ),
-      onPressed: onTap,
-
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: tokens.line)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: FitLabel(
-                    name,
-                    maxLines: 2,
-                    style: WorkoutType.body(
-                      size: 16,
-                      weight: FontWeight.w500,
-                      color: tokens.text,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: FitLabel(
-                    todayDateLabel(
-                      l,
-                      pr.date,
-                      Localizations.localeOf(context).toLanguageTag(),
-                      weekday: true,
-                    ),
-                    maxLines: 2,
-                    style: WorkoutType.body(size: 12, color: tokens.dim),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerRight,
-                    child: Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(
-                            text: pr.weight == null
-                                ? l.plainTodayNoValue
-                                : units.fmtWt(pr.weight!),
-                            style: WorkoutType.mono(
-                              size: 16,
-                              weight: FontWeight.w400,
-                              color: tokens.text,
-                            ),
-                          ),
-                          TextSpan(
-                            text: units.uLabel,
-                            style: WorkoutType.mono(
-                              size: 12,
-                              color: tokens.dim,
-                            ),
-                          ),
-                          TextSpan(
-                            text: ' ×${pr.reps ?? l.plainTodayNoValue}',
-                            style: WorkoutType.mono(
-                              size: 14,
-                              color: tokens.dim,
-                            ),
-                          ),
-                        ],
-                      ),
-                      maxLines: 1,
-                      softWrap: false,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }
 

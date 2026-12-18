@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
-import 'package:alkion/widgets/stat_tile.dart';
+import 'package:alkion/widgets/dot_chart.dart';
 import 'package:alkion/widgets/week_strip.dart';
 import 'package:alkion/widgets/volume_bars.dart';
 import 'package:alkion/theme/alkion_icon.dart';
@@ -86,7 +86,8 @@ void main() {
     );
 
     testWidgets(
-      'selection uses a neutral outline; NEXT stays on the rotation day',
+      'selection is a neutral line under the chip, no box; NEXT stays on '
+      'the rotation day',
       (tester) async {
         await pumpWithTheme(
           tester,
@@ -105,10 +106,16 @@ void main() {
                     )
                     .decoration!
                 as BoxDecoration;
-        expect(deco(2).color, tokens.bg);
-        expect(deco(0).color, tokens.bg);
-        expect((deco(2).border! as Border).top.color, tokens.text);
-        expect((deco(0).border! as Border).top.color, Colors.transparent);
+        for (final i in [0, 2]) {
+          expect(deco(i).color, isNull, reason: 'chip $i has no fill');
+          expect(deco(i).borderRadius, isNull, reason: 'chip $i is no box');
+          final border = deco(i).border! as Border;
+          expect(border.top, BorderSide.none);
+          expect(border.left, BorderSide.none);
+          expect(border.right, BorderSide.none);
+        }
+        expect((deco(2).border! as Border).bottom.color, tokens.text);
+        expect((deco(0).border! as Border).bottom.color, Colors.transparent);
         expect(
           find.text('NEXT'),
           findsOneWidget,
@@ -197,48 +204,36 @@ void main() {
     final darkTokens = WorkoutTokens.dark(accents[0]);
 
     const rows = [
-      (muscle: 'quads', sets: 8, target: 16), // under target → lineStrong
+      (muscle: 'quads', sets: 8, target: 16), // under target → dim
       (muscle: 'back', sets: 14, target: 14), // on target    → accent
       (muscle: 'chest', sets: 13, target: 12), // over target  → accent
     ];
 
-    testWidgets('uses lineStrong fill when sets < target', (tester) async {
-      await pumpWithTheme(tester, const VolumeBars(rows: rows));
+    DotBarPainter painter(WidgetTester tester, int row) =>
+        tester
+                .widget<CustomPaint>(
+                  find
+                      .descendant(
+                        of: find.byType(DotBar).at(row),
+                        matching: find.byType(CustomPaint),
+                      )
+                      .first,
+                )
+                .painter!
+            as DotBarPainter;
 
-      // Find Containers whose decoration uses lineStrong as their color.
-      // The fill bar is a Container with a BoxDecoration color.
-      final muteContainers = tester.widgetList<Container>(
-        find.byWidgetPredicate((w) {
-          if (w is! Container) return false;
-          final deco = w.decoration;
-          if (deco is! BoxDecoration) return false;
-          return deco.color == darkTokens.lineStrong;
-        }),
-      );
-      expect(
-        muteContainers.isNotEmpty,
-        isTrue,
-        reason: 'Expected at least one fill bar with lineStrong color',
-      );
+    testWidgets('uses dim dots when sets < target', (tester) async {
+      await pumpWithTheme(tester, const VolumeBars(rows: rows));
+      await tester.pumpAndSettle();
+      expect(painter(tester, 0).lit, darkTokens.dim);
     });
 
-    testWidgets('uses accent fill when sets >= target', (tester) async {
+    testWidgets('uses accent dots when sets >= target', (tester) async {
       await pumpWithTheme(tester, const VolumeBars(rows: rows));
-
-      // There are 2 rows with sets >= target (back: 14/14, chest: 13/12).
-      final accentContainers = tester.widgetList<Container>(
-        find.byWidgetPredicate((w) {
-          if (w is! Container) return false;
-          final deco = w.decoration;
-          if (deco is! BoxDecoration) return false;
-          return deco.color == darkTokens.accent;
-        }),
-      );
-      expect(
-        accentContainers.length,
-        greaterThanOrEqualTo(2),
-        reason: 'Expected at least 2 fill bars with accent color',
-      );
+      await tester.pumpAndSettle();
+      // back: 14/14 and chest: 13/12.
+      expect(painter(tester, 1).lit, darkTokens.accent);
+      expect(painter(tester, 2).lit, darkTokens.accent);
     });
 
     testWidgets('shows sets/target text for each row', (tester) async {
@@ -262,124 +257,5 @@ void main() {
       final onText = tester.widget<Text>(find.text('14/14'));
       expect(onText.style?.color, darkTokens.text);
     });
-  });
-
-  // ── StatTile ─────────────────────────────────────────────────────────────────
-
-  group('StatTile', () {
-    testWidgets(
-      'value texts line up across tiles when one label wraps (Italian, 1.3x)',
-      (tester) async {
-        // A narrow phone: the value row must also fit (it scales down).
-        tester.view.physicalSize = const Size(320, 800);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-
-        await tester.pumpWidget(
-          MediaQuery(
-            data: const MediaQueryData(
-              size: Size(320, 800),
-              textScaler: TextScaler.linear(1.3),
-            ),
-            child: wrapL10n(
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: StatTile(label: 'PESO', value: '82', unit: 'kg'),
-                    ),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: StatTile(
-                        label: 'SERIE QUESTA SETTIMANA',
-                        value: '12',
-                      ),
-                    ),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: StatTile(label: 'PR', value: '3'),
-                    ),
-                  ],
-                ),
-              ),
-              locale: const Locale('it'),
-            ),
-          ),
-        );
-
-        final yWeight = tester.getTopLeft(find.text('82')).dy;
-        final ySets = tester.getTopLeft(find.text('12')).dy;
-        final yPrs = tester.getTopLeft(find.text('3')).dy;
-        expect(yWeight, ySets);
-        expect(ySets, yPrs);
-        expect(tester.takeException(), isNull);
-      },
-    );
-
-    testWidgets(
-      'the PR subtitle shrinks instead of truncating (German, 1.3x)',
-      (tester) async {
-        tester.view.physicalSize = const Size(320, 800);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-
-        await tester.pumpWidget(
-          MediaQuery(
-            data: const MediaQueryData(
-              size: Size(320, 800),
-              textScaler: TextScaler.linear(1.3),
-            ),
-            child: wrapL10n(
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: StatTile(
-                        label: 'KÖRPERGEWICHT',
-                        value: '82',
-                        unit: 'kg',
-                      ),
-                    ),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: StatTile(
-                        label: 'SÄTZE DIESE WOCHE',
-                        value: '12',
-                        sub: 'wie Vorwoche',
-                      ),
-                    ),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: StatTile(
-                        label: 'PRS DIESE WOCHE',
-                        value: '3',
-                        sub: 'zuletzt 12 Sept.',
-                        fitSub: true,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              locale: const Locale('de'),
-            ),
-          ),
-        );
-
-        final sub = find.text('zuletzt 12 Sept.');
-        expect(sub, findsOneWidget);
-        final text = tester.widget<Text>(sub);
-        expect(text.overflow, isNot(TextOverflow.ellipsis));
-        expect(text.maxLines, 1);
-        // It is scaled into the tile, not clipped: the scaled width fits.
-        final tile = find.ancestor(of: sub, matching: find.byType(StatTile));
-        final subRect = tester.getRect(sub);
-        expect(subRect.right, lessThanOrEqualTo(tester.getRect(tile).right));
-        expect(tester.takeException(), isNull);
-      },
-    );
   });
 }

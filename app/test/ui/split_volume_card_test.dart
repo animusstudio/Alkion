@@ -9,6 +9,8 @@ import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/ui/body_figure.dart';
 import 'package:alkion/ui/split_tab.dart';
 import 'package:alkion/ui/split_volume_card.dart';
+import 'package:alkion/ui/workload_top_muscles.dart';
+import 'package:alkion/widgets/dot_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -243,44 +245,135 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('sits on the page: no card, fill or border around it', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        regionWorkload({'chest': 4, 'back': 2}),
+        const SplitBasis(perWeek: false, activeDays: 1),
+      );
+      final figure = find.byType(BodyFigure);
+      for (final box in tester.widgetList<DecoratedBox>(
+        find.descendant(of: _card, matching: find.byType(DecoratedBox)),
+      )) {
+        // The figure's own pill and artwork box are its business.
+        if (find
+            .descendant(of: figure, matching: find.byWidget(box))
+            .evaluate()
+            .isNotEmpty) {
+          continue;
+        }
+        final decoration = box.decoration;
+        if (decoration is BoxDecoration) {
+          expect(decoration.color, isNull, reason: 'fill');
+          expect(decoration.border, isNull, reason: 'border');
+        }
+      }
+      expect(
+        find.ancestor(of: _card, matching: find.byType(DecoratedBox)),
+        findsNothing,
+      );
+      // The artwork box blends into the page, not a card colour.
+      final context = tester.element(_card);
+      expect(tester.widget<BodyFigure>(figure).background, context.tokens.bg);
+    });
+
+    testWidgets('each top muscle has a dot bar scaled to the first', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        regionWorkload({'chest': 4, 'back': 2, 'quads': 1}),
+        const SplitBasis(perWeek: false, activeDays: 1),
+      );
+      DotBar barOf(String region) => tester.widget<DotBar>(
+        find.descendant(of: _topRow(region), matching: find.byType(DotBar)),
+      );
+      expect(find.byType(DotBar), findsNWidgets(3));
+      for (final (region, count) in [('chest', 4), ('back', 2), ('quads', 1)]) {
+        expect(barOf(region).value, count, reason: region);
+        expect(barOf(region).max, 4, reason: region);
+        expect(barOf(region).emphasis, isFalse, reason: region);
+        expect(_countOf(tester, region), '$count');
+      }
+      // The bar sits under its name and count.
+      expect(
+        tester
+            .getRect(
+              find.descendant(
+                of: _topRow('chest'),
+                matching: find.byType(DotBar),
+              ),
+            )
+            .top,
+        greaterThan(tester.getRect(find.text('4')).bottom),
+      );
+    });
+
+    testWidgets('the shared top muscles list draws no bars by default, as '
+        'the day view uses it', (tester) async {
+      await tester.pumpWidget(
+        wrapL10n(WorkloadTopMuscles(workload: regionWorkload({'chest': 4}))),
+      );
+      await tester.pump();
+      expect(_topRow('chest'), findsOneWidget);
+      expect(find.byType(DotBar), findsNothing);
+    });
+
     for (final brightness in Brightness.values) {
-      for (final code in ['en', 'de', 'it']) {
-        testWidgets('holds at 320dp 2x $code, ${brightness.name}, reduced '
-            'motion', (tester) async {
-          tester.view.physicalSize = const Size(320, 1600);
-          tester.view.devicePixelRatio = 1;
-          addTearDown(tester.view.reset);
-          await tester.pumpWidget(
-            wrapL10n(
-              Theme(
-                data: buildTheme(brightness, defaultWorkoutAccent),
-                child: MediaQuery(
-                  data: const MediaQueryData(
-                    size: Size(320, 1600),
-                    textScaler: TextScaler.linear(2),
-                    disableAnimations: true,
-                  ),
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(16),
-                    child: SplitVolumeCard(
-                      workload: WorkoutWorkload.unavailable(_mode),
-                      basis: const SplitBasis(perWeek: false, activeDays: 12),
+      for (final code in ['en', 'de', 'it', 'es']) {
+        for (final ready in [false, true]) {
+          testWidgets('holds at 320dp 2x $code, ${brightness.name}, reduced '
+              'motion, ${ready ? 'top muscles with bars' : 'unavailable'}', (
+            tester,
+          ) async {
+            tester.view.physicalSize = const Size(320, 1600);
+            tester.view.devicePixelRatio = 1;
+            addTearDown(tester.view.reset);
+            await tester.pumpWidget(
+              wrapL10n(
+                Theme(
+                  data: buildTheme(brightness, defaultWorkoutAccent),
+                  child: MediaQuery(
+                    data: const MediaQueryData(
+                      size: Size(320, 1600),
+                      textScaler: TextScaler.linear(2),
+                      disableAnimations: true,
+                    ),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(16),
+                      child: SplitVolumeCard(
+                        workload: ready
+                            ? regionWorkload({
+                                'hamstrings': 12,
+                                'shoulders': 9,
+                                'quads': 6,
+                                'chest': 3,
+                                'back': 1,
+                              })
+                            : WorkoutWorkload.unavailable(_mode),
+                        basis: const SplitBasis(perWeek: false, activeDays: 12),
+                      ),
                     ),
                   ),
                 ),
+                locale: Locale(code),
               ),
-              locale: Locale(code),
-            ),
-          );
-          await tester.pump();
-          expect(tester.takeException(), isNull);
-          expectNoSplitWords(tester, within: _card);
-          expect(find.byType(BodyFigure), findsOneWidget);
-          expect(
-            tester.getSize(find.byKey(const Key('body-workload-entry'))).height,
-            greaterThanOrEqualTo(48),
-          );
-        });
+            );
+            await tester.pump();
+            expect(tester.takeException(), isNull);
+            expectNoSplitWords(tester, within: _card);
+            expect(find.byType(BodyFigure), findsOneWidget);
+            expect(
+              tester
+                  .getSize(find.byKey(const Key('body-workload-entry')))
+                  .height,
+              greaterThanOrEqualTo(48),
+            );
+            expect(find.byType(DotBar), findsNWidgets(ready ? 5 : 0));
+          });
+        }
       }
     }
 

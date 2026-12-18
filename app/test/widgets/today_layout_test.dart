@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:alkion/theme/typography.dart';
 import 'package:alkion/widgets/fit_label.dart';
-import 'package:alkion/widgets/sparkline.dart';
-import 'package:alkion/widgets/stat_tile.dart';
+import 'package:alkion/l10n/app_localizations.dart';
+import 'package:alkion/ui/today_stat_tiles.dart';
+import 'package:alkion/widgets/stat_band.dart';
 import 'package:alkion/widgets/volume_bars.dart';
 import 'package:alkion/widgets/week_strip.dart';
 
@@ -39,16 +39,6 @@ Future<void> _pumpAt(
     ),
   );
   await tester.pump(const Duration(seconds: 1)); // let mount animations land
-}
-
-double _width(String text, TextStyle style) {
-  final p = TextPainter(
-    text: TextSpan(text: text, style: style),
-    textDirection: TextDirection.ltr,
-  )..layout();
-  final w = p.width;
-  p.dispose();
-  return w;
 }
 
 void main() {
@@ -138,95 +128,72 @@ void main() {
     });
   });
 
-  group('StatTile', () {
-    testWidgets('tile labels never split a word at 320dp (Today row)', (
-      tester,
-    ) async {
-      await _pumpAt(
-        tester,
-        const IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: StatTile(
-                  label: 'Bodyweight',
-                  value: '82.4',
-                  unit: 'kg',
-                  spark: Sparkline(values: [82, 82.4, 82.1]),
+  for (final code in ['en', 'de', 'it', 'es']) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('Today\'s stat band never splits a word or cuts a figure at '
+          '320dp ${scale}x ($code)', (tester) async {
+        tester.view.physicalSize = const Size(320, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          MediaQuery(
+            data: MediaQueryData(
+              size: const Size(320, 900),
+              textScaler: TextScaler.linear(scale),
+            ),
+            child: wrapL10n(
+              SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Builder(
+                    builder: (context) {
+                      final l = AppLocalizations.of(context);
+                      AsyncSnapshot<T> data<T>(T v) =>
+                          AsyncSnapshot.withData(ConnectionState.active, v);
+                      return StatBand(
+                        cells: [
+                          StatCell(
+                            label: l.todayBodyweight,
+                            value: '182.4',
+                            unit: 'lb',
+                            onTap: () {},
+                          ),
+                          todaySetsCell(
+                            l,
+                            thisWeek: data(112),
+                            lastWeek: data(127),
+                          ),
+                          todayPrsCell(
+                            l,
+                            localeName: code,
+                            prs: data(13),
+                            latest: data((lastDate: '2026-09-27')),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
                 ),
               ),
-              SizedBox(width: 10),
-              Expanded(
-                child: StatTile(
-                  label: 'Sets this week',
-                  value: '12',
-                  sub: '−15 vs last wk',
-                ),
-              ),
-              SizedBox(width: 10),
-              Expanded(
-                child: StatTile(
-                  label: 'PRs this week',
-                  value: '3',
-                  sub: 'last 27 Sep',
-                  fitSub: true,
-                ),
-              ),
-            ],
+              locale: Locale(code),
+            ),
           ),
-        ),
-        width: 320,
-      );
-      expect(tester.takeException(), isNull);
-      expectNoSplitWords(tester);
-    });
-
-    testWidgets('the sub-label shrinks a little before it ellipsizes', (
-      tester,
-    ) async {
-      const sub = '−15 vs last wk';
-      final natural = _width(sub, WorkoutType.mono(size: 10.5));
-      await _pumpAt(
-        tester,
-        Align(
-          alignment: Alignment.topLeft,
-          child: SizedBox(
-            // 14 + 14 padding and 1 + 1 border around the text.
-            width: natural * 0.92 + 30,
-            child: const StatTile(label: 'Sets', value: '12', sub: sub),
-          ),
-        ),
-        width: 412,
-      );
-      final p = tester.renderObject<RenderParagraph>(find.text(sub));
-      expect(p.didExceedMaxLines, isFalse, reason: 'the sub-label was cut');
-    });
-  });
-
-  testWidgets('the sparkline draws inside the width it is given', (
-    tester,
-  ) async {
-    await _pumpAt(
-      tester,
-      const Center(
-        child: SizedBox(
-          width: 60,
-          height: 22,
-          child: Sparkline(values: [1, 3, 2]),
-        ),
-      ),
-      width: 412,
-    );
-    final paint = tester.renderObject(
-      find.descendant(
-        of: find.byType(Sparkline),
-        matching: find.byType(CustomPaint),
-      ),
-    );
-    // The end dot sits at the right edge of the 60dp box, not at 92.
-    expect(paint, paints..circle(x: 60.0));
-  });
+        );
+        await tester.pump(const Duration(seconds: 1));
+        expect(tester.takeException(), isNull);
+        expectNoSplitWords(tester, within: find.byType(StatBand));
+        for (final value in ['182.4', '112', '13']) {
+          expectOneLine(tester, find.text(value));
+        }
+        final tap = find.descendant(
+          of: find.byType(StatBand),
+          matching: find.byType(InkWell),
+        );
+        expect(tester.getSize(tap).height, greaterThanOrEqualTo(48));
+        expect(tester.getSize(tap).width, greaterThanOrEqualTo(48));
+      });
+    }
+  }
 
   testWidgets('volume counts stay whole and names aren’t cut at 2.0x (320dp)', (
     tester,

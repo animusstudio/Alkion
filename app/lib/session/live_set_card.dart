@@ -19,9 +19,9 @@ import 'active_session_controller.dart';
 /// action. Logging itself is the log bar's job.
 ///
 /// The card is the raised surface (`surface2`) with a 1dp `accentText`
-/// outline: in dark `surface` and `surface2` are near-identical and in light
-/// `surface2` equals `surface3`, so the outline carries the difference from
-/// the block. A rep range shows only as a small tag beside the label.
+/// outline, the one box of its flat exercise section: the fill sits close to
+/// the page in both themes, so the outline carries the difference. A rep
+/// range shows only as a small tag beside the label.
 class LiveSetCard extends StatelessWidget {
   const LiveSetCard({
     super.key,

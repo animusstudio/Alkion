@@ -60,10 +60,6 @@ class Motion {
   /// The gap between neighbours that enter in sequence.
   static const stagger = Duration(milliseconds: 30);
 
-  /// The extra duration each later row adds to a growing bar. The bars change
-  /// size smoothly, so this is not a whole number of [tick]s.
-  static const barStagger = Duration(milliseconds: 20);
-
   /// A load shorter than this shows no skeleton and plays no dissolve. About
   /// three [tick]s.
   static const grace = Duration(milliseconds: 100);

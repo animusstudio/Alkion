@@ -7,6 +7,7 @@ import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/session_summary_screen.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/units/unit_service.dart';
+import 'package:alkion/widgets/stat_band.dart';
 
 import '../support/app_fonts.dart';
 import '../support/l10n_harness.dart';
@@ -69,6 +70,28 @@ ExerciseBlockData _block(List<LoggedSet> sets, {bool pr = false}) {
     isPr: pr,
   );
 }
+
+/// Plants the stored catalog PR result of set [setId], as a derivation
+/// written for the set's current revisions would (`one_pr_rule_test.dart`).
+Future<void> _plantPr(FixtureDatabase d, String setId) =>
+    d.writeTransaction((tx) async {
+      final row = (await tx.getAll(
+        'SELECT s.session_id, s.revision AS sr, se.revision AS wr '
+        'FROM sets s JOIN sessions se ON se.id=s.session_id WHERE s.id=?',
+        [setId],
+      )).single;
+      await tx.execute('INSERT INTO derived_results VALUES(?,?,?,?,?,?,?,?)', [
+        tx.profileId,
+        'catalog-workout:${row['session_id']}:${row['wr']}:set:$setId:'
+            '${row['sr']}',
+        'catalog-load/1',
+        'exact-context',
+        localBytes({'set': setId}),
+        localBytes({'is_top_set': 1, 'is_pr': 1}),
+        localBytes({'compatibilityKey': 'summary-machine'}),
+        DateTime.now().toUtc().toIso8601String(),
+      ]);
+    });
 
 void main() {
   setUpAll(preloadAppFonts);
@@ -278,6 +301,121 @@ void main() {
       await harness.unmount(tester);
     });
   }
+  for (final code in const ['en', 'it', 'de', 'es']) {
+    testWidgets('the summary holds at 320dp and 2.0x in $code', (tester) async {
+      final harness = ScreenHarness();
+      addTearDown(harness.close);
+      await harness.open(tester);
+      setPhone(tester, width: 320, textScale: 2.0);
+      await tester.pumpWidget(
+        harness.wrap(
+          const SessionSummaryScreen(sessionId: 's0'),
+          locale: Locale(code),
+        ),
+      );
+      await pumpUntilFound(tester, find.text(longExercise));
+      await settleReal(tester, ticks: 10);
+      expect(find.byKey(const Key('summary-stats-band')), findsOneWidget);
+      await expectLayoutHoldsWhileScrolling(
+        tester,
+        find.byType(SessionSummaryScreen),
+        'Summary 320dp 2.0x $code',
+      );
+      await harness.unmount(tester);
+    });
+  }
+
+  testWidgets('the figures sit in the shared stat band with no tile fill, '
+      'each cell read as label and value', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final harness = ScreenHarness();
+    addTearDown(harness.close);
+    await harness.open(tester);
+    setPhone(tester, width: 412);
+    await tester.pumpWidget(
+      harness.wrap(const SessionSummaryScreen(sessionId: 's0')),
+    );
+    await pumpUntilFound(tester, find.text(longExercise));
+    await settleReal(tester, ticks: 10);
+    final l = AppLocalizations.of(
+      tester.element(find.byType(SessionSummaryScreen)),
+    );
+    final band = find.byKey(const Key('summary-stats-band'));
+    expect(band, findsOneWidget);
+    final cells = tester.widget<StatBand>(band).cells;
+    expect(
+      [for (final c in cells) c.label],
+      [l.summaryDuration, l.summarySets, l.summaryVolume, l.summaryPrs],
+    );
+    // The seeded workout: 71 minutes; the PR cell takes the accent only
+    // with a PR, as the tile did.
+    expect(cells[0].value, '71m');
+    final prs = int.parse(cells[3].value);
+    expect(cells[3].accent, prs > 0);
+    // No filled tile is left around a figure.
+    for (final box in tester.widgetList<DecoratedBox>(
+      find.descendant(of: band, matching: find.byType(DecoratedBox)),
+    )) {
+      final decoration = box.decoration;
+      if (decoration is BoxDecoration) {
+        expect(decoration.color, isNull);
+        expect(decoration.borderRadius, isNull);
+      }
+    }
+    expect(
+      tester
+          .getSemantics(find.byKey(const ValueKey('summary-stat-duration')))
+          .label,
+      '${l.summaryDuration.toUpperCase()}\n71m',
+    );
+    semantics.dispose();
+    await harness.unmount(tester);
+  });
+
+  testWidgets('the sets and PRs figures are the workout\'s, and only a PR '
+      'figure above zero takes the accent', (tester) async {
+    // The seeded workout s0: five working sets and one warm-up; a stored
+    // PR result on the top set of its first exercise (s0-s1) makes one PR.
+    for (final withPr in [true, false]) {
+      final harness = ScreenHarness();
+      await harness.open(
+        tester,
+        seed: (d) async {
+          await seedLong(d);
+          if (withPr) {
+            await _plantPr(d, 's0-s1');
+          }
+        },
+      );
+      setPhone(tester, width: 412);
+      await tester.pumpWidget(
+        harness.wrap(const SessionSummaryScreen(sessionId: 's0')),
+      );
+      await pumpUntilFound(tester, find.text(longExercise));
+      await settleReal(tester, ticks: 10);
+      // The theme's tokens, not the summary's own expression.
+      final tokens = tester.element(find.byType(SessionSummaryScreen)).tokens;
+      Color? drawn(String key, String value) => tester
+          .widget<Text>(
+            find.descendant(
+              of: find.byKey(ValueKey(key)),
+              matching: find.text(value),
+            ),
+          )
+          .style
+          ?.color;
+      final prs = withPr ? '1' : '0';
+      expect(drawn('summary-stat-sets', '5'), tokens.text);
+      expect(
+        drawn('summary-stat-prs', prs),
+        withPr ? tokens.accentText : tokens.text,
+        reason: 'PRs $prs',
+      );
+      await harness.unmount(tester);
+      await harness.close();
+    }
+  });
+
   // Working sets whose load is not a usable number leave the volume a known
   // subtotal: the caption says how many sets it is based on, and with none
   // known the volume shows "—".
@@ -339,12 +477,7 @@ void main() {
       expect(total, greaterThan(1));
       expect(find.text(l.plainWorkoutBasedOn(known, total)), findsOneWidget);
       expect(find.textContaining('Known subtotal'), findsNothing);
-      final volumeTile = find
-          .ancestor(
-            of: find.text(l.summaryVolume),
-            matching: find.byType(Column),
-          )
-          .first;
+      final volumeTile = find.byKey(const ValueKey('summary-stat-volume'));
       expect(
         find.descendant(of: volumeTile, matching: find.text('—')),
         known == 0 ? findsOneWidget : findsNothing,
