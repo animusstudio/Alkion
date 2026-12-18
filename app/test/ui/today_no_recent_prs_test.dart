@@ -1,4 +1,3 @@
-import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/ui/today_screen.dart';
