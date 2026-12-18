@@ -209,8 +209,8 @@ void main() {
           1,
         );
         expect(
-          await stats.watchRecentPrs(limit: 20).first,
-          isEmpty,
+          (await stats.watchLatestPrDate().first).lastDate,
+          isNull,
           reason: 'a set without a catalog result is never a PR',
         );
         await checkpoint(store, root, 'unavailable-dates');

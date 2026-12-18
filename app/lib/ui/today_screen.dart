@@ -70,20 +70,18 @@ String resumeSessionTitle(
 
 /// The Today dashboard — the landing screen of the app.
 ///
-/// Composes 6 sections:
+/// Composes 5 sections:
 ///   1. Greeting header (avatar, rotation-only date/next-day or active-workout
 ///      line, 'Ready to train' / 'Workout in progress'), then the sync-paused
 ///      banner while the session is expired
 ///   2. SplitCard hero pager (split picker + Start button)
 ///   3. This week (WeekStrip)
 ///   4. Stat band (bodyweight / sets this week / PRs this week)
-///   5. Recent PRs (up to 4 rows)
-///   6. Weekly volume (VolumeBars vs targets)
+///   5. Weekly volume (VolumeBars vs targets)
 ///
 /// Only the two heroes the user acts on (the split card with Start, the
 /// resume hero) are boxes; everything else is labels, hairline rows and
-/// figures on the page. The recent PR rows run edge to edge so their press
-/// highlight does; everything else, hairlines included, is inset 16 dp.
+/// figures on the page, inset 16 dp, hairlines included.
 ///
 /// All repos are instantiated from the global [db]. Stream-fed sections are
 /// wrapped in [StreamBuilder] and degrade gracefully when data is absent.
@@ -110,7 +108,7 @@ class TodayScreen extends StatefulWidget {
   /// Receives the chosen [DayTemplate], or null for a custom session.
   final void Function(DayTemplate?) onStart;
 
-  /// Called when the user taps a Recent PR row or the bodyweight tile.
+  /// Called when the user taps the bodyweight tile, with `__bodyweight__`.
   final void Function(String exId) onOpenExercise;
 
   /// Called when the user taps the avatar.
@@ -277,7 +275,7 @@ class _TodayScreenState extends State<TodayScreen> {
   late final Stream<({int known, int total})> _dateCoverageStream;
   late final Stream<int> _setsLastWeekStream;
   late final Stream<int> _prsWeekStream;
-  late final Stream<List<TodayRecentPr>> _recentPrsStream;
+  late final Stream<TodayLatestPr> _latestPrStream;
   late final Stream<List<Exercise>> _catalogStream;
   late final Stream<WeeklyMuscleVolume> _volumeStream;
   late final Stream<List<MuscleTarget>> _targetsStream;
@@ -325,7 +323,7 @@ class _TodayScreenState extends State<TodayScreen> {
     _setsWeekStream = _stats.watchSetsThisWeek(weekStart: _weekStart);
     _setsLastWeekStream = _stats.watchSetsLastWeek(weekStart: _weekStart);
     _prsWeekStream = _stats.watchPrsThisWeek(weekStart: _weekStart);
-    _recentPrsStream = _stats.watchRecentPrs(limit: 6);
+    _latestPrStream = _stats.watchLatestPrDate();
     _catalogStream = _exercises.watchCatalog();
     _workloadCatalogSub = _catalogStream.listen(
       (catalog) {
@@ -584,24 +582,9 @@ class _TodayScreenState extends State<TodayScreen> {
           ),
         ),
 
-        // ── 5. Recent PRs ──────────────────────────────────────────────────────
+        // ── 5. Weekly volume ───────────────────────────────────────────────────
         _TodaySection(
           index: 4,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ColoredBox(
-                color: tokens.bg,
-                child: _buildRecentPrs(units, tokens),
-              ),
-              const SizedBox(height: 24),
-            ],
-          ),
-        ),
-
-        // ── 6. Weekly volume ───────────────────────────────────────────────────
-        _TodaySection(
-          index: 5,
           child: ColoredBox(
             color: tokens.bg,
             child: _inset(_buildWeeklyVolume(tokens, active)),
@@ -754,9 +737,9 @@ class _TodayScreenState extends State<TodayScreen> {
           stream: _setsLastWeekStream,
           builder: (context, lastWeekSnap) => StreamBuilder<int>(
             stream: _prsWeekStream,
-            builder: (context, prsSnap) => StreamBuilder<List<TodayRecentPr>>(
-              stream: _recentPrsStream,
-              builder: (context, recentSnap) {
+            builder: (context, prsSnap) => StreamBuilder<TodayLatestPr>(
+              stream: _latestPrStream,
+              builder: (context, latestSnap) {
                 final l = AppLocalizations.of(context);
                 final localeName = Localizations.localeOf(
                   context,
@@ -776,7 +759,7 @@ class _TodayScreenState extends State<TodayScreen> {
                         l,
                         localeName: localeName,
                         prs: prsSnap,
-                        recent: recentSnap,
+                        latest: latestSnap,
                       ),
                     ],
                   ),
@@ -837,52 +820,6 @@ class _TodayScreenState extends State<TodayScreen> {
           ? l.bodyweightEmpty
           : l.todayStatLoading,
       onTap: () => widget.onOpenExercise('__bodyweight__'),
-    );
-  }
-
-  Widget _buildRecentPrs(UnitService units, WorkoutTokens tokens) {
-    return StreamBuilder<List<TodayRecentPr>>(
-      stream: _recentPrsStream,
-      builder: (context, prsSnap) {
-        final l = AppLocalizations.of(context);
-        final placeholder = todayRecentPrsPlaceholder(context, prsSnap);
-        final displayPrs = (prsSnap.data ?? const <TodayRecentPr>[])
-            .take(4)
-            .toList();
-
-        return StreamBuilder<List<Exercise>>(
-          stream: _catalogStream,
-          builder: (context, exSnap) {
-            final exMap = {for (final ex in (exSnap.data ?? [])) ex.id: ex};
-
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _inset(SectionLabel(label: l.todayRecentPrs)),
-                const SizedBox(height: 4),
-                if (placeholder != null)
-                  _inset(placeholder)
-                else
-                  for (final pr in displayPrs) ...[
-                    _PrRow(
-                      pr: pr,
-                      exercise: exMap[pr.exerciseId],
-                      units: units,
-                      tokens: tokens,
-                      onTap: () => widget.onOpenExercise(pr.exerciseId),
-                    ),
-                    _inset(
-                      SizedBox(
-                        height: 1,
-                        child: ColoredBox(color: tokens.line),
-                      ),
-                    ),
-                  ],
-              ],
-            );
-          },
-        );
-      },
     );
   }
 
@@ -1196,119 +1133,6 @@ class _TodaySectionState extends State<_TodaySection> {
     return enter
         ? StaggeredEntrance(index: widget.index, child: widget.child)
         : widget.child;
-  }
-}
-
-// ── PR row ────────────────────────────────────────────────────────────────────
-
-class _PrRow extends StatelessWidget {
-  const _PrRow({
-    required this.pr,
-    required this.exercise,
-    required this.units,
-    required this.tokens,
-    required this.onTap,
-  });
-
-  final TodayRecentPr pr;
-  final Exercise? exercise;
-  final UnitService units;
-  final WorkoutTokens tokens;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final name = exercise?.name ?? pr.exerciseId;
-
-    // A flat row, edge to edge for the press highlight, its content inset
-    // 16 dp; the hairline under it is the list's.
-    return Semantics(
-      button: true,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: FitLabel(
-                      name,
-                      maxLines: 2,
-                      style: WorkoutType.body(
-                        size: 16,
-                        weight: FontWeight.w500,
-                        color: tokens.text,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: FitLabel(
-                      todayDateLabel(
-                        l,
-                        pr.date,
-                        Localizations.localeOf(context).toLanguageTag(),
-                        weekday: true,
-                      ),
-                      maxLines: 2,
-                      style: WorkoutType.body(size: 12, color: tokens.dim),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text: pr.weight == null
-                                  ? l.plainTodayNoValue
-                                  : units.fmtWt(pr.weight!),
-                              style: WorkoutType.mono(
-                                size: 16,
-                                weight: FontWeight.w400,
-                                color: tokens.text,
-                              ),
-                            ),
-                            TextSpan(
-                              text: units.uLabel,
-                              style: WorkoutType.mono(
-                                size: 12,
-                                color: tokens.dim,
-                              ),
-                            ),
-                            TextSpan(
-                              text: ' ×${pr.reps ?? l.plainTodayNoValue}',
-                              style: WorkoutType.mono(
-                                size: 14,
-                                color: tokens.dim,
-                              ),
-                            ),
-                          ],
-                        ),
-                        maxLines: 1,
-                        softWrap: false,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }
 

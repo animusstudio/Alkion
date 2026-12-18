@@ -1,19 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
-import '../theme/app_theme.dart';
-import '../theme/typography.dart';
 import '../util/dates.dart';
 import '../widgets/stat_band.dart';
 import 'today_labels.dart';
 
-/// One recent PR set, as `StatsRepository.watchRecentPrs` reports it.
-typedef TodayRecentPr = ({
-  String exerciseId,
-  double? weight,
-  int? reps,
-  String date,
-});
+/// The latest PR's day, as `StatsRepository.watchLatestPrDate` reports it:
+/// null when no set is a PR.
+typedef TodayLatestPr = ({String? lastDate});
 
 /// What a Today stat can show for its stream: its value, that it is still
 /// loading, or that it could not be read. Missing data is never a zero.
@@ -80,18 +74,18 @@ StatCell todayPrsCell(
   AppLocalizations l, {
   required String localeName,
   required AsyncSnapshot<int> prs,
-  required AsyncSnapshot<List<TodayRecentPr>> recent,
+  required AsyncSnapshot<TodayLatestPr> latest,
 }) {
   const key = Key('today-stat-prs');
   final state = todayStatState(prs);
   if (state != TodayStatState.ready) {
     return _missingCell(l, key: key, label: l.todayPrsThisWeek, state: state);
   }
-  final detail = switch (todayStatState(recent)) {
-    TodayStatState.ready =>
-      recent.requireData.isEmpty
-          ? l.todayNoPrsShort
-          : _lastPrLine(l, recent.requireData.first.date, localeName),
+  final detail = switch (todayStatState(latest)) {
+    TodayStatState.ready => switch (latest.requireData.lastDate) {
+      null => l.todayNoPrsShort,
+      final date => _lastPrLine(l, date, localeName),
+    },
     TodayStatState.unavailable => l.plainTodayCouldntLoad,
     TodayStatState.loading => null,
   };
@@ -108,38 +102,3 @@ String _lastPrLine(AppLocalizations l, String iso, String localeName) =>
     qualifiedCalendarDate(iso) == null
     ? l.plainTodayNoDate
     : l.todayLastPrDate(fmtDate(iso, localeName));
-
-/// The Recent PRs body when there is no PR row to list: the dash while loading,
-/// one "Couldn't load" line on error, and "No PRs yet" only for a read that
-/// found none. Null when [snap] has PRs to show.
-Widget? todayRecentPrsPlaceholder(
-  BuildContext context,
-  AsyncSnapshot<List<TodayRecentPr>> snap,
-) {
-  final l = AppLocalizations.of(context);
-  final tokens = context.tokens;
-  Widget line(String text, {Key? key, String? semanticsLabel}) => Center(
-    key: key,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Text(
-        text,
-        semanticsLabel: semanticsLabel,
-        style: WorkoutType.body(size: 12, color: tokens.dim),
-      ),
-    ),
-  );
-  return switch (todayStatState(snap)) {
-    TodayStatState.loading => line(
-      l.plainTodayNoValue,
-      key: const Key('today-recent-prs-loading'),
-      semanticsLabel: l.todayRecentPrsLoading,
-    ),
-    TodayStatState.unavailable => line(
-      l.plainTodayCouldntLoad,
-      key: const Key('today-recent-prs-unavailable'),
-    ),
-    TodayStatState.ready when snap.requireData.isEmpty => line(l.todayNoPrsYet),
-    TodayStatState.ready => null,
-  };
-}

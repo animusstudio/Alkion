@@ -17,13 +17,13 @@ final _failed = AsyncSnapshot<int>.withError(
 AsyncSnapshot<int> _count(int n) =>
     AsyncSnapshot.withData(ConnectionState.active, n);
 
-const _recentWaiting = AsyncSnapshot<List<TodayRecentPr>>.waiting();
-final _recentFailed = AsyncSnapshot<List<TodayRecentPr>>.withError(
+const _latestWaiting = AsyncSnapshot<TodayLatestPr>.waiting();
+final _latestFailed = AsyncSnapshot<TodayLatestPr>.withError(
   ConnectionState.active,
   StateError('read failed'),
 );
-AsyncSnapshot<List<TodayRecentPr>> _recent(List<TodayRecentPr> prs) =>
-    AsyncSnapshot.withData(ConnectionState.active, prs);
+AsyncSnapshot<TodayLatestPr> _latest(String? date) =>
+    AsyncSnapshot.withData(ConnectionState.active, (lastDate: date));
 
 /// The one cell of the band on screen.
 StatCell _tile(WidgetTester tester) =>
@@ -142,7 +142,7 @@ void main() {
               l,
               localeName: 'en',
               prs: _waiting,
-              recent: _recentWaiting,
+              latest: _latestWaiting,
             ),
           ),
         ),
@@ -163,7 +163,7 @@ void main() {
               l,
               localeName: 'en',
               prs: _failed,
-              recent: _recent(const []),
+              latest: _latest(null),
             ),
           ),
         ),
@@ -180,7 +180,7 @@ void main() {
               l,
               localeName: 'en',
               prs: _count(0),
-              recent: _recent(const []),
+              latest: _latest(null),
             ),
           ),
         ),
@@ -194,9 +194,7 @@ void main() {
               l,
               localeName: 'en',
               prs: _count(2),
-              recent: _recent(const [
-                (exerciseId: 'bench', weight: 100, reps: 5, date: '2026-11-03'),
-              ]),
+              latest: _latest('2026-11-03'),
             ),
           ),
         ),
@@ -210,61 +208,12 @@ void main() {
               l,
               localeName: 'en',
               prs: _count(2),
-              recent: _recentFailed,
+              latest: _latestFailed,
             ),
           ),
         ),
       );
       expect(_tile(tester).detail, _l.plainTodayCouldntLoad);
-    });
-  });
-
-  group('Recent PRs placeholder', () {
-    Future<Widget?> placeholder(
-      WidgetTester tester,
-      AsyncSnapshot<List<TodayRecentPr>> snap,
-    ) async {
-      Widget? result;
-      await tester.pumpWidget(
-        wrapL10n(
-          Builder(
-            builder: (context) {
-              result = todayRecentPrsPlaceholder(context, snap);
-              return result ?? const SizedBox.shrink();
-            },
-          ),
-        ),
-      );
-      return result;
-    }
-
-    testWidgets('loading shows the dash, not "No PRs yet"', (tester) async {
-      expect(await placeholder(tester, _recentWaiting), isNotNull);
-      expect(find.byKey(const Key('today-recent-prs-loading')), findsOneWidget);
-      expect(find.bySemanticsLabel(_l.todayRecentPrsLoading), findsOneWidget);
-      expect(find.text(_l.todayNoPrsYet), findsNothing);
-    });
-
-    testWidgets('an error shows the Couldn\'t load line', (tester) async {
-      expect(await placeholder(tester, _recentFailed), isNotNull);
-      expect(find.text(_l.plainTodayCouldntLoad), findsOneWidget);
-      expect(find.text(_l.todayNoPrsYet), findsNothing);
-    });
-
-    testWidgets('only a read that found none says "No PRs yet"', (
-      tester,
-    ) async {
-      expect(await placeholder(tester, _recent(const [])), isNotNull);
-      expect(find.text(_l.todayNoPrsYet), findsOneWidget);
-      expect(
-        await placeholder(
-          tester,
-          _recent(const [
-            (exerciseId: 'bench', weight: null, reps: 5, date: '2026-11-03'),
-          ]),
-        ),
-        isNull,
-      );
     });
   });
 
@@ -281,9 +230,7 @@ void main() {
                   l,
                   localeName: locale.toLanguageTag(),
                   prs: _count(1),
-                  recent: _recent([
-                    (exerciseId: 'bench', weight: 100, reps: 5, date: raw),
-                  ]),
+                  latest: _latest(raw),
                 ),
               ),
               locale: locale,

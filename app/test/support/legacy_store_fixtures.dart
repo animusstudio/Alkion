@@ -277,7 +277,7 @@ Future<Map<String, Object?>> catalogReadBack(
       await stats.watchPrsThisWeek(weekStart: week).first,
       await stats.watchTrainingSummary().first,
       await stats.watchDateCoverage().first,
-      await stats.watchRecentPrs().first,
+      await stats.watchLatestPrDate().first,
       await stats.lastTrainedExerciseId(),
     ].map((value) => '$value').toList(),
     'progress': {

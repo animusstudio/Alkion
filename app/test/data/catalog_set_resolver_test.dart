@@ -7,7 +7,6 @@ import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/catalog_load_history.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/progress_sets.dart';
-import 'package:alkion/data/stats_repository.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/identity/alkion_profile.dart';
@@ -184,11 +183,6 @@ void main() {
       expect(
         parsed.excluded.single.reason,
         ProgressExclusion.unreadableEvidence,
-      );
-      // Recent PRs shows its values as unavailable, not zero.
-      expect(
-        StatsRepository.recentPrFromRow(row('bad', bad), catalog: resolver),
-        (exerciseId: 'press', weight: null, reps: null, date: '2026-11-23'),
       );
       // History and load observations refuse it.
       expect(
@@ -569,13 +563,6 @@ void main() {
         ProgressExclusion.unreadableEvidence,
       );
       expect(
-        StatsRepository.recentPrFromRow(
-          row('missing', missing),
-          catalog: resolver,
-        ),
-        (exerciseId: 'press', weight: null, reps: null, date: '2026-11-23'),
-      );
-      expect(
         () => LoggedSet.fromRow(row('missing', missing), catalog: resolver),
         throwsA(isA<UnresolvedCatalogSelection>()),
       );
@@ -647,7 +634,6 @@ void main() {
       // only their calls (not member accesses) are checked.
       const readers = [
         (name: 'LoggedSet.fromRow', unique: true),
-        (name: 'recentPrFromRow', unique: true),
         (name: 'parseProgressSetRows', unique: true),
         (name: 'catalogLastSets', unique: false),
         (name: 'catalogLoadObservations', unique: false),
@@ -690,7 +676,6 @@ void main() {
         containsAll([
           'lib/data/progress_repository.dart',
           'lib/data/session_repository.dart',
-          'lib/data/stats_repository.dart',
           'lib/data/progress_sets.dart',
           'lib/data/catalog_load_history.dart',
         ]),

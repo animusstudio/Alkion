@@ -167,14 +167,7 @@ void main() {
                             l,
                             localeName: code,
                             prs: data(13),
-                            recent: data(const [
-                              (
-                                exerciseId: 'x',
-                                weight: 100,
-                                reps: 5,
-                                date: '2026-09-27',
-                              ),
-                            ]),
+                            latest: data((lastDate: '2026-09-27')),
                           ),
                         ],
                       );

@@ -114,10 +114,10 @@ void main() {
     expect(await stats.watchSetsLastWeek(weekStart: week).first, 0);
     expect(await stats.watchPrsThisWeek(weekStart: week).first, 1);
     expect(await stats.lastTrainedExerciseId(), exercise.id);
-    final recent = await stats.watchRecentPrs().first;
-    expect(recent.map((r) => (r.exerciseId, r.weight, r.reps)), [
-      (exercise.id, 45.0, 8),
-    ]);
+    expect(
+      (await stats.watchLatestPrDate().first).lastDate,
+      rows[second]!.date,
+    );
     final volume = await stats.watchWeeklyVolumeByMuscle(weekStart: week).first;
     expect(volume.groups, isEmpty);
     expect(volume.unlabeled.map((r) => (r.exerciseId, r.sets)), [

@@ -74,13 +74,12 @@ void main() {
     final db = harness.database;
     final stats = StatsRepository.local(db);
     late int today;
-    late List<({String exerciseId, double? weight, int? reps, String date})>
-    recent;
+    late String? latest;
     late int history;
     late int progress;
     await tester.runAsync(() async {
       today = await stats.watchPrsThisWeek(weekStart: weekStart(now)).first;
-      recent = await stats.watchRecentPrs().first;
+      latest = (await stats.watchLatestPrDate().first).lastDate;
       history = (await SessionRepository.local(
         db,
       ).watchSessionStats().first).single.prCount;
@@ -93,12 +92,10 @@ void main() {
     expect(history, 1, reason: 'History');
     expect(progress, 1, reason: 'Progress');
     expect(today, 1, reason: 'Today: PRs this week');
-    // One row per exercise and machine per workout: the later PR set.
-    expect(recent, [
-      (exerciseId: curl.exercise.id, weight: 22.5, reps: 6, date: isoDate(now)),
-    ]);
+    // The band's "last <date>" line reads the latest PR's day.
+    expect(latest, isoDate(now));
 
-    // Today shows that one PR in the band and one recent PR row.
+    // Today shows that one PR in the band, and no list of PR rows.
     setPhone(tester, width: 412, height: 1600);
     await tester.pumpWidget(
       harness.wrap(
@@ -125,7 +122,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text(curl.exercise.name), findsOneWidget);
+    expect(find.text(curl.exercise.name), findsNothing);
     await harness.unmount(tester);
   });
 
@@ -159,7 +156,7 @@ void main() {
     final stats = StatsRepository.local(harness.database);
     await tester.runAsync(() async {
       expect(await stats.watchPrsThisWeek(weekStart: weekStart(now)).first, 2);
-      expect(await stats.watchRecentPrs().first, hasLength(2));
+      expect((await stats.watchLatestPrDate().first).lastDate, isoDate(now));
       expect(
         (await SessionRepository.local(
           harness.database,

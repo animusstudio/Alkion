@@ -629,10 +629,7 @@ Future<Map<String, Object?>> _reads(
           'dateCoverage': _record(await stats.watchDateCoverage().first),
           'trainingSummary': _record(await stats.watchTrainingSummary().first),
           'lastTrainedExercise': await stats.lastTrainedExerciseId(),
-          'recentPrs': [
-            for (final pr in await stats.watchRecentPrs(limit: 10).first)
-              [pr.exerciseId, pr.weight, pr.reps, pr.date],
-          ],
+          'latestPrDate': (await stats.watchLatestPrDate().first).lastDate,
           for (final week in weekStarts)
             week.toIso8601String(): {
               'sets': await stats.watchSetsThisWeek(weekStart: week).first,
