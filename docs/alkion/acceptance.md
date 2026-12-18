@@ -35,8 +35,9 @@ observed: 2026-11-11
   set is the one box among them and Add exercise is a flat row of at least 48 dp
   (`session/live_flat_sections_test.dart`), with no overflow at 320 dp and 2.0 text
   (`layout/live_layout_test.dart`); no device claim.
-- T7 (D11, U12; owner, 2026-12-18), host only, at `1debd2b1` (`make -C app test
-  TEST=--concurrency=2`: 5,816 passed, 6 skipped): Today has no recent PR list. With PRs stored, no Recent PRs
+- T7 (D11, U12; owner, 2026-12-18), host only, at `1417b12f` (`make -C app test
+  TEST=--concurrency=2`: 5,816 passed, 6 skipped; `1debd2b1` only drops an unused test
+  import): Today has no recent PR list. With PRs stored, no Recent PRs
   label, row or placeholder shows in English, Italian, German or Spanish, and the weekly
   volume follows the stat band at the 24 dp section spacing, while the PR cell keeps this
   week's count and the latest PR's "last <date>" line (`ui/today_no_recent_prs_test.dart`,
