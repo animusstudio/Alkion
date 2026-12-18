@@ -35,6 +35,13 @@ observed: 2026-11-11
   set is the one box among them and Add exercise is a flat row of at least 48 dp
   (`session/live_flat_sections_test.dart`), with no overflow at 320 dp and 2.0 text
   (`layout/live_layout_test.dart`); no device claim.
+- T7 (D11, U12; owner, 2026-12-18), host only, at `1debd2b1` (`make -C app test
+  TEST=--concurrency=2`: 5,816 passed, 6 skipped): Today has no recent PR list. With PRs stored, no Recent PRs
+  label, row or placeholder shows in English, Italian, German or Spanish, and the weekly
+  volume follows the stat band at the 24 dp section spacing, while the PR cell keeps this
+  week's count and the latest PR's "last <date>" line (`ui/today_no_recent_prs_test.dart`,
+  which fails in all four languages with the section put back); the line's day now comes
+  from its own one-row read (`StatsRepository.watchLatestPrDate`).
 - Limits: host only, no device check; the owner looks at it on the phone. Host renders show
   no body figure (a native view). Which PR sets qualify did not change: Today's week still
   runs from the local Monday with no end, where Progress buckets ISO weeks, so a workout
