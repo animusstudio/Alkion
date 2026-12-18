@@ -198,4 +198,124 @@ void main() {
     });
     await harness.unmount(tester);
   });
+
+  group('the latest PR date', () {
+    final today = DateTime.now();
+    final older = today.subtract(const Duration(days: 9));
+    final newer = today.subtract(const Duration(days: 2));
+
+    Future<String?> latestAfter(
+      WidgetTester tester,
+      Future<void> Function(FixtureDatabase d, String exerciseId) seed,
+    ) async {
+      await harness.open(
+        tester,
+        catalog: bundle,
+        seed: (d) async {
+          final curl = await seedCatalogExercise(
+            d,
+            bundle,
+            SyntheticVariant.curl,
+          );
+          await seed(d, curl.exercise.id);
+        },
+      );
+      final stats = StatsRepository.local(harness.database);
+      late String? latest;
+      await tester.runAsync(() async {
+        latest = (await stats.watchLatestPrDate().first).lastDate;
+      });
+      await harness.unmount(tester);
+      return latest;
+    }
+
+    testWidgets('skips newer PRs in a deleted workout, on a deleted set and '
+        'on a warm-up set', (tester) async {
+      final latest = await latestAfter(tester, (d, curl) async {
+        await seedSession(
+          d,
+          'live',
+          date: older,
+          label: 'Synthetic live',
+          sets: [(curl, 20, 8, 1, false)],
+        );
+        await seedSession(
+          d,
+          'gone',
+          date: newer,
+          label: 'Synthetic deleted workout',
+          sets: [(curl, 22.5, 8, 1, false)],
+        );
+        await seedSession(
+          d,
+          'set',
+          date: newer,
+          label: 'Synthetic deleted set',
+          sets: [(curl, 25, 8, 1, false)],
+        );
+        await seedSession(
+          d,
+          'warm',
+          date: newer,
+          label: 'Synthetic warm-up',
+          sets: [(curl, 27.5, 8, null, true)],
+        );
+        // A fixture update republishes every row of its table under new
+        // revisions, so the PR results are planted after the deletions.
+        await d.execute("UPDATE sessions SET deleted=1 WHERE id='gone'");
+        await d.execute("UPDATE sets SET deleted=1 WHERE id='set-s0'");
+        // A PR flag on a warm-up set is stored but never counts.
+        for (final set in ['live-s0', 'gone-s0', 'set-s0', 'warm-s0']) {
+          await _plantPr(d, set, 'curl-machine');
+        }
+      });
+      expect(latest, isoDate(older));
+    });
+
+    testWidgets('PRs on two days read the newer day', (tester) async {
+      final latest = await latestAfter(tester, (d, curl) async {
+        for (final (id, date) in [('old', older), ('new', newer)]) {
+          await seedSession(
+            d,
+            id,
+            date: date,
+            label: 'Synthetic $id',
+            sets: [(curl, 20, 8, 1, false)],
+          );
+          await _plantPr(d, '$id-s0', 'curl-machine');
+        }
+      });
+      expect(latest, isoDate(newer));
+    });
+
+    testWidgets('a PR in a workout without a date reads as empty text', (
+      tester,
+    ) async {
+      final latest = await latestAfter(tester, (d, curl) async {
+        await seedSession(
+          d,
+          'undated',
+          date: older,
+          label: 'Synthetic undated',
+          sets: [(curl, 20, 8, 1, false)],
+        );
+        await d.execute("UPDATE sessions SET date=NULL WHERE id='undated'");
+        await _plantPr(d, 'undated-s0', 'curl-machine');
+      });
+      expect(latest, '');
+    });
+
+    testWidgets('no PR reads as no date', (tester) async {
+      final latest = await latestAfter(tester, (d, curl) async {
+        await seedSession(
+          d,
+          'plain',
+          date: older,
+          label: 'Synthetic plain',
+          sets: [(curl, 20, 8, 1, false)],
+        );
+      });
+      expect(latest, isNull);
+    });
+  });
 }
