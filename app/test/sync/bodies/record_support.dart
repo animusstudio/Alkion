@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/day_template_repository.dart';
@@ -14,6 +15,7 @@ import 'package:alkion/sync/bodies/record_formats.dart';
 import 'package:alkion/sync/engine/body_format.dart';
 import 'package:alkion/sync/engine/canonical_json.dart';
 import 'package:alkion/sync/engine/sync_storage.dart';
+import 'package:crypto/crypto.dart';
 
 import '../engine/engine_support.dart';
 
@@ -266,6 +268,89 @@ Future<void> rawEdit(
       return {'synthetic': true};
     },
   );
+}
+
+/// Gives every row of [refs] local provenance in one local action on the
+/// record [owner], as an import does: a source revision, ancestry that is
+/// not a copy's and evidence bytes. Returns the provenance columns written.
+Future<Map<String, Object?>> markProvenance(
+  LocalStore store,
+  LocalRef owner,
+  LocalActionKind action,
+  List<LocalRef> refs,
+) async {
+  final source = 'source-${newId()}';
+  final raw = Uint8List.fromList(utf8.encode('{"synthetic":"import"}'));
+  final digest = sha256.convert(raw).toString();
+  final columns = <String, Object?>{
+    'source_revision_id': source,
+    'ancestry_bytes': localBytes({'imported_from': 'synthetic-source'}),
+    'evidence_bytes': localBytes({'synthetic_evidence': 1}),
+  };
+  final base = await store.readTransaction((tx) => tx.latestRevision(owner));
+  await store.apply(
+    LocalAction(
+      operationId: newId(),
+      target: owner,
+      action: action,
+      baseLocalRevision: base,
+      createdAt: OperationInstant.now(),
+      input: {'synthetic': true},
+    ),
+    (tx) async {
+      await tx.putArtifact(
+        id: 'artifact-$source',
+        bytes: raw,
+        digest: digest,
+        parserVersion: 'synthetic-import/1',
+        format: 'synthetic-import',
+        disposition: 'selected',
+      );
+      final kind = SourceOrigin.sourceKinds.elementAt(
+        RecordKind.values.indexOf(owner.kind),
+      );
+      await tx.mapOrigin(
+        SourceOrigin(
+          profileId: tx.profileId,
+          namespace: 'synthetic-import',
+          sourceKind: kind,
+          externalId: source,
+        ),
+        owner,
+      );
+      await tx.execute(
+        'INSERT INTO source_revisions VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+        [
+          tx.profileId,
+          source,
+          'synthetic-import',
+          kind,
+          source,
+          'artifact-$source',
+          digest,
+          raw,
+          'synthetic-import/1',
+          null,
+          OperationInstant.now().text,
+        ],
+      );
+      for (final ref in refs) {
+        final row = (await tx.record(ref))!;
+        final fields = {
+          ...projectionFields(row),
+          'ancestry_bytes': columns['ancestry_bytes'],
+          'evidence_bytes': columns['evidence_bytes'],
+        };
+        if (ref.kind == RecordKind.workoutSet) {
+          await putWorkoutSet(tx, ref, fields, sourceRevisionId: source);
+        } else {
+          await putDomain(tx, ref, fields, sourceRevisionId: source);
+        }
+      }
+      return {'synthetic': true};
+    },
+  );
+  return columns;
 }
 
 /// Makes the one set of the workout [id] name a selection pin this store

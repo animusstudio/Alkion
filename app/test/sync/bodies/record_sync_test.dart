@@ -572,7 +572,240 @@ void main() {
     });
   });
 
+  group('local provenance', () {
+    test('rows that hold a source revision, ancestry and evidence are sent '
+        'without them, apply on another profile, and keep theirs through a '
+        'download onto them', () async {
+      final server = await serve();
+      final a = await phone(server);
+      final pid = a.store.profileId;
+      final curl = await seedCatalogExercise(
+        a.store,
+        bundle,
+        SyntheticVariant.curl,
+      );
+      final custom = await seedCustomExercise(a.store, bundle, 'Synthetic row');
+      final day = await catalogDay(a.store, 'Synthetic pull day', curl);
+      final id = newId();
+      await finishWorkout(a.store, id, '2026-05-08', custom.selection);
+
+      Future<List<LocalRef>> refs(
+        RecordKind kind,
+        String table,
+        String column,
+        String value,
+      ) async => [
+        for (final row in await a.store.getAll(
+          'SELECT id FROM $table WHERE $column=? ORDER BY id',
+          [value],
+        ))
+          LocalRef(pid, kind, row['id'] as String),
+      ];
+      for (final exercise in [curl.exercise.id, custom.exercise.id]) {
+        final owner = LocalRef(pid, RecordKind.exercise, exercise);
+        await markProvenance(a.store, owner, LocalActionKind.definitionEdit, [
+          owner,
+          ...await refs(
+            RecordKind.trackingContext,
+            'exercise_tracking_contexts',
+            'exercise_id',
+            exercise,
+          ),
+        ]);
+      }
+      final dayRef = LocalRef(pid, RecordKind.trainingDay, day);
+      await markProvenance(a.store, dayRef, LocalActionKind.planEdit, [
+        dayRef,
+        ...await refs(
+          RecordKind.trainingSlot,
+          'day_template_items',
+          'day_template_id',
+          day,
+        ),
+      ]);
+      final workout = LocalRef(pid, RecordKind.workout, id);
+      final marked = await markProvenance(
+        a.store,
+        workout,
+        LocalActionKind.workoutEdit,
+        [
+          workout,
+          ...await refs(RecordKind.workoutSet, 'sets', 'session_id', id),
+        ],
+      );
+
+      const tables = [
+        'exercises',
+        'exercise_tracking_contexts',
+        'day_templates',
+        'day_template_items',
+        'sessions',
+        'sets',
+      ];
+      Future<Map<String, List<Object?>>> provenance(Phone p) async => {
+        for (final table in tables)
+          for (final row in await p.store.getAll(
+            'SELECT id,source_revision_id,ancestry_bytes,evidence_bytes FROM $table ORDER BY id',
+          ))
+            '$table/${row['id']}': [
+              row['source_revision_id'],
+              row['ancestry_bytes'],
+              row['evidence_bytes'],
+            ],
+      };
+      final before = await provenance(a);
+      expect(before.values.every((v) => v.every((c) => c != null)), isTrue);
+      expect(before, hasLength(greaterThanOrEqualTo(tables.length)));
+
+      final sent = await a.synced();
+      expect([sent.sent, sent.applied, sent.waiting], [4, 4, 0]);
+      expect(await marks(a), isEmpty);
+      expect(await a.drift(), isEmpty);
+      expect(await provenance(a), before);
+      final wire = jsonEncode(a.api.pushes);
+      for (final text in [
+        marked['source_revision_id']! as String,
+        'imported_from',
+        'synthetic_evidence',
+      ]) {
+        expect(wire, isNot(contains(text)));
+      }
+
+      final b = await phone(server);
+      final got = await b.synced();
+      expect([got.downloaded, got.keptAside], [4, 0]);
+      expect(
+        (await provenance(b)).values.every((v) => v.every((c) => c == null)),
+        isTrue,
+      );
+      await agree(a, b);
+
+      // B edits each record; A applies the edits over its own rows.
+      await later();
+      final days = DayTemplateRepository.local(b.store);
+      await days.commitPrepared(
+        days.prepareSetActive(
+          day,
+          (await b.row('day_templates', day))!['revision'] as int,
+          false,
+        ),
+      );
+      final bid = b.store.profileId;
+      final exercise = LocalRef(bid, RecordKind.exercise, custom.exercise.id);
+      await rawEdit(b.store, exercise, LocalActionKind.definitionEdit, [
+        (exercise, {'name': 'Synthetic row renamed'}, false),
+      ]);
+      final session = LocalRef(bid, RecordKind.workout, id);
+      await rawEdit(b.store, session, LocalActionKind.workoutEdit, [
+        (session, {'notes': 'Synthetic note'}, false),
+      ]);
+      expect((await b.synced()).sent, 3);
+      final back = await a.synced();
+      expect([back.downloaded, back.keptAside, back.sent], [3, 0, 0]);
+      expect((await a.row('day_templates', day))!['is_active'], 0);
+      expect(
+        (await a.row('exercises', custom.exercise.id))!['name'],
+        'Synthetic row renamed',
+      );
+      expect((await a.row('sessions', id))!['notes'], 'Synthetic note');
+      expect(await provenance(a), before);
+      await agree(a, b);
+    });
+  });
+
   group('Restore my version', () {
+    test(
+      'an exercise deleted elsewhere comes back as a new local edit',
+      () async {
+        final server = await serve();
+        final a = await phone(server);
+        final b = await phone(server);
+        final row = await seedCustomExercise(a.store, bundle, 'Synthetic row');
+        final id = row.exercise.id;
+        await a.synced();
+        await b.synced();
+        await later();
+        final onB = LocalRef(b.store.profileId, RecordKind.exercise, id);
+        await rawEdit(b.store, onB, LocalActionKind.definitionDelete, [
+          (onB, const {}, true),
+        ]);
+        await later();
+        final onA = LocalRef(a.store.profileId, RecordKind.exercise, id);
+        await rawEdit(a.store, onA, LocalActionKind.definitionEdit, [
+          (onA, {'name': 'Synthetic row renamed'}, false),
+        ]);
+        final mine = (await a.built(SyncLocalKind.exercise, id))!.body;
+        await b.synced();
+        final lost = await a.synced();
+        expect(lost.superseded, 1);
+        expect((await a.row('exercises', id))!['deleted'], 1);
+
+        await later();
+        expect(
+          await a.engine.restoreMyVersion(SyncCollection.exercises, id),
+          SyncRecordActionOutcome.done,
+        );
+        expect((await a.row('exercises', id))!['deleted'], 0);
+        expect((await a.built(SyncLocalKind.exercise, id))!.body, mine);
+        expect(mine['name'], 'Synthetic row renamed');
+        expect((await a.synced()).sent, 1);
+        await b.synced();
+        expect((await b.row('exercises', id))!['deleted'], 0);
+        await agree(a, b);
+      },
+    );
+
+    test('a split changed elsewhere comes back with its items as a new local '
+        'edit', () async {
+      final server = await serve();
+      final a = await phone(server);
+      final b = await phone(server);
+      final curl = await seedCatalogExercise(
+        a.store,
+        bundle,
+        SyntheticVariant.curl,
+      );
+      final day = await catalogDay(a.store, 'Synthetic pull day', curl);
+      await a.synced();
+      await b.synced();
+      // An earlier edit here loses to a later one elsewhere.
+      await later();
+      final onA = LocalRef(a.store.profileId, RecordKind.trainingDay, day);
+      await rawEdit(a.store, onA, LocalActionKind.planEdit, [
+        (onA, {'name': 'Synthetic day renamed'}, false),
+      ]);
+      final mine = (await a.built(SyncLocalKind.trainingDay, day))!.body;
+      await later();
+      final onB = LocalRef(b.store.profileId, RecordKind.trainingDay, day);
+      await rawEdit(b.store, onB, LocalActionKind.planEdit, [
+        (onB, {'name': 'Synthetic day elsewhere', 'is_active': 0}, false),
+      ]);
+      await b.synced();
+      final lost = await a.synced();
+      expect(lost.superseded, 1);
+      expect((await a.row('day_templates', day))!['is_active'], 0);
+
+      await later();
+      expect(
+        await a.engine.restoreMyVersion(SyncCollection.splits, day),
+        SyncRecordActionOutcome.done,
+      );
+      final restored = (await a.row('day_templates', day))!;
+      expect(
+        [restored['name'], restored['is_active']],
+        ['Synthetic day renamed', 1],
+      );
+      expect((await a.built(SyncLocalKind.trainingDay, day))!.body, mine);
+      expect((mine['items']! as List), hasLength(1));
+      expect((await a.synced()).sent, 1);
+      await b.synced();
+      expect(
+        (await b.row('day_templates', day))!['name'],
+        'Synthetic day renamed',
+      );
+      await agree(a, b);
+    });
+
     test(
       'E-A18 a workout comes back with its sets as a new local edit',
       () async {
