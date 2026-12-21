@@ -444,7 +444,7 @@ writes for them.
 | `finished_at`, `created_at`, `duration_minutes` | As recorded. |
 | `split_label`, `notes` | Texts of the workout. |
 | `split_id`, `original_split_id` | The split day it counts for, and the one it was started from (kept after that day is deleted). |
-| `selections` | Each catalog selection the sets use, once: `{"id": …, "selection": …}` (section 7.7). Alkion uses the SHA-256 digest of the selection's canonical bytes as `id`; any ID unique in the body works. |
+| `selections` | Each catalog selection the sets use, once: `{"id": …, "selection": …}` (section 7.7). Alkion uses the SHA-256 digest of the selection's canonical bytes as `id`; any ID unique in the body works. An entry never changes once written: the same `id` always means the same selection. A server that merges parts keeps every entry that a set of the result refers to, so a set is never separated from its selection. |
 | `sets` | The live sets in order (parts `sets/<id>`): exercise, tracking context, `block_id` (one block per exercise in the workout), `set_number` (1 or more; 1, 2, 3 … across the whole workout for workouts this app finished), `is_warmup`, `rir`, `selection_id`, `measurements`, the split item it came from and its revision label, `created_at`, `updated_at`, and optional `legacy`. |
 
 `measurements` holds each measured value by metric name (`reported_load`,
@@ -677,7 +677,9 @@ keeps its copy restorable.
   that depend on it.
 - The app keeps every request within the session's limits. It treats a single
   change over `max_change_bytes` as rejected `too_large` without sending it. A
-  request over the limits gets 413 `too_large` and nothing is stored.
+  request over the limits gets 413 `too_large` and nothing is stored. A server
+  that still receives a single change over `max_change_bytes` inside an allowed
+  request answers that change `rejected` with `too_large`.
 
 ## 9. Feed
 
@@ -730,6 +732,8 @@ Schema: [`listing-page.schema.json`](sync-protocol/schemas/listing-page.schema.j
   and from Sync now, to find anything the feed missed.
 - The app lists only the collections the session names. A collection that
   leaves the session is not listed, and its records are not reported missing.
+- A `page` token the server does not recognise gets 400 `invalid_request`; the
+  app then lists that collection again from the start.
 
 ### 10.2 Fetch
 
@@ -748,7 +752,8 @@ Schemas: [`fetch-request.schema.json`](sync-protocol/schemas/fetch-request.schem
   "missing": [ { "collection": "bodyweight", "id": "2026-03-15" } ] }
 ```
 
-- A request names at most the session's `max_fetch` records.
+- A request names at most the session's `max_fetch` records. A longer request
+  gets 413 `too_large` and returns nothing.
 - The answer returns each record the server holds, deleted ones included, in
   the usual envelope, and lists in `missing` every requested record it does not
   hold. A record of a collection the session does not name is reported missing.
