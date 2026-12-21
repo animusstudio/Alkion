@@ -18,7 +18,7 @@ enabled. Final release identity/signing remain separate work.
 Use `make -C app` from the repository root for all local Flutter/Dart work;
 FVM pins Flutter 3.44.0. Use `get` (offline, lock enforced), `analyze`,
 `get-online` only for explicit connected lock-enforced dependency bootstrap,
-`test TEST=--concurrency=2`, focused `test TEST=...`, check-only `format`,
+`test` (the full suite as bundles, see `tool/test_bundles.dart`), focused `test TEST=...`, check-only `format`,
 `build` (Linux), and `build-apk` (debug development flavor). `fmt` requires
 explicit owned FORMAT_FILES; no broad format. Android builds use Java21, the
 existing SDK and an explicit disposable ANDROID_USER_HOME. Never read production
