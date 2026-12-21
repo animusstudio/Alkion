@@ -33,6 +33,8 @@ import 'day_slot_card.dart';
 import 'slot_modes.dart' show hasLoadRow, newSlotDefaults;
 import '../widgets/glyph_loading.dart';
 import 'editor_guard.dart';
+import 'record_hold.dart';
+import 'sync/sync_record_mark.dart';
 import 'plan_save_failed.dart';
 
 // ── DaySlotState ────────────────────────────────────────────────────────────────
@@ -93,7 +95,7 @@ class DayEditor extends StatefulWidget {
   State<DayEditor> createState() => _DayEditorState();
 }
 
-class _DayEditorState extends State<DayEditor> {
+class _DayEditorState extends State<DayEditor> with HoldsRecord {
   // ── lifecycle ─────────────────────────────────────────────────────────────
 
   bool _loaded = false;
@@ -144,6 +146,8 @@ class _DayEditorState extends State<DayEditor> {
     _nameCtrl = TextEditingController();
     _focusCtrl = TextEditingController();
     widget.guard?.isDirty = _isDirty;
+    // A download keeps the server's copy aside while the day is open.
+    holdRecord(RecordKind.trainingDay, widget.id);
     _loadData();
   }
 
@@ -538,6 +542,12 @@ class _DayEditorState extends State<DayEditor> {
     return ListView(
       padding: EdgeInsets.fromLTRB(16, 8, 16, bottomNavInset(context)),
       children: [
+        if (_editId case final id?)
+          SyncRecordMark(
+            kind: RecordKind.trainingDay,
+            id: id,
+            padding: const EdgeInsets.only(bottom: 8),
+          ),
         ExcludeFocus(
           excluding: _controlsLocked,
           child: AbsorbPointer(

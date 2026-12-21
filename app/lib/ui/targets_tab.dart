@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../catalog/catalog_browse.dart';
 import '../catalog_ui/catalog_scope.dart';
 import '../data/models.dart';
+import '../data/records_in_use.dart';
+import '../domain/local_action.dart';
 import '../data/muscle_target_repository.dart';
 import '../data/muscles.dart';
 import '../data/exercise_repository.dart';
@@ -16,6 +18,7 @@ import '../widgets/fit_label.dart';
 import '../widgets/stepper.dart';
 import '../widgets/w_dialog.dart';
 import 'today_labels.dart';
+import 'sync/sync_record_mark.dart';
 
 /// The Targets sub-tab: edit weekly per-muscle set goals.
 ///
@@ -116,6 +119,8 @@ class _TargetsTabState extends State<TargetsTab> {
     }
     setState(() => _writing.add(muscle));
     final recovery = context.read<DomainRecovery?>();
+    final inUse = context.read<RecordsInUse?>();
+    RecordHold? hold;
     try {
       await recovery?.recover();
       var intent = _pending[muscle];
@@ -133,11 +138,15 @@ class _TargetsTabState extends State<TargetsTab> {
         _pending[muscle] = intent;
         if (mounted) setState(() {});
       }
+      // The goal is open in this row while its write runs: a download keeps
+      // the server's copy aside meanwhile (plan E8).
+      hold = inUse?.hold(RecordKind.muscleTarget, intent.action.target.id);
       await _repo.commitPrepared(intent);
       if (identical(_pending[muscle], intent)) _pending.remove(muscle);
     } catch (e) {
       if (mounted) await showWriteFailed(context, e);
     } finally {
+      hold?.release();
       _writing.remove(muscle);
       final next = _queued.remove(muscle);
       if (mounted) {
@@ -189,6 +198,7 @@ class TargetsList extends StatelessWidget {
             writing: writing.contains(muscle),
             unsaved: unsaved.contains(muscle),
             sets: targets[muscle]?.targetSets ?? 0,
+            id: targets[muscle]?.id,
             tokens: tokens,
             onChanged: onChanged,
           ),
@@ -206,8 +216,11 @@ class _TargetRow extends StatelessWidget {
     required this.sets,
     required this.tokens,
     required this.onChanged,
+    this.id,
   });
 
+  /// The stored goal, whose sync note shows under the labels.
+  final String? id;
   final String muscle;
   final CatalogBrowse? browse;
   final bool writing, unsaved;
@@ -258,6 +271,8 @@ class _TargetRow extends StatelessWidget {
                     color: unsaved ? tokens.danger : tokens.faint,
                   ),
                 ),
+                if (id case final id? when id.isNotEmpty)
+                  SyncRecordMark(kind: RecordKind.muscleTarget, id: id),
               ],
             );
             final stepper = SizedBox(
