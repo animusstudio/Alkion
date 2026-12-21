@@ -73,7 +73,9 @@ const _exercise = Exercise(
   isTemplate: false,
 );
 
-/// Two working sets in [selection]'s context, [done] of them logged.
+/// Two working sets in [selection]'s context, [done] of them logged, after
+/// a warm-up still to do: the header counts working sets only, so a count
+/// over all sets would read 1/3 and never reach the check.
 BlockState _block(
   CatalogSelectionEvidence selection, {
   int done = 1,
@@ -83,13 +85,15 @@ BlockState _block(
   resolved: const ResolvedSlot(
     exercise: _exercise,
     workSets: 2,
-    warmupSets: 0,
+    warmupSets: 1,
     repLow: 8,
     repHigh: 10,
     rirLow: 1,
     rirHigh: 2,
   ),
-  warmupSets: [],
+  warmupSets: [
+    syntheticLiveSet('w', selection, load: '20', reps: '8', warmup: true),
+  ],
   workingSets: [
     for (var i = 0; i < 2; i++)
       syntheticLiveSet('s$i', selection, load: '60', reps: '8', done: i < done),

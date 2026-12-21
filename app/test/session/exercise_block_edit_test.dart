@@ -502,6 +502,42 @@ void main() {
     });
   }
 
+  // The exercise's own header closes it over the live set: the ruler is
+  // settled first, so no tick lands in the hidden editor.
+  testWidgets('the exercise header commits and stops a moving ruler before '
+      'it closes the exercise', (tester) async {
+    final block = _block();
+    final set = block.workingSets.last;
+    await tester.pumpWidget(liveHost(block));
+    await tester.pumpAndSettle();
+    final before = set.toJson().toString();
+    await tester.fling(
+      find.byKey(const Key('catalog-ruler-reported_load')),
+      const Offset(-120, 0),
+      3000,
+    );
+    await tester.pump(const Duration(milliseconds: 32));
+    await tester.tap(find.byKey(const ValueKey('block-title-e1')));
+    final committed = set.toJson().toString();
+    expect(committed, isNot(before), reason: 'the fling moved the value');
+    await tester.pump();
+    expect(block.expanded, isFalse);
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(set.toJson().toString(), committed, reason: 'frame $i');
+    }
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(set.toJson().toString(), committed);
+    expect(
+      find.byType(LiveSetCard, skipOffstage: false),
+      findsOneWidget,
+      reason: 'the closed exercise keeps the open set mounted offstage',
+    );
+    expect(find.byType(LiveSetCard), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   // Plan 2026-12-18 D8, D10, A10, A15: the open set can be closed; closed,
   // it is a row like the others, still marked by the rail.
   testWidgets('a closed live set is a row marked by the rail and read as '
