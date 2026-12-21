@@ -1261,10 +1261,6 @@ class _LiveBlockState extends State<_LiveBlock>
     final tokens = context.tokens;
     final l = AppLocalizations.of(context);
     final unit = context.watch<UnitService>();
-    // Pending rows print a seeded load with its unit, so the seed moves to
-    // the displayed unit before this block reads it, whichever of the
-    // header, the blocks and the bar a unit change rebuilds first.
-    this.controller.loadUnit = unit.uLabel;
     final showRir = context.select<SettingsService, bool>(
       (s) => s.rirControls == RirControls.show,
     );
@@ -1462,7 +1458,12 @@ class _LiveLogBarState extends State<_LiveLogBar>
     final controller = this.controller;
     final host = widget.host;
     final unit = context.watch<UnitService>();
-    // The label may name a seeded load: see [_LiveBlockState.build].
+    // Pending rows, this label and the rest row print a seeded load with
+    // its unit. The header moves the seeds to the displayed unit when the
+    // screen opens; on a unit change this bar is rebuilt before the header
+    // and the blocks (it sits highest in the tree), so it moves them here,
+    // before any of the three reads them. Pinned in lb by
+    // `active_session_screen_test.dart`.
     controller.loadUnit = unit.uLabel;
     final live = controller.finishPending ? null : controller.liveSet;
     // With the set closed or its exercise collapsed the label names the
