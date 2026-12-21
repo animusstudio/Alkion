@@ -46,6 +46,7 @@ Widget _harness(
   SettingsService? settings,
   Locale locale = const Locale('en'),
   Brightness brightness = Brightness.dark,
+  UnitService? unit,
 }) {
   return MultiProvider(
     providers: [
@@ -54,7 +55,10 @@ Widget _harness(
       ChangeNotifierProvider<SettingsService>.value(
         value: settings ?? SettingsService(),
       ),
-      ChangeNotifierProvider<UnitService>(create: (_) => UnitService()),
+      if (unit == null)
+        ChangeNotifierProvider<UnitService>(create: (_) => UnitService())
+      else
+        ChangeNotifierProvider<UnitService>.value(value: unit),
     ],
     child: MaterialApp(
       theme: buildTheme(brightness, accents[0]),
@@ -1591,6 +1595,79 @@ void main() {
       await _teardown(tester);
     },
   );
+
+  for (final unit in Unit.values) {
+    testWidgets(
+      'a seeded set (no plan values, no history) shows no — on either ruler '
+      'and logs from the bar without the required notice (${unit.name})',
+      (tester) async {
+        real.setPhone(tester, width: 412);
+        final units = UnitService();
+        addTearDown(units.dispose);
+        // Unbound display units: the switch applies, its write is refused.
+        await units.setUnit(unit).catchError((_) {});
+        final controller = ActiveSessionController();
+        addTearDown(controller.dispose);
+        // Built before the screen in kg, as the launcher builds it.
+        final block = buildCatalogBlock(
+          resolved: const ResolvedSlot(
+            exercise: _compound,
+            workSets: 2,
+            warmupSets: 0,
+            repLow: 8,
+            repHigh: 12,
+            rirLow: null,
+            rirHigh: null,
+          ),
+          selection: _typedEvidence().selection,
+          repRange: (low: 10, high: 12),
+        );
+        controller.seedForTest(_draftWith([block]));
+        await tester.pumpWidget(_harness(controller, unit: units));
+        await tester.pump(const Duration(milliseconds: 400));
+        final set = block.workingSets.first;
+        // The screen opens the seed in the displayed unit.
+        expect(controller.loadUnit, unit.name);
+        for (final metric in ['reported_load', 'repetitions']) {
+          final ruler = tester.widget<RulerPicker>(
+            find.byKey(ValueKey('catalog-ruler-$metric')),
+          );
+          expect(ruler.format(ruler.value), isNot('—'), reason: metric);
+          expect(
+            ruler.format(ruler.value),
+            metric == 'repetitions' ? '10' : '0',
+          );
+        }
+        await tester.tap(find.byKey(const Key('log-set-bar')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        final l = lookupAppLocalizations(const Locale('en'));
+        expect(find.text(l.catalogRequired), findsNothing);
+        expect(set.done, isTrue);
+        // Stored as typing 0 and 10 in the displayed unit would store.
+        expect(
+          set.catalog!.storedBytes,
+          CatalogSetEvidence(
+            selection: set.catalog!.selection,
+            metrics: {
+              'reported_load': CatalogMetricEvidence.fromInput(
+                '0',
+                metric: 'reported_load',
+                unit: unit.name,
+              ),
+              'repetitions': CatalogMetricEvidence.fromInput(
+                '10',
+                metric: 'repetitions',
+                unit: 'count',
+              ),
+            },
+          ).storedBytes,
+        );
+        expect(tester.takeException(), isNull);
+        await _teardown(tester);
+      },
+    );
+  }
 
   testWidgets(
     'backgrounded, the open screen leaves the rest end to the notification',
