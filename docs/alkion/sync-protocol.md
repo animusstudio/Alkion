@@ -10,8 +10,9 @@ are the server's business: Alkion sends what changed, adopts what the server
 answers and downloads what changed on the server. Animus is one example of a
 server; a small self-hosted server with no sign-in at all is another.
 
-Status: version 1, a draft defined together with the app's sync work. Nothing in
-the app speaks it yet.
+Status: version 1, a draft defined together with the app's sync work. The app
+speaks only discovery, sign-in and the session so far, in builds made with the
+`ALKION_SYNC` flag; no records move yet.
 
 The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119 and RFC 8174.
 
