@@ -542,6 +542,8 @@ app already writes:
 - Version 2 adds `musclePinNamespace`, `musclePinDigest` and `executionSha256`,
   which name the muscle data the app resolved from its catalog.
 - `contextRevision`, `bindingRevision` and `variantRevision` are opaque labels.
+  A label written as a number and the same digits written as text are the same
+  label.
 - **A selection is self-contained evidence.** An app MUST NOT check a downloaded
   selection against its own revision history or local IDs; it checks it only
   against itself and its bundled catalog, found by catalog namespace and variant
@@ -632,6 +634,10 @@ server MAY ignore `parts` and `base_version` entirely.
 - **Replay:** a change ID the server already answered, with the same bytes, gets
   the original answer again, with the record as that answer gave it, even if the
   record changed since. Nothing is stored twice.
+- **Plain JSON only.** A change is interoperable JSON (RFC 7493): no duplicate
+  member names, no unpaired surrogates in strings, and no number that a double
+  cannot hold exactly. A server may answer a change that breaks this `rejected`
+  with `invalid_body`; it must not store an altered copy.
 - **Reuse:** a known change ID with different bytes is answered `rejected` with
   the reason `change_id_reused`. Nothing is stored for it.
 - A server MUST remember the change IDs it answered at least for the life of the
@@ -686,6 +692,12 @@ keeps its copy restorable.
 - The app sends an exercise, deleted or not, before any workout or split that
   references it. When a change is rejected, the app holds back only the changes
   that depend on it.
+- A server that cannot read one change, but can read its change ID, answers
+  that change `rejected` with `invalid_body` and goes on. It answers 400 for
+  the whole request only when the request is not a list of changes or a change
+  has no readable ID. After a 400 on a push of several changes, the app sends
+  them one request each; a change that gets 400 on its own is treated as
+  rejected `invalid_body`.
 - The app keeps every request within the session's limits. It treats a single
   change over `max_change_bytes` as rejected `too_large` without sending it. A
   request over the limits gets 413 `too_large` and nothing is stored. A server
@@ -743,6 +755,9 @@ Schema: [`listing-page.schema.json`](sync-protocol/schemas/listing-page.schema.j
   and from Sync now, to find anything the feed missed.
 - The app lists only the collections the session names. A collection that
   leaves the session is not listed, and its records are not reported missing.
+- When a collection appears in the session that was not there before, the app
+  lists it in that same cycle. A feed may leave out changes made while the
+  caller could not read a collection, so the listing is how they arrive.
 - A `page` token the server does not recognise gets 400 `invalid_request`; the
   app then lists that collection again from the start.
 
