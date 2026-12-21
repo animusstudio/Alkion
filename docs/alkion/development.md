@@ -269,6 +269,21 @@ Profile close waits for the running cycle before the store closes.
   - When a change is answered again with its first answer while a newer server
     copy was kept aside, the record is fetched again in that cycle. If the app
     stops between the two, the next full check (daily, or Sync now) fetches it.
+  - A catalog selection names its binding and tracking context by revision
+    label, and a phone resolves a label only to a revision whose content it
+    holds (`sync_revision_origins.label`). A selection naming content the
+    joining phone never received, such as a context state the server had
+    already replaced when that phone joined, cannot be validated there: the
+    workouts and plans that quote it arrive and show, but using that
+    selection again (a History edit of those sets, new work with it) is
+    refused on that phone. Current labels resolve.
+  - A downloaded selection's muscle pin is rebuilt from the bundled catalog
+    the host passes to the formats, and only when that catalog rebuilds it
+    exactly; when an engine is made, the pins the exercise setups quote are
+    rebuilt the same way. Without such a catalog the records still arrive
+    and stay byte-equal, and picking the exercise fails with
+    `catalog_missing_pin`. Plan slots and sets quoting a pin that no setup
+    quotes are not rebuilt then, nor are execution pins.
 - Requests go through `SyncApi` (`sync_api.dart`); its one implementation,
   `lib/sync/adapters/http_sync_api.dart`, sends through the connection's
   `SyncTransport`. `syncEngineFor` (`lib/sync/engine_binding.dart`) builds the
