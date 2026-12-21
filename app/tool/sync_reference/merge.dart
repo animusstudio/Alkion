@@ -85,3 +85,34 @@ const _arrayKeys = {
 
 bool _splittable(Object? list) =>
     list is List && list.every((e) => e is Map && e['id'] is String);
+
+/// Workout `selections` entries never change once written (same `id`, same
+/// selection), so a merge takes their union by `id` from the base and both
+/// sides and keeps those a set of the result names. A set is never separated
+/// from its selection.
+Map<String, Object?> keepSelections(
+  Map<String, Object?> merged,
+  List<Map<String, Object?>> sources,
+) {
+  if (!sources.any((b) => b['selections'] is List)) return merged;
+  final union = <String, Object?>{};
+  for (final body in sources) {
+    for (final entry in (body['selections'] as List?) ?? const []) {
+      if (entry is Map && entry['id'] is String) {
+        union.putIfAbsent(entry['id'] as String, () => entry);
+      }
+    }
+  }
+  final used = {
+    for (final set in (merged['sets'] as List?) ?? const [])
+      if (set is Map && set['selection_id'] is String)
+        set['selection_id'] as String,
+  };
+  return {
+    ...merged,
+    'selections': [
+      for (final e in union.entries)
+        if (used.contains(e.key)) e.value,
+    ],
+  };
+}

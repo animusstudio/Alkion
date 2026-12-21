@@ -338,15 +338,22 @@ class ReferenceServer {
       return _error(res, 400, 'invalid_request', message: 'No changes list.');
     }
     if (changes.length > maxChanges) return _error(res, 413, 'too_large');
+    // A change with no usable ID cannot be answered, so the request is
+    // malformed as a whole. Any other fault rejects only that change.
     for (final change in changes) {
-      final problem = _checkChange(change);
-      if (problem != null) {
-        return _error(res, 400, 'invalid_request', message: problem);
+      if (change is! Map ||
+          change['change_id'] is! String ||
+          !_uuid.hasMatch(change['change_id'] as String)) {
+        return _error(
+          res,
+          400,
+          'invalid_request',
+          message: 'A change has no lowercase UUID change_id.',
+        );
       }
     }
     final results = [
-      for (final change in changes)
-        _applyChange(change as Map<String, Object?>),
+      for (final change in changes) _answer(change as Map<String, Object?>),
     ];
     _save();
     _send(res, 200, {'results': results});
@@ -358,12 +365,18 @@ class ReferenceServer {
   static final _recordId = RegExp(r'^[A-Za-z0-9._~-]{1,64}$');
   static final _instant = RegExp(r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$');
 
-  String? _checkChange(Object? change) {
-    if (change is! Map) return 'A change is not an object.';
-    if (change['change_id'] is! String ||
-        !_uuid.hasMatch(change['change_id'] as String)) {
-      return 'change_id is not a lowercase UUID.';
-    }
+  Map<String, Object?> _answer(Map<String, Object?> change) {
+    final problem = _checkChange(change);
+    if (problem == null) return _applyChange(change);
+    return _result(
+      change['change_id']! as String,
+      'rejected',
+      _records['${change['collection']}/${change['id']}'],
+      extra: {'reason': 'invalid_body', 'detail': problem},
+    );
+  }
+
+  String? _checkChange(Map<Object?, Object?> change) {
     if (!syncCollections.contains(change['collection'])) {
       return 'Unknown collection.';
     }
@@ -483,15 +496,19 @@ class ReferenceServer {
           ? finish(cur, sent, false, edited)
           : _result(changeId, 'superseded', cur);
     }
-    final merged = joinParts(
+    final baseBody = base as Map<String, Object?>;
+    var merged = joinParts(
       collection,
       mergeParts(
-        splitParts(collection, base as Map<String, Object?>),
+        splitParts(collection, baseBody),
         splitParts(collection, cur.body),
         splitParts(collection, sent),
         mineWins: mineWins,
       ),
     );
+    if (collection == 'workouts') {
+      merged = keepSelections(merged, [baseBody, cur.body, sent]);
+    }
     return finish(cur, merged, false, laterEdit);
   }
 

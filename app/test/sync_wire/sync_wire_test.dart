@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../tool/sync_reference/canonical_json.dart';
 import '../../tool/sync_reference/reference_server.dart';
 import 'wire_support.dart';
 
@@ -9,6 +10,10 @@ import 'wire_support.dart';
 /// "what a server must do" table. Set ALKION_SYNC_WIRE_URL to test another
 /// server; otherwise the reference server runs in-process.
 void main() {
+  // An external server may merge where the reference applies as sent.
+  final Matcher applied = isExternal
+      ? isIn(['applied', 'merged'])
+      : equals('applied');
   late Target target;
   late WireClient c;
   setUpAll(() async {
@@ -95,14 +100,18 @@ void main() {
       expect(await held('goals', id), record);
     });
 
-    test('the same change ID and bytes replays the first answer', () async {
+    // Replays a change after the record moved on; [rewrite] turns the exact
+    // bytes of the first push into the bytes of the replay.
+    Future<void> replayAfterEdit(String Function(String bytes) rewrite) async {
       final id = uuid();
       final first = change('goals', id, goalBody(10), editedAt: at(1));
-      final firstAnswer = await pushOne(first);
+      final firstBytes = '{"changes":[${canonicalJson(first)}]}';
+      final firstPush = await c.push(const [], rawBody: firstBytes);
+      expect(firstPush.status, 200, reason: firstPush.text);
+      final firstAnswer = firstPush.result(0);
       final feedEnd = await c.feedEnd();
 
-      // Another edit moves the record on, then the first change comes again,
-      // this time with members in another order and with spaces.
+      // Another edit moves the record on, then the first change comes again.
       final second = await pushOne(
         change(
           'goals',
@@ -113,10 +122,7 @@ void main() {
         ),
       );
       expect(second['result'], isIn(['applied', 'merged']));
-      final reordered = jsonEncode({
-        'changes': [Map.fromEntries(first.entries.toList().reversed)],
-      }).replaceAll(',"', ', "');
-      final replay = await c.push(const [], rawBody: reordered);
+      final replay = await c.push(const [], rawBody: rewrite(firstBytes));
       expect(replay.status, 200, reason: replay.text);
       expect(replay.result(0), firstAnswer);
 
@@ -126,7 +132,28 @@ void main() {
         after.where((r) => r['id'] == id).map((r) => r['version']).toSet(),
         {(second['record']! as Map)['version']},
       );
-    });
+    }
+
+    test(
+      'the same change ID and bytes replays the first answer',
+      () => replayAfterEdit((bytes) => bytes),
+    );
+
+    test(
+      'the same change in other key order and spacing replays too',
+      () => replayAfterEdit(
+        (bytes) => jsonEncode({
+          'changes': [
+            Map.fromEntries(
+              ((jsonDecode(bytes) as Map)['changes'] as List).single.entries
+                  .toList()
+                  .reversed,
+            ),
+          ],
+        }).replaceAll(',"', ', "'),
+      ),
+      skip: isExternal ? onlyInProcess : null,
+    );
 
     test('the same change ID with other bytes is rejected as reused', () async {
       final id = uuid();
@@ -145,6 +172,34 @@ void main() {
       );
       expect((await held('goals', id))!['body'], goalBody(10));
     });
+
+    test(
+      'a malformed change is rejected alone and the rest are processed',
+      () async {
+        final good1 = uuid();
+        final good2 = uuid();
+        final bad = change('goals', uuid(), goalBody(1));
+        bad['body'] = 'not an object';
+        final res = await c.push([
+          change('goals', good1, goalBody(1)),
+          bad,
+          change('goals', good2, goalBody(2)),
+        ]);
+        expect(res.status, 200, reason: res.text);
+        expect(res.result(0)['result'], 'applied');
+        expect(res.result(1)['result'], 'rejected');
+        expect(res.result(1)['reason'], 'invalid_body');
+        expect(res.result(1)['change_id'], bad['change_id']);
+        expect(res.result(2)['result'], 'applied');
+        expect(await held('goals', good2), isNotNull);
+
+        // A request that is not valid as a whole is a 400.
+        final whole = await c.push(const [], rawBody: '{"changes": 5}');
+        expect(whole.status, 400);
+        expect(whole.map['error'], 'invalid_request');
+      },
+      skip: isExternal ? onlyInProcess : null,
+    );
 
     test('a batch over max_changes is refused and nothing is stored', () async {
       final max = c.limits['max_changes']! as int;
@@ -169,7 +224,7 @@ void main() {
       final result = await pushOne(
         change('goals', id, goalBody(0), kind: 'delete', editedAt: at(3)),
       );
-      expect(result['result'], 'applied');
+      expect(result['result'], applied);
       final record = result['record']! as Map;
       expect(record['deleted'], true);
       expect(record['body'], goalBody(0));
@@ -199,7 +254,7 @@ void main() {
           editedAt: at(2),
         ),
       );
-      expect(revived['result'], 'applied');
+      expect(revived['result'], applied);
       final record = revived['record']! as Map;
       expect(record['deleted'], false);
       expect(record['body'], goalBody(9));
@@ -627,6 +682,70 @@ void main() {
         ]);
         expect(delete.result(0)['result'], isIn(['applied', 'merged']));
         expect((delete.result(0)['record']! as Map)['deleted'], true);
+      });
+
+      test('two sets that each bring a new selection both keep it', () async {
+        Map<String, Object?> sel(String id) => {
+          'id': id,
+          'selection': {'format': 'alkion-catalog-selection', 'version': 1},
+        };
+        Map<String, Object?> set(String id, String selection) => {
+          'id': id,
+          'set_number': 1,
+          'selection_id': selection,
+        };
+        Map<String, Object?> body(List<String> selections, List sets) => {
+          'format': 'alkion-workout',
+          'version': 1,
+          'date': '2026-03-14',
+          'selections': [for (final id in selections) sel(id)],
+          'sets': sets,
+        };
+        final id = uuid();
+        final base = body(['sel-a'], [set('set-1', 'sel-a')]);
+        final v1 =
+            ((await a.push([change('workouts', id, base)])).result(0)['record']!
+                    as Map)['version']
+                as String;
+        await a.push([
+          change(
+            'workouts',
+            id,
+            body(
+              ['sel-a', 'sel-c'],
+              [set('set-1', 'sel-a'), set('set-3', 'sel-c')],
+            ),
+            baseVersion: v1,
+            editedAt: at(1),
+          ),
+        ]);
+        final res = await b.push([
+          change(
+            'workouts',
+            id,
+            body(
+              ['sel-a', 'sel-d'],
+              [set('set-1', 'sel-a'), set('set-4', 'sel-d')],
+            ),
+            baseVersion: v1,
+            editedAt: at(2),
+          ),
+        ]);
+        expect(res.result(0)['result'], 'merged');
+        final merged = (res.result(0)['record']! as Map)['body']! as Map;
+        final sets = merged['sets']! as List;
+        expect(sets.map((x) => (x as Map)['id']).toSet(), {
+          'set-1',
+          'set-3',
+          'set-4',
+        });
+        final selections = (merged['selections']! as List)
+            .map((x) => (x as Map)['id'])
+            .toSet();
+        for (final x in sets) {
+          expect(selections, contains((x as Map)['selection_id']));
+        }
+        expect(selections, {'sel-a', 'sel-c', 'sel-d'});
       });
 
       test('restore revives a deleted record', () async {
