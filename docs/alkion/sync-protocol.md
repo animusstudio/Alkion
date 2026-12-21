@@ -377,9 +377,17 @@ exercise ID `46f25335-af1a-5d47-abdb-f65fc4c4e821`; the goal for
 `example-muscle` has the ID `abd2cecf-f490-5421-94f1-96ea07434ded`.
 
 The app allows one live goal per muscle and one live weigh-in per day, so these
-keys are natural. If a phone holds more than one live weigh-in for one day (for
-example from an old import), the app sends the most recently edited one and
-keeps the others local and marked.
+keys are natural. A phone can still hold several local records for one derived
+wire ID: a weigh-in that was logged, deleted and logged again on the same day,
+or several live weigh-ins from an old import. Exactly one local record speaks
+for each wire ID: the live one if there is one, otherwise the most recently
+edited. The others are never sent. Deleted ones are left out silently; extra
+live ones stay local and marked. So a push never carries two changes for the
+same wire ID.
+
+"Last saw deleted" is judged per wire ID, not per local record. When the server
+holds a wire ID as deleted and the phone has a new live record for it, the app
+sends that record as `restore` (section 8.1).
 
 ## 7. Bodies
 
