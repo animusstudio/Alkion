@@ -155,8 +155,39 @@ The isolated body-preview build still cannot enable Animus.
 
 The engine of the [sync engine plan](../plans/2026-12-21-sync-engine.md) lives in
 `app/lib/sync/engine/` and imports only `dart:` libraries and `package:crypto`
-(`test/sync/boundary_test.dart`). It is not started by the app yet: the scheduler
-task calls it. Until then it runs only in tests.
+(`test/sync/boundary_test.dart`).
+
+The scheduler (`app/lib/sync/scheduler.dart`, no Flutter imports) runs it.
+`ProfileSyncHost` (`app/lib/sync/profile_sync.dart`) creates one engine and
+scheduler for the open profile, but only when `ALKION_SYNC` is on and the
+connection is signed in; otherwise nothing is created, no timer runs and no
+request is made. It starts them at app start or when a sign-in completes, and
+ends them on Disconnect, Change server, another account and profile close.
+Profile close waits for the running cycle before the store closes.
+
+- Triggers: start, resume from the background, a finished workout (one call
+  in `finishWorkout`), a local edit five seconds after the last one (found by
+  watching the local revision history, so no write path changes), every five
+  minutes while the app is in front, and Sync now (`syncNow()`, which also
+  lists every collection). Nothing runs in the background. The connection
+  returning has no signal of its own: resume and the retry timer cover it.
+- One cycle at a time: triggers during a cycle cause exactly one more cycle
+  afterwards.
+- Retry after a failure: 30 seconds, doubling, at most fifteen minutes. A
+  server's `retry_after` is honoured within that limit. A success returns to
+  the five-minute rhythm. While a retry waits, edits wait for it; a finish,
+  a resume and Sync now run at once.
+- Pause: a paused cycle (Sign in again, not allowed, the merge question)
+  stops automatic cycles and keeps every waiting change. Sign in again also
+  shows on the connection. Signing in again or Sync now resumes.
+- Tokens: the engine's `SyncAuthorization` comes from the connection
+  controller. It refreshes before expiry and once after a 401, sharing the
+  controller's single in-flight refresh and its fencing.
+- Busy records: `RecordsInUse` (`app/lib/data/records_in_use.dart`) holds the
+  workout in progress with its exercises and editors' holds. A setting is
+  busy while its save is owed. A setting a cycle applied reloads the
+  preferences. A local preference save that meets a row only a sync cycle
+  changed is rebuilt on it: the user's keys win.
 
 - `SyncEngine.runCycle()` runs one whole cycle (session, first connection or new
   collections, local changes, push, feed, the full check when due, copies kept
