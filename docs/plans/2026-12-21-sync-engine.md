@@ -10,7 +10,7 @@ After the connection plan the app can sign in to a server but moves no data. Aft
 ## Decisions
 
 - **E1 Where the code lives.** A Flutter-free engine under `app/lib/sync/engine/`, the body formats under `app/lib/sync/bodies/`, the scheduler beside them. The engine reaches the profile store through one narrow interface, so a later background worker can call it. Screens stay in `lib/ui/`.
-- **E2 One forward migration, ID 10.** It only adds: sync state per server and account (epoch, cursor, last success, last full check); per-record state (wire ID, local ID, last version seen, what was last settled); frozen changes with their exact bytes and answers; server copies kept aside with the reason; revision history for the synced settings; a place for the finish-time evidence that today lives only in the change journal. No existing table changes shape and no row is rewritten. The old connection's tables stay.
+- **E2 One forward migration, ID 10.** It only adds: sync state per server and account (epoch, cursor, last success, last full check); per-record state (wire ID, local ID, the version the local copy is built on, what was last settled); frozen changes with their exact bytes and answers; server copies kept aside with the reason; revision history for the synced settings; a place for the finish-time evidence that today lives only in the change journal. No existing table changes shape and no row is rewritten. The old connection's tables stay.
 - **E3 Local IDs never change.** Wire IDs are derived as the protocol defines and translated at the engine's edge. Exactly one local record speaks for a derived wire ID; extra live ones stay local and marked.
 - **E4 Finding what changed.** The engine reads the append-only revision history from a stored position. Repositories and their write paths are not changed; they only nudge the scheduler.
 - **E5 A change is frozen before it is sent.** Its bytes are stored, resent unchanged until answered, and an edit made meanwhile becomes the next change on top of the answer.
@@ -106,6 +106,7 @@ Sync while the app is closed, real-time push, editing on a server's own screens,
 
 | Task | State |
 | --- | --- |
-| C1 | Done 2026-12-21: migration 10, the engine's storage interface, backup and restore handling; review pending |
+| C1 | Done 2026-12-21: migration 10, the engine's storage interface, backup and restore handling; reviewed, no blocking finding, test fixes applied |
 | C2 | Done 2026-12-21: the engine core with its body-format and API interfaces, the HTTP adapter, the server-record write path and a small additive amendment of migration 10; stand-in tests against the reference server with both policies. Follow-ups the same day: the base of the next change (protocol 8.2), unknown members kept aside like an unknown version (protocol 7.8), a removed part stays removed in the reference server's merging policy (E-A19, both orders), and the unused origin writer removed from the storage interface; review pending |
-| C3–C7 | Not started |
+| C3–C5 | Started 2026-12-21, side by side |
+| C6, C7 | Not started |
