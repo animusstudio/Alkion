@@ -6,6 +6,7 @@ import 'package:alkion/main.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/store/generation_selection.dart';
 import 'package:alkion/store/local_store.dart';
+import 'package:alkion/store/schema.dart';
 import 'package:alkion/ui/alkion_recovery/legacy_profile_screen.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:flutter/widgets.dart';
@@ -34,6 +35,10 @@ Future<Map<String, dynamic>> _row(
 
 Matcher _refusal(String category) =>
     isA<StoreException>().having((e) => e.category, 'category', category);
+
+/// The tables migration 10 adds on the launch that opens the kept
+/// generation; their rows derive from the ones compared.
+const _migration10 = {...syncStateTables, ...syncHistoryTables};
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -168,13 +173,14 @@ void main() {
       expect(runtime.store.token.generation, kept);
       expect(runtime.workflowNotices.value, isEmpty);
       await expectResumedAndWritable(runtime, draft, kept);
-      // The launch changed only the stamps; the migration to 8 adds only
-      // its own history row.
+      // The launch changed only the stamps; the migrations add only their
+      // history rows and migration 10's tables.
       expectOnlyAdopted(
         before,
         atOpen,
         to: kept,
         ignoring: const {'schema_migrations'},
+        added: _migration10,
       );
 
       // A second launch finds nothing to adopt and writes nothing.
@@ -227,6 +233,7 @@ void main() {
           atOpen,
           to: kept,
           ignoring: const {'schema_migrations'},
+          added: _migration10,
         );
       },
     );

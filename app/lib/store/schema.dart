@@ -4,9 +4,9 @@ import 'package:crypto/crypto.dart';
 /// Forward IDs are reserved: 1 foundation, 2 domain adapters, 3 workout,
 /// 4 flexible prescriptions, 5 catalog execution, 6 remote recovery,
 /// 7 remote attachment release, 8 compatibility view removal, 9 storage
-/// footprint. Migration statements and resulting shapes for IDs 1–8 remain
-/// frozen.
-const currentSchemaVersion = 9;
+/// footprint, 10 sync engine. Migration statements and resulting shapes for
+/// IDs 1–9 remain frozen.
+const currentSchemaVersion = 10;
 const alkionApplicationId = 0x414C4B31;
 const reservedMigrationIds = {
   2: 'domains',
@@ -17,6 +17,7 @@ const reservedMigrationIds = {
   7: 'animus-attachment-release',
   8: 'compat-view-removal',
   9: 'storage-footprint',
+  10: 'sync-engine',
 };
 
 const foundationDomainTables = [
@@ -95,9 +96,37 @@ const remoteRecoveryPreservedTables = [
   ...catalogPreservedTables,
   ...remoteRecoveryTables,
 ];
-const preservedTables = [
+const attachmentReleasePreservedTables = [
   ...remoteRecoveryPreservedTables,
   ...attachmentReleaseTables,
+];
+
+/// The sync engine's sync state (migration 10): per server and account,
+/// never user work. A backup does not carry its rows and a restore drops
+/// them ([syncStateTables] in `sync_tables.dart`).
+const syncStateTables = [
+  'sync_accounts',
+  'sync_records',
+  'sync_changes',
+  'sync_change_answers',
+  'sync_change_states',
+  'sync_kept_aside',
+];
+
+/// The user's own data that migration 10 adds: where a local revision came
+/// from, the synced settings' history and the finish-time evidence. Backups
+/// carry them.
+const syncHistoryTables = [
+  'sync_revision_origins',
+  'sync_setting_revisions',
+  'sync_finish_times',
+];
+
+/// Every table at the latest schema.
+const preservedTables = [
+  ...attachmentReleasePreservedTables,
+  ...syncStateTables,
+  ...syncHistoryTables,
 ];
 List<String> preservedTablesAt(int version) => version < 5
     ? foundationPreservedTables
@@ -105,6 +134,8 @@ List<String> preservedTablesAt(int version) => version < 5
     ? catalogPreservedTables
     : version == 6
     ? remoteRecoveryPreservedTables
+    : version < syncEngineVersion
+    ? attachmentReleasePreservedTables
     : preservedTables;
 
 final schemaStatements = <String>[
@@ -385,7 +416,7 @@ final class SchemaRegistry {
             r'^[0-9a-f]{64}$',
           ).hasMatch(migrations[i].expectedSchemaDigest)) {
         throw const FormatException(
-          'Contiguous qualified migration IDs 1–9 required',
+          'Contiguous qualified migration IDs 1–10 required',
         );
       }
     }
@@ -774,7 +805,172 @@ SchemaRegistry storageFootprintSchemaRegistry() => SchemaRegistry(
   ],
 );
 
+/// The version that adds the sync engine's storage (sync engine plan E2):
+/// tables, indexes and triggers only. No existing table changes shape and no
+/// existing row is rewritten or deleted; the open compares every existing
+/// table's row digests before and after inside the migration transaction.
+const syncEngineVersion = 10;
+
+const _syncCollections =
+    "CHECK(collection IN ('exercises','splits','workouts','bodyweight','goals','settings'))";
+
+/// Migration 10. Sync state lives per server and account in
+/// `sync_accounts`; the other sync-state tables name an account by its
+/// `account_ref` through a deferred key. A frozen change's bytes and its
+/// answer are immutable evidence: an update always fails, and a delete only
+/// succeeds once its account row is gone in the same transaction (the purge
+/// of the whole account's sync state, which backup and restore use). The
+/// setting revisions are seeded from the stored settings and the finish
+/// times from the journal's finish actions; a trigger keeps the finish
+/// times for new finishes.
+final syncEngineMigrationStatements = <String>[
+  '''CREATE TABLE sync_accounts (
+    profile_id TEXT NOT NULL REFERENCES profile_state(profile_id),
+    account_ref INTEGER NOT NULL CHECK(account_ref>=1),
+    server_address TEXT NOT NULL, server_id TEXT NOT NULL, account_id TEXT NOT NULL,
+    epoch TEXT, feed_cursor TEXT, last_success_at TEXT, last_full_check_at TEXT,
+    first_connection_done INTEGER NOT NULL CHECK(first_connection_done IN (0,1)),
+    record_position INTEGER NOT NULL CHECK(record_position>=0),
+    setting_position INTEGER NOT NULL CHECK(setting_position>=0),
+    merge_answer TEXT CHECK(merge_answer IN ('merge','decline')), merge_answered_at TEXT,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+    CHECK((merge_answer IS NULL)=(merge_answered_at IS NULL)),
+    PRIMARY KEY(profile_id,account_ref),
+    UNIQUE(profile_id,server_address,server_id,account_id))''',
+  '''CREATE TABLE sync_records (
+    profile_id TEXT NOT NULL, account_ref INTEGER NOT NULL,
+    collection TEXT NOT NULL $_syncCollections, wire_id TEXT NOT NULL,
+    local_kind TEXT CHECK(local_kind IN ('exercise','trainingDay','workout','bodyweight','muscleTarget','setting')),
+    local_id TEXT, server_version TEXT, server_deleted INTEGER CHECK(server_deleted IN (0,1)),
+    settled_revisions BLOB, settled_at TEXT,
+    rejected_change_id TEXT, rejected_reason TEXT, rejected_detail BLOB, rejected_at TEXT,
+    missing_since TEXT, updated_at TEXT NOT NULL,
+    CHECK((local_kind IS NULL)=(local_id IS NULL)),
+    CHECK((server_version IS NULL)=(server_deleted IS NULL)),
+    CHECK((settled_revisions IS NULL)=(settled_at IS NULL)),
+    CHECK((rejected_reason IS NULL)=(rejected_at IS NULL)),
+    PRIMARY KEY(profile_id,account_ref,collection,wire_id),
+    FOREIGN KEY(profile_id,account_ref) REFERENCES sync_accounts(profile_id,account_ref) DEFERRABLE INITIALLY DEFERRED)''',
+  'CREATE INDEX sync_records_local ON sync_records(profile_id,account_ref,local_kind,local_id)',
+  '''CREATE TABLE sync_changes (
+    profile_id TEXT NOT NULL, change_id TEXT NOT NULL, account_ref INTEGER NOT NULL,
+    collection TEXT NOT NULL $_syncCollections, wire_id TEXT NOT NULL,
+    base_version TEXT, change_bytes BLOB NOT NULL, local_revisions BLOB NOT NULL,
+    frozen_at TEXT NOT NULL, PRIMARY KEY(profile_id,change_id),
+    FOREIGN KEY(profile_id,account_ref) REFERENCES sync_accounts(profile_id,account_ref) DEFERRABLE INITIALLY DEFERRED)''',
+  'CREATE INDEX sync_changes_record ON sync_changes(profile_id,account_ref,collection,wire_id)',
+  '''CREATE TABLE sync_change_answers (
+    profile_id TEXT NOT NULL, change_id TEXT NOT NULL, answer_bytes BLOB NOT NULL,
+    answered_at TEXT NOT NULL, PRIMARY KEY(profile_id,change_id),
+    FOREIGN KEY(profile_id,change_id) REFERENCES sync_changes(profile_id,change_id))''',
+  '''CREATE TABLE sync_change_states (
+    profile_id TEXT NOT NULL, change_id TEXT NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('waiting','sent','answered','retired')),
+    sent_at TEXT, updated_at TEXT NOT NULL, PRIMARY KEY(profile_id,change_id),
+    FOREIGN KEY(profile_id,change_id) REFERENCES sync_changes(profile_id,change_id))''',
+  'CREATE INDEX sync_change_states_state ON sync_change_states(profile_id,state)',
+  '''CREATE TABLE sync_kept_aside (
+    profile_id TEXT NOT NULL, account_ref INTEGER NOT NULL,
+    collection TEXT NOT NULL $_syncCollections, wire_id TEXT NOT NULL,
+    server_version TEXT NOT NULL, record_bytes BLOB NOT NULL,
+    reason TEXT NOT NULL CHECK(reason IN ('local_work','missing_dependency','unknown_body','malformed_body')),
+    kept_at TEXT NOT NULL, PRIMARY KEY(profile_id,account_ref,collection,wire_id),
+    FOREIGN KEY(profile_id,account_ref) REFERENCES sync_accounts(profile_id,account_ref) DEFERRABLE INITIALLY DEFERRED)''',
+  '''CREATE TABLE sync_revision_origins (
+    profile_id TEXT NOT NULL, kind TEXT NOT NULL, record_id TEXT NOT NULL,
+    revision INTEGER NOT NULL, server_address TEXT NOT NULL, server_id TEXT NOT NULL,
+    account_id TEXT NOT NULL, collection TEXT NOT NULL $_syncCollections,
+    wire_id TEXT NOT NULL, server_version TEXT NOT NULL, applied_at TEXT NOT NULL,
+    PRIMARY KEY(profile_id,kind,record_id,revision),
+    FOREIGN KEY(profile_id,kind,record_id,revision) REFERENCES record_revisions(profile_id,kind,record_id,revision) DEFERRABLE INITIALLY DEFERRED)''',
+  '''CREATE TABLE sync_setting_revisions (
+    profile_id TEXT NOT NULL REFERENCES profile_state(profile_id),
+    position INTEGER NOT NULL CHECK(position>=1), setting_key TEXT NOT NULL,
+    value_json TEXT NOT NULL, edited_at TEXT NOT NULL,
+    origin TEXT NOT NULL CHECK(origin IN ('migration','local','server')),
+    server_version TEXT, CHECK((origin='server')=(server_version IS NOT NULL)),
+    PRIMARY KEY(profile_id,position))''',
+  'CREATE INDEX sync_setting_revisions_key ON sync_setting_revisions(profile_id,setting_key,position)',
+  '''CREATE TABLE sync_finish_times (
+    profile_id TEXT NOT NULL, workout_id TEXT NOT NULL, family TEXT NOT NULL,
+    operation_id TEXT NOT NULL, evidence_json TEXT NOT NULL,
+    PRIMARY KEY(profile_id,workout_id),
+    FOREIGN KEY(profile_id,family,operation_id) REFERENCES operations(profile_id,family,operation_id))''',
+  for (final table in const [
+    'sync_revision_origins',
+    'sync_setting_revisions',
+    'sync_finish_times',
+  ])
+    ..._immutable(table),
+  "CREATE TRIGGER sync_changes_update_immutable BEFORE UPDATE ON sync_changes BEGIN SELECT RAISE(ABORT,'immutable_sync_change'); END",
+  "CREATE TRIGGER sync_change_answers_update_immutable BEFORE UPDATE ON sync_change_answers BEGIN SELECT RAISE(ABORT,'immutable_sync_change'); END",
+  '''CREATE TRIGGER sync_changes_retain BEFORE DELETE ON sync_changes
+    WHEN EXISTS (SELECT 1 FROM sync_accounts a WHERE a.profile_id=OLD.profile_id AND a.account_ref=OLD.account_ref)
+    BEGIN SELECT RAISE(ABORT,'immutable_sync_change'); END''',
+  for (final table in const ['sync_change_answers', 'sync_change_states'])
+    '''CREATE TRIGGER ${table}_retain BEFORE DELETE ON $table
+    WHEN EXISTS (SELECT 1 FROM sync_changes c JOIN sync_accounts a ON a.profile_id=c.profile_id AND a.account_ref=c.account_ref
+      WHERE c.profile_id=OLD.profile_id AND c.change_id=OLD.change_id)
+    BEGIN SELECT RAISE(ABORT,'immutable_sync_change'); END''',
+  '''CREATE TRIGGER sync_change_states_insert BEFORE INSERT ON sync_change_states
+    WHEN NEW.state<>'waiting' BEGIN SELECT RAISE(ABORT,'sync_change_state'); END''',
+  '''CREATE TRIGGER sync_change_states_update BEFORE UPDATE ON sync_change_states
+    WHEN OLD.state IN ('answered','retired') OR NEW.state='waiting'
+      OR NEW.profile_id IS NOT OLD.profile_id OR NEW.change_id IS NOT OLD.change_id
+      OR (NEW.state='answered')<>EXISTS (SELECT 1 FROM sync_change_answers s
+        WHERE s.profile_id=NEW.profile_id AND s.change_id=NEW.change_id)
+    BEGIN SELECT RAISE(ABORT,'sync_change_state'); END''',
+  r'''CREATE TRIGGER sync_finish_times_record AFTER INSERT ON operations
+    WHEN NEW.target_kind='workout' AND NEW.base_local_revision=0
+      AND NEW.action IN ('catalogWorkoutFinish','workoutFinish')
+    BEGIN INSERT OR IGNORE INTO sync_finish_times
+      SELECT NEW.profile_id,NEW.target_id,NEW.family,NEW.operation_id,input->'$.input.finish_time_evidence'
+      FROM (SELECT CASE WHEN json_valid(CAST(NEW.input_bytes AS TEXT)) THEN CAST(NEW.input_bytes AS TEXT) ELSE '{}' END AS input)
+      WHERE json_type(input,'$.input.finish_time_evidence')='object'; END''',
+  r'''INSERT OR IGNORE INTO sync_finish_times
+    SELECT profile_id,target_id,family,operation_id,input->'$.input.finish_time_evidence'
+    FROM (SELECT profile_id,target_id,family,operation_id,
+        CASE WHEN json_valid(CAST(input_bytes AS TEXT)) THEN CAST(input_bytes AS TEXT) ELSE '{}' END AS input
+      FROM operations WHERE target_kind='workout' AND base_local_revision=0
+        AND action IN ('catalogWorkoutFinish','workoutFinish'))
+    WHERE 'object'=json_type(input,'$.input.finish_time_evidence')''',
+  r'''WITH synced(state_key,setting_key,ord) AS (VALUES
+      ('settings','profile_name',1),('units','unit',2),('settings','mode',3),
+      ('settings','accent',4),('settings','locale',5),('settings','body_style',6),
+      ('settings','rest_compound_seconds',7),('settings','rest_isolation_seconds',8),
+      ('settings','training_rep_entry',9),('settings','training_rir_controls',10),
+      ('settings','training_muscle_targets',11),('settings','bodyweight_goal',12)),
+    stored AS (SELECT profile_id,state_key,updated_at,
+        CASE WHEN json_valid(CAST(payload_bytes AS TEXT)) THEN CAST(payload_bytes AS TEXT) ELSE '{}' END AS payload
+      FROM local_state WHERE state_kind='semanticSetting' AND state_key IN ('settings','units'))
+    INSERT INTO sync_setting_revisions
+    SELECT s.profile_id,ROW_NUMBER() OVER (ORDER BY s.profile_id,k.ord),k.setting_key,
+      s.payload->('$.'||k.setting_key),
+      CASE WHEN s.updated_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9]*Z'
+        THEN substr(s.updated_at,1,23)||'Z'
+        ELSE COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ',s.updated_at),strftime('%Y-%m-%dT%H:%M:%fZ','now')) END,
+      'migration',NULL
+    FROM stored s JOIN synced k ON k.state_key=s.state_key
+    WHERE json_type(s.payload,'$.'||k.setting_key) IS NOT NULL''',
+];
+
+final _syncEngineSchemaStatements = [
+  ..._compatViewRemovalSchemaStatements,
+  ...syncEngineMigrationStatements.where((s) => s.startsWith('CREATE ')),
+];
+
+/// Version 10: every migration, ending with the sync engine's storage.
+SchemaRegistry syncEngineSchemaRegistry() => SchemaRegistry(
+  forward: [
+    ...storageFootprintSchemaRegistry().migrations.skip(1),
+    ForwardMigration(
+      version: syncEngineVersion,
+      statements: syncEngineMigrationStatements,
+      expectedSchemaDigest: schemaSqlDigest(_syncEngineSchemaStatements),
+    ),
+  ],
+);
+
 /// The production registry, kept under its historical name for its callers:
 /// the full chain at [currentSchemaVersion].
-SchemaRegistry remoteRecoverySchemaRegistry() =>
-    storageFootprintSchemaRegistry();
+SchemaRegistry remoteRecoverySchemaRegistry() => syncEngineSchemaRegistry();

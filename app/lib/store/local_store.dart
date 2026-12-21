@@ -267,8 +267,12 @@ final class LocalStore implements LocalDatabase {
             );
             // Spec D6: after the earlier migrations ran in this transaction,
             // recheck D1 and capture every table's rows before any statement.
+            // Migration 10 (sync engine E2) only adds: every table it finds
+            // must keep its rows, compared the same way.
             final rowsBefore = migration.version == compatViewRemovalVersion
                 ? await _rowsBeforeCompatViewRemoval(tx, migration.version - 1)
+                : migration.version == syncEngineVersion
+                ? await _tableRowDigests(tx, migration.version - 1)
                 : null;
             for (var i = 0; i < migration.statements.length; i++) {
               await migrationCheckpoint?.call(
@@ -300,7 +304,8 @@ final class LocalStore implements LocalDatabase {
                 'migration-${migration.version}-rows',
                 tx,
               );
-              final after = await _tableRowDigests(tx, migration.version);
+              // The tables of the version before: the ones that existed.
+              final after = await _tableRowDigests(tx, migration.version - 1);
               if (after.length != rowsBefore.length ||
                   after.entries.any((e) => rowsBefore[e.key] != e.value)) {
                 throw const StoreException('migration_rows_changed');

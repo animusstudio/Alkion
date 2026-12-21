@@ -593,8 +593,13 @@ void main() {
               currentSchemaVersion,
             );
             final opened = await proof.coveredOf(store);
+            // Migration 10 adds its tables, with rows derived from the ones
+            // compared.
+            const added = {...syncStateTables, ...syncHistoryTables};
             expect(
-              opened.digest(excluding: {...decided, 'schema_migrations'}),
+              opened.digest(
+                excluding: {...decided, 'schema_migrations', ...added},
+              ),
               kept.digest(excluding: {...decided, 'schema_migrations'}),
             );
           } finally {

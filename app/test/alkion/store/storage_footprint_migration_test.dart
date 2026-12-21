@@ -17,9 +17,10 @@ void main() {
     final registry = storageFootprintSchemaRegistry();
     final eight = compatViewRemovalSchemaRegistry();
     expect(storageFootprintVersion, 9);
-    expect(currentSchemaVersion, storageFootprintVersion);
     expect(registry.latestVersion, storageFootprintVersion);
-    expect(remoteRecoverySchemaRegistry().latestVersion, 9);
+    // Migration 9 stays frozen under version 10 (sync engine), whose
+    // registry extends this chain.
+    expect(remoteRecoverySchemaRegistry().at(9).digest, registry.at(9).digest);
     final nine = registry.at(storageFootprintVersion);
     expect(nine.statements, isEmpty);
     expect(nine.expectedSchemaDigest, eight.at(8).expectedSchemaDigest);

@@ -16,6 +16,7 @@ import '../identity/directory_durability.dart';
 import '../store/generation_selection.dart';
 import '../store/local_store.dart';
 import '../store/schema.dart';
+import '../store/sync_tables.dart';
 import 'backup.dart';
 
 const restoreIntentFormat = 'alkion-restore-intent/1';
@@ -1146,6 +1147,10 @@ Future<_Staged> _stageDatabase(_Staging staging) async {
         [installationId, generation],
       );
       db.execute('UPDATE local_state SET generation=?', [generation]);
+      // Sync engine E11: the restored profile starts unconnected. A backup
+      // of this build carries no sync state; one that does loses it here.
+      db.execute('PRAGMA secure_delete = ON');
+      purgeSyncState(db);
       for (final entry in plan.carry.entries) {
         for (final row in entry.value) {
           _insert(db, entry.key, row);
@@ -1526,9 +1531,10 @@ _Plan _reconcile(
   }
 
   for (final table in {...backup.tables.keys, ...previous.tables.keys}) {
-    if (_selectionMetadata.contains(table)) {
+    if (_selectionMetadata.contains(table) || syncStateTables.contains(table)) {
       continue;
     }
+    final backupHasTable = backup.tables.containsKey(table);
     final before = {
       for (final row in backup.tables[table] ?? const <Map<String, Object?>>[])
         backup.rowKey(table, row): row,
@@ -1570,6 +1576,7 @@ _Plan _reconcile(
     }
 
     for (final entry in after.entries) {
+      if (_notWork(table, entry.value, backupHasTable)) continue;
       final backed = before[entry.key];
       if (backed == null && lineage(table, entry.value)) {
         (plan.carry[table] ??= []).add(entry.value);
@@ -1583,6 +1590,7 @@ _Plan _reconcile(
       }
     }
     for (final entry in before.entries) {
+      if (_notWork(table, entry.value, backupHasTable)) continue;
       if (!after.containsKey(entry.key)) {
         review(entry.key, 'absent_from_previous', null, entry.value);
       }
@@ -1590,6 +1598,20 @@ _Plan _reconcile(
   }
   return plan;
 }
+
+/// Rows that are not work, so never compared (sync engine E11): the sync
+/// connection record, which a restore drops with the sync state, and when
+/// the backup predates migration 10, what that migration derives again when
+/// the restored generation opens (the finish times, from the journal the
+/// backup holds, and the settings it seeds from their stored values).
+bool _notWork(String table, Map<String, Object?> row, bool backupHasTable) =>
+    (table == 'local_state' &&
+        row['state_kind'] == 'semanticSetting' &&
+        row['state_key'] == syncConnectionStateKey) ||
+    (!backupHasTable &&
+        (table == 'sync_finish_times' ||
+            (table == 'sync_setting_revisions' &&
+                row['origin'] == 'migration')));
 
 bool _same(Map<String, Object?> a, Map<String, Object?> b) {
   final x = localBytes(a), y = localBytes(b);

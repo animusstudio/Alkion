@@ -16,6 +16,7 @@ import '../identity/alkion_identity.dart';
 import '../identity/directory_durability.dart';
 import '../store/local_store.dart';
 import '../store/schema.dart';
+import '../store/sync_tables.dart';
 
 /// Manual Alkion backup container, version 3 (readers also accept 1 and 2).
 ///
@@ -100,6 +101,8 @@ const backupExclusions = <String, String>{
   'os_notifications_alarms':
       'post-commit effects only; timer truth is local_state in the snapshot',
   'device_preferences': 'none are retained outside SQLite',
+  'sync_state':
+      'sync state, frozen changes, kept-aside server copies and the sync connection record are removed from the snapshot; a restored profile starts unconnected',
 };
 
 /// A recovery worker isolate failed without an error that could reach the
@@ -887,6 +890,7 @@ Future<(Uint8List, String)> _snapshotContainer(
         'delete') {
       throw const StoreException('backup_snapshot_mode');
     }
+    _withoutSyncState(raw);
   } finally {
     raw.close();
   }
@@ -900,6 +904,22 @@ Future<(Uint8List, String)> _snapshotContainer(
     database,
   );
   return (bytes, sha256.convert(bytes).toString());
+}
+
+/// Removes the sync state and the connection record from the private
+/// snapshot copy (sync engine E11), in one transaction, with the freed
+/// pages zeroed. A snapshot without them is left byte-identical.
+void _withoutSyncState(sqlite.Database snapshot) {
+  snapshot.execute('PRAGMA foreign_keys = ON');
+  snapshot.execute('PRAGMA secure_delete = ON');
+  snapshot.execute('BEGIN IMMEDIATE');
+  try {
+    purgeSyncState(snapshot);
+    snapshot.execute('COMMIT');
+  } catch (_) {
+    if (!snapshot.autocommit) snapshot.execute('ROLLBACK');
+    rethrow;
+  }
 }
 
 /// Creates and durably publishes one manual backup of [store] into

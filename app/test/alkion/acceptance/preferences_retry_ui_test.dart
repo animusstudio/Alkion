@@ -145,8 +145,11 @@ void main() {
               );
               expect(row['status'], 'active');
               final after = await runtime!.store.inventory();
+              // A saved synced setting also adds its history revision in
+              // the same transaction (sync engine E2).
               for (final table in inventories.first.keys.where(
-                (table) => table != 'local_state',
+                (table) =>
+                    table != 'local_state' && table != 'sync_setting_revisions',
               )) {
                 expect(
                   after[table],

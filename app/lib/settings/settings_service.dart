@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../domain/evidence.dart';
 import '../store/local_store.dart';
+import '../store/sync_tables.dart';
 import '../theme/tokens.dart';
 import '../identity/alkion_identity.dart';
 import 'bodyweight_goal.dart';
@@ -92,12 +93,16 @@ class LocalPreferences {
                 )) {
               return base + 1;
             }
-            return tx.putLocalState(
+            final committed = await tx.putLocalState(
               LocalStateKind.semanticSetting,
               key,
               attempt.bytes,
               expectedRevision: base,
             );
+            // The synced keys' history (sync engine E2), in the same
+            // transaction as the value; device-only keys record nothing.
+            await recordSettingRevisions(tx, key, attempt.bytes);
+            return committed;
           }, expected: attempt.token);
           revision = committed;
           _owed.removeAt(0);
