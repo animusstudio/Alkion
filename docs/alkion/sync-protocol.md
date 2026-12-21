@@ -1,0 +1,721 @@
+# Alkion sync protocol, version 1
+
+Parent: [development](development.md). Formats: [schemas and examples](sync-protocol/schemas/).
+
+Alkion keeps all its data on the phone and works fully offline. This document
+defines how Alkion syncs that data, both ways, with a server. Any server that
+follows it works with the unchanged app. Sign-in, conflict handling and storage
+are the server's business: Alkion sends what changed, adopts what the server
+answers and downloads what changed on the server. Animus is one example of a
+server; a small self-hosted server with no sign-in at all is another.
+
+Status: version 1, a draft defined together with the app's sync work. Nothing in
+the app speaks it yet.
+
+The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119 and RFC 8174.
+
+## Terms
+
+- **Server address:** the address the user types, for example
+  `https://sync.example.org` or `http://192.0.2.10:8080/backup`.
+- **Account:** whoever the server says signed in. A server with no sign-in has
+  one fixed account.
+- **Collection:** one kind of data: `exercises`, `splits`, `workouts`,
+  `bodyweight`, `goals` or `settings`.
+- **Record:** one item of a collection, for example one finished workout. Its ID
+  is made by the app.
+- **Part:** a piece of a record with its own ID, for example one set of a
+  workout. Parts travel inside their record.
+- **Body:** the JSON content of a record. Each collection has one body format.
+- **Version:** a string the server gives a record each time it stores it.
+- **Change:** what the app sends when a record changed on the phone.
+- **Feed:** the list of records that changed on the server, read page by page.
+- **Cursor:** an opaque string that marks a place in the feed.
+- **Epoch:** a string that names the server's current copy of the data. It
+  changes when that copy is restored or reset.
+
+## 1. Transport and paths
+
+- All calls use HTTP with JSON bodies (`application/json`, UTF-8), except the
+  sign-in step request, which is a form (section 4.2).
+- Plain HTTP is allowed. The app warns the user once that anyone on the network
+  can then read and change the traffic. HTTPS is strongly recommended.
+- **Discovery:** `GET <server address>/.well-known/alkion-sync`. The app appends
+  the path to the address exactly as typed, after removing a trailing slash. For
+  an address with no path this is the RFC 8615 location.
+- **API base:** the server address plus the API path prefix that discovery names
+  for the chosen version (section 3). For example, address
+  `http://192.0.2.10:8080/backup` and prefix `alkion-sync/v1` give
+  `http://192.0.2.10:8080/backup/alkion-sync/v1`. The prefix is always relative;
+  a leading slash does not make it absolute. The API therefore always has the
+  same origin as the address.
+- Calls under the API base:
+
+| Call | Path | Epoch header | Section |
+| --- | --- | --- | --- |
+| Session | `GET <api base>/session` | Not needed | 5 |
+| Push | `POST <api base>/push` | Required | 8 |
+| Feed | `GET <api base>/feed?cursor=<cursor>&limit=<n>` | Required | 9 |
+| Listing | `GET <api base>/listing?collection=<name>&page=<token>&limit=<n>` | Required | 10 |
+
+- Authenticated calls carry `Authorization: Bearer <access token>`. A `none`
+  server receives no `Authorization` header.
+- Data calls carry the epoch in the `Alkion-Epoch` header (section 11).
+- A server MUST ignore JSON members it does not know in requests, and the app
+  ignores those it does not know in answers, except inside bodies (section 6.4).
+
+## 2. Versioning
+
+- The protocol has whole-number versions. This document is version 1.
+- Discovery lists the versions a server speaks and one API path prefix for each.
+  The app uses the highest version that both sides know. If there is none, it
+  says the server needs a newer or an older Alkion and stores nothing.
+- Additions that old apps can ignore (a new optional member, a new rejection
+  reason, a new step kind) do not change the version. Anything else does.
+- Bodies carry their own format name and version (section 7). A new body version
+  does not change the protocol version.
+
+## 3. Discovery
+
+`GET <server address>/.well-known/alkion-sync`, unauthenticated.
+Schema: [`discovery.schema.json`](sync-protocol/schemas/discovery.schema.json).
+
+```json
+{
+  "protocol": "alkion-sync",
+  "versions": [1],
+  "api": { "1": "alkion-sync/v1" },
+  "server": { "id": "example-server-0001", "name": "Example home server" },
+  "sign_in": {
+    "methods": ["steps", "oidc"],
+    "steps": {
+      "challenge_endpoint": "alkion-sync/sign-in/challenge",
+      "token_endpoint": "alkion-sync/sign-in/token",
+      "client_id": "alkion"
+    },
+    "oidc": {
+      "issuer": "https://id.example.org",
+      "client_id": "alkion",
+      "scopes": ["openid", "offline_access"]
+    }
+  }
+}
+```
+
+- `server.id` is a stable ID the server picks once. `server.name` is shown to
+  the user.
+- `sign_in.methods` lists `none`, `steps`, `oidc`, or methods a later version
+  adds. `none` MUST be the only method when present. Each listed `steps` or
+  `oidc` method MUST have its object.
+- Discovery MUST NOT carry the epoch or any account data.
+- **Server identity** is the normalized address (lowercase scheme and host,
+  default port removed, no trailing slash) together with `server.id`. The app
+  stores sync state and secrets under that pair and the account. A known ID at a
+  new address, or a new ID at a known address, is a new server.
+- A missing or invalid discovery document means "this is not an Alkion server".
+  The app stores nothing and changes nothing.
+
+## 4. Sign-in
+
+Every method ends the same way: an access token, sometimes with a refresh token.
+A `none` server needs neither.
+
+### 4.1 `none`
+
+The app sends no credentials. The session document still names an account
+(section 5).
+
+### 4.2 `steps`: in-app sign-in
+
+The app asks the server what to show next, draws it with its own generic screens
+and sends the answer, until the server issues a code. The exchange follows the
+shape of the IETF draft "OAuth 2.0 for First-Party Applications"
+(draft-ietf-oauth-first-party-apps, revision 04 of 2026-07-01, not an RFC). The
+draft leaves what a step shows to each server; this protocol defines it.
+
+**Request.** `POST <server address>/<challenge_endpoint>` as
+`application/x-www-form-urlencoded`
+([`step-request.schema.json`](sync-protocol/schemas/step-request.schema.json)
+describes the decoded fields):
+
+| Field | When |
+| --- | --- |
+| `client_id` | First request (from discovery). |
+| `response_type=code` | Always. |
+| `scope` | When discovery lists `steps.scopes`, space separated. |
+| `code_challenge`, `code_challenge_method=S256` | Always (PKCE, RFC 7636). The same challenge for the whole exchange. |
+| `auth_session` | Every request after the first one, the latest value received. |
+| Answer fields | Only those the current step asks for (below). |
+
+**Answers** ([`step-response.schema.json`](sync-protocol/schemas/step-response.schema.json)):
+
+| HTTP | Body | The app |
+| --- | --- | --- |
+| 200 | `{"authorization_code": "…"}` | Exchanges the code for tokens (below). |
+| 403 | `{"error": "insufficient_authorization", "auth_session": "…", "step": {…}}` | Shows the step and sends the answer. |
+| 403 | `{"error": "redirect_to_web", "request_uri": "…"}` | Continues with `oidc` if discovery lists it, passing `request_uri` when given; otherwise says it cannot sign in here. |
+| 403 | `{"error": "access_denied", "step": {"kind": "refused", "message": "…"}}` | Shows the message. Final: the exchange ends. |
+| 400 | `{"error": "invalid_session"}` | Starts again from the first request. |
+
+**Step kinds.** Every step has `kind` and may have `message` (plain text shown
+above the step) and `label`.
+
+| Kind | Shows | Answer fields |
+| --- | --- | --- |
+| `credentials` | Username and password. `label` names the username field. | `username`, `password` |
+| `code` | One field for a one-time code. `label` says where the code comes from. | `code` |
+| `choose` | One button per entry of `options` (`id`, `label`). | `choice` (the chosen `id`) |
+| `browser` | Opens `url` in the system browser. When the user comes back, the app sends the request again with no answer fields. | none |
+| `refused` | Only in the final `access_denied` answer. | none |
+
+A wrong password or code is not `refused`: the server sends the same step again
+with a `message`. **Unknown step kind:** the app offers the browser when
+discovery lists `oidc`; otherwise it says the server needs a newer Alkion. It
+never guesses.
+
+**Token.** `POST <server address>/<token_endpoint>` as a form with
+`grant_type=authorization_code`, `code`, `client_id` and `code_verifier`, and no
+`redirect_uri`. The answer is a standard OAuth 2.0 token response
+([`token-response.schema.json`](sync-protocol/schemas/token-response.schema.json)).
+No token is stored before this answer arrives.
+
+**Where this follows the draft and where it is its own:**
+
+| Follows the draft | Alkion's own |
+| --- | --- |
+| The authorization challenge endpoint, its form encoding and fields (`client_id`, `response_type`, `scope`, `auth_session`, PKCE). | The endpoint is named in Alkion discovery, as a path under the server address, not in OAuth server metadata. |
+| `auth_session` is opaque, replaced by any newer value, and sent on every follow-up. | The `step` member and its kinds, and the answer fields `username`, `password`, `code`, `choice`. |
+| 200 with `authorization_code`; 403 `insufficient_authorization`; 403 `redirect_to_web` with optional `request_uri`; `invalid_session`. | `invalid_session` uses status 400 (the draft names none). The final refusal is `access_denied` with a `refused` step. |
+| The code is exchanged at the token endpoint with the authorization code grant and no `redirect_uri`. | PKCE is always sent. DPoP is not used in version 1. Plain HTTP is allowed, where the draft requires HTTPS. |
+
+### 4.3 `oidc`: browser sign-in
+
+For two-factor sign-in, social sign-in, email codes or anything else a web page
+can do, with no app change.
+
+- Discovery names the `issuer`, the `client_id` and the `scopes`. The app reads
+  `<issuer>/.well-known/openid-configuration` and signs in with the
+  authorization code flow and PKCE (`S256`) in the system browser.
+- The app's redirect addresses are fixed. The server's operator registers Alkion
+  at their issuer as a public client (no client secret) with these:
+
+| Build | Redirect address |
+| --- | --- |
+| Android, release builds | `dev.animusstudio.alkion:/oauth2redirect` |
+| Android, development builds | `dev.animusstudio.alkion.dev:/oauth2redirect` |
+| Desktop development builds (Linux) | `http://127.0.0.1:<port>/callback`, any port (RFC 8252 loopback) |
+
+- The app sends the access token to the API as a bearer token. How the server
+  checks it (signature, audience, scopes) is its business.
+- A server MAY list `oidc` together with `steps`. A server may use its own
+  native screens inside `oidc` too; the app falls back to the browser.
+
+### 4.4 Tokens and refresh
+
+- The app refreshes on its own during sync: before `expires_in` runs out, and
+  once after a 401. It refreshes with `grant_type=refresh_token` at the
+  `steps.token_endpoint`, or at the token endpoint the issuer's metadata named
+  when the user signed in.
+- A failed refresh (for example `invalid_grant`) or a second 401 pauses sync
+  with "Sign in again". Local data and waiting changes are kept.
+
+### 4.5 Secrets
+
+- A password, code or access token goes only to the origin of the server address
+  it was entered or obtained for. The step and token paths of `steps` are under
+  the server address, so they share its origin.
+- An OIDC refresh token goes only to the token endpoint of the issuer the server
+  named when the user signed in.
+- The app follows no redirect to another origin with credentials.
+- The app keeps secrets in the operating system's secret store, under the
+  server identity and the account.
+
+## 5. Session
+
+`GET <api base>/session`, authenticated. It needs no epoch header and never
+answers `epoch_mismatch`.
+Schema: [`session.schema.json`](sync-protocol/schemas/session.schema.json).
+
+```json
+{
+  "account": { "id": "account-7f3c", "name": "Sam Example" },
+  "collections": {
+    "exercises": { "writable": true },
+    "workouts": { "writable": true },
+    "goals": { "writable": false }
+  },
+  "limits": { "max_request_bytes": 4194304, "max_changes": 100, "max_change_bytes": 1048576 },
+  "epoch": "e-2026-12-21-a"
+}
+```
+
+- `account.id` MUST be stable for the account. A `none` server returns the same
+  ID every time (`default` is recommended).
+- `collections` lists only the collections this account may use. The app keeps
+  the others local, with no error. A read-only collection is downloaded but not
+  sent.
+- `limits`: the most bytes in one push request, the most changes in one push,
+  and the most bytes of one change.
+- `epoch` is the current epoch (section 11).
+
+## 6. Records
+
+### 6.1 Envelope
+
+Every record travels in the same envelope
+([`record.schema.json`](sync-protocol/schemas/record.schema.json)):
+
+```json
+{
+  "collection": "bodyweight",
+  "id": "00000000-0000-4000-8000-000000000071",
+  "version": "v3",
+  "deleted": false,
+  "edited_at": "2026-03-15T07:01:00.000Z",
+  "body": { "format": "alkion-bodyweight", "version": 1, "date": "2026-03-15", "weight_kg": "72.4" }
+}
+```
+
+- **ID:** made by the app, 1 to 64 URL-safe characters (`A–Z a–z 0–9 . _ ~ -`).
+  Alkion uses lowercase UUIDs. In `settings` the ID is the setting key.
+- **Version:** an opaque string made by the server, at most 256 characters. It
+  MUST change every time the server stores a new state of the record. Clients
+  only compare versions for equality.
+- **Deleted:** a deleted record keeps its last body and stays readable.
+- **Edit time:** a UTC instant with millisecond precision, written
+  `YYYY-MM-DDThh:mm:ss.sssZ`: when the stored state was edited, as the server
+  decides (normally the edit time of the change it stored).
+- **Body:** the record's content (section 7).
+
+### 6.2 Collections and parts
+
+| Collection | Holds | Parts |
+| --- | --- | --- |
+| `exercises` | A custom or catalog-bound exercise, with its catalog binding and its tracking contexts. | `fields`, `binding`, `contexts/<id>` |
+| `splits` | A training day with its items. | `fields`, `items/<id>`, `order` |
+| `workouts` | A finished workout with its sets. | `fields`, `sets/<id>`, `order` |
+| `bodyweight` | One weigh-in. | `fields` |
+| `goals` | One weekly set target for one muscle. | `fields` |
+| `settings` | One setting. | `value` |
+
+`fields` means the record's top-level members. `order` means the sequence of the
+items or sets. Parts keep their own IDs: a set keeps its ID when its workout is
+edited.
+
+### 6.3 References
+
+A split item and a workout set reference an exercise and one of its tracking
+contexts; a workout references the split day it came from; a set references the
+split item it came from.
+
+- A reference to a deleted record is valid. A server that checks references
+  MUST accept it.
+- A set's link to its split item is history and never blocks anything.
+- A server MAY accept a reference to a record it does not hold. It MAY instead
+  reject the change with `missing_reference` (section 8.4).
+
+### 6.4 Unknown fields
+
+A server MUST store a body as it was sent, including members it does not know,
+and return it unchanged in feeds and answers. A server that merges bodies MUST
+keep unknown members of the parts it keeps. This lets a newer app add members
+that older servers carry through.
+
+### 6.5 Times and dates
+
+- Edit times in envelopes and changes are UTC instants with milliseconds.
+- An instant inside a body carries its own offset (`Z`, `+01:00`).
+- A calendar day (`YYYY-MM-DD`) inside a body is the day on the user's own
+  calendar where the workout or weigh-in happened. It is never converted between
+  zones. When the app knows the zone, the body carries it beside the day
+  (`finish_time.time_zone` in a workout).
+- A creation time (`created_at`) is the text the app recorded. For records
+  imported from an older source it may be that source's text, unchanged.
+
+### 6.6 What is never synced
+
+Workouts in progress, rest timers, device state, the device-only settings
+(section 7.6), backups, derived statistics, the app's built-in template rows,
+catalog and muscle pins (the app rebuilds them from its bundled catalog), and
+the app's own sign-in and sync state.
+
+## 7. Bodies
+
+Each body names its `format` and `version`. Bodies are derived from what the app
+stores (`app/lib/store/schema.dart`, `app/lib/data/`, `app/lib/domain/`). Decimal
+quantities are text, never JSON numbers; bodies hold no fractional JSON numbers.
+Objects marked opaque below are the app's own formats; a server stores them and
+need not understand them. The schemas give every member; this section says what
+they mean.
+
+### 7.1 `exercises`: `alkion-exercise` version 1
+
+[`body-exercises.schema.json`](sync-protocol/schemas/body-exercises.schema.json)
+
+| Member | Meaning |
+| --- | --- |
+| `name`, `slug`, `equipment`, `compound` | The exercise's name and stored labels. |
+| `defaults` | Default reps, warm-up and working sets, RIR range and rest seconds; each may be null. |
+| `created_at` | As recorded. |
+| `definition` | Opaque `alkion-execution-definition`: measurement profile, display label and personal groups. |
+| `binding` | The catalog binding (part `binding`), or null for a custom exercise: its own `id` and `revision`, the catalog namespace, family, variant and its revision, bundle digest, label policy, stable label and measurement profile. |
+| `contexts` | The live tracking contexts (parts `contexts/<id>`): each with its own `id` and `revision`, its binding and binding revision, label, resistance source, load convention, and its opaque `selection`. |
+| `legacy` | Optional. Fields an older source recorded (for example `muscle_group`), kept unchanged. |
+
+A part's `revision` is the number the app gave it. Catalog selections pin it, so
+a server stores it as given.
+
+### 7.2 `splits`: `alkion-split` version 1
+
+[`body-splits.schema.json`](sync-protocol/schemas/body-splits.schema.json)
+
+| Member | Meaning |
+| --- | --- |
+| `name`, `notes`, `focus` | Texts of the day. |
+| `weekday` | Planned ISO weekday, 1 (Monday) to 7, or null. |
+| `position` | The day's place among the account's days, lowest first. |
+| `active` | Whether the day is in use. |
+| `created_at`, `slug`, `cloned_from` | As recorded. |
+| `items` | The live items in order (parts `items/<id>`): exercise, tracking context, `position`, `targets` (warm-up and working sets, rep and RIR ranges), `rir_policy`, the opaque `selection`, the opaque `metric_targets` and `created_at`. |
+
+### 7.3 `workouts`: `alkion-workout` version 1
+
+[`body-workouts.schema.json`](sync-protocol/schemas/body-workouts.schema.json).
+Catalog selections and exact measured values travel as the app's manual workout
+send already writes them (`app/lib/animus/catalog_workout_translation.dart`).
+
+| Member | Meaning |
+| --- | --- |
+| `date` | Calendar day of the workout (section 6.5). |
+| `finish_time` | When it was finished on the user's clock: `finished_at` with offset, `time_zone` (IANA name) and `elapsed_seconds`; or null. |
+| `finished_at`, `created_at`, `duration_minutes` | As recorded. |
+| `split_label`, `notes` | Texts of the workout. |
+| `split_id`, `original_split_id` | The split day it counts for, and the one it was started from (kept after that day is deleted). |
+| `selections` | Each catalog selection the sets use, once: `{"id": …, "selection": …}`. The selection is the app's opaque `alkion-catalog-selection` object. Alkion uses the SHA-256 digest of the selection's canonical bytes as `id`. |
+| `sets` | The live sets in order (parts `sets/<id>`): exercise, tracking context, `block_id` (one block per exercise in the workout), `set_number` (1, 2, 3 … across the whole workout), `is_warmup`, `rir`, `selection_id`, `measurements`, the split item it came from and its revision, `created_at`, `updated_at`, and optional `legacy`. |
+
+`measurements` holds each measured value by metric name (`reported_load`,
+`repetitions`, `duration`, `distance`) exactly as entered:
+`{"state": "valid", "raw": "62.5", "unit": "kg"}`. `raw` is the text the user
+typed, never a converted number.
+
+### 7.4 `bodyweight`: `alkion-bodyweight` version 1
+
+[`body-bodyweight.schema.json`](sync-protocol/schemas/body-bodyweight.schema.json).
+`date` (calendar day) and `weight_kg` (exact decimal text in kilograms, or null).
+Several weigh-ins may share a day.
+
+### 7.5 `goals`: `alkion-goal` version 1
+
+[`body-goals.schema.json`](sync-protocol/schemas/body-goals.schema.json).
+`muscle` (its label) and `target_sets` per week, 1 to 40. A deleted goal holds 0.
+
+### 7.6 `settings`: `alkion-setting` version 1
+
+[`body-settings.schema.json`](sync-protocol/schemas/body-settings.schema.json).
+One record per setting; the record ID equals `key`. Synced keys:
+
+| Key | Value |
+| --- | --- |
+| `profile_name` | Text, at most 200 characters. |
+| `unit` | `kg` or `lb`. |
+| `mode` | `dark` or `light`. |
+| `accent` | The accent colour as a 32-bit ARGB integer. |
+| `locale` | A language code such as `en`, or null for the phone's language. |
+| `body_style` | `male` or `female`. |
+| `rest_compound_seconds`, `rest_isolation_seconds` | Whole seconds, 0 or more. |
+| `training_rep_entry` | `fixed` or `range`. |
+| `training_rir_controls` | `off` or `show`. |
+| `training_muscle_targets` | `true` or `false`. |
+| `bodyweight_goal` | `cut`, `bulk` or `maintain`. |
+
+Never synced, because they describe one device or one installation:
+`notifications_explained` (whether the notification explainer was shown), the
+goal set-up state, onboarding, order choices, and any key the app keeps for its
+own connection. A server MUST keep a key it does not know; an app ignores a key
+it does not know and keeps the record.
+
+## 8. Push
+
+`POST <api base>/push` with the `Alkion-Epoch` header.
+Schemas: [`push-request.schema.json`](sync-protocol/schemas/push-request.schema.json),
+[`push-response.schema.json`](sync-protocol/schemas/push-response.schema.json).
+
+### 8.1 Changes
+
+The app sends the current state of each record that changed since its last
+accepted version, not a replay of every edit. Several edits to one record travel
+as one change.
+
+```json
+{
+  "changes": [
+    {
+      "change_id": "6f1d2c3b-0000-4000-8000-000000000101",
+      "collection": "bodyweight",
+      "id": "00000000-0000-4000-8000-000000000071",
+      "base_version": null,
+      "edited_at": "2026-03-15T07:01:00.000Z",
+      "kind": "put",
+      "body": { "format": "alkion-bodyweight", "version": 1, "date": "2026-03-15", "weight_kg": "72.4" }
+    }
+  ]
+}
+```
+
+| Member | Meaning |
+| --- | --- |
+| `change_id` | A lowercase UUID made by the app for this change. |
+| `collection`, `id` | The record. |
+| `base_version` | The version the app last saw for this record, or null when it has seen none. |
+| `edited_at` | When the user made the last edit in this change. |
+| `kind` | `put` (create or edit), `delete` or `restore`. |
+| `parts` | Optional: `added`, `changed` and `removed` part names. Absent means the whole record. |
+| `body` | The full body after the change. A delete carries the last body. |
+
+The epoch travels in the request header, never inside a change.
+
+**Parts are advisory.** A server MAY compute the changed parts itself from the
+body and the version it holds, and MUST NOT rely on the list for correctness. A
+server MAY ignore `parts` and `base_version` entirely.
+
+### 8.2 A change is frozen
+
+- A change ID is bound to the exact bytes of its change. The app writes each
+  change in the canonical JSON form of RFC 8785 (JCS), so a server can compare
+  the JCS form of what it parsed, or its hash, with what it stored.
+- The app stores a change before sending it and resends the same bytes until it
+  gets an answer. An edit made meanwhile waits and becomes the next change, based
+  on the version that answer returns.
+- **Replay:** a change ID the server already answered, with the same bytes, gets
+  the original answer again, with the record as that answer gave it, even if the
+  record changed since. Nothing is stored twice.
+- **Reuse:** a known change ID with different bytes is answered `rejected` with
+  the reason `change_id_reused`. Nothing is stored for it.
+- A server MUST remember the change IDs it answered at least for the life of the
+  current epoch.
+
+### 8.3 Answers
+
+The server answers 200 with one result per change, in request order:
+
+| Result | Meaning | The app |
+| --- | --- | --- |
+| `applied` | Stored as sent. | Records the new version. |
+| `merged` | Combined with other changes. | Adopts the server's record. |
+| `superseded` | The server kept its own state. | Adopts the server's record; the phone's version stays restorable. |
+| `rejected` | Not acceptable, with a `reason`. | Keeps its record and marks it with the reason. |
+
+- `record` is the server's current record after the change. It is null only when
+  the server holds no record with that ID (for example a rejected new record).
+- To tell `applied` from `merged`, a server compares bodies as JSON values (same
+  members and values), not as bytes.
+- `applied` means the stored record is the sent body, with `deleted` true after a
+  `delete` and false after a `put` or `restore`.
+- `rejected` is final for those bytes: the app does not send the change again
+  until the user edits the record. A network failure or an error status is not a
+  rejection (section 12).
+
+### 8.4 Rejection reasons
+
+Reasons are an open set: a server MAY add its own, and the app treats an unknown
+reason as a plain rejection. Any rejection MAY carry a `detail` text for the
+user. Defined reasons:
+
+| Reason | Meaning | Extra members |
+| --- | --- | --- |
+| `duplicate` | The server already holds the same data under another ID. | `duplicate_of`: that record's ID. |
+| `missing_reference` | The body references a record this server requires and does not hold. | `missing`: list of `{collection, id}`. |
+| `not_allowed` | This account may not write this collection or record. | |
+| `too_large` | The change is over the server's limits. | |
+| `invalid_body` | The body does not match its format, or the format version is unknown to a server that checks. | |
+| `change_id_reused` | A known change ID with different bytes. | |
+
+A server-specific example: `catalog_check`, when a server cannot verify a
+workout's catalog selection.
+
+After `duplicate`, the app hides its own copy in favour of `duplicate_of` and
+keeps its copy restorable.
+
+### 8.5 Order and limits
+
+- A server processes changes in request order. Each change succeeds or fails on
+  its own; a request is not one transaction.
+- The app sends an exercise before a workout or split that uses it. When a
+  change is rejected, the app holds back only the changes that depend on it.
+- The app keeps every request within the session's limits. It treats a single
+  change over `max_change_bytes` as rejected `too_large` without sending it. A
+  request over the limits gets 413 `too_large` and nothing is stored.
+
+## 9. Feed
+
+`GET <api base>/feed?cursor=<cursor>&limit=<n>` with the `Alkion-Epoch` header.
+Schema: [`feed-page.schema.json`](sync-protocol/schemas/feed-page.schema.json).
+
+```json
+{ "records": [ { "collection": "goals", "id": "…", "version": "v3", "deleted": false, "edited_at": "…", "body": { } } ],
+  "cursor": "c-000042", "more": false }
+```
+
+- The feed holds every record of the account's usable collections that changed
+  since the cursor, each in its latest state, deletions included as records with
+  `deleted` true. No cursor means everything, in pages.
+- `limit` is a wish; a server MAY return fewer records. `more` true means "read
+  again now with the new cursor". The app keeps the last cursor for the next
+  cycle.
+- The cursor is opaque and bound to the epoch. A server MUST NOT accept a cursor
+  from another epoch, and MAY expire old cursors. An expired cursor gets 410
+  `cursor_expired`; the app then reads the feed again from nothing, and deletes
+  nothing locally.
+- **Cursor guarantee.** A server MUST NEVER issue a cursor that skips a change
+  committed before it: every change committed before the server produced a
+  cursor is either in a page up to the one that returned that cursor, or will be
+  returned by reading from it. A counter assigned at commit time works only if
+  the server never hands out a value beyond a transaction that has not
+  committed yet.
+- A record may appear again in a later page when it changed again. The feed
+  includes the app's own changes; the app recognises versions it already holds.
+
+## 10. Listing
+
+`GET <api base>/listing?collection=<name>&page=<token>&limit=<n>` with the
+`Alkion-Epoch` header.
+Schema: [`listing-page.schema.json`](sync-protocol/schemas/listing-page.schema.json).
+
+```json
+{ "collection": "workouts",
+  "entries": [ { "id": "00000000-0000-4000-8000-0000000000a1", "version": "v7", "deleted": false } ],
+  "next_page": null }
+```
+
+- The listing gives the ID, version and deleted flag of every record of one
+  collection of the account, deleted ones included, in pages. `next_page` is null
+  on the last page.
+- It is not a snapshot: a record that changes meanwhile may be listed at either
+  version. The app uses it on a first connection, once a day while connected,
+  and from Sync now, to find anything the feed missed.
+
+## 11. Epoch
+
+- The epoch is an opaque string of printable ASCII, at most 64 characters.
+- A server MUST change its epoch whenever its data is restored from a backup or
+  reset, or otherwise goes back to an earlier state (for example an in-memory
+  server that restarts).
+- The session document returns it. Every push, feed and listing request carries
+  the epoch the app holds in `Alkion-Epoch`.
+- A request with another epoch gets 409 `epoch_mismatch` with the current
+  `epoch`, and the server changes nothing: no change of that push is stored.
+- The app then forgets its cursor and last-seen versions for that server and
+  treats the next cycle as a first connection. Changes that were waiting are sent
+  again as new changes with no `base_version`. Nothing local is deleted.
+
+## 12. Errors
+
+Every API call that fails answers one shape
+([`error.schema.json`](sync-protocol/schemas/error.schema.json)):
+
+```json
+{ "error": "epoch_mismatch", "message": "The server's data was restored.", "epoch": "e-2026-12-22-b" }
+```
+
+`message` is optional text for the user; `retry_after` (seconds) is optional. The
+`error` code decides; the status gives the class. Sign-in calls use the OAuth
+error shape (section 4.2).
+
+| Status | `error` | Meaning | The app |
+| --- | --- | --- | --- |
+| 400 | `invalid_request` | The request is malformed. | Final for that request. |
+| 401 | `unauthorized` | Not signed in: token missing, expired or revoked. | Refreshes once; then pauses with "Sign in again". |
+| 403 | `forbidden` | Signed in, but not allowed. | Pauses with "Sign in again". |
+| 403 | `account_unavailable` | The server cannot find exactly one data set for this account. | Pauses and shows the message; tries again on Sync now or the next start. |
+| 404 | `not_found` | Unknown path or version. | Reads discovery again; if that fails, final. |
+| 409 | `epoch_mismatch` | The epoch changed (section 11). | Treats the next cycle as a first connection. |
+| 410 | `cursor_expired` | The cursor can no longer be read (section 9). | Reads the feed from nothing. |
+| 413 | `too_large` | The request is over the limits. | Reads the session again and sends less. |
+| 429 | `rate_limited` | Too many requests. | Retries later. |
+| 500, 502, 504 | `server_error` | The server failed. | Retries later. |
+| 503 | `unavailable` | Temporarily unavailable. | Retries later. |
+
+- **Retry later:** network failures, timeouts, 429 and 5xx. The app waits longer
+  after each failure, at most fifteen minutes, honouring `Retry-After` or
+  `retry_after`, and returns to normal after a success.
+- **Sign in again:** 401 after a failed refresh, and 403 `forbidden`.
+- **Final until something changes:** 400, 404 after a new discovery, and
+  unknown 4xx codes.
+- A reused change ID is not an error status: it is a per-change `rejected`
+  answer (section 8.2).
+
+## 13. What a server must do, and what it may ignore
+
+| A server MUST | A minimal server MAY |
+| --- | --- |
+| Serve discovery, session, push, feed and listing as above. | Offer only `none` sign-in. |
+| Change the epoch on any restore or reset, and refuse a mismatched epoch with nothing written. | Ignore `parts` and `base_version`: "last arrival wins" is a valid policy. |
+| Bind each change ID to its bytes: replay returns the original answer; reuse is rejected. | Answer every acceptable change `applied`. |
+| Never issue a cursor that skips a committed change. | Never expire cursors. |
+| Return deletions in the feed and keep deleted records readable. | Keep every record forever. |
+| Return a record's current state with every answer that has one. | Return pages of any size, down to one record. |
+| Store bodies unchanged, including unknown members and opaque objects. | Not check bodies at all. |
+| Accept references to deleted records. | Accept references to records it does not hold. |
+| Give a new version to every stored state. | Use a counter as version. |
+
+## 14. The smallest possible server
+
+One process, one account, no sign-in, data in memory or in one JSON file:
+
+1. Discovery: `methods: ["none"]`, `api: {"1": "alkion-sync/v1"}`.
+2. At start, pick a random epoch. If data is in memory only, a restart then
+   changes the epoch, as it must. If data is in a file, keep the epoch with the
+   file and pick a new one whenever the file is replaced.
+3. Session: account `default`, all six collections writable, generous limits.
+4. Keep a counter. Push: for each change, look up its change ID; if known,
+   compare the canonical bytes and replay or reject; otherwise increase the
+   counter, store the body with `deleted = (kind == "delete")`, version and feed
+   position both set to the counter, remember the change ID with its answer, and
+   answer `applied`.
+5. Feed: return records whose feed position is above the cursor, lowest first;
+   the new cursor is the highest position returned (or the old cursor if none).
+6. Listing: all records of the collection, in one page.
+
+This server does no conflict handling at all, and the app still converges
+against it.
+
+## 15. What the app does, as far as a server author needs it
+
+- **One cycle at a time:** refresh the token if needed, read the session, push,
+  read the feed, record the result. Triggers: a workout finish, app start and
+  resume, an edit (a few seconds after the last), the connection coming back,
+  every five minutes while the app is open, and Sync now. Nothing runs while the
+  app is closed in this version.
+- **First connection:** the app first lists what the server holds. On an empty
+  server it sends every record of the usable collections, whatever its age. When
+  both sides hold data, a record with the same ID is the same record and is sent
+  only if it differs; everything the phone lacks is downloaded. The result is the
+  union; no delete comes out of a first connection.
+- **Missing on the server is never a delete.** A record the app once synced and
+  no longer finds is kept and marked; the user can send it again.
+- **The server decides.** The app adopts `merged` and `superseded` answers and
+  downloaded records. The version it loses stays restorable on the phone.
+- **Checking downloads.** A body that does not match its format, or of a version
+  the app does not know, is not applied; the record is marked and the rest of
+  the page applies. A record whose references are not on the phone yet waits
+  until they arrive.
+- **Records with local work are not overwritten.** A record with a waiting or
+  unanswered change, or open in an editor, keeps its local state until the answer
+  to that change settles it. A workout in progress is never changed.
+- **Another account or server:** the app asks once before merging the phone's
+  data into it.
+
+## 16. Formats and checking
+
+The schemas (JSON Schema 2020-12) and examples live in
+[`sync-protocol/`](sync-protocol/schemas/): one schema per message and per
+collection body, each with valid and invalid examples. Check them with:
+
+```sh
+node docs/alkion/sync-protocol/validate.cjs
+```
+
+It needs the `ajv` package (version 8) where Node can find it, for example on
+`NODE_PATH`. An example named `<schema>.valid.json` must pass its schema and one
+named `<schema>.invalid.json` must fail it.
