@@ -38,7 +38,7 @@ TEST_BUNDLES := 24
 TEST_SHARDS := 3
 TEST_BUNDLE_DIR := .dart_tool/test_bundles
 TEST_BUNDLES_WRITE = $(DART) run tool/test_bundles.dart --bundles $(TEST_BUNDLES) --shards $(TEST_SHARDS)
-TEST_PATHS = $(filter test %.dart,$(TEST)) $(foreach w,$(TEST),$(if $(findstring /,$(w)),$(w)))
+TEST_PATHS = $(filter test %.dart,$(TEST)) $(foreach w,$(filter-out -%,$(TEST)),$(if $(findstring /,$(w)),$(w)))
 test: $(L10N_OUTPUT)
 ifeq ($(strip $(TEST_PATHS)),)
 	$(TEST_BUNDLES_WRITE)
