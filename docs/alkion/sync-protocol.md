@@ -23,7 +23,7 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119 and RFC 817
 - **Collection:** one kind of data: `exercises`, `splits`, `workouts`,
   `bodyweight`, `goals` or `settings`.
 - **Record:** one item of a collection, for example one finished workout. Its ID
-  is made by the app.
+  on the wire is made by the app, or derived by a published rule (section 6.7).
 - **Part:** a piece of a record with its own ID, for example one set of a
   workout. Parts travel inside their record.
 - **Body:** the JSON content of a record. Each collection has one body format.
@@ -56,7 +56,8 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119 and RFC 817
 | Session | `GET <api base>/session` | Not needed | 5 |
 | Push | `POST <api base>/push` | Required | 8 |
 | Feed | `GET <api base>/feed?cursor=<cursor>&limit=<n>` | Required | 9 |
-| Listing | `GET <api base>/listing?collection=<name>&page=<token>&limit=<n>` | Required | 10 |
+| Listing | `GET <api base>/listing?collection=<name>&page=<token>&limit=<n>` | Required | 10.1 |
+| Fetch | `POST <api base>/fetch` | Required | 10.2 |
 
 - Authenticated calls carry `Authorization: Bearer <access token>`. A `none`
   server receives no `Authorization` header.
@@ -244,7 +245,7 @@ Schema: [`session.schema.json`](sync-protocol/schemas/session.schema.json).
     "workouts": { "writable": true },
     "goals": { "writable": false }
   },
-  "limits": { "max_request_bytes": 4194304, "max_changes": 100, "max_change_bytes": 1048576 },
+  "limits": { "max_request_bytes": 4194304, "max_changes": 100, "max_change_bytes": 1048576, "max_fetch": 200 },
   "epoch": "e-2026-12-21-a"
 }
 ```
@@ -255,7 +256,7 @@ Schema: [`session.schema.json`](sync-protocol/schemas/session.schema.json).
   the others local, with no error. A read-only collection is downloaded but not
   sent.
 - `limits`: the most bytes in one push request, the most changes in one push,
-  and the most bytes of one change.
+  the most bytes of one change, and the most records one fetch may ask for.
 - `epoch` is the current epoch (section 11).
 
 ## 6. Records
@@ -268,7 +269,7 @@ Every record travels in the same envelope
 ```json
 {
   "collection": "bodyweight",
-  "id": "00000000-0000-4000-8000-000000000071",
+  "id": "2026-03-15",
   "version": "v3",
   "deleted": false,
   "edited_at": "2026-03-15T07:01:00.000Z",
@@ -276,8 +277,9 @@ Every record travels in the same envelope
 }
 ```
 
-- **ID:** made by the app, 1 to 64 URL-safe characters (`A–Z a–z 0–9 . _ ~ -`).
-  Alkion uses lowercase UUIDs. In `settings` the ID is the setting key.
+- **ID:** 1 to 64 URL-safe characters (`A–Z a–z 0–9 . _ ~ -`). Most IDs are
+  lowercase UUIDs made by the app; some are derived by a published rule so that
+  every device gives the same thing the same ID (section 6.7).
 - **Version:** an opaque string made by the server, at most 256 characters. It
   MUST change every time the server stores a new state of the record. Clients
   only compare versions for equality.
@@ -300,13 +302,15 @@ Every record travels in the same envelope
 
 `fields` means the record's top-level members. `order` means the sequence of the
 items or sets. Parts keep their own IDs: a set keeps its ID when its workout is
-edited.
+edited. A catalog-bound exercise has exactly one binding, the part `binding`;
+its default tracking context has the part ID `default`; contexts the user made
+keep their own IDs.
 
 ### 6.3 References
 
 A split item and a workout set reference an exercise and one of its tracking
 contexts; a workout references the split day it came from; a set references the
-split item it came from.
+split item it came from. All references use wire IDs (section 6.7).
 
 - A reference to a deleted record is valid. A server that checks references
   MUST accept it.
@@ -327,8 +331,8 @@ that older servers carry through.
 - An instant inside a body carries its own offset (`Z`, `+01:00`).
 - A calendar day (`YYYY-MM-DD`) inside a body is the day on the user's own
   calendar where the workout or weigh-in happened. It is never converted between
-  zones. When the app knows the zone, the body carries it beside the day
-  (`finish_time.time_zone` in a workout).
+  zones. When the app knows the phone's offset, the body carries it beside the
+  day (`finish_time.offset_minutes` in a workout).
 - A creation time (`created_at`) is the text the app recorded. For records
   imported from an older source it may be that source's text, unchanged.
 
@@ -336,14 +340,53 @@ that older servers carry through.
 
 Workouts in progress, rest timers, device state, the device-only settings
 (section 7.6), backups, derived statistics, the app's built-in template rows,
-catalog and muscle pins (the app rebuilds them from its bundled catalog), and
-the app's own sign-in and sync state.
+catalog and muscle pins (the app rebuilds them from its bundled catalog),
+exercise favourites, recently used exercises and catalog labels the user picked
+in the exercise browser (kept on the phone as personal catalog state), and the
+app's own sign-in and sync state.
+
+### 6.7 Record IDs on the wire
+
+Some things must get the same ID on every device, or two phones (or one phone
+after a reinstall) would create two copies of the same thing. For those, the ID
+is derived by a published rule. An app translates between its own local IDs and
+these wire IDs at the sync boundary; local IDs never travel.
+
+Derived IDs are UUID version 5 (RFC 9562) over this fixed namespace, written as
+36 lowercase characters:
+
+```text
+namespace: 80d3ed94-d6dc-4f27-b428-340c9672e323
+```
+
+| What | Wire ID |
+| --- | --- |
+| A catalog-bound exercise | UUIDv5(namespace, `exercise:<catalog namespace>:<variant ID>`). It depends only on the catalog variant, never on the profile or device. |
+| Its catalog binding | The single part `binding`. |
+| An exercise's default tracking context (custom or catalog-bound) | The part `default`. |
+| A tracking context the user made | Its client-made ID. |
+| A custom exercise | Its client-made ID. |
+| A goal | UUIDv5(namespace, `goal:<muscle>`), where `<muscle>` is the goal's `muscle` value as UTF-8, exactly as stored, without any normalisation. |
+| A weigh-in | Its local calendar day, `YYYY-MM-DD`. |
+| A setting | Its key. |
+| Splits, split items, workouts, sets, blocks | Client-made IDs. |
+
+The strings are hashed as UTF-8 with no added whitespace. Example: the catalog
+variant `example-variant-press-barbell` in namespace `alkion-exercises` has the
+exercise ID `46f25335-af1a-5d47-abdb-f65fc4c4e821`; the goal for
+`example-muscle` has the ID `abd2cecf-f490-5421-94f1-96ea07434ded`.
+
+The app allows one live goal per muscle and one live weigh-in per day, so these
+keys are natural. If a phone holds more than one live weigh-in for one day (for
+example from an old import), the app sends the most recently edited one and
+keeps the others local and marked.
 
 ## 7. Bodies
 
 Each body names its `format` and `version`. Bodies are derived from what the app
 stores (`app/lib/store/schema.dart`, `app/lib/data/`, `app/lib/domain/`). Decimal
-quantities are text, never JSON numbers; bodies hold no fractional JSON numbers.
+quantities are text, never JSON numbers; bodies hold no floating-point numbers,
+only integers.
 Objects marked opaque below are the app's own formats; a server stores them and
 need not understand them. The schemas give every member; this section says what
 they mean.
@@ -358,12 +401,13 @@ they mean.
 | `defaults` | Default reps, warm-up and working sets, RIR range and rest seconds; each may be null. |
 | `created_at` | As recorded. |
 | `definition` | Opaque `alkion-execution-definition`: measurement profile, display label and personal groups. |
-| `binding` | The catalog binding (part `binding`), or null for a custom exercise: its own `id` and `revision`, the catalog namespace, family, variant and its revision, bundle digest, label policy, stable label and measurement profile. |
-| `contexts` | The live tracking contexts (parts `contexts/<id>`): each with its own `id` and `revision`, its binding and binding revision, label, resistance source, load convention, and its opaque `selection`. |
+| `binding` | The catalog binding, or null for a custom exercise. It is the single part `binding` and its `id` is always `binding`. It holds a `revision` label, the catalog namespace, family, variant and its revision, bundle digest, label policy, stable label and measurement profile. |
+| `contexts` | The live tracking contexts (parts `contexts/<id>`): the default one has the ID `default`, others keep their own. Each holds a `revision` label, `binding_id` (`binding` or null), a binding revision label, label, resistance source, load convention, and its `selection` (section 7.7). |
 | `legacy` | Optional. Fields an older source recorded (for example `muscle_group`), kept unchanged. |
 
-A part's `revision` is the number the app gave it. Catalog selections pin it, so
-a server stores it as given.
+A part's `revision` is an opaque label: the number the sending app gave it.
+Selections quote it. A server stores it as given; an app never compares it with
+its own revision numbers (section 7.7).
 
 ### 7.2 `splits`: `alkion-split` version 1
 
@@ -376,39 +420,51 @@ a server stores it as given.
 | `position` | The day's place among the account's days, lowest first. |
 | `active` | Whether the day is in use. |
 | `created_at`, `slug`, `cloned_from` | As recorded. |
-| `items` | The live items in order (parts `items/<id>`): exercise, tracking context, `position`, `targets` (warm-up and working sets, rep and RIR ranges), `rir_policy`, the opaque `selection`, the opaque `metric_targets` and `created_at`. |
+| `items` | The live items in order (parts `items/<id>`): exercise, tracking context, `position`, `targets` (warm-up and working sets, rep and RIR ranges), `rir_policy`, the `selection` (section 7.7), the opaque `metric_targets` and `created_at`. |
 
 ### 7.3 `workouts`: `alkion-workout` version 1
 
 [`body-workouts.schema.json`](sync-protocol/schemas/body-workouts.schema.json).
-Catalog selections and exact measured values travel as the app's manual workout
-send already writes them (`app/lib/animus/catalog_workout_translation.dart`).
+Catalog selections and exact measured values keep the shape the app already
+writes for them.
 
 | Member | Meaning |
 | --- | --- |
 | `date` | Calendar day of the workout (section 6.5). |
-| `finish_time` | When it was finished on the user's clock: `finished_at` with offset, `time_zone` (IANA name) and `elapsed_seconds`; or null. |
+| `finish_time` | When it was finished on the user's clock: `finished_at` with offset, `offset_minutes` (the phone's UTC offset, authoritative), `time_zone_label` (the phone's own zone name, free text such as `CET`, a label only) and `elapsed_seconds`; or null when the app holds no such evidence. |
 | `finished_at`, `created_at`, `duration_minutes` | As recorded. |
 | `split_label`, `notes` | Texts of the workout. |
 | `split_id`, `original_split_id` | The split day it counts for, and the one it was started from (kept after that day is deleted). |
-| `selections` | Each catalog selection the sets use, once: `{"id": …, "selection": …}`. The selection is the app's opaque `alkion-catalog-selection` object. Alkion uses the SHA-256 digest of the selection's canonical bytes as `id`. |
-| `sets` | The live sets in order (parts `sets/<id>`): exercise, tracking context, `block_id` (one block per exercise in the workout), `set_number` (1, 2, 3 … across the whole workout), `is_warmup`, `rir`, `selection_id`, `measurements`, the split item it came from and its revision, `created_at`, `updated_at`, and optional `legacy`. |
+| `selections` | Each catalog selection the sets use, once: `{"id": …, "selection": …}` (section 7.7). Alkion uses the SHA-256 digest of the selection's canonical bytes as `id`; any ID unique in the body works. |
+| `sets` | The live sets in order (parts `sets/<id>`): exercise, tracking context, `block_id` (one block per exercise in the workout), `set_number` (1 or more; 1, 2, 3 … across the whole workout for workouts this app finished), `is_warmup`, `rir`, `selection_id`, `measurements`, the split item it came from and its revision label, `created_at`, `updated_at`, and optional `legacy`. |
 
 `measurements` holds each measured value by metric name (`reported_load`,
 `repetitions`, `duration`, `distance`) exactly as entered:
 `{"state": "valid", "raw": "62.5", "unit": "kg"}`. `raw` is the text the user
 typed, never a converted number.
 
+Every set the app stores holds catalog evidence: the app refuses to open a
+profile with a set that has none. If the app cannot resolve a set's selection
+(its stored evidence names a selection the phone no longer holds), the set
+travels with `selection_id` null, `tracking_context_id` possibly null, and
+`stored_evidence`: the evidence object exactly as stored. So every finished
+workout can travel. Only evidence that is not a JSON object at all, which no
+catalog build of the app writes, cannot be expressed; such a workout stays on
+the phone and is marked.
+
 ### 7.4 `bodyweight`: `alkion-bodyweight` version 1
 
 [`body-bodyweight.schema.json`](sync-protocol/schemas/body-bodyweight.schema.json).
-`date` (calendar day) and `weight_kg` (exact decimal text in kilograms, or null).
-Several weigh-ins may share a day.
+`date` (local calendar day) and `weight_kg` (exact decimal text in kilograms, or
+null). One weigh-in per local calendar day: the record ID equals `date`
+(section 6.7).
 
 ### 7.5 `goals`: `alkion-goal` version 1
 
 [`body-goals.schema.json`](sync-protocol/schemas/body-goals.schema.json).
-`muscle` (its label) and `target_sets` per week, 1 to 40. A deleted goal holds 0.
+`muscle` (its key, as the app stores it) and `target_sets` per week, 1 to 40. A
+deleted goal holds 0. One goal per muscle: the record ID is derived from
+`muscle` (section 6.7).
 
 ### 7.6 `settings`: `alkion-setting` version 1
 
@@ -435,6 +491,52 @@ goal set-up state, onboarding, order choices, and any key the app keeps for its
 own connection. A server MUST keep a key it does not know; an app ignores a key
 it does not know and keeps the record.
 
+### 7.7 Catalog selections
+
+A selection says which catalog exercise, variant and setup a set or split item
+used. It is the app's own `alkion-catalog-selection` object, in the shape the
+app already writes:
+
+```json
+{
+  "format": "alkion-catalog-selection", "version": 1,
+  "exerciseId": "46f25335-af1a-5d47-abdb-f65fc4c4e821",
+  "contextId": "default", "contextRevision": 1,
+  "bindingId": "binding", "bindingRevision": 1,
+  "catalogNamespace": "alkion-exercises",
+  "familyId": "example-family-press",
+  "variantId": "example-variant-press-barbell", "variantRevision": 3,
+  "bundleDigest": "<64 hex characters>",
+  "labelPolicy": "eligible-familiar/1",
+  "displayLabel": "Example press", "contextLabel": "",
+  "profile": { "format": "alkion-catalog-measurement-profile", "version": 1,
+               "key": "load_reps", "requiredMetrics": ["reported_load", "repetitions"],
+               "optionalMetrics": [], "progressionPolicy": "load_reps_only" },
+  "resistanceSource": "external", "loadConvention": "reported_mass"
+}
+```
+
+- `exerciseId`, `contextId` and `bindingId` hold wire IDs (section 6.7):
+  `bindingId` is `binding` or null. A custom exercise's selection has null
+  `bindingId`, `familyId`, `variantId`, `variantRevision` and `bundleDigest`.
+- Version 2 adds `musclePinNamespace`, `musclePinDigest` and `executionSha256`,
+  which name the muscle data the app resolved from its catalog.
+- `contextRevision`, `bindingRevision` and `variantRevision` are opaque labels.
+- **A selection is self-contained evidence.** An app MUST NOT check a downloaded
+  selection against its own revision history or local IDs; it checks it only
+  against itself and its bundled catalog, found by catalog namespace and variant
+  ID. A muscle or execution pin that the app cannot resolve means "muscles
+  unavailable" for that record. It is never a reason to keep the record aside.
+
+### 7.8 Body versions
+
+- A server MUST keep members it does not know (section 6.4). An app that sends a
+  record again MUST keep the members it does not know as well.
+- A change that an older app could not carry through unchanged raises the body
+  version. A new optional member that old apps can keep does not.
+- An app keeps aside a downloaded body whose version it does not know, and marks
+  the record. It never applies part of it.
+
 ## 8. Push
 
 `POST <api base>/push` with the `Alkion-Epoch` header.
@@ -453,7 +555,7 @@ as one change.
     {
       "change_id": "6f1d2c3b-0000-4000-8000-000000000101",
       "collection": "bodyweight",
-      "id": "00000000-0000-4000-8000-000000000071",
+      "id": "2026-03-15",
       "base_version": null,
       "edited_at": "2026-03-15T07:01:00.000Z",
       "kind": "put",
@@ -469,7 +571,7 @@ as one change.
 | `collection`, `id` | The record. |
 | `base_version` | The version the app last saw for this record, or null when it has seen none. |
 | `edited_at` | When the user made the last edit in this change. |
-| `kind` | `put` (create or edit), `delete` or `restore`. |
+| `kind` | `put` (create or edit), `delete`, or `restore` (revive a record the app last saw deleted). |
 | `parts` | Optional: `added`, `changed` and `removed` part names. Absent means the whole record. |
 | `body` | The full body after the change. A delete carries the last body. |
 
@@ -479,11 +581,31 @@ The epoch travels in the request header, never inside a change.
 body and the version it holds, and MUST NOT rely on the list for correctness. A
 server MAY ignore `parts` and `base_version` entirely.
 
+**Deletes and restores.**
+
+- A server MUST accept a `delete` for an ID it has never held: it stores the
+  record as deleted, with the sent body, so that references from old workouts
+  resolve. On a first connection the app sends its locally deleted records this
+  way, with `base_version` null.
+- To revive a record it last saw deleted, the app MUST send `restore`, never
+  `put`. A `put` against a record the server holds as deleted is the server's
+  call: it may apply it (the record is live again) or keep the record deleted
+  (`superseded`). Either way it answers with its record. Because the app's
+  "Restore my version" always sends `restore`, it cannot loop against a server
+  that keeps deletes.
+
 ### 8.2 A change is frozen
 
 - A change ID is bound to the exact bytes of its change. The app writes each
-  change in the canonical JSON form of RFC 8785 (JCS), so a server can compare
-  the JCS form of what it parsed, or its hash, with what it stored.
+  change in the canonical JSON form of RFC 8785 (JCS), stores those bytes, and
+  places them verbatim in the `changes` array of every push that carries the
+  change. A server can compare the canonical form of what it parsed, or its
+  hash, with what it stored.
+- Bodies hold no floating-point numbers and every member name in version 1 is
+  ASCII, so the canonical form here is simply: members sorted by name, no
+  insignificant whitespace, UTF-8, and strings escaped only where JSON requires
+  it (RFC 8785 section 3.2.2.2). A plain serializer that sorts keys and writes
+  no whitespace is enough, provided it does not escape non-ASCII characters.
 - The app stores a change before sending it and resends the same bytes until it
   gets an answer. An edit made meanwhile waits and becomes the next change, based
   on the version that answer returns.
@@ -541,8 +663,9 @@ keeps its copy restorable.
 
 - A server processes changes in request order. Each change succeeds or fails on
   its own; a request is not one transaction.
-- The app sends an exercise before a workout or split that uses it. When a
-  change is rejected, the app holds back only the changes that depend on it.
+- The app sends an exercise, deleted or not, before any workout or split that
+  references it. When a change is rejected, the app holds back only the changes
+  that depend on it.
 - The app keeps every request within the session's limits. It treats a single
   change over `max_change_bytes` as rejected `too_large` without sending it. A
   request over the limits gets 413 `too_large` and nothing is stored.
@@ -576,7 +699,9 @@ Schema: [`feed-page.schema.json`](sync-protocol/schemas/feed-page.schema.json).
 - A record may appear again in a later page when it changed again. The feed
   includes the app's own changes; the app recognises versions it already holds.
 
-## 10. Listing
+## 10. Listing and fetch
+
+### 10.1 Listing
 
 `GET <api base>/listing?collection=<name>&page=<token>&limit=<n>` with the
 `Alkion-Epoch` header.
@@ -594,6 +719,30 @@ Schema: [`listing-page.schema.json`](sync-protocol/schemas/listing-page.schema.j
 - It is not a snapshot: a record that changes meanwhile may be listed at either
   version. The app uses it on a first connection, once a day while connected,
   and from Sync now, to find anything the feed missed.
+- The app lists only the collections the session names. A collection that
+  leaves the session is not listed, and its records are not reported missing.
+
+### 10.2 Fetch
+
+`POST <api base>/fetch` with the `Alkion-Epoch` header. It downloads named
+records, for example those the listing showed and the phone lacks.
+Schemas: [`fetch-request.schema.json`](sync-protocol/schemas/fetch-request.schema.json),
+[`fetch-response.schema.json`](sync-protocol/schemas/fetch-response.schema.json).
+
+```json
+{ "records": [ { "collection": "workouts", "id": "00000000-0000-4000-8000-0000000000a1" },
+               { "collection": "bodyweight", "id": "2026-03-15" } ] }
+```
+
+```json
+{ "records": [ { "collection": "workouts", "id": "00000000-0000-4000-8000-0000000000a1", "version": "v7", "deleted": false, "edited_at": "…", "body": { } } ],
+  "missing": [ { "collection": "bodyweight", "id": "2026-03-15" } ] }
+```
+
+- A request names at most the session's `max_fetch` records.
+- The answer returns each record the server holds, deleted ones included, in
+  the usual envelope, and lists in `missing` every requested record it does not
+  hold. A record of a collection the session does not name is reported missing.
 
 ## 11. Epoch
 
@@ -601,13 +750,17 @@ Schema: [`listing-page.schema.json`](sync-protocol/schemas/listing-page.schema.j
 - A server MUST change its epoch whenever its data is restored from a backup or
   reset, or otherwise goes back to an earlier state (for example an in-memory
   server that restarts).
-- The session document returns it. Every push, feed and listing request carries
-  the epoch the app holds in `Alkion-Epoch`.
-- A request with another epoch gets 409 `epoch_mismatch` with the current
-  `epoch`, and the server changes nothing: no change of that push is stored.
+- The session document returns it. Every push, feed, listing and fetch request
+  carries the epoch the app holds in `Alkion-Epoch`.
+- A server checks sign-in and permission first, then the epoch.
+- A request with another epoch, or with no `Alkion-Epoch` header, gets 409
+  `epoch_mismatch` with the current `epoch`, and the server changes nothing: no
+  change of that push is stored.
 - The app then forgets its cursor and last-seen versions for that server and
-  treats the next cycle as a first connection. Changes that were waiting are sent
-  again as new changes with no `base_version`. Nothing local is deleted.
+  treats the next cycle as a first connection. Changes that were waiting or sent
+  but unanswered are retired (the app keeps them in its history), and their
+  records go out again as new changes, under new change IDs, with no
+  `base_version`. Nothing local is deleted.
 
 ## 12. Errors
 
@@ -626,10 +779,10 @@ error shape (section 4.2).
 | --- | --- | --- | --- |
 | 400 | `invalid_request` | The request is malformed. | Final for that request. |
 | 401 | `unauthorized` | Not signed in: token missing, expired or revoked. | Refreshes once; then pauses with "Sign in again". |
-| 403 | `forbidden` | Signed in, but not allowed. | Pauses with "Sign in again". |
+| 403 | `forbidden` | Signed in, but this account is not allowed on this server. | Pauses and tells the user the account is not allowed here. Signing in again does not help unless the user picks another account. |
 | 403 | `account_unavailable` | The server cannot find exactly one data set for this account. | Pauses and shows the message; tries again on Sync now or the next start. |
 | 404 | `not_found` | Unknown path or version. | Reads discovery again; if that fails, final. |
-| 409 | `epoch_mismatch` | The epoch changed (section 11). | Treats the next cycle as a first connection. |
+| 409 | `epoch_mismatch` | The epoch changed, or the header was missing (section 11). | Treats the next cycle as a first connection. |
 | 410 | `cursor_expired` | The cursor can no longer be read (section 9). | Reads the feed from nothing. |
 | 413 | `too_large` | The request is over the limits. | Reads the session again and sends less. |
 | 429 | `rate_limited` | Too many requests. | Retries later. |
@@ -639,7 +792,9 @@ error shape (section 4.2).
 - **Retry later:** network failures, timeouts, 429 and 5xx. The app waits longer
   after each failure, at most fifteen minutes, honouring `Retry-After` or
   `retry_after`, and returns to normal after a success.
-- **Sign in again:** 401 after a failed refresh, and 403 `forbidden`.
+- **Sign in again:** 401 after a failed refresh.
+- **Not allowed:** 403 `forbidden`, shown as its own message, distinct from
+  "Sign in again".
 - **Final until something changes:** 400, 404 after a new discovery, and
   unknown 4xx codes.
 - A reused change ID is not an error status: it is a per-change `rejected`
@@ -649,7 +804,8 @@ error shape (section 4.2).
 
 | A server MUST | A minimal server MAY |
 | --- | --- |
-| Serve discovery, session, push, feed and listing as above. | Offer only `none` sign-in. |
+| Serve discovery, session, push, feed, listing and fetch as above. | Offer only `none` sign-in. |
+| Accept a `delete` for an ID it has never held, and keep the record deleted. | Treat a `put` against a deleted record as a revival. |
 | Change the epoch on any restore or reset, and refuse a mismatched epoch with nothing written. | Ignore `parts` and `base_version`: "last arrival wins" is a valid policy. |
 | Bind each change ID to its bytes: replay returns the original answer; reuse is rejected. | Answer every acceptable change `applied`. |
 | Never issue a cursor that skips a committed change. | Never expire cursors. |
@@ -668,14 +824,20 @@ One process, one account, no sign-in, data in memory or in one JSON file:
    changes the epoch, as it must. If data is in a file, keep the epoch with the
    file and pick a new one whenever the file is replaced.
 3. Session: account `default`, all six collections writable, generous limits.
-4. Keep a counter. Push: for each change, look up its change ID; if known,
+4. On every push, feed, listing and fetch request, compare the `Alkion-Epoch`
+   header with the current epoch. If it differs or is missing, answer 409
+   `epoch_mismatch` with the current epoch and do nothing else.
+5. Keep a counter. Push: for each change, look up its change ID; if known,
    compare the canonical bytes and replay or reject; otherwise increase the
    counter, store the body with `deleted = (kind == "delete")`, version and feed
    position both set to the counter, remember the change ID with its answer, and
-   answer `applied`.
-5. Feed: return records whose feed position is above the cursor, lowest first;
+   answer `applied`. A `delete` for an unknown ID is stored like any other
+   change: a new record, deleted.
+6. Feed: return records whose feed position is above the cursor, lowest first;
    the new cursor is the highest position returned (or the old cursor if none).
-6. Listing: all records of the collection, in one page.
+7. Listing: all records of the collection, in one page.
+8. Fetch: return the named records it holds, deleted or not, and list the rest
+   in `missing`.
 
 This server does no conflict handling at all, and the app still converges
 against it.
@@ -687,11 +849,16 @@ against it.
   resume, an edit (a few seconds after the last), the connection coming back,
   every five minutes while the app is open, and Sync now. Nothing runs while the
   app is closed in this version.
-- **First connection:** the app first lists what the server holds. On an empty
-  server it sends every record of the usable collections, whatever its age. When
-  both sides hold data, a record with the same ID is the same record and is sent
-  only if it differs; everything the phone lacks is downloaded. The result is the
+- **First connection:** the app first lists what the server holds, for the
+  collections the session names. On an empty server it sends every record of
+  those collections, whatever its age, deleted records included (as `delete`
+  with no `base_version`), exercises first. When both sides hold data, a record
+  with the same ID is the same record and is sent only if it differs; everything
+  the phone lacks is fetched. Derived IDs (section 6.7) make the same catalog
+  exercise, goal or weigh-in the same record on every device. The result is the
   union; no delete comes out of a first connection.
+- **IDs:** the app translates its local IDs to wire IDs when it sends, and back
+  when it downloads.
 - **Missing on the server is never a delete.** A record the app once synced and
   no longer finds is kept and marked; the user can send it again.
 - **The server decides.** The app adopts `merged` and `superseded` answers and
@@ -699,7 +866,9 @@ against it.
 - **Checking downloads.** A body that does not match its format, or of a version
   the app does not know, is not applied; the record is marked and the rest of
   the page applies. A record whose references are not on the phone yet waits
-  until they arrive.
+  until they arrive. Selections are checked only against themselves and the
+  bundled catalog (section 7.7); unresolved muscle data never holds a record
+  back.
 - **Records with local work are not overwritten.** A record with a waiting or
   unanswered change, or open in an editor, keeps its local state until the answer
   to that change settles it. A workout in progress is never changed.
