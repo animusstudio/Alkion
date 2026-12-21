@@ -1255,8 +1255,11 @@ class ActiveSessionController extends ChangeNotifier {
   /// untouched, not logged, never stored) is re-expressed as `0` in [unit],
   /// so logging it stores what typing `0` in the displayed unit would. A
   /// carried, prefilled or logged value is never converted. Listeners are
-  /// not told, since a zero shows the same in both units (it may run while
-  /// the screen builds); the draft saves it with the timed save. Nothing
+  /// not told, because it may run while the screen builds: the header sets
+  /// it on mount and the log bar before it reads. Whatever prints a seed
+  /// with its unit (a pending row, the bar, the rest row) must depend on
+  /// the unit setting, so it rebuilds on a unit change and reads the
+  /// converted value. The draft saves it with the timed save. Nothing
   /// changes while a Finish is pending. A selection upgrade the build left
   /// still applies to a block this alone changed.
   set loadUnit(String unit) {
