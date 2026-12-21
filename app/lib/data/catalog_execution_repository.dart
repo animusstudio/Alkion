@@ -746,6 +746,15 @@ Future<List<OperationDependency>> catalogSelectionDependencies(
 String _catalogId(String profileId, String key) =>
     const Uuid().v5(Namespace.url.value, 'alkion-catalog:$profileId:$key');
 
+/// The local id [CatalogExecutionRepository] gives [key] in [profileId]'s
+/// store: `exercise:<namespace>:<variant>` or `exercise:custom:<id>` for an
+/// exercise, `binding:<namespace>:<variant>` for its catalog binding and
+/// `context:<exercise id>:default` for its default tracking context. The
+/// sync body formats give a downloaded record the same local ids, so the
+/// picker finds it as its own.
+String catalogLocalId(String profileId, String key) =>
+    _catalogId(profileId, key);
+
 /// A muscle resolution worker failed: its reads or its checks threw, or the
 /// connection worker ended without a result. Callers present it as
 /// unavailable, never as an empty workload.
