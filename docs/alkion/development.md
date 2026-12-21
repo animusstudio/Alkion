@@ -209,19 +209,52 @@ Profile close waits for the running cycle before the store closes.
   and after an epoch change) looks at every local record, whoever wrote it:
   - The same content under the same ID is the same record and nothing moves.
   - A record the user has not edited since a server record wrote it is that
-    record. When this same server now holds a later copy of it, the copy applies
-    like any download (what a restored backup needs). In every other case it is
-    sent, and it keeps the edit time of the record it came from
-    (`sync_revision_origins.edited_at`), never the time it was written on the
-    phone, so an old copy cannot pass as the latest edit.
-  - A live record the server holds deleted is sent as `restore`, never taken as
-    a delete (protocol 15). Only a change without a base does this.
-  - An epoch change also drops the copies kept aside: their versions belong to
-    the old epoch. The first connection fetches what the server holds now.
-- A failure of the store inside a format (a statement the database aborts, a
+    record, with its server, account, wire ID and epoch
+    (`sync_revision_origins`). What the server holds of it now replaces it, or
+    it is sent:
+    - The same server, account, wire ID and epoch as this cycle: the server's
+      copy applies like any download, whatever the edit times say, and a delete
+      too. Within one epoch a server never goes back (protocol 11), and a
+      server may store the edit time of a change that arrived late. This is
+      what a restored backup meets, and what the feed does to a settled record.
+    - Another epoch, or a copy applied before the epoch was recorded: the
+      server may have gone back. Its copy applies only when its edit time is
+      not earlier than the phone's copy's, and never as a delete of a live
+      record.
+    - Another server or account: the phone's copy is the phone's own data.
+    - A setting is the exception: its history (`sync_setting_revisions`) names
+      no server, account or epoch, so its last server-written value is treated
+      as a copy of whichever server is connected and always follows the
+      edit-time rule. An edit of a setting that was made earlier and arrived
+      later on a last-arrival server can therefore be sent over by a restored
+      backup.
+    - Whatever does not apply is sent, and it keeps the edit time of the record
+      it came from (`sync_revision_origins.edited_at`), never the time it was
+      written on the phone, so an old copy cannot pass as the latest edit.
+  - A live record the server holds deleted, where the delete does not apply by
+    the rule above, is sent as `restore` (protocol 15). Only a change without a
+    base does this.
+  - An epoch change also drops the copies kept aside and forgets which records
+    a format failed on: their versions belong to the old epoch. The first
+    connection fetches what the server holds now.
+- Returning to a server and account used before is not a first connection. What
+  another server or account wrote meanwhile is the phone's own data for this
+  one: change detection leaves out only the revisions this same server and
+  account wrote, so those records are sent, with the edit time of the copy they
+  came from.
+- A failure of the store inside a format (a statement the database cannot run, a
   store that is recovering) ends the cycle as `failed` and marks no record. Any
   other error of a format costs only its record, which is kept aside or left
-  unsent while the rest goes on.
+  unsent while the rest goes on. A value a table constraint or trigger refuses
+  inside an apply counts as the record's (kept aside as a malformed body): the
+  same values would be refused in every cycle. The step rolls back and runs
+  again without the record, after the store reopened its connections.
+- A change over the session's limits that never went out is marked `too_large`
+  and not sent. One that went out before goes again with the same bytes, since
+  the server may hold it.
+- When the session read again after a 413 names fewer collections, the narrower
+  set is recorded, so a collection that comes back is listed and compared like
+  a new one.
 - After a `duplicate` answer the local copy is hidden once the record the server
   named is on the phone and live, not before.
 - Known limits:
