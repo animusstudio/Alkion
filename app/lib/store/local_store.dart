@@ -1439,12 +1439,21 @@ final class LocalTransaction extends LocalRead {
     }
   }
 
+  /// Appends the next revision of [ref].
+  ///
+  /// [label] is the revision label a server record carries for it (a catalog
+  /// binding's or a tracking context's `revision` in the exercise body): the
+  /// name every phone's selections use for that state. It is recorded with
+  /// the revision's origin, so a selection that quotes the label finds this
+  /// revision whatever number this store gives it. Only inside
+  /// [asServerRecord].
   Future<int> writeRevision(
     LocalRef ref,
     Uint8List payload, {
     bool deleted = false,
     String layer = 'authored',
     String? sourceRevisionId,
+    int? label,
   }) async {
     requireRef(ref);
     if (action != null && ref.kind.family != action!.family) {
@@ -1455,6 +1464,9 @@ final class LocalTransaction extends LocalRead {
       throw const StoreException('domain_action_required');
     }
     if (source != null && layer != 'authored') {
+      throw const StoreException('server_record_scope');
+    }
+    if (label != null && (source == null || label < 1)) {
       throw const StoreException('server_record_scope');
     }
     final revision = await latestRevision(ref) + 1;
@@ -1476,7 +1488,7 @@ final class LocalTransaction extends LocalRead {
     );
     if (source != null) {
       await execute(
-        'INSERT INTO sync_revision_origins VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO sync_revision_origins VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
         [
           profileId,
           ref.kind.name,
@@ -1490,6 +1502,7 @@ final class LocalTransaction extends LocalRead {
           source.serverVersion,
           utcMillis(source.appliedAt),
           source.editedAt == null ? null : utcMillis(source.editedAt!),
+          label,
         ],
       );
     }

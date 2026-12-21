@@ -42,11 +42,11 @@ void main() {
     final ten = registry.at(10);
     expect(
       ten.digest,
-      '3dc1e4ebfe378a1a5feaa9b0cff112a6bee32942582d32f953e7b90367142047',
+      'f5f0261c48bb8b78f4b41add10d038570500ac7cc84dd033c278ddef00484416',
     );
     expect(
       ten.expectedSchemaDigest,
-      '06978c730e574eb86da45759ab859fdbce78188b5a5c46f99f7e0ae75d1f650b',
+      'd070598308063a27c8b2c0082637d9a3bc2b9c859bb1354012bd5e54926ad248',
     );
     // Only additions: no ALTER, DROP, UPDATE or DELETE statement, and every
     // INSERT fills one of the new tables.
