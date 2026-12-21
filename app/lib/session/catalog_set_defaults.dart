@@ -69,19 +69,25 @@ enum CatalogValueOrigin {
   carried,
 }
 
-/// The metrics [catalogSetSeed] can open; other measurements stay unset.
+/// The metrics [catalogSetSeed] can open, where the profile requires them;
+/// other measurements stay unset.
 const catalogSeedMetrics = {'repetitions', 'reported_load'};
 
 /// The repetitions a set opens with when the plan has no rep range.
 const catalogSeedRepetitions = 8;
 
-/// The seed of a new set, for the metrics of [selection]'s profile among
-/// [catalogSeedMetrics]: `repetitions` at [planRepLow] (the low end of the
-/// slot's rep range) for a working set, else [catalogSeedRepetitions]; a
+/// The seed of a new set, for the REQUIRED metrics of [selection]'s profile
+/// among [catalogSeedMetrics]: `repetitions` at [planRepLow] (the low end of
+/// the slot's rep range) for a working set, else [catalogSeedRepetitions]; a
 /// warm-up never takes the working prescription, so it always opens at
 /// [catalogSeedRepetitions]. `reported_load` opens at `0` in [loadUnit], the
 /// displayed unit (`kg` or `lb`). Each value is the evidence typing its text
 /// in that unit authors.
+///
+/// An optional measurement is never seeded: a logged seed is stored as if
+/// typed, so seeding one would store a load or a rep count the user never
+/// chose (a plank's load, a rope's repetitions, a pull-up's added load). It
+/// stays unset until the user gives it, and then a log carries it.
 Map<String, CatalogMetricEvidence> catalogSetSeed({
   required CatalogSelectionEvidence selection,
   required bool isWarmup,
@@ -91,7 +97,7 @@ Map<String, CatalogMetricEvidence> catalogSetSeed({
   final reps = !isWarmup && planRepLow != null && planRepLow > 0
       ? planRepLow
       : catalogSeedRepetitions;
-  final metrics = selection.profile.metrics;
+  final metrics = selection.profile.requiredMetrics;
   return {
     if (metrics.contains('repetitions'))
       'repetitions': CatalogMetricEvidence.fromInput(

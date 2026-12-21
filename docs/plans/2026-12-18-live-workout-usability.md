@@ -20,7 +20,7 @@ After this plan every set opens with a value, the exercise header shows the artw
 
 - **D1 A set never opens empty** (owner). The present order stays: the plan slot's value, the plan's fixed reps, the same-numbered set of the last session, the last session's top set. Two steps follow it:
   - *Carry forward.* When a set is logged, the still-untouched pending sets of the same kind in that exercise, whose value came from no plan and no history, take the logged set's values. A set added later takes them too.
-  - *Seed.* With nothing else, repetitions open at the low end of the plan's rep range, or 8 when the plan has none, and the weight opens at 0 in the displayed unit. Other measurements stay unset as today.
+  - *Seed.* With nothing else, repetitions open at the low end of the plan's rep range, or 8 when the plan has none, and the weight opens at 0 in the displayed unit. Only required measurements are seeded; an optional one stays unset. Other measurements stay unset as today.
 
   Where a pending set's value came from (the plan, history, a carried value or the seed) is kept with the set in the draft, so a resumed workout carries forward as it did before the app closed. A draft written before this plan has no such mark: a set that holds a value keeps it as a plan or history value, and a set that holds none is seeded or carried like a new one.
 

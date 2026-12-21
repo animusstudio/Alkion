@@ -71,6 +71,20 @@ BlockState _built(
   loadUnit: loadUnit,
 );
 
+/// [draft] with every set's values and marks removed, as a build before
+/// this plan left a set nothing prefilled.
+Map<String, dynamic> _emptied(Map<String, dynamic> draft) {
+  for (final block in draft['blocks'] as List) {
+    for (final key in ['warmupSets', 'workingSets']) {
+      for (final set in (block as Map)[key] as List) {
+        ((set as Map)['catalog'] as Map)['metrics'] = <String, dynamic>{};
+        set.remove('catalogOrigins');
+      }
+    }
+  }
+  return draft;
+}
+
 SessionDraft _draft(List<BlockState> blocks) => SessionDraft(
   templateId: 'day',
   name: 'Synthetic',
@@ -166,23 +180,132 @@ void main() {
       expect(c.loadUnit, 'kg');
     });
 
-    test('only metrics of the measurement profile are seeded', () {
+    test('only the required repetitions and load of the measurement profile '
+        'are seeded; an optional measurement stays unset', () {
       expect(
         _raw(_built('reps', profile: 'reps_distance_optional').workingSets[0]),
         {'repetitions': '8 count'},
         reason: 'no load metric: no weight; the optional distance stays unset',
       );
-      expect(
-        _raw(_built('hold', profile: 'duration_load_optional').workingSets[0]),
-        {'reported_load': '0 kg'},
-        reason: 'no repetitions metric: no reps; the duration stays unset',
-      );
+      // A pull-up: repetitions are required, the added load is optional.
+      final pullUp = _built('pull-up', profile: 'reps_duration_optional_load');
+      for (final set in pullUp.allSets) {
+        expect(_raw(set), {'repetitions': '8 count'});
+        expect(set.catalogOrigins, {'repetitions': _seed});
+        expect(set.catalog!.validForLogging, isTrue);
+      }
+      // A plank and a jump rope: only the duration is required, and it is
+      // not seedable, so nothing is.
+      for (final profile in [
+        'duration_load_optional',
+        'duration_reps_optional',
+      ]) {
+        final set = _built(profile, profile: profile).workingSets[0];
+        expect(set.catalog!.metrics, isEmpty, reason: profile);
+        expect(set.catalogOrigins, isEmpty, reason: profile);
+      }
       expect(
         _built(
           'run',
           profile: 'distance_duration',
         ).workingSets[0].catalog!.metrics,
         isEmpty,
+      );
+      // Every profile: no optional metric is ever seeded, in a built block,
+      // an added set or a resumed draft's empty set.
+      for (final key in CatalogMeasurementProfileEvidence.definitions.keys) {
+        final b = _built(key, profile: key, work: 1, warm: 1);
+        final c = _seeded([b]);
+        c.addSet(b);
+        c.addWarmupSet(b);
+        final resumed = ActiveSessionController.fromDraft(
+          SessionDraft.fromJson(
+            jsonDecode(jsonEncode(_emptied(c.snapshot().toJson())))
+                as Map<String, dynamic>,
+          ),
+        );
+        addTearDown(resumed.dispose);
+        final profile = b.catalogSelection!.profile;
+        for (final set in [
+          ...b.allSets,
+          ...resumed.draft.blocks.single.allSets,
+        ]) {
+          expect(
+            set.catalog!.metrics.keys.toSet(),
+            profile.requiredMetrics.toSet().intersection(catalogSeedMetrics),
+            reason: key,
+          );
+        }
+      }
+    });
+
+    test('a plank logged with only its duration stores no load', () async {
+      final b = _built(
+        'plank',
+        work: 2,
+        warm: 0,
+        profile: 'duration_load_optional',
+      );
+      final source = _seeded([b]);
+      final draft = source.snapshot();
+      final dir = await Directory.systemTemp.createTemp('alkion-live-plank-');
+      final db = await FixtureDatabase.open(dir);
+      final drafts = DraftStore.local(db);
+      await drafts.load();
+      // The exercise and its tracking context, measured by duration with an
+      // optional load.
+      await db.execute(
+        'INSERT INTO exercises (id, slug, name, muscle_group, equip, compound, '
+        'base_weight_kg, plate_step_kg, default_rep_low, default_rep_high, '
+        'default_warmup_sets, default_working_sets, default_rir_low, '
+        'default_rir_high, created_by, is_template, created_at, '
+        'execution_definition_bytes) '
+        "VALUES ('plank', 'plank-slug', 'plank', 'core', 'bodyweight', 0, "
+        "'0.00', '2.50', 6, 10, 0, 2, 1, 2, 'u1', 0, ?, ?)",
+        [
+          DateTime.now().toUtc().toIso8601String(),
+          syntheticDefinitionBytes(
+            'plank',
+            profile: 'duration_load_optional',
+            label: 'plank',
+          ),
+        ],
+      );
+      await seedSyntheticContext(
+        db,
+        'plank',
+        profile: 'duration_load_optional',
+        label: 'plank',
+        externalLoad: true,
+      );
+      await drafts.save(draft);
+      final c = ActiveSessionController.fromDraft(draft, draftStore: drafts);
+      addTearDown(() async {
+        c.dispose();
+        await db.close();
+        await dir.delete(recursive: true);
+      });
+      final [first, second] = c.draft.blocks.single.workingSets;
+      expect(first.catalog!.metrics, isEmpty);
+      c.updateCatalogMetric(first, 'duration', '60');
+      c.focusSet(first);
+      c.logLiveSet();
+      // The carry brings the logged duration and nothing else.
+      expect(_raw(second), {'duration': '60 s'});
+      await c.flushPersistence();
+      final id = await c.commitFinish(WorkoutRepository.local(db));
+      final rows = await db.getAll(
+        'SELECT * FROM sets WHERE session_id=? AND deleted=0',
+        [id],
+      );
+      final typed = CatalogSetEvidence(
+        selection: first.catalog!.selection,
+        metrics: {'duration': _v('duration', '60')},
+      );
+      expect(rows.single['catalog_set_bytes'], typed.storedBytes);
+      expect(
+        utf8.decode(rows.single['catalog_set_bytes'] as List<int>),
+        isNot(contains('reported_load')),
       );
     });
 
