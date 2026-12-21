@@ -806,6 +806,7 @@ error shape (section 4.2).
 | 403 | `forbidden` | Signed in, but this account is not allowed on this server. | Pauses and tells the user the account is not allowed here. Signing in again does not help unless the user picks another account. |
 | 403 | `account_unavailable` | The server cannot find exactly one data set for this account. | Pauses and shows the message; tries again on Sync now or the next start. |
 | 404 | `not_found` | Unknown path or version. | Reads discovery again; if that fails, final. |
+| 405 | `method_not_allowed` | A known path called with the wrong method. | Final for that request. |
 | 409 | `epoch_mismatch` | The epoch changed, or the header was missing (section 11). | Treats the next cycle as a first connection. |
 | 410 | `cursor_expired` | The cursor can no longer be read (section 9). | Reads the feed from nothing. |
 | 413 | `too_large` | The request is over the limits. | Reads the session again and sends less. |
@@ -821,6 +822,8 @@ error shape (section 4.2).
   "Sign in again".
 - **Final until something changes:** 400, 404 after a new discovery, and
   unknown 4xx codes.
+- A server may check the sign-in before the path, so an unknown path can
+  answer 401 to a caller that is not signed in and 404 to one that is.
 - A reused change ID is not an error status: it is a per-change `rejected`
   answer (section 8.2).
 
