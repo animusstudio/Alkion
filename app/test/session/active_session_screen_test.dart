@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -1912,4 +1914,93 @@ void main() {
       await _teardown(tester);
     });
   }
+
+  // A9: a workout's only exercise, holding the next set, closes and opens.
+  testWidgets('the header closes and opens the only exercise, the one with '
+      'the next set, and the closed state is saved', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final controller = ActiveSessionController();
+    addTearDown(controller.dispose);
+    final squat = _block(warm: [], work: [pending('q1'), pending('q2')]);
+    controller.seedForTest(_draftWith([squat]));
+    var notified = 0;
+    controller.addListener(() => notified++);
+    await tester.pumpWidget(_harness(controller));
+    await tester.pump(const Duration(milliseconds: 400));
+    final header = find.byKey(const ValueKey('block-title-squat'));
+    expect(find.byType(LiveSetCard), findsOneWidget);
+    expect(
+      tester.getSemantics(header).flagsCollection.isExpanded,
+      Tristate.isTrue,
+    );
+
+    await tester.tap(header);
+    await settle(tester);
+    expect(squat.expanded, isFalse);
+    expect(notified, 1, reason: 'a fold is an immediate, saved change');
+    expect(find.byType(LiveSetCard), findsNothing);
+    expect(
+      tester.getSemantics(header).flagsCollection.isExpanded,
+      Tristate.isFalse,
+    );
+    expect(controller.liveSet!.set.id, 'q1', reason: 'the bar keeps its set');
+
+    // The draft keeps it: a resumed workout opens with the exercise closed.
+    final resumed = ActiveSessionController();
+    addTearDown(resumed.dispose);
+    resumed.seedForTest(
+      SessionDraft.fromJson(
+        jsonDecode(jsonEncode(controller.draft.toJson()))
+            as Map<String, dynamic>,
+      ),
+    );
+    expect(resumed.draft.blocks.single.expanded, isFalse);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(_harness(resumed));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(LiveSetCard), findsNothing);
+    expect(find.byType(LiveSetCard, skipOffstage: false), findsOneWidget);
+
+    await tester.tap(header);
+    await settle(tester);
+    expect(resumed.draft.blocks.single.expanded, isTrue);
+    expect(find.byType(LiveSetCard), findsOneWidget);
+    semantics.dispose();
+    await _teardown(tester);
+  });
+
+  // A9: the log bar logs the closed exercise's set; the exercise stays
+  // closed while its next set is in it, and the next exercise opens.
+  testWidgets('logging with the exercise closed logs its set and opens the '
+      'next exercise', (tester) async {
+    final controller = ActiveSessionController();
+    addTearDown(controller.dispose);
+    final squat = _block(warm: [], work: [pending('q1'), pending('q2')]);
+    final bench = _block(warm: [], work: [pending('b1')], ex: _bench)
+      ..expanded = false;
+    controller.seedForTest(_draftWith([squat, bench]));
+    await tester.pumpWidget(_harness(controller));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const ValueKey('block-title-squat')));
+    await settle(tester);
+    expect(squat.expanded, isFalse);
+
+    await tester.tap(find.byKey(const Key('log-set-bar')));
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(squat.workingSets.map((s) => s.done), [true, false]);
+    expect(controller.liveSet!.set.id, 'q2');
+    expect(squat.expanded, isFalse, reason: 'still closed: q2 is in it');
+    expect(bench.expanded, isFalse);
+    expect(find.byType(LiveSetCard), findsNothing);
+
+    await tester.tap(find.byKey(const Key('log-set-bar')));
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(squat.workingSets.map((s) => s.done), [true, true]);
+    expect(controller.liveSet!.set.id, 'b1');
+    expect(bench.expanded, isTrue, reason: 'moving on opens the exercise');
+    expect(find.byType(LiveSetCard), findsOneWidget);
+    await _teardown(tester);
+  });
 }

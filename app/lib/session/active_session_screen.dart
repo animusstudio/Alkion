@@ -385,7 +385,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
 
   /// The log bar: logs the live set (the bar has already committed any
   /// in-flight typed value), starts rest after a newly logged working set,
-  /// and scrolls the next live set into view.
+  /// and scrolls the next live set into view while its exercise is open.
   void _logLive(ActiveSessionController c) {
     // Settling may synchronously report the ruler's final value. Read the
     // immutable evidence only after the barrier, never from a stale snapshot.
@@ -420,7 +420,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = _liveCardKey.currentContext;
-      if (ctx == null || !mounted) {
+      // An exercise the user closed keeps its live card mounted offstage:
+      // it is not scrolled to, and the exercise stays closed (D7).
+      if (ctx == null || !mounted || !(c.liveSet?.block.expanded ?? false)) {
         return;
       }
       Scrollable.ensureVisible(
@@ -1309,6 +1311,7 @@ class _LiveBlockState extends State<_LiveBlock>
       liveSetId: controller.liveSet?.set.id,
       rirPromptSetId: controller.rirPromptSetId,
       liveCardKey: host._liveCardKey,
+      onSetExpanded: controller.setExpanded,
       onLongPressHeader: !widget.reorderable
           ? null
           : () {

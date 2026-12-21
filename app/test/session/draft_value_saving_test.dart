@@ -585,6 +585,8 @@ void main() {
             sessionRepo: SessionRepository.local(w.store),
           );
         },
+        'close or open exercise': () =>
+            w.c.setExpanded(w.block, !w.block.expanded),
         'remove exercise': () => w.c.removeBlock(w.c.draft.blocks.last),
       };
       var i = 0;

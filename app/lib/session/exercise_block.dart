@@ -162,10 +162,10 @@ class LiveEntrances<T> {
 ///
 /// The header shows the exercise's artwork (or the neutral tile), its name,
 /// and under it the set count, or an accent check once every set is done,
-/// before the context. A tap on it opens or closes the sets. Renders the
-/// workout's live set as a [LiveSetCard] and every other set as a
-/// [SetLine]. The header's `⋯` button opens the exercise's menu via
-/// [onMenu].
+/// before the context. A tap on it opens or closes the sets, whichever
+/// exercise it is. Renders the workout's live set as a [LiveSetCard] and
+/// every other set as a [SetLine]. The header's `⋯` button opens the
+/// exercise's menu via [onMenu].
 class ExerciseBlock extends StatefulWidget {
   const ExerciseBlock({
     super.key,
@@ -176,6 +176,7 @@ class ExerciseBlock extends StatefulWidget {
     required this.rirPromptSetId,
     this.liveCardKey,
     this.onLongPressHeader,
+    this.onSetExpanded,
     required this.onFocusSet,
     required this.onSetChanged,
     required this.onRir,
@@ -199,7 +200,7 @@ class ExerciseBlock extends StatefulWidget {
   final DateTime now;
 
   /// The workout's live set id; when it belongs to this block that set renders
-  /// as the [LiveSetCard] and the block renders expanded.
+  /// as the [LiveSetCard], shown while the block is expanded.
   final String? liveSetId;
 
   /// The logged set whose RIR strip is open, if it is in this block.
@@ -211,6 +212,11 @@ class ExerciseBlock extends StatefulWidget {
 
   /// A long press on the header (the screen opens exercise reordering).
   final VoidCallback? onLongPressHeader;
+
+  /// A header tap: [expanded] is the state asked for. The owner applies it
+  /// and rebuilds the block (the live screen saves it with the draft); when
+  /// null the block flips [BlockState.expanded] itself.
+  final void Function(BlockState block, bool expanded)? onSetExpanded;
 
   final void Function(BlockState, SetState) onFocusSet;
   final void Function(BlockState, SetState) onSetChanged;
@@ -262,10 +268,10 @@ class _ExerciseBlockState extends State<ExerciseBlock>
     final working = block.workingSets;
     final doneWorking = working.where((s) => s.done).length;
     final allDone = working.isNotEmpty && doneWorking == working.length;
-    final containsLive =
-        widget.liveSetId != null &&
-        block.allSets.any((s) => s.id == widget.liveSetId);
-    final showSets = block.expanded || containsLive;
+    // Any exercise can be closed, the one holding the live set included
+    // (plan 2026-12-18 D7): the controller opens the exercise the workout
+    // moves on to.
+    final showSets = block.expanded;
     _setEntrances.build([
       for (final s in block.allSets) s.id,
     ], entering: showSets);
@@ -305,12 +311,15 @@ class _ExerciseBlockState extends State<ExerciseBlock>
           expanded: showSets,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: containsLive
-                ? null
-                : () {
-                    commitPendingInput();
-                    setState(() => block.expanded = !block.expanded);
-                  },
+            onTap: () {
+              commitPendingInput();
+              final open = !block.expanded;
+              if (widget.onSetExpanded case final setExpanded?) {
+                setExpanded(block, open);
+              } else {
+                setState(() => block.expanded = open);
+              }
+            },
             onLongPress: widget.onLongPressHeader,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),

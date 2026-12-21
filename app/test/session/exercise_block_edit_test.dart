@@ -1,4 +1,4 @@
-import 'dart:ui' show SemanticsAction;
+import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -243,14 +243,45 @@ void main() {
     expect(focused, ['s1']);
   });
 
-  testWidgets(
-    'a block holding the live set renders expanded even if collapsed',
-    (tester) async {
-      await tester.pumpWidget(host(_block(expanded: false)));
+  // Plan 2026-12-18 D7, A9: the exercise holding the live set closes and
+  // opens like any other; closed, its live card stays mounted offstage.
+  testWidgets('the header closes and opens the block holding the live set', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      final b = _block(expanded: false);
+      await tester.pumpWidget(host(b));
       await tester.pumpAndSettle();
+      final header = find.byKey(const ValueKey('block-title-e1'));
+      expect(find.byType(LiveSetCard), findsNothing);
+      expect(
+        find.byType(LiveSetCard, skipOffstage: false),
+        findsOneWidget,
+        reason: 'a closed block keeps its live card mounted',
+      );
+      expect(
+        tester.getSemantics(header).flagsCollection.isExpanded,
+        Tristate.isFalse,
+      );
+      await tester.tap(header);
+      await tester.pumpAndSettle();
+      expect(b.expanded, isTrue);
       expect(find.byType(LiveSetCard), findsOneWidget);
-    },
-  );
+      expect(
+        tester.getSemantics(header).flagsCollection.isExpanded,
+        Tristate.isTrue,
+      );
+      await tester.tap(header);
+      await tester.pumpAndSettle();
+      expect(b.expanded, isFalse);
+      expect(find.byType(LiveSetCard), findsNothing);
+      expect(find.byType(SetLine), findsNothing);
+      expect(tester.takeException(), isNull);
+    } finally {
+      semantics.dispose();
+    }
+  });
 
   testWidgets('a collapsed block without the live set shows no sets', (
     tester,

@@ -2267,12 +2267,33 @@ class ActiveSessionController extends ChangeNotifier {
   /// Un-logs [set] and makes it the live set. Use [undoLog] for a user's
   /// Undo or "Mark as not done": it also stops the rest that log started.
   /// No value changes, on [set] or on the sets its log carried to; [set]
-  /// keeps its marks, so an untouched one follows later logs again.
+  /// keeps its marks, so an untouched one follows later logs again. When
+  /// [set] is in another exercise than the live set was, that exercise
+  /// opens, as a log moving on does.
   void markNotDone(SetState set) {
+    final before = liveSet?.block;
     set.done = false;
     _focusedSetId = set.id;
     _closeRirPrompt();
+    _openLiveBlock(before);
     notifyListeners();
+  }
+
+  /// Opens or closes [block]'s sets (a tap on its header) and saves that
+  /// with the draft. Any exercise can be closed, the one holding the live
+  /// set included; the log bar keeps logging that set.
+  void setExpanded(BlockState block, bool expanded) {
+    if (block.expanded == expanded) return;
+    block.expanded = expanded;
+    notifyListeners();
+  }
+
+  /// Opens the exercise holding the live set when an edit moved the live set
+  /// out of [before] into another exercise. An exercise the user closed
+  /// stays closed while the live set stays in it.
+  void _openLiveBlock(BlockState? before) {
+    final after = liveSet?.block;
+    if (after != null && !identical(after, before)) after.expanded = true;
   }
 
   /// The rest the last log started: which set, its start, and the "rested"
@@ -2632,6 +2653,7 @@ class ActiveSessionController extends ChangeNotifier {
   /// Removes [set] (warm-up or working) from [block] and returns its index in
   /// its own list (-1 if it was not there), for [restoreSet].
   int removeSet(BlockState block, SetState set) {
+    final before = liveSet?.block;
     final list = set.isWarmup ? block.warmupSets : block.workingSets;
     final index = list.indexOf(set);
     list.remove(set);
@@ -2641,6 +2663,7 @@ class ActiveSessionController extends ChangeNotifier {
     _setsEdited.add(block);
     _structureEdited = true;
     _closeRirPrompt();
+    _openLiveBlock(before);
     notifyListeners();
     return index;
   }
@@ -2653,10 +2676,12 @@ class ActiveSessionController extends ChangeNotifier {
     if (d == null || !d.blocks.contains(block)) {
       return;
     }
+    final before = liveSet?.block;
     final list = set.isWarmup ? block.warmupSets : block.workingSets;
     list.insert(index.clamp(0, list.length), set);
     _setsEdited.add(block);
     _closeRirPrompt();
+    _openLiveBlock(before);
     notifyListeners();
   }
 
@@ -2705,9 +2730,11 @@ class ActiveSessionController extends ChangeNotifier {
         to >= blocks.length) {
       return;
     }
+    final before = liveSet?.block;
     blocks.insert(to, blocks.removeAt(from));
     _structureEdited = true;
     _closeRirPrompt();
+    _openLiveBlock(before);
     notifyListeners();
   }
 
@@ -2716,9 +2743,11 @@ class ActiveSessionController extends ChangeNotifier {
     if (finishPending) {
       throw const StoreException('finish_retry_required');
     }
+    final before = liveSet?.block;
     draft.blocks.remove(block);
     _structureEdited = true;
     _closeRirPrompt();
+    _openLiveBlock(before);
     notifyListeners();
   }
 

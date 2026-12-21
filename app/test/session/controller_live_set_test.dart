@@ -188,6 +188,65 @@ void main() {
       expect(a.expanded, isTrue);
     });
 
+    // Plan 2026-12-18 D7: any exercise can be closed, and an edit that moves
+    // the live set into another exercise opens that one, as a log does.
+    group('closing an exercise', () {
+      test('setExpanded closes the live exercise and saves it once', () {
+        final a = _b('a', work: [_s('a1'), _s('a2')]);
+        final c = _c([a]);
+        var notified = 0;
+        c.addListener(() => notified++);
+        c.setExpanded(a, false);
+        expect(a.expanded, isFalse);
+        expect(notified, 1);
+        c.setExpanded(a, false);
+        expect(notified, 1, reason: 'no change, no save');
+        c.logLiveSet();
+        expect(a.expanded, isFalse, reason: 'the next set is in it');
+        expect(c.liveSet!.set.id, 'a2');
+      });
+
+      test('Undo into a finished exercise opens it again', () {
+        final a = _b('a', work: [_s('a1')]);
+        final b = _b('b', work: [_s('b1')], expanded: false);
+        final c = _c([a, b]);
+        c.logLiveSet();
+        expect([a.expanded, b.expanded], [false, true]);
+        c.undoLog(a.workingSets.single);
+        expect(c.liveSet!.set.id, 'a1');
+        expect(a.expanded, isTrue);
+      });
+
+      test('Undo inside a closed exercise keeps it closed', () {
+        final a = _b('a', work: [_s('a1'), _s('a2')]);
+        final c = _c([a]);
+        c.logLiveSet();
+        c.setExpanded(a, false);
+        c.undoLog(a.workingSets.first);
+        expect(c.liveSet!.set.id, 'a1');
+        expect(a.expanded, isFalse);
+      });
+
+      for (final (name, edit)
+          in <(String, void Function(ActiveSessionController, BlockState))>[
+            ('removing the exercise', (c, a) => c.removeBlock(a)),
+            (
+              'removing its last set to do',
+              (c, a) => c.removeSet(a, a.workingSets.last),
+            ),
+            ('reordering it below the next', (c, a) => c.moveBlockTo(0, 1)),
+          ]) {
+        test('$name opens the exercise the live set moves to', () {
+          final a = _b('a', work: [_s('a0', done: true), _s('a1')]);
+          final b = _b('b', work: [_s('b1')], expanded: false);
+          final c = _c([a, b]);
+          edit(c, a);
+          expect(c.liveSet!.set.id, 'b1');
+          expect(b.expanded, isTrue);
+        });
+      }
+    });
+
     test('a block with pending sets stays expanded when focus leaves it', () {
       final a = _b('a', work: [_s('a1')], expanded: false);
       final b = _b('b', work: [_s('b1'), _s('b2')]);
