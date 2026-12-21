@@ -116,6 +116,13 @@ class ReferenceServer {
     _save();
   }
 
+  /// Test hook: loses one record, as a server restored from an older copy
+  /// would, without changing the epoch.
+  void forget(String collection, String id) {
+    _records.remove('$collection/$id');
+    _save();
+  }
+
   static String _token(String prefix) {
     final bytes = List.generate(16, (_) => _random.nextInt(256));
     return prefix +
