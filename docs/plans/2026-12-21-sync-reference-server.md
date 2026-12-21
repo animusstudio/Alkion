@@ -42,4 +42,4 @@ Checks: `make -C app analyze`; `make -C app test TEST=test/sync_wire`.
 
 | Task | State |
 | --- | --- |
-| A1 | Implemented; awaiting review |
+| A1 | Done 2026-12-21 (`d3254057`, review fixes `9b49efae`). Review: passed with findings, all four applied (merge keeps each set's selection; replay test sends canonical bytes; a malformed change is rejected on its own; lenient answers for an external server). `make -C app analyze` → no issues; `make -C app test TEST=test/sync_wire` → 30 passed, at `9b49efae`. Deviation from D1: `crypto`, already an app dependency, checks PKCE. |
