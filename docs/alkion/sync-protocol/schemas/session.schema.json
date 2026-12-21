@@ -30,10 +30,11 @@
       }
     },
     "collections": {
-      "description": "Only the collections this account may use. A collection left out stays local.",
+      "description": "Only the collections this account may use. A collection left out stays local. A name this app version does not know is ignored.",
       "type": "object",
       "propertyNames": {
-        "$ref": "common.schema.json#/$defs/collection"
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_-]{0,31}$"
       },
       "additionalProperties": {
         "type": "object",

@@ -260,7 +260,8 @@ Schema: [`session.schema.json`](sync-protocol/schemas/session.schema.json).
   ID every time (`default` is recommended).
 - `collections` lists only the collections this account may use. The app keeps
   the others local, with no error. A read-only collection is downloaded but not
-  sent.
+  sent. A server may name a collection that this version
+  of the app does not know; the app ignores it.
 - `limits`: the most bytes in one push request, the most changes in one push,
   the most bytes of one change, and the most records one fetch may ask for.
 - `epoch` is the current epoch (section 11).
