@@ -39,7 +39,7 @@ void main() {
       expect(
         file.readAsStringSync(),
         isNot(
-          matches(RegExp(r'''import\s+['"][^'"]*sync/(core|adapters|flag)''')),
+          matches(RegExp(r'''import\s+['"](package:alkion/|[./]*)sync/''')),
         ),
         reason: file.path,
       );
