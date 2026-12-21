@@ -684,6 +684,71 @@ void main() {
         expect((delete.result(0)['record']! as Map)['deleted'], true);
       });
 
+      test('a part one side removed stays removed, in either order', () async {
+        Map<String, Object?> oneSet() => {
+          ...workout(10, 10),
+          'sets': [(workout(10, 10)['sets']! as List).first],
+        };
+        // Removed first; an edit of the removed set with a later edit time
+        // arrives afterwards and does not bring it back.
+        final id = uuid();
+        final v1 = await create(id);
+        final removed = await a.push([
+          change('workouts', id, oneSet(), baseVersion: v1, editedAt: at(1)),
+        ]);
+        expect(removed.result(0)['result'], 'applied');
+        final edited = await b.push([
+          change(
+            'workouts',
+            id,
+            workout(10, 12),
+            baseVersion: v1,
+            editedAt: at(2),
+          ),
+        ]);
+        expect(edited.result(0)['result'], 'superseded');
+        expect((edited.result(0)['record']! as Map)['body'], oneSet());
+
+        // Edited first; the removal has an older edit time, arrives last
+        // and still removes the set.
+        final other = uuid();
+        final w1 = await create(other);
+        await a.push([
+          change(
+            'workouts',
+            other,
+            workout(10, 12),
+            baseVersion: w1,
+            editedAt: at(5),
+          ),
+        ]);
+        final late = await b.push([
+          change('workouts', other, oneSet(), baseVersion: w1, editedAt: at(1)),
+        ]);
+        expect(late.result(0)['result'], 'applied');
+        expect((late.result(0)['record']! as Map)['body'], oneSet());
+        // A part of another set changed on the other side is still merged.
+        final third = uuid();
+        final x1 = await create(third);
+        await a.push([
+          change(
+            'workouts',
+            third,
+            workout(11, 10),
+            baseVersion: x1,
+            editedAt: at(5),
+          ),
+        ]);
+        final both = await b.push([
+          change('workouts', third, oneSet(), baseVersion: x1, editedAt: at(1)),
+        ]);
+        expect(both.result(0)['result'], 'merged');
+        expect((both.result(0)['record']! as Map)['body'], {
+          ...workout(11, 10),
+          'sets': [(workout(11, 10)['sets']! as List).first],
+        });
+      });
+
       test('two sets that each bring a new selection both keep it', () async {
         Map<String, Object?> sel(String id) => {
           'id': id,

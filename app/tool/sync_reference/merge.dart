@@ -50,8 +50,9 @@ Map<String, Object?> joinParts(String collection, Map<String, Object?> parts) {
   return body;
 }
 
-/// Per part: a side that did not change it takes the other side's version; when
-/// both changed it, [mineWins] picks.
+/// Per part: a part of the base that one side removed stays removed, whatever
+/// the other side did to it; a side that did not change a part takes the other
+/// side's version; when both changed it, [mineWins] picks.
 Map<String, Object?> mergeParts(
   Map<String, Object?> base,
   Map<String, Object?> theirs,
@@ -64,6 +65,10 @@ Map<String, Object?> mergeParts(
   final keys = {...theirs.keys, ...mine.keys, ...base.keys};
   final out = <String, Object?>{};
   for (final key in keys) {
+    if (base.containsKey(key) &&
+        !(mine.containsKey(key) && theirs.containsKey(key))) {
+      continue;
+    }
     final Map<String, Object?> source;
     if (same(mine, base, key)) {
       source = theirs;
