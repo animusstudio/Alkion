@@ -203,7 +203,39 @@ Profile close waits for the running cycle before the store closes.
   7.8), so the copy is kept aside, nothing of it is applied, and the record is
   not sent while it stays so.
 - The base of a change is the version the local copy is built on (protocol 8.2):
-  an answer or feed record that is not adopted leaves it where it was.
+  an answer or feed record that is not adopted leaves it where it was, with its
+  deleted flag (`sync_changes.base_deleted`).
+- A first connection (also after a restored backup, on another server or account,
+  and after an epoch change) looks at every local record, whoever wrote it:
+  - The same content under the same ID is the same record and nothing moves.
+  - A record the user has not edited since a server record wrote it is that
+    record. When this same server now holds a later copy of it, the copy applies
+    like any download (what a restored backup needs). In every other case it is
+    sent, and it keeps the edit time of the record it came from
+    (`sync_revision_origins.edited_at`), never the time it was written on the
+    phone, so an old copy cannot pass as the latest edit.
+  - A live record the server holds deleted is sent as `restore`, never taken as
+    a delete (protocol 15). Only a change without a base does this.
+  - An epoch change also drops the copies kept aside: their versions belong to
+    the old epoch. The first connection fetches what the server holds now.
+- A failure of the store inside a format (a statement the database aborts, a
+  store that is recovering) ends the cycle as `failed` and marks no record. Any
+  other error of a format costs only its record, which is kept aside or left
+  unsent while the rest goes on.
+- After a `duplicate` answer the local copy is hidden once the record the server
+  named is on the phone and live, not before.
+- Known limits:
+  - A part this phone added in a change, which the other side removed before this
+    phone's next change, comes back when an edit made meanwhile is sent on the
+    old base: the merge sees it as newly added (protocol 8.2).
+  - One record larger than the transport reads in one answer (8 MiB) cannot be
+    downloaded. The feed and the fetch ask for smaller pages down to one record,
+    then the cycle ends as `failed` with `response_too_large`, every time; the
+    cursor does not move past it and no record is skipped. A server keeps its
+    records well below that size.
+  - When a change is answered again with its first answer while a newer server
+    copy was kept aside, the record is fetched again in that cycle. If the app
+    stops between the two, the next full check (daily, or Sync now) fetches it.
 - Requests go through `SyncApi` (`sync_api.dart`); its one implementation,
   `lib/sync/adapters/http_sync_api.dart`, sends through the connection's
   `SyncTransport`. `syncEngineFor` (`lib/sync/engine_binding.dart`) builds the
@@ -217,8 +249,13 @@ Profile close waits for the running cycle before the store closes.
   server record brought).
 - Tests use a stand-in format over real stores in temporary directories against
   the in-process [reference server](sync-reference-server.md) with both policies:
-  `test/sync/engine/sync_engine_test.dart` (scenarios named by acceptance ID) and
-  `sync_engine_crash_test.dart` (a cycle stopped at every point).
+  `test/sync/engine/sync_engine_test.dart` (scenarios named by acceptance ID),
+  `sync_engine_reconnect_test.dart` (a restored backup, another server, a new
+  epoch), `sync_engine_faults_test.dart` (limits, refused requests, failing
+  formats and stores) and `sync_engine_crash_test.dart` (a cycle stopped at
+  every point, also while the epoch changes). The drift check of
+  `engine_support.dart` compares IDs, versions, deleted flags, bodies and known
+  edit times, and a scenario names every mark it ends with.
 
 ## Current standalone development
 

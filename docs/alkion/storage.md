@@ -249,11 +249,11 @@ by per-table digests inside its transaction). No code path moves records yet.
 | --- | --- | --- |
 | `sync_accounts` | One row per server and account: epoch, feed cursor, last success, last full check, first connection done, revision-history position (`record_position`, `setting_position`), merge answer, the collections the last session named (`collections`) | `(profile_id, account_ref)`; unique server address, server ID, account ID |
 | `sync_records` | Per record: local kind and ID, the server version the local copy is built on (the base of its next change) and its deletion, settled local revisions, rejected (change, reason, detail, time) and missing-on-server marks | `(profile_id, account_ref, collection, wire_id)` |
-| `sync_changes` | Frozen changes: exact canonical bytes, base version, local revisions, frozen time. Never updated | `(profile_id, change_id)` |
+| `sync_changes` | Frozen changes: exact canonical bytes, base version and whether the server held it deleted (`base_deleted`), local revisions, frozen time. Never updated | `(profile_id, change_id)` |
 | `sync_change_answers` | The server's answer to a change, as a canonical re-encoding of what was parsed (not the bytes as received). Never updated | `(profile_id, change_id)` |
 | `sync_change_states` | The one mutable part of a change: waiting, sent, answered, retired, forward only | `(profile_id, change_id)` |
-| `sync_kept_aside` | A server copy kept aside (local work, missing dependency, unknown or malformed body), with its version, as a canonical re-encoding; a newer one replaces it | `(profile_id, account_ref, collection, wire_id)` |
-| `sync_revision_origins` | Which local revisions were written by applying a server record; `record_revisions` is unchanged. Immutable | `(profile_id, kind, record_id, revision)` |
+| `sync_kept_aside` | A server copy kept aside (local work, missing dependency, unknown or malformed body), with its version, as a canonical re-encoding; a newer one replaces it, and an epoch change drops them all | `(profile_id, account_ref, collection, wire_id)` |
+| `sync_revision_origins` | Which local revisions were written by applying a server record, with that record's own edit time (`edited_at`; null for a copy hidden after a `duplicate` answer); `record_revisions` is unchanged. Immutable | `(profile_id, kind, record_id, revision)` |
 | `sync_setting_revisions` | Synced settings history: value, UTC millisecond edit time, origin `migration`, `local` or `server`. Immutable | `(profile_id, position)` |
 | `sync_finish_times` | Finish-time evidence of each workout, one readable place: copied from the finish's journal row (`family`, `operation_id`), or, for a workout a server record brought, written with both null. Immutable | `(profile_id, workout_id)` |
 
@@ -276,6 +276,12 @@ next change names the same base as the answered one (`sync_changes.base_version`
 A kept-aside copy with reason `unknown_body` (a newer body version, or a member
 this app does not know) also holds back the record's own changes until a copy
 the app can read replaces it.
+
+A record whose newest revision a server record wrote is that server's copy until
+the user edits it. When it is sent (to another server, or after an epoch
+change), its change carries the edit time stored in `sync_revision_origins`, not
+the time the revision was written. A setting's history already holds the
+server's edit time in `sync_setting_revisions.edited_at`.
 
 Backups carry the three history tables but no sync state: the snapshot copy
 drops every row of the first six tables and the connection record
