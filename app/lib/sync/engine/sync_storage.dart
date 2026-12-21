@@ -478,7 +478,6 @@ abstract interface class SyncStorageWriter implements SyncStorageReader {
     SyncCollection collection,
     String wireId,
   );
-  Future<void> recordOrigin(RevisionOrigin origin);
 
   /// Runs [write] as the application of one server record (plan E6): every
   /// record revision the store's write context writes inside it needs no

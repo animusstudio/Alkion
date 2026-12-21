@@ -850,8 +850,6 @@ final class _FaultyWriter implements SyncStorageWriter {
   Future<void> recordFinishTime(FinishTimeEvidence evidence) =>
       w.recordFinishTime(evidence);
   @override
-  Future<void> recordOrigin(RevisionOrigin origin) => w.recordOrigin(origin);
-  @override
   Future<SyncAccountState?> account(SyncAccountKey key) => w.account(key);
   @override
   Future<List<SyncAccountState>> accounts() => w.accounts();

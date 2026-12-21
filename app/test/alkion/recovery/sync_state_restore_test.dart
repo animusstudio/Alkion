@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:alkion/data/exercise_repository.dart';
+import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/recovery/backup.dart';
 import 'package:alkion/recovery/restore.dart';
@@ -51,10 +53,7 @@ Future<void> _connect(LocalStore store) =>
 /// server.
 Future<void> _syncState(LocalStore store) async {
   final storage = StoreSyncStorage(store);
-  final workout = await store.get(
-    "SELECT id,revision FROM sessions WHERE id='timed-w1'",
-  );
-  await storage.transaction((sync, _) async {
+  await storage.transaction((sync, tx) async {
     await sync.putAccount(
       const SyncAccountState(
         key: _account,
@@ -103,18 +102,22 @@ Future<void> _syncState(LocalStore store) async {
         keptAt: DateTime.utc(2026, 12, 21),
       ),
     );
-    await sync.recordOrigin(
-      RevisionOrigin(
-        revision: LocalRevision(
-          'workout',
-          workout['id'] as String,
-          workout['revision'] as int,
-        ),
-        account: _account,
-        collection: SyncCollection.workouts,
-        wireId: 'timed-w1',
-        serverVersion: 'v1',
-        appliedAt: DateTime.utc(2026, 12, 21, 2),
+    // A goal a server record brought: its revision names that record.
+    await sync.asServerRecord(
+      _account,
+      SyncCollection.goals,
+      'g-9',
+      'v1',
+      DateTime.utc(2026, 12, 21, 2),
+      () => putDomain(
+        tx,
+        LocalRef(tx.profileId, RecordKind.muscleTarget, 'server-goal'),
+        const {
+          'user_id': null,
+          'muscle': 'example-muscle-from-server',
+          'target_sets': 6,
+          'created_at': '2026-12-21T02:00:00Z',
+        },
       ),
     );
   });

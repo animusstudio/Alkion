@@ -664,27 +664,4 @@ final class _Writer extends _Reader implements SyncStorageWriter {
       jsonEncode(evidence.evidence),
     ]);
   }
-
-  @override
-  Future<void> recordOrigin(RevisionOrigin origin) async {
-    if (origin.revision.kind == 'setting') {
-      throw ArgumentError('A setting revision carries its own origin');
-    }
-    await _tx.execute(
-      'INSERT INTO sync_revision_origins VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-      [
-        profileId,
-        origin.revision.kind,
-        origin.revision.id,
-        origin.revision.revision,
-        origin.account.serverAddress,
-        origin.account.serverId,
-        origin.account.accountId,
-        origin.collection.name,
-        origin.wireId,
-        origin.serverVersion,
-        _time(origin.appliedAt),
-      ],
-    );
-  }
 }

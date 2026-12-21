@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:alkion/data/bodyweight_repository.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/domain/catalog_execution.dart';
@@ -431,27 +430,25 @@ void main() {
     await settings.load();
     await settings.setMode('light');
     await settings.flushPersistence();
-    // A weigh-in the engine applied from the server, marked as such.
-    await BodyweightRepository.local(
-      store,
-    ).logBodyweight(dateIso: '2026-12-03', kg: 80.5);
-    final applied = await store.get(
-      "SELECT id,revision FROM bodyweight_logs WHERE date='2026-12-03'",
-    );
-    final appliedRevision = LocalRevision(
-      'bodyweight',
-      applied['id'] as String,
-      applied['revision'] as int,
-    );
+    // A weigh-in the engine applied from the server: written in the
+    // server-record scope, so its revision names the server record.
+    const appliedRevision = LocalRevision('bodyweight', 'server-weigh-in', 1);
     await storage.transaction(
-      (sync, _) => sync.recordOrigin(
-        RevisionOrigin(
-          revision: appliedRevision,
-          account: _account,
-          collection: SyncCollection.bodyweight,
-          wireId: '2026-12-03',
-          serverVersion: 'v5',
-          appliedAt: DateTime.utc(2026, 12, 21, 13),
+      (sync, tx) => sync.asServerRecord(
+        _account,
+        SyncCollection.bodyweight,
+        '2026-12-03',
+        'v5',
+        DateTime.utc(2026, 12, 21, 13),
+        () => putDomain(
+          tx,
+          LocalRef(tx.profileId, RecordKind.bodyweight, appliedRevision.id),
+          const {
+            'user_id': null,
+            'date': '2026-12-03',
+            'weight_kg': '80.5',
+            'created_at': '2026-12-03T08:00:00Z',
+          },
         ),
       ),
     );
