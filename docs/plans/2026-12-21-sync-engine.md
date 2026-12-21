@@ -107,4 +107,5 @@ Sync while the app is closed, real-time push, editing on a server's own screens,
 | Task | State |
 | --- | --- |
 | C1 | Done 2026-12-21: migration 10, the engine's storage interface, backup and restore handling; review pending |
-| C2–C7 | Not started |
+| C2 | Done 2026-12-21: the engine core with its body-format and API interfaces, the HTTP adapter, the server-record write path and a small additive amendment of migration 10; stand-in tests against the reference server with both policies; review pending |
+| C3–C7 | Not started |

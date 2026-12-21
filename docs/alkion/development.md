@@ -151,6 +151,39 @@ connection route does not. Keep the current private body-assets opt-in and
 verification when those assets are required. No extra build route is introduced.
 The isolated body-preview build still cannot enable Animus.
 
+## Sync engine core
+
+The engine of the [sync engine plan](../plans/2026-12-21-sync-engine.md) lives in
+`app/lib/sync/engine/` and imports only `dart:` libraries and `package:crypto`
+(`test/sync/boundary_test.dart`). It is not started by the app yet: the scheduler
+task calls it. Until then it runs only in tests.
+
+- `SyncEngine.runCycle()` runs one whole cycle (session, first connection or new
+  collections, local changes, push, feed, the full check when due, copies kept
+  aside) and returns a `SyncCycleResult`; it never throws. `status()`,
+  `answerMerge`, `sendEverythingAgain`, `useServerVersion` and `restoreMyVersion`
+  are the other entry points. `applied` is a stream of the local records each
+  committed step wrote from the server.
+- Bodies are opaque to it. Each collection has one `SyncBodyFormat`
+  (`body_format.dart`), which reads a local record into a body, applies a server
+  record, names references and translates IDs. It works only through the store
+  transaction it is handed.
+- Requests go through `SyncApi` (`sync_api.dart`); its one implementation,
+  `lib/sync/adapters/http_sync_api.dart`, sends through the connection's
+  `SyncTransport`. `syncEngineFor` (`lib/sync/engine_binding.dart`) builds the
+  engine and returns null when `ALKION_SYNC` is off or no signed-in connection
+  exists.
+- A server record is written inside `LocalTransaction.asServerRecord`: no local
+  action, no journal row, and each revision gets its `sync_revision_origins` row
+  in the same transaction. Migration 10 gained two additive parts for this:
+  `sync_accounts.collections` (the collections the last session named) and a
+  `sync_finish_times` row without an operation (the finish time of a workout a
+  server record brought).
+- Tests use a stand-in format over real stores in temporary directories against
+  the in-process [reference server](sync-reference-server.md) with both policies:
+  `test/sync/engine/sync_engine_test.dart` (scenarios named by acceptance ID) and
+  `sync_engine_crash_test.dart` (a cycle stopped at every point).
+
 ## Current standalone development
 
 The [source cleanup](legacy-retirement.md) removed the retired backend,
