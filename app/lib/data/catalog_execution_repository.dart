@@ -566,6 +566,118 @@ Future<void> writeCatalogSelectionPins(
   }
 }
 
+/// The `catalog_pins` rows a [selection] that came from another phone needs
+/// and this store does not hold, rebuilt from [bundle]: its muscle pin and
+/// the shared parts that pin names which this store lacks. Reads only, and
+/// never throws for what it finds: write the rows with
+/// [insertCatalogPinRows].
+///
+/// Empty when the selection names no muscle pin, when the store holds it,
+/// or when [bundle] cannot rebuild it exactly: its muscle profile for the
+/// variant does not hash to the pin's digest or does not pass the pin
+/// schema, or a shared part the store already holds is not intact. Then the
+/// selection's records still apply and show, but validating the selection
+/// for new work refuses it (`catalog_missing_pin`) until the store holds
+/// the pin.
+Future<List<List<Object?>>> catalogMusclePinRows(
+  LocalRead tx,
+  CatalogSelectionEvidence selection,
+  CatalogBundle bundle, {
+  required String createdAt,
+}) async {
+  final digest = selection.musclePinDigest;
+  final variant = selection.variantId;
+  if (digest == null ||
+      variant == null ||
+      selection.musclePinNamespace != catalogMusclePinNamespace) {
+    return const [];
+  }
+  Future<Map<String, dynamic>?> held(String namespace, String id) =>
+      tx.getOptional(
+        'SELECT pin_id,digest,schema_version,raw_bytes FROM catalog_pins '
+        'WHERE profile_id=? AND namespace=? AND pin_id=?',
+        [tx.profileId, namespace, id],
+      );
+  if (await held(catalogMusclePinNamespace, digest) != null) return const [];
+  final built = _musclePinFrom(bundle, variant, digest);
+  if (built == null) return const [];
+  final rows = <List<Object?>>[];
+  for (final (key, partDigest, partBytes) in built.parts) {
+    final stored = await held(catalogMuscleSharedNamespace, partDigest);
+    if (stored != null) {
+      if (!_sharedPartIntact(stored, partDigest)) return const [];
+      continue;
+    }
+    rows.add([
+      tx.profileId,
+      catalogMuscleSharedNamespace,
+      partDigest,
+      partDigest,
+      catalogMuscleSharedSchema,
+      partBytes,
+      localBytes({'part': key}),
+      createdAt,
+    ]);
+  }
+  rows.add([
+    tx.profileId,
+    catalogMusclePinNamespace,
+    digest,
+    digest,
+    catalogMusclePinSchema,
+    built.bytes,
+    localBytes({'source_bundle_sha256': built.source}),
+    createdAt,
+  ]);
+  return rows;
+}
+
+/// The muscle pin of [variant] in [bundle] with its shared parts, checked
+/// as [CatalogExecutionRepository] checks a pin it stores, when it hashes
+/// to [digest]; else null.
+({
+  Uint8List bytes,
+  Object? source,
+  List<(String key, String digest, Uint8List bytes)> parts,
+})?
+_musclePinFrom(CatalogBundle bundle, String variant, String digest) {
+  try {
+    final muscle = bundle.muscleProfileFor(variant);
+    if (muscle == null) return null;
+    final pin = catalogEvidenceObject(muscle.toJson());
+    final bytes = localBytes(pin);
+    if (sha256.convert(bytes).toString() != digest) return null;
+    validateCatalogMusclePin(pin);
+    final parts = <(String, String, Uint8List)>[];
+    for (final MapEntry(:key, :value)
+        in (pin['sharedParts'] as Map<String, dynamic>).entries) {
+      final part = muscle.sharedPart(key)!;
+      final partBytes = localBytes(part);
+      if (sha256.convert(partBytes).toString() != value) return null;
+      validateCatalogMuscleSharedPart(key, part);
+      parts.add((key, value as String, partBytes));
+    }
+    return (bytes: bytes, source: pin['sourceBundleSha256'], parts: parts);
+  } on Object {
+    // The bundle holds no pin this store can keep under [digest].
+    return null;
+  }
+}
+
+/// Writes the rows [catalogMusclePinRows] built. Each row is new to the
+/// store when built; a row stored meanwhile is kept as it is.
+Future<void> insertCatalogPinRows(
+  LocalTransaction tx,
+  Iterable<List<Object?>> rows,
+) async {
+  for (final row in rows) {
+    await tx.execute(
+      'INSERT OR IGNORE INTO catalog_pins VALUES(?,?,?,?,?,?,?,?)',
+      row,
+    );
+  }
+}
+
 /// The [CatalogSetResolver] for evidence read in [tx], a read or a write
 /// transaction: referenced selections load from the same transaction.
 CatalogSetResolver catalogSetResolver(LocalRead tx) =>
@@ -680,22 +792,139 @@ String? _catalogSelectionHistoryFailure(
   return null;
 }
 
+const _exactRevisionSql =
+    'SELECT revision,payload_bytes,deleted,operation_id FROM record_revisions '
+    'WHERE profile_id=? AND kind=? AND record_id=? AND revision=?';
+
+/// The revisions of one context or binding that a server record wrote with
+/// a given revision label (`sync_revision_origins.label`), newest first.
+const _labelledRevisionSql =
+    'SELECT r.revision,r.payload_bytes,r.deleted,r.operation_id '
+    'FROM record_revisions r JOIN sync_revision_origins o '
+    'ON o.profile_id=r.profile_id AND o.kind=r.kind '
+    'AND o.record_id=r.record_id AND o.revision=r.revision '
+    'WHERE r.profile_id=? AND r.kind=? AND r.record_id=? AND o.label=? '
+    'ORDER BY r.revision DESC';
+
+/// Whether the store records revision labels (schema 10 and later).
+const _labelsHeldSql =
+    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_revision_origins'";
+
+typedef _SelectionHistory = ({
+  Map<String, dynamic>? context,
+  Map<String, dynamic>? binding,
+  String? failure,
+});
+
+/// The first pair of candidate revisions [selection] matches, else the
+/// first pair of revisions that exist with its failure, else the first
+/// pair. The first candidates are the revisions numbered as the
+/// selection's labels, so a store that never applied a server record
+/// answers exactly as before.
+_SelectionHistory _firstHistory(
+  CatalogSelectionEvidence selection,
+  List<Map<String, dynamic>?> contexts,
+  List<Map<String, dynamic>?> bindings,
+) {
+  _SelectionHistory? first, held;
+  for (final context in contexts) {
+    for (final binding in bindings) {
+      final failure = _catalogSelectionHistoryFailure(
+        selection,
+        context,
+        binding,
+      );
+      final found = (context: context, binding: binding, failure: failure);
+      if (failure == null) return found;
+      first ??= found;
+      if (context != null && (binding != null || selection.bindingId == null)) {
+        held ??= found;
+      }
+    }
+  }
+  return held ?? first!;
+}
+
+/// The context and binding revisions [selection] names.
+///
+/// A selection names them by revision label. A revision this phone wrote
+/// itself is labelled with its number. One written from a server record
+/// carries the label the record gave it (a phone that joined later, or
+/// that lost a concurrent change, numbers its revisions differently), and
+/// is found by that label. Either way the revision's stored content must
+/// match the selection: a context's whole selection, which holds the label,
+/// and a binding's catalog fields.
+Future<_SelectionHistory> _selectionHistory(
+  LocalRead tx,
+  CatalogSelectionEvidence selection,
+) async {
+  final context = await tx.getOptional(_exactRevisionSql, [
+    tx.profileId,
+    RecordKind.trackingContext.name,
+    selection.contextId,
+    selection.contextRevision,
+  ]);
+  final binding = selection.bindingId == null
+      ? null
+      : await tx.getOptional(_exactRevisionSql, [
+          tx.profileId,
+          RecordKind.catalogBinding.name,
+          selection.bindingId,
+          selection.bindingRevision,
+        ]);
+  final exact = _firstHistory(selection, [context], [binding]);
+  if (exact.failure == null || await tx.getOptional(_labelsHeldSql) == null) {
+    return exact;
+  }
+  return _firstHistory(
+    selection,
+    [
+      context,
+      ...await tx.getAll(_labelledRevisionSql, [
+        tx.profileId,
+        RecordKind.trackingContext.name,
+        selection.contextId,
+        selection.contextRevision,
+      ]),
+    ],
+    [
+      binding,
+      if (selection.bindingId != null)
+        ...await tx.getAll(_labelledRevisionSql, [
+          tx.profileId,
+          RecordKind.catalogBinding.name,
+          selection.bindingId,
+          selection.bindingRevision,
+        ]),
+    ],
+  );
+}
+
+/// The revision label of [kind] [id] at [revision]: the label the server
+/// record that wrote it carried, else its number (a revision this phone
+/// wrote, or one before the sync engine's schema).
+Future<int> catalogRevisionLabel(
+  LocalRead tx,
+  RecordKind kind,
+  String id,
+  int revision,
+) async {
+  if (await tx.getOptional(_labelsHeldSql) == null) return revision;
+  final row = await tx.getOptional(
+    'SELECT label FROM sync_revision_origins WHERE profile_id=? AND kind=? AND record_id=? AND revision=?',
+    [tx.profileId, kind.name, id, revision],
+  );
+  return row?['label'] as int? ?? revision;
+}
+
 /// Verifies the pinned revision, never the mutable current context label.
+/// The revision is the one carrying the selection's labels
+/// ([_selectionHistory]).
 Future<void> validateCatalogSelection(
   LocalRead tx,
   CatalogSelectionEvidence selection,
 ) async {
-  final context = await tx.getOptional(
-    "SELECT payload_bytes,deleted FROM record_revisions WHERE profile_id=? AND kind='trackingContext' AND record_id=? AND revision=?",
-    [tx.profileId, selection.contextId, selection.contextRevision],
-  );
-  final binding = selection.bindingId == null
-      ? null
-      : await tx.getOptional(
-          "SELECT payload_bytes,deleted FROM record_revisions WHERE profile_id=? AND kind='catalogBinding' AND record_id=? AND revision=?",
-          [tx.profileId, selection.bindingId, selection.bindingRevision],
-        );
-  final failure = _catalogSelectionHistoryFailure(selection, context, binding);
+  final failure = (await _selectionHistory(tx, selection)).failure;
   if (failure != null) throw StoreException(failure);
   if (selection.musclePinDigest != null) {
     final pins = _CatalogMusclePinRead(
@@ -717,23 +946,8 @@ Future<List<OperationDependency>> catalogSelectionDependencies(
   CatalogSelectionEvidence selection,
 ) async {
   final ids = <String>{};
-  for (final ref in [
-    (
-      RecordKind.trackingContext,
-      selection.contextId,
-      selection.contextRevision,
-    ),
-    if (selection.bindingId != null)
-      (
-        RecordKind.catalogBinding,
-        selection.bindingId!,
-        selection.bindingRevision!,
-      ),
-  ]) {
-    final row = await tx.getOptional(
-      'SELECT operation_id FROM record_revisions WHERE profile_id=? AND kind=? AND record_id=? AND revision=?',
-      [tx.profileId, ref.$1.name, ref.$2, ref.$3],
-    );
+  final history = await _selectionHistory(tx, selection);
+  for (final row in [history.context, history.binding]) {
     if (row?['operation_id'] != null) ids.add(row!['operation_id'] as String);
   }
   return [
@@ -1051,6 +1265,7 @@ _RecordedMuscles _recordedMusclesIn(
       }
     }
     final pins = _CatalogMusclePinRead(rows)..loadSharedFrom(getAll, profileId);
+    bool? labelsHeld;
     _RecordedMuscle resolve(CatalogSelectionEvidence selection) {
       if (selection.variantId != null &&
           selection.exerciseId !=
@@ -1063,19 +1278,53 @@ _RecordedMuscles _recordedMusclesIn(
           CatalogMuscleResolution(reason: 'foreign_profile_or_namespace'),
         );
       }
-      final failure = _catalogSelectionHistoryFailure(
+      final context =
+          history[(
+            'trackingContext',
+            selection.contextId,
+            selection.contextRevision,
+          )];
+      final binding =
+          history[(
+            'catalogBinding',
+            selection.bindingId,
+            selection.bindingRevision,
+          )];
+      var failure = _catalogSelectionHistoryFailure(
         selection,
-        history[(
-          'trackingContext',
-          selection.contextId,
-          selection.contextRevision,
-        )],
-        history[(
-          'catalogBinding',
-          selection.bindingId,
-          selection.bindingRevision,
-        )],
+        context,
+        binding,
       );
+      // As [_selectionHistory]: the revisions a server record wrote with
+      // the selection's labels.
+      if (failure != null &&
+          (labelsHeld ??= getAll(_labelsHeldSql, const []).isNotEmpty)) {
+        List<Map<String, dynamic>> labelled(
+          String kind,
+          String id,
+          int label,
+        ) => getAll(_labelledRevisionSql, [profileId, kind, id, label]);
+        failure = _firstHistory(
+          selection,
+          [
+            context,
+            ...labelled(
+              'trackingContext',
+              selection.contextId,
+              selection.contextRevision,
+            ),
+          ],
+          [
+            binding,
+            if (selection.bindingId != null)
+              ...labelled(
+                'catalogBinding',
+                selection.bindingId!,
+                selection.bindingRevision!,
+              ),
+          ],
+        ).failure;
+      }
       if (failure != null) {
         return _RecordedMuscle(
           _MuscleStage.history,
@@ -1216,6 +1465,15 @@ final class CatalogExecutionRepository {
         : CatalogSelectionEvidence.fromJson(
             decodeCatalogBytes(context['execution_bytes']!),
           );
+    // The label selections use for the binding's current revision.
+    final bindingLabel = binding == null
+        ? null
+        : await catalogRevisionLabel(
+            tx,
+            RecordKind.catalogBinding,
+            bindingId!,
+            binding['revision'] as int,
+          );
     final upgradingBinding =
         binding != null && binding['bundle_digest'] != bundle?.digest;
     final upgradingContext =
@@ -1244,11 +1502,10 @@ final class CatalogExecutionRepository {
       // never a label or a current definition as evidence of compatibility.
       CatalogSelectionEvidence? observed = previousSelection;
       if (upgradingBinding &&
-          (observed == null ||
-              observed.bindingRevision != binding['revision'])) {
+          (observed == null || observed.bindingRevision != bindingLabel)) {
         final contexts = await tx.getAll(
           'SELECT execution_bytes FROM exercise_tracking_contexts WHERE profile_id=? AND binding_id=? AND binding_revision=?',
-          [tx.profileId, bindingId, binding['revision']],
+          [tx.profileId, bindingId, bindingLabel],
         );
         if (contexts.isNotEmpty) {
           observed = CatalogSelectionEvidence.fromJson(
@@ -1323,10 +1580,14 @@ final class CatalogExecutionRepository {
       contextId: contextId,
       contextRevision: (context?['revision'] as int? ?? 0) + 1,
       bindingId: bindingId,
+      // A new binding revision is this phone's: labelled with its number.
       bindingRevision: bindingId == null
           ? null
-          : (binding?['revision'] as int? ?? 0) +
-                (binding == null || upgradingBinding ? 1 : 0),
+          : binding == null
+          ? 1
+          : upgradingBinding
+          ? (binding['revision'] as int) + 1
+          : bindingLabel,
       familyId: variant?.familyId,
       variantId: variantId,
       variantRevision: variant?.revision,
