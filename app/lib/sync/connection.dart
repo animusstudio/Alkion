@@ -699,6 +699,14 @@ final class SyncConnectionController extends ChangeNotifier
   /// data, the record and the tokens are kept. Only from a settled state: it
   /// never ends a sign-in or a Change server in progress.
   Future<void> checkSession() async {
+    // A refresh already running (one for sync) is waited for, not cut off:
+    // its answer may have rotated the refresh token, so starting another
+    // with the old one would end in "Sign in again".
+    final running = _refreshing;
+    if (running != null) {
+      await running.result.then<void>((_) {}, onError: (Object _) {});
+      return checkSession();
+    }
     final record = _connection;
     if (_committing ||
         _closed ||
@@ -726,8 +734,9 @@ final class SyncConnectionController extends ChangeNotifier
       var refreshed = false;
       if (tokens != null &&
           tokens.refreshToken != null &&
+          !identical(tokens, _refused) &&
           tokens.expired(_now().toUtc())) {
-        tokens = await _refresh(epoch, record, tokens);
+        tokens = await _sharedRefresh(epoch, record, tokens);
         if (tokens == null) return;
         refreshed = true;
       }
@@ -752,12 +761,14 @@ final class SyncConnectionController extends ChangeNotifier
             _fail(_sessionError(failure.kind), message: failure.message);
             return;
           }
-          if (refreshed || tokens?.refreshToken == null) {
+          if (refreshed ||
+              tokens?.refreshToken == null ||
+              identical(tokens, _refused)) {
             _closeTransport();
             _publish(SyncConnectionPhase.signInAgain, rest: true);
             return;
           }
-          tokens = await _refresh(epoch, record, tokens!);
+          tokens = await _sharedRefresh(epoch, record, tokens!);
           if (tokens == null) return;
           refreshed = true;
         }
@@ -813,8 +824,13 @@ final class SyncConnectionController extends ChangeNotifier
         },
         now: _now,
       );
-    } on SyncTokenFailure {
+    } on SyncTokenFailure catch (failure) {
       if (!_current(epoch)) return null;
+      if (failure.kind == SyncTokenFailureKind.rejected ||
+          failure.kind == SyncTokenFailureKind.invalid) {
+        // Spent or revoked: no caller sends it again.
+        if (identical(_tokens, tokens)) _refused = tokens;
+      }
       rethrow;
     } finally {
       _refreshTransports.remove(used);
@@ -847,9 +863,50 @@ final class SyncConnectionController extends ChangeNotifier
   SyncAuthorization syncAuthorization(SyncConnectionRecord record) =>
       _ControllerSyncAuthorization(this, record);
 
-  /// Tokens whose refresh was refused: sync does not try them again.
-  SyncTokens? _syncRefused;
+  /// Tokens whose refresh was refused: neither sync nor a check tries them
+  /// again.
+  SyncTokens? _refused;
   Future<bool>? _syncRefresh;
+
+  /// The one refresh in flight, and the tokens it replaces.
+  _Refresh? _refreshing;
+
+  /// One refresh at a time for [checkSession] and sync: a caller with the
+  /// same tokens joins the running refresh and gets its answer, so a
+  /// rotated refresh token is never sent twice (protocol 4.4).
+  Future<SyncTokens?> _sharedRefresh(
+    int epoch,
+    SyncConnectionRecord record,
+    SyncTokens tokens,
+  ) {
+    final running = _refreshing;
+    if (running != null && identical(running.from, tokens)) {
+      return running.result;
+    }
+    final refresh = _refreshing = _Refresh(
+      tokens,
+      _refresh(epoch, record, tokens),
+    );
+    void clear() {
+      if (identical(_refreshing, refresh)) _refreshing = null;
+    }
+
+    refresh.result.then((_) => clear(), onError: (Object _) => clear());
+    return refresh.result;
+  }
+
+  /// The sync engine found the sign-in gone (401 after one refresh): the
+  /// connection shows "Sign in again" too, so the Profile row and the
+  /// scheduler agree. Only while [record] is the settled connection; a
+  /// sign-in or Change server in progress is left alone.
+  void syncSignInLost(SyncConnectionRecord record) {
+    if (_committing ||
+        !_syncServes(record) ||
+        _phase != SyncConnectionPhase.connected) {
+      return;
+    }
+    _publish(SyncConnectionPhase.signInAgain, rest: true);
+  }
 
   /// Whether [record] is still this controller's signed-in connection, so
   /// its token may go to its server.
@@ -870,7 +927,7 @@ final class SyncConnectionController extends ChangeNotifier
     // Before `expires_in` runs out (protocol 4.4).
     if (tokens.refreshToken != null &&
         tokens.expired(_now().toUtc()) &&
-        !identical(tokens, _syncRefused)) {
+        !identical(tokens, _refused)) {
       await _syncRefreshOnce(record);
       return _syncServes(record) ? _tokens?.accessToken : null;
     }
@@ -890,7 +947,7 @@ final class SyncConnectionController extends ChangeNotifier
     final tokens = _tokens;
     if (tokens == null ||
         tokens.refreshToken == null ||
-        identical(tokens, _syncRefused)) {
+        identical(tokens, _refused)) {
       return false;
     }
     if (_committing) {
@@ -901,11 +958,11 @@ final class SyncConnectionController extends ChangeNotifier
     final epoch = _epoch;
     final SyncTokens? fresh;
     try {
-      fresh = await _refresh(epoch, _connection!, tokens);
+      fresh = await _sharedRefresh(epoch, _connection!, tokens);
     } on SyncTokenFailure catch (failure) {
       switch (failure.kind) {
         case SyncTokenFailureKind.rejected || SyncTokenFailureKind.invalid:
-          if (identical(_tokens, tokens)) _syncRefused = tokens;
+          if (identical(_tokens, tokens)) _refused = tokens;
           return false;
         case SyncTokenFailureKind.retryLater:
           throw const SyncApiFailure(SyncApiFailureKind.retryLater);
@@ -950,4 +1007,11 @@ final class _ControllerSyncAuthorization implements SyncAuthorization {
 
   @override
   Future<bool> refresh() => _controller._syncRefreshOnce(_record);
+}
+
+/// A refresh in flight: the tokens it replaces and its answer.
+final class _Refresh {
+  _Refresh(this.from, this.result);
+  final SyncTokens from;
+  final Future<SyncTokens?> result;
 }

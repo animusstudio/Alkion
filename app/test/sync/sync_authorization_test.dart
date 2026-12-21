@@ -181,6 +181,79 @@ void main() {
     expect(await c.syncAuthorization(c.connection!).accessToken(), 'b-at-2');
   });
 
+  group('one refresh at a time (protocol 4.4)', () {
+    test('a check that starts while sync refreshes waits for it and uses '
+        'its answer: one refresh, still connected', () async {
+      final server = await fake();
+      final c = await signedIn(server);
+      final auth = c.syncAuthorization(c.connection!);
+      server.access.clear();
+      server.gateToken = Completer();
+      final syncing = auth.refresh();
+      await until(() => refreshes(server).isNotEmpty);
+      final checking = c.checkSession();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      server.gateToken!.complete();
+      expect(await syncing, isTrue);
+      await checking;
+      expect(c.phase, SyncConnectionPhase.connected);
+      expect(refreshes(server), hasLength(1));
+      expect(await auth.accessToken(), 'at-3');
+    });
+
+    test('sync that refreshes while a check refreshes joins it: one '
+        'refresh, both succeed', () async {
+      final server = await fake();
+      final c = await signedIn(server);
+      final auth = c.syncAuthorization(c.connection!);
+      server.access.clear();
+      server.gateToken = Completer();
+      final checking = c.checkSession();
+      await until(() => refreshes(server).isNotEmpty);
+      final syncing = auth.refresh();
+      server.gateToken!.complete();
+      await checking;
+      expect(await syncing, isTrue);
+      expect(c.phase, SyncConnectionPhase.connected);
+      expect(refreshes(server), hasLength(1));
+      expect(await auth.accessToken(), 'at-3');
+    });
+
+    test('a refused refresh is not tried again by a later check', () async {
+      final server = await fake();
+      final c = await signedIn(server);
+      final auth = c.syncAuthorization(c.connection!);
+      server.revokeAll();
+      expect(await auth.refresh(), isFalse);
+      await c.checkSession();
+      expect(c.phase, SyncConnectionPhase.signInAgain);
+      expect(refreshes(server), hasLength(1));
+    });
+  });
+
+  test('a sync pause for the sign-in shows on the connection, only for the '
+      'connection it was made for', () async {
+    final a = await fake();
+    final c = await signedIn(a);
+    final record = c.connection!;
+    c.syncSignInLost(
+      SyncConnectionRecord(
+        identity: record.identity,
+        serverName: record.serverName,
+        method: record.method,
+        accountId: 'another-account',
+        accountName: '',
+        httpWarningShown: true,
+        signedIn: true,
+      ),
+    );
+    expect(c.phase, SyncConnectionPhase.connected);
+    c.syncSignInLost(record);
+    expect(c.phase, SyncConnectionPhase.signInAgain);
+    expect(c.connection!.signedIn, isTrue);
+    expect(secrets.values, hasLength(1));
+  });
+
   group('E8 records in use', () {
     test('a hold marks one record until released; two holds need two '
         'releases; a release twice does nothing', () {
