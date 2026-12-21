@@ -180,6 +180,10 @@ final class SyncOwnRevision {
 /// costs the whole step: the transaction rolls back, the store reopens its
 /// connections and the step runs again without the record. A format checks
 /// what it can before it writes.
+///
+/// A format whose bodies hold a list without an `order` part also
+/// implements [SyncBodyComparison]; for every other format two bodies are
+/// the same content when they are equal as canonical JSON.
 abstract interface class SyncBodyFormat<D> {
   SyncCollection get collection;
 
@@ -247,3 +251,29 @@ abstract interface class SyncBodyFormat<D> {
   /// written.
   Future<bool> restoreOwn(String localId, List<SyncOwnRevision> rows);
 }
+
+/// What a [SyncBodyFormat] also implements when equal content does not mean
+/// equal bodies: a list whose sequence carries no meaning (protocol 6.2: a
+/// list without an `order` part, which a server may return in any sequence),
+/// or an ID that only names an entry inside the body (a workout's
+/// selection, protocol 7.3).
+abstract interface class SyncBodyComparison {
+  /// [body], built by [SyncBodyFormat.read] or received from a server, in
+  /// the form in which two bodies of the same content are equal as
+  /// canonical JSON: such a list in the order of its entries' IDs, such an
+  /// ID replaced by one taken from the entry's content. The engine only
+  /// compares the result, to see whether a record it meets for the first
+  /// time is the one the phone already holds; it never sends or stores it.
+  /// Pure, and total: a body the format cannot read is returned as given.
+  Map<String, Object?> comparable(Map<String, Object?> body);
+}
+
+/// [body] in [format]'s comparable form ([SyncBodyComparison]); the body
+/// itself for a format that names none.
+Map<String, Object?> comparableBody<D>(
+  SyncBodyFormat<D> format,
+  Map<String, Object?> body,
+) => switch (format) {
+  final SyncBodyComparison comparison => comparison.comparable(body),
+  _ => body,
+};

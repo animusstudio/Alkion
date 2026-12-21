@@ -1631,7 +1631,7 @@ final class SyncEngine<D> {
                 local,
                 () => format.read(records, sync, _ids, local.id),
               );
-        if (built != null && _sameContent(built, record)) {
+        if (built != null && _sameContent(format, built, record)) {
           // The same content under the same ID is the same record, and
           // nothing is sent or written (protocol 15).
           await sync.putRecord(
@@ -1761,14 +1761,22 @@ final class SyncEngine<D> {
     return mine != null && theirs != null && !theirs.isBefore(mine);
   }
 
-  static bool _sameContent(SyncLocalBody built, SyncWireRecord record) {
+  /// Whether the phone's record and the server's hold the same content, in
+  /// the format's own terms ([SyncBodyComparison]): the sequence of
+  /// a list that has no order does not count. Bodies that cannot be
+  /// compared are not the same.
+  static bool _sameContent<D>(
+    SyncBodyFormat<D> format,
+    SyncLocalBody built,
+    SyncWireRecord record,
+  ) {
     if (built.wireId != record.id || built.deleted != record.deleted) {
       return false;
     }
     try {
-      return canonicalJson(built.body) ==
-          canonicalJson(record.body, strict: false);
-    } on FormatException {
+      return canonicalJson(comparableBody(format, built.body)) ==
+          canonicalJson(comparableBody(format, record.body), strict: false);
+    } catch (_) {
       return false;
     }
   }

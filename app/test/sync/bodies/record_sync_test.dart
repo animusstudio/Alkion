@@ -254,8 +254,18 @@ void main() {
               },
           ],
         });
-        // The new selection ID is a difference a full comparison shows.
-        expect(await b.drift(), hasLength(1));
+        // The selection ID only names the entry inside the body (protocol
+        // 7.3), so it is no difference; a set member the example leaves
+        // out and this app writes is one.
+        final complete = (sent['sets']! as List).every(
+          (set) => const [
+            'origin_split_item_id',
+            'origin_split_item_revision',
+            'created_at',
+            'updated_at',
+          ].every((set as Map).containsKey),
+        );
+        expect(await b.drift(), hasLength(complete ? 0 : 1));
       });
     }
   });

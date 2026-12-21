@@ -93,7 +93,8 @@ final _selectionId = RegExp(r'^[A-Za-z0-9_-]{1,128}$');
 /// recorded (`sync_finish_times`), or null when there is none: a workout
 /// finished by an older build, resumed or edited later keeps what its
 /// first finish recorded, and nothing is made up from the other times.
-final class WorkoutBodyFormat implements SyncBodyFormat<LocalTransaction> {
+final class WorkoutBodyFormat
+    implements SyncBodyFormat<LocalTransaction>, SyncBodyComparison {
   WorkoutBodyFormat(this.store, {this.catalog});
   final LocalDatabase store;
 
@@ -120,6 +121,63 @@ final class WorkoutBodyFormat implements SyncBodyFormat<LocalTransaction> {
   @override
   Future<String?> localIdFor(LocalTransaction tx, String wireId) async =>
       await _row(tx, wireId) == null ? null : wireId;
+
+  /// `selections` has no `order` part (protocol 6.2), and its IDs only
+  /// name the entries for the sets of this body: another client may use any
+  /// IDs, and this app writes its own digest when it sends the record
+  /// (protocol 7.3). Each selection is named here by the digest of its own
+  /// content, the sets follow, and the list is put in the order of those
+  /// names, so the same selections under other IDs or in another sequence
+  /// compare equal. `sets` has an `order` part and keeps its sequence.
+  @override
+  Map<String, Object?> comparable(Map<String, Object?> body) {
+    final selections = body['selections'];
+    final sets = body['sets'];
+    if (selections is! List || sets is! List) return body;
+    try {
+      final named = <String, String>{};
+      final byContent = <String, Object?>{};
+      for (final entry in selections) {
+        if (entry is! Map || entry.length != 2) return body;
+        final id = entry['id'];
+        final selection = entry['selection'];
+        if (id is! String ||
+            selection is! Map<String, Object?> ||
+            named.containsKey(id)) {
+          return body;
+        }
+        final content = wireSelectionId(selection);
+        named[id] = content;
+        byContent[content] = selection;
+      }
+      final renamed = <Object?>[];
+      for (final set in sets) {
+        if (set is! Map) return body;
+        final id = set['selection_id'];
+        if (id == null) {
+          renamed.add(set);
+          continue;
+        }
+        final content = named[id];
+        if (content == null) return body;
+        renamed.add(<String, Object?>{
+          for (final MapEntry(:key, :value) in set.entries)
+            key as String: key == 'selection_id' ? content : value,
+        });
+      }
+      return {
+        ...body,
+        'selections': [
+          for (final content in byContent.keys.toList()..sort())
+            {'id': content, 'selection': byContent[content]},
+        ],
+        'sets': renamed,
+      };
+    } on Object {
+      // A selection that is not canonical JSON: left as given.
+      return body;
+    }
+  }
 
   @override
   List<SyncRecordRef> referencesOf(Map<String, Object?> body) {

@@ -97,7 +97,8 @@ const _contextMembers = {
 /// same catalog records ([CatalogLocalIds]), so the picker finds it as the
 /// profile's own. A context's revision label is the one its selection
 /// quotes, kept as sent; a binding's label is its local revision.
-final class ExerciseBodyFormat implements SyncBodyFormat<LocalTransaction> {
+final class ExerciseBodyFormat
+    implements SyncBodyFormat<LocalTransaction>, SyncBodyComparison {
   ExerciseBodyFormat(this.store, {this.catalog});
   final LocalDatabase store;
 
@@ -159,6 +160,13 @@ final class ExerciseBodyFormat implements SyncBodyFormat<LocalTransaction> {
       [tx.profileId, wireId],
     );
     return row?['id'] as String?;
+  }
+
+  /// `contexts` has no `order` part (protocol 6.2): compared by ID.
+  @override
+  Map<String, Object?> comparable(Map<String, Object?> body) {
+    final contexts = entriesById(body['contexts']);
+    return contexts == null ? body : {...body, 'contexts': contexts};
   }
 
   @override

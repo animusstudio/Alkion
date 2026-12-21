@@ -314,6 +314,38 @@ void main() {
     });
   });
 
+  group('the same content', () {
+    test('E-A21 a list its format calls unordered is compared by its '
+        'entries: the same record with the list in another sequence is '
+        'matched on a first connection, and nothing is sent or '
+        'written', () async {
+      for (final unordered in [true, false]) {
+        final a = await phone(await serve());
+        final log = await a.log('2026-12-01', a: '60', b: '8');
+        if (unordered) a.format<LogFormat>().unordered = 'sets';
+        final body = (await a.built(SyncLocalKind.bodyweight, log))!.body;
+        final held = await a.serverPut(wo, log, {
+          ...body,
+          'sets': (body['sets']! as List).reversed.toList(),
+        });
+
+        final result = await a.synced();
+        expect(result.firstConnection, isTrue);
+        expect(await a.rows('bodyweight_logs'), hasLength(1));
+        if (unordered) {
+          expect([result.sent, result.downloaded, result.keptAside], [0, 0, 0]);
+          expect(a.api.pushes, isEmpty);
+          expect((await a.state(wo, log))!.serverVersion, held.record!.version);
+          expect(await a.drift(), isEmpty);
+        } else {
+          // The sequence is content: the phone's record is its own work,
+          // and the server decides.
+          expect(result.sent, 1);
+        }
+      }
+    });
+  });
+
   group('an account used before', () {
     test('E-A22 what another server wrote meanwhile is this phone\'s data '
         'for the first one: its records are sent there with their edit '

@@ -142,6 +142,20 @@ String? bodyInstantOrNull(Object? value) {
 /// A recorded time: text of at most 64 characters, or null.
 String? bodyRecordedTime(Object? value) => bodyText(value, max: 64);
 
+/// The entries of [list] in the order of their `id`s: the form in which a
+/// list without an `order` part is compared (protocol 6.2). Null when
+/// [list] is not a list of objects with distinct text IDs.
+List<Object?>? entriesById(Object? list) {
+  if (list is! List) return null;
+  final byId = <String, Object?>{};
+  for (final entry in list) {
+    final id = entry is Map ? entry['id'] : null;
+    if (id is! String || byId.containsKey(id)) return null;
+    byId[id] = entry;
+  }
+  return [for (final id in byId.keys.toList()..sort()) byId[id]];
+}
+
 List<Object?> bodyList(Object? value) {
   if (value is! List) malformedBody();
   return value;

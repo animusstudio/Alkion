@@ -135,7 +135,8 @@ Future<int> localWrite(
 }
 
 /// Shared by the two record stand-ins: one stored row is one record.
-abstract base class _RowFormat implements SyncBodyFormat<LocalTransaction> {
+abstract base class _RowFormat
+    implements SyncBodyFormat<LocalTransaction>, SyncBodyComparison {
   _RowFormat(this.store, {required this.collection, required this.derived});
   final LocalStore store;
   @override
@@ -164,6 +165,22 @@ abstract base class _RowFormat implements SyncBodyFormat<LocalTransaction> {
 
   /// Wire IDs no local record speaks for now, whatever the store holds.
   final unspoken = <String>{};
+
+  /// A member of the body that is a list without an order: its entries are
+  /// compared by ID.
+  String? unordered;
+
+  @override
+  Map<String, Object?> comparable(Map<String, Object?> body) {
+    final list = body[unordered];
+    if (unordered == null || list is! List) return body;
+    return {
+      ...body,
+      unordered!: [
+        ...list,
+      ]..sort((x, y) => '${(x as Map)['id']}'.compareTo('${(y as Map)['id']}')),
+    };
+  }
 
   RecordKind get _kind;
   String get _table;
@@ -1320,8 +1337,9 @@ final class Phone {
       if (local == null) continue;
       final body = await built(local.kind, local.id);
       if (body == null) continue;
+      final format = formats.firstWhere((f) => f.localKind == local.kind);
       all['${state.collection.name}/${state.wireId}'] =
-          '${body.deleted} ${canonicalJson(body.body)}';
+          '${body.deleted} ${canonicalJson(comparableBody(format, body.body))}';
     }
     return all;
   }
@@ -1409,10 +1427,15 @@ final class Phone {
         }
         final local = state!.local;
         final body = local == null ? null : await built(local.kind, local.id);
+        // The same content in the format's own terms: a list without an
+        // order is compared by its entries' IDs (protocol 6.2).
         if (body == null ||
             body.deleted != record.deleted ||
-            canonicalJson(body.body) !=
-                canonicalJson(record.body, strict: false)) {
+            canonicalJson(comparableBody(format, body.body)) !=
+                canonicalJson(
+                  comparableBody(format, record.body),
+                  strict: false,
+                )) {
           differences.add(
             '${entry.key}: phone ${body == null ? null : canonicalJson(body.body)} '
             'deleted ${body?.deleted}, server '

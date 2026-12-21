@@ -5,7 +5,6 @@ import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/sync/bodies/record_body_support.dart';
 import 'package:alkion/sync/bodies/record_formats.dart';
-import 'package:alkion/sync/engine/canonical_json.dart';
 import 'package:alkion/sync/engine/sync_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -140,12 +139,12 @@ void main() {
 
   /// Both phones read the same bodies, and each matches the server's. The
   /// exercise body has no `order` part, so a server merge may list the
-  /// contexts in another order than the phones read them (by ID); the contexts
-  /// themselves must agree.
+  /// contexts in another order than the phones read them; the drift check
+  /// compares them by ID, as the format says (protocol 6.2).
   Future<void> agree(Phone a, Phone b) async {
     expect(await recordBodies(a), await recordBodies(b));
     for (final p in [a, b]) {
-      expect(await driftIgnoringContextOrder(p), isEmpty);
+      expect(await p.drift(), isEmpty);
     }
   }
 
@@ -356,43 +355,4 @@ void main() {
       wire(a.store, chosen.selection),
     );
   });
-}
-
-/// [Phone.drift] with each exercise's `contexts` compared as a set by ID.
-Future<List<String>> driftIgnoringContextOrder(Phone p) async {
-  Object? sorted(Object? body) {
-    if (body is! Map<String, Object?>) return body;
-    final contexts = body['contexts'];
-    if (contexts is! List) return body;
-    return {
-      ...body,
-      'contexts': [
-        ...contexts,
-      ]..sort((x, y) => '${(x as Map)['id']}'.compareTo('${(y as Map)['id']}')),
-    };
-  }
-
-  // Exercises that differ from the server's only by the order of contexts.
-  final orderOnly = <String>{};
-  for (final entry in (await p.serverRecords()).entries) {
-    if (!entry.key.startsWith('exercises/')) continue;
-    final record = entry.value;
-    final format = p.formats.firstWhere(
-      (f) => f.collection.name == 'exercises',
-    );
-    final state = await p.state(format.collection, record.id);
-    final local = state?.local;
-    final built = local == null ? null : await p.built(local.kind, local.id);
-    if (state?.serverVersion == record.version &&
-        built != null &&
-        built.deleted == record.deleted &&
-        canonicalJson(sorted(built.body)) ==
-            canonicalJson(sorted(record.body), strict: false)) {
-      orderOnly.add('${entry.key}: ');
-    }
-  }
-  return [
-    for (final line in await p.drift())
-      if (!orderOnly.any(line.startsWith)) line,
-  ];
 }
