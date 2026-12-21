@@ -158,9 +158,9 @@ describes the decoded fields):
 | --- | --- | --- |
 | 200 | `{"authorization_code": "…"}` | Exchanges the code for tokens (below). |
 | 403 | `{"error": "insufficient_authorization", "auth_session": "…", "step": {…}}` | Shows the step and sends the answer. |
-| 403 | `{"error": "redirect_to_web", "request_uri": "…"}` | Continues with `oidc` if discovery lists it, passing `request_uri` when given; otherwise says it cannot sign in here. |
+| 403 | `{"error": "redirect_to_web", "request_uri": "…"}` | Starts a fresh `oidc` sign-in if discovery lists it; otherwise says it cannot sign in here. Version 1 does not use `request_uri`. |
 | 403 | `{"error": "access_denied", "step": {"kind": "refused", "message": "…"}}` | Shows the message. Final: the exchange ends. |
-| 400 | `{"error": "invalid_session"}` | Starts again from the first request. |
+| 400 | `{"error": "invalid_session"}` | Starts again from the first request, once. A second `invalid_session` before any step was answered ends the sign-in with a message. |
 
 **Step kinds.** Every step has `kind` and may have `message` (plain text shown
 above the step) and `label`.
@@ -190,7 +190,7 @@ No token is stored before this answer arrives.
 | --- | --- |
 | The authorization challenge endpoint, its form encoding and fields (`client_id`, `response_type`, `scope`, `auth_session`, PKCE). | The endpoint is named in Alkion discovery, as a path under the server address, not in OAuth server metadata. |
 | `auth_session` is opaque, replaced by any newer value, and sent on every follow-up. | The `step` member and its kinds, and the answer fields `username`, `password`, `code`, `choice`. |
-| 200 with `authorization_code`; 403 `insufficient_authorization`; 403 `redirect_to_web` with optional `request_uri`; `invalid_session`. | `invalid_session` uses status 400 (the draft names none). The final refusal is `access_denied` with a `refused` step. |
+| 200 with `authorization_code`; 403 `insufficient_authorization`; 403 `redirect_to_web` with optional `request_uri`; `invalid_session`. | `invalid_session` uses status 400 (the draft names none). The final refusal is `access_denied` with a `refused` step. A `request_uri` is accepted and not used. |
 | The code is exchanged at the token endpoint with the authorization code grant and no `redirect_uri`. | PKCE is always sent. DPoP is not used in version 1. Plain HTTP is allowed, where the draft requires HTTPS. |
 
 ### 4.3 `oidc`: browser sign-in
@@ -203,6 +203,10 @@ can do, with no app change.
   characters; the app refuses a discovery document that breaks this. The app reads
   `<issuer>/.well-known/openid-configuration` and signs in with the
   authorization code flow and PKCE (`S256`) in the system browser.
+- The endpoints that metadata names may be on another origin than the issuer.
+  The app requires HTTPS for them unless the issuer itself is plain HTTP.
+- The app does not use the ID token. The account comes from the session
+  (section 5).
 - The app's redirect addresses are fixed. The server's operator registers Alkion
   at their issuer as a public client (no client secret) with these:
 
