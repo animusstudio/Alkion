@@ -1,5 +1,6 @@
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/sync/connection.dart';
+import 'package:alkion/sync/core/secret_store.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/ui/sync/sync_entry.dart';
@@ -53,11 +54,15 @@ Future<void> tapKey(WidgetTester tester, String key) async {
 /// a test started (closed by [close]).
 final class SyncRig {
   SyncRig(this.tester) {
-    controller = SyncConnectionController(secrets: secrets, records: records);
+    controller = SyncConnectionController(secrets: _guarded, records: records);
   }
 
   final WidgetTester tester;
   final secrets = MemorySecretStore();
+  late final _guarded = _Guarded(secrets);
+
+  /// Makes the secret store refuse to remove a token.
+  set failDelete(bool value) => _guarded.failDelete = value;
   final records = PendingSyncRecords();
   late final SyncConnectionController controller;
   final _closers = <Future<void> Function()>[];
@@ -89,5 +94,25 @@ final class SyncRig {
     expect(secrets.writes, isEmpty);
     expect(secrets.values, isEmpty);
     expect(records.record, isNull);
+  }
+}
+
+/// The in-memory secret store, able to refuse a delete.
+final class _Guarded implements SyncSecretStore {
+  _Guarded(this.inner);
+  final MemorySecretStore inner;
+  bool failDelete = false;
+
+  @override
+  Future<String?> read(SyncSecretKey key) => inner.read(key);
+
+  @override
+  Future<void> write(SyncSecretKey key, String value) =>
+      inner.write(key, value);
+
+  @override
+  Future<void> delete(SyncSecretKey key) async {
+    if (failDelete) throw const SyncSecretStoreUnavailable();
+    await inner.delete(key);
   }
 }

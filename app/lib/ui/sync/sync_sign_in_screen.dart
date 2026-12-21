@@ -1,10 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter/services.dart';
 
 import '../../animus/adapters/sign_in_presenter.dart';
 import '../../l10n/app_localizations.dart';
+import '../../sync/adapters/browser_launcher.dart';
 import '../../sync/connection.dart';
 import '../../sync/core/sign_in_steps.dart';
 import '../../sync/core/tokens.dart' show SyncSignInMethod;
@@ -22,9 +23,6 @@ import 'sync_copy.dart';
 
 /// Opens [url] in the system browser (a browser step of the server).
 typedef SyncLaunchUrl = Future<bool> Function(Uri url);
-
-Future<bool> _launchInBrowser(Uri url) =>
-    launchUrl(url, mode: LaunchMode.externalApplication);
 
 /// Keeps what the user types out of diagnostics: a text controller's
 /// `toString` prints its value.
@@ -48,7 +46,9 @@ class SyncSignInScreen extends StatefulWidget {
     this.initialAddress,
     this.openAddress = false,
     this.defaultServer = alkionSyncDefaultServer,
-    this.launchUrl = _launchInBrowser,
+    this.launchUrl = launchSyncBrowser,
+    this.secureWindow = const AnimusPlatformSecureWindow(),
+    @visibleForTesting this.finishAutofillContext,
   });
 
   final SyncConnectionController controller;
@@ -61,6 +61,11 @@ class SyncSignInScreen extends StatefulWidget {
   final bool openAddress;
   final String defaultServer;
   final SyncLaunchUrl launchUrl;
+
+  /// Screenshots and the recent-apps snapshot are off while a password or a
+  /// code is asked for, as on today's sign-in screens.
+  final AnimusSecureWindow secureWindow;
+  final void Function({required bool shouldSave})? finishAutofillContext;
 
   @override
   State<SyncSignInScreen> createState() => _SyncSignInScreenState();
@@ -104,6 +109,12 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
       (widget.initialAddress ?? widget.defaultServer).isEmpty;
   bool _autoChosen = false;
   SignInStep? _lastStep;
+  SyncConnectionPhase? _lastPhase;
+  bool _secure = false;
+
+  /// A password or code field was shown in this attempt, so the platform's
+  /// autofill context has something to finish.
+  bool _askedSecret = false;
 
   SyncConnectionController get _c => widget.controller;
 
@@ -118,6 +129,8 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
   void dispose() {
     _c.removeListener(_changed);
     animusSignInPresenters.unregister(_bridge);
+    _setSecure(false);
+    if (_askedSecret) _finishAutofill(shouldSave: false);
     _address.dispose();
     _username.dispose();
     _password.dispose();
@@ -134,7 +147,8 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
       _code.clear();
     }
     final step = c.step;
-    if (!identical(step, _lastStep)) {
+    final stepChanged = !identical(step, _lastStep);
+    if (stepChanged) {
       _lastStep = step;
       if (step != null) {
         _password.clear();
@@ -144,6 +158,23 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
       }
     }
     final phase = c.phase;
+    final secret = step is CredentialsStep || step is CodeStep;
+    if (secret) _askedSecret = true;
+    // Protected from the first password or code until the sign-in ends, also
+    // while a request with it runs.
+    _setSecure(phase == SyncConnectionPhase.signingIn && _askedSecret);
+    // A rejected answer comes back as the same step again: nothing typed is
+    // offered to the password manager. Only a finished sign-in is.
+    if (stepChanged && step != null && step.repeated && secret) {
+      _finishAutofill(shouldSave: false);
+      _askedSecret = true;
+    }
+    if (_lastPhase == SyncConnectionPhase.signingIn &&
+        phase != SyncConnectionPhase.signingIn &&
+        _askedSecret) {
+      _finishAutofill(shouldSave: phase == SyncConnectionPhase.connected);
+    }
+    _lastPhase = phase;
     if (phase == SyncConnectionPhase.readingServer ||
         phase == SyncConnectionPhase.disconnected ||
         phase == SyncConnectionPhase.failed) {
@@ -163,6 +194,22 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
     setState(() {});
   }
 
+  void _setSecure(bool secure) {
+    if (_secure == secure) return;
+    _secure = secure;
+    unawaited(widget.secureWindow.setSecure(secure));
+  }
+
+  void _finishAutofill({required bool shouldSave}) {
+    _askedSecret = false;
+    final finish = widget.finishAutofillContext;
+    if (finish != null) {
+      finish(shouldSave: shouldSave);
+    } else {
+      TextInput.finishAutofillContext(shouldSave: shouldSave);
+    }
+  }
+
   bool get _showsConnected => _c.phase == SyncConnectionPhase.connected;
 
   /// Back, or the system back gesture: ends a running attempt first.
@@ -176,7 +223,8 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
       SyncConnectionPhase.failed => true,
       _ => c.changingServer,
     };
-    if (running) await c.cancel();
+    // A cancel can wait for a commit to end; leaving does not.
+    if (running) unawaited(c.cancel());
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -511,22 +559,24 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
 
         return [
           ...head,
-          _field(
-            const Key('sync-username'),
-            _username,
-            step.label ?? l.syncUsername,
-            hints: const [AutofillHints.username],
-            action: TextInputAction.next,
-          ),
-          _field(
-            const Key('sync-password'),
-            _password,
-            l.syncPassword,
-            hints: const [AutofillHints.password],
-            obscure: true,
-            action: TextInputAction.done,
-            onSubmitted: submit,
-          ),
+          _group([
+            _field(
+              const Key('sync-username'),
+              _username,
+              step.label ?? l.syncUsername,
+              hints: const [AutofillHints.username],
+              action: TextInputAction.next,
+            ),
+            _field(
+              const Key('sync-password'),
+              _password,
+              l.syncPassword,
+              hints: const [AutofillHints.password],
+              obscure: true,
+              action: TextInputAction.done,
+              onSubmitted: submit,
+            ),
+          ]),
           _button(l.syncSignIn, submit, key: const Key('sync-step-submit')),
           _cancel(l),
         ];
@@ -540,14 +590,17 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
 
         return [
           ...head,
-          _field(
-            const Key('sync-code'),
-            _code,
-            step.label ?? l.syncCode,
-            hints: const [AutofillHints.oneTimeCode],
-            action: TextInputAction.done,
-            onSubmitted: submit,
-          ),
+          // Shown as typed: a one-time code is read and compared.
+          _group([
+            _field(
+              const Key('sync-code'),
+              _code,
+              step.label ?? l.syncCode,
+              hints: const [AutofillHints.oneTimeCode],
+              action: TextInputAction.done,
+              onSubmitted: submit,
+            ),
+          ]),
           _button(l.syncContinue, submit, key: const Key('sync-step-submit')),
           _cancel(l),
         ];
@@ -584,6 +637,13 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
         ];
     }
   }
+
+  /// The fields of one step, one autofill context. Leaving the screen never
+  /// saves by itself (the context is finished explicitly).
+  Widget _group(List<Widget> fields) => AutofillGroup(
+    onDisposeAction: AutofillContextAction.cancel,
+    child: Column(children: fields),
+  );
 
   Widget _field(
     Key key,

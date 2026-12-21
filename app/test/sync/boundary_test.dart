@@ -9,7 +9,10 @@ void main() {
       .where((f) => f.path.endsWith('.dart'));
 
   test('the sync core is Flutter-free', () {
-    final imports = RegExp(r'''^import\s+'([^']+)';''', multiLine: true);
+    final imports = RegExp(
+      r'''^(?:import|export|part)\s+'([^']+)'(?:\s|;)''',
+      multiLine: true,
+    );
     for (final file in dartFiles('lib/sync/core')) {
       for (final match in imports.allMatches(file.readAsStringSync())) {
         final target = match.group(1)!;
@@ -34,7 +37,11 @@ void main() {
   });
 
   test('C1: only main.dart and the sync screens reach the connection', () {
-    final import = RegExp(r'''^import\s+['"]([^'"]+)['"]''', multiLine: true);
+    // Imports, re-exports and parts all pull a file in.
+    final import = RegExp(
+      r'''^(?:import|export|part)\s+['"]([^'"]+)['"]''',
+      multiLine: true,
+    );
     for (final file in dartFiles('lib')) {
       if (file.path.startsWith('lib/sync/')) continue;
       final allowed =

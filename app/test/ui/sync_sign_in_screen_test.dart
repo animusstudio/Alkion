@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:alkion/animus/adapters/sign_in_presenter.dart';
 import 'package:alkion/l10n/app_localizations.dart';
+import 'package:alkion/ui/animus_sign_in.dart' show AnimusSecureWindow;
 import 'package:alkion/ui/sync/sync_sign_in_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +15,12 @@ import '../sync/support.dart';
 import 'sync_ui_support.dart';
 
 final l = lookupAppLocalizations(const Locale('en'));
+
+final class _Window implements AnimusSecureWindow {
+  final calls = <bool>[];
+  @override
+  Future<void> setSecure(bool secure) async => calls.add(secure);
+}
 
 void main() {
   setUpAll(preloadAppFonts);
@@ -218,6 +226,17 @@ void main() {
     await tapKey(tester, 'sync-step-submit');
     await waitForKey(tester, 'sync-code');
     expect(find.text('App code'), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byKey(const Key('sync-code'))).obscureText,
+      isFalse,
+      reason: 'a one-time code stays visible',
+    );
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('sync-code')))
+          .autofillHints,
+      [AutofillHints.oneTimeCode],
+    );
     await tester.enterText(find.byKey(const Key('sync-code')), '000000');
     await tapKey(tester, 'sync-step-submit');
     await waitForKey(tester, 'sync-step-message');
@@ -488,4 +507,105 @@ void main() {
       await rig.close();
     });
   }
+
+  group('a password or code is asked for in a protected window', () {
+    Future<(_Window, List<bool>)> mountWatched(
+      WidgetTester tester,
+      SyncRig rig,
+    ) async {
+      final window = _Window();
+      final autofill = <bool>[];
+      await tester.pumpWidget(
+        syncApp(
+          SyncSignInScreen(
+            controller: rig.controller,
+            defaultServer: '',
+            secureWindow: window,
+            finishAutofillContext: ({required shouldSave}) =>
+                autofill.add(shouldSave),
+          ),
+        ),
+      );
+      return (window, autofill);
+    }
+
+    Future<ReferenceServer> credentialsServer(SyncRig rig) => rig.serve(
+      () => ReferenceServer.start(
+        credentials: true,
+        user: 'sam',
+        password: 'correct horse',
+      ),
+      (s) => s.close(),
+    );
+
+    testWidgets('a rejected answer offers nothing to save; only a finished '
+        'sign-in does', (tester) async {
+      final rig = SyncRig(tester);
+      final server = await credentialsServer(rig);
+      final (window, autofill) = await mountWatched(tester, rig);
+      await typeAddress(tester, server.address);
+      await acceptWarning(tester);
+      await waitForKey(tester, 'sync-username');
+      expect(window.calls, [true]);
+      expect(autofill, isEmpty);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('sync-password')))
+            .obscureText,
+        isTrue,
+      );
+      await tester.enterText(find.byKey(const Key('sync-username')), 'sam');
+      await tester.enterText(find.byKey(const Key('sync-password')), 'wrong');
+      await tapKey(tester, 'sync-step-submit');
+      await waitForKey(tester, 'sync-step-message');
+      expect(autofill, [false]);
+      await tester.enterText(
+        find.byKey(const Key('sync-password')),
+        'correct horse',
+      );
+      await tapKey(tester, 'sync-step-submit');
+      await waitForKey(tester, 'sync-done');
+      expect(autofill, [false, true]);
+      expect(window.calls, [true, false]);
+      await rig.close();
+    });
+
+    testWidgets('Cancel on the step offers nothing to save', (tester) async {
+      final rig = SyncRig(tester);
+      final server = await credentialsServer(rig);
+      final (window, autofill) = await mountWatched(tester, rig);
+      await typeAddress(tester, server.address);
+      await acceptWarning(tester);
+      await waitForKey(tester, 'sync-username');
+      await tapKey(tester, 'sync-cancel');
+      await waitForKey(tester, 'sync-address');
+      expect(autofill, [false]);
+      expect(window.calls, [true, false]);
+      await rig.close();
+    });
+  });
+
+  testWidgets('the presenter bridge forwards a succeeded sign-in', (
+    tester,
+  ) async {
+    final rig = SyncRig(tester);
+    await mount(tester, rig);
+    final presenter = animusSignInPresenters.current!;
+    unawaited(
+      presenter.ask(
+        AnimusSignInStep(
+          screen: AnimusSignInScreen.credentials,
+          windowEndsAt: DateTime.now().add(const Duration(minutes: 5)),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const Key('animus-sign-in-username')), findsOneWidget);
+    presenter.succeeded();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const Key('animus-sign-in-username')), findsNothing);
+    await rig.close();
+  });
 }

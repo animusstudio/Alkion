@@ -19,7 +19,7 @@ void main() {
         entity,
   ];
 
-  test('AC-20 transport and account APIs stay inside approved Animus adapters', () {
+  test('AC-20 transport and account APIs stay inside approved adapters', () {
     expect(sources, isNotEmpty);
     final forbiddenImports = RegExp(
       r"""^import\s+'package:(http|dio|web_socket_channel|powersync|flutter_secure_storage|firebase_[a-z_]+|google_sign_in|oauth2|openid_client|oidc|dbus|grpc|url_launcher)[/:]""",
@@ -34,6 +34,14 @@ void main() {
       'lib/animus/adapters/secure_storage.dart',
       'lib/animus/adapters/linux_secret_service_guard.dart',
       'lib/animus/adapters/oidc_manager_factory.dart',
+      // The sync connection's one HTTP client (same-origin rule, no redirect).
+      'lib/sync/core/transport.dart',
+      // Browser sign-in of an `oidc` server and its loopback listener.
+      'lib/sync/oidc_sign_in.dart',
+      // The sync connection's tokens in the OS secret store.
+      'lib/sync/adapters/os_secret_store.dart',
+      // Opens a server's browser step in the system browser.
+      'lib/sync/adapters/browser_launcher.dart',
     };
     final alwaysForbidden = RegExp(
       r"package:(powersync|firebase_[a-z_]+|google_sign_in|grpc|ota_update)[/:]",

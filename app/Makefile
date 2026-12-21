@@ -53,12 +53,15 @@ build:
 # Gradle reads ALKION_SYNC from the environment (INTERNET, cleartext and its
 # network security config), Dart gets the same defines. Off by default; never
 # together with the Animus build options (build-apk-animus and Gradle refuse).
-SYNC_DEFINES = $(if $(filter 1,$(ALKION_SYNC)), --dart-define=ALKION_SYNC=1$(if $(ALKION_SYNC_DEFAULT_SERVER), --dart-define=ALKION_SYNC_DEFAULT_SERVER='$(ALKION_SYNC_DEFAULT_SERVER)'))
+# The two values reach the shell only as environment variables, never as text
+# of a command: a hostile value cannot run inside the guard.
+export ALKION_SYNC ALKION_SYNC_DEFAULT_SERVER
+SYNC_DEFINES = $(if $(filter 1,$(ALKION_SYNC)), --dart-define=ALKION_SYNC=1$(if $(ALKION_SYNC_DEFAULT_SERVER), --dart-define=ALKION_SYNC_DEFAULT_SERVER="$${ALKION_SYNC_DEFAULT_SERVER}"))
 define SYNC_CHECK
-@case "$(ALKION_SYNC)" in ''|0|1) ;; *) echo 'ALKION_SYNC must be 0 or 1.' >&2; exit 2 ;; esac
-@case "$(ALKION_SYNC_DEFAULT_SERVER)" in *[!A-Za-z0-9.:/_-]*) echo 'ALKION_SYNC_DEFAULT_SERVER holds characters outside an address.' >&2; exit 2 ;; esac
-@test -z "$(ALKION_SYNC_DEFAULT_SERVER)" -o "$(ALKION_SYNC)" = 1 || (echo 'ALKION_SYNC_DEFAULT_SERVER needs ALKION_SYNC=1.' >&2; exit 2)
-@test "$(ALKION_SYNC)" != 1 -o "$${ALKION_ANIMUS_NATIVE}$${ALKION_ANIMUS_PRIVATE_HTTP}$${ALKION_ANIMUS_LOOPBACK_HTTP}" = "" || (echo 'ALKION_SYNC=1 cannot be combined with the Animus connection options.' >&2; exit 2)
+@case "$${ALKION_SYNC}" in ''|0|1) ;; *) echo 'ALKION_SYNC must be 0 or 1.' >&2; exit 2 ;; esac
+@case "$${ALKION_SYNC_DEFAULT_SERVER}" in *[!A-Za-z0-9.:/_-]*) echo 'ALKION_SYNC_DEFAULT_SERVER holds characters outside an address.' >&2; exit 2 ;; esac
+@test -z "$${ALKION_SYNC_DEFAULT_SERVER}" -o "$${ALKION_SYNC}" = 1 || (echo 'ALKION_SYNC_DEFAULT_SERVER needs ALKION_SYNC=1.' >&2; exit 2)
+@test "$${ALKION_SYNC}" != 1 -o "$${ALKION_ANIMUS_NATIVE}$${ALKION_ANIMUS_PRIVATE_HTTP}$${ALKION_ANIMUS_LOOPBACK_HTTP}" = "" || (echo 'ALKION_SYNC=1 cannot be combined with the Animus connection options.' >&2; exit 2)
 endef
 build-apk:
 	@case "$(ALKION_FLAVOR)" in dev|supported) ;; *) echo 'ALKION_FLAVOR must be dev or supported.' >&2; exit 2 ;; esac

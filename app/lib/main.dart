@@ -289,7 +289,14 @@ class AlkionRuntime with WidgetsBindingObserver {
       try {
         await records.save(pending);
       } on Object {
-        // The profile still starts; the user signs in again from Profile.
+        // No profile holds this connection: its tokens go, and the start
+        // fails where the first page shows it, instead of a silent half.
+        try {
+          await OsSyncSecretStore().delete(pending.secretKey);
+        } on Object {
+          // Nothing more to do; the next sign-in to it overwrites them.
+        }
+        throw const StoreException('sync_connection_not_saved');
       }
     }
     final controller =

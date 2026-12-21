@@ -8,6 +8,8 @@ import '../../sync/connection.dart';
 import '../../widgets/w_action_sheet.dart';
 import '../../widgets/w_dialog.dart';
 import '../animus_connection_panel.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/typography.dart';
 import '../profile_rows.dart';
 import 'sync_copy.dart';
 import 'sync_sign_in_screen.dart';
@@ -44,6 +46,12 @@ class SyncProfileGroup extends StatelessWidget {
       final connected = phase == SyncConnectionPhase.connected;
       final signInAgain = phase == SyncConnectionPhase.signInAgain;
       final known = record != null;
+      // A Disconnect (or a read at open) that failed says so; a connection
+      // whose tokens could not be removed is still a connection.
+      final error = phase == SyncConnectionPhase.failed
+          ? controller.error
+          : null;
+      final stillSignedIn = error != null && record?.signedIn == true;
       return ProfileGroup(
         key: const Key('sync-profile-group'),
         label: l.syncGroup,
@@ -54,14 +62,35 @@ class SyncProfileGroup extends StatelessWidget {
             sub: !known
                 ? l.syncRowNoneSub
                 : syncAccountLabel(record.accountName, record.accountId),
-            value: connected
+            value: connected || stillSignedIn
                 ? l.syncStateConnected
                 : signInAgain
                 ? l.syncSignInAgainTitle
                 : l.syncStateNotConnected,
             opens: true,
-            onTap: () => _open(context, connected || signInAgain),
+            onTap: () =>
+                _open(context, connected || signInAgain || stillSignedIn),
           ),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                profileInset,
+                12,
+                profileInset,
+                12,
+              ),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  syncErrorSentence(l, error, address: controller.addressError),
+                  key: const Key('sync-profile-error'),
+                  style: WorkoutType.body(
+                    size: 14,
+                    color: context.tokens.danger,
+                  ),
+                ),
+              ),
+            ),
         ],
       );
     },
@@ -99,7 +128,7 @@ class SyncProfileGroup extends StatelessWidget {
       case _ManageAction.signInAgain:
         final address = record?.address.toString();
         if (address != null) unawaited(controller.connect(address));
-        await _push(context);
+        await _push(context, initialAddress: address);
       case _ManageAction.changeServer:
         controller.changeServer();
         await _push(context, openAddress: true);

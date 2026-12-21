@@ -210,6 +210,7 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
     );
     if (confirmed != true || !mounted) return;
     setState(() => _progress = l.alkionRestoreRunning);
+    await _dropPendingConnection();
     await widget.service.restore(File(path));
     _done = true;
     await widget.relaunch();
@@ -289,7 +290,13 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
             Navigator.of(context).pop();
             unawaited(
               _run(() async {
-                await entry.start();
+                try {
+                  await entry.start();
+                } catch (_) {
+                  // No profile took the connection: its tokens go.
+                  await _dropPendingConnection();
+                  rethrow;
+                }
                 _done = true;
               }),
             );
@@ -297,6 +304,18 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
         ),
       ),
     );
+  }
+
+  /// A connection made on this page belongs to no profile yet. Whatever else
+  /// is chosen, or when the profile could not start, its tokens are removed;
+  /// a failure to remove them is shown, not swallowed.
+  Future<void> _dropPendingConnection() async {
+    final controller = widget.syncEntry?.controller;
+    if (controller == null || controller.connection?.signedIn != true) return;
+    await controller.disconnect();
+    if (controller.connection?.signedIn == true) {
+      throw const StoreException('entry_abandon_failed');
+    }
   }
 
   Future<void> _confirm() async {
@@ -643,6 +662,7 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                                       onPressed: busy
                                           ? null
                                           : () => _run(() async {
+                                              await _dropPendingConnection();
                                               final current = await widget
                                                   .service
                                                   .freshState();

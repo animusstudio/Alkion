@@ -8,7 +8,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/sync_reference/reference_server.dart';
+import 'package:alkion/sync/connection.dart';
+import 'package:alkion/sync/core/tokens.dart';
+
 import '../alkion/files/fake_documents.dart';
+import '../sync/sign_in_support.dart';
 import '../support/app_fonts.dart';
 import 'sync_ui_support.dart';
 
@@ -158,6 +162,90 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(calls, ['start-connected']);
     await rig.close(disposeController: false);
+  });
+
+  Future<FakeSyncServer> tokenServer(SyncRig rig) async {
+    final server = await rig.serve(FakeSyncServer.start, (s) => s.close());
+    server.challenge = (form) =>
+        (200, {'authorization_code': server.issueCode(form)});
+    return server;
+  }
+
+  testWidgets('a profile that cannot start does not leave the tokens behind', (
+    tester,
+  ) async {
+    reduceMotion(tester);
+    final rig = SyncRig(tester);
+    final server = await tokenServer(rig);
+    final entry = SyncEntry(
+      controller: rig.controller,
+      start: () async => throw StateError('the profile could not start'),
+    );
+    final temp = await rig.real(
+      () => Directory.systemTemp.createTemp('alkion-sync-first'),
+    );
+    await tester.pumpWidget(
+      page(
+        syncEntry: entry,
+        calls: [],
+        root: Directory('${temp.path}/dev.animusstudio.alkion.dev'),
+      ),
+    );
+    await tester.pump();
+    await tapKey(tester, 'first-sync-sign-in');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.enterText(
+      find.byKey(const Key('sync-address')),
+      server.address,
+    );
+    await tapKey(tester, 'sync-continue');
+    await waitForKey(tester, 'sync-http-continue');
+    await tapKey(tester, 'sync-http-continue');
+    await waitForKey(tester, 'sync-done');
+    expect(rig.secrets.values, hasLength(1));
+    await tapKey(tester, 'sync-done');
+    await waitUntil(tester, () => rig.secrets.values.isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    expect(rig.records.record!.signedIn, isFalse);
+    expect(rig.controller.phase, SyncConnectionPhase.disconnected);
+    // The failure shows on the page, which offers the three choices again.
+    expect(find.byKey(const Key('first-start-local')), findsOneWidget);
+    expect(find.byKey(const Key('first-sync-sign-in')), findsOneWidget);
+    await rig.close(disposeController: false);
+    await rig.real(() => temp.delete(recursive: true));
+  });
+
+  testWidgets('Start on this phone after signing in removes that '
+      'connection\u2019s tokens', (tester) async {
+    reduceMotion(tester);
+    final rig = SyncRig(tester);
+    final server = await tokenServer(rig);
+    await rig.real(() async {
+      final c = rig.controller;
+      await c.connect(server.address);
+      c.acceptHttpWarning();
+      await c.chooseMethod(SyncSignInMethod.steps);
+    });
+    expect(rig.secrets.values, hasLength(1));
+    final temp = await rig.real(
+      () => Directory.systemTemp.createTemp('alkion-sync-first'),
+    );
+    final calls = <String>[];
+    await tester.pumpWidget(
+      page(
+        syncEntry: SyncEntry(controller: rig.controller, start: () async {}),
+        calls: calls,
+        root: Directory('${temp.path}/dev.animusstudio.alkion.dev'),
+      ),
+    );
+    await tester.pump();
+    await tapKey(tester, 'first-start-local');
+    await waitUntil(tester, () => calls.isNotEmpty);
+    expect(calls, ['start']);
+    expect(rig.secrets.values, isEmpty);
+    expect(rig.records.record!.signedIn, isFalse);
+    await rig.close(disposeController: false);
+    await rig.real(() => temp.delete(recursive: true));
   });
 
   for (final locale in ['en', 'de', 'it', 'es']) {

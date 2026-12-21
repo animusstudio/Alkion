@@ -193,4 +193,75 @@ void main() {
     expect(find.text(l.syncErrorAccountUnavailable), findsNothing);
     await rig.close();
   });
+
+  testWidgets('a Disconnect that cannot remove the tokens says so and can be '
+      'tried again', (tester) async {
+    final rig = SyncRig(tester);
+    final s = await server(rig);
+    await connect(rig, s);
+    await tester.pumpWidget(profile(rig.controller));
+    rig.failDelete = true;
+    await tapKey(tester, 'sync-profile-row');
+    await settle(tester);
+    await tester.tap(find.text(l.syncDisconnect));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(TextButton, l.syncDisconnect));
+    await waitUntil(
+      tester,
+      () => rig.controller.phase == SyncConnectionPhase.failed,
+    );
+    await settle(tester);
+    expect(find.text(l.syncErrorSecureStorage), findsOneWidget);
+    // Not shown as disconnected: the tokens are still stored.
+    expect(find.text(l.syncStateNotConnected), findsNothing);
+    expect(find.text(l.syncStateConnected), findsOneWidget);
+    expect(rig.secrets.values, hasLength(1));
+    expect(rig.records.record!.signedIn, isTrue);
+
+    // The manage sheet is still there; the second try works.
+    rig.failDelete = false;
+    await tapKey(tester, 'sync-profile-row');
+    await settle(tester);
+    await tester.tap(find.text(l.syncDisconnect));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(TextButton, l.syncDisconnect));
+    await waitUntil(
+      tester,
+      () => rig.controller.phase == SyncConnectionPhase.disconnected,
+    );
+    await settle(tester);
+    expect(find.text(l.syncErrorSecureStorage), findsNothing);
+    expect(find.text(l.syncStateNotConnected), findsOneWidget);
+    expect(rig.secrets.values, isEmpty);
+    await rig.close();
+  });
+
+  testWidgets('Sign in again opens with the address of the connection, even '
+      'when it cannot be reached', (tester) async {
+    final rig = SyncRig(tester);
+    final s = await server(rig);
+    await connect(rig, s);
+    s.revokeAll();
+    await rig.real(rig.controller.checkSession);
+    // The server is gone when the user comes back.
+    final address = s.address;
+    await rig.real(s.close);
+    await tester.pumpWidget(profile(rig.controller));
+    await tapKey(tester, 'sync-profile-row');
+    await settle(tester);
+    await tester.tap(find.text(l.syncSignInAgainTitle).last);
+    await settle(tester);
+    await waitUntil(
+      tester,
+      () => rig.controller.phase == SyncConnectionPhase.failed,
+    );
+    await settle(tester);
+    expect(find.text(l.syncErrorUnreachable), findsOneWidget);
+    // The address problem shows the form again, with the connection's address.
+    final field = tester.widget<TextField>(
+      find.byKey(const Key('sync-address')),
+    );
+    expect(field.controller!.text, address);
+    await rig.close();
+  });
 }

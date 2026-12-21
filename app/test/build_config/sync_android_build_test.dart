@@ -226,5 +226,29 @@ void main() {
       expect(r.exitCode, 2);
       expect(r.stderr, contains('needs ALKION_SYNC=1'));
     });
+
+    test('a hostile ALKION_SYNC_DEFAULT_SERVER stops at the guard and runs '
+        'nothing', () {
+      final dir = Directory.systemTemp.createTempSync('alkion-sync-hostile');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final marker = '${dir.path}/ran';
+      for (final hostile in [
+        'http://a" in *) ;; esac; touch $marker; case "',
+        'http://a\$(touch $marker)"',
+        'http://a`touch $marker`',
+      ]) {
+        final r = _make('build-apk', {
+          'ALKION_SYNC': '1',
+          'ALKION_SYNC_DEFAULT_SERVER': hostile,
+        });
+        expect(r.exitCode, 2, reason: hostile);
+        expect(
+          r.stderr,
+          contains('ALKION_SYNC_DEFAULT_SERVER holds characters outside'),
+          reason: hostile,
+        );
+        expect(File(marker).existsSync(), isFalse, reason: hostile);
+      }
+    });
   });
 }
