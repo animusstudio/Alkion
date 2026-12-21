@@ -483,7 +483,8 @@ null). One weigh-in per local calendar day: the record ID equals `date`
 
 [`body-goals.schema.json`](sync-protocol/schemas/body-goals.schema.json).
 `muscle` (its key, as the app stores it) and `target_sets` per week, 1 to 40. A
-deleted goal holds 0. One goal per muscle: the record ID is derived from
+deleted goal holds 0: this is the one body that does not keep its last value
+when deleted (section 6.1). One goal per muscle: the record ID is derived from
 `muscle` (section 6.7).
 
 ### 7.6 `settings`: `alkion-setting` version 1
@@ -509,7 +510,8 @@ Never synced, because they describe one device or one installation:
 `notifications_explained` (whether the notification explainer was shown), the
 goal set-up state, onboarding, order choices, and any key the app keeps for its
 own connection. A server MUST keep a key it does not know; an app ignores a key
-it does not know and keeps the record.
+it does not know and keeps the record. A setting is never deleted: the app
+sends no `delete` for one and ignores a setting record that is marked deleted.
 
 ### 7.7 Catalog selections
 
@@ -553,9 +555,10 @@ app already writes:
 ### 7.8 Body versions
 
 - A server MUST keep members it does not know (section 6.4). An app that sends a
-  record again MUST NOT drop members it does not know. An app that cannot carry
-  them through treats a body that holds such a member like a body of an unknown
-  version: it keeps the body aside, marks the record and does not send that
+  record again MUST NOT drop members it does not know or cannot keep (for
+  example `legacy` on a record type where it has no place for it). An app that
+  cannot carry them through treats a body that holds such a member like a body
+  of an unknown version: it keeps the body aside, marks the record and does not send that
   record. The version 1 app does this.
 - A change that an older app could not carry through unchanged raises the body
   version. A new optional member that old apps can keep does not.
@@ -639,7 +642,9 @@ server MAY ignore `parts` and `base_version` entirely.
   base, unless the record was edited meanwhile: then the app keeps its own
   record, and the next change names the same base as the answered change did.
   Naming the returned version there would tell a merging server that the app had
-  seen what the other side changed and had removed it.
+  seen what the other side changed and had removed it. One limit remains: a part
+  the app added in the answered change, and the other side removed before the
+  next change, comes back, because the server sees it as newly added.
 - **Replay:** a change ID the server already answered, with the same bytes, gets
   the original answer again, with the record as that answer gave it, even if the
   record changed since. Nothing is stored twice.
