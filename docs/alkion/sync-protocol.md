@@ -553,7 +553,10 @@ app already writes:
 ### 7.8 Body versions
 
 - A server MUST keep members it does not know (section 6.4). An app that sends a
-  record again MUST keep the members it does not know as well.
+  record again MUST NOT drop members it does not know. An app that cannot carry
+  them through treats a body that holds such a member like a body of an unknown
+  version: it keeps the body aside, marks the record and does not send that
+  record. The version 1 app does this.
 - A change that an older app could not carry through unchanged raises the body
   version. A new optional member that old apps can keep does not.
 - An app keeps aside a downloaded body whose version it does not know, and marks
@@ -591,7 +594,7 @@ as one change.
 | --- | --- |
 | `change_id` | A lowercase UUID made by the app for this change. |
 | `collection`, `id` | The record. |
-| `base_version` | The version the app last saw for this record, or null when it has seen none. |
+| `base_version` | The last version of this record that the app's copy is built on (section 8.2), or null when there is none. |
 | `edited_at` | When the user made the last edit in this change. |
 | `kind` | `put` (create or edit), `delete`, or `restore` (revive a record the app last saw deleted). |
 | `parts` | Optional: `added`, `changed` and `removed` part names. Absent means the whole record. |
@@ -629,8 +632,14 @@ server MAY ignore `parts` and `base_version` entirely.
   it (RFC 8785 section 3.2.2.2). A plain serializer that sorts keys and writes
   no whitespace is enough, provided it does not escape non-ASCII characters.
 - The app stores a change before sending it and resends the same bytes until it
-  gets an answer. An edit made meanwhile waits and becomes the next change, based
-  on the version that answer returns.
+  gets an answer. An edit made meanwhile waits and becomes the next change.
+- **The base of the next change** is the last version the app's copy is built
+  on. After `applied` that is the returned version. After `merged` or
+  `superseded` the app adopts the returned record, and its version becomes the
+  base, unless the record was edited meanwhile: then the app keeps its own
+  record, and the next change names the same base as the answered change did.
+  Naming the returned version there would tell a merging server that the app had
+  seen what the other side changed and had removed it.
 - **Replay:** a change ID the server already answered, with the same bytes, gets
   the original answer again, with the record as that answer gave it, even if the
   record changed since. Nothing is stored twice.
