@@ -250,6 +250,55 @@ void main() {
       }
     });
 
+    // A set added to a finished exercise above the live one is the first
+    // set still to do: the bar would log a set the user cannot see.
+    for (final (name, add)
+        in <(String, void Function(ActiveSessionController, BlockState))>[
+          ('a set', (c, a) => c.addSet(a)),
+          ('a warm-up', (c, a) => c.addWarmupSet(a)),
+        ]) {
+      test('$name added to a closed, finished exercise above the live one '
+          'becomes the live set and opens its exercise', () {
+        final a = _b('a', work: [_s('a1', done: true)], expanded: false);
+        final b = _b('b', work: [_s('b1')]);
+        final c = _c([a, b]);
+        expect(c.liveSet!.set.id, 'b1');
+        add(c, a);
+        expect(c.liveSet!.block, same(a));
+        expect(c.liveSet!.set.done, isFalse);
+        expect(a.expanded, isTrue);
+      });
+
+      test('$name added to the closed live exercise leaves it closed', () {
+        final a = _b('a', work: [_s('a1'), _s('a2')]);
+        final b = _b('b', work: [_s('b1')], expanded: false);
+        final c = _c([a, b]);
+        c.setExpanded(a, false);
+        add(c, a);
+        expect(c.liveSet!.block, same(a));
+        expect(a.expanded, isFalse);
+        // Added below the live exercise it is not the live set: nothing
+        // opens.
+        add(c, b);
+        expect(c.liveSet!.block, same(a));
+        expect([a.expanded, b.expanded], [false, false]);
+      });
+    }
+
+    test('a removed set restored into a closed exercise above the live one '
+        'is the live set again and opens its exercise', () {
+      final a = _b('a', work: [_s('a1', done: true), _s('a2')]);
+      final b = _b('b', work: [_s('b1')], expanded: false);
+      final c = _c([a, b]);
+      final set = a.workingSets.last;
+      final index = c.removeSet(a, set);
+      expect(c.liveSet!.set.id, 'b1');
+      c.setExpanded(a, false);
+      c.restoreSet(a, set, index);
+      expect(c.liveSet!.set.id, 'a2');
+      expect(a.expanded, isTrue);
+    });
+
     test('a block with pending sets stays expanded when focus leaves it', () {
       final a = _b('a', work: [_s('a1')], expanded: false);
       final b = _b('b', work: [_s('b1'), _s('b2')]);

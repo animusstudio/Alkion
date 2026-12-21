@@ -2515,7 +2515,9 @@ class ActiveSessionController extends ChangeNotifier {
   /// this block's sets of that kind and context, then the top set for a
   /// working set). A metric that gives nothing takes what this workout's
   /// last log of that kind and context left ([CatalogCarry]), else the seed
-  /// ([catalogSetSeed]), each marked. It stays untouched.
+  /// ([catalogSetSeed]), each marked. It stays untouched. When the new set
+  /// becomes the live set in another exercise than the live set was in,
+  /// that exercise opens, as a log moving on does.
   SetState appendCatalogSet(
     BlockState block,
     CatalogSelectionEvidence selection, {
@@ -2523,6 +2525,7 @@ class ActiveSessionController extends ChangeNotifier {
     List<OperationDependency> dependencies = const [],
   }) {
     if (finishPending) throw const StoreException('finish_retry_required');
+    final before = liveSet?.block;
     final key = selection.compatibilityKey;
     final index = (isWarmup ? block.warmupSets : block.workingSets)
         .where(
@@ -2576,6 +2579,10 @@ class ActiveSessionController extends ChangeNotifier {
     _setsEdited.add(block);
     _structureEdited = true;
     _closeRirPrompt();
+    // Added to a finished exercise above the live one, the new set is the
+    // live set: its exercise opens. Added to the live exercise it changes
+    // nothing, and an exercise the user closed stays closed.
+    _openLiveBlock(before);
     notifyListeners();
     return added;
   }
