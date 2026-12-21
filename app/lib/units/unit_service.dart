@@ -9,8 +9,23 @@ enum Unit { kg, lb }
 class UnitService extends ChangeNotifier {
   UnitService() : _preferences = null;
   UnitService.local(LocalDatabase database)
-    : _preferences = LocalPreferences(database, 'units');
+    : _preferences = LocalPreferences(database, 'units') {
+    // A save rebased onto a row a sync cycle wrote shows the merged value.
+    _preferences!.onRebased = (data) {
+      if (_disposed) return;
+      _unit = data['unit'] == 'lb' ? Unit.lb : Unit.kg;
+      notifyListeners();
+    };
+  }
   final LocalPreferences? _preferences;
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
   Unit _unit = Unit.kg;
   Unit get unit => _unit;
   static const double lbFactor = 2.2046226;
