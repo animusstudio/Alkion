@@ -198,12 +198,12 @@ removal is therefore not restorable here; keep it as the input for the later
 one-shot migration. Below the floor the file is still a valid backup.
 
 The host tool `make -C app alkion-verify-backup` (with `ALKION_BACKUP` and a
-fresh `ALKION_OUTPUT`) verifies schema versions 1 to 9 in container versions 1
+fresh `ALKION_OUTPUT`) verifies schema versions 1 to 10 in container versions 1
 to 3 and prints an `in_app_restore` field: restorable, or "not restorable
 here" for schema versions below 8. Its `container` field also reports
 `compression` (`gzip`, or `none` for versions 1 and 2) and `snapshot_bytes`.
 Run it on the copy you took off the device before installing a build that
-cannot restore it. For a backup at schema 8 or 9 the tool also runs the
+cannot restore it. For a backup at schema 8 or newer the tool also runs the
 app's own verification on the same staged bytes, so `in_app_restore` follows
 the app's rule: a backup the app refuses as `restore_backup_legacy_profile`
 (below) reads "not restorable here: restore_backup_legacy_profile, the
@@ -218,7 +218,14 @@ evidence. Its verifier and restore refuse a version 3 container even earlier,
 as `backup_version_unsupported`. Going back to a schema-8 build therefore needs
 a backup that build made.
 
-A backup at schema 8 or 9 whose snapshot the legacy check would refuse at
+Backups at schema 10 hold the settings history, revision origins and
+finish times but no sync state and no connection record
+([storage](storage.md#sync-engine-state-schema-10)); restore drops any it
+finds, so a restored profile starts unconnected. Restoring a backup older than
+10 over a profile at 10 does not count the rows migration 10 derived as newer
+work.
+
+A backup at schema 8 or newer whose snapshot the legacy check would refuse at
 open (see [storage](storage.md#legacy-profile-gate)) is refused in the app as
 `restore_backup_legacy_profile`, before anything is staged, moved aside or
 selected. In-app verification applies the open-time check's own rule to the

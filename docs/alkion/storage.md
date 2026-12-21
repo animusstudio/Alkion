@@ -178,7 +178,7 @@ Migration 1 is the frozen foundation in `lib/store/schema.dart`. Its SHA-256 is
 `schemaSqlDigest`. `schema_migrations` retains each immutable SQL digest.
 
 `SchemaRegistry(forward: [...])` takes `ForwardMigration(version, statements,
-expectedSchemaDigest)`. IDs must be contiguous, at most 9:
+expectedSchemaDigest)`. IDs must be contiguous, at most 10:
 
 | ID | Owner | Concrete scope |
 | --- | --- | --- |
@@ -191,6 +191,7 @@ expectedSchemaDigest)`. IDs must be contiguous, at most 9:
 | 7 | Animus attachment release | Capped, deduplicated released-attachment archive and a transient release lease; the attachment, intent and evidence retain triggers admit deletion only under that lease, of a ready, never-archived attachment and its settled intents, and never of a 2xx response on a non-discovery path |
 | 8 | Legacy store removal | Drops the three `reps_compat1_*` views. The legacy columns (`exercises.muscle_group`, `base_weight_kg`, `plate_step_kg` and the like) stay in the tables. No model field reads them, and new exercise rows leave them `NULL` (catalog rows write `muscle_group=''`). Only the export and the Animus translation read them directly (2026-12-05, [store follow-ups](../specs/2026-12-05-store-follow-ups.md)). A guard rechecks the legacy predicate and compares per-table digests (excluding `schema_migrations`) inside the migration transaction |
 | 9 | Storage footprint | No statement and no DDL: it only raises `user_version` and adds its history row, keeping version 8's SQL shape digest. It marks a profile that may hold [compact catalog set evidence](#compact-catalog-set-evidence-schema-9), so a schema-8 build refuses the store, or a backup snapshot of it, as newer |
+| 10 | Sync engine | Adds tables, indexes and triggers only ([sync engine plan](../plans/2026-12-21-sync-engine.md) C1, [sync engine state](#sync-engine-state-schema-10)). Like 8, it compares per-table row digests of every table present at 9 inside the migration transaction (`migration_rows_changed`) |
 
 Pass the same registry to `LocalStore.open(..., schema: registry)` on every open.
 Each appended migration supplies a independently verified resulting sqlite_master
@@ -203,8 +204,9 @@ append IDs; they do not edit earlier migrations or rewrite their identities.
 
 Current runtime, native backup verification and restore use
 `remoteRecoverySchemaRegistry()`, now an alias of
-`storageFootprintSchemaRegistry()` (version 9).
-`compatViewRemovalSchemaRegistry()` (8) keeps its exact history, and in-app
+`syncEngineSchemaRegistry()` (version 10).
+`storageFootprintSchemaRegistry()` (9) and
+`compatViewRemovalSchemaRegistry()` (8) keep their exact history, and in-app
 restore still accepts snapshots from schema 8 on (`restorableUserVersion`
 stays 8). Schema 6 appended recovery
 state to the supported schema-5 catalog store; every migration keeps its digest. `catalogExecutionSchemaRegistry()` (5), `domainSchemaRegistry()` (2) and
@@ -235,6 +237,42 @@ semantic snapshot: `training_rep_entry` (`fixed`/`range`, initial `fixed`) and
 `training_rir_controls` (`off`/`show`, initial `off`). The existing retry/flush
 barrier applies; these are captured creation inputs, not live prescription
 inheritance. Native backup includes the snapshot with all other local state.
+
+## Sync engine state (schema 10)
+
+Added 2026-12-21 by the [sync engine plan](../plans/2026-12-21-sync-engine.md)
+(C1). Migration 10 only creates tables, indexes and triggers, fills the three
+history tables from rows already stored, and rewrites no existing row (checked
+by per-table digests inside its transaction). No code path moves records yet.
+
+| Table | Holds | Key |
+| --- | --- | --- |
+| `sync_accounts` | One row per server and account: epoch, feed cursor, last success, last full check, first connection done, revision-history position (`record_position`, `setting_position`), merge answer | `(profile_id, account_ref)`; unique server address, server ID, account ID |
+| `sync_records` | Per record: local kind and ID, last server version and deletion, settled local revisions, rejected (change, reason, detail, time) and missing-on-server marks | `(profile_id, account_ref, collection, wire_id)` |
+| `sync_changes` | Frozen changes: exact canonical bytes, base version, local revisions, frozen time. Never updated | `(profile_id, change_id)` |
+| `sync_change_answers` | The server's exact answer bytes for a change. Never updated | `(profile_id, change_id)` |
+| `sync_change_states` | The one mutable part of a change: waiting, sent, answered, retired, forward only | `(profile_id, change_id)` |
+| `sync_kept_aside` | A server copy kept aside (local work, missing dependency, unknown or malformed body); a newer one replaces it | `(profile_id, account_ref, collection, wire_id)` |
+| `sync_revision_origins` | Which local revisions were written by applying a server record; `record_revisions` is unchanged. Immutable | `(profile_id, kind, record_id, revision)` |
+| `sync_setting_revisions` | Synced settings history: value, UTC millisecond edit time, origin `migration`, `local` or `server`. Immutable | `(profile_id, position)` |
+| `sync_finish_times` | Finish-time evidence of each workout, one readable place. Immutable | `(profile_id, workout_id)` |
+
+Frozen changes, answers and states can be deleted only once their account row
+is gone (disconnect or restore). The migration seeds a `migration` revision for
+each synced setting already stored, with the row's last save time as its edit
+time (an upper bound), so a first connection sends them like any local edit;
+device-only keys get none. Each save of the `settings` or `units` row then adds
+a `local` revision for every synced key whose value changed, in the same
+transaction. Finish-time evidence is copied from the journal (`operations`) of
+existing finishes, and an `AFTER INSERT` trigger on `operations` copies it for
+new ones; a finish without evidence (resumed, or older builds) has none.
+
+Backups carry the three history tables but no sync state: the snapshot copy
+drops every row of the first six tables and the connection record
+(`alkion.sync.connection/1`), and restore drops them again from the staged
+copy, so a restored profile starts unconnected. The engine reads and writes this
+state only through `lib/sync/engine/sync_storage.dart`
+(`StoreSyncStorage` in `lib/sync/adapters/`).
 
 ## Compact catalog set evidence (schema 9)
 

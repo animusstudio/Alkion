@@ -106,4 +106,5 @@ Sync while the app is closed, real-time push, editing on a server's own screens,
 
 | Task | State |
 | --- | --- |
-| C1–C7 | Not started; needs the sync connection plan finished |
+| C1 | Done 2026-12-21: migration 10, the engine's storage interface, backup and restore handling; review pending |
+| C2–C7 | Not started |
