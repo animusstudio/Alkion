@@ -1,0 +1,62 @@
+# Sync connection: any server, the server's own sign-in
+
+2026-12-21 · Full lane (sign-in, secrets) · **Approved** (owner, 2026-12-21, as stage B of the sync protocol program).
+Parent: [development](../alkion/development.md). Contract: [Alkion sync protocol](../alkion/sync-protocol.md), sections 1 to 5 and 12.
+
+## Outcome and why
+
+Today the server address, the sign-in provider and the data scope are fixed when the app is built, and sign-in works only against one kind of server. After this plan a user types a server address, the app reads what that server says about itself, signs in the way it asks (nothing, in-app steps, or the browser), and shows the connection in Profile. No workout data moves yet; the sync engine is the next plan.
+
+The app keeps working with no server exactly as before.
+
+## Decisions
+
+- **D1 New code under `app/lib/sync/`.** A Flutter-free core (`lib/sync/core/`) holds discovery, session, server identity, the HTTP transport and the secret store interface. Screens live in `lib/ui/`.
+- **D2 Behind a build flag until the engine lands.** `--dart-define=ALKION_SYNC=1` turns the new connection on. With the flag off, which is the default, the app is unchanged: today's Animus connection and manual send stay as they are until the sync engine plan retires them. Tests run with the flag on.
+- **D3 Server identity** is the normalized address together with the server ID from discovery. A different ID at a known address, or a known ID at another address, is a new server.
+- **D4 Secrets** go to the operating system's secret store under a new namespace, keyed by server identity and account. Nothing is read from or written to the existing connection's keys. A password or token is sent only to the address it was obtained for; an OIDC refresh token only to the issuer that server named. No redirect to another origin is followed with credentials.
+- **D5 Sign-in methods,** as the server lists them:
+  - `none`: no credentials.
+  - `steps`: a generic engine for the kinds `credentials`, `code`, `choose`, `browser` and the final `refused`. An unknown kind offers the browser when the server also lists `oidc`, and otherwise says the server needs a newer Alkion.
+  - `oidc`: authorization code with PKCE against the issuer, client and scopes from discovery, through the existing `oidc` dependency. Today's in-app screens for one provider stay as a browser replacement, falling back to the browser.
+- **D6 Tokens** stay in memory until sign-in succeeds, then go to the secret store. The core offers a refresh call for the engine to use; nothing refreshes on a timer in this plan.
+- **D7 Plain HTTP** is allowed for a user-entered server, in release builds too, after a one-time warning that says anyone on the network can read and change the traffic. Flag-off builds keep today's network rules.
+- **D8 First page** with the flag on: Start on this phone, Sign in, Restore a backup. Sign in shows the server's methods. Server address is under Advanced, pre-filled from `ALKION_SYNC_DEFAULT_SERVER`; when that is empty the field shows directly.
+- **D9 Profile** shows one row: server name, account and state, with Disconnect and Change server. Disconnect keeps all local data.
+- **D10 No network before an explicit action** in this plan. Contact at start and resume arrives with the engine.
+
+## Acceptance
+
+- **C1** With the flag off, no behavior, screen or network call differs from today.
+- **C2** A valid address shows exactly the server's sign-in methods. A `none` server connects with no credentials and shows its account.
+- **C3** An address with no valid discovery document shows a plain message, stores nothing and leaves the profile unchanged.
+- **C4** `steps` works against a credentials-only server and a credentials-then-code server. A wrong answer can be retried. An unknown kind offers the browser when `oidc` is listed and a clear message otherwise. No token is stored before success.
+- **C5** A password or token never reaches another origin, including through a redirect. A known server ID reported from a different address gets no stored token.
+- **C6** A plain HTTP address connects after the warning; the warning shows once per server.
+- **C7** `forbidden` and `account_unavailable` show their own messages, distinct from "Sign in again".
+- **C8** Disconnect removes the tokens and keeps local data. Signing in again to the same server and account finds the same identity.
+- **C9** A revoked or expired token makes the session call report "Sign in again" and keeps everything local.
+
+## Tasks
+
+| Task | Delivers | Own review |
+| --- | --- | --- |
+| B1 | The core: address normalizing, discovery and session clients with strict parsing, server identity, the transport with the same-origin rule, the secret store interface and its adapter, the flag. Tests with in-test loopback servers. | Yes |
+| B2 | Sign-in: `none`, the `steps` engine, `oidc` from discovery values with the existing in-app screens kept, the refresh call. Tests against the [reference server](2026-12-21-sync-reference-server.md) once it is merged. | Yes |
+| B3 | First page, the Profile row, the HTTP warning, the step screens, copy in the four languages. | No |
+| B4 | Release builds with the flag on allow user-entered HTTP servers (Gradle and network config). | No |
+| Final | One review of the whole diff. | |
+
+Checks per task: `make -C app analyze` and the tests of the touched directories only. The full `make -C app test` runs once, before the pull request.
+
+## Non-goals
+
+Sending or downloading records, background work, the removal of today's connection and manual send, account creation, a default hosted server.
+
+## Status
+
+| Task | State |
+| --- | --- |
+| B1 | Not started |
+| B2 | Not started; needs the reference server |
+| B3, B4 | Not started |
