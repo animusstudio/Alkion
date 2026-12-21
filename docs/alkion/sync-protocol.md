@@ -318,6 +318,12 @@ edited. A catalog-bound exercise has exactly one binding, the part `binding`;
 its default tracking context has the part ID `default`; contexts the user made
 keep their own IDs.
 
+Only `splits` and `workouts` have an `order` part. Where a list in a body has
+none (an exercise's `contexts`, a workout's `selections`), the sequence of its
+entries carries no meaning: a server MAY return them in any sequence, for
+example after merging parts, and an app compares two such lists by the entries'
+IDs, never by position.
+
 ### 6.3 References
 
 A split item and a workout set reference an exercise and one of its tracking
