@@ -28,6 +28,27 @@ void main() {
     }
   });
 
+  test('the sync engine is Flutter-free and holds no store or SQLite type', () {
+    final imports = RegExp(
+      r'''^(?:import|export|part)\s+'([^']+)'(?:\s|;)''',
+      multiLine: true,
+    );
+    final engine = dartFiles('lib/sync/engine').toList();
+    expect(engine, isNotEmpty);
+    for (final file in engine) {
+      for (final match in imports.allMatches(file.readAsStringSync())) {
+        final target = match.group(1)!;
+        expect(
+          target.startsWith('dart:') && target != 'dart:ui' ||
+              target.startsWith('package:crypto/') ||
+              !target.contains(':') && !target.startsWith('../'),
+          isTrue,
+          reason: '${file.path}: $target',
+        );
+      }
+    }
+  });
+
   test('C1: the flag is read in one place', () {
     final readers = [
       for (final file in dartFiles('lib'))

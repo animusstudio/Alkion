@@ -1,0 +1,593 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import '../../store/local_store.dart';
+import '../../store/sync_tables.dart';
+import '../engine/sync_storage.dart';
+
+/// [SyncStorage] over the profile store's migration-10 tables. Reads run in
+/// one read transaction and writes in one write transaction of the store's
+/// serialized writer, so a write here waits for, and never interleaves
+/// with, any other write of the profile. Reads are serialized too: a body
+/// must not await another store transaction or store read (it would wait
+/// for itself); profile writes go through the transaction it is given.
+final class StoreSyncStorage implements SyncStorage<LocalTransaction> {
+  StoreSyncStorage(this.database);
+  final LocalDatabase database;
+
+  @override
+  Future<T> read<T>(Future<T> Function(SyncStorageReader sync) body) =>
+      database.readTransaction((tx) => body(_Reader(tx)));
+
+  @override
+  Future<T> transaction<T>(
+    Future<T> Function(SyncStorageWriter sync, LocalTransaction records) body,
+  ) => database.writeTransaction((tx) => body(_Writer(tx), tx));
+}
+
+String _time(DateTime time) => utcMillis(time);
+DateTime? _parse(Object? text) =>
+    text == null ? null : DateTime.parse(text as String);
+Uint8List? _bytes(Object? value) =>
+    value == null ? null : Uint8List.fromList((value as List).cast<int>());
+
+Uint8List _encodeRevisions(List<LocalRevision> revisions) => Uint8List.fromList(
+  utf8.encode(
+    jsonEncode([
+      for (final r in revisions) [r.kind, r.id, r.revision],
+    ]),
+  ),
+);
+
+List<LocalRevision> _decodeRevisions(Object? bytes) => [
+  for (final entry
+      in jsonDecode(utf8.decode((bytes as List).cast<int>())) as List)
+    LocalRevision(
+      (entry as List)[0] as String,
+      entry[1] as String,
+      entry[2] as int,
+    ),
+];
+
+const _keptReasons = {
+  KeptAsideReason.localWork: 'local_work',
+  KeptAsideReason.missingDependency: 'missing_dependency',
+  KeptAsideReason.unknownBody: 'unknown_body',
+  KeptAsideReason.malformedBody: 'malformed_body',
+};
+
+class _Reader implements SyncStorageReader {
+  _Reader(this.tx);
+  final LocalRead tx;
+  String get profileId => tx.profileId;
+
+  Future<int?> _ref(SyncAccountKey key) async =>
+      (await tx.getOptional(
+            'SELECT account_ref FROM sync_accounts WHERE profile_id=? AND server_address=? AND server_id=? AND account_id=?',
+            [profileId, key.serverAddress, key.serverId, key.accountId],
+          ))?['account_ref']
+          as int?;
+
+  @override
+  Future<SyncAccountState?> account(SyncAccountKey key) async {
+    final row = await tx.getOptional(
+      'SELECT * FROM sync_accounts WHERE profile_id=? AND server_address=? AND server_id=? AND account_id=?',
+      [profileId, key.serverAddress, key.serverId, key.accountId],
+    );
+    if (row == null) return null;
+    return SyncAccountState(
+      key: key,
+      epoch: row['epoch'] as String?,
+      feedCursor: row['feed_cursor'] as String?,
+      lastSuccessAt: _parse(row['last_success_at']),
+      lastFullCheckAt: _parse(row['last_full_check_at']),
+      firstConnectionDone: row['first_connection_done'] == 1,
+      position: RevisionPosition(
+        row['record_position'] as int,
+        row['setting_position'] as int,
+      ),
+      mergeAnswer: row['merge_answer'] == null
+          ? null
+          : SyncMergeAnswer.values.byName(row['merge_answer'] as String),
+      mergeAnsweredAt: _parse(row['merge_answered_at']),
+    );
+  }
+
+  SyncRecordState _recordOf(Map<String, dynamic> row) => SyncRecordState(
+    collection: SyncCollection.values.byName(row['collection'] as String),
+    wireId: row['wire_id'] as String,
+    local: row['local_kind'] == null
+        ? null
+        : SyncLocalRecord(
+            SyncLocalKind.values.byName(row['local_kind'] as String),
+            row['local_id'] as String,
+          ),
+    serverVersion: row['server_version'] as String?,
+    serverDeleted: row['server_deleted'] == null
+        ? null
+        : row['server_deleted'] == 1,
+    settled: row['settled_revisions'] == null
+        ? null
+        : _decodeRevisions(row['settled_revisions']),
+    settledAt: _parse(row['settled_at']),
+    rejection: row['rejected_reason'] == null
+        ? null
+        : SyncRejection(
+            changeId: row['rejected_change_id'] as String,
+            reason: row['rejected_reason'] as String,
+            detail: _bytes(row['rejected_detail']),
+            at: _parse(row['rejected_at'])!,
+          ),
+    missingSince: _parse(row['missing_since']),
+  );
+
+  @override
+  Future<SyncRecordState?> record(
+    SyncAccountKey key,
+    SyncCollection collection,
+    String wireId,
+  ) async {
+    final ref = await _ref(key);
+    if (ref == null) return null;
+    final row = await tx.getOptional(
+      'SELECT * FROM sync_records WHERE profile_id=? AND account_ref=? AND collection=? AND wire_id=?',
+      [profileId, ref, collection.name, wireId],
+    );
+    return row == null ? null : _recordOf(row);
+  }
+
+  @override
+  Future<SyncRecordState?> recordFor(
+    SyncAccountKey key,
+    SyncLocalRecord local,
+  ) async {
+    final ref = await _ref(key);
+    if (ref == null) return null;
+    final rows = await tx.getAll(
+      'SELECT * FROM sync_records WHERE profile_id=? AND account_ref=? AND local_kind=? AND local_id=? ORDER BY collection,wire_id',
+      [profileId, ref, local.kind.name, local.id],
+    );
+    return rows.isEmpty ? null : _recordOf(rows.first);
+  }
+
+  @override
+  Future<List<SyncRecordState>> records(SyncAccountKey key) async {
+    final ref = await _ref(key);
+    if (ref == null) return const [];
+    return [
+      for (final row in await tx.getAll(
+        'SELECT * FROM sync_records WHERE profile_id=? AND account_ref=? ORDER BY collection,wire_id',
+        [profileId, ref],
+      ))
+        _recordOf(row),
+    ];
+  }
+
+  static const _changeSelect =
+      'SELECT c.*,s.state,s.sent_at,a.answer_bytes,a.answered_at FROM sync_changes c '
+      'JOIN sync_change_states s ON s.profile_id=c.profile_id AND s.change_id=c.change_id '
+      'LEFT JOIN sync_change_answers a ON a.profile_id=c.profile_id AND a.change_id=c.change_id';
+
+  FrozenChange _changeOf(Map<String, dynamic> row) => FrozenChange(
+    changeId: row['change_id'] as String,
+    collection: SyncCollection.values.byName(row['collection'] as String),
+    wireId: row['wire_id'] as String,
+    baseVersion: row['base_version'] as String?,
+    bytes: _bytes(row['change_bytes'])!,
+    localRevisions: _decodeRevisions(row['local_revisions']),
+    frozenAt: _parse(row['frozen_at'])!,
+    state: SyncChangeState.values.byName(row['state'] as String),
+    sentAt: _parse(row['sent_at']),
+    answer: _bytes(row['answer_bytes']),
+    answeredAt: _parse(row['answered_at']),
+  );
+
+  @override
+  Future<FrozenChange?> change(String changeId) async {
+    final row = await tx.getOptional(
+      '$_changeSelect WHERE c.profile_id=? AND c.change_id=?',
+      [profileId, changeId],
+    );
+    return row == null ? null : _changeOf(row);
+  }
+
+  @override
+  Future<List<FrozenChange>> changes(
+    SyncAccountKey key, {
+    Set<SyncChangeState>? states,
+  }) async {
+    final ref = await _ref(key);
+    if (ref == null) return const [];
+    return [
+      for (final row in await tx.getAll(
+        '$_changeSelect WHERE c.profile_id=? AND c.account_ref=? ORDER BY c.rowid',
+        [profileId, ref],
+      ))
+        if (states == null || states.contains(_stateOf(row))) _changeOf(row),
+    ];
+  }
+
+  static SyncChangeState _stateOf(Map<String, dynamic> row) =>
+      SyncChangeState.values.byName(row['state'] as String);
+
+  @override
+  Future<List<KeptAsideCopy>> keptAside(SyncAccountKey key) async {
+    final ref = await _ref(key);
+    if (ref == null) return const [];
+    return [
+      for (final row in await tx.getAll(
+        'SELECT * FROM sync_kept_aside WHERE profile_id=? AND account_ref=? ORDER BY collection,wire_id',
+        [profileId, ref],
+      ))
+        KeptAsideCopy(
+          collection: SyncCollection.values.byName(row['collection'] as String),
+          wireId: row['wire_id'] as String,
+          serverVersion: row['server_version'] as String,
+          bytes: _bytes(row['record_bytes'])!,
+          reason: _keptReasons.entries
+              .firstWhere((e) => e.value == row['reason'])
+              .key,
+          keptAt: _parse(row['kept_at'])!,
+        ),
+    ];
+  }
+
+  @override
+  Future<RevisionPosition> latestPosition() async {
+    final row = await tx.get(
+      'SELECT (SELECT COALESCE(MAX(rowid),0) FROM record_revisions) AS records,'
+      '(SELECT COALESCE(MAX(position),0) FROM sync_setting_revisions WHERE profile_id=?) AS settings',
+      [profileId],
+    );
+    return RevisionPosition(row['records'] as int, row['settings'] as int);
+  }
+
+  /// `record_revisions` is append-only (its update and delete triggers
+  /// refuse), so its rowid grows with every insert and orders the history.
+  static const _changedRecords = '''
+WITH changed AS (
+  SELECT r.rowid AS pos,r.kind,r.record_id FROM record_revisions r
+  WHERE r.profile_id=?1 AND r.rowid>?2 AND r.rowid<=?3 AND NOT EXISTS (
+    SELECT 1 FROM sync_revision_origins o WHERE o.profile_id=r.profile_id
+      AND o.kind=r.kind AND o.record_id=r.record_id AND o.revision=r.revision)
+), owners AS (
+  SELECT c.pos,
+    CASE c.kind WHEN 'catalogBinding' THEN 'exercise' WHEN 'trackingContext' THEN 'exercise'
+      WHEN 'trainingSlot' THEN 'trainingDay' WHEN 'workoutSet' THEN 'workout' ELSE c.kind END AS owner_kind,
+    CASE c.kind
+      WHEN 'catalogBinding' THEN (SELECT b.exercise_id FROM exercise_catalog_bindings b WHERE b.profile_id=?1 AND b.id=c.record_id)
+      WHEN 'trackingContext' THEN (SELECT t.exercise_id FROM exercise_tracking_contexts t WHERE t.profile_id=?1 AND t.id=c.record_id)
+      WHEN 'trainingSlot' THEN (SELECT i.day_template_id FROM day_template_items i WHERE i.profile_id=?1 AND i.id=c.record_id)
+      WHEN 'workoutSet' THEN (SELECT s.session_id FROM sets s WHERE s.profile_id=?1 AND s.id=c.record_id)
+      ELSE c.record_id END AS owner_id
+  FROM changed c)
+SELECT owner_kind,owner_id,MIN(pos) AS first FROM owners o
+WHERE o.owner_id IS NOT NULL AND (
+  (o.owner_kind='exercise' AND EXISTS (SELECT 1 FROM exercises e WHERE e.profile_id=?1 AND e.id=o.owner_id AND e.is_template IS NOT 1))
+  OR (o.owner_kind='trainingDay' AND EXISTS (SELECT 1 FROM day_templates d WHERE d.profile_id=?1 AND d.id=o.owner_id AND d.is_template IS NOT 1))
+  OR (o.owner_kind='workout' AND EXISTS (SELECT 1 FROM sessions w WHERE w.profile_id=?1 AND w.id=o.owner_id))
+  OR (o.owner_kind='bodyweight' AND EXISTS (SELECT 1 FROM bodyweight_logs b WHERE b.profile_id=?1 AND b.id=o.owner_id))
+  OR (o.owner_kind='muscleTarget' AND EXISTS (SELECT 1 FROM muscle_targets m WHERE m.profile_id=?1 AND m.id=o.owner_id)))
+GROUP BY owner_kind,owner_id ORDER BY first,owner_kind,owner_id''';
+
+  @override
+  Future<ChangedRecords> changedSince(RevisionPosition from) async {
+    final to = await latestPosition();
+    final records = <SyncLocalRecord>[
+      for (final row in await tx.getAll(_changedRecords, [
+        profileId,
+        from.records,
+        to.records,
+      ]))
+        SyncLocalRecord(
+          SyncLocalKind.values.byName(row['owner_kind'] as String),
+          row['owner_id'] as String,
+        ),
+      for (final row in await tx.getAll(
+        "SELECT setting_key,MIN(position) AS first FROM sync_setting_revisions WHERE profile_id=? AND position>? AND position<=? AND origin<>'server' GROUP BY setting_key ORDER BY first",
+        [profileId, from.settings, to.settings],
+      ))
+        SyncLocalRecord(SyncLocalKind.setting, row['setting_key'] as String),
+    ];
+    return ChangedRecords(records, to);
+  }
+
+  static const _composition = {
+    SyncLocalKind.exercise:
+        "SELECT 'exercise' AS kind,id,revision FROM exercises WHERE profile_id=?1 AND id=?2 "
+        "UNION ALL SELECT 'catalogBinding',id,revision FROM exercise_catalog_bindings WHERE profile_id=?1 AND exercise_id=?2 "
+        "UNION ALL SELECT 'trackingContext',id,revision FROM exercise_tracking_contexts WHERE profile_id=?1 AND exercise_id=?2",
+    SyncLocalKind.trainingDay:
+        "SELECT 'trainingDay' AS kind,id,revision FROM day_templates WHERE profile_id=?1 AND id=?2 "
+        "UNION ALL SELECT 'trainingSlot',id,revision FROM day_template_items WHERE profile_id=?1 AND day_template_id=?2",
+    SyncLocalKind.workout:
+        "SELECT 'workout' AS kind,id,revision FROM sessions WHERE profile_id=?1 AND id=?2 "
+        "UNION ALL SELECT 'workoutSet',id,revision FROM sets WHERE profile_id=?1 AND session_id=?2",
+    SyncLocalKind.bodyweight:
+        "SELECT 'bodyweight' AS kind,id,revision FROM bodyweight_logs WHERE profile_id=?1 AND id=?2",
+    SyncLocalKind.muscleTarget:
+        "SELECT 'muscleTarget' AS kind,id,revision FROM muscle_targets WHERE profile_id=?1 AND id=?2",
+    SyncLocalKind.setting:
+        "SELECT 'setting' AS kind,setting_key AS id,MAX(position) AS revision FROM sync_setting_revisions WHERE profile_id=?1 AND setting_key=?2 GROUP BY setting_key",
+  };
+
+  @override
+  Future<List<LocalRevision>> revisionsOf(SyncLocalRecord record) async {
+    final rows = await tx.getAll(
+      'SELECT * FROM (${_composition[record.kind]}) ORDER BY kind,id',
+      [profileId, record.id],
+    );
+    return [
+      for (final row in rows)
+        LocalRevision(
+          row['kind'] as String,
+          row['id'] as String,
+          row['revision'] as int,
+        ),
+    ];
+  }
+
+  @override
+  Future<RevisionOrigin?> originOf(LocalRevision revision) async {
+    final row = await tx.getOptional(
+      'SELECT * FROM sync_revision_origins WHERE profile_id=? AND kind=? AND record_id=? AND revision=?',
+      [profileId, revision.kind, revision.id, revision.revision],
+    );
+    if (row == null) return null;
+    return RevisionOrigin(
+      revision: revision,
+      account: SyncAccountKey(
+        serverAddress: row['server_address'] as String,
+        serverId: row['server_id'] as String,
+        accountId: row['account_id'] as String,
+      ),
+      collection: SyncCollection.values.byName(row['collection'] as String),
+      wireId: row['wire_id'] as String,
+      serverVersion: row['server_version'] as String,
+      appliedAt: _parse(row['applied_at'])!,
+    );
+  }
+
+  @override
+  Future<int?> latestOwnRevision(String kind, String id) async =>
+      (await tx.get(
+            'SELECT MAX(r.revision) AS revision FROM record_revisions r WHERE r.profile_id=? AND r.kind=? AND r.record_id=? '
+            'AND NOT EXISTS (SELECT 1 FROM sync_revision_origins o WHERE o.profile_id=r.profile_id AND o.kind=r.kind AND o.record_id=r.record_id AND o.revision=r.revision)',
+            [profileId, kind, id],
+          ))['revision']
+          as int?;
+
+  @override
+  Future<List<SettingRevision>> settingHistory(String key) async => [
+    for (final row in await tx.getAll(
+      'SELECT * FROM sync_setting_revisions WHERE profile_id=? AND setting_key=? ORDER BY position',
+      [profileId, key],
+    ))
+      SettingRevision(
+        position: row['position'] as int,
+        key: key,
+        valueJson: row['value_json'] as String,
+        editedAt: _parse(row['edited_at'])!,
+        origin: row['origin'] as String,
+        serverVersion: row['server_version'] as String?,
+      ),
+  ];
+
+  @override
+  Future<Map<String, FinishTimeEvidence>> finishTimes(
+    Iterable<String> workoutIds,
+  ) async {
+    final ids = workoutIds.toSet().toList();
+    final found = <String, FinishTimeEvidence>{};
+    // Bounded parameter lists, well below SQLite's variable limit.
+    for (var start = 0; start < ids.length; start += 500) {
+      final chunk = ids.sublist(
+        start,
+        start + 500 > ids.length ? ids.length : start + 500,
+      );
+      for (final row in await tx.getAll(
+        'SELECT workout_id,evidence_json FROM sync_finish_times WHERE profile_id=? AND workout_id IN (${List.filled(chunk.length, '?').join(',')})',
+        [profileId, ...chunk],
+      )) {
+        final id = row['workout_id'] as String;
+        found[id] = FinishTimeEvidence(
+          id,
+          Map<String, Object?>.from(
+            jsonDecode(row['evidence_json'] as String) as Map,
+          ),
+        );
+      }
+    }
+    return found;
+  }
+}
+
+final class _Writer extends _Reader implements SyncStorageWriter {
+  _Writer(LocalTransaction super.tx);
+  LocalTransaction get _tx => tx as LocalTransaction;
+
+  Future<int> _requireRef(SyncAccountKey key) async =>
+      await _ref(key) ?? (throw const StoreException('sync_account_unknown'));
+
+  @override
+  Future<void> putAccount(SyncAccountState state) async {
+    final key = state.key;
+    final now = _time(DateTime.now());
+    final values = [
+      state.epoch,
+      state.feedCursor,
+      state.lastSuccessAt == null ? null : _time(state.lastSuccessAt!),
+      state.lastFullCheckAt == null ? null : _time(state.lastFullCheckAt!),
+      state.firstConnectionDone ? 1 : 0,
+      state.position.records,
+      state.position.settings,
+      state.mergeAnswer?.name,
+      state.mergeAnsweredAt == null ? null : _time(state.mergeAnsweredAt!),
+    ];
+    final ref = await _ref(key);
+    if (ref != null) {
+      await _tx.execute(
+        'UPDATE sync_accounts SET epoch=?,feed_cursor=?,last_success_at=?,last_full_check_at=?,'
+        'first_connection_done=?,record_position=?,setting_position=?,merge_answer=?,merge_answered_at=?,updated_at=? '
+        'WHERE profile_id=? AND account_ref=?',
+        [...values, now, profileId, ref],
+      );
+      return;
+    }
+    await _tx.execute(
+      'INSERT INTO sync_accounts SELECT ?,COALESCE(MAX(account_ref),0)+1,?,?,?,?,?,?,?,?,?,?,?,?,?,? FROM sync_accounts WHERE profile_id=?',
+      [
+        profileId,
+        key.serverAddress,
+        key.serverId,
+        key.accountId,
+        ...values,
+        now,
+        now,
+        profileId,
+      ],
+    );
+  }
+
+  @override
+  Future<void> putRecord(SyncAccountKey key, SyncRecordState state) async {
+    final ref = await _requireRef(key);
+    final rejection = state.rejection;
+    await _tx.execute(
+      'INSERT OR REPLACE INTO sync_records VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [
+        profileId,
+        ref,
+        state.collection.name,
+        state.wireId,
+        state.local?.kind.name,
+        state.local?.id,
+        state.serverVersion,
+        state.serverDeleted == null ? null : (state.serverDeleted! ? 1 : 0),
+        state.settled == null ? null : _encodeRevisions(state.settled!),
+        state.settledAt == null ? null : _time(state.settledAt!),
+        rejection?.changeId,
+        rejection?.reason,
+        rejection?.detail,
+        rejection == null ? null : _time(rejection.at),
+        state.missingSince == null ? null : _time(state.missingSince!),
+        _time(DateTime.now()),
+      ],
+    );
+  }
+
+  @override
+  Future<void> freeze(SyncAccountKey key, FrozenChange change) async {
+    if (change.state != SyncChangeState.waiting || change.answer != null) {
+      throw ArgumentError('A new change is waiting and unanswered');
+    }
+    final ref = await _requireRef(key);
+    final at = _time(change.frozenAt);
+    await _tx.execute('INSERT INTO sync_changes VALUES(?,?,?,?,?,?,?,?,?)', [
+      profileId,
+      change.changeId,
+      ref,
+      change.collection.name,
+      change.wireId,
+      change.baseVersion,
+      change.bytes,
+      _encodeRevisions(change.localRevisions),
+      at,
+    ]);
+    await _tx.execute(
+      "INSERT INTO sync_change_states VALUES(?,?,'waiting',NULL,?)",
+      [profileId, change.changeId, at],
+    );
+  }
+
+  Future<void> _setState(
+    String changeId,
+    SyncChangeState state,
+    DateTime at, {
+    bool sent = false,
+  }) async {
+    final known = await tx.getOptional(
+      'SELECT 1 FROM sync_change_states WHERE profile_id=? AND change_id=?',
+      [profileId, changeId],
+    );
+    if (known == null) throw const StoreException('sync_change_unknown');
+    await _tx.execute(
+      'UPDATE sync_change_states SET state=?,sent_at=${sent ? '?' : 'sent_at'},updated_at=? WHERE profile_id=? AND change_id=?',
+      [state.name, if (sent) _time(at), _time(at), profileId, changeId],
+    );
+  }
+
+  @override
+  Future<void> markSent(String changeId, DateTime at) =>
+      _setState(changeId, SyncChangeState.sent, at, sent: true);
+
+  @override
+  Future<void> answer(String changeId, Uint8List answer, DateTime at) async {
+    await _tx.execute('INSERT INTO sync_change_answers VALUES(?,?,?,?)', [
+      profileId,
+      changeId,
+      answer,
+      _time(at),
+    ]);
+    await _setState(changeId, SyncChangeState.answered, at);
+  }
+
+  @override
+  Future<void> retire(String changeId, DateTime at) =>
+      _setState(changeId, SyncChangeState.retired, at);
+
+  @override
+  Future<void> keepAside(SyncAccountKey key, KeptAsideCopy copy) async {
+    final ref = await _requireRef(key);
+    await _tx.execute(
+      'INSERT OR REPLACE INTO sync_kept_aside VALUES(?,?,?,?,?,?,?,?)',
+      [
+        profileId,
+        ref,
+        copy.collection.name,
+        copy.wireId,
+        copy.serverVersion,
+        copy.bytes,
+        _keptReasons[copy.reason],
+        _time(copy.keptAt),
+      ],
+    );
+  }
+
+  @override
+  Future<void> dropKeptAside(
+    SyncAccountKey key,
+    SyncCollection collection,
+    String wireId,
+  ) async {
+    final ref = await _ref(key);
+    if (ref == null) return;
+    await _tx.execute(
+      'DELETE FROM sync_kept_aside WHERE profile_id=? AND account_ref=? AND collection=? AND wire_id=?',
+      [profileId, ref, collection.name, wireId],
+    );
+  }
+
+  @override
+  Future<void> recordOrigin(RevisionOrigin origin) async {
+    if (origin.revision.kind == 'setting') {
+      throw ArgumentError('A setting revision carries its own origin');
+    }
+    await _tx.execute(
+      'INSERT INTO sync_revision_origins VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+      [
+        profileId,
+        origin.revision.kind,
+        origin.revision.id,
+        origin.revision.revision,
+        origin.account.serverAddress,
+        origin.account.serverId,
+        origin.account.accountId,
+        origin.collection.name,
+        origin.wireId,
+        origin.serverVersion,
+        _time(origin.appliedAt),
+      ],
+    );
+  }
+}
