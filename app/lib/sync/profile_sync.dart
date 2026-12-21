@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../data/records_in_use.dart';
+import '../domain/catalog_execution.dart';
 import '../domain/local_action.dart';
 import '../settings/settings_service.dart';
 import '../store/local_store.dart';
 import '../store/sync_tables.dart';
 import '../units/unit_service.dart';
 import 'bodies/all_formats.dart';
+import 'bodies/record_body_support.dart' show rebuiltPins, writePinRows;
+import 'bodies/record_formats.dart' show SyncCatalog;
 import 'connection.dart';
 import 'connection_record.dart';
 import 'core/server_address.dart';
@@ -69,6 +72,13 @@ final class ProfileSync {
 /// app start), ended on Disconnect, Change server, another account and
 /// profile close. With the build flag off, or with no signed-in
 /// connection, nothing is made and no timer runs (E-A1).
+///
+/// [catalog] gives the bundled catalog the app validates selections
+/// against. It is read when a format applies a record and when an engine
+/// is made, never at construction, so nothing extra is loaded while sync
+/// is off; a catalog that changes is seen by the next apply without
+/// rebuilding the engine. Without one, a downloaded selection whose muscle
+/// pin this store lacks stays unusable for new work (`catalog_missing_pin`).
 final class ProfileSyncHost {
   ProfileSyncHost({
     required this.controller,
@@ -76,6 +86,7 @@ final class ProfileSyncHost {
     required this.settings,
     required this.units,
     required this.inUse,
+    SyncCatalog? catalog,
     @visibleForTesting bool enabled = alkionSyncEnabled,
     @visibleForTesting
     Iterable<SyncBodyFormat<LocalTransaction>> Function(LocalDatabase)? formats,
@@ -83,7 +94,10 @@ final class ProfileSyncHost {
     @visibleForTesting
     SyncScheduler Function(SyncCycleRunner runner)? scheduler,
   }) : _enabled = enabled,
-       _formats = formats ?? syncBodyFormats,
+       _catalog = catalog,
+       _formats =
+           formats ??
+           ((database) => syncBodyFormats(database, catalog: catalog)),
        _transportFor = transportFor ?? SyncTransport.new,
        _scheduler = scheduler ?? ((runner) => SyncScheduler(runner: runner));
 
@@ -93,6 +107,7 @@ final class ProfileSyncHost {
   final UnitService units;
   final RecordsInUse inUse;
   final bool _enabled;
+  final SyncCatalog? _catalog;
   final Iterable<SyncBodyFormat<LocalTransaction>> Function(LocalDatabase)
   _formats;
   final SyncTransport Function(ServerAddress) _transportFor;
@@ -102,6 +117,7 @@ final class ProfileSyncHost {
   bool _attached = false, _closed = false, _foreground = true;
   SyncConnectionPhase? _lastPhase;
   Future<void> _ending = Future.value();
+  Future<void>? _pins;
 
   /// The running engine and scheduler, or null.
   ValueListenable<ProfileSync?> get current => _current;
@@ -215,8 +231,46 @@ final class ProfileSyncHost {
           },
         );
     _current.value = sync;
+    _pins ??= _rebuildMissingPins();
     scheduler.start();
     if (!_foreground) scheduler.background();
+  }
+
+  /// Once per host, when an engine is first made: the muscle pins that the
+  /// exercise setups of this profile quote and this store lacks, rebuilt
+  /// from [_catalog] where it rebuilds them exactly. A setup downloaded in
+  /// an earlier run, without a catalog or with one that could not rebuild
+  /// its pin, becomes usable once a catalog that can is there; a download
+  /// is not applied again for it. Plan slots and sets quoting a pin that no
+  /// setup quotes are not covered. Failures leave the pins as they were.
+  Future<void> _rebuildMissingPins() async {
+    final catalog = _catalog;
+    if (catalog == null) return;
+    try {
+      final selections = <CatalogSelectionEvidence>[];
+      for (final row in await database.getAll(
+        'SELECT execution_bytes FROM exercise_tracking_contexts '
+        'WHERE profile_id=? AND deleted=0',
+        [database.profileId],
+      )) {
+        try {
+          selections.add(
+            CatalogSelectionEvidence.fromJson(
+              decodeCatalogBytes(row['execution_bytes'] as Object),
+            ),
+          );
+        } on Object {
+          // A setup this build cannot read keeps its bytes and its pins.
+        }
+      }
+      if (selections.isEmpty) return;
+      await database.writeTransaction(
+        (tx) async =>
+            writePinRows(tx, await rebuiltPins(tx, selections, catalog)),
+      );
+    } on Object {
+      // A store in recovery or closing: the next host tries again.
+    }
   }
 
   void _end() {
@@ -272,6 +326,7 @@ final class ProfileSyncHost {
     if (_attached) controller.removeListener(_follow);
     _end();
     await _ending;
+    await _pins;
     _current.dispose();
   }
 }

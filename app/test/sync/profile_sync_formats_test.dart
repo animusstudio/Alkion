@@ -1,12 +1,19 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:alkion/catalog/catalog.dart';
+import 'package:alkion/catalog/catalog_muscle.dart';
+import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/records_in_use.dart';
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/sync/bodies/all_formats.dart';
+import 'package:alkion/sync/bodies/record_body_support.dart'
+    show CatalogLocalIds;
+import 'package:alkion/sync/bodies/record_formats.dart' show SyncCatalog;
 import 'package:alkion/sync/bodies/setting_format.dart';
 import 'package:alkion/sync/connection.dart';
 import 'package:alkion/sync/connection_record.dart';
@@ -22,6 +29,7 @@ import 'package:alkion/units/unit_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/sync_reference/reference_server.dart';
+import '../catalog/muscle_fixture.dart';
 import '../support/sync_engine_fixtures.dart';
 import '../support/synthetic_catalog.dart';
 import 'bodies/measure_support.dart'
@@ -69,12 +77,13 @@ void main() {
   }
 
   /// The app's host over [store], connected to [server] as the first page
-  /// saves a `none` server, with the default formats.
+  /// saves a `none` server, with the default formats and [catalog].
   Future<ProfileSyncHost> host(
     LocalStore store,
     ReferenceServer server,
-    SettingsService settings,
-  ) async {
+    SettingsService settings, {
+    SyncCatalog? catalog,
+  }) async {
     await LocalSyncConnectionRecords(store).save(
       SyncConnectionRecord(
         identity: ServerIdentity(
@@ -105,6 +114,7 @@ void main() {
       settings: settings,
       units: units,
       inUse: RecordsInUse(),
+      catalog: catalog,
       enabled: true,
       scheduler: (runner) => SyncScheduler(
         runner: runner,
@@ -124,6 +134,13 @@ void main() {
         schedulerOf(h).state.last != null,
     reason: 'a cycle ended',
   );
+
+  Future<SettingsService> settingsOf(LocalStore store) async {
+    final settings = SettingsService.local(store);
+    closers.add(() async => settings.dispose());
+    await settings.load();
+    return settings;
+  }
 
   Future<Map<String, String>> everything(Phone p) async => {
     ...await recordBodies(p),
@@ -280,6 +297,134 @@ void main() {
     expect(await a.drift(), isEmpty);
     expect(await b.drift(), isEmpty);
   });
+
+  group('muscle pins through the host', () {
+    final muscles = SyntheticMuscleCatalog().load();
+
+    /// The exercise picked as the catalog picker picks it.
+    Future<CatalogOwnedSelection> pick(LocalStore store) async {
+      final repo = CatalogExecutionRepository.local(store);
+      return repo.commitPrepared(
+        await repo.prepareSelection(
+          bundle: muscles,
+          variantId: SyntheticMuscleCatalog.variantId,
+          displayLabel: 'Synthetic press',
+          setupId: 'default',
+        ),
+      );
+    }
+
+    Map<String, Object?> wire(LocalStore store, CatalogSelectionEvidence s) =>
+        CatalogLocalIds(store.profileId).selectionToWire(s);
+
+    Future<List<Map<String, Object?>>> pins(LocalStore store) async => [
+      for (final row in await store.getAll(
+        'SELECT namespace,pin_id,digest,schema_version,raw_bytes '
+        'FROM catalog_pins WHERE namespace IN (?,?) ORDER BY namespace,pin_id',
+        [catalogMusclePinNamespace, catalogMuscleSharedNamespace],
+      ))
+        {...row},
+    ];
+
+    Future<void> untilPinned(LocalStore store, List<Object?> expected) async {
+      for (var i = 0; i < 500 && !_equal(await pins(store), expected); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(await pins(store), expected);
+    }
+
+    /// A phone with the catalog that picks the exercise and finishes a
+    /// workout with it, synced.
+    Future<(Phone, CatalogOwnedSelection, String)> first(
+      ReferenceServer server,
+    ) async {
+      final a = await phone(
+        server,
+        formats: (s) => syncBodyFormats(s, catalog: () => muscles),
+      );
+      final chosen = await pick(a.store);
+      final id = newId();
+      await finishWorkout(a.store, id, '2026-07-10', chosen.selection);
+      await a.synced();
+      return (a, chosen, id);
+    }
+
+    test('a phone that never held the pin downloads the exercise and its '
+        'workout through the host with the app catalog, then picks the '
+        'exercise and finishes a set with it, which reaches the first '
+        'phone', () async {
+      final server = await serve();
+      final (a, chosen, id) = await first(server);
+      final b = await phone(server);
+      expect(await pins(b.store), isEmpty);
+
+      final h =
+          await host(
+              b.store,
+              server,
+              await settingsOf(b.store),
+              catalog: () => muscles,
+            )
+            ..attach();
+      await idle(h);
+      final cycle = schedulerOf(h).state.last!.result!;
+      expect(cycle.ok, isTrue, reason: '${cycle.failure} ${cycle.error}');
+      expect(await b.row('sessions', id), isNotNull);
+      expect(await pins(b.store), await pins(a.store));
+
+      final picked = await pick(b.store);
+      expect(wire(b.store, picked.selection), wire(a.store, chosen.selection));
+      final onB = newId();
+      await finishWorkout(b.store, onB, '2026-07-11', picked.selection);
+      await schedulerOf(h).syncNow();
+      await idle(h);
+      await a.synced();
+      expect(await a.row('sessions', onB), isNotNull);
+      expect(await recordBodies(a), await recordBodies(b));
+      expect(await a.drift(), isEmpty);
+      expect(await b.drift(), isEmpty);
+    });
+
+    test('without a catalog the host still downloads the exercise and its '
+        'workout byte-equal and picking refuses; a later host with the '
+        'catalog rebuilds the pin and the exercise can be used', () async {
+      final server = await serve();
+      final (a, chosen, id) = await first(server);
+      final b = await phone(server);
+      final settings = await settingsOf(b.store);
+
+      final h = await host(b.store, server, settings)
+        ..attach();
+      await idle(h);
+      expect(schedulerOf(h).state.last!.result!.ok, isTrue);
+      expect(await b.row('sessions', id), isNotNull);
+      expect(await recordBodies(b), await recordBodies(a));
+      expect(await b.drift(), isEmpty);
+      expect(await pins(b.store), isEmpty);
+      await expectLater(
+        pick(b.store),
+        throwsA(
+          isA<StoreException>().having(
+            (e) => e.category,
+            'category',
+            'catalog_missing_pin',
+          ),
+        ),
+      );
+      await h.close();
+
+      // The next run has the catalog: nothing is downloaded again, and the
+      // pin the setup quotes is rebuilt when the engine is made.
+      final again =
+          await host(b.store, server, settings, catalog: () => muscles)
+            ..attach();
+      await idle(again);
+      await untilPinned(b.store, await pins(a.store));
+      final picked = await pick(b.store);
+      expect(wire(b.store, picked.selection), wire(a.store, chosen.selection));
+      await finishWorkout(b.store, newId(), '2026-07-12', picked.selection);
+    });
+  });
 }
 
 /// A workout's notes edited on [store] as a History edit writes them.
@@ -366,3 +511,5 @@ final class _Held implements SyncBodyFormat<LocalTransaction> {
   Future<bool> restoreOwn(String localId, List<SyncOwnRevision> rows) =>
       inner.restoreOwn(localId, rows);
 }
+
+bool _equal(Object? a, Object? b) => jsonEncode(a) == jsonEncode(b);

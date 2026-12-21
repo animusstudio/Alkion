@@ -364,6 +364,10 @@ class AlkionRuntime with WidgetsBindingObserver {
           settings: settings,
           units: units,
           inUse: recordsInUse,
+          // The bundle this runtime validates selections against: loaded
+          // before the host exists and fixed for the runtime; read only when
+          // the engine applies a record or opens.
+          catalog: () => catalog?.bundle,
         );
     sessions.onWorkoutFinished = host.workoutFinished;
     syncActivity = SyncActivity(
