@@ -42,4 +42,4 @@ Checks: `make -C app analyze`; `make -C app test TEST=test/sync_wire`.
 
 | Task | State |
 | --- | --- |
-| A1 | Not started |
+| A1 | Implemented; awaiting review |

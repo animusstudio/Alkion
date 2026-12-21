@@ -1,6 +1,7 @@
 # Alkion sync protocol, version 1
 
-Parent: [development](development.md). Formats: [schemas and examples](sync-protocol/schemas/).
+Parent: [development](development.md). Formats: [schemas and examples](sync-protocol/schemas/). Test server and wire suite:
+[sync reference server](sync-reference-server.md).
 
 Alkion keeps all its data on the phone and works fully offline. This document
 defines how Alkion syncs that data, both ways, with a server. Any server that
