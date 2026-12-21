@@ -46,10 +46,10 @@ ifeq ($(strip $(TEST_PATHS)),)
 else
 	$(FLUTTER) test --no-pub $(TEST)
 endif
-# One CI job: the bundles of shard SHARD (1 to TEST_SHARDS), all side by side
-# (they mostly wait on real time and I/O, so more than the runner's cores);
-# shard 1 also runs the isolated files.
-TEST_SHARD_CONCURRENCY := 8
+# One CI job: the bundles of shard SHARD (1 to TEST_SHARDS), as many side by
+# side as the runner has cores (more starves the wall-clock responsiveness
+# tests); shard 1 also runs the isolated files.
+TEST_SHARD_CONCURRENCY := 4
 .PHONY: test-shard test-bundles-check
 test-shard: $(L10N_OUTPUT)
 	@case "$(SHARD)" in [1-9]) test "$(SHARD)" -le $(TEST_SHARDS) ;; *) false ;; esac || (echo 'Set SHARD to a shard number from 1 to $(TEST_SHARDS).' >&2; exit 2)
