@@ -5,10 +5,14 @@ on:
     branches: [main]
   pull_request:
 
+# Calls flutter directly (no fvm on these runners; flutter-action already pins
+# the right version onto PATH). The never-run-flutter-directly rule is for local
+# dev, where fvm is how the Makefile resolves the pin; make targets here get
+# FLUTTER=flutter DART=dart.
 jobs:
-  analyze-test:
+  analyze:
     runs-on: ubuntu-latest
-    timeout-minutes: 45 # The full suite takes about 23–30 minutes; keep a bounded runner timeout.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
 
@@ -17,9 +21,6 @@ jobs:
           flutter-version: '3.44.0'
           channel: stable
 
-      # Calls flutter directly (no fvm on this runner; flutter-action already
-      # pins the right version onto PATH). The never-run-flutter-directly rule
-      # is for local dev, where fvm is how the Makefile resolves the pin.
       - name: Install dependencies
         working-directory: app
         run: flutter pub get
@@ -33,11 +34,39 @@ jobs:
       - name: Test catalog bundle guards
         run: make -C app test-catalog-import verify-catalog-bundle test-catalog-apk
 
-      - name: Test
+      # Every test file under app/test runs in exactly one bundle or is on the
+      # isolation list (app/tool/test_bundles_isolated.txt).
+      - name: Check test bundles
+        run: make -C app test-bundles-check FLUTTER=flutter DART=dart
+
+  # The suite runs as 24 bundles, one compile each (app/tool/test_bundles.dart),
+  # eight to a job, side by side; shard 1 also runs the isolated files. The
+  # tests take about 3 minutes per job on a 4-core machine; allow for setup and
+  # the first compile on top.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    name: test (bundle ${{ matrix.shard }})
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.0'
+          channel: stable
+
+      - name: Install dependencies
         working-directory: app
+        run: flutter pub get
+
+      - name: Test
         env:
           # Child Make CLI checks use the Dart and Flutter shipped by
           # flutter-action instead of the Makefile's FVM defaults.
           ALKION_TEST_DART: dart
           ALKION_TEST_FLUTTER: flutter
-        run: flutter test
+        run: make -C app test-shard SHARD=${{ matrix.shard }} FLUTTER=flutter DART=dart

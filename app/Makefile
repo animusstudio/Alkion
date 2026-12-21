@@ -11,7 +11,7 @@ override export ALKION_OUTPUT := $(value ALKION_OUTPUT)
 .PHONY: help get get-online analyze test fmt format build build-apk build-apk-dev build-apk-supported alkion-driver-qualification alkion-store-recovery run run-android build-apk-release build-capture-apk-release capture-integration capture-recovery capture-go-compat install doctor devices scaffold-linux scaffold-android clean
 .PHONY: alkion-verify-backup build-apk-local-test-release build-apk-local-test-profile
 help:
-	@echo "Alkion: get, analyze, test TEST=<path>, format, fmt FORMAT_FILES=<owned paths>, alkion-driver-qualification ALKION_OUTPUT=<fresh /tmp path>"
+	@echo "Alkion: get, analyze, test [TEST=<path>], test-shard SHARD=<n>, test-bundles-check, format, fmt FORMAT_FILES=<owned paths>, alkion-driver-qualification ALKION_OUTPUT=<fresh /tmp path>"
 get:
 	$(FLUTTER) pub get --offline --enforce-lockfile
 # Explicit connected bootstrap for a fresh dependency cache; never upgrades.
@@ -23,8 +23,41 @@ upgrade-sqlite-recovery:
 	$(FLUTTER) pub upgrade sqlite3 sqlite_async sqlite3_connection_pool
 analyze:
 	$(FLUTTER) analyze --no-pub
-test:
+# Tests regenerate localizations when they are missing or older than their
+# sources, so stale generated classes cannot fail compilation. Only then: tests
+# that run make in a child process must not rewrite them under a compile.
+L10N_OUTPUT := lib/l10n/app_localizations.dart
+$(L10N_OUTPUT): l10n.yaml $(wildcard lib/l10n/*.arb)
+	$(FLUTTER) gen-l10n
+	touch $@
+# TEST with a path (`test`, a word with a `/` or ending in `.dart`) runs
+# exactly those paths, each file compiled on its own. TEST with only flags (or
+# none) runs the whole suite as TEST_BUNDLES bundles, one compile each
+# (tool/test_bundles.dart); those flags pass through.
+TEST_BUNDLES := 24
+TEST_SHARDS := 3
+TEST_BUNDLE_DIR := .dart_tool/test_bundles
+TEST_BUNDLES_WRITE = $(DART) run tool/test_bundles.dart --bundles $(TEST_BUNDLES) --shards $(TEST_SHARDS)
+TEST_PATHS = $(filter test %.dart,$(TEST)) $(foreach w,$(TEST),$(if $(findstring /,$(w)),$(w)))
+test: $(L10N_OUTPUT)
+ifeq ($(strip $(TEST_PATHS)),)
+	$(TEST_BUNDLES_WRITE)
+	$(FLUTTER) test --no-pub $(TEST) $$(cat $(TEST_BUNDLE_DIR)/all.txt)
+else
 	$(FLUTTER) test --no-pub $(TEST)
+endif
+# One CI job: the bundles of shard SHARD (1 to TEST_SHARDS), all side by side
+# (they mostly wait on real time and I/O, so more than the runner's cores);
+# shard 1 also runs the isolated files.
+TEST_SHARD_CONCURRENCY := 8
+.PHONY: test-shard test-bundles-check
+test-shard: $(L10N_OUTPUT)
+	@case "$(SHARD)" in [1-9]) test "$(SHARD)" -le $(TEST_SHARDS) ;; *) false ;; esac || (echo 'Set SHARD to a shard number from 1 to $(TEST_SHARDS).' >&2; exit 2)
+	$(TEST_BUNDLES_WRITE)
+	$(FLUTTER) test --no-pub --concurrency=$(TEST_SHARD_CONCURRENCY) $(TEST) $$(cat $(TEST_BUNDLE_DIR)/shard_$(SHARD).txt)
+# Writes the bundles and fails when a test file runs in none or in two places.
+test-bundles-check:
+	$(TEST_BUNDLES_WRITE)
 format:
 	$(DART) format --output=none --set-exit-if-changed .
 fmt:
