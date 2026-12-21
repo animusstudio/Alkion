@@ -154,12 +154,24 @@ void main() {
       await b.editLog(log, {'created_at': '70'});
       final arms = await b.target('arms', 4);
       await b.log('2026-12-03', exercise: arms, a: '90');
+
+      // Protocol 8.2: once, right after this phone's changes went out and
+      // before their answers are settled, it edits a third part of the
+      // workout. The stops after it lose the answer with the edit made.
+      var once = true;
+      b.afterCall = (call) async {
+        if (call != 'push' || !once) return;
+        once = false;
+        await later();
+        await b.editLog(log, {'date': '2026-12-08'});
+      };
       return (a, b);
     }
 
     final points = await sweep(scene, (a, b, at) async {
       final held = await b.serverRecords();
       expect(held, hasLength(9), reason: at);
+      expect(held['workouts/$log']!.body['date'], '2026-12-08', reason: at);
       final chest = held['exercises/${wire('chest')}']!;
       expect(chest.body['target_sets'], 11, reason: at);
       expect((chest.body['binding']! as Map)['note'], 'cable', reason: at);

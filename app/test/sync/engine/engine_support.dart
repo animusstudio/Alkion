@@ -231,6 +231,26 @@ abstract base class _RowFormat implements SyncBodyFormat<LocalTransaction> {
     SyncIncomingRecord record,
   );
 
+  /// The members a body of this format may have, and whether those it has
+  /// are well-formed.
+  Set<String> get _members;
+  SyncApplyRefused? _checkMembers(Map<String, Object?> body);
+
+  /// Strict, as the contract asks: a member the stand-in does not know
+  /// refuses the whole body (protocol 7.8).
+  @override
+  SyncApplyRefused? check(Map<String, Object?> body) {
+    if (body['format'] != 'stand-in' || body['version'] is! int) {
+      return const SyncApplyRefused.malformed();
+    }
+    if (body['version'] != 1) return const SyncApplyRefused.unknownVersion();
+    final refusal = _checkMembers(body);
+    if (refusal != null) return refusal;
+    return body.keys.every({'format', 'version', ..._members}.contains)
+        ? null
+        : const SyncApplyRefused.unknownMembers();
+  }
+
   @override
   Future<SyncApplyResult> apply(
     LocalTransaction tx,
@@ -241,10 +261,8 @@ abstract base class _RowFormat implements SyncBodyFormat<LocalTransaction> {
   }) async {
     if (failApply.contains(record.wireId)) throw StateError('stand-in fault');
     final body = record.body;
-    if (body['format'] != 'stand-in' || body['version'] is! int) {
-      return const SyncApplyRefused.malformed();
-    }
-    if (body['version'] != 1) return const SyncApplyRefused.unknownVersion();
+    final refusal = check(body);
+    if (refusal != null) return refusal;
     final old = localId == null ? null : await tx.record(_ref(tx, localId));
     final fields = await _fields(tx, ids, body, old, record);
     if (fields is SyncApplyRefused) return fields;
@@ -321,6 +339,23 @@ final class TargetFormat extends _RowFormat {
   List<SyncRecordRef> referencesOf(Map<String, Object?> body) => const [];
 
   @override
+  Set<String> get _members => const {'muscle', 'target_sets', 'binding'};
+
+  @override
+  SyncApplyRefused? _checkMembers(Map<String, Object?> body) {
+    final binding = body['binding'];
+    if (body['muscle'] is! String ||
+        body['target_sets'] is! int ||
+        binding is! Map ||
+        (binding['note'] != null && binding['note'] is! String)) {
+      return const SyncApplyRefused.malformed();
+    }
+    return binding.keys.every(const {'id', 'note'}.contains)
+        ? null
+        : const SyncApplyRefused.unknownMembers();
+  }
+
+  @override
   Future<Map<String, Object?>> _body(
     LocalTransaction tx,
     SyncIds<LocalTransaction> ids,
@@ -341,13 +376,7 @@ final class TargetFormat extends _RowFormat {
     Map<String, dynamic>? old,
     SyncIncomingRecord record,
   ) async {
-    final binding = body['binding'];
-    if (body['muscle'] is! String ||
-        body['target_sets'] is! int ||
-        binding is! Map ||
-        (binding['note'] != null && binding['note'] is! String)) {
-      return const SyncApplyRefused.malformed();
-    }
+    final binding = body['binding']! as Map;
     return <String, Object?>{
       'user_id': binding['note'],
       'muscle': body['muscle'],
@@ -384,6 +413,31 @@ final class LogFormat extends _RowFormat {
   ];
 
   @override
+  Set<String> get _members => const {'date', 'exercise_id', 'sets'};
+
+  @override
+  SyncApplyRefused? _checkMembers(Map<String, Object?> body) {
+    final sets = body['sets'];
+    final exercise = body['exercise_id'];
+    if (body['date'] is! String ||
+        sets is! List ||
+        (exercise != null && exercise is! String) ||
+        sets.any(
+          (s) =>
+              s is! Map ||
+              !const {'a', 'b'}.contains(s['id']) ||
+              s['value'] is! String,
+        )) {
+      return const SyncApplyRefused.malformed();
+    }
+    return sets.every(
+          (s) => (s as Map).keys.every(const {'id', 'value'}.contains),
+        )
+        ? null
+        : const SyncApplyRefused.unknownMembers();
+  }
+
+  @override
   Future<Map<String, Object?>> _body(
     LocalTransaction tx,
     SyncIds<LocalTransaction> ids,
@@ -415,19 +469,8 @@ final class LogFormat extends _RowFormat {
     Map<String, dynamic>? old,
     SyncIncomingRecord record,
   ) async {
-    final sets = body['sets'];
+    final sets = body['sets']! as List;
     final exercise = body['exercise_id'];
-    if (body['date'] is! String ||
-        sets is! List ||
-        (exercise != null && exercise is! String) ||
-        sets.any(
-          (s) =>
-              s is! Map ||
-              !const {'a', 'b'}.contains(s['id']) ||
-              s['value'] is! String,
-        )) {
-      return const SyncApplyRefused.malformed();
-    }
     String? local;
     if (exercise is String) {
       local = (await ids.local(tx, SyncCollection.exercises, exercise))?.id;
@@ -513,7 +556,9 @@ final class SettingFormat implements SyncBodyFormat<LocalTransaction> {
     String? localId,
   }) async {
     final body = record.body;
-    if (body['format'] != 'stand-in' || body['key'] != record.wireId) {
+    final refusal = check(body);
+    if (refusal != null) return refusal;
+    if (body['key'] != record.wireId) {
       return const SyncApplyRefused.malformed();
     }
     // A key this app does not know is kept, not applied (protocol 7.6).
@@ -535,6 +580,19 @@ final class SettingFormat implements SyncBodyFormat<LocalTransaction> {
       editedAt: DateTime.parse(record.editedAt),
     );
     return SyncApplied(localId);
+  }
+
+  @override
+  SyncApplyRefused? check(Map<String, Object?> body) {
+    if (body['format'] != 'stand-in' ||
+        body['version'] is! int ||
+        body['key'] is! String) {
+      return const SyncApplyRefused.malformed();
+    }
+    if (body['version'] != 1) return const SyncApplyRefused.unknownVersion();
+    return body.keys.every(const {'format', 'version', 'key', 'value'}.contains)
+        ? null
+        : const SyncApplyRefused.unknownMembers();
   }
 
   @override
@@ -904,6 +962,10 @@ final class Phone {
 
   /// When set, the engine's requests and state writes stop where it says.
   FaultPlan? faults;
+
+  /// Runs after each answer came back and before the engine acts on it,
+  /// also after [restart]: where a test edits "meanwhile".
+  Future<void> Function(String call)? afterCall;
   bool Function(SyncLocalRecord local)? busy;
 
   SyncAccountKey get account => SyncAccountKey(
@@ -928,10 +990,11 @@ final class Phone {
       ),
     );
     final plan = faults;
-    if (plan != null) {
-      api.before = (_) async => plan.point();
-      api.after = (_) async => plan.point();
-    }
+    if (plan != null) api.before = (_) async => plan.point();
+    api.after = (call) async {
+      plan?.point();
+      await afterCall?.call(call);
+    };
     formats = _formats(store);
     engine = SyncEngine(
       account: account,

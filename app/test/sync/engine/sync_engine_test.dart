@@ -432,24 +432,6 @@ void main() {
       });
     }
 
-    test('E-A19 a set removed after its edit on the other side ends removed '
-        '(merging policy)', () async {
-      final (a, b, _, log) = await pair(SyncPolicy.merge);
-      await a.editLog(log, {'created_at': '70'});
-      await later();
-      await b.editLog(log, {'created_at': null});
-      await a.synced();
-      await b.synced();
-      await a.synced();
-      final held = (await a.serverRecords())['workouts/$log']!;
-      expect(held.body['sets'], [
-        {'id': 'a', 'value': '60'},
-      ]);
-      expect((await a.row('bodyweight_logs', log))!['created_at'], isNull);
-      expect(await a.snapshot(), await b.snapshot());
-      expect(await a.drift(), isEmpty);
-    });
-
     test('E-A21 a duplicate answer hides the local copy in favour of the '
         'server\'s record and leaves it restorable', () async {
       final a = await phone(await serve());
@@ -1172,4 +1154,240 @@ void main() {
       );
     });
   }
+
+  group('the base of the next change', () {
+    for (final lost in [false, true]) {
+      test('protocol 8.2 an edit made while a change is out names the base '
+          'of that change, so X, Y and Z end everywhere'
+          '${lost ? ' (answer lost and resent)' : ''}', () async {
+        final (a, b, _, log) = await pair(SyncPolicy.merge);
+        // The other profile changes part Y and syncs first.
+        await b.editLog(log, {'created_at': '70'});
+        expect((await b.synced()).applied, 1);
+        await later();
+        // This phone changes part X; while its change is out it edits part
+        // Z, before the answer is settled.
+        await a.editLog(log, {'weight_kg': '65'});
+        a.api.pushes.clear();
+        var once = true;
+        a.api.after = (call) async {
+          if (call != 'push' || !once) return;
+          once = false;
+          await later();
+          await a.editLog(log, {'date': '2026-12-09'});
+          if (lost) throw const SyncApiFailure(SyncApiFailureKind.unreachable);
+        };
+        final first = await a.sync();
+        if (lost) {
+          expect(first.outcome, SyncCycleOutcome.unreachable);
+          expect((await a.changes()).last.state, SyncChangeState.sent);
+          expect((await a.synced()).merged, 2);
+        } else {
+          expect([first.ok, first.merged], [true, 2]);
+        }
+
+        final sent = [for (final push in a.api.pushes) ...push];
+        expect(sent, hasLength(lost ? 3 : 2));
+        if (lost) expect(jsonEncode(sent[1]), jsonEncode(sent[0]));
+        // The first answer returned a newer version; the edit made
+        // meanwhile still names the base the answered change named.
+        final changes = await a.changes();
+        final base = changes.last.baseVersion;
+        expect(base, isNotNull);
+        expect({for (final change in sent) change['base_version']}, {base});
+        final answered = jsonDecode(
+          utf8.decode(changes[changes.length - 2].answer!),
+        );
+        expect(((answered as Map)['record'] as Map)['version'], isNot(base));
+        expect((sent.last['body']! as Map)['date'], '2026-12-09');
+
+        await b.synced();
+        final held = (await a.serverRecords())['workouts/$log']!;
+        expect(held.body['date'], '2026-12-09');
+        expect(held.body['sets'], [
+          {'id': 'a', 'value': '65'},
+          {'id': 'b', 'value': '70'},
+        ]);
+        for (final p in [a, b]) {
+          final row = (await p.row('bodyweight_logs', log))!;
+          expect(
+            [row['weight_kg'], row['created_at'], row['date']],
+            ['65', '70', '2026-12-09'],
+          );
+          expect(await p.drift(), isEmpty);
+          expect(await p.keptAside(), isEmpty);
+        }
+        expect(await a.snapshot(), await b.snapshot());
+        expect((await a.state(wo, log))!.serverVersion, held.version);
+      });
+    }
+
+    test('protocol 8.2 a server record that could not be adopted leaves the '
+        'base where it was', () async {
+      final (a, b, _, log) = await pair(SyncPolicy.merge);
+      b.busy = (local) => local.id == log;
+      await a.editLog(log, {'weight_kg': '65'});
+      await a.synced();
+      await later();
+      await b.editLog(log, {'created_at': '70'});
+      final base = (await b.state(wo, log))!.serverVersion;
+      expect((await b.synced()).merged, 1);
+      // Merged on the server, not adopted here: still built on the old base.
+      expect((await b.state(wo, log))!.serverVersion, base);
+      await later();
+      await b.editLog(log, {'date': '2026-12-09'});
+      b.api.pushes.clear();
+      await b.synced();
+      expect(b.api.pushes.single.single['base_version'], base);
+      b.busy = null;
+      await b.synced();
+      await a.synced();
+      final row = (await a.row('bodyweight_logs', log))!;
+      expect(
+        [row['weight_kg'], row['created_at'], row['date']],
+        ['65', '70', '2026-12-09'],
+      );
+      expect(await a.snapshot(), await b.snapshot());
+      expect(await b.drift(), isEmpty);
+    });
+  });
+
+  group('unknown members', () {
+    test('protocol 7.8 a body with a member this app does not know is kept '
+        'aside like an unknown version, never applied in part, and its '
+        'record is not sent while it stays so', () async {
+      final (a, b, chest, _) = await pair(SyncPolicy.merge);
+      final base = (await a.state(ex, wire('chest')))!.serverVersion;
+      // A newer app on the same account adds a member.
+      final newer = await a.serverPut(ex, wire('chest'), {
+        ...targetBody('chest', 12, note: 'bar'),
+        'tempo': 'slow',
+      }, baseVersion: base);
+      await a.serverPut(ex, wire('back'), targetBody('back', 8));
+      final got = await a.synced();
+      expect([got.downloaded, got.keptAside], [1, 1]);
+      // None of it is applied, not even the member this app knows.
+      expect((await a.row('muscle_targets', chest))!['target_sets'], 10);
+      expect(await marks(a), [
+        'keptAside exercises/${wire('chest')} unknownBody',
+      ]);
+      expect((await a.state(ex, wire('chest')))!.serverVersion, base);
+
+      // A local edit is frozen and waits: sending it would drop the member.
+      await later();
+      await a.editTarget(chest, {'user_id': 'cable'});
+      a.api.pushes.clear();
+      final held = await a.synced();
+      expect([held.sent, held.waiting, held.heldBack], [0, 1, 1]);
+      expect(a.api.pushes, isEmpty);
+      expect(
+        (await a.serverRecords())['exercises/${wire('chest')}']!.body['tempo'],
+        'slow',
+      );
+
+      // The same one level down, with local work on the record: the newer
+      // copy is kept for the same reason, and the change still waits.
+      final nested = await a.serverPut(ex, wire('chest'), {
+        ...targetBody('chest', 13),
+        'binding': {'id': 'binding', 'note': 'bar', 'grip': 'wide'},
+      }, baseVersion: newer.record!.version);
+      final still = await a.synced();
+      expect([still.sent, still.keptAside], [0, 1]);
+      final kept = (await a.keptAside()).single;
+      expect(
+        [kept.reason, kept.serverVersion],
+        [KeptAsideReason.unknownBody, nested.record!.version],
+      );
+      expect(a.api.pushes, isEmpty);
+      expect((await a.row('muscle_targets', chest))!['user_id'], 'cable');
+
+      // The server holds a body this app can read again: the change goes
+      // with the base it was frozen on, and the server decides.
+      await a.serverPut(
+        ex,
+        wire('chest'),
+        targetBody('chest', 14, note: 'bar'),
+        baseVersion: nested.record!.version,
+      );
+      expect((await a.synced()).sent, 0);
+      final free = await a.synced();
+      expect([free.sent, free.merged, free.heldBack], [1, 1, 0]);
+      expect(a.api.pushes.single.single['base_version'], base);
+      final mine = (await a.row('muscle_targets', chest))!;
+      expect([mine['target_sets'], mine['user_id']], [14, 'cable']);
+      expect(await marks(a), isEmpty);
+      await b.synced();
+      expect(await a.drift(), isEmpty);
+      expect(await b.drift(), isEmpty);
+      expect(await a.snapshot(), await b.snapshot());
+    });
+
+    test('protocol 7.8 an answer whose record this app cannot read in full '
+        'is not adopted, and the next edit waits', () async {
+      final (a, _, chest, _) = await pair(SyncPolicy.merge);
+      final base = (await a.state(ex, wire('chest')))!.serverVersion;
+      await a.serverPut(ex, wire('chest'), {
+        ...targetBody('chest', 10, note: 'bar'),
+        'tempo': 'slow',
+      }, baseVersion: base);
+      // The phone has not seen it; its own change is merged with it.
+      a.api.onFeed = (page) =>
+          SyncFeedPage(records: const [], cursor: page.cursor, more: page.more);
+      await later();
+      await a.editTarget(chest, {'user_id': 'cable'});
+      final merged = await a.synced();
+      expect([merged.merged, merged.downloaded, merged.keptAside], [1, 0, 1]);
+      expect((await a.keptAside()).single.reason, KeptAsideReason.unknownBody);
+      expect((await a.state(ex, wire('chest')))!.serverVersion, base);
+      await a.editTarget(chest, {'target_sets': 11});
+      a.api.pushes.clear();
+      final held = await a.synced();
+      expect([held.sent, held.waiting, held.heldBack], [0, 1, 1]);
+      expect(a.api.pushes, isEmpty);
+      final server = (await a.serverRecords())['exercises/${wire('chest')}']!;
+      expect(
+        [server.body['tempo'], (server.body['binding']! as Map)['note']],
+        ['slow', 'cable'],
+      );
+    });
+  });
+
+  group('removed parts', () {
+    for (final removerFirst in [true, false]) {
+      for (final removalLater in [true, false]) {
+        test('E-A19 a set removed on one side and edited on the other ends '
+            'removed: the removal is ${removalLater ? 'later' : 'earlier'} '
+            'and arrives ${removerFirst ? 'first' : 'last'}', () async {
+          final (a, b, _, log) = await pair(SyncPolicy.merge);
+          Future<void> remove() => a.editLog(log, {'created_at': null});
+          Future<void> edit() => b.editLog(log, {'created_at': '70'});
+          if (removalLater) {
+            await edit();
+            await later();
+            await remove();
+          } else {
+            await remove();
+            await later();
+            await edit();
+          }
+          final order = removerFirst ? [a, b] : [b, a];
+          await order[0].synced();
+          await order[1].synced();
+          await order[0].synced();
+          final held = (await a.serverRecords())['workouts/$log']!;
+          expect(held.body['sets'], [
+            {'id': 'a', 'value': '60'},
+          ]);
+          for (final p in [a, b]) {
+            expect(
+              (await p.row('bodyweight_logs', log))!['created_at'],
+              isNull,
+            );
+            expect(await p.drift(), isEmpty);
+          }
+          expect(await a.snapshot(), await b.snapshot());
+        });
+      }
+    }
+  });
 }

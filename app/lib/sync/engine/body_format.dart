@@ -96,6 +96,14 @@ final class SyncApplyRefused extends SyncApplyResult {
     : reason = KeptAsideReason.unknownBody,
       missing = const [];
 
+  /// The body holds a member this app's format does not know (protocol
+  /// 7.8). The app cannot carry it through, so the body is treated like one
+  /// of an unknown version: kept aside, never applied in part, and its
+  /// record is not sent while it stays so.
+  const SyncApplyRefused.unknownMembers()
+    : reason = KeptAsideReason.unknownBody,
+      missing = const [];
+
   /// The body does not match its format.
   const SyncApplyRefused.malformed()
     : reason = KeptAsideReason.malformedBody,
@@ -147,6 +155,14 @@ final class SyncOwnRevision {
 /// transaction ([SyncStorage.transaction]): a format reads and writes the
 /// profile's records only through it, and never opens a transaction of its
 /// own inside [read], [wireIdOf], [localIdFor], [apply] or [hide].
+///
+/// A format parses strictly. It cannot carry a member it does not know
+/// through to the next change, so a body that holds one, at any depth the
+/// format reads, is refused whole with [SyncApplyRefused.unknownMembers]
+/// (protocol 7.8), like a body of a version it does not know
+/// ([SyncApplyRefused.unknownVersion]). The engine then keeps the server's
+/// copy aside with the reason `unknownBody`, marks the record, applies none
+/// of it and sends no change of that record while the copy stays.
 abstract interface class SyncBodyFormat<D> {
   SyncCollection get collection;
 
@@ -178,6 +194,14 @@ abstract interface class SyncBodyFormat<D> {
   /// server or the phone first: a workout's exercises, not a set's link to
   /// its split item. Pure, and total: an unreadable body references nothing.
   List<SyncRecordRef> referencesOf(Map<String, Object?> body);
+
+  /// Whether this app can read [body] in full, without reading or writing
+  /// any record: null when it can, otherwise the refusal [apply] would give
+  /// for it ([SyncApplyRefused.unknownVersion],
+  /// [SyncApplyRefused.unknownMembers] or [SyncApplyRefused.malformed]).
+  /// The engine asks this for a server record it does not apply because of
+  /// local work. Pure.
+  SyncApplyRefused? check(Map<String, Object?> body);
 
   /// Writes [record] over the local record [localId], or as a new local
   /// record when [localId] is null, deleted when the server holds it

@@ -140,7 +140,9 @@ final class SyncCycleResult {
   /// Records newly found missing on the server (kept, marked).
   final int missing;
 
-  /// Changes held back because a record they reference was rejected.
+  /// Changes held back: a record they reference was rejected, or the
+  /// server holds their own record with a body this app cannot read in
+  /// full (protocol 7.8).
   final int heldBack;
 
   /// Local records a format could not read; they were not sent.
@@ -964,11 +966,28 @@ final class SyncEngine<D> {
       final pending = await storage.read(
         (sync) => sync.changes(account, states: _unanswered),
       );
+      // A record whose server copy holds something this app does not know
+      // is not sent while that copy is kept aside: sending its body would
+      // drop what the app cannot carry through (protocol 7.8).
+      final unknown = await storage.read(
+        (sync) async => {
+          for (final copy in await sync.keptAside(account))
+            if (copy.reason == KeptAsideReason.unknownBody)
+              SyncRecordRef(copy.collection, copy.wireId),
+        },
+      );
+      var blocked = 0;
       // A read-only collection is downloaded but not sent (protocol 5).
-      final sendable = [
-        for (final change in pending)
-          if (run.usable[change.collection] == true) change,
-      ];
+      final sendable = <FrozenChange>[];
+      for (final change in pending) {
+        if (run.usable[change.collection] != true) continue;
+        if (unknown.contains(SyncRecordRef(change.collection, change.wireId))) {
+          blocked++;
+        } else {
+          sendable.add(change);
+        }
+      }
+      run.heldBack = blocked;
       if (sendable.isEmpty) return;
       final held = <SyncRecordRef>{};
       var sent = 0;
@@ -1009,7 +1028,7 @@ final class SyncEngine<D> {
         });
         sent += await _send(run, go);
       }
-      run.heldBack = held.length;
+      run.heldBack = held.length + blocked;
       if (sent == 0) return;
     }
   }
@@ -1148,9 +1167,13 @@ final class SyncEngine<D> {
   /// `applied` records the new version, `merged` and `superseded` adopt the
   /// server's record, `rejected` keeps the local record and marks it.
   /// Whatever the answer, a record edited since the change was frozen is
-  /// not overwritten: the server's record is kept aside and the edit is
-  /// frozen now as the next change, based on the version this answer
-  /// returned (protocol 8.2).
+  /// not overwritten: the edit is frozen now as the next change. Its base is
+  /// the last version the phone's copy is built on (protocol 8.2): after
+  /// `applied` the returned version; after `merged` or `superseded` with an
+  /// edit made meanwhile, the base the answered change named, because the
+  /// phone kept its own record and the server's waits aside. Naming the
+  /// returned version there would tell a merging server that this phone had
+  /// seen the other side's parts and removed them.
   Future<void> _settle(
     _Run run,
     _Step step,
@@ -1205,10 +1228,17 @@ final class SyncEngine<D> {
         }
         result.result == 'merged' ? step.merged++ : step.superseded++;
         if (edited) {
-          await _keepAside(step, sync, record, KeptAsideReason.localWork, kept);
+          // The phone keeps its own record: its copy is still built on the
+          // base of the answered change, not on the returned version.
+          await _keepAside(
+            step,
+            sync,
+            record,
+            _asideReason(format, record),
+            kept,
+          );
           state = state.copyWith(
-            serverVersion: record.version,
-            serverDeleted: record.deleted,
+            serverVersion: change.baseVersion,
             rejection: null,
             missingSince: null,
           );
@@ -1239,7 +1269,8 @@ final class SyncEngine<D> {
             );
           } else {
             // The answer settled the change; the server's record waits
-            // aside until it can be applied.
+            // aside until it can be applied. Until then the phone's copy
+            // is not built on it, so the base stays.
             await _keepAside(
               step,
               sync,
@@ -1248,8 +1279,7 @@ final class SyncEngine<D> {
               kept,
             );
             state = state.copyWith(
-              serverVersion: record.version,
-              serverDeleted: record.deleted,
+              serverVersion: change.baseVersion,
               settled: change.localRevisions,
               settledAt: at,
               rejection: null,
@@ -1275,7 +1305,13 @@ final class SyncEngine<D> {
         );
         if (record != null && record.version != state.serverVersion) {
           // What "Use the server's version" would bring.
-          await _keepAside(step, sync, record, KeptAsideReason.localWork, kept);
+          await _keepAside(
+            step,
+            sync,
+            record,
+            _asideReason(format, record),
+            kept,
+          );
         }
         final other = result.members['duplicate_of'];
         final hideKey = 'hide/${collection.name}/$wireId';
@@ -1372,6 +1408,20 @@ final class SyncEngine<D> {
     }
   }
 
+  /// Why a server record that is not applied because of local work is kept
+  /// aside: a body this app cannot read in full says so first, since its
+  /// record must not be sent while it is kept (protocol 7.8).
+  KeptAsideReason _asideReason(
+    SyncBodyFormat<D> format,
+    SyncWireRecord record,
+  ) {
+    try {
+      return format.check(record.body)?.reason ?? KeptAsideReason.localWork;
+    } catch (_) {
+      return KeptAsideReason.malformedBody;
+    }
+  }
+
   Future<void> _keepAside(
     _Step step,
     SyncStorageWriter sync,
@@ -1461,7 +1511,13 @@ final class SyncEngine<D> {
             return;
           }
         }
-        await _keepAside(step, sync, record, KeptAsideReason.localWork, kept);
+        await _keepAside(
+          step,
+          sync,
+          record,
+          _asideReason(format, record),
+          kept,
+        );
         return;
       }
     }

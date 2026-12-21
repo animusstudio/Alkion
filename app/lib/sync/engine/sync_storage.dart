@@ -216,8 +216,10 @@ final class SyncRecordState {
   /// Null while no local record stands for it (a copy kept aside).
   final SyncLocalRecord? local;
 
-  /// The last version seen, and whether the server held it as deleted;
-  /// both null when none was seen.
+  /// The last version the local record is built on, which is the base of
+  /// its next change (protocol 8.2), and whether the server held it as
+  /// deleted; both null when there is none. A newer version the server
+  /// sent that was not adopted is in the record's kept-aside copy.
   final String? serverVersion;
   final bool? serverDeleted;
 
@@ -295,7 +297,8 @@ final class FrozenChange {
   final SyncChangeState state;
   final DateTime? sentAt;
 
-  /// The answer's exact bytes, once answered.
+  /// The answer once answered, as the bytes the engine stored: a canonical
+  /// re-encoding of the parsed result, not the bytes as received.
   final Uint8List? answer;
   final DateTime? answeredAt;
 }
@@ -322,7 +325,9 @@ final class KeptAsideCopy {
   final String wireId;
   final String serverVersion;
 
-  /// The record's exact bytes as received.
+  /// The record's envelope as the bytes the engine stored: a canonical
+  /// re-encoding of the parsed envelope, unknown members included, not the
+  /// bytes as received.
   final Uint8List bytes;
   final KeptAsideReason reason;
   final DateTime keptAt;
@@ -459,7 +464,8 @@ abstract interface class SyncStorageWriter implements SyncStorageReader {
   Future<void> freeze(SyncAccountKey key, FrozenChange change);
   Future<void> markSent(String changeId, DateTime at);
 
-  /// Stores the answer's exact bytes and marks the change answered.
+  /// Stores the answer's bytes as given (the engine passes a canonical
+  /// re-encoding) and marks the change answered.
   Future<void> answer(String changeId, Uint8List answer, DateTime at);
 
   /// Retires a change that was never answered (protocol 11).
