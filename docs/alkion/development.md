@@ -208,6 +208,12 @@ Profile close waits for the running cycle before the store closes.
 - A first connection (also after a restored backup, on another server or account,
   and after an epoch change) looks at every local record, whoever wrote it:
   - The same content under the same ID is the same record and nothing moves.
+    A format whose bodies hold a list without an `order` part says what the
+    same content is (`SyncBodyComparison.comparable`): such a list is compared
+    by its entries' IDs, never by position (protocol 6.2). That is an exercise's `contexts` and a workout's
+    `selections`; a selection is named by the digest of its own content, so
+    another client's IDs for the same selections are no difference (protocol
+    7.3). `items` and `sets` have an `order` part and keep their sequence.
   - A record the user has not edited since a server record wrote it is that
     record, with its server, account, wire ID and epoch
     (`sync_revision_origins`). What the server holds of it now replaces it, or
@@ -302,8 +308,9 @@ Profile close waits for the running cycle before the store closes.
   epoch), `sync_engine_faults_test.dart` (limits, refused requests, failing
   formats and stores) and `sync_engine_crash_test.dart` (a cycle stopped at
   every point, also while the epoch changes). The drift check of
-  `engine_support.dart` compares IDs, versions, deleted flags, bodies and known
-  edit times, and a scenario names every mark it ends with.
+  `engine_support.dart` compares IDs, versions, deleted flags, bodies (in each
+  format's comparable form) and known edit times, and a scenario names every
+  mark it ends with.
 
 ## Current standalone development
 
