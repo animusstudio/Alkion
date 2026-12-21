@@ -3,9 +3,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:alkion/data/bodyweight_repository.dart';
+import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
+import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/settings/bodyweight_goal.dart';
 import 'package:alkion/settings/settings_service.dart';
@@ -48,9 +50,10 @@ void main() {
   late Directory root;
   late LocalStore store;
   late StoreSyncStorage storage;
+  late AlkionProfile profile;
   setUp(() async {
     root = await Directory.systemTemp.createTemp('alkion-sync-storage-');
-    final profile = await AlkionProfile.open(
+    profile = await AlkionProfile.open(
       supportRoot: Directory('${root.path}/dev.animusstudio.alkion.dev'),
     );
     store = await LocalStore.open(
@@ -518,5 +521,286 @@ void main() {
       times['timed-w1']!.evidence,
       finishTimeEvidence('2026-11-27T18:30:00.000+01:00', 60),
     );
+  });
+
+  // Sync engine plan C2: what the engine core added to the interface.
+
+  test('the collections of the last session, every account, a record\'s '
+      'open change and its kept-aside copy read back', () async {
+    const other = SyncAccountKey(
+      serverAddress: 'https://other.example.test',
+      serverId: 'server-2',
+      accountId: 'account-1',
+    );
+    await storage.transaction((sync, _) async {
+      await sync.putAccount(
+        const SyncAccountState(
+          key: _account,
+          collections: {
+            SyncCollection.workouts: true,
+            SyncCollection.goals: false,
+          },
+        ),
+      );
+      await sync.putAccount(const SyncAccountState(key: other));
+      await sync.putRecord(
+        _account,
+        const SyncRecordState(
+          collection: SyncCollection.workouts,
+          wireId: 'w-1',
+        ),
+      );
+      await sync.freeze(_account, _change('change-1'));
+      await sync.keepAside(
+        _account,
+        KeptAsideCopy(
+          collection: SyncCollection.workouts,
+          wireId: 'w-1',
+          serverVersion: 'v2',
+          bytes: _bytes('v2'),
+          reason: KeptAsideReason.localWork,
+          keptAt: DateTime.utc(2026, 12, 21, 9),
+        ),
+      );
+    });
+    await storage.read((sync) async {
+      expect((await sync.account(_account))!.collections, {
+        SyncCollection.workouts: true,
+        SyncCollection.goals: false,
+      });
+      final accounts = await sync.accounts();
+      expect([for (final a in accounts) a.key], [_account, other]);
+      expect(accounts.last.collections, isNull);
+      expect(
+        (await sync.openChange(
+          _account,
+          SyncCollection.workouts,
+          'w-1',
+        ))!.changeId,
+        'change-1',
+      );
+      expect(
+        await sync.openChange(_account, SyncCollection.workouts, 'w-2'),
+        isNull,
+      );
+      expect(
+        await sync.openChange(other, SyncCollection.workouts, 'w-1'),
+        isNull,
+      );
+      final kept = (await sync.keptAsideCopy(
+        _account,
+        SyncCollection.workouts,
+        'w-1',
+      ))!;
+      expect(
+        [kept.serverVersion, kept.reason],
+        ['v2', KeptAsideReason.localWork],
+      );
+      expect(
+        await sync.keptAsideCopy(_account, SyncCollection.goals, 'w-1'),
+        isNull,
+      );
+    });
+    // A sent change is still open; an answered one is not. Forgetting the
+    // collections writes null.
+    final at = DateTime.utc(2026, 12, 21, 10);
+    await storage.transaction((sync, _) async {
+      await sync.markSent('change-1', at);
+      expect(
+        await sync.openChange(_account, SyncCollection.workouts, 'w-1'),
+        isNotNull,
+      );
+      await sync.answer('change-1', _bytes('{}'), at);
+      expect(
+        await sync.openChange(_account, SyncCollection.workouts, 'w-1'),
+        isNull,
+      );
+      final own = (await sync.account(_account))!;
+      await sync.putAccount(own.copyWith(collections: null, epoch: 'e-2'));
+    });
+    final own = (await storage.read((sync) => sync.account(_account)))!;
+    expect([own.collections, own.epoch], [null, 'e-2']);
+  });
+
+  test('a server record is written with no local action and no journal row, '
+      'each revision names it, and the scope is refused where it does not '
+      'belong', () async {
+    LocalRef ref(String id) =>
+        LocalRef(store.profileId, RecordKind.muscleTarget, id);
+    const fields = {
+      'user_id': null,
+      'muscle': 'example-muscle',
+      'target_sets': 10,
+      'created_at': '2026-12-21T10:00:00Z',
+    };
+    final at = DateTime.utc(2026, 12, 21, 11, 0, 0, 5);
+    await storage.transaction((sync, tx) async {
+      await sync.putAccount(const SyncAccountState(key: _account));
+      final revision = await sync.asServerRecord(
+        _account,
+        SyncCollection.goals,
+        'g-1',
+        'v7',
+        at,
+        () => putDomain(tx, ref('t-1'), fields),
+      );
+      expect(revision, 1);
+    });
+    expect(await count('operations'), 0);
+    expect(
+      (await store.get('SELECT * FROM muscle_targets'))['target_sets'],
+      10,
+    );
+    await storage.read((sync) async {
+      final origin = (await sync.originOf(
+        const LocalRevision('muscleTarget', 't-1', 1),
+      ))!;
+      expect(origin.account, _account);
+      expect(
+        [
+          origin.collection,
+          origin.wireId,
+          origin.serverVersion,
+          origin.appliedAt,
+        ],
+        [SyncCollection.goals, 'g-1', 'v7', at],
+      );
+      expect(await sync.latestOwnRevision('muscleTarget', 't-1'), isNull);
+      // What a server record wrote is not this phone's change.
+      expect(
+        (await sync.changedSince(RevisionPosition.start)).records,
+        isEmpty,
+      );
+    });
+
+    // Outside the scope an authored write still needs its action.
+    await expectLater(
+      storage.transaction((sync, tx) => putDomain(tx, ref('t-2'), fields)),
+      _sqlFailure('domain_action_required'),
+    );
+    // Never nested, and never inside a local action.
+    await expectLater(
+      storage.transaction(
+        (sync, tx) => sync.asServerRecord(
+          _account,
+          SyncCollection.goals,
+          'g-2',
+          'v1',
+          at,
+          () => sync.asServerRecord(
+            _account,
+            SyncCollection.goals,
+            'g-3',
+            'v1',
+            at,
+            () async {},
+          ),
+        ),
+      ),
+      _sqlFailure('server_record_scope'),
+    );
+    await expectLater(
+      store.apply(
+        LocalAction(
+          operationId: 'op-1',
+          target: ref('t-1'),
+          action: LocalActionKind.targetSet,
+          baseLocalRevision: 1,
+          createdAt: OperationInstant.now(),
+          input: const {'target_sets': 12},
+        ),
+        (tx) => tx.asServerRecord(
+          ServerRecordSource(
+            serverAddress: _account.serverAddress,
+            serverId: _account.serverId,
+            accountId: _account.accountId,
+            collection: 'goals',
+            wireId: 'g-1',
+            serverVersion: 'v8',
+            appliedAt: at,
+          ),
+          () async => const <String, Object?>{},
+        ),
+      ),
+      _sqlFailure('server_record_scope'),
+    );
+    expect(await count('muscle_targets'), 1);
+    expect(await count('sync_revision_origins'), 1);
+
+    // A local edit replaces it through its action; the server's revision
+    // stays in the history with its origin.
+    await store.apply(
+      LocalAction(
+        operationId: 'op-2',
+        target: ref('t-1'),
+        action: LocalActionKind.targetSet,
+        baseLocalRevision: 1,
+        createdAt: OperationInstant.now(),
+        input: const {'target_sets': 12},
+      ),
+      (tx) async => {
+        'revision': await putDomain(tx, ref('t-1'), {
+          ...fields,
+          'target_sets': 12,
+        }),
+      },
+    );
+    await storage.read((sync) async {
+      expect(await sync.latestOwnRevision('muscleTarget', 't-1'), 2);
+      expect(
+        await sync.originOf(const LocalRevision('muscleTarget', 't-1', 2)),
+        isNull,
+      );
+      expect(
+        await sync.originOf(const LocalRevision('muscleTarget', 't-1', 1)),
+        isNotNull,
+      );
+    });
+    expect(await count('record_revisions'), 2);
+
+    // The store opens again with a server-written revision in its history.
+    await store.close();
+    store = await LocalStore.open(
+      profile: profile,
+      expectedProfileId: profile.profileId,
+    );
+    expect(await count('sync_revision_origins'), 1);
+    expect(
+      (await store.get('SELECT * FROM muscle_targets'))['target_sets'],
+      12,
+    );
+  });
+
+  test('a finish time a server record brought is kept once and names no '
+      'local finish', () async {
+    final evidence = finishTimeEvidence('2026-12-01T10:00:00.000Z', 0);
+    await storage.transaction((sync, _) async {
+      await sync.recordFinishTime(FinishTimeEvidence('w-9', evidence));
+      // The first one stays: a finish time never changes.
+      await sync.recordFinishTime(
+        FinishTimeEvidence(
+          'w-9',
+          finishTimeEvidence('2026-12-02T10:00:00.000Z', 0),
+        ),
+      );
+    });
+    final row = await store.get('SELECT * FROM sync_finish_times');
+    expect(
+      [row['workout_id'], row['family'], row['operation_id']],
+      ['w-9', null, null],
+    );
+    final times = await storage.read((sync) => sync.finishTimes(['w-9']));
+    expect(times['w-9']!.evidence, evidence);
+    expect(await count('operations'), 0);
+    // A finish time names a whole local finish or none.
+    await expectLater(
+      store.writeTransaction(
+        (tx) => tx.execute(
+          "INSERT INTO sync_finish_times VALUES((SELECT profile_id FROM profile_state),'w-10','native',NULL,'{}')",
+        ),
+      ),
+      _sqlFailure('CHECK constraint failed'),
+    );
+    expect(await count('sync_finish_times'), 1);
   });
 }

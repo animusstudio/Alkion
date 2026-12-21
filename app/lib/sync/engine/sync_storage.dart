@@ -110,6 +110,8 @@ final class LocalRevision {
 /// server and account (plan E-A22).
 enum SyncMergeAnswer { merge, decline }
 
+const _keep = Object();
+
 /// Sync state per server and account.
 final class SyncAccountState {
   const SyncAccountState({
@@ -122,6 +124,7 @@ final class SyncAccountState {
     this.position = RevisionPosition.start,
     this.mergeAnswer,
     this.mergeAnsweredAt,
+    this.collections,
   });
   final SyncAccountKey key;
   final String? epoch;
@@ -134,6 +137,46 @@ final class SyncAccountState {
   final RevisionPosition position;
   final SyncMergeAnswer? mergeAnswer;
   final DateTime? mergeAnsweredAt;
+
+  /// The collections the last session named that the engine has checked in
+  /// full, each with its writable flag; null before the first session. A
+  /// collection missing here is new to the engine (plan E14).
+  final Map<SyncCollection, bool>? collections;
+
+  SyncAccountState copyWith({
+    Object? epoch = _keep,
+    Object? feedCursor = _keep,
+    Object? lastSuccessAt = _keep,
+    Object? lastFullCheckAt = _keep,
+    bool? firstConnectionDone,
+    RevisionPosition? position,
+    Object? mergeAnswer = _keep,
+    Object? mergeAnsweredAt = _keep,
+    Object? collections = _keep,
+  }) => SyncAccountState(
+    key: key,
+    epoch: identical(epoch, _keep) ? this.epoch : epoch as String?,
+    feedCursor: identical(feedCursor, _keep)
+        ? this.feedCursor
+        : feedCursor as String?,
+    lastSuccessAt: identical(lastSuccessAt, _keep)
+        ? this.lastSuccessAt
+        : lastSuccessAt as DateTime?,
+    lastFullCheckAt: identical(lastFullCheckAt, _keep)
+        ? this.lastFullCheckAt
+        : lastFullCheckAt as DateTime?,
+    firstConnectionDone: firstConnectionDone ?? this.firstConnectionDone,
+    position: position ?? this.position,
+    mergeAnswer: identical(mergeAnswer, _keep)
+        ? this.mergeAnswer
+        : mergeAnswer as SyncMergeAnswer?,
+    mergeAnsweredAt: identical(mergeAnsweredAt, _keep)
+        ? this.mergeAnsweredAt
+        : mergeAnsweredAt as DateTime?,
+    collections: identical(collections, _keep)
+        ? this.collections
+        : collections as Map<SyncCollection, bool>?,
+  );
 }
 
 /// A change the server rejected (protocol 8.3, 8.4): the mark the user sees
@@ -186,6 +229,38 @@ final class SyncRecordState {
 
   /// When the record was found missing on the server (plan E10).
   final DateTime? missingSince;
+
+  SyncRecordState copyWith({
+    Object? local = _keep,
+    Object? serverVersion = _keep,
+    Object? serverDeleted = _keep,
+    Object? settled = _keep,
+    Object? settledAt = _keep,
+    Object? rejection = _keep,
+    Object? missingSince = _keep,
+  }) => SyncRecordState(
+    collection: collection,
+    wireId: wireId,
+    local: identical(local, _keep) ? this.local : local as SyncLocalRecord?,
+    serverVersion: identical(serverVersion, _keep)
+        ? this.serverVersion
+        : serverVersion as String?,
+    serverDeleted: identical(serverDeleted, _keep)
+        ? this.serverDeleted
+        : serverDeleted as bool?,
+    settled: identical(settled, _keep)
+        ? this.settled
+        : settled as List<LocalRevision>?,
+    settledAt: identical(settledAt, _keep)
+        ? this.settledAt
+        : settledAt as DateTime?,
+    rejection: identical(rejection, _keep)
+        ? this.rejection
+        : rejection as SyncRejection?,
+    missingSince: identical(missingSince, _keep)
+        ? this.missingSince
+        : missingSince as DateTime?,
+  );
 }
 
 enum SyncChangeState { waiting, sent, answered, retired }
@@ -314,6 +389,9 @@ final class ChangedRecords {
 
 abstract interface class SyncStorageReader {
   Future<SyncAccountState?> account(SyncAccountKey key);
+
+  /// Every server and account this profile holds sync state for.
+  Future<List<SyncAccountState>> accounts();
   Future<SyncRecordState?> record(
     SyncAccountKey key,
     SyncCollection collection,
@@ -329,7 +407,20 @@ abstract interface class SyncStorageReader {
     SyncAccountKey key, {
     Set<SyncChangeState>? states,
   });
+
+  /// The record's change that has no answer yet (waiting or sent), if any;
+  /// the engine keeps at most one per record (plan E5).
+  Future<FrozenChange?> openChange(
+    SyncAccountKey key,
+    SyncCollection collection,
+    String wireId,
+  );
   Future<List<KeptAsideCopy>> keptAside(SyncAccountKey key);
+  Future<KeptAsideCopy?> keptAsideCopy(
+    SyncAccountKey key,
+    SyncCollection collection,
+    String wireId,
+  );
 
   /// The end of the local revision history now.
   Future<RevisionPosition> latestPosition();
@@ -382,6 +473,25 @@ abstract interface class SyncStorageWriter implements SyncStorageReader {
     String wireId,
   );
   Future<void> recordOrigin(RevisionOrigin origin);
+
+  /// Runs [write] as the application of one server record (plan E6): every
+  /// record revision the store's write context writes inside it needs no
+  /// local action and is recorded as coming from that record, in this
+  /// transaction; the revision it replaces stays in the history. A setting
+  /// names its origin itself and needs no such scope. Never nested.
+  Future<T> asServerRecord<T>(
+    SyncAccountKey key,
+    SyncCollection collection,
+    String wireId,
+    String serverVersion,
+    DateTime at,
+    Future<T> Function() write,
+  );
+
+  /// Keeps the finish-time evidence of a workout that a server record
+  /// brought, unless the workout already has one (it never changes). It
+  /// names no local finish.
+  Future<void> recordFinishTime(FinishTimeEvidence evidence);
 }
 
 /// The engine's one way into the profile store (plan E1). [D] is the

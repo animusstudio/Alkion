@@ -41,6 +41,32 @@ enum SettingOrigin {
   server,
 }
 
+/// The server record a local revision is written from (sync engine E6):
+/// what [LocalTransaction.asServerRecord] records beside every revision
+/// written inside it. The store cannot import the sync code, so the
+/// collection travels by its wire name.
+final class ServerRecordSource {
+  const ServerRecordSource({
+    required this.serverAddress,
+    required this.serverId,
+    required this.accountId,
+    required this.collection,
+    required this.wireId,
+    required this.serverVersion,
+    required this.appliedAt,
+  });
+  final String serverAddress;
+  final String serverId;
+  final String accountId;
+  final String collection;
+  final String wireId;
+
+  /// The version applied; empty when the server named none (a local copy
+  /// hidden after a `duplicate` answer whose other record was not seen yet).
+  final String serverVersion;
+  final DateTime appliedAt;
+}
+
 /// A UTC instant with millisecond precision, `YYYY-MM-DDThh:mm:ss.sssZ`
 /// (sync protocol 6.5).
 String utcMillis(DateTime time) {

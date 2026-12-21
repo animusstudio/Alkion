@@ -74,9 +74,26 @@ class _Reader implements SyncStorageReader {
       'SELECT * FROM sync_accounts WHERE profile_id=? AND server_address=? AND server_id=? AND account_id=?',
       [profileId, key.serverAddress, key.serverId, key.accountId],
     );
-    if (row == null) return null;
+    return row == null ? null : _accountOf(row);
+  }
+
+  @override
+  Future<List<SyncAccountState>> accounts() async => [
+    for (final row in await tx.getAll(
+      'SELECT * FROM sync_accounts WHERE profile_id=? ORDER BY account_ref',
+      [profileId],
+    ))
+      _accountOf(row),
+  ];
+
+  SyncAccountState _accountOf(Map<String, dynamic> row) {
+    final collections = row['collections'] as String?;
     return SyncAccountState(
-      key: key,
+      key: SyncAccountKey(
+        serverAddress: row['server_address'] as String,
+        serverId: row['server_id'] as String,
+        accountId: row['account_id'] as String,
+      ),
       epoch: row['epoch'] as String?,
       feedCursor: row['feed_cursor'] as String?,
       lastSuccessAt: _parse(row['last_success_at']),
@@ -90,6 +107,13 @@ class _Reader implements SyncStorageReader {
           ? null
           : SyncMergeAnswer.values.byName(row['merge_answer'] as String),
       mergeAnsweredAt: _parse(row['merge_answered_at']),
+      collections: collections == null
+          ? null
+          : {
+              for (final entry in (jsonDecode(collections) as Map).entries)
+                SyncCollection.values.byName(entry.key as String):
+                    entry.value as bool,
+            },
     );
   }
 
@@ -211,6 +235,32 @@ class _Reader implements SyncStorageReader {
       SyncChangeState.values.byName(row['state'] as String);
 
   @override
+  Future<FrozenChange?> openChange(
+    SyncAccountKey key,
+    SyncCollection collection,
+    String wireId,
+  ) async {
+    final ref = await _ref(key);
+    if (ref == null) return null;
+    final row = await tx.getOptional(
+      "$_changeSelect WHERE c.profile_id=? AND c.account_ref=? AND c.collection=? AND c.wire_id=? AND s.state IN ('waiting','sent') ORDER BY c.rowid LIMIT 1",
+      [profileId, ref, collection.name, wireId],
+    );
+    return row == null ? null : _changeOf(row);
+  }
+
+  KeptAsideCopy _keptOf(Map<String, dynamic> row) => KeptAsideCopy(
+    collection: SyncCollection.values.byName(row['collection'] as String),
+    wireId: row['wire_id'] as String,
+    serverVersion: row['server_version'] as String,
+    bytes: _bytes(row['record_bytes'])!,
+    reason: _keptReasons.entries
+        .firstWhere((e) => e.value == row['reason'])
+        .key,
+    keptAt: _parse(row['kept_at'])!,
+  );
+
+  @override
   Future<List<KeptAsideCopy>> keptAside(SyncAccountKey key) async {
     final ref = await _ref(key);
     if (ref == null) return const [];
@@ -219,17 +269,23 @@ class _Reader implements SyncStorageReader {
         'SELECT * FROM sync_kept_aside WHERE profile_id=? AND account_ref=? ORDER BY collection,wire_id',
         [profileId, ref],
       ))
-        KeptAsideCopy(
-          collection: SyncCollection.values.byName(row['collection'] as String),
-          wireId: row['wire_id'] as String,
-          serverVersion: row['server_version'] as String,
-          bytes: _bytes(row['record_bytes'])!,
-          reason: _keptReasons.entries
-              .firstWhere((e) => e.value == row['reason'])
-              .key,
-          keptAt: _parse(row['kept_at'])!,
-        ),
+        _keptOf(row),
     ];
+  }
+
+  @override
+  Future<KeptAsideCopy?> keptAsideCopy(
+    SyncAccountKey key,
+    SyncCollection collection,
+    String wireId,
+  ) async {
+    final ref = await _ref(key);
+    if (ref == null) return null;
+    final row = await tx.getOptional(
+      'SELECT * FROM sync_kept_aside WHERE profile_id=? AND account_ref=? AND collection=? AND wire_id=?',
+      [profileId, ref, collection.name, wireId],
+    );
+    return row == null ? null : _keptOf(row);
   }
 
   @override
@@ -423,19 +479,25 @@ final class _Writer extends _Reader implements SyncStorageWriter {
       state.position.settings,
       state.mergeAnswer?.name,
       state.mergeAnsweredAt == null ? null : _time(state.mergeAnsweredAt!),
+      state.collections == null
+          ? null
+          : jsonEncode({
+              for (final entry in state.collections!.entries)
+                entry.key.name: entry.value,
+            }),
     ];
     final ref = await _ref(key);
     if (ref != null) {
       await _tx.execute(
         'UPDATE sync_accounts SET epoch=?,feed_cursor=?,last_success_at=?,last_full_check_at=?,'
-        'first_connection_done=?,record_position=?,setting_position=?,merge_answer=?,merge_answered_at=?,updated_at=? '
+        'first_connection_done=?,record_position=?,setting_position=?,merge_answer=?,merge_answered_at=?,collections=?,updated_at=? '
         'WHERE profile_id=? AND account_ref=?',
         [...values, now, profileId, ref],
       );
       return;
     }
     await _tx.execute(
-      'INSERT INTO sync_accounts SELECT ?,COALESCE(MAX(account_ref),0)+1,?,?,?,?,?,?,?,?,?,?,?,?,?,? FROM sync_accounts WHERE profile_id=?',
+      'INSERT INTO sync_accounts SELECT ?,COALESCE(MAX(account_ref),0)+1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? FROM sync_accounts WHERE profile_id=?',
       [
         profileId,
         key.serverAddress,
@@ -566,6 +628,41 @@ final class _Writer extends _Reader implements SyncStorageWriter {
       'DELETE FROM sync_kept_aside WHERE profile_id=? AND account_ref=? AND collection=? AND wire_id=?',
       [profileId, ref, collection.name, wireId],
     );
+  }
+
+  @override
+  Future<T> asServerRecord<T>(
+    SyncAccountKey key,
+    SyncCollection collection,
+    String wireId,
+    String serverVersion,
+    DateTime at,
+    Future<T> Function() write,
+  ) => _tx.asServerRecord(
+    ServerRecordSource(
+      serverAddress: key.serverAddress,
+      serverId: key.serverId,
+      accountId: key.accountId,
+      collection: collection.name,
+      wireId: wireId,
+      serverVersion: serverVersion,
+      appliedAt: at,
+    ),
+    write,
+  );
+
+  @override
+  Future<void> recordFinishTime(FinishTimeEvidence evidence) async {
+    final known = await tx.getOptional(
+      'SELECT 1 FROM sync_finish_times WHERE profile_id=? AND workout_id=?',
+      [profileId, evidence.workoutId],
+    );
+    if (known != null) return;
+    await _tx.execute('INSERT INTO sync_finish_times VALUES(?,?,NULL,NULL,?)', [
+      profileId,
+      evidence.workoutId,
+      jsonEncode(evidence.evidence),
+    ]);
   }
 
   @override

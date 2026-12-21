@@ -16,6 +16,7 @@ import '../domain/local_action.dart';
 import '../identity/alkion_profile.dart';
 import '../identity/directory_durability.dart';
 import 'schema.dart';
+import 'sync_tables.dart';
 
 final class StoreException implements Exception {
   const StoreException(this.category);
@@ -1407,6 +1408,37 @@ final class LocalTransaction extends LocalRead {
     await _writer.execute(sql, parameters);
   }
 
+  ServerRecordSource? _serverRecord;
+
+  /// Runs [write] as the application of one server record (sync engine E6):
+  /// inside it an authored revision needs no local action, and every
+  /// revision written is recorded in `sync_revision_origins` as coming from
+  /// [source], in this transaction. No `operations` row is written, so the
+  /// journal of local actions never holds a server's record and no trigger
+  /// on it fires (a server-applied workout is not a finish on this phone).
+  /// The revision it replaces stays in the append-only history.
+  ///
+  /// Only in a transaction without a local action, on a store at the sync
+  /// engine's schema, and never nested. Several records may be applied one
+  /// after another in one transaction.
+  Future<T> asServerRecord<T>(
+    ServerRecordSource source,
+    Future<T> Function() write,
+  ) async {
+    _checkActive();
+    if (action != null ||
+        _serverRecord != null ||
+        schemaVersion < syncEngineVersion) {
+      throw const StoreException('server_record_scope');
+    }
+    _serverRecord = source;
+    try {
+      return await write();
+    } finally {
+      _serverRecord = null;
+    }
+  }
+
   Future<int> writeRevision(
     LocalRef ref,
     Uint8List payload, {
@@ -1418,8 +1450,12 @@ final class LocalTransaction extends LocalRead {
     if (action != null && ref.kind.family != action!.family) {
       throw const StoreException('foreign_family');
     }
-    if (layer == 'authored' && action == null) {
+    final source = _serverRecord;
+    if (layer == 'authored' && action == null && source == null) {
       throw const StoreException('domain_action_required');
+    }
+    if (source != null && layer != 'authored') {
+      throw const StoreException('server_record_scope');
     }
     final revision = await latestRevision(ref) + 1;
     await execute(
@@ -1438,6 +1474,24 @@ final class LocalTransaction extends LocalRead {
         OperationInstant.now().text,
       ],
     );
+    if (source != null) {
+      await execute(
+        'INSERT INTO sync_revision_origins VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+        [
+          profileId,
+          ref.kind.name,
+          ref.id,
+          revision,
+          source.serverAddress,
+          source.serverId,
+          source.accountId,
+          source.collection,
+          source.wireId,
+          source.serverVersion,
+          utcMillis(source.appliedAt),
+        ],
+      );
+    }
     return revision;
   }
 

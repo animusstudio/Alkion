@@ -822,7 +822,10 @@ const _syncCollections =
 /// of the whole account's sync state, which backup and restore use). The
 /// setting revisions are seeded from the stored settings and the finish
 /// times from the journal's finish actions; a trigger keeps the finish
-/// times for new finishes.
+/// times for new finishes. A finish time with no operation belongs to a
+/// workout that a server record brought: it was finished elsewhere. An
+/// account row also keeps the collections its last session named, so the
+/// engine sees one appear.
 final syncEngineMigrationStatements = <String>[
   '''CREATE TABLE sync_accounts (
     profile_id TEXT NOT NULL REFERENCES profile_state(profile_id),
@@ -833,7 +836,7 @@ final syncEngineMigrationStatements = <String>[
     record_position INTEGER NOT NULL CHECK(record_position>=0),
     setting_position INTEGER NOT NULL CHECK(setting_position>=0),
     merge_answer TEXT CHECK(merge_answer IN ('merge','decline')), merge_answered_at TEXT,
-    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+    collections TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
     CHECK((merge_answer IS NULL)=(merge_answered_at IS NULL)),
     PRIMARY KEY(profile_id,account_ref),
     UNIQUE(profile_id,server_address,server_id,account_id))''',
@@ -892,8 +895,9 @@ final syncEngineMigrationStatements = <String>[
     PRIMARY KEY(profile_id,position))''',
   'CREATE INDEX sync_setting_revisions_key ON sync_setting_revisions(profile_id,setting_key,position)',
   '''CREATE TABLE sync_finish_times (
-    profile_id TEXT NOT NULL, workout_id TEXT NOT NULL, family TEXT NOT NULL,
-    operation_id TEXT NOT NULL, evidence_json TEXT NOT NULL,
+    profile_id TEXT NOT NULL, workout_id TEXT NOT NULL, family TEXT,
+    operation_id TEXT, evidence_json TEXT NOT NULL,
+    CHECK((family IS NULL)=(operation_id IS NULL)),
     PRIMARY KEY(profile_id,workout_id),
     FOREIGN KEY(profile_id,family,operation_id) REFERENCES operations(profile_id,family,operation_id))''',
   for (final table in const [
