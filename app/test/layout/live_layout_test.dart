@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -48,6 +50,30 @@ void main() {
         find.byType(ActiveSessionScreen),
         'Live $name',
       );
+      // Plan 2026-12-18 A13: each exercise header (artwork, name, count
+      // line) and its menu are tap targets of at least 48 dp.
+      for (final block in controller.draft.blocks) {
+        final id = block.exercise.id;
+        final title = find.byKey(ValueKey('block-title-$id'));
+        await scrollIntoView(tester, find.byType(ActiveSessionScreen), title);
+        final header = find
+            .ancestor(of: title, matching: find.byType(GestureDetector))
+            .last;
+        final menu = find.byKey(ValueKey('block-menu-$id'));
+        for (final (what, target) in [('header', header), ('menu', menu)]) {
+          final size = tester.getSize(target);
+          expect(
+            math.min(size.width, size.height),
+            greaterThanOrEqualTo(48),
+            reason: 'Live $name: $id $what is $size',
+          );
+        }
+        expect(
+          find.byKey(ValueKey('block-progress-$id')),
+          findsOneWidget,
+          reason: 'Live $name: $id count line',
+        );
+      }
       expect(
         [
           for (final block in controller.draft.blocks)

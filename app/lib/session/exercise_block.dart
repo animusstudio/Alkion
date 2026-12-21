@@ -6,8 +6,8 @@ import '../domain/evidence.dart';
 import '../theme/app_theme.dart';
 import '../theme/alkion_icon.dart';
 import '../theme/motion.dart';
-import '../theme/tokens.dart';
 import '../theme/typography.dart';
+import '../ui/slot_summary.dart' show SlotThumbnail;
 import '../units/unit_service.dart';
 import '../util/prescription_format.dart';
 import '../widgets/pending_input.dart';
@@ -160,9 +160,12 @@ class LiveEntrances<T> {
 /// A collapsible section for one exercise in the active session: a header
 /// row, its sets and a closing hairline, flat on the page.
 ///
-/// Renders the workout's live set as a [LiveSetCard] and every other set as
-/// a [SetLine]. The header's `⋯` button opens the exercise's menu (add set /
-/// warm-up, reorder, remove) via [onMenu].
+/// The header shows the exercise's artwork (or the neutral tile), its name,
+/// and under it the set count, or an accent check once every set is done,
+/// before the context. A tap on it opens or closes the sets. Renders the
+/// workout's live set as a [LiveSetCard] and every other set as a
+/// [SetLine]. The header's `⋯` button opens the exercise's menu via
+/// [onMenu].
 class ExerciseBlock extends StatefulWidget {
   const ExerciseBlock({
     super.key,
@@ -220,7 +223,7 @@ class ExerciseBlock extends StatefulWidget {
   /// Explicit deletion of a set. Logged sets are confirmed first.
   final void Function(BlockState, SetState)? onRemoveSet;
 
-  /// The header's ⋯ button (add set / warm-up, reorder, remove exercise).
+  /// The header's ⋯ button: the exercise menu.
   final void Function(BlockState) onMenu;
 
   /// The live set's values editor ([LiveSetCard.valuesEditor]).
@@ -267,6 +270,14 @@ class _ExerciseBlockState extends State<ExerciseBlock>
       for (final s in block.allSets) s.id,
     ], entering: showSets);
     final typed = block.allSets.any((set) => set.catalog != null);
+    // The selection the header names and shows the artwork of.
+    final selection =
+        block.catalogSelection ??
+        block.allSets
+            .where((s) => s.catalog != null)
+            .firstOrNull
+            ?.catalog!
+            .selection;
 
     final prescription = formatPrescription(
       workSets: resolved.workSets,
@@ -287,6 +298,9 @@ class _ExerciseBlockState extends State<ExerciseBlock>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // ── Header ─────────────────────────────────────────────────────
+        // One node: the name, the context, the count (or all done) and
+        // whether the sets show. The artwork is decorative and part of the
+        // tap and the long press.
         Semantics(
           expanded: showSets,
           child: GestureDetector(
@@ -303,35 +317,37 @@ class _ExerciseBlockState extends State<ExerciseBlock>
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final stacked =
-                      constraints.maxWidth - 128 <
+                      constraints.maxWidth - 132 <
                       MediaQuery.textScalerOf(context).scale(16) * 8;
-                  final badge = Container(
-                    key: ValueKey('block-badge-${ex.id}'),
-                    constraints: const BoxConstraints(
-                      minWidth: 40,
-                      minHeight: 40,
+                  // Kept between the block's rebuilds: the artwork follows
+                  // the catalog and the body style itself.
+                  final thumbnail = KeepBuilt(
+                    inputs: [selection],
+                    builder: (context) => SlotThumbnail(
+                      key: ValueKey('block-thumbnail-${ex.id}'),
+                      selection: selection,
+                      width: 44,
+                      height: 48,
                     ),
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    decoration: allDone
-                        ? BoxDecoration(
-                            color: tokens.accent,
-                            borderRadius: BorderRadius.circular(
-                              AppRadius.control,
-                            ),
-                          )
-                        : null,
-                    alignment: Alignment.center,
-                    // The all-done badge is one of the live page's four
-                    // accent marks, filled like a logged set's ring; the
-                    // count stays neutral text on the page.
+                  );
+                  final progressLabel = l.sessionSetsProgress(
+                    doneWorking,
+                    working.length,
+                  );
+                  // The count, or the accent check once every set is done:
+                  // one of the live page's accent marks.
+                  final progress = KeyedSubtree(
+                    key: ValueKey('block-progress-${ex.id}'),
                     child: allDone
                         ? AlkionIcon(
                             AlkionGlyph.check,
-                            size: 18,
-                            color: tokens.accentInk,
+                            size: 16,
+                            color: tokens.accentText,
+                            semanticLabel: progressLabel,
                           )
                         : Text(
                             '$doneWorking/${working.length}',
+                            semanticsLabel: progressLabel,
                             maxLines: 1,
                             softWrap: false,
                             style: WorkoutType.mono(
@@ -341,19 +357,15 @@ class _ExerciseBlockState extends State<ExerciseBlock>
                             ),
                           ),
                   );
+                  final contextText = typed
+                      ? selection!.contextLabel
+                      : subLabel;
                   final labels = Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       FitLabel(
                         key: ValueKey('block-title-${ex.id}'),
-                        typed
-                            ? (block.catalogSelection ??
-                                      block.allSets
-                                          .firstWhere((s) => s.catalog != null)
-                                          .catalog!
-                                          .selection)
-                                  .displayLabel
-                            : ex.name,
+                        typed ? selection!.displayLabel : ex.name,
                         maxLines: stacked ? 5 : 2,
                         style: WorkoutType.body(
                           size: 16,
@@ -362,17 +374,24 @@ class _ExerciseBlockState extends State<ExerciseBlock>
                         ),
                       ),
                       const SizedBox(height: 4),
-                      FitLabel(
-                        typed
-                            ? (block.catalogSelection ??
-                                      block.allSets
-                                          .firstWhere((s) => s.catalog != null)
-                                          .catalog!
-                                          .selection)
-                                  .contextLabel
-                            : subLabel,
-                        maxLines: 3,
-                        style: WorkoutType.body(size: 12, color: tokens.dim),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          progress,
+                          if (contextText.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: FitLabel(
+                                contextText,
+                                maxLines: 3,
+                                style: WorkoutType.body(
+                                  size: 12,
+                                  color: tokens.dim,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ],
                   );
@@ -426,7 +445,7 @@ class _ExerciseBlockState extends State<ExerciseBlock>
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(children: [badge, const Spacer(), controls]),
+                        Row(children: [thumbnail, const Spacer(), controls]),
                         const SizedBox(height: 8),
                         Padding(
                           padding: const EdgeInsetsDirectional.only(end: 12),
@@ -438,7 +457,7 @@ class _ExerciseBlockState extends State<ExerciseBlock>
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      badge,
+                      thumbnail,
                       const SizedBox(width: 12),
                       Expanded(child: labels),
                       controls,
