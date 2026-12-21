@@ -57,6 +57,6 @@ Sending or downloading records, background work, the removal of today's connecti
 
 | Task | State |
 | --- | --- |
-| B1 | Implemented (core under `app/lib/sync/core/`, adapter, flag, tests under `app/test/sync/`); own review pending |
+| B1 | Done 2026-12-21 (`b405de5c`, review fixes `8c2d1b62`). Review: passed, no blocking finding; six smaller findings applied (unknown collections skipped, no plain-HTTP issuer for an HTTPS server, direct connections, retry wait capped at 15 minutes, two tests, one comment). `make -C app analyze` → no issues; `make -C app test TEST=test/sync` → 38 passed, at `8c2d1b62`. The reference server branch is merged in (`d177e5ff`). Note for the engine plan: the core borrows `animus/strict_json.dart` and the adapter `animus/adapters/linux_secret_service_guard.dart`; both move before `lib/animus` is removed. |
 | B2 | Not started; needs the reference server |
 | B3, B4 | Not started |
