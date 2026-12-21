@@ -550,4 +550,134 @@ void main() {
     expect(c.connection, same(first));
     expect(secrets.values.keys, [first.secretKey.storageKey]);
   });
+
+  group('review findings', () {
+    Iterable<Received> refreshes(FakeSyncServer server) => server
+        .calls('/sign-in/token')
+        .where((r) => r.form['grant_type'] == 'refresh_token');
+
+    test('a refresh answer after Disconnect writes no token', () async {
+      final server = await fake();
+      final c = controller();
+      await signIn(c, server.address);
+      server.access.clear();
+      server.gateToken = Completer();
+      final checking = c.checkSession();
+      await until(() => refreshes(server).isNotEmpty);
+      await c.disconnect();
+      expect(secrets.values, isEmpty);
+      server.gateToken!.complete();
+      await checking;
+      expect(secrets.values, isEmpty);
+      expect(c.phase, SyncConnectionPhase.disconnected);
+    });
+
+    test('a refresh answer after Change server and a new sign-in writes no '
+        'token for the old slot', () async {
+      final a = await fake()
+        ..tokenPrefix = 'a-';
+      final b = await fake(serverId: 'other')
+        ..tokenPrefix = 'b-';
+      final c = controller();
+      await signIn(c, a.address);
+      final old = c.connection!.secretKey;
+      a.access.clear();
+      a.gateToken = Completer();
+      final checking = c.checkSession();
+      await until(() => refreshes(a).isNotEmpty);
+      c.changeServer();
+      await signIn(c, b.address);
+      a.gateToken!.complete();
+      await checking;
+      expect(c.phase, SyncConnectionPhase.connected);
+      expect(c.connection!.identity.serverId, 'other');
+      expect(secrets.values.keys, [c.connection!.secretKey.storageKey]);
+      expect(secrets.values.containsKey(old.storageKey), isFalse);
+    });
+
+    test('C5: a steps refresh to another origin is refused before any '
+        'request', () async {
+      final server = await fake();
+      final other = await fake(serverId: 'elsewhere');
+      final c = controller();
+      await signIn(c, server.address);
+      final key = c.connection!.secretKey;
+      final real = SyncTokens.fromSecret(secrets.values[key.storageKey]!)!;
+      secrets.values[key.storageKey] = SyncTokens(
+        method: SyncSignInMethod.steps,
+        accessToken: real.accessToken,
+        refreshToken: real.refreshToken,
+        tokenEndpoint: Uri.parse('${other.address}/sign-in/token'),
+        clientId: 'alkion',
+      ).toSecret();
+      await c.restore();
+      expect(c.phase, SyncConnectionPhase.connected);
+      server.access.clear();
+      final writes = secrets.writes.length;
+      await c.checkSession();
+      expect(c.phase, SyncConnectionPhase.signInAgain);
+      expect(other.received, isEmpty);
+      expect(refreshes(server), isEmpty);
+      expect(secrets.writes, hasLength(writes));
+    });
+
+    test('cancel during the session read after the exchange leaves nothing '
+        'behind', () async {
+      final server = await fake();
+      server.gateSession = Completer();
+      final c = controller();
+      await c.connect(server.address);
+      c.acceptHttpWarning();
+      final running = c.chooseMethod(SyncSignInMethod.steps);
+      await until(() => server.calls('/alkion-sync/v1/session').isNotEmpty);
+      await c.cancel();
+      server.gateSession!.complete();
+      await running;
+      expect(c.phase, SyncConnectionPhase.disconnected);
+      await expectNothingStored();
+    });
+
+    test('Disconnect during the commit takes effect after it', () async {
+      final server = await fake();
+      final gate = secrets.gateWrite = Completer();
+      final c = controller();
+      await c.connect(server.address);
+      c.acceptHttpWarning();
+      final running = c.chooseMethod(SyncSignInMethod.steps);
+      await until(() => secrets.writePending);
+      final disconnecting = c.disconnect();
+      expect(c.phase, SyncConnectionPhase.signingIn);
+      secrets.gateWrite = null;
+      gate.complete();
+      await running;
+      await disconnecting;
+      expect(c.phase, SyncConnectionPhase.disconnected);
+      expect(secrets.values, isEmpty);
+      expect((await stored())!.signedIn, isFalse);
+    });
+
+    test('checkSession during a sign-in does not disturb it', () async {
+      final a = await fake();
+      final b = await fake(serverId: 'other', immediateCode: false);
+      b.challenge = (form) => form['auth_session'] == null
+          ? (403, stepBody('as-1', {'kind': 'code'}))
+          : (200, {'authorization_code': b.issueCode(form)});
+      final c = controller();
+      await signIn(c, a.address);
+      final calls = a.received.length;
+      c.changeServer();
+      await c.connect(b.address);
+      c.acceptHttpWarning();
+      final running = c.chooseMethod(SyncSignInMethod.steps);
+      await until(() => c.step != null);
+      await c.checkSession();
+      expect(c.phase, SyncConnectionPhase.signingIn);
+      expect(c.step, isA<CodeStep>());
+      expect(a.received, hasLength(calls));
+      c.answer(CodeAnswer('123456'));
+      await running;
+      expect(c.phase, SyncConnectionPhase.connected);
+      expect(c.connection!.identity.serverId, 'other');
+    });
+  });
 }

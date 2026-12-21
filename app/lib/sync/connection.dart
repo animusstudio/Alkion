@@ -135,6 +135,19 @@ final class SyncConnectionController extends ChangeNotifier
   bool _committing = false;
   bool _closed = false;
 
+  /// Refresh calls in flight; [_fence] closes them.
+  final _refreshTransports = <SyncTransport>{};
+
+  /// The one latest action asked for while a sign-in was being stored; it
+  /// runs once the commit has finished, so a tap is never lost.
+  Future<void> Function()? _deferred;
+  Completer<void>? _deferredDone;
+
+  /// The refresh write in flight. A delete or another write waits for it, so
+  /// a delete asked after it always wins. Not a standing future chain: one
+  /// that outlived its caller's zone could never complete in another.
+  Future<void>? _refreshWrite;
+
   SyncConnectionPhase get phase => _phase;
   SyncConnectionError? get error => _error;
 
@@ -201,6 +214,10 @@ final class SyncConnectionController extends ChangeNotifier
     _engine?.cancel();
     _engine = null;
     _closeTransport();
+    for (final transport in _refreshTransports.toList()) {
+      unawaited(transport.close());
+    }
+    _refreshTransports.clear();
     if (_oidcRunning) {
       _oidcRunning = false;
       unawaited(_oidc.cancel().catchError((Object _) {}));
@@ -211,6 +228,34 @@ final class SyncConnectionController extends ChangeNotifier
     _addressError = null;
   }
 
+  Future<void> _afterRefreshWrite() async {
+    final write = _refreshWrite;
+    if (write != null) await write.catchError((Object _) {});
+  }
+
+  /// Runs [action] after the running commit; a newer request replaces an
+  /// older one that has not run yet.
+  Future<void> _afterCommit(Future<void> Function() action) {
+    final replaced = _deferredDone;
+    if (replaced != null && !replaced.isCompleted) replaced.complete();
+    final done = _deferredDone = Completer<void>();
+    _deferred = action;
+    return done.future;
+  }
+
+  void _endCommit() {
+    _committing = false;
+    final action = _deferred, done = _deferredDone;
+    _deferred = null;
+    _deferredDone = null;
+    if (action == null || done == null) return;
+    unawaited(
+      Future.sync(action).whenComplete(() {
+        if (!done.isCompleted) done.complete();
+      }),
+    );
+  }
+
   void _closeTransport() {
     final transport = _transport;
     _transport = null;
@@ -219,7 +264,8 @@ final class SyncConnectionController extends ChangeNotifier
 
   /// Reads the persisted connection and its tokens: local only, no network.
   Future<void> restore() async {
-    if (_committing || _closed) return;
+    if (_closed) return;
+    if (_committing) return _afterCommit(restore);
     _fence();
     final epoch = _epoch;
     final SyncConnectionRecord? record;
@@ -259,7 +305,8 @@ final class SyncConnectionController extends ChangeNotifier
 
   /// Reads `<address>/.well-known/alkion-sync`, then offers its methods.
   Future<void> connect(String typedAddress) async {
-    if (_committing || _closed) return;
+    if (_closed) return;
+    if (_committing) return _afterCommit(() => connect(typedAddress));
     _fence();
     final epoch = _epoch;
     _server = null;
@@ -482,34 +529,45 @@ final class SyncConnectionController extends ChangeNotifier
         previous.secretKey == key;
     _committing = true;
     try {
-      if (tokens != null) await _secrets.write(key, tokens.toSecret());
       try {
-        await _records.save(record);
-      } on Object {
-        if (tokens != null && !sameSlot) {
-          await _secrets.delete(key).catchError((Object _) {});
+        if (tokens != null) {
+          if (_refreshWrite != null) await _afterRefreshWrite();
+          await _secrets.write(key, tokens.toSecret());
         }
-        _committing = false;
-        if (_current(epoch)) _fail(SyncConnectionError.localStoreUnavailable);
+        try {
+          await _records.save(record);
+        } on Object {
+          if (tokens != null && !sameSlot) {
+            await _secrets.delete(key).catchError((Object _) {});
+          }
+          if (_current(epoch)) {
+            _fail(SyncConnectionError.localStoreUnavailable);
+          }
+          return;
+        }
+      } on Object {
+        if (_current(epoch)) {
+          _fail(SyncConnectionError.secureStorageUnavailable);
+        }
         return;
       }
-    } on Object {
-      _committing = false;
-      if (_current(epoch)) _fail(SyncConnectionError.secureStorageUnavailable);
-      return;
+      if (replaced) {
+        if (_refreshWrite != null) await _afterRefreshWrite();
+        await _secrets.delete(previous.secretKey).catchError((Object _) {});
+      }
+      _connection = record;
+      _tokens = tokens;
+      if (!_current(epoch)) return;
+      _closeTransport();
+      _server = null;
+      _discovery = null;
+      _method = null;
+      _publish(SyncConnectionPhase.connected, rest: true);
+    } finally {
+      // Cancel, Disconnect, Change server, connect or restore asked for
+      // meanwhile runs now, on the settled state.
+      _endCommit();
     }
-    _committing = false;
-    if (replaced) {
-      await _secrets.delete(previous.secretKey).catchError((Object _) {});
-    }
-    _connection = record;
-    _tokens = tokens;
-    if (!_current(epoch)) return;
-    _closeTransport();
-    _server = null;
-    _discovery = null;
-    _method = null;
-    _publish(SyncConnectionPhase.connected, rest: true);
   }
 
   static SyncConnectionError _sessionError(SessionFailureKind kind) =>
@@ -548,7 +606,8 @@ final class SyncConnectionController extends ChangeNotifier
   /// Stops reading the server or signing in. Nothing was stored; the state
   /// returns to where it was before (a kept connection stays).
   Future<void> cancel() async {
-    if (_committing || _closed) return;
+    if (_closed) return;
+    if (_committing) return _afterCommit(cancel);
     _fence();
     _server = null;
     _discovery = null;
@@ -557,7 +616,11 @@ final class SyncConnectionController extends ChangeNotifier
 
   /// Leaves the current connection in place until another sign-in succeeds.
   void changeServer() {
-    if (_committing || _closed) return;
+    if (_closed) return;
+    if (_committing) {
+      unawaited(_afterCommit(() async => changeServer()));
+      return;
+    }
     _fence();
     _server = null;
     _discovery = null;
@@ -568,7 +631,8 @@ final class SyncConnectionController extends ChangeNotifier
   /// signing in again to the same server and account finds the same identity
   /// (C8).
   Future<void> disconnect() async {
-    if (_committing || _closed) return;
+    if (_closed) return;
+    if (_committing) return _afterCommit(disconnect);
     _fence();
     _server = null;
     _discovery = null;
@@ -577,6 +641,7 @@ final class SyncConnectionController extends ChangeNotifier
     if (record != null && record.signedIn) {
       try {
         if (record.method != SyncSignInMethod.none) {
+          if (_refreshWrite != null) await _afterRefreshWrite();
           await _secrets.delete(record.secretKey);
         }
       } on Object {
@@ -601,11 +666,17 @@ final class SyncConnectionController extends ChangeNotifier
   /// An explicit check of the connected session (C7, C9): rereads discovery,
   /// sends the token only to the same server identity, refreshes once after
   /// a 401 when it can, and reports "Sign in again" when that fails. Local
-  /// data, the record and the tokens are kept.
+  /// data, the record and the tokens are kept. Only from a settled state: it
+  /// never ends a sign-in or a Change server in progress.
   Future<void> checkSession() async {
     final record = _connection;
     if (_committing ||
         _closed ||
+        !const {
+          SyncConnectionPhase.connected,
+          SyncConnectionPhase.signInAgain,
+          SyncConnectionPhase.failed,
+        }.contains(_phase) ||
         record == null ||
         !record.signedIn ||
         (record.method != SyncSignInMethod.none && _tokens == null)) {
@@ -626,9 +697,9 @@ final class SyncConnectionController extends ChangeNotifier
       if (tokens != null &&
           tokens.refreshToken != null &&
           tokens.expired(_now().toUtc())) {
-        tokens = await _refresh(record, tokens);
+        tokens = await _refresh(epoch, record, tokens);
+        if (tokens == null) return;
         refreshed = true;
-        if (!_current(epoch)) return;
       }
       while (true) {
         try {
@@ -656,9 +727,9 @@ final class SyncConnectionController extends ChangeNotifier
             _publish(SyncConnectionPhase.signInAgain, rest: true);
             return;
           }
-          tokens = await _refresh(record, tokens!);
+          tokens = await _refresh(epoch, record, tokens!);
+          if (tokens == null) return;
           refreshed = true;
-          if (!_current(epoch)) return;
         }
       }
     } on DiscoveryFailure catch (failure) {
@@ -689,7 +760,10 @@ final class SyncConnectionController extends ChangeNotifier
 
   /// A `steps` refresh token goes only to the server's own origin; an `oidc`
   /// one only to the issuer's token endpoint kept from sign-in (D4, C5).
-  Future<SyncTokens> _refresh(
+  /// Null when Disconnect, Cancel, Change server or restore came first: the
+  /// answer is dropped and nothing is written.
+  Future<SyncTokens?> _refresh(
+    int epoch,
     SyncConnectionRecord record,
     SyncTokens tokens,
   ) async {
@@ -697,14 +771,44 @@ final class SyncConnectionController extends ChangeNotifier
         !record.address.sameOrigin(tokens.tokenEndpoint)) {
       throw const SyncTokenFailure(SyncTokenFailureKind.rejected);
     }
-    final fresh = await refreshSyncTokens(
-      tokens,
-      transportFor: _transportFor,
-      now: _now,
-    );
-    await _secrets.write(record.secretKey, fresh.toSecret());
+    final SyncTokens fresh;
+    SyncTransport? used;
+    try {
+      fresh = await refreshSyncTokens(
+        tokens,
+        transportFor: (origin) {
+          final transport = used = _transportFor(origin);
+          _refreshTransports.add(transport);
+          return transport;
+        },
+        now: _now,
+      );
+    } on SyncTokenFailure {
+      if (!_current(epoch)) return null;
+      rethrow;
+    } finally {
+      _refreshTransports.remove(used);
+    }
+    if (!_current(epoch)) return null;
+    // The old refresh token may already be spent: the new one is kept for
+    // this run even if the store refuses it.
     _tokens = fresh;
-    return fresh;
+    // Started now, while current: a later Disconnect's delete waits for it.
+    final write = _refreshWrite = _secrets.write(
+      record.secretKey,
+      fresh.toSecret(),
+    );
+    try {
+      await write;
+    } on Object {
+      // Sync keeps working until the app restarts; after a restart the stored,
+      // already rotated refresh token fails and the user signs in again.
+      if (!_current(epoch)) return null;
+      throw const SyncSecretStoreUnavailable();
+    } finally {
+      if (identical(_refreshWrite, write)) _refreshWrite = null;
+    }
+    return _current(epoch) ? fresh : null;
   }
 
   /// Ends any running attempt; the stored connection stays.

@@ -64,7 +64,7 @@ final class FakeSyncServer {
   (int, Object?)? Function(String? bearer)? session;
 
   /// Holds a call open until the test completes it.
-  Completer<void>? gateDiscovery, gateToken;
+  Completer<void>? gateDiscovery, gateToken, gateSession;
 
   final received = <Received>[];
   final _codes = <String, String>{};
@@ -139,6 +139,7 @@ final class FakeSyncServer {
           final (status, answer) = _token(form);
           return _send(request, status, answer);
         case '/alkion-sync/v1/session':
+          await gateSession?.future;
           final header = request.headers.value(HttpHeaders.authorizationHeader);
           final bearer = header != null && header.startsWith('Bearer ')
               ? header.substring(7)
@@ -345,11 +346,21 @@ final class MemorySecretStore implements SyncSecretStore {
   final writes = <String>[];
   final deletes = <String>[];
 
+  /// Holds the next writes until completed; [writePending] says one waits.
+  Completer<void>? gateWrite;
+  var writePending = false;
+
   @override
   Future<String?> read(SyncSecretKey key) async => values[key.storageKey];
 
   @override
   Future<void> write(SyncSecretKey key, String value) async {
+    final gate = gateWrite;
+    if (gate != null) {
+      writePending = true;
+      await gate.future;
+      writePending = false;
+    }
     writes.add(key.storageKey);
     values[key.storageKey] = value;
   }
