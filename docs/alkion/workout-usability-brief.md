@@ -3,13 +3,18 @@
 Parent: [development](development.md). Direction: [approved design](../specs/2026-11-01-usability-and-history-test.md).
 
 Operate mode: a person holding an Android phone between sets must find an exercise,
-adjust its current set, log it, rest and resume with the established focused card.
-The existing live-workout reference and shared rulers govern the visual hierarchy.
-One focused set, compact other rows, last-session context and pinned Log/Finish
-remain consistent across legacy and catalog exercises. Missing values stay unset.
+adjust its current set, log it, rest and resume with the established open set.
+The [live workout reference](../superpowers/specs/2026-09-24-live-set-focus-design.md)
+and shared rulers govern the visual hierarchy. One open set, compact other rows,
+last-session context and pinned Log/Finish remain consistent across exercises.
+A new set never opens empty: the plan's or history's value, else the last logged
+value of its kind in that exercise, else a seed of the required measurements
+(the plan's low rep end or 8, a load of 0). A logged seed is stored as if typed;
+stored evidence is never rewritten ([plan](../plans/2026-12-18-live-workout-usability.md)).
 
-Workout actions belong to the workout menu; setup/order/removal to the exercise;
-correction/warm-up/deletion to the set. Logged deletion confirms and offers Undo.
+Workout actions belong to the workout menu; adding sets and warm-ups, setup,
+order and removal to the exercise menu. A set has no menu: correction and
+deletion sit at the open set's foot. Logged deletion confirms and offers Undo.
 Catalog selection begins with results. Views and filters have separate scope.
 Training preferences own RIR, rep presentation and rest; Appearance owns units.
 
