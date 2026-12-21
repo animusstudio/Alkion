@@ -2146,10 +2146,38 @@ class ActiveSessionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ── Live set (in-memory focus; never persisted — recomputed on resume) ──
+  // ── Live set ───────────────────────────────────────────────────────────
+  //
+  // One source for "the set the log bar acts on": [liveSet]. The rest row's
+  // and the notification's next-set line read it through [nextPendingSet].
+  // Whether that set's editor is open is one more bit, [liveSetOpen], so at
+  // most one set is open and it is always the bar's set. The tapped set and
+  // the RIR strip are saved with the draft; open or closed is not.
 
   String? _focusedSetId;
   String? _rirPromptSetId;
+
+  /// Whether the live set's editor is open (plan 2026-12-18 D8). In memory
+  /// only: a resumed workout opens the bar's set. A log, an undo and a
+  /// removal leave it as it is, so with the set closed the next one stays
+  /// closed; only [closeLiveSet] closes and only [focusSet] opens.
+  bool _liveSetOpen = true;
+  bool get liveSetOpen => _liveSetOpen;
+
+  /// Whether the live set's values are on screen: its editor is open and its
+  /// exercise shows its sets. When false the log bar names the values (D9).
+  bool get liveSetShown {
+    final live = liveSet;
+    return live != null && _liveSetOpen && live.block.expanded;
+  }
+
+  /// Folds the open set into a row (a tap on its title row). The bar keeps
+  /// logging the same set. Nothing of this is saved.
+  void closeLiveSet() {
+    if (!_liveSetOpen) return;
+    _liveSetOpen = false;
+    _notify();
+  }
 
   /// Closes the RIR strip. It has no timer: only an action on another set or
   /// a change to the set list closes it.
@@ -2196,9 +2224,9 @@ class ActiveSessionController extends ChangeNotifier {
     return _firstPending();
   }
 
-  /// What the header's "Next ·" line names: the live set while it is still
-  /// to do, otherwise the first set still to do. A logged set open for
-  /// correction is never "next".
+  /// What the header's "Next ·" line and the notification name: the live set
+  /// while it is still to do, otherwise the first set still to do. A logged
+  /// set open for correction is never "next".
   LiveSet? get nextPendingSet {
     final live = liveSet;
     if (live != null && !live.set.done) {
@@ -2210,17 +2238,18 @@ class ActiveSessionController extends ChangeNotifier {
   /// The logged set whose RIR strip is open, or null.
   String? get rirPromptSetId => _rirPromptSetId;
 
-  /// Makes [set] the live set (a tap on its row). Closes the RIR strip: a
-  /// tap on another set moves on, and a tap on the prompted set turns it
-  /// into the live card.
+  /// Makes [set] the live set and opens it (a tap on its row, the closed
+  /// row of the live set included). Closes the RIR strip: a tap on another
+  /// set moves on, and a tap on the prompted set turns it into the open set.
   void focusSet(SetState set) {
     if (finishPending) {
       throw const StoreException('finish_retry_required');
     }
-    if (_focusedSetId == set.id && _rirPromptSetId == null) {
+    if (_focusedSetId == set.id && _rirPromptSetId == null && _liveSetOpen) {
       return;
     }
     _focusedSetId = set.id;
+    _liveSetOpen = true;
     _closeRirPrompt();
     notifyListeners();
   }
@@ -3045,6 +3074,7 @@ class ActiveSessionController extends ChangeNotifier {
     _logRest = null;
     _focusedSetId = null;
     _rirPromptSetId = null;
+    _liveSetOpen = true;
     _notify();
     return intent.action.target.id;
   }
@@ -3086,6 +3116,7 @@ class ActiveSessionController extends ChangeNotifier {
     _logRest = null;
     _focusedSetId = null;
     _rirPromptSetId = null;
+    _liveSetOpen = true;
     _savePending = false;
     _savedChanges = _changes;
     _notify();

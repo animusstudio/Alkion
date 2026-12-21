@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/domain/catalog_execution.dart';
@@ -5,6 +7,7 @@ import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/exercise_block.dart' show catalogTopForSet;
 
 import '../support/catalog_rows.dart';
+import '../support/fake_stores.dart';
 import '../support/screen_harness.dart' show syntheticLoadText;
 
 Exercise _ex(String id) =>
@@ -524,6 +527,151 @@ void main() {
       expandOnlyFirst(blocks);
       expect(blocks.map((b) => b.expanded), [true, false, false]);
       expandOnlyFirst([]); // no throw
+    });
+  });
+
+  // Plan 2026-12-18 D8: one more bit beside the live set says whether its
+  // editor is open. The open set is always the bar's set.
+  group('the open set', () {
+    test('starts open; closing keeps the bar\'s set and tells listeners '
+        'once', () {
+      final a = _b('a', work: [_s('a1'), _s('a2')]);
+      final c = _c([a]);
+      expect(c.liveSetOpen, isTrue);
+      expect(c.liveSetShown, isTrue);
+      var notified = 0;
+      c.addListener(() => notified++);
+      c.closeLiveSet();
+      expect(c.liveSetOpen, isFalse);
+      expect(c.liveSetShown, isFalse);
+      expect(c.liveSet!.set.id, 'a1');
+      expect(c.nextPendingSet!.set.id, 'a1');
+      expect(notified, 1);
+      c.closeLiveSet();
+      expect(notified, 1, reason: 'already closed');
+    });
+
+    test('a tap on a row opens that set: the closed live set again, or '
+        'another one, which becomes the bar\'s set', () {
+      final a = _b('a', work: [_s('a1'), _s('a2')]);
+      final c = _c([a]);
+      c.focusSet(a.workingSets.first);
+      var notified = 0;
+      c.addListener(() => notified++);
+      c.focusSet(a.workingSets.first);
+      expect(notified, 0, reason: 'open and focused already');
+      c.closeLiveSet();
+      c.focusSet(a.workingSets.first);
+      expect(c.liveSetOpen, isTrue);
+      expect(c.liveSet!.set.id, 'a1');
+      expect(notified, 2);
+      c.closeLiveSet();
+      c.focusSet(a.workingSets.last);
+      expect(c.liveSetOpen, isTrue);
+      expect(c.liveSet!.set.id, 'a2');
+    });
+
+    for (final (name, act, live)
+        in <
+          (String, void Function(ActiveSessionController, BlockState), String)
+        >[
+          ('a log', (c, a) => c.logLiveSet(), 'a2'),
+          (
+            'an undo',
+            (c, a) => c
+              ..logLiveSet()
+              ..undoLog(a.workingSets.first),
+            'a1',
+          ),
+          (
+            'Mark as not done',
+            (c, a) => c
+              ..logLiveSet()
+              ..markNotDone(a.workingSets.first),
+            'a1',
+          ),
+          ('a removal', (c, a) => c.removeSet(a, a.workingSets.first), 'a2'),
+          (
+            'a removal and its undo',
+            (c, a) {
+              final set = a.workingSets.first;
+              c.restoreSet(a, set, c.removeSet(a, set));
+            },
+            'a1',
+          ),
+          ('an added set', (c, a) => c.addSet(a), 'a1'),
+          ('closing the exercise', (c, a) => c.setExpanded(a, false), 'a1'),
+        ]) {
+      test('$name leaves the set closed when it was closed and open when '
+          'it was open', () {
+        for (final open in [false, true]) {
+          final a = _b('a', work: [_s('a1'), _s('a2'), _s('a3')]);
+          final c = _c([a]);
+          if (!open) c.closeLiveSet();
+          act(c, a);
+          expect(c.liveSetOpen, open, reason: '$name, open $open');
+          expect(c.liveSet!.set.id, live, reason: name);
+        }
+      });
+    }
+
+    test('the values are on screen only while the set is open in an open '
+        'exercise', () {
+      final a = _b('a', work: [_s('a1')]);
+      final c = _c([a]);
+      c.setExpanded(a, false);
+      expect(c.liveSetOpen, isTrue);
+      expect(c.liveSetShown, isFalse);
+      c.setExpanded(a, true);
+      expect(c.liveSetShown, isTrue);
+      c.closeLiveSet();
+      expect(c.liveSetShown, isFalse);
+      c.logLiveSet();
+      expect(c.liveSet, isNull);
+      expect(c.liveSetShown, isFalse);
+    });
+
+    test('open or closed is not in the draft and owes no save; a resumed '
+        'workout opens the bar\'s set', () async {
+      final store = FakeDraftStore();
+      final a = _b('a', work: [_s('a1', done: true), _s('a2'), _s('a3')]);
+      final c = ActiveSessionController(draftStore: store)
+        ..seedForTest(
+          SessionDraft(
+            templateId: null,
+            name: 'W',
+            focus: '',
+            startedAt: DateTime(2026, 9, 24, 10),
+            blocks: [a],
+          ),
+        );
+      addTearDown(c.dispose);
+      c.focusSet(a.workingSets.last);
+      await c.flushPersistence();
+      final saves = store.saveCount;
+      expect(saves, greaterThan(0));
+      final before = jsonEncode(c.snapshot().toJson());
+      c.closeLiveSet();
+      await c.flushPersistence();
+      expect(store.saveCount, saves, reason: 'closing a set is not saved');
+      expect(jsonEncode(c.snapshot().toJson()), before);
+
+      final resumed = ActiveSessionController()
+        ..seedForTest(
+          SessionDraft.fromJson(jsonDecode(before) as Map<String, dynamic>),
+        );
+      addTearDown(resumed.dispose);
+      expect(resumed.liveSetOpen, isTrue);
+      expect(resumed.liveSetShown, isTrue);
+    });
+
+    test('discard resets it', () async {
+      final c = _c([
+        _b('a', work: [_s('a1')]),
+      ]);
+      c.closeLiveSet();
+      await c.discard();
+      expect(c.liveSetOpen, isTrue);
     });
   });
 }
