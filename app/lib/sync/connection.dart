@@ -138,8 +138,10 @@ final class SyncConnectionController extends ChangeNotifier
   /// Refresh calls in flight; [_fence] closes them.
   final _refreshTransports = <SyncTransport>{};
 
-  /// The one latest action asked for while a sign-in was being stored; it
-  /// runs once the commit has finished, so a tap is never lost.
+  /// Asked for while a sign-in was being stored, run once the commit has
+  /// finished, so a tap is never lost: a Disconnect first, then the one
+  /// latest other action. A later request never replaces a Disconnect.
+  Completer<void>? _deferredDisconnect;
   Future<void> Function()? _deferred;
   Completer<void>? _deferredDone;
 
@@ -233,27 +235,53 @@ final class SyncConnectionController extends ChangeNotifier
     if (write != null) await write.catchError((Object _) {});
   }
 
-  /// Runs [action] after the running commit; a newer request replaces an
-  /// older one that has not run yet.
+  /// Runs [action] after the running commit (and after a Disconnect asked
+  /// for meanwhile); a newer request replaces an older one not run yet.
   Future<void> _afterCommit(Future<void> Function() action) {
-    final replaced = _deferredDone;
-    if (replaced != null && !replaced.isCompleted) replaced.complete();
+    _dropDeferred();
     final done = _deferredDone = Completer<void>();
     _deferred = action;
     return done.future;
   }
 
-  void _endCommit() {
-    _committing = false;
-    final action = _deferred, done = _deferredDone;
+  /// A Disconnect asked for during the commit: it is the latest request, so
+  /// an older pending action is dropped; later ones run after it.
+  Future<void> _disconnectAfterCommit() {
+    _dropDeferred();
+    return (_deferredDisconnect ??= Completer<void>()).future;
+  }
+
+  void _dropDeferred() {
+    final replaced = _deferredDone;
     _deferred = null;
     _deferredDone = null;
-    if (action == null || done == null) return;
-    unawaited(
-      Future.sync(action).whenComplete(() {
-        if (!done.isCompleted) done.complete();
-      }),
-    );
+    if (replaced != null && !replaced.isCompleted) replaced.complete();
+  }
+
+  void _endCommit() {
+    _committing = false;
+    final disconnectDone = _deferredDisconnect;
+    final action = _deferred, done = _deferredDone;
+    _deferredDisconnect = null;
+    _deferred = null;
+    _deferredDone = null;
+    if (disconnectDone == null && action == null) return;
+    unawaited(() async {
+      if (disconnectDone != null) {
+        try {
+          await disconnect();
+        } finally {
+          disconnectDone.complete();
+        }
+      }
+      if (action != null && done != null) {
+        try {
+          await action();
+        } finally {
+          if (!done.isCompleted) done.complete();
+        }
+      }
+    }());
   }
 
   void _closeTransport() {
@@ -632,7 +660,7 @@ final class SyncConnectionController extends ChangeNotifier
   /// (C8).
   Future<void> disconnect() async {
     if (_closed) return;
-    if (_committing) return _afterCommit(disconnect);
+    if (_committing) return _disconnectAfterCommit();
     _fence();
     _server = null;
     _discovery = null;

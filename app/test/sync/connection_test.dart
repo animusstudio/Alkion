@@ -680,4 +680,108 @@ void main() {
       expect(c.connection!.identity.serverId, 'other');
     });
   });
+
+  group('final review', () {
+    Iterable<Received> refreshes(FakeSyncServer server) => server
+        .calls('/sign-in/token')
+        .where((r) => r.form['grant_type'] == 'refresh_token');
+
+    /// Starts a steps sign-in to [server] and holds it in the commit, at the
+    /// token write. Returns the running sign-in and the gate to release.
+    Future<(Future<void>, Completer<void>)> holdCommit(
+      SyncConnectionController c,
+      FakeSyncServer server,
+    ) async {
+      final gate = secrets.gateWrite = Completer();
+      await c.connect(server.address);
+      c.acceptHttpWarning();
+      final running = c.chooseMethod(SyncSignInMethod.steps);
+      await until(() => secrets.writePending);
+      return (running, gate);
+    }
+
+    test('a Disconnect asked for during the commit is not replaced by a '
+        'later Cancel or restore', () async {
+      final server = await fake();
+      final c = controller();
+      final (running, gate) = await holdCommit(c, server);
+      final disconnecting = c.disconnect();
+      final cancelling = c.cancel();
+      final restoring = c.restore();
+      secrets.gateWrite = null;
+      gate.complete();
+      await running;
+      await Future.wait([disconnecting, cancelling, restoring]);
+      expect(c.phase, SyncConnectionPhase.disconnected);
+      expect(secrets.values, isEmpty);
+      expect((await stored())!.signedIn, isFalse);
+    });
+
+    test('connect after a Disconnect asked for during the commit runs after '
+        'it', () async {
+      final server = await fake();
+      final other = await fake(serverId: 'other');
+      final c = controller();
+      final (running, gate) = await holdCommit(c, server);
+      final disconnecting = c.disconnect();
+      final connecting = c.connect(other.address);
+      secrets.gateWrite = null;
+      gate.complete();
+      await running;
+      await Future.wait([disconnecting, connecting]);
+      expect(c.phase, SyncConnectionPhase.choosingMethod);
+      expect(c.server!.identity.serverId, 'other');
+      expect(secrets.values, isEmpty);
+      expect((await stored())!.signedIn, isFalse);
+    });
+
+    test(
+      'a refreshed token the store refuses stays usable for the run',
+      () async {
+        final server = await fake();
+        final c = controller();
+        await signIn(c, server.address);
+        final key = c.connection!.secretKey.storageKey;
+        final kept = secrets.values[key];
+        server.access.clear();
+        secrets.failNextWrite = true;
+        await c.checkSession();
+        expect(
+          (c.phase, c.error),
+          (
+            SyncConnectionPhase.failed,
+            SyncConnectionError.secureStorageUnavailable,
+          ),
+        );
+        expect(refreshes(server), hasLength(1));
+        expect(secrets.values[key], kept, reason: 'the store is unchanged');
+        expect((await stored())!.signedIn, isTrue);
+        // The new token, held in memory, still opens the session.
+        await c.checkSession();
+        expect(c.phase, SyncConnectionPhase.connected);
+        expect(refreshes(server), hasLength(1));
+      },
+    );
+
+    test('Disconnect during a refresh write deletes after it', () async {
+      final server = await fake();
+      final c = controller();
+      await signIn(c, server.address);
+      server.access.clear();
+      final gate = secrets.gateWrite = Completer();
+      final checking = c.checkSession();
+      await until(() => secrets.writePending);
+      final deletes = secrets.deletes.length;
+      final disconnecting = c.disconnect();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(secrets.deletes, hasLength(deletes), reason: 'waits the write');
+      secrets.gateWrite = null;
+      gate.complete();
+      await disconnecting;
+      await checking;
+      expect(secrets.deletes, hasLength(deletes + 1));
+      expect(secrets.values, isEmpty);
+      expect(c.phase, SyncConnectionPhase.disconnected);
+    });
+  });
 }

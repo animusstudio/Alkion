@@ -350,6 +350,9 @@ final class MemorySecretStore implements SyncSecretStore {
   Completer<void>? gateWrite;
   var writePending = false;
 
+  /// Refuses the next write, once, as the OS store would.
+  var failNextWrite = false;
+
   @override
   Future<String?> read(SyncSecretKey key) async => values[key.storageKey];
 
@@ -360,6 +363,10 @@ final class MemorySecretStore implements SyncSecretStore {
       writePending = true;
       await gate.future;
       writePending = false;
+    }
+    if (failNextWrite) {
+      failNextWrite = false;
+      throw const SyncSecretStoreUnavailable();
     }
     writes.add(key.storageKey);
     values[key.storageKey] = value;
