@@ -859,7 +859,9 @@ final syncEngineMigrationStatements = <String>[
     profile_id TEXT NOT NULL, change_id TEXT NOT NULL, account_ref INTEGER NOT NULL,
     collection TEXT NOT NULL $_syncCollections, wire_id TEXT NOT NULL,
     base_version TEXT, change_bytes BLOB NOT NULL, local_revisions BLOB NOT NULL,
-    frozen_at TEXT NOT NULL, PRIMARY KEY(profile_id,change_id),
+    frozen_at TEXT NOT NULL, base_deleted INTEGER CHECK(base_deleted IN (0,1)),
+    CHECK(base_version IS NOT NULL OR base_deleted IS NULL),
+    PRIMARY KEY(profile_id,change_id),
     FOREIGN KEY(profile_id,account_ref) REFERENCES sync_accounts(profile_id,account_ref) DEFERRABLE INITIALLY DEFERRED)''',
   'CREATE INDEX sync_changes_record ON sync_changes(profile_id,account_ref,collection,wire_id)',
   '''CREATE TABLE sync_change_answers (
@@ -884,6 +886,7 @@ final syncEngineMigrationStatements = <String>[
     revision INTEGER NOT NULL, server_address TEXT NOT NULL, server_id TEXT NOT NULL,
     account_id TEXT NOT NULL, collection TEXT NOT NULL $_syncCollections,
     wire_id TEXT NOT NULL, server_version TEXT NOT NULL, applied_at TEXT NOT NULL,
+    edited_at TEXT,
     PRIMARY KEY(profile_id,kind,record_id,revision),
     FOREIGN KEY(profile_id,kind,record_id,revision) REFERENCES record_revisions(profile_id,kind,record_id,revision) DEFERRABLE INITIALLY DEFERRED)''',
   '''CREATE TABLE sync_setting_revisions (

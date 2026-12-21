@@ -56,7 +56,11 @@ final class SyncLocalBody {
   /// has its last body.
   final bool deleted;
 
-  /// When the user made the last edit of this state.
+  /// When the user made the last edit of this state. A format may give
+  /// the time the record's newest revision was written: for a state that a
+  /// server record wrote and the user has not edited since, the engine
+  /// sends that record's own edit time instead, which the store keeps with
+  /// the revision ([ServerWrittenCopy.editedAt]).
   final DateTime editedAt;
 }
 
@@ -163,6 +167,15 @@ final class SyncOwnRevision {
 /// ([SyncApplyRefused.unknownVersion]). The engine then keeps the server's
 /// copy aside with the reason `unknownBody`, marks the record, applies none
 /// of it and sends no change of that record while the copy stays.
+///
+/// A format checks, then refuses or writes. What it cannot apply it
+/// refuses ([SyncApplyRefused]); an error it throws in [read], [wireIdOf],
+/// [localIdFor], [apply] or [hide] is taken as a fault of that one record,
+/// which is set aside while the rest of the page goes on. It never lets a
+/// statement the database aborts (a constraint, a trigger, a missing row)
+/// escape as its way of refusing: that is a failure of the store
+/// ([SyncStorage.isStoreFailure]), which ends the whole cycle, marks no
+/// record and is tried again by the next cycle.
 abstract interface class SyncBodyFormat<D> {
   SyncCollection get collection;
 

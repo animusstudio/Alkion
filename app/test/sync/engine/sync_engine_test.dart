@@ -249,10 +249,7 @@ void main() {
   Future<String> idOf(Phone phone, String muscle) async =>
       (await phone.targetOf(muscle))!['id'] as String;
 
-  Future<List<String>> marks(Phone phone) async => [
-    for (final mark in (await phone.engine.status()).marks)
-      '${mark.kind.name} ${mark.collection.name}/${mark.wireId} ${mark.reason}',
-  ];
+  Future<List<String>> marks(Phone phone) => phone.marks();
 
   group('answers', () {
     test('E-A7 a rejected change keeps the record, is marked with its reason, '
@@ -599,8 +596,9 @@ void main() {
       expect(c.api.pushBytes, everyElement(lessThanOrEqualTo(65536)));
       // Over the change limit: rejected here, never sent.
       expect(jsonEncode(c.api.pushes), isNot(contains(wire('large'))));
-      expect(await marks(c), ['rejected exercises/${wire('large')} too_large']);
-      expect(await c.drift(), isEmpty);
+      final large = 'rejected exercises/${wire('large')} too_large';
+      expect(await marks(c), [large]);
+      expect(await c.drift(marks: [large]), isEmpty);
     });
 
     test(
@@ -907,7 +905,16 @@ void main() {
       final calls = b.api.calls.length;
       await b.synced();
       expect(b.api.calls.sublist(calls), ['session', 'feed']);
-      expect(await b.drift(), isEmpty);
+      expect(
+        await b.drift(
+          marks: [
+            'keptAside exercises/$bad malformedBody',
+            'keptAside exercises/${wire('arms')} unknownBody',
+            'keptAside exercises/${wire('core')} malformedBody',
+          ],
+        ),
+        isEmpty,
+      );
 
       // A new engine tries every copy again; the one that failed applies.
       b.restart();

@@ -54,6 +54,7 @@ final class ServerRecordSource {
     required this.wireId,
     required this.serverVersion,
     required this.appliedAt,
+    this.editedAt,
   });
   final String serverAddress;
   final String serverId;
@@ -61,10 +62,16 @@ final class ServerRecordSource {
   final String collection;
   final String wireId;
 
-  /// The version applied; empty when the server named none (a local copy
-  /// hidden after a `duplicate` answer whose other record was not seen yet).
+  /// The version applied; for a local copy hidden after a `duplicate`
+  /// answer, the version of the record it was hidden in favour of.
   final String serverVersion;
   final DateTime appliedAt;
+
+  /// The server record's own edit time (its envelope's `edited_at`): what
+  /// the record is sent with again while the user has not edited it since.
+  /// Null when the revision is not a server record's content (a local copy
+  /// hidden after a `duplicate` answer).
+  final DateTime? editedAt;
 }
 
 /// A UTC instant with millisecond precision, `YYYY-MM-DDThh:mm:ss.sssZ`

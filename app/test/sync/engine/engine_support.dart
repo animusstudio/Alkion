@@ -151,6 +151,16 @@ abstract base class _RowFormat implements SyncBodyFormat<LocalTransaction> {
   /// Local IDs whose read throws.
   final failRead = <String>{};
 
+  /// Wire IDs whose apply makes the database abort a statement: a failure
+  /// of the store, not of the record.
+  final failStore = <String>{};
+
+  /// Wire IDs the format fails to find a local record for.
+  final failLocate = <String>{};
+
+  /// Wire IDs no local record speaks for now, whatever the store holds.
+  final unspoken = <String>{};
+
   RecordKind get _kind;
   String get _table;
   String get _keyColumn;
@@ -180,6 +190,8 @@ abstract base class _RowFormat implements SyncBodyFormat<LocalTransaction> {
 
   @override
   Future<String?> localIdFor(LocalTransaction tx, String wireId) async {
+    if (failLocate.contains(wireId)) throw StateError('stand-in fault');
+    if (unspoken.contains(wireId)) return null;
     if (!derived) {
       return (await tx.record(_ref(tx, wireId))) == null ? null : wireId;
     }
@@ -260,6 +272,9 @@ abstract base class _RowFormat implements SyncBodyFormat<LocalTransaction> {
     String? localId,
   }) async {
     if (failApply.contains(record.wireId)) throw StateError('stand-in fault');
+    if (failStore.contains(record.wireId)) {
+      await tx.execute('INSERT INTO no_such_table VALUES(1)');
+    }
     final body = record.body;
     final refusal = check(body);
     if (refusal != null) return refusal;
@@ -626,14 +641,26 @@ final class ScriptedApi implements SyncApi {
   SyncSessionInfo Function(SyncSessionInfo session)? onSession;
   SyncFeedPage Function(SyncFeedPage page)? onFeed;
 
+  /// Called with the decoded changes of a push before it is forwarded, and
+  /// with the limit of a feed request: throwing a [SyncApiFailure] there is
+  /// the server's answer to that request.
+  void Function(List<Map<String, Object?>> changes)? onPush;
+  void Function(int limit)? onFeedRequest;
+
+  /// The limit of every feed request.
+  final feedLimits = <int>[];
+
   /// Wire IDs whose changes are not forwarded and answered `rejected`
   /// with these members.
   final reject = <String, Map<String, Object?>>{};
   bool refreshes = false;
   int reauthorizations = 0;
 
+  /// When set, the most bytes a request body may have on this transport.
+  int? requestLimit;
+
   @override
-  int get maxRequestBytes => inner.maxRequestBytes;
+  int get maxRequestBytes => requestLimit ?? inner.maxRequestBytes;
 
   Future<T> _run<T>(String call, Future<T> Function() request) async {
     calls.add(call);
@@ -657,6 +684,7 @@ final class ScriptedApi implements SyncApi {
             jsonDecode(utf8.decode(bytes)) as Map<String, Object?>,
         ];
         pushes.add(decoded);
+        onPush?.call(decoded);
         pushBytes.add(
           14 +
               changes.fold<int>(0, (n, c) => n + c.length) +
@@ -696,6 +724,8 @@ final class ScriptedApi implements SyncApi {
     String? cursor,
     required int limit,
   }) => _run('feed', () async {
+    feedLimits.add(limit);
+    onFeedRequest?.call(limit);
     final page = await inner.feed(epoch, cursor: cursor, limit: limit);
     return onFeed?.call(page) ?? page;
   });
@@ -729,6 +759,26 @@ final class ScriptedApi implements SyncApi {
     return refreshes;
   }
 }
+
+/// [session] with other collections or limits: a server that changed its
+/// mind between two session reads.
+SyncSessionInfo sessionWith(
+  SyncSessionInfo session, {
+  Map<SyncCollection, bool>? collections,
+  int? maxRequestBytes,
+  int? maxChanges,
+  int? maxChangeBytes,
+}) => SyncSessionInfo(
+  accountId: session.accountId,
+  collections: collections ?? session.collections,
+  limits: SyncSessionLimits(
+    maxRequestBytes: maxRequestBytes ?? session.limits.maxRequestBytes,
+    maxChanges: maxChanges ?? session.limits.maxChanges,
+    maxChangeBytes: maxChangeBytes ?? session.limits.maxChangeBytes,
+    maxFetch: session.limits.maxFetch,
+  ),
+  epoch: session.epoch,
+);
 
 final class InjectedFault implements Exception {
   const InjectedFault();
@@ -765,6 +815,11 @@ final class FaultyStorage implements SyncStorage<LocalTransaction> {
   Future<T> transaction<T>(
     Future<T> Function(SyncStorageWriter sync, LocalTransaction records) body,
   ) => inner.transaction((sync, tx) => body(_FaultyWriter(sync, plan), tx));
+
+  /// An injected fault is the app being killed: never a record's fault.
+  @override
+  bool isStoreFailure(Object error) =>
+      error is InjectedFault || inner.isStoreFailure(error);
 }
 
 final class _FaultyWriter implements SyncStorageWriter {
@@ -831,8 +886,9 @@ final class _FaultyWriter implements SyncStorageWriter {
     String wireId,
     String serverVersion,
     DateTime at,
-    Future<T> Function() write,
-  ) async {
+    Future<T> Function() write, {
+    DateTime? editedAt,
+  }) async {
     // After the record's rows were written: the page must roll back whole.
     final result = await w.asServerRecord(
       key,
@@ -841,6 +897,7 @@ final class _FaultyWriter implements SyncStorageWriter {
       serverVersion,
       at,
       write,
+      editedAt: editedAt,
     );
     plan.point();
     return result;
@@ -863,6 +920,11 @@ final class _FaultyWriter implements SyncStorageWriter {
   @override
   Future<ChangedRecords> changedSince(RevisionPosition from) =>
       w.changedSince(from);
+  @override
+  Future<List<SyncLocalRecord>> everyRecord() => w.everyRecord();
+  @override
+  Future<ServerWrittenCopy?> serverCopyOf(SyncLocalRecord record) =>
+      w.serverCopyOf(record);
   @override
   Future<Map<String, FinishTimeEvidence>> finishTimes(
     Iterable<String> workoutIds,
@@ -1025,6 +1087,25 @@ final class Phone {
     await transport.close();
     await store.close();
     await root.delete(recursive: true);
+  }
+
+  /// What a restored backup holds: every record with its history and where
+  /// each revision came from, and no sync state (in the order
+  /// `purgeSyncState` removes it). The next engine meets the server anew.
+  Future<void> forgetSyncState() async {
+    await store.writeTransaction((tx) async {
+      for (final table in const [
+        'sync_accounts',
+        'sync_change_states',
+        'sync_change_answers',
+        'sync_changes',
+        'sync_records',
+        'sync_kept_aside',
+      ]) {
+        await tx.execute('DELETE FROM $table');
+      }
+    });
+    restart();
   }
 
   // ------------------------------------------------------- local records
@@ -1211,13 +1292,68 @@ final class Phone {
     return all;
   }
 
+  /// The engine's marks as text: `kind collection/id reason`.
+  Future<List<String>> marks() async => [
+    for (final mark in (await engine.status()).marks)
+      '${mark.kind.name} ${mark.collection.name}/${mark.wireId} ${mark.reason}',
+  ];
+
+  /// The edit time the server must hold for a record it holds at [version]
+  /// when this phone knows it: the time of the server record the phone's
+  /// newest revision was written from, or the time this phone sent in the
+  /// change without a base that made that version (with a base a merging
+  /// server may keep the other side's later time). Null for a record met
+  /// with the same content on both sides, where each side keeps its own
+  /// time.
+  Future<String?> _knownEditTime(
+    SyncRecordState state,
+    SyncLocalRecord local,
+    String version,
+  ) => storage.read((sync) async {
+    final copy = await sync.serverCopyOf(local);
+    if (copy != null &&
+        copy.serverVersion == version &&
+        copy.editedAt != null) {
+      return utcMillis(copy.editedAt!);
+    }
+    for (final change in (await sync.changes(account)).reversed) {
+      if (change.collection != state.collection ||
+          change.wireId != state.wireId ||
+          change.answer == null) {
+        continue;
+      }
+      final answer = jsonDecode(utf8.decode(change.answer!)) as Map;
+      final record = answer['record'];
+      if (answer['result'] != 'applied' ||
+          record is! Map ||
+          record['version'] != version ||
+          change.baseVersion != null) {
+        return null;
+      }
+      return (jsonDecode(utf8.decode(change.bytes)) as Map)['edited_at']
+          as String;
+    }
+    return null;
+  });
+
   /// Every difference between this phone and the server for the usable
-  /// collections (E-A32), except records the engine marks: IDs, versions,
-  /// deleted flags and bodies. Empty means no drift.
-  Future<List<String>> drift() async {
+  /// collections (E-A32): IDs, versions, deleted flags, bodies and, where
+  /// this phone knows it, the edit time. Empty means no drift. A scenario
+  /// that ends with marked records names each mark in [marks], as
+  /// [Phone.marks] writes them: a mark it did not name is a difference, and
+  /// so is a named mark that is not there. Only a record with a named mark
+  /// may differ from the server.
+  Future<List<String>> drift({List<String> marks = const []}) async {
     final differences = <String>[];
     final server = await serverRecords();
     final status = await engine.status();
+    final actual = await this.marks();
+    for (final mark in actual) {
+      if (!marks.contains(mark)) differences.add('unexpected mark: $mark');
+    }
+    for (final mark in marks) {
+      if (!actual.contains(mark)) differences.add('missing mark: $mark');
+    }
     final marked = {
       for (final mark in status.marks) '${mark.collection.name}/${mark.wireId}',
     };
@@ -1248,18 +1384,32 @@ final class Phone {
             'deleted ${body?.deleted}, server '
             '${canonicalJson(record.body, strict: false)} deleted ${record.deleted}',
           );
+          continue;
+        }
+        final known = await _knownEditTime(state, local!, record.version);
+        if (known != null && known != record.editedAt) {
+          differences.add(
+            '${entry.key}: phone knows the edit time $known, '
+            'server ${record.editedAt}',
+          );
         }
       }
     }
     // Every local record that travels is on the server, or marked.
-    for (final format in formats.whereType<_RowFormat>()) {
-      for (final row in await rows(format._table)) {
-        final body = await built(format.localKind, row['id'] as String);
-        if (body == null) continue;
-        final key = '${format.collection.name}/${body.wireId}';
-        if (!seen.contains(key) && !marked.contains(key)) {
-          differences.add('$key: only on the phone');
-        }
+    final travelling = <(SyncBodyFormat<LocalTransaction>, String)>[
+      for (final format in formats.whereType<_RowFormat>())
+        for (final row in await rows(format._table))
+          (format, row['id'] as String),
+      for (final format in formats)
+        if (format.localKind == SyncLocalKind.setting)
+          for (final key in syncedSettingKeys.keys) (format, key),
+    ];
+    for (final (format, id) in travelling) {
+      final body = await built(format.localKind, id);
+      if (body == null) continue;
+      final key = '${format.collection.name}/${body.wireId}';
+      if (!seen.contains(key) && !marked.contains(key)) {
+        differences.add('$key: only on the phone');
       }
     }
     if (status.waiting != 0) differences.add('${status.waiting} waiting');

@@ -1476,7 +1476,7 @@ final class LocalTransaction extends LocalRead {
     );
     if (source != null) {
       await execute(
-        'INSERT INTO sync_revision_origins VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO sync_revision_origins VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
         [
           profileId,
           ref.kind.name,
@@ -1489,6 +1489,7 @@ final class LocalTransaction extends LocalRead {
           source.wireId,
           source.serverVersion,
           utcMillis(source.appliedAt),
+          source.editedAt == null ? null : utcMillis(source.editedAt!),
         ],
       );
     }

@@ -208,8 +208,10 @@ final class SyncStatus {
   final int waiting;
 
   /// Local records edited since a cycle last read the history, without a
-  /// change yet: what an offline phone still has to send. Counted before
-  /// the session says which collections travel.
+  /// change yet: what an offline phone still has to send. Before a first
+  /// connection it counts every record not settled with this server,
+  /// whoever wrote it. Counted before the session says which collections
+  /// travel.
   final int unread;
   final List<SyncMark> marks;
 }
@@ -254,6 +256,12 @@ final class _Run extends _Step {
   late SyncSessionInfo session;
   late Map<SyncCollection, bool> usable;
   bool firstConnection = false, fullCheck = false, limitsReread = false;
+
+  /// A `duplicate` answer came in this cycle.
+  bool duplicates = false;
+
+  /// Records to fetch again once the changes are out ([SyncEngine._settle]).
+  final recheck = <SyncRecordRef>{};
   int heldBack = 0;
   String get epoch => session.epoch;
   SyncSessionLimits get limits => session.limits;
@@ -580,6 +588,9 @@ final class SyncEngine<D> {
   /// Runs one transactional step. When a format failed on one record, the
   /// transaction has rolled back with nothing written; the step runs again
   /// with that record set aside, so one bad record never blocks the rest.
+  /// A failure of the store itself ([SyncStorage.isStoreFailure]) is no
+  /// record's fault, wherever it surfaced: it ends the cycle and nothing is
+  /// set aside or marked.
   Future<_Step> _step(_Run run, Future<void> Function(_Step step) body) async {
     while (true) {
       _faultRecord = null;
@@ -592,7 +603,8 @@ final class SyncEngine<D> {
           _applied.add(List.unmodifiable(step.records));
         }
         return step;
-      } catch (_) {
+      } catch (error) {
+        if (storage.isStoreFailure(error)) rethrow;
         final record = _faultRecord, local = _faultLocal;
         final fresh =
             (record != null && _unappliable.add(record)) ||
@@ -621,14 +633,7 @@ final class SyncEngine<D> {
     if (before != null) throw _Paused(before);
 
     final session = await _call(api.session);
-    if (session.accountId != account.accountId) {
-      throw const _Paused(SyncPauseReason.otherAccount);
-    }
-    run.session = session;
-    run.usable = {
-      for (final entry in session.collections.entries)
-        if (_byCollection.containsKey(entry.key)) entry.key: entry.value,
-    };
+    _useSession(run, session);
 
     // The account row and the epoch (protocol 11).
     var own = await storage.read((sync) => sync.account(account));
@@ -683,6 +688,7 @@ final class SyncEngine<D> {
     }
 
     await _push(run);
+    if (run.recheck.isNotEmpty) await _fetch(run, run.recheck.toList());
     await _feed(run);
 
     if (!checkedAll) {
@@ -703,6 +709,7 @@ final class SyncEngine<D> {
     }
 
     await _retryKeptAside(run);
+    await _hideDuplicates(run);
 
     final at = _now();
     await storage.transaction((sync, _) async {
@@ -711,13 +718,43 @@ final class SyncEngine<D> {
     });
   }
 
+  /// Takes what a session document says for the rest of the cycle: the
+  /// limits and which collections travel.
+  void _useSession(_Run run, SyncSessionInfo session) {
+    if (session.accountId != account.accountId) {
+      throw const _Paused(SyncPauseReason.otherAccount);
+    }
+    run.session = session;
+    run.usable = {
+      for (final entry in session.collections.entries)
+        if (_byCollection.containsKey(entry.key)) entry.key: entry.value,
+    };
+  }
+
+  /// After a 413: reads the session again, once per cycle, for the limits
+  /// that hold now (protocol 12).
+  Future<void> _rereadSession(_Run run) async {
+    run.limitsReread = true;
+    final session = await _call(api.session);
+    if (session.epoch != run.epoch) {
+      throw SyncApiFailure(
+        SyncApiFailureKind.epochMismatch,
+        epoch: session.epoch,
+      );
+    }
+    _useSession(run, session);
+  }
+
   // ---------------------------------------------------------------- epoch
 
   /// The epoch changed (protocol 11): the cursor and every last-seen
   /// version are forgotten, unanswered changes are retired (they stay in
   /// the history) and the next cycle is a first connection, which sends
-  /// their records again as new changes. No record, no kept-aside copy and
-  /// no local revision is deleted.
+  /// their records again as new changes. The server copies kept aside go
+  /// too: their versions name the old epoch's records, and a server may use
+  /// the same version text again for other content; the first connection
+  /// fetches what the server holds now. No record and no local revision is
+  /// deleted.
   Future<SyncAccountState> _forgetEpoch(
     SyncStorageWriter sync,
     SyncAccountState own,
@@ -726,6 +763,9 @@ final class SyncEngine<D> {
     final at = _now();
     for (final change in await sync.changes(account, states: _unanswered)) {
       await sync.retire(change.changeId, at);
+    }
+    for (final copy in await sync.keptAside(account)) {
+      await sync.dropKeptAside(account, copy.collection, copy.wireId);
     }
     for (final state in await sync.records(account)) {
       if (state.serverVersion == null &&
@@ -762,7 +802,9 @@ final class SyncEngine<D> {
   /// Finds the local records with a revision the engine has not read (plan
   /// E4) and freezes a change for each one that differs from its settled
   /// state. [enumerate] names collections whose every local record is
-  /// looked at: on a first connection, and when a collection newly appears.
+  /// looked at, whoever wrote it: on a first connection, and when a
+  /// collection newly appears. A record this phone only ever downloaded
+  /// from another server is the phone's data there and is sent too.
   Future<void> _detect(_Run run, Set<SyncCollection> enumerate) async {
     final plan = await storage.read((sync) async {
       final own = (await sync.account(account))!;
@@ -779,10 +821,9 @@ final class SyncEngine<D> {
       final records = <SyncLocalRecord>{...changed.records};
       if (enumerate.isNotEmpty) {
         final kinds = {for (final c in enumerate) _byCollection[c]!.localKind};
-        final all = from == RevisionPosition.start
-            ? changed
-            : await sync.changedSince(RevisionPosition.start);
-        records.addAll(all.records.where((r) => kinds.contains(r.kind)));
+        records.addAll(
+          (await sync.everyRecord()).where((r) => kinds.contains(r.kind)),
+        );
         for (final state in await sync.records(account)) {
           final local = state.local;
           if (local != null && enumerate.contains(state.collection)) {
@@ -869,6 +910,35 @@ final class SyncEngine<D> {
       return read;
     });
     if (built == null) return;
+    final base = state?.serverVersion;
+    final baseDeleted = base == null ? null : state?.serverDeleted ?? false;
+    // Without a base, the server's copy that waits aside is all the phone
+    // knows of the server's record.
+    SyncWireRecord? waiting;
+    if (base == null) {
+      final kept = await sync.keptAsideCopy(account, collection, wireId);
+      waiting = kept == null ? null : _keptRecord(kept);
+    }
+    // The phone holds only an earlier copy of that record and nothing of
+    // its own: there is nothing to send, and the copy applies when it can
+    // ([_incoming]).
+    if (waiting != null &&
+        await _earlierCopy(sync, local, collection, waiting, built)) {
+      return;
+    }
+    // A record the server holds deleted is revived with `restore`, never
+    // `put` (protocol 8.1). Without a base that is a first connection, or
+    // the one after an epoch change, which met the record deleted on the
+    // server while it is live here: no delete comes out of a first
+    // connection (protocol 15).
+    final revive =
+        baseDeleted == true ||
+        (base == null && !built.deleted && waiting?.deleted == true);
+    // What the user has not edited since a server record wrote it is that
+    // record, and keeps its edit time: the time it was written here would
+    // make an old copy look like the latest edit to another server.
+    final editedAt =
+        (await sync.serverCopyOf(local))?.editedAt ?? built.editedAt;
     final changeId = _newChangeId();
     final bytes = await _reading(
       local,
@@ -876,13 +946,11 @@ final class SyncEngine<D> {
         'change_id': changeId,
         'collection': collection.name,
         'id': wireId,
-        'base_version': state?.serverVersion,
-        'edited_at': _instant(built.editedAt),
-        // A record the server holds deleted is revived with `restore`,
-        // never `put` (protocol 8.1).
+        'base_version': base,
+        'edited_at': _instant(editedAt),
         'kind': built.deleted
             ? 'delete'
-            : state?.serverDeleted == true
+            : revive
             ? 'restore'
             : 'put',
         'body': built.body,
@@ -895,7 +963,8 @@ final class SyncEngine<D> {
         changeId: changeId,
         collection: collection,
         wireId: wireId,
-        baseVersion: state?.serverVersion,
+        baseVersion: base,
+        baseDeleted: baseDeleted,
         bytes: bytes,
         localRevisions: current,
         frozenAt: at,
@@ -957,6 +1026,16 @@ final class SyncEngine<D> {
     return body is Map<String, Object?> ? body : const {};
   }
 
+  /// The records [change] references; a format that fails here names none.
+  List<SyncRecordRef> _referencesOf(FrozenChange change) {
+    try {
+      return _byCollection[change.collection]?.referencesOf(_bodyOf(change)) ??
+          const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// Sends every change without an answer, in the order the protocol asks
   /// for and within the session's limits. A change whose answer was lost
   /// goes again with the same bytes. An edit made while a change was out is
@@ -1003,10 +1082,7 @@ final class SyncEngine<D> {
           final go = <FrozenChange>[];
           for (final change in changes) {
             var hold = false;
-            final references = _byCollection[change.collection]!.referencesOf(
-              _bodyOf(change),
-            );
-            for (final ref in references) {
+            for (final ref in _referencesOf(change)) {
               final state = await sync.record(
                 account,
                 ref.collection,
@@ -1033,7 +1109,10 @@ final class SyncEngine<D> {
     }
   }
 
-  /// Splits [changes] into requests within the limits and sends them.
+  /// Splits [changes] into requests within the limits and sends them. The
+  /// limits are those of the session now: a change frozen under a larger
+  /// limit, or one that fits no request on its own, is not sent and is
+  /// marked rejected `too_large` (protocol 8.5), until the record is edited.
   Future<int> _send(_Run run, List<FrozenChange> changes) async {
     // `{"changes":[` + `]}`, and one comma between two changes.
     const overhead = 14;
@@ -1042,6 +1121,13 @@ final class SyncEngine<D> {
     var batch = <FrozenChange>[];
     var size = overhead;
     for (final change in changes) {
+      // The session read again may name fewer collections.
+      if (run.usable[change.collection] != true) continue;
+      if (change.bytes.length > run.limits.maxChangeBytes ||
+          overhead + change.bytes.length > maxBytes) {
+        await _settleLocally(run, change, 'too_large');
+        continue;
+      }
       final add = change.bytes.length + (batch.isEmpty ? 0 : 1);
       if (batch.isNotEmpty &&
           (batch.length >= run.limits.maxChanges || size + add > maxBytes)) {
@@ -1091,15 +1177,7 @@ final class SyncEngine<D> {
       if (failure.kind == SyncApiFailureKind.tooLarge) {
         // 413: read the session again and send less (protocol 12).
         if (!run.limitsReread) {
-          run.limitsReread = true;
-          final session = await _call(api.session);
-          if (session.epoch != run.epoch) {
-            throw SyncApiFailure(
-              SyncApiFailureKind.epochMismatch,
-              epoch: session.epoch,
-            );
-          }
-          run.session = session;
+          await _rereadSession(run);
           return _send(run, live);
         }
         if (alone) return _settleLocally(run, live.single, 'too_large');
@@ -1220,8 +1298,16 @@ final class SyncEngine<D> {
           missingSince: null,
         );
         // The server now holds this phone's state: an older copy kept
-        // aside is behind it.
-        if (kept != null) await sync.dropKeptAside(account, collection, wireId);
+        // aside is behind it. A copy of another version may also be ahead
+        // of it (the answer of a change sent again is the first one, with
+        // the record as it was then), and the feed is past it: the record
+        // is fetched again after the push.
+        if (kept != null) {
+          await sync.dropKeptAside(account, collection, wireId);
+          if (kept.serverVersion != record.version) {
+            run.recheck.add(SyncRecordRef(collection, wireId));
+          }
+        }
       case 'merged' || 'superseded':
         if (record == null) {
           throw const SyncApiFailure(SyncApiFailureKind.invalidResponse);
@@ -1239,6 +1325,7 @@ final class SyncEngine<D> {
           );
           state = state.copyWith(
             serverVersion: change.baseVersion,
+            serverDeleted: _baseDeleted(change, state),
             rejection: null,
             missingSince: null,
           );
@@ -1257,6 +1344,9 @@ final class SyncEngine<D> {
             );
             if (kept != null) {
               await sync.dropKeptAside(account, collection, wireId);
+              if (kept.serverVersion != record.version) {
+                run.recheck.add(SyncRecordRef(collection, wireId));
+              }
             }
             step.downloaded++;
             step.records.add(
@@ -1280,6 +1370,7 @@ final class SyncEngine<D> {
             );
             state = state.copyWith(
               serverVersion: change.baseVersion,
+              serverDeleted: _baseDeleted(change, state),
               settled: change.localRevisions,
               settledAt: at,
               rejection: null,
@@ -1313,45 +1404,9 @@ final class SyncEngine<D> {
             kept,
           );
         }
-        final other = result.members['duplicate_of'];
-        final hideKey = 'hide/${collection.name}/$wireId';
-        if (reason == 'duplicate' &&
-            other is String &&
-            isSyncWireId(other) &&
-            other != wireId &&
-            local != null &&
-            !edited &&
-            !_isBusy(local) &&
-            !_unappliable.contains(hideKey)) {
-          // The server holds the same data under another ID: this copy is
-          // hidden in its favour and stays restorable (protocol 8.4).
-          final known = await sync.record(account, collection, other);
-          try {
-            await sync.asServerRecord(
-              account,
-              collection,
-              other,
-              known?.serverVersion ?? '',
-              at,
-              () => format.hide(records, local.id),
-            );
-          } catch (_) {
-            _faultRecord = hideKey;
-            rethrow;
-          }
-          state = state.copyWith(
-            settled: await sync.revisionsOf(local),
-            settledAt: at,
-          );
-          step.records.add(
-            SyncAppliedRecord(
-              collection: collection,
-              wireId: wireId,
-              local: local,
-              deleted: true,
-            ),
-          );
-        }
+        // The copy is hidden once the record the server named is on the
+        // phone ([_hideDuplicates]).
+        if (reason == 'duplicate') run.duplicates = true;
       default:
         throw const SyncApiFailure(SyncApiFailureKind.invalidResponse);
     }
@@ -1360,6 +1415,14 @@ final class SyncEngine<D> {
       await _maybeFreeze(run, step, sync, records, local);
     }
   }
+
+  /// Whether the server held the base of [change] deleted: the two are one
+  /// fact and are written back together. A change frozen without the flag
+  /// keeps what the record's state says.
+  static bool? _baseDeleted(FrozenChange change, SyncRecordState state) =>
+      change.baseVersion == null
+      ? null
+      : change.baseDeleted ?? state.serverDeleted ?? false;
 
   // ------------------------------------------------------------ downloads
 
@@ -1401,7 +1464,25 @@ final class SyncEngine<D> {
           ),
           localId: local?.id,
         ),
+        editedAt: DateTime.tryParse(record.editedAt),
       );
+    } catch (_) {
+      _faultRecord = _faultKey(record);
+      rethrow;
+    }
+  }
+
+  /// The local record that speaks for [record]'s wire ID. An error of the
+  /// format there names the record, like one in [_apply], so the step runs
+  /// again without it and the page goes on.
+  Future<SyncLocalRecord?> _localFor(
+    D records,
+    SyncBodyFormat<D> format,
+    SyncWireRecord record,
+  ) async {
+    try {
+      final id = await format.localIdFor(records, record.id);
+      return id == null ? null : SyncLocalRecord(format.localKind, id);
     } catch (_) {
       _faultRecord = _faultKey(record);
       rethrow;
@@ -1473,44 +1554,60 @@ final class SyncEngine<D> {
     if (keptThis && !retry) return;
     if (state?.serverVersion == record.version && !keptThis) return;
 
-    final localId = await format.localIdFor(records, wireId);
-    final local = localId == null
-        ? null
-        : SyncLocalRecord(format.localKind, localId);
+    // A record whose change has no answer yet keeps its local state until
+    // the answer settles it, whichever local record speaks for it now.
+    if (await sync.openChange(account, collection, wireId) != null) {
+      await _keepAside(step, sync, record, _asideReason(format, record), kept);
+      return;
+    }
+    // A record a format failed on is kept aside before any format is asked
+    // about it again.
+    if (_unappliable.contains(_faultKey(record))) {
+      await _keepAside(step, sync, record, KeptAsideReason.malformedBody, kept);
+      return;
+    }
+    final local = await _localFor(records, format, record);
     if (local != null) {
-      final open = await sync.openChange(account, collection, wireId);
       final current = await sync.revisionsOf(local);
       // A local record without any revision holds no local work.
-      final settled =
+      var settled =
           current.isEmpty ||
           (state != null &&
               state.local == local &&
               _same(current, state.settled));
-      if (open != null || !settled) {
-        // Never met before: the same content under the same ID is the same
-        // record, and nothing is sent or written (protocol 15).
-        if (open == null &&
-            (state == null || state.local != local || state.settled == null)) {
-          if (await _matches(sync, records, format, local, record)) {
-            await sync.putRecord(
-              account,
-              (state ?? SyncRecordState(collection: collection, wireId: wireId))
-                  .copyWith(
-                    local: local,
-                    serverVersion: record.version,
-                    serverDeleted: record.deleted,
-                    settled: current,
-                    settledAt: _now(),
-                    rejection: null,
-                    missingSince: null,
-                  ),
-            );
-            if (kept != null) {
-              await sync.dropKeptAside(account, collection, wireId);
-            }
-            return;
+      if (!settled &&
+          (state == null || state.local != local || state.settled == null)) {
+        // Never met before under this server and account.
+        final built = _unreadable.contains(local)
+            ? null
+            : await _reading(
+                local,
+                () => format.read(records, sync, _ids, local.id),
+              );
+        if (built != null && _sameContent(built, record)) {
+          // The same content under the same ID is the same record, and
+          // nothing is sent or written (protocol 15).
+          await sync.putRecord(
+            account,
+            (state ?? SyncRecordState(collection: collection, wireId: wireId))
+                .copyWith(
+                  local: local,
+                  serverVersion: record.version,
+                  serverDeleted: record.deleted,
+                  settled: current,
+                  settledAt: _now(),
+                  rejection: null,
+                  missingSince: null,
+                ),
+          );
+          if (kept != null) {
+            await sync.dropKeptAside(account, collection, wireId);
           }
+          return;
         }
+        settled = await _earlierCopy(sync, local, collection, record, built);
+      }
+      if (!settled) {
         await _keepAside(
           step,
           sync,
@@ -1558,21 +1655,40 @@ final class SyncEngine<D> {
     );
   }
 
-  Future<bool> _matches(
-    SyncStorageWriter sync,
-    D records,
-    SyncBodyFormat<D> format,
+  /// Whether what the phone holds of [local], never met under this server
+  /// and account, is only an earlier copy of this same server record with
+  /// no edit of the user since: what a restored backup holds of a record
+  /// the server changed meanwhile. It holds no local work, so the server's
+  /// copy replaces it like any download. The phone's copy stays the phone's
+  /// data, and is sent for the server to decide, when it came from another
+  /// server or account, when it is newer than the server's (a server that
+  /// went back to an earlier state), and when it is live while the server
+  /// holds the record deleted (no delete comes out of a first connection).
+  /// A setting's history names no server: its last server-written value
+  /// counts as this server's.
+  Future<bool> _earlierCopy(
+    SyncStorageReader sync,
     SyncLocalRecord local,
+    SyncCollection collection,
     SyncWireRecord record,
+    SyncLocalBody? built,
   ) async {
-    if (_unreadable.contains(local)) return false;
-    final built = await _reading(
-      local,
-      () => format.read(records, sync, _ids, local.id),
-    );
-    if (built == null ||
-        built.wireId != record.id ||
-        built.deleted != record.deleted) {
+    if (built == null || (record.deleted && !built.deleted)) return false;
+    final copy = await sync.serverCopyOf(local);
+    if (copy == null) return false;
+    if (local.kind != SyncLocalKind.setting &&
+        (copy.account != account ||
+            copy.collection != collection ||
+            copy.wireId != record.id)) {
+      return false;
+    }
+    final mine = copy.editedAt;
+    final theirs = DateTime.tryParse(record.editedAt);
+    return mine != null && theirs != null && !theirs.isBefore(mine);
+  }
+
+  static bool _sameContent(SyncLocalBody built, SyncWireRecord record) {
+    if (built.wireId != record.id || built.deleted != record.deleted) {
       return false;
     }
     try {
@@ -1791,12 +1907,52 @@ final class SyncEngine<D> {
       return (fetch: fetch, missing: missing, found: found);
     });
 
+    await _fetch(run, plan.fetch);
+
+    if (plan.missing.isEmpty && plan.found.isEmpty) return;
+    await _step(
+      run,
+      (step) => storage.transaction((sync, _) async {
+        final at = _now();
+        for (final ref in plan.missing) {
+          final state = await sync.record(account, ref.collection, ref.wireId);
+          if (state == null ||
+              state.serverVersion == null ||
+              state.missingSince != null) {
+            continue;
+          }
+          await sync.putRecord(account, state.copyWith(missingSince: at));
+          step.missing++;
+        }
+        for (final ref in plan.found) {
+          final state = await sync.record(account, ref.collection, ref.wireId);
+          if (state?.missingSince == null) continue;
+          await sync.putRecord(account, state!.copyWith(missingSince: null));
+        }
+      }),
+    );
+  }
+
+  /// Fetches [refs] by ID within the limits and applies what comes back,
+  /// each answer in one transaction.
+  Future<void> _fetch(_Run run, List<SyncRecordRef> refs) async {
     var start = 0;
     var most = run.limits.maxFetch;
-    while (start < plan.fetch.length) {
-      final size = min(most, run.limits.maxFetch);
-      final end = min(start + size, plan.fetch.length);
-      final chunk = plan.fetch.sublist(start, end);
+    while (start < refs.length) {
+      final size = max(1, min(most, run.limits.maxFetch));
+      // A server may allow any number of records per fetch; the request
+      // body still has to fit the request limits. `{"records":[` + `]}`,
+      // and per record `{"collection":"…","id":"…"}` with a comma.
+      final maxBytes = min(run.limits.maxRequestBytes, api.maxRequestBytes);
+      var end = start;
+      var bytes = 14;
+      while (end < refs.length && end - start < size) {
+        final ref = refs[end];
+        bytes += 26 + ref.collection.name.length + ref.wireId.length;
+        if (bytes > maxBytes && end > start) break;
+        end++;
+      }
+      final chunk = refs.sublist(start, end);
       final List<SyncWireRecord> fetched;
       try {
         fetched = await _call(() => api.fetch(run.epoch, chunk));
@@ -1807,15 +1963,7 @@ final class SyncEngine<D> {
           continue;
         }
         if (failure.kind == SyncApiFailureKind.tooLarge && !run.limitsReread) {
-          run.limitsReread = true;
-          final session = await _call(api.session);
-          if (session.epoch != run.epoch) {
-            throw SyncApiFailure(
-              SyncApiFailureKind.epochMismatch,
-              epoch: session.epoch,
-            );
-          }
-          run.session = session;
+          await _rereadSession(run);
           continue;
         }
         rethrow;
@@ -1840,29 +1988,6 @@ final class SyncEngine<D> {
       }
       start = end;
     }
-
-    if (plan.missing.isEmpty && plan.found.isEmpty) return;
-    await _step(
-      run,
-      (step) => storage.transaction((sync, _) async {
-        final at = _now();
-        for (final ref in plan.missing) {
-          final state = await sync.record(account, ref.collection, ref.wireId);
-          if (state == null ||
-              state.serverVersion == null ||
-              state.missingSince != null) {
-            continue;
-          }
-          await sync.putRecord(account, state.copyWith(missingSince: at));
-          step.missing++;
-        }
-        for (final ref in plan.found) {
-          final state = await sync.record(account, ref.collection, ref.wireId);
-          if (state?.missingSince == null) continue;
-          await sync.putRecord(account, state!.copyWith(missingSince: null));
-        }
-      }),
-    );
   }
 
   /// Tries the copies kept aside again: local work may have been answered,
@@ -1889,6 +2014,101 @@ final class SyncEngine<D> {
     );
   }
 
+  static String? _duplicateOf(SyncRejection rejection) {
+    final detail = rejection.detail;
+    if (rejection.reason != 'duplicate' || detail == null) return null;
+    try {
+      final members = jsonDecode(utf8.decode(detail));
+      final other = members is Map ? members['duplicate_of'] : null;
+      return other is String && isSyncWireId(other) ? other : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// After a `duplicate` answer the phone's copy is hidden in favour of the
+  /// record the server named and stays restorable (protocol 8.4), but only
+  /// once that record is on the phone and live: hidden earlier, the user
+  /// would see neither while the other record waits aside. A copy edited
+  /// since the answer, or in use, is left alone.
+  Future<void> _hideDuplicates(_Run run) async {
+    if (!run.duplicates && run.downloaded == 0 && !_firstCycle) return;
+    final waiting = await storage.read(
+      (sync) async => [
+        for (final state in await sync.records(account))
+          if (state.local != null &&
+              state.rejection != null &&
+              _duplicateOf(state.rejection!) != null)
+            SyncRecordRef(state.collection, state.wireId),
+      ],
+    );
+    if (waiting.isEmpty) return;
+    await _step(
+      run,
+      (step) => storage.transaction((sync, records) async {
+        for (final ref in waiting) {
+          final format = _byCollection[ref.collection];
+          final state = await sync.record(account, ref.collection, ref.wireId);
+          final local = state?.local;
+          final rejection = state?.rejection;
+          if (format == null || local == null || rejection == null) continue;
+          final other = _duplicateOf(rejection);
+          final hideKey = 'hide/${ref.collection.name}/${ref.wireId}';
+          if (other == null ||
+              other == ref.wireId ||
+              _isBusy(local) ||
+              _unappliable.contains(hideKey) ||
+              await sync.openChange(account, ref.collection, ref.wireId) !=
+                  null) {
+            continue;
+          }
+          // Not hidden yet and not edited since the answer.
+          final rejected = await sync.change(rejection.changeId);
+          final current = await sync.revisionsOf(local);
+          if (rejected == null || !_same(current, rejected.localRevisions)) {
+            continue;
+          }
+          final known = await sync.record(account, ref.collection, other);
+          final version = known?.serverVersion;
+          if (known?.local == null ||
+              version == null ||
+              known?.serverDeleted != false) {
+            continue;
+          }
+          final at = _now();
+          try {
+            await sync.asServerRecord(
+              account,
+              ref.collection,
+              other,
+              version,
+              at,
+              () => format.hide(records, local.id),
+            );
+          } catch (_) {
+            _faultRecord = hideKey;
+            rethrow;
+          }
+          await sync.putRecord(
+            account,
+            state!.copyWith(
+              settled: await sync.revisionsOf(local),
+              settledAt: at,
+            ),
+          );
+          step.records.add(
+            SyncAppliedRecord(
+              collection: ref.collection,
+              wireId: ref.wireId,
+              local: local,
+              deleted: true,
+            ),
+          );
+        }
+      }),
+    );
+  }
+
   // ------------------------------------------------------ user operations
 
   /// The user's answer to the merge question (E-A22). After
@@ -1911,6 +2131,12 @@ final class SyncEngine<D> {
     if (own == null) return;
     for (final state in await sync.records(account)) {
       if (state.missingSince == null) continue;
+      // A change that is out names its base and carries the record; its
+      // answer settles it.
+      if (await sync.openChange(account, state.collection, state.wireId) !=
+          null) {
+        continue;
+      }
       await sync.putRecord(
         account,
         state.copyWith(
@@ -1928,12 +2154,29 @@ final class SyncEngine<D> {
   /// Use the server's version: replaces the local record with the server's
   /// current one (fetched now; the copy kept aside when the server cannot
   /// be asked), clears its rejection and keeps the replaced revision in the
-  /// history, where [restoreMyVersion] finds it.
+  /// history, where [restoreMyVersion] finds it. It runs like a cycle: none
+  /// starts while it runs, and it does nothing while one runs.
   Future<SyncRecordActionOutcome> useServerVersion(
     SyncCollection collection,
     String wireId,
   ) async {
     if (_running) return SyncRecordActionOutcome.pendingChange;
+    // Taken before the first await, so no cycle can start in between.
+    _running = true;
+    try {
+      return await _useServerVersion(collection, wireId);
+    } catch (_) {
+      // The store or a format failed; the step wrote nothing.
+      return SyncRecordActionOutcome.failed;
+    } finally {
+      _running = false;
+    }
+  }
+
+  Future<SyncRecordActionOutcome> _useServerVersion(
+    SyncCollection collection,
+    String wireId,
+  ) async {
     final format = _byCollection[collection];
     final before = await storage.read((sync) async {
       final own = await sync.account(account);
@@ -1945,89 +2188,86 @@ final class SyncEngine<D> {
       return SyncRecordActionOutcome.unknownRecord;
     }
     if (before.open != null) return SyncRecordActionOutcome.pendingChange;
-    _running = true;
-    try {
-      SyncWireRecord? fetched;
-      var asked = false;
-      final epoch = before.own!.epoch;
-      if (epoch != null) {
-        try {
-          final records = await api.fetch(epoch, [
-            SyncRecordRef(collection, wireId),
-          ]);
-          asked = true;
-          fetched = records
-              .where((r) => r.collection == collection.name && r.id == wireId)
-              .firstOrNull;
-        } on SyncApiFailure {
-          // The copy kept aside is used below.
-        }
+    SyncWireRecord? fetched;
+    var asked = false;
+    final epoch = before.own!.epoch;
+    if (epoch != null) {
+      try {
+        final records = await api.fetch(epoch, [
+          SyncRecordRef(collection, wireId),
+        ]);
+        asked = true;
+        fetched = records
+            .where((r) => r.collection == collection.name && r.id == wireId)
+            .firstOrNull;
+      } on SyncApiFailure {
+        // The copy kept aside is used below.
       }
-      final run = _Run()..usable = {collection: true};
-      final step = await _step(
-        run,
-        (step) => storage.transaction((sync, records) async {
-          final kept = await sync.keptAsideCopy(account, collection, wireId);
-          final record = fetched ?? (kept == null ? null : _keptRecord(kept));
-          if (record == null) return;
-          if (await sync.openChange(account, collection, wireId) != null) {
-            return;
-          }
-          final state = (await sync.record(account, collection, wireId))!;
-          final localId = await format.localIdFor(records, wireId);
-          final local = localId == null
-              ? null
-              : SyncLocalRecord(format.localKind, localId);
-          final outcome = await _apply(sync, records, format, record, local);
-          if (outcome is! SyncApplied) {
-            await _keepAside(
-              step,
-              sync,
-              record,
-              (outcome as SyncApplyRefused).reason,
-              kept,
-            );
-            return;
-          }
-          final now = SyncLocalRecord(format.localKind, outcome.localId);
-          await sync.putRecord(
-            account,
-            state.copyWith(
-              local: now,
-              serverVersion: record.version,
-              serverDeleted: record.deleted,
-              settled: await sync.revisionsOf(now),
-              settledAt: _now(),
-              rejection: null,
-              missingSince: null,
-            ),
-          );
-          if (kept != null) {
-            await sync.dropKeptAside(account, collection, wireId);
-          }
-          step.downloaded++;
-          step.records.add(
-            SyncAppliedRecord(
-              collection: collection,
-              wireId: wireId,
-              local: now,
-              deleted: record.deleted,
-            ),
-          );
-        }),
-      );
-      if (step.downloaded > 0) return SyncRecordActionOutcome.done;
-      if (step.keptAside > 0) return SyncRecordActionOutcome.refused;
-      final kept = await storage.read(
-        (sync) => sync.keptAsideCopy(account, collection, wireId),
-      );
-      if (kept != null) return SyncRecordActionOutcome.refused;
-      return asked
-          ? SyncRecordActionOutcome.noServerRecord
-          : SyncRecordActionOutcome.failed;
-    } finally {
-      _running = false;
     }
+    final run = _Run()..usable = {collection: true};
+    final step = await _step(
+      run,
+      (step) => storage.transaction((sync, records) async {
+        final kept = await sync.keptAsideCopy(account, collection, wireId);
+        final record = fetched ?? (kept == null ? null : _keptRecord(kept));
+        if (record == null) return;
+        if (await sync.openChange(account, collection, wireId) != null) {
+          return;
+        }
+        final state = (await sync.record(account, collection, wireId))!;
+        final SyncApplyResult outcome;
+        if (_unappliable.contains(_faultKey(record))) {
+          outcome = const SyncApplyRefused.malformed();
+        } else {
+          final local = await _localFor(records, format, record);
+          outcome = await _apply(sync, records, format, record, local);
+        }
+        if (outcome is! SyncApplied) {
+          await _keepAside(
+            step,
+            sync,
+            record,
+            (outcome as SyncApplyRefused).reason,
+            kept,
+          );
+          return;
+        }
+        final now = SyncLocalRecord(format.localKind, outcome.localId);
+        await sync.putRecord(
+          account,
+          state.copyWith(
+            local: now,
+            serverVersion: record.version,
+            serverDeleted: record.deleted,
+            settled: await sync.revisionsOf(now),
+            settledAt: _now(),
+            rejection: null,
+            missingSince: null,
+          ),
+        );
+        if (kept != null) {
+          await sync.dropKeptAside(account, collection, wireId);
+        }
+        step.downloaded++;
+        step.records.add(
+          SyncAppliedRecord(
+            collection: collection,
+            wireId: wireId,
+            local: now,
+            deleted: record.deleted,
+          ),
+        );
+      }),
+    );
+    if (step.downloaded > 0) return SyncRecordActionOutcome.done;
+    if (step.keptAside > 0) return SyncRecordActionOutcome.refused;
+    final kept = await storage.read(
+      (sync) => sync.keptAsideCopy(account, collection, wireId),
+    );
+    if (kept != null) return SyncRecordActionOutcome.refused;
+    return asked
+        ? SyncRecordActionOutcome.noServerRecord
+        : SyncRecordActionOutcome.failed;
   }
 
   /// Restore my version: brings back the state the record had at this
@@ -2059,9 +2299,15 @@ final class SyncEngine<D> {
       (row) => row.row.kind == 'setting' || row.own != row.row.revision,
     );
     if (!replaced) return SyncRecordActionOutcome.nothingToRestore;
-    return await format.restoreOwn(plan.local.id, plan.rows)
-        ? SyncRecordActionOutcome.done
-        : SyncRecordActionOutcome.nothingToRestore;
+    try {
+      return await format.restoreOwn(plan.local.id, plan.rows)
+          ? SyncRecordActionOutcome.done
+          : SyncRecordActionOutcome.nothingToRestore;
+    } catch (_) {
+      // Nothing is half written: the format writes through one local
+      // action.
+      return SyncRecordActionOutcome.failed;
+    }
   }
 
   /// What Profile shows and which records are marked (E-A31). Local only.
@@ -2114,10 +2360,7 @@ final class SyncEngine<D> {
     final now = _now();
     for (final change in open) {
       final ref = SyncRecordRef(change.collection, change.wireId);
-      final references =
-          _byCollection[change.collection]?.referencesOf(_bodyOf(change)) ??
-          const <SyncRecordRef>[];
-      final held = references.any(
+      final held = _referencesOf(change).any(
         (r) => states[r]?.rejection != null && states[r]?.serverVersion == null,
       );
       if (held) {
@@ -2151,12 +2394,25 @@ final class SyncEngine<D> {
       for (final change in open)
         SyncRecordRef(change.collection, change.wireId),
     };
+    // Before a first connection (a new server or account, a restored
+    // profile, a new epoch, "Send everything again") every record is still
+    // to be compared or sent, whoever wrote it; only what is settled with
+    // this server is not.
+    final first = own?.firstConnectionDone != true;
     var unread = 0;
-    for (final local in (await sync.changedSince(from)).records) {
+    for (final local
+        in first
+            ? await sync.everyRecord()
+            : (await sync.changedSince(from)).records) {
       if (!_byKind.containsKey(local.kind)) continue;
       final state = await sync.recordFor(account, local);
       if (state != null &&
           sending.contains(SyncRecordRef(state.collection, state.wireId))) {
+        continue;
+      }
+      if (first &&
+          state?.settled != null &&
+          _same(await sync.revisionsOf(local), state!.settled)) {
         continue;
       }
       unread++;

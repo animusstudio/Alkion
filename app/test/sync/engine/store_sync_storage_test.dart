@@ -110,6 +110,21 @@ void main() {
         ),
       );
       await sync.freeze(_account, _change('change-1'));
+      // A change keeps its base whole: the version and whether the server
+      // held it deleted.
+      await sync.freeze(
+        _account,
+        FrozenChange(
+          changeId: 'change-based',
+          collection: SyncCollection.goals,
+          wireId: 'g-1',
+          baseVersion: 'v3',
+          baseDeleted: true,
+          bytes: _bytes('{"change_id":"change-based"}'),
+          localRevisions: const [LocalRevision('muscleTarget', 't-1', 1)],
+          frozenAt: DateTime.utc(2026, 12, 21, 10),
+        ),
+      );
       for (final version in ['v1', 'v2']) {
         await sync.keepAside(
           _account,
@@ -156,6 +171,9 @@ void main() {
       expect(change.state, SyncChangeState.waiting);
       expect(change.bytes, _bytes('{"change_id":"change-1"}'));
       expect(change.localRevisions, const [LocalRevision('workout', 'w-1', 1)]);
+      expect([change.baseVersion, change.baseDeleted], [null, null]);
+      final based = (await sync.change('change-based'))!;
+      expect([based.baseVersion, based.baseDeleted], ['v3', true]);
       final kept = await sync.keptAside(_account);
       expect(kept, hasLength(1));
       expect(kept.single.serverVersion, 'v2');
@@ -460,6 +478,16 @@ void main() {
     ]);
     expect(changed.position.records, greaterThan(start.records));
     expect(changed.position.settings, start.settings + 1);
+    // A first connection looks at every record, whoever wrote it.
+    final every = await storage.read((sync) => sync.everyRecord());
+    expect(
+      every,
+      containsAll([
+        ...changed.records,
+        SyncLocalRecord(SyncLocalKind.bodyweight, appliedRevision.id),
+      ]),
+    );
+    expect(every.toSet(), hasLength(every.length));
     expect(
       (await storage.read(
         (sync) => sync.changedSince(changed.position),
@@ -631,6 +659,8 @@ void main() {
       'created_at': '2026-12-21T10:00:00Z',
     };
     final at = DateTime.utc(2026, 12, 21, 11, 0, 0, 5);
+    final edited = DateTime.utc(2026, 12, 20, 9, 30, 0, 250);
+    const target = SyncLocalRecord(SyncLocalKind.muscleTarget, 't-1');
     await storage.transaction((sync, tx) async {
       await sync.putAccount(const SyncAccountState(key: _account));
       final revision = await sync.asServerRecord(
@@ -640,6 +670,7 @@ void main() {
         'v7',
         at,
         () => putDomain(tx, ref('t-1'), fields),
+        editedAt: edited,
       );
       expect(revision, 1);
     });
@@ -662,6 +693,21 @@ void main() {
         ],
         [SyncCollection.goals, 'g-1', 'v7', at],
       );
+      // The server's own edit time is kept with the revision: what the
+      // phone holds is that server's copy until the user edits it.
+      expect(origin.editedAt, edited);
+      final copy = (await sync.serverCopyOf(target))!;
+      expect(
+        [
+          copy.account,
+          copy.collection,
+          copy.wireId,
+          copy.serverVersion,
+          copy.editedAt,
+        ],
+        [_account, SyncCollection.goals, 'g-1', 'v7', edited],
+      );
+      expect(await sync.everyRecord(), [target]);
       expect(await sync.latestOwnRevision('muscleTarget', 't-1'), isNull);
       // What a server record wrote is not this phone's change.
       expect(
@@ -675,6 +721,25 @@ void main() {
       storage.transaction((sync, tx) => putDomain(tx, ref('t-2'), fields)),
       _sqlFailure('domain_action_required'),
     );
+    // A refused write is the record's; a statement the database aborts is
+    // the store's, and so is a store that cannot be used.
+    expect(
+      storage.isStoreFailure(const StoreException('domain_action_required')),
+      isFalse,
+    );
+    expect(
+      storage.isStoreFailure(const StoreException('recovery_required')),
+      isTrue,
+    );
+    Object? aborted;
+    try {
+      await storage.transaction(
+        (sync, tx) => tx.execute('INSERT INTO no_such_table VALUES(1)'),
+      );
+    } catch (error) {
+      aborted = error;
+    }
+    expect(storage.isStoreFailure(aborted!), isTrue);
     // Never nested, and never inside a local action.
     await expectLater(
       storage.transaction(
@@ -744,6 +809,8 @@ void main() {
     );
     await storage.read((sync) async {
       expect(await sync.latestOwnRevision('muscleTarget', 't-1'), 2);
+      // Edited by the user: no longer the server's copy.
+      expect(await sync.serverCopyOf(target), isNull);
       expect(
         await sync.originOf(const LocalRevision('muscleTarget', 't-1', 2)),
         isNull,

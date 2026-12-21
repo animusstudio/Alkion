@@ -278,6 +278,7 @@ final class FrozenChange {
     required this.bytes,
     required this.localRevisions,
     required this.frozenAt,
+    this.baseDeleted,
     this.state = SyncChangeState.waiting,
     this.sentAt,
     this.answer,
@@ -287,6 +288,11 @@ final class FrozenChange {
   final SyncCollection collection;
   final String wireId;
   final String? baseVersion;
+
+  /// Whether the server held [baseVersion] as deleted; null without a base.
+  /// Kept with the change so that an answer which is not adopted can put
+  /// the whole base back (protocol 8.2).
+  final bool? baseDeleted;
 
   /// The exact canonical bytes of the change.
   final Uint8List bytes;
@@ -343,6 +349,7 @@ final class RevisionOrigin {
     required this.wireId,
     required this.serverVersion,
     required this.appliedAt,
+    this.editedAt,
   });
 
   /// A record revision; never a `setting` one (a setting revision carries
@@ -353,6 +360,34 @@ final class RevisionOrigin {
   final String wireId;
   final String serverVersion;
   final DateTime appliedAt;
+
+  /// The server record's own edit time; null when the revision is not a
+  /// server record's content (a copy hidden after a `duplicate` answer).
+  final DateTime? editedAt;
+}
+
+/// The server record a local record's newest revision was written from
+/// ([SyncStorageReader.serverCopyOf]): the user has not edited the record
+/// since, so what the phone holds is that server's copy.
+final class ServerWrittenCopy {
+  const ServerWrittenCopy({
+    this.account,
+    this.collection,
+    this.wireId,
+    required this.serverVersion,
+    this.editedAt,
+  });
+
+  /// The server and account, collection and wire ID the copy came from;
+  /// null for a setting, whose history names only the version.
+  final SyncAccountKey? account;
+  final SyncCollection? collection;
+  final String? wireId;
+  final String serverVersion;
+
+  /// That record's edit time on the server, which is the edit time of what
+  /// the phone holds; null when none was recorded.
+  final DateTime? editedAt;
 }
 
 /// One revision of a synced setting: its value as JSON text, when it was
@@ -437,6 +472,16 @@ abstract interface class SyncStorageReader {
   /// are left out.
   Future<ChangedRecords> changedSince(RevisionPosition from);
 
+  /// Every synced local record that exists, whoever wrote its revisions
+  /// (the user or a server record), in the order of its first revision:
+  /// what a first connection looks at. Built-in template rows are left out.
+  Future<List<SyncLocalRecord>> everyRecord();
+
+  /// The server record that wrote the newest revision among the stored
+  /// rows [record] is built from: null when that revision is the user's
+  /// own, when a row has no history, or when there is no such record.
+  Future<ServerWrittenCopy?> serverCopyOf(SyncLocalRecord record);
+
   /// The current revision of every stored row [record] is built from, in a
   /// fixed order; empty when there is no such record.
   Future<List<LocalRevision>> revisionsOf(SyncLocalRecord record);
@@ -484,14 +529,18 @@ abstract interface class SyncStorageWriter implements SyncStorageReader {
   /// local action and is recorded as coming from that record, in this
   /// transaction; the revision it replaces stays in the history. A setting
   /// names its origin itself and needs no such scope. Never nested.
+  /// [editedAt] is the server record's own edit time, kept with each
+  /// revision ([ServerWrittenCopy.editedAt]); null when what is written is
+  /// not that record's content.
   Future<T> asServerRecord<T>(
     SyncAccountKey key,
     SyncCollection collection,
     String wireId,
     String serverVersion,
     DateTime at,
-    Future<T> Function() write,
-  );
+    Future<T> Function() write, {
+    DateTime? editedAt,
+  });
 
   /// Keeps the finish-time evidence of a workout that a server record
   /// brought, unless the workout already has one (it never changes). It
@@ -511,4 +560,11 @@ abstract interface class SyncStorage<D> {
   Future<T> transaction<T>(
     Future<T> Function(SyncStorageWriter sync, D records) body,
   );
+
+  /// Whether [error], thrown out of [read] or [transaction], is a failure
+  /// of the store itself (a statement the database aborted, a constraint
+  /// or trigger, input or output, a store that is closed or recovering)
+  /// and not of the one record a format was handling. The engine ends the
+  /// cycle on it and marks no record.
+  bool isStoreFailure(Object error);
 }

@@ -1,3 +1,4 @@
+import 'package:alkion/sync/engine/sync_engine.dart';
 import 'package:alkion/sync/engine/sync_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -60,11 +61,14 @@ void main() {
 
   /// Runs [scene] once per point where B's cycle can stop, stops it there,
   /// and checks that a new engine converges. Returns how many points the
-  /// cycle has.
+  /// cycle has. With [epochChange] the server's epoch changes under the
+  /// first cycle, which then ends early and is followed by a first
+  /// connection.
   Future<int> sweep(
     Future<(Phone, Phone)> Function() scene,
     Future<void> Function(Phone a, Phone b, String at) expectEnd, {
     bool firstConnection = false,
+    bool epochChange = false,
   }) async {
     // How many points an undisturbed cycle passes.
     var (a, b) = await scene();
@@ -73,7 +77,17 @@ void main() {
       ..faults = counter
       ..feedLimit = 2
       ..restart();
-    await b.synced();
+    if (epochChange) {
+      expect((await b.sync()).outcome, SyncCycleOutcome.epochChanged);
+      b
+        ..faults = null
+        ..restart();
+      await b.synced();
+      await a.synced();
+      await b.synced();
+    } else {
+      await b.synced();
+    }
     await a.synced();
     await expectEnd(a, b, 'undisturbed');
     final points = counter.points;
@@ -87,7 +101,9 @@ void main() {
         ..faults = plan
         ..feedLimit = 2
         ..restart();
-      await b.sync();
+      // A stop is a stop wherever it falls, also right after a server
+      // record was written: the cycle ends there.
+      expect((await b.sync()).ok, isFalse, reason: at);
       expect(plan.fired, isTrue, reason: at);
       await expectFrozenChangesSound(b, at);
 
@@ -95,11 +111,17 @@ void main() {
       b
         ..faults = null
         ..restart();
-      final recovered = await b.sync();
+      var recovered = await b.sync();
+      if (epochChange && recovered.outcome == SyncCycleOutcome.epochChanged) {
+        // Stopped before the server answered with its new epoch.
+        recovered = await b.sync();
+      }
       expect(recovered.ok, isTrue, reason: '$at: ${recovered.error}');
       // After a first connection was done the listing is not read again:
       // what was left must be enough.
-      if (!firstConnection) expect(recovered.fullCheck, isFalse, reason: at);
+      if (!firstConnection && !epochChange) {
+        expect(recovered.fullCheck, isFalse, reason: at);
+      }
       await a.synced();
       await b.synced();
       await a.synced();
@@ -218,5 +240,68 @@ void main() {
       expect((await b.rows('bodyweight_logs')).length, 2, reason: at);
     }, firstConnection: true);
     expect(points, greaterThan(20));
+  }, timeout: const Timeout(Duration(minutes: 10)));
+
+  test('E-A13 E-A23 a cycle the epoch changes under, stopped at any point, '
+      'retires its changes once and loses no record', () async {
+    late String log;
+    Future<(Phone, Phone)> scene() async {
+      final server = await ReferenceServer.start(policy: SyncPolicy.merge);
+      servers.add(server);
+      final a = await phone(server);
+      final chest = await a.target('chest', 10, note: 'bar');
+      final back = await a.target('back', 8);
+      log = await a.log('2026-12-01', exercise: chest, a: '60', b: '62');
+      await a.synced();
+      final b = await phone(server);
+      await b.synced();
+      await a.editTarget(chest, {'target_sets': 11});
+      await a.deleteTarget(back);
+      await a.synced();
+      await a.editLog(log, {'weight_kg': '61'});
+      await a.synced();
+      // A copy the old epoch leaves kept aside here: the record is in use.
+      b.busy = (local) => local.id == log;
+      await b.synced();
+      expect(await b.keptAside(), hasLength(1));
+      await later();
+
+      // This phone's work, not sent yet.
+      await b.editLog(log, {'created_at': '70'});
+      final arms = await b.target('arms', 4);
+      await b.log('2026-12-03', exercise: arms, a: '90');
+
+      // Once, after this phone's session was read, the server loses
+      // everything and changes its epoch: the push is answered 409.
+      var once = true;
+      b.afterCall = (call) async {
+        if (call != 'session' || !once) return;
+        once = false;
+        b.busy = null;
+        server.reset();
+      };
+      return (a, b);
+    }
+
+    final points = await sweep(scene, (a, b, at) async {
+      final held = await b.serverRecords();
+      expect(held, hasLength(5), reason: at);
+      final chest = held['exercises/${wire('chest')}']!;
+      expect(chest.body['target_sets'], 11, reason: at);
+      expect(held['exercises/${wire('back')}']!.deleted, isTrue, reason: at);
+      expect(held['exercises/${wire('arms')}']!.deleted, isFalse, reason: at);
+      expect((held['workouts/$log']!.body['sets']! as List).last, {
+        'id': 'b',
+        'value': '70',
+      }, reason: at);
+      // Every change that was out when the epoch changed was retired, and
+      // none of them is left without an answer.
+      expect(
+        await b.changes({SyncChangeState.waiting, SyncChangeState.sent}),
+        isEmpty,
+        reason: at,
+      );
+    }, epochChange: true);
+    expect(points, greaterThan(10));
   }, timeout: const Timeout(Duration(minutes: 10)));
 }
