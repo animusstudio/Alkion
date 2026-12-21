@@ -57,6 +57,6 @@ Sending or downloading records, background work, the removal of today's connecti
 
 | Task | State |
 | --- | --- |
-| B1 | Not started |
+| B1 | Implemented (core under `app/lib/sync/core/`, adapter, flag, tests under `app/test/sync/`); own review pending |
 | B2 | Not started; needs the reference server |
 | B3, B4 | Not started |
