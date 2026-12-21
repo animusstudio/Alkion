@@ -175,7 +175,6 @@ final class ExerciseBodyFormat implements SyncBodyFormat<LocalTransaction> {
       [tx.profileId, localId],
     );
     final names = CatalogLocalIds(tx.profileId);
-    requireUncarriedEmpty(row, 'the exercise');
     final wireId = binding == null
         ? sendableWireId(localId, 'the exercise ID')
         : catalogExerciseWireId(
@@ -184,7 +183,6 @@ final class ExerciseBodyFormat implements SyncBodyFormat<LocalTransaction> {
           );
     Map<String, Object?>? bindingBody;
     if (binding != null) {
-      requireUncarriedEmpty(binding, 'the binding');
       if (binding['deleted'] == 1) {
         throw const UnsendableRecord('the binding is deleted');
       }
@@ -206,7 +204,6 @@ final class ExerciseBodyFormat implements SyncBodyFormat<LocalTransaction> {
     }
     final contextBodies = <Map<String, Object?>>[];
     for (final context in contexts) {
-      requireUncarriedEmpty(context, 'a context');
       if (context['deleted'] == 1) continue;
       final CatalogSelectionEvidence selection;
       try {

@@ -418,25 +418,6 @@ Map<String, Object?> storedOpaque(Object? bytes, String what) {
   return value;
 }
 
-/// The stored columns no body carries: a record that holds one stays local.
-const uncarriedColumns = [
-  'source_revision_id',
-  'ancestry_bytes',
-  'evidence_bytes',
-];
-
-void requireUncarriedEmpty(
-  Map<String, dynamic> row,
-  String what, {
-  Set<String> except = const {},
-}) {
-  for (final column in uncarriedColumns) {
-    if (!except.contains(column) && row[column] != null) {
-      throw UnsendableRecord('$what holds $column');
-    }
-  }
-}
-
 /// Text of at most [max] characters (or null) for a body member, else the
 /// record cannot travel.
 String? sendableText(Object? value, String what, {int? max, int min = 0}) {
@@ -574,6 +555,11 @@ bool rowChanges(
 
 /// Writes one new revision of [ref] with [fields] (the whole resulting
 /// row) unless nothing would change; returns its revision, or null.
+///
+/// A row's local provenance (`source_revision_id`, `ancestry_bytes` other
+/// than a copy's, `evidence_bytes`) travels in no body: a format starts an
+/// existing row's [fields] from its stored ones, so it keeps them, and a
+/// new row gets none.
 Future<int?> writeRowIfChanged(
   LocalTransaction tx,
   LocalRef ref,

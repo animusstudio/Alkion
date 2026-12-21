@@ -147,7 +147,6 @@ final class WorkoutBodyFormat implements SyncBodyFormat<LocalTransaction> {
     final session = await _row(tx, localId);
     if (session == null) return null;
     sendableWireId(localId, 'the workout ID');
-    requireUncarriedEmpty(session, 'the workout');
     final all = await tx.getAll(
       'SELECT * FROM sets WHERE profile_id=? AND session_id=? ORDER BY set_number,id',
       [tx.profileId, localId],
@@ -163,7 +162,6 @@ final class WorkoutBodyFormat implements SyncBodyFormat<LocalTransaction> {
     final selections = <String, Map<String, Object?>>{};
     final sets = <Map<String, Object?>>[];
     for (final row in live) {
-      requireUncarriedEmpty(row, 'a set');
       final exercise = row['exercise_id'] as String?;
       if (exercise == null) throw const UnsendableRecord('a set exercise');
       final wire = exerciseWire[exercise] ??=

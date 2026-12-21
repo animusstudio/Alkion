@@ -120,7 +120,6 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
     final day = await _row(tx, localId);
     if (day == null || day['is_template'] == 1) return null;
     sendableWireId(localId, 'the day ID');
-    requireUncarriedEmpty(day, 'the day', except: const {'ancestry_bytes'});
     final slots = await tx.getAll(
       'SELECT * FROM day_template_items WHERE profile_id=? AND day_template_id=? ORDER BY position,id',
       [tx.profileId, localId],
@@ -129,7 +128,6 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
     final items = <Map<String, Object?>>[];
     for (final slot in slots) {
       if (slot['deleted'] == 1) continue;
-      requireUncarriedEmpty(slot, 'an item', except: const {'ancestry_bytes'});
       final exercise = slot['exercise_id'] as String?;
       final exerciseWire = exercise == null
           ? null
@@ -214,14 +212,18 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
   }
 
   /// The `cloned_from` of stored ancestry bytes: `{id, revision}`, or null
-  /// for none. A day's ancestry names its kind, which the body leaves out.
+  /// when there is none or the bytes are not a copy's ancestry. A day's
+  /// ancestry names its kind, which the body leaves out.
+  ///
+  /// Other ancestry is local provenance, like the source revision and the
+  /// evidence columns: the record travels without it and keeps it here.
   static Map<String, Object?>? _ancestry(Object? bytes, {required bool day}) {
     if (bytes == null) return null;
     final Object? value;
     try {
       value = decodeStoredJson(bytes);
     } on Object {
-      throw const UnsendableRecord('ancestry is not JSON');
+      return null;
     }
     if (value is! Map<String, Object?> ||
         !value.keys.every({'kind', 'id', 'revision'}.contains) ||
@@ -230,12 +232,25 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
         !isSyncWireId(value['id']! as String) ||
         (value.containsKey('revision') &&
             (value['revision'] is! int || (value['revision']! as int) < 1))) {
-      throw const UnsendableRecord('ancestry the body cannot carry');
+      return null;
     }
     return {
       'id': value['id'],
       if (value.containsKey('revision')) 'revision': value['revision'],
     };
+  }
+
+  /// The ancestry a row keeps when a body with [clone] applies over
+  /// [stored]: the copy's ancestry the body names, else the row's own local
+  /// provenance, which no body carries.
+  static Object? _keptAncestry(
+    Map<String, dynamic>? stored,
+    Map<String, Object?>? clone, {
+    required bool day,
+  }) {
+    if (clone != null) return _ancestryBytes(clone, day: day);
+    final own = stored?['ancestry_bytes'];
+    return own != null && _ancestry(own, day: day) == null ? own : null;
   }
 
   /// The stored ancestry of a body's `cloned_from`.
@@ -396,7 +411,7 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
         fields: {
           if (existing != null) ...projectionFields(existing),
           ...body.fields,
-          'ancestry_bytes': _ancestryBytes(body.clonedFrom, day: true),
+          'ancestry_bytes': _keptAncestry(existing, body.clonedFrom, day: true),
         },
         deleted: record.deleted,
       ),
@@ -435,7 +450,7 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
               ? null
               : localBytes(item.metricTargets),
           'created_at': item.createdAt,
-          'ancestry_bytes': _ancestryBytes(item.clonedFrom, day: false),
+          'ancestry_bytes': _keptAncestry(stored, item.clonedFrom, day: false),
           ...item.legacy,
         },
         deleted: false,
