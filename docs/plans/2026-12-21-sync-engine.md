@@ -107,5 +107,5 @@ Sync while the app is closed, real-time push, editing on a server's own screens,
 | Task | State |
 | --- | --- |
 | C1 | Done 2026-12-21: migration 10, the engine's storage interface, backup and restore handling; review pending |
-| C2 | Done 2026-12-21: the engine core with its body-format and API interfaces, the HTTP adapter, the server-record write path and a small additive amendment of migration 10; stand-in tests against the reference server with both policies; review pending |
+| C2 | Done 2026-12-21: the engine core with its body-format and API interfaces, the HTTP adapter, the server-record write path and a small additive amendment of migration 10; stand-in tests against the reference server with both policies. Follow-ups the same day: the base of the next change (protocol 8.2), unknown members kept aside like an unknown version (protocol 7.8), a removed part stays removed in the reference server's merging policy (E-A19, both orders), and the unused origin writer removed from the storage interface; review pending |
 | C3–C7 | Not started |

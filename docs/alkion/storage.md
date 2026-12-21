@@ -247,15 +247,15 @@ by per-table digests inside its transaction). No code path moves records yet.
 
 | Table | Holds | Key |
 | --- | --- | --- |
-| `sync_accounts` | One row per server and account: epoch, feed cursor, last success, last full check, first connection done, revision-history position (`record_position`, `setting_position`), merge answer | `(profile_id, account_ref)`; unique server address, server ID, account ID |
-| `sync_records` | Per record: local kind and ID, last server version and deletion, settled local revisions, rejected (change, reason, detail, time) and missing-on-server marks | `(profile_id, account_ref, collection, wire_id)` |
+| `sync_accounts` | One row per server and account: epoch, feed cursor, last success, last full check, first connection done, revision-history position (`record_position`, `setting_position`), merge answer, the collections the last session named (`collections`) | `(profile_id, account_ref)`; unique server address, server ID, account ID |
+| `sync_records` | Per record: local kind and ID, the server version the local copy is built on (the base of its next change) and its deletion, settled local revisions, rejected (change, reason, detail, time) and missing-on-server marks | `(profile_id, account_ref, collection, wire_id)` |
 | `sync_changes` | Frozen changes: exact canonical bytes, base version, local revisions, frozen time. Never updated | `(profile_id, change_id)` |
-| `sync_change_answers` | The server's exact answer bytes for a change. Never updated | `(profile_id, change_id)` |
+| `sync_change_answers` | The server's answer to a change, as a canonical re-encoding of what was parsed (not the bytes as received). Never updated | `(profile_id, change_id)` |
 | `sync_change_states` | The one mutable part of a change: waiting, sent, answered, retired, forward only | `(profile_id, change_id)` |
-| `sync_kept_aside` | A server copy kept aside (local work, missing dependency, unknown or malformed body); a newer one replaces it | `(profile_id, account_ref, collection, wire_id)` |
+| `sync_kept_aside` | A server copy kept aside (local work, missing dependency, unknown or malformed body), with its version, as a canonical re-encoding; a newer one replaces it | `(profile_id, account_ref, collection, wire_id)` |
 | `sync_revision_origins` | Which local revisions were written by applying a server record; `record_revisions` is unchanged. Immutable | `(profile_id, kind, record_id, revision)` |
 | `sync_setting_revisions` | Synced settings history: value, UTC millisecond edit time, origin `migration`, `local` or `server`. Immutable | `(profile_id, position)` |
-| `sync_finish_times` | Finish-time evidence of each workout, one readable place. Immutable | `(profile_id, workout_id)` |
+| `sync_finish_times` | Finish-time evidence of each workout, one readable place: copied from the finish's journal row (`family`, `operation_id`), or, for a workout a server record brought, written with both null. Immutable | `(profile_id, workout_id)` |
 
 Frozen changes, answers and states can be deleted only once their account row
 is gone (disconnect or restore). The migration seeds a `migration` revision for
@@ -266,6 +266,16 @@ a `local` revision for every synced key whose value changed, in the same
 transaction. Finish-time evidence is copied from the journal (`operations`) of
 existing finishes, and an `AFTER INSERT` trigger on `operations` copies it for
 new ones; a finish without evidence (resumed, or older builds) has none.
+
+The base of a record's next change is `sync_records.server_version`
+([protocol](sync-protocol.md) 8.2). It moves when the local copy adopts a server
+record. When an answer or the feed brings a newer record that is not adopted
+(the record was edited meanwhile, is in use, or its body cannot be read), the
+base stays, that record goes to `sync_kept_aside` with its own version, and the
+next change names the same base as the answered one (`sync_changes.base_version`).
+A kept-aside copy with reason `unknown_body` (a newer body version, or a member
+this app does not know) also holds back the record's own changes until a copy
+the app can read replaces it.
 
 Backups carry the three history tables but no sync state: the snapshot copy
 drops every row of the first six tables and the connection record

@@ -17,7 +17,7 @@ make -C app sync-reference-server SYNC_REFERENCE_ARGS="--port 8080 --policy merg
 | Flag | Meaning | Default |
 | --- | --- | --- |
 | `--host`, `--port` | Where it listens. Use `--host 0.0.0.0` to reach it from a phone. | `127.0.0.1`, `8080` |
-| `--policy` | `last-arrival`: the last change stored wins. `merge`: changes to different parts are both kept; for the same part the later edit time wins; a delete beats an edit. | `last-arrival` |
+| `--policy` | `last-arrival`: the last change stored wins. `merge`: changes to different parts are both kept; for the same part the later edit time wins; a part one side removed stays removed, whatever the other side did to it and in either order; a delete beats an edit. | `last-arrival` |
 | `--sign-in` | `none`, or `credentials`: one in-app sign-in step with `--user` and `--password`. | `none` |
 | `--epoch` | The epoch to start with. | random |
 | `--data FILE` | Keep the data and the epoch in one JSON file. | memory only |
@@ -29,6 +29,13 @@ and a restart without a file picks a new epoch, as the protocol requires.
 
 The server is `app/tool/sync_reference/`; it uses `dart:io` and the `crypto`
 package the app already has.
+
+In-process tests have two hooks on `ReferenceServer`, neither reachable over
+HTTP: `reset({epoch})` forgets all data and changes the epoch, and
+`forget(collection, id)` loses one record without changing the epoch, as a
+server restored from an older copy would. After `forget` the record is in no
+listing, fetch or feed, and a later change for its ID is stored as a new
+record.
 
 ## Check a server at the wire
 

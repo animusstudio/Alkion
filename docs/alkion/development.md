@@ -167,7 +167,12 @@ task calls it. Until then it runs only in tests.
 - Bodies are opaque to it. Each collection has one `SyncBodyFormat`
   (`body_format.dart`), which reads a local record into a body, applies a server
   record, names references and translates IDs. It works only through the store
-  transaction it is handed.
+  transaction it is handed. A format parses strictly: a body with a member it
+  does not know is refused like an unknown version ([protocol](sync-protocol.md)
+  7.8), so the copy is kept aside, nothing of it is applied, and the record is
+  not sent while it stays so.
+- The base of a change is the version the local copy is built on (protocol 8.2):
+  an answer or feed record that is not adopted leaves it where it was.
 - Requests go through `SyncApi` (`sync_api.dart`); its one implementation,
   `lib/sync/adapters/http_sync_api.dart`, sends through the connection's
   `SyncTransport`. `syncEngineFor` (`lib/sync/engine_binding.dart`) builds the
