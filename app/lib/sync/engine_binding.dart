@@ -15,6 +15,10 @@ final class SyncEngineBinding {
   final SyncEngine<LocalTransaction> engine;
   final SyncTransport _transport;
 
+  /// Fails the request in flight, if any, and every later one: a running
+  /// cycle ends soon after. The engine stays open until [close].
+  Future<void> abort() => _transport.close();
+
   /// Fails the request in flight, if any; the engine sends nothing more.
   Future<void> close() async {
     await _transport.close();

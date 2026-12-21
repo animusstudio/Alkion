@@ -19,6 +19,8 @@ import 'data/local_state_adoption.dart';
 import 'data/session_writer.dart';
 import 'data/workflow_state_quarantine.dart';
 import 'data/exercise_repository.dart' show DomainRecovery;
+import 'data/records_in_use.dart';
+import 'domain/local_action.dart' show RecordKind;
 import 'identity/alkion_identity.dart';
 import 'identity/alkion_flutter_identity.dart';
 import 'files/publication_directory.dart';
@@ -44,6 +46,7 @@ import 'sync/adapters/os_secret_store.dart';
 import 'sync/connection.dart';
 import 'sync/connection_record.dart';
 import 'sync/flag.dart';
+import 'sync/profile_sync.dart';
 import 'theme/app_theme.dart';
 import 'ui/alkion_recovery/recovery_app.dart';
 import 'ui/alkion_recovery/first_start_screen.dart';
@@ -116,6 +119,14 @@ class AlkionRuntime with WidgetsBindingObserver {
 
   /// The sync connection of this profile; null unless the build turns it on.
   final SyncConnectionController? sync;
+
+  /// The sync engine and scheduler that follow [sync] (sync engine plan
+  /// C3); null when [sync] is.
+  ProfileSyncHost? syncHost;
+
+  /// Records that a sync download may not replace now: the workout in
+  /// progress, and editors' holds (plan E8).
+  final recordsInUse = RecordsInUse();
   late final AnimusWorkoutSender workoutSender;
   late final AnimusRecoveryReview recoveryReview;
   final CatalogRuntimeState? catalog;
@@ -132,6 +143,12 @@ class AlkionRuntime with WidgetsBindingObserver {
     SyncConnectionRecord? syncRecord,
     @visibleForTesting
     SyncConnectionController Function(LocalStore store)? syncFactory,
+    @visibleForTesting
+    ProfileSyncHost Function(
+      AlkionRuntime runtime,
+      SyncConnectionController sync,
+    )?
+    syncHostFactory,
   }) async {
     GoogleFonts.config.allowRuntimeFetching = false;
     final timing = OpenPhases.startIfEnabled()?..begin();
@@ -258,6 +275,7 @@ class AlkionRuntime with WidgetsBindingObserver {
       // Drain what was handed off during the open, then wake-ups drain
       // directly.
       await sessions.releaseOwedNotificationDrains();
+      runtime._attachSync(syncHostFactory);
       WidgetsBinding.instance.addObserver(runtime);
       timing?.finish();
       return runtime;
@@ -309,6 +327,42 @@ class AlkionRuntime with WidgetsBindingObserver {
     return controller;
   }
 
+  /// The workout in progress is never changed by a download (plan E-A11):
+  /// neither its own record (a resumed workout) nor the exercises it uses,
+  /// and while a workout is being started or resumed, none of them.
+  bool _inWorkout(RecordKind kind, String id) {
+    if (kind != RecordKind.workout && kind != RecordKind.exercise) {
+      return false;
+    }
+    if (sessions.launching) return true;
+    final draft = sessions.active?.draftOrNull;
+    if (draft == null) return false;
+    return kind == RecordKind.workout
+        ? draft.sessionId == id
+        : draft.blocks.any((block) => block.exercise.id == id);
+  }
+
+  /// Follows the sync connection: with a signed-in connection (and the
+  /// build flag on) the engine runs from now on, starting with a cycle.
+  void _attachSync(
+    ProfileSyncHost Function(AlkionRuntime, SyncConnectionController)? factory,
+  ) {
+    recordsInUse.addCheck(_inWorkout);
+    final connection = sync;
+    if (connection == null) return;
+    final host = syncHost =
+        factory?.call(this, connection) ??
+        ProfileSyncHost(
+          controller: connection,
+          database: store,
+          settings: settings,
+          units: units,
+          inUse: recordsInUse,
+        );
+    sessions.onWorkoutFinished = host.workoutFinished;
+    host.attach();
+  }
+
   final persistenceFailure = ValueNotifier<Object?>(null);
 
   /// Kept unreadable workout state whose one-time notice is not acknowledged
@@ -358,6 +412,18 @@ class AlkionRuntime with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (_closing) {
       return;
+    }
+    // Sync runs only while the app is in front (plan E12): a cycle on
+    // resume, no timer in the background.
+    switch (state) {
+      case AppLifecycleState.resumed:
+        syncHost?.lifecycle(foreground: true);
+      case AppLifecycleState.paused ||
+          AppLifecycleState.hidden ||
+          AppLifecycleState.detached:
+        syncHost?.lifecycle(foreground: false);
+      case AppLifecycleState.inactive:
+        break;
     }
     // A sign-in field keeps its focus: a password manager's fill lands after
     // its picker returns the app to the foreground.
@@ -482,7 +548,11 @@ class AlkionRuntime with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     sessions
       ..onPersistenceError = null
-      ..onPersistenceCleared = null;
+      ..onPersistenceCleared = null
+      ..onWorkoutFinished = null;
+    // No cycle starts from here; the running one ends before the store
+    // closes. Waiting changes stay for the next start.
+    final syncStop = syncHost?.close();
     await senderClose;
     await reviewClose;
     await apiDrain;
@@ -492,6 +562,7 @@ class AlkionRuntime with WidgetsBindingObserver {
       catalog?.dispose();
       _ownersDisposed = true;
     }
+    await syncStop;
     await (closeStore ?? store.close)();
     sessions.unregisterNotificationPort();
     settings.dispose();

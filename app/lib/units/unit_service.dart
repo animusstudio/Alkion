@@ -21,6 +21,17 @@ class UnitService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether a change waits to be written (sync engine plan C3).
+  bool get saveOwed => _preferences?.owed ?? false;
+
+  /// Takes in what a sync cycle wrote; nothing while a save is owed.
+  Future<void> reload() async {
+    final data = await _preferences?.reload();
+    if (data == null) return;
+    _unit = data['unit'] == 'lb' ? Unit.lb : Unit.kg;
+    notifyListeners();
+  }
+
   bool _unboundOwed = false;
 
   /// Switches the display unit at once and persists it. The returned write
