@@ -6,7 +6,9 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
-import '../../data/catalog_execution_repository.dart' show catalogLocalId;
+import '../../catalog/catalog_bundle.dart' show CatalogBundle;
+import '../../data/catalog_execution_repository.dart'
+    show catalogLocalId, catalogMusclePinRows, insertCatalogPinRows;
 import '../../data/exercise_repository.dart'
     show domainUuid, projectionFields, putDomain;
 import '../../data/session_writer.dart' show putWorkoutSet;
@@ -567,6 +569,7 @@ Future<int?> writeRowIfChanged(
   Map<String, Object?> fields, {
   bool deleted = false,
   bool force = false,
+  int? label,
 }) async {
   if (!force && !rowChanges(existing, fields, deleted)) return null;
   final source = existing?['source_revision_id'] as String?;
@@ -578,8 +581,53 @@ Future<int?> writeRowIfChanged(
           deleted: deleted,
           sourceRevisionId: source,
         )
-      : putDomain(tx, ref, fields, deleted: deleted, sourceRevisionId: source);
+      : putDomain(
+          tx,
+          ref,
+          fields,
+          deleted: deleted,
+          sourceRevisionId: source,
+          label: label,
+        );
 }
+
+/// Gives the record formats the bundled catalog, when the app has loaded
+/// it; null when it has not (or could not).
+typedef SyncCatalog = CatalogBundle? Function();
+
+/// The catalog pin rows that downloaded [selections] need and this store
+/// lacks, rebuilt from the bundled catalog [catalog] gives
+/// ([catalogMusclePinRows]): build them before a format's first write and
+/// write them with [writePinRows] after it. Empty without a catalog.
+Future<List<List<Object?>>> rebuiltPins(
+  LocalRead tx,
+  Iterable<CatalogSelectionEvidence> selections,
+  SyncCatalog? catalog,
+) async {
+  CatalogBundle? bundle;
+  try {
+    bundle = catalog?.call();
+  } on Object {
+    bundle = null;
+  }
+  if (bundle == null) return const [];
+  final createdAt = OperationInstant.now().text;
+  final seen = <String>{};
+  return [
+    for (final selection in selections)
+      if (selection.musclePinDigest != null &&
+          seen.add(selection.musclePinDigest!))
+        ...await catalogMusclePinRows(
+          tx,
+          selection,
+          bundle,
+          createdAt: createdAt,
+        ),
+  ];
+}
+
+Future<void> writePinRows(LocalTransaction tx, List<List<Object?>> rows) =>
+    insertCatalogPinRows(tx, rows);
 
 /// [existing] written deleted, unless it is already.
 Future<void> tombstone(

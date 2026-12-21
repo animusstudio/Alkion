@@ -65,8 +65,11 @@ const _itemMembers = {
 /// `ancestry_bytes` (`{kind: trainingDay, id, revision}` on a day,
 /// `{id, revision}` on an item) is the body's `cloned_from`.
 final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
-  SplitBodyFormat(this.store);
+  SplitBodyFormat(this.store, {this.catalog});
   final LocalDatabase store;
+
+  /// The bundled catalog, for the muscle pins a downloaded selection needs.
+  final SyncCatalog? catalog;
 
   static const format = 'alkion-split';
 
@@ -417,6 +420,7 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
       ),
     ];
     final kept = <String>{};
+    final selections = <CatalogSelectionEvidence>[];
     for (final item in body.items) {
       final exercise = exercises[item.exercise]!;
       final CatalogSelectionEvidence selection;
@@ -434,6 +438,7 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
         return const SyncApplyRefused.malformed();
       }
       kept.add(item.id);
+      selections.add(selection);
       rows.add((
         ref: ref,
         stored: stored,
@@ -473,6 +478,7 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
         deleted: true,
       ));
     }
+    final pins = await rebuiltPins(tx, selections, catalog);
     for (final row in rows) {
       await writeRowIfChanged(
         tx,
@@ -482,6 +488,7 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
         deleted: row.deleted,
       );
     }
+    await writePinRows(tx, pins);
     return SyncApplied(dayId);
   }
 

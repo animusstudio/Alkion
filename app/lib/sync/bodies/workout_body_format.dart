@@ -94,8 +94,11 @@ final _selectionId = RegExp(r'^[A-Za-z0-9_-]{1,128}$');
 /// finished by an older build, resumed or edited later keeps what its
 /// first finish recorded, and nothing is made up from the other times.
 final class WorkoutBodyFormat implements SyncBodyFormat<LocalTransaction> {
-  WorkoutBodyFormat(this.store);
+  WorkoutBodyFormat(this.store, {this.catalog});
   final LocalDatabase store;
+
+  /// The bundled catalog, for the muscle pins a downloaded selection needs.
+  final SyncCatalog? catalog;
 
   static const format = 'alkion-workout';
 
@@ -523,6 +526,7 @@ final class WorkoutBodyFormat implements SyncBodyFormat<LocalTransaction> {
 
     // Everything is built and checked before the first write.
     final pins = <String, Object?>{};
+    final selections = <CatalogSelectionEvidence>[];
     final rows = <_Row>[];
     final kept = <String>{};
     for (final set in body.sets) {
@@ -548,6 +552,7 @@ final class WorkoutBodyFormat implements SyncBodyFormat<LocalTransaction> {
           metrics: set.metrics!,
         );
         pins[selection.digest] = selection.toJson();
+        selections.add(selection);
         bytes = evidence.storedBytes;
       } else {
         bytes = localBytes(set.stored);
@@ -605,6 +610,7 @@ final class WorkoutBodyFormat implements SyncBodyFormat<LocalTransaction> {
     final changed =
         rowChanges(existing, sessionFields, record.deleted) ||
         rows.any((row) => rowChanges(row.stored, row.fields, row.deleted));
+    final musclePins = await rebuiltPins(tx, selections, catalog);
 
     if (changed) {
       await writeCatalogSelectionPins(
@@ -636,6 +642,7 @@ final class WorkoutBodyFormat implements SyncBodyFormat<LocalTransaction> {
         await writeCatalogDerivations(tx, sessionId, revision);
       }
     }
+    await writePinRows(tx, musclePins);
     if (evidence != null && known == null) {
       await sync.recordFinishTime(FinishTimeEvidence(sessionId, evidence));
     }

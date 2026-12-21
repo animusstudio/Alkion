@@ -1,5 +1,6 @@
 // Pure Dart: no Flutter import (sync engine plan E1).
 
+import '../../data/catalog_execution_repository.dart' show catalogRevisionLabel;
 import '../../data/exercise_repository.dart' show projectionFields;
 import '../../domain/catalog_execution.dart';
 import '../../domain/evidence.dart' show localBytes;
@@ -97,8 +98,11 @@ const _contextMembers = {
 /// profile's own. A context's revision label is the one its selection
 /// quotes, kept as sent; a binding's label is its local revision.
 final class ExerciseBodyFormat implements SyncBodyFormat<LocalTransaction> {
-  ExerciseBodyFormat(this.store);
+  ExerciseBodyFormat(this.store, {this.catalog});
   final LocalDatabase store;
+
+  /// The bundled catalog, for the muscle pins a downloaded selection needs.
+  final SyncCatalog? catalog;
 
   static const format = 'alkion-exercise';
 
@@ -188,7 +192,14 @@ final class ExerciseBodyFormat implements SyncBodyFormat<LocalTransaction> {
       }
       bindingBody = {
         'id': 'binding',
-        'revision': binding['revision'],
+        // The label selections use for it: its number on the phone that
+        // wrote it, kept as sent on a phone that downloaded it.
+        'revision': await catalogRevisionLabel(
+          tx,
+          RecordKind.catalogBinding,
+          binding['id'] as String,
+          binding['revision'] as int,
+        ),
         'catalog_namespace': binding['catalog_namespace'],
         'family_id': binding['family_id'],
         'variant_id': binding['variant_id'],
@@ -307,10 +318,11 @@ final class ExerciseBodyFormat implements SyncBodyFormat<LocalTransaction> {
         required: _bindingMembers,
       );
       if (b['id'] != 'binding') malformedBody();
-      // The binding's revision label: the receiving store numbers its own
-      // binding revisions, so the label is checked, not kept.
-      bodyInt(b['revision'], nullable: false, min: 1);
       binding = _BindingBody(
+        // The revision label selections use for it; the receiving store
+        // numbers its own revisions and records the label with the one it
+        // writes.
+        revision: bodyInt(b['revision'], nullable: false, min: 1)!,
         namespace: bodyText(b['catalog_namespace'], nullable: false, min: 1)!,
         family: bodyText(b['family_id'], nullable: false, min: 1)!,
         variant: bodyText(b['variant_id'], nullable: false, min: 1)!,
@@ -349,6 +361,7 @@ final class ExerciseBodyFormat implements SyncBodyFormat<LocalTransaction> {
       contexts.add(
         _ContextBody(
           id: id,
+          revision: revision,
           bindingRevision: bindingRevision,
           label: bodyText(c['label'], nullable: false, max: 1024)!,
           resistanceSource: bodyText(
@@ -465,6 +478,8 @@ final class ExerciseBodyFormat implements SyncBodyFormat<LocalTransaction> {
           ...body.legacy,
         },
         deleted: record.deleted,
+        label: null,
+        force: false,
       ),
     ];
     if (binding != null) {
@@ -484,9 +499,21 @@ final class ExerciseBodyFormat implements SyncBodyFormat<LocalTransaction> {
           'measurement_profile_bytes': localBytes(binding.profile.toJson()),
         },
         deleted: false,
+        label: binding.revision,
+        // A new label for the same fields is still the server's revision.
+        force:
+            existingBinding != null &&
+            await catalogRevisionLabel(
+                  tx,
+                  RecordKind.catalogBinding,
+                  bindingId,
+                  existingBinding['revision'] as int,
+                ) !=
+                binding.revision,
       ));
     }
     final kept = <String>{};
+    final selections = <CatalogSelectionEvidence>[];
     for (final context in body.contexts) {
       final id = names.contextToLocal(exercise, context.id)!;
       kept.add(id);
@@ -515,7 +542,10 @@ final class ExerciseBodyFormat implements SyncBodyFormat<LocalTransaction> {
           'execution_bytes': localBytes(selection.toJson()),
         },
         deleted: false,
+        label: context.revision,
+        force: false,
       ));
+      selections.add(selection);
     }
     // A live context the body does not hold is no longer live.
     for (final stored in await tx.getAll(
@@ -532,8 +562,11 @@ final class ExerciseBodyFormat implements SyncBodyFormat<LocalTransaction> {
         stored: stored,
         fields: projectionFields(stored),
         deleted: true,
+        label: null,
+        force: false,
       ));
     }
+    final pins = await rebuiltPins(tx, selections, catalog);
     for (final row in rows) {
       await writeRowIfChanged(
         tx,
@@ -541,8 +574,11 @@ final class ExerciseBodyFormat implements SyncBodyFormat<LocalTransaction> {
         row.stored,
         row.fields,
         deleted: row.deleted,
+        force: row.force,
+        label: row.label,
       );
     }
+    await writePinRows(tx, pins);
     return SyncApplied(exercise);
   }
 
@@ -570,10 +606,13 @@ typedef _Row = ({
   Map<String, dynamic>? stored,
   Map<String, Object?> fields,
   bool deleted,
+  int? label,
+  bool force,
 });
 
 final class _BindingBody {
   const _BindingBody({
+    required this.revision,
     required this.namespace,
     required this.family,
     required this.variant,
@@ -583,7 +622,7 @@ final class _BindingBody {
     required this.stableLabel,
     required this.profile,
   });
-  final int variantRevision;
+  final int revision, variantRevision;
   final String namespace, family, variant, bundleDigest;
   final String labelPolicy, stableLabel;
   final CatalogMeasurementProfileEvidence profile;
@@ -592,6 +631,7 @@ final class _BindingBody {
 final class _ContextBody {
   const _ContextBody({
     required this.id,
+    required this.revision,
     required this.bindingRevision,
     required this.label,
     required this.resistanceSource,
@@ -599,6 +639,7 @@ final class _ContextBody {
     required this.selection,
   });
   final String id, label, resistanceSource, loadConvention;
+  final int revision;
   final int? bindingRevision;
   final CatalogSelectionEvidence selection;
 }
