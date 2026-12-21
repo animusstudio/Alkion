@@ -78,6 +78,19 @@ ANDROID_USER_HOME=/tmp/alkion-debug-user ALKION_LOCAL_PROFILE_TEST=1 \
 Gradle permits only `assembleDevProfile` for this route and blocks every
 profile task without the opt-in. The two opt-ins exclude each other.
 
+The new sync connection is compiled in with `ALKION_SYNC=1` (optional
+`ALKION_SYNC_DEFAULT_SERVER=<address>`), set on the command line or in the
+environment of any of the three routes above, for example
+`ANDROID_USER_HOME=/tmp/alkion-debug-user ALKION_SYNC=1 make -C app build-apk`.
+Gradle then merges the `src/syncConnection` overlay in every build type,
+release mode included: the `INTERNET` permission, cleartext traffic and a
+network security config that permits plain HTTP to any host, because the user
+types the server address at run time (the app warns first). Without the flag
+the manifest, permissions and network config are exactly as before. The flag
+cannot be combined with the Animus connection options (`build-apk-animus`,
+`ALKION_ANIMUS_*`); the Makefile and Gradle both refuse that. The build-time
+Animus release guard is unchanged. Linux needs nothing.
+
 The exercise catalog is bundled in every build from `assets/catalog/`
 (CC BY-SA 4.0 data; see its notices and the
 [catalog page](../docs/alkion/exercise-catalog.md)). There is no catalog flag,

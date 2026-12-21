@@ -22,6 +22,16 @@ require(!(localReleaseTest && localProfileTest)) {
 
 // Browser callback is disabled unless the optional connection build opts in.
 val animusEnabled = providers.environmentVariable("ALKION_ANIMUS_NATIVE").orNull == "1"
+// The new sync connection (plan 2026-12-21-sync-connection, D2/D7): with
+// ALKION_SYNC=1 the build may reach a server address typed at run time, also
+// over plain HTTP, in every mode. Off, nothing below changes. It never
+// combines with the build-time Animus connection or its private HTTP routes.
+val syncEnabled = providers.environmentVariable("ALKION_SYNC").orNull == "1"
+require(!syncEnabled || (!animusEnabled &&
+    providers.environmentVariable("ALKION_ANIMUS_PRIVATE_HTTP").orNull != "1" &&
+    providers.environmentVariable("ALKION_ANIMUS_LOOPBACK_HTTP").orNull != "1")) {
+    "ALKION_SYNC=1 cannot be combined with the Animus connection options"
+}
 val animusLoopbackHttp =
     providers.environmentVariable("ALKION_ANIMUS_LOOPBACK_HTTP").orNull == "1"
 if (animusLoopbackHttp) {
@@ -176,13 +186,14 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         manifestPlaceholders["oidcRedirectScheme"] = "dev.animusstudio.alkion"
-        manifestPlaceholders["alkionAnimusEnabled"] = animusEnabled.toString()
+        manifestPlaceholders["alkionAnimusEnabled"] = (animusEnabled || syncEnabled).toString()
         // Aggregate body timing log (stage times, frame and message counts
         // only) in release mode: honored only for the opt-in local release
         // test APK, off by default. Debug builds always log it.
         buildConfigField("boolean", "BODY_TIMING", (localReleaseTest &&
             providers.environmentVariable("ALKION_BODY_TIMING").orNull == "1").toString())
         manifestPlaceholders["alkionNetworkSecurityConfig"] = when {
+            syncEnabled -> "@xml/sync_network_security_config"
             animusPrivateHttp -> "@xml/animus_private_http_network_security_config"
             animusLoopbackHttp -> "@xml/animus_loopback_network_security_config"
             else -> "@xml/network_security_config"
@@ -245,6 +256,13 @@ android {
     }
     if (animusPrivateHttp) {
         sourceSets.getByName("dev").res.srcDir(privateHttpResources)
+    }
+    if (syncEnabled) {
+        // INTERNET, cleartext and its network security config; all build types.
+        for (flavor in listOf("dev", "supported")) {
+            sourceSets.getByName(flavor).manifest.srcFile("src/syncConnection/AndroidManifest.xml")
+            sourceSets.getByName(flavor).res.srcDir("src/syncConnection/res")
+        }
     }
     if (animusEnabled) {
         sourceSets.getByName("dev").manifest.srcFile("src/animusConnection/AndroidManifest.xml")

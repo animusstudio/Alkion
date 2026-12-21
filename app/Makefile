@@ -49,11 +49,23 @@ alkion-toolchain:
 # Local builds do not install or launch a device.
 build:
 	$(FLUTTER) build linux --no-pub
+# The new sync connection (ALKION_SYNC=1, optional ALKION_SYNC_DEFAULT_SERVER):
+# Gradle reads ALKION_SYNC from the environment (INTERNET, cleartext and its
+# network security config), Dart gets the same defines. Off by default; never
+# together with the Animus build options (build-apk-animus and Gradle refuse).
+SYNC_DEFINES = $(if $(filter 1,$(ALKION_SYNC)), --dart-define=ALKION_SYNC=1$(if $(ALKION_SYNC_DEFAULT_SERVER), --dart-define=ALKION_SYNC_DEFAULT_SERVER='$(ALKION_SYNC_DEFAULT_SERVER)'))
+define SYNC_CHECK
+@case "$(ALKION_SYNC)" in ''|0|1) ;; *) echo 'ALKION_SYNC must be 0 or 1.' >&2; exit 2 ;; esac
+@case "$(ALKION_SYNC_DEFAULT_SERVER)" in *[!A-Za-z0-9.:/_-]*) echo 'ALKION_SYNC_DEFAULT_SERVER holds characters outside an address.' >&2; exit 2 ;; esac
+@test -z "$(ALKION_SYNC_DEFAULT_SERVER)" -o "$(ALKION_SYNC)" = 1 || (echo 'ALKION_SYNC_DEFAULT_SERVER needs ALKION_SYNC=1.' >&2; exit 2)
+@test "$(ALKION_SYNC)" != 1 -o "$${ALKION_ANIMUS_NATIVE}$${ALKION_ANIMUS_PRIVATE_HTTP}$${ALKION_ANIMUS_LOOPBACK_HTTP}" = "" || (echo 'ALKION_SYNC=1 cannot be combined with the Animus connection options.' >&2; exit 2)
+endef
 build-apk:
 	@case "$(ALKION_FLAVOR)" in dev|supported) ;; *) echo 'ALKION_FLAVOR must be dev or supported.' >&2; exit 2 ;; esac
+	$(SYNC_CHECK)
 	$(MAKE) verify-catalog-bundle
 	@if test "$${ALKION_PRIVATE_BODY_ASSETS}" = 1; then $(MAKE) verify-character-body; fi
-	$(FLUTTER) build apk --debug --no-pub --flavor "$(ALKION_FLAVOR)"
+	$(FLUTTER) build apk --debug --no-pub --flavor "$(ALKION_FLAVOR)"$(SYNC_DEFINES)
 	python3 tool/verify_catalog_apk.py --apk "build/app/outputs/flutter-apk/app-$(ALKION_FLAVOR)-debug.apk" $(CATALOG_APPROVED_PAIR) --catalog-only
 build-apk-dev:
 	$(MAKE) build-apk ALKION_FLAVOR=dev
@@ -70,9 +82,10 @@ build-apk-local-test-release:
 	@test "$${ALKION_LOCAL_PROFILE_TEST}" != 1 || (echo 'Unset ALKION_LOCAL_PROFILE_TEST for the release route.' >&2; exit 2)
 	@test -n "$${ANDROID_USER_HOME}" && test -f "$${ANDROID_USER_HOME}/debug.keystore" || (echo 'Set ANDROID_USER_HOME to the existing disposable debug-key directory.' >&2; exit 2)
 	@test -n "$${ANDROID_NDK_DIR}" || (echo 'Set ANDROID_NDK_DIR to the explicit Flutter-pinned NDK 28.2.13676358 directory.' >&2; exit 2)
+	$(SYNC_CHECK)
 	$(MAKE) verify-catalog-bundle
 	@if test "$${ALKION_PRIVATE_BODY_ASSETS}" = 1; then $(MAKE) verify-character-body; fi
-	$(FLUTTER) build apk --release --no-pub --flavor dev --target-platform android-arm64$(LOCAL_TEST_DEFINES)
+	$(FLUTTER) build apk --release --no-pub --flavor dev --target-platform android-arm64$(LOCAL_TEST_DEFINES)$(SYNC_DEFINES)
 	python3 tool/verify_catalog_apk.py --apk build/app/outputs/flutter-apk/app-dev-release.apk $(CATALOG_APPROVED_PAIR) --platform android-arm64 --generated-jni-dir build/app/intermediates/flutter/devRelease/jniLibs --ndk-dir "$${ANDROID_NDK_DIR}"
 # Profile-mode ARM64 Dev APK for Flutter timeline and timing runs, signed like
 # a debug build with the disposable debug certificate only. Same options as
@@ -81,9 +94,10 @@ build-apk-local-test-profile:
 	@test "$${ALKION_LOCAL_PROFILE_TEST}" = 1 || (echo 'Set ALKION_LOCAL_PROFILE_TEST=1 for a private profile-mode test APK.' >&2; exit 2)
 	@test "$${ALKION_LOCAL_RELEASE_TEST}" != 1 || (echo 'Unset ALKION_LOCAL_RELEASE_TEST for the profile route.' >&2; exit 2)
 	@test -n "$${ANDROID_USER_HOME}" && test -f "$${ANDROID_USER_HOME}/debug.keystore" || (echo 'Set ANDROID_USER_HOME to the existing disposable debug-key directory.' >&2; exit 2)
+	$(SYNC_CHECK)
 	$(MAKE) verify-catalog-bundle
 	@if test "$${ALKION_PRIVATE_BODY_ASSETS}" = 1; then $(MAKE) verify-character-body; fi
-	$(FLUTTER) build apk --profile --no-pub --flavor dev --target-platform android-arm64$(LOCAL_TEST_DEFINES)
+	$(FLUTTER) build apk --profile --no-pub --flavor dev --target-platform android-arm64$(LOCAL_TEST_DEFINES)$(SYNC_DEFINES)
 	python3 tool/verify_catalog_apk.py --apk build/app/outputs/flutter-apk/app-dev-profile.apk $(CATALOG_APPROVED_PAIR) --catalog-only
 # Implicit app/device/scaffold actions and retired capture/release routes
 # remain unavailable; use explicit build and qualification routes above.
@@ -138,6 +152,7 @@ build-animus:
 	@test -n "$(ANIMUS_CONFIG)" && test -f "$(ANIMUS_CONFIG)" || (echo 'Set ANIMUS_CONFIG to an explicit setup JSON file.' >&2; exit 2)
 	$(FLUTTER) build linux --debug --no-pub --dart-define-from-file="$(ANIMUS_CONFIG)"
 build-apk-animus:
+	@test "$(ALKION_SYNC)" != 1 || (echo 'ALKION_SYNC=1 cannot be combined with the Animus connection build.' >&2; exit 2)
 	@test -n "$(ANIMUS_CONFIG)" && test -f "$(ANIMUS_CONFIG)" || (echo 'Set ANIMUS_CONFIG to an explicit setup JSON file.' >&2; exit 2)
 	@test -n "$${ANDROID_USER_HOME}" && test -f "$${ANDROID_USER_HOME}/debug.keystore" || (echo 'Set the existing disposable Android debug signer directory.' >&2; exit 2)
 	@case "$(ANIMUS_PRIVATE_HTTP)" in ''|0|1) ;; *) echo 'ANIMUS_PRIVATE_HTTP must be 0 or 1.' >&2; exit 2 ;; esac
