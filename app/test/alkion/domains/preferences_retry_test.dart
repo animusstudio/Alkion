@@ -7,6 +7,7 @@ import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/settings/bodyweight_goal.dart';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/store/local_store.dart';
+import 'package:alkion/store/sync_tables.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'local_screen_harness.dart';
@@ -159,6 +160,40 @@ Future<void> recordPreferenceProof(
   );
 }
 
+/// Sync engine E2: [after]'s synced settings history is [before]'s, row
+/// for row, followed by exactly the [added] `local` revisions (key, value),
+/// in order. A faulted or rolled-back attempt adds none, and a retried or
+/// reconciled one adds no duplicate.
+void expectSettingHistory(
+  Map<String, Object?> before,
+  Map<String, Object?> after,
+  List<(String, Object?)> added, {
+  String? reason,
+}) {
+  final was = (before['sync_setting_revisions']! as List)
+      .cast<Map<String, Object?>>();
+  final now = (after['sync_setting_revisions']! as List)
+      .cast<Map<String, Object?>>();
+  expect(now.take(was.length).toList(), was, reason: reason);
+  final rows = now.skip(was.length).toList();
+  expect(
+    [
+      for (final row in rows)
+        (row['setting_key'], jsonDecode(row['value_json']! as String)),
+    ],
+    added,
+    reason: reason,
+  );
+  expect(rows.map((row) => row['origin']), everyElement('local'));
+}
+
+/// The synced keys of the `settings` row, with their values in [snapshot],
+/// in the order one save records them.
+List<(String, Object?)> settingsRevisions(Map<String, Object?> snapshot) => [
+  for (final MapEntry(:key, value: row) in syncedSettingKeys.entries)
+    if (row == 'settings') (key, snapshot[key]),
+];
+
 Future<void> seedPreferences(LocalStore store) async {
   await seedExercise(
     store,
@@ -299,6 +334,16 @@ void main() {
               "SELECT * FROM local_state WHERE state_key=?",
               [key],
             );
+            final owedRevisions = key == 'settings'
+                ? [('profile_name', 'Owed athlete')]
+                : [('unit', 'lb')];
+            // Only a COMMIT that landed (its return hidden) recorded history.
+            expectSettingHistory(
+              before,
+              await store.inventory(),
+              kind == PreferenceFault.hiddenReturn ? owedRevisions : [],
+              reason: 'after the failed attempt',
+            );
             expect(
               failedRow['revision'],
               (originalRow['revision'] as int) +
@@ -360,8 +405,9 @@ void main() {
                   .map((row) => Map.of(row)..remove('updated_at'))
                   .toList(),
             );
-            // A saved synced setting also adds its history revision in the
-            // same transaction (sync engine E2).
+            // The one successful save adds one revision per changed synced
+            // key, in its own transaction; the retries add none.
+            expectSettingHistory(before, expectedInventory, owedRevisions);
             for (final table in before.keys.where(
               (table) =>
                   table != 'local_state' && table != 'sync_setting_revisions',
@@ -496,6 +542,20 @@ void main() {
               (initialRow['revision'] as int) +
                   (kind == PreferenceFault.hiddenReturn ? 1 : 0),
             );
+            final (owedRevision, newerRevision) = key == 'settings'
+                ? (
+                    ('profile_name', 'First owed'),
+                    ('rest_compound_seconds', 211),
+                  )
+                : (('unit', 'lb'), ('unit', 'kg'));
+            // Two failed attempts: only a COMMIT that landed recorded the
+            // older snapshot's history.
+            expectSettingHistory(
+              before,
+              await store.inventory(),
+              kind == PreferenceFault.hiddenReturn ? [owedRevision] : [],
+              reason: 'after the failed attempts',
+            );
             await flush();
             await flush();
             final row = await store.get(
@@ -521,8 +581,12 @@ void main() {
             );
             expect(fault.writeTokens, hasLength(4));
             final expected = await store.inventory();
-            // A saved synced setting also adds its history revision in the
-            // same transaction (sync engine E2).
+            // The older and the newer snapshot each add one revision per
+            // changed synced key; the retries add none.
+            expectSettingHistory(before, expected, [
+              owedRevision,
+              newerRevision,
+            ]);
             for (final table in before.keys.where(
               (table) =>
                   table != 'local_state' && table != 'sync_setting_revisions',

@@ -303,6 +303,129 @@ void main() {
     });
   });
 
+  test('odd schema-9 rows migrate: an empty journal and settings, a settings '
+      'payload that is not JSON, an empty one, finish actions whose input is '
+      'not JSON or whose evidence is not an object, and finishes with no '
+      'evidence seed nothing and keep their bytes', () async {
+    Future<void> migratesAndSeedsNothing(AlkionProfile at) async {
+      final digests = await using(
+        LocalStore.open(
+          profile: at,
+          expectedProfileId: at.profileId,
+          schema: storageFootprintSchemaRegistry(),
+        ),
+        (store) async {
+          expect(await version(store), 9);
+          return coveredTableDigests(store);
+        },
+      );
+      await using(
+        LocalStore.open(profile: at, expectedProfileId: at.profileId),
+        (store) async {
+          expect(await version(store), 10);
+          final after = await coveredTableDigests(store);
+          expect(
+            _withoutHistory({
+              for (final table in digests.keys) table: after[table]!,
+            }),
+            _withoutHistory(digests),
+          );
+          for (final table in [...syncStateTables, ...syncHistoryTables]) {
+            expect(
+              await store.getAll('SELECT 1 FROM $table'),
+              isEmpty,
+              reason: table,
+            );
+          }
+        },
+      );
+    }
+
+    // An empty journal and no settings rows.
+    await using(open(schema: storageFootprintSchemaRegistry()), (store) async {
+      expect(await store.getAll('SELECT 1 FROM operations'), isEmpty);
+      expect(
+        await store.getAll(
+          "SELECT 1 FROM local_state WHERE state_kind='semanticSetting'",
+        ),
+        isEmpty,
+      );
+    });
+    await migratesAndSeedsNothing(profile);
+
+    // Odd rows, planted raw at 9 next to finishes that carry no evidence.
+    final odd = await AlkionProfile.open(
+      supportRoot: Directory('${root.path}/odd/dev.animusstudio.alkion.dev'),
+    );
+    await using(
+      LocalStore.open(
+        profile: odd,
+        expectedProfileId: odd.profileId,
+        schema: storageFootprintSchemaRegistry(),
+      ),
+      (store) async {
+        await seedCleanCatalogProfile(store);
+        expect(
+          await store.getAll(
+            "SELECT 1 FROM operations WHERE target_kind='workout' AND base_local_revision=0 AND action IN ('catalogWorkoutFinish','workoutFinish')",
+          ),
+          isNotEmpty,
+        );
+        await store.writeTransaction((tx) async {
+          for (final (key, payload) in [
+            ('settings', utf8.encode('{"profile_name": not json')),
+            ('units', utf8.encode('{}')),
+          ]) {
+            await tx.execute(
+              'INSERT OR REPLACE INTO local_state VALUES(?,?,?,?,?,?,?,?)',
+              [
+                store.profileId,
+                'semanticSetting',
+                key,
+                store.token.generation,
+                1,
+                payload,
+                'active',
+                '2026-11-30T08:00:00.000Z',
+              ],
+            );
+          }
+          for (final (id, input) in [
+            ('odd-not-json', [0xff, 0xfe, 0x7b]),
+            (
+              'odd-text-evidence',
+              utf8.encode(
+                jsonEncode({
+                  'input': {'finish_time_evidence': '2026-11-30T09:00:00Z'},
+                }),
+              ),
+            ),
+            ('odd-no-input', utf8.encode('[1,2,3]')),
+          ]) {
+            await tx.execute(
+              'INSERT INTO operations VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+              [
+                store.profileId,
+                'workouts',
+                'op-$id',
+                'workout',
+                id,
+                'workoutFinish',
+                1,
+                0,
+                'localOnly',
+                input,
+                'synthetic-hash-$id',
+                utf8.encode('{}'),
+              ],
+            );
+          }
+        });
+      },
+    );
+    await migratesAndSeedsNothing(odd);
+  });
+
   group('an interrupted migration leaves version 9', () {
     final last = syncEngineMigrationStatements.length - 1;
     for (final phase in [
