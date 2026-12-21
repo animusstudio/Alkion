@@ -88,5 +88,6 @@ After T4: `make -C app analyze`, `make -C app format`, `make -C app test TEST=--
 
 - Plan written 2026-12-18 on `a7cf9cb8`; approved by the owner the same day, with D10 changed to the flat open set.
 - Started 2026-12-21 at the owner's word, on `feat/live-workout-usability-20261218`. Added the same day: A17 (the draft keeps where a value came from, and older drafts resume unchanged), the removal of the unused plan-slot write under D5, the rail's contrast check in A15.
+- T1 Values done 2026-12-21: `7dfb8d87` (seed and carry, marks per metric in the draft), `4f3588ee` (A1, A2, A3, A17 tests, the `a7cf9cb8` draft fixture), `c07950ce` (tests that expected an empty new set). The screen passes the displayed unit to the controller (one line in the live header). `make -C app analyze` → no issues; `make -C app format` → 0 changed; `make -C app test TEST='test/session test/data'` → +1186; `make -C app test TEST=--concurrency=2` → +5841 ~6 at `c07950ce`.
 
-Next: T1.
+Next: T2.
