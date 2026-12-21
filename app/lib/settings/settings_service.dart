@@ -47,7 +47,9 @@ class LocalPreferences {
   /// saves, so [revision] is not stale. Null while a save is owed: the
   /// row is then this app's to write.
   Future<Map<String, dynamic>?> reload() {
-    final result = _tail.then((_) => _owed.isEmpty ? load() : null);
+    final result = _tail.then<Map<String, dynamic>?>(
+      (_) => _owed.isEmpty ? load() : null,
+    );
     _tail = result.then<void>((_) {}, onError: (Object error) {});
     return result;
   }
