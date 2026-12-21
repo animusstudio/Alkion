@@ -148,7 +148,7 @@ void main() {
     );
   });
 
-  group('moveBlock', () {
+  group('moveBlockTo', () {
     late BlockState a, b, d;
     late ActiveSessionController c;
     setUp(() {
@@ -161,9 +161,9 @@ void main() {
     test('moves a block down and up and notifies', () {
       var notifies = 0;
       c.addListener(() => notifies++);
-      c.moveBlock(a, 1);
+      c.moveBlockTo(0, 1);
       expect(c.draft.blocks.map((x) => x.exercise.id), ['b', 'a', 'd']);
-      c.moveBlock(d, -1);
+      c.moveBlockTo(2, 1);
       expect(c.draft.blocks.map((x) => x.exercise.id), ['b', 'd', 'a']);
       expect(notifies, 2);
     });
@@ -171,8 +171,8 @@ void main() {
     test('is a no-op past either end', () {
       var notifies = 0;
       c.addListener(() => notifies++);
-      c.moveBlock(a, -1);
-      c.moveBlock(d, 1);
+      c.moveBlockTo(0, -1);
+      c.moveBlockTo(2, 3);
       expect(c.draft.blocks.map((x) => x.exercise.id), ['a', 'b', 'd']);
       expect(notifies, 0);
     });
@@ -180,7 +180,7 @@ void main() {
     test('the finished workout keeps the new order', () async {
       a.workingSets.add(_logged('sa', 'a', '50'));
       d.workingSets.add(_logged('sd', 'd', '50'));
-      c.moveBlock(d, -2);
+      c.moveBlockTo(2, 0);
       final local = await _persistedController(c);
       await local.flushPersistence();
       final db = local.draftStore!.database!;

@@ -2731,26 +2731,6 @@ class ActiveSessionController extends ChangeNotifier {
     appendCatalogSet(block, selection, isWarmup: true);
   }
 
-  /// Moves [block] [delta] positions in the workout (negative = up). A move
-  /// past either end is a no-op.
-  void moveBlock(BlockState block, int delta) {
-    if (finishPending) {
-      throw const StoreException('finish_retry_required');
-    }
-    final blocks = draft.blocks;
-    final from = blocks.indexOf(block);
-    final to = from + delta;
-    if (from < 0 || to < 0 || to >= blocks.length || delta == 0) {
-      return;
-    }
-    blocks
-      ..removeAt(from)
-      ..insert(to, block);
-    _structureEdited = true;
-    _closeRirPrompt();
-    notifyListeners();
-  }
-
   /// Moves the block at [from] so it ends up at [to] (both indexes into the
   /// current list; [to] is the block's final position). Drag-and-drop uses
   /// this; an out-of-range or no-op move is ignored.

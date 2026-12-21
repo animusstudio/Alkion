@@ -476,7 +476,8 @@ void main() {
     expect(line(removed), findsOneWidget);
 
     expect(top('press'), lessThan(top('bench')));
-    c.moveBlock(live.bench, -1);
+    final at = c.draft.blocks.indexOf(live.bench);
+    c.moveBlockTo(at, at - 1);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(top('bench'), lessThan(top('press')));

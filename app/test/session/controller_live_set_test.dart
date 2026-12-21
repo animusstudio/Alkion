@@ -381,7 +381,6 @@ void main() {
               c.logLiveSet(); // reopen on a2 (a1 already logged)
               c.restoreSet(b, s, i);
             },
-            'moveBlock': (c, a, b) => c.moveBlock(a, 1),
             'moveBlockTo': (c, a, b) => c.moveBlockTo(0, 1),
             'removeBlock': (c, a, b) => c.removeBlock(b),
           };

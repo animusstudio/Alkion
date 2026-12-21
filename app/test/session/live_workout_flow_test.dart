@@ -219,7 +219,7 @@ void main() {
             _block([], [_set('b')]),
           ]),
         );
-      moved.moveBlock(moved.draft.blocks.first, 1);
+      moved.moveBlockTo(0, 1);
       expect(moved.hasEdits, isTrue, reason: 'block moved');
       moved.dispose();
       final adopted = ActiveSessionController.fromDraft(

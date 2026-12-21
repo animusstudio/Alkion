@@ -562,7 +562,10 @@ void main() {
         'restore set': () => w.c.restoreSet(w.block, removed, removedAt),
         'add warm-up': () => w.c.addWarmupSet(w.block),
         'catalog selection': () => w.c.appendCatalogSet(row, w.press.selection),
-        'move exercise': () => w.c.moveBlock(row, -1),
+        'move exercise up': () {
+          final at = w.c.draft.blocks.indexOf(row);
+          w.c.moveBlockTo(at, at - 1);
+        },
         'move exercise to': () => w.c.moveBlockTo(0, 1),
         'add block': () => w.c.addBlock(
           w.row.exercise,
