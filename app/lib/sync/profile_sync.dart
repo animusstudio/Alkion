@@ -83,7 +83,7 @@ final class ProfileSyncHost {
     @visibleForTesting
     SyncScheduler Function(SyncCycleRunner runner)? scheduler,
   }) : _enabled = enabled,
-       _formats = formats ?? ((_) => syncBodyFormats()),
+       _formats = formats ?? syncBodyFormats,
        _transportFor = transportFor ?? SyncTransport.new,
        _scheduler = scheduler ?? ((runner) => SyncScheduler(runner: runner));
 
