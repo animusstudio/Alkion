@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'adapters/http_sync_api.dart' show SyncAuthorization;
 import 'connection_record.dart';
 import 'core/discovery.dart';
 import 'core/secret_store.dart';
@@ -11,6 +12,7 @@ import 'core/session.dart';
 import 'core/sign_in_steps.dart';
 import 'core/tokens.dart';
 import 'core/transport.dart';
+import 'engine/sync_api.dart' show SyncApiFailure, SyncApiFailureKind;
 import 'oidc_sign_in.dart';
 
 enum SyncConnectionPhase {
@@ -839,6 +841,89 @@ final class SyncConnectionController extends ChangeNotifier
     return _current(epoch) ? fresh : null;
   }
 
+  /// The access token of [record]'s connection for the sync engine (sync
+  /// engine plan C3), refreshed through this controller and its fencing.
+  /// The tokens never leave this controller and the secret store.
+  SyncAuthorization syncAuthorization(SyncConnectionRecord record) =>
+      _ControllerSyncAuthorization(this, record);
+
+  /// Tokens whose refresh was refused: sync does not try them again.
+  SyncTokens? _syncRefused;
+  Future<bool>? _syncRefresh;
+
+  /// Whether [record] is still this controller's signed-in connection, so
+  /// its token may go to its server.
+  bool _syncServes(SyncConnectionRecord record) {
+    final current = _connection;
+    return !_closed &&
+        current != null &&
+        current.signedIn &&
+        current.method == record.method &&
+        current.identity == record.identity &&
+        current.accountId == record.accountId;
+  }
+
+  Future<String?> _syncAccessToken(SyncConnectionRecord record) async {
+    if (!_syncServes(record)) return null;
+    final tokens = _tokens;
+    if (tokens == null) return null;
+    // Before `expires_in` runs out (protocol 4.4).
+    if (tokens.refreshToken != null &&
+        tokens.expired(_now().toUtc()) &&
+        !identical(tokens, _syncRefused)) {
+      await _syncRefreshOnce(record);
+      return _syncServes(record) ? _tokens?.accessToken : null;
+    }
+    return tokens.accessToken;
+  }
+
+  /// One refresh at a time; a second caller joins the running one.
+  Future<bool> _syncRefreshOnce(SyncConnectionRecord record) => _syncRefresh ??=
+      _syncRefreshNow(record).whenComplete(() => _syncRefresh = null);
+
+  /// True when a fresh token is held. False when the sign-in is gone:
+  /// sync pauses with "Sign in again". A refresh that could not reach the
+  /// endpoint, or that Disconnect, Change server, Cancel or another check
+  /// cut off, throws [SyncApiFailure] so the cycle is tried again later.
+  Future<bool> _syncRefreshNow(SyncConnectionRecord record) async {
+    if (!_syncServes(record)) return false;
+    final tokens = _tokens;
+    if (tokens == null ||
+        tokens.refreshToken == null ||
+        identical(tokens, _syncRefused)) {
+      return false;
+    }
+    if (_committing) {
+      throw const SyncApiFailure(SyncApiFailureKind.unreachable);
+    }
+    // No fence: a refresh for sync never ends a sign-in or a check. Any
+    // fence meanwhile closes its transport and drops its answer.
+    final epoch = _epoch;
+    final SyncTokens? fresh;
+    try {
+      fresh = await _refresh(epoch, _connection!, tokens);
+    } on SyncTokenFailure catch (failure) {
+      switch (failure.kind) {
+        case SyncTokenFailureKind.rejected || SyncTokenFailureKind.invalid:
+          if (identical(_tokens, tokens)) _syncRefused = tokens;
+          return false;
+        case SyncTokenFailureKind.retryLater:
+          throw const SyncApiFailure(SyncApiFailureKind.retryLater);
+        case SyncTokenFailureKind.unreachable:
+          throw const SyncApiFailure(SyncApiFailureKind.unreachable);
+      }
+    } on SyncSecretStoreUnavailable {
+      // The fresh token is kept in memory for this run (see [_refresh]).
+      return _syncServes(record) && !identical(_tokens, tokens);
+    }
+    if (fresh != null) return true;
+    // Cut off: someone else may have refreshed meanwhile.
+    if (_syncServes(record) && _tokens != null && !identical(_tokens, tokens)) {
+      return true;
+    }
+    throw const SyncApiFailure(SyncApiFailureKind.unreachable);
+  }
+
   /// Ends any running attempt; the stored connection stays.
   Future<void> close() async {
     if (_closed) return;
@@ -851,4 +936,18 @@ final class SyncConnectionController extends ChangeNotifier
     unawaited(close());
     super.dispose();
   }
+}
+
+/// [SyncAuthorization] over the connection controller, bound to one
+/// connection: after another sign-in replaced it, no token is given.
+final class _ControllerSyncAuthorization implements SyncAuthorization {
+  _ControllerSyncAuthorization(this._controller, this._record);
+  final SyncConnectionController _controller;
+  final SyncConnectionRecord _record;
+
+  @override
+  Future<String?> accessToken() => _controller._syncAccessToken(_record);
+
+  @override
+  Future<bool> refresh() => _controller._syncRefreshOnce(_record);
 }
