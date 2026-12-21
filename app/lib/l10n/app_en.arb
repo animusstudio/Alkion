@@ -2164,5 +2164,76 @@
       }
     }
   },
-  "syncChangeServer": "Change server"
+  "syncChangeServer": "Change server",
+  "syncMarkRejected": "Not accepted by the server",
+  "syncMarkMissing": "Not on the server",
+  "syncMarkKeptAside": "Server copy waiting",
+  "syncMarkWaiting": "Waiting to send",
+  "syncMarkUpdated": "Updated from the server",
+  "syncNoteRejected": "The server did not accept your last change. It stays on this phone as you left it and is not sent again until you edit it.",
+  "syncNoteRejectedDuplicate": "The server already has the same thing under another entry. Your copy stays on this phone.",
+  "syncNoteRejectedMissing": "The server did not accept your last change because it uses something the server does not have. It stays on this phone and is not sent again until you edit it.",
+  "syncNoteRejectedNotAllowed": "This account may not change this on the server. Your version stays on this phone and is not sent again until you edit it.",
+  "syncNoteRejectedTooLarge": "Your last change is too large for this server. It stays on this phone and is not sent again until you edit it.",
+  "syncNoteRejectedUnreadable": "The server could not read your last change. It stays on this phone and is not sent again until you edit it.",
+  "syncNoteMissing": "The server no longer has this. It stays on this phone. Send everything again to put it back on the server.",
+  "syncNoteKeptEdited": "The server has a newer copy. It waits because you changed this on this phone meanwhile.",
+  "syncNoteKeptWaitsFor": "The server has a newer copy. It waits for something it depends on that has not arrived yet.",
+  "syncNoteKeptNewerApp": "The server has a copy that needs a newer version of this app. Your copy stays as it is.",
+  "syncNoteKeptUnreadable": "The server sent a copy this app cannot read. Your copy stays as it is.",
+  "syncNoteHeldBack": "Your change waits until the server accepts something it uses.",
+  "syncNoteWaitingLong": "Your change has waited more than a day to be sent. It is sent when the server can be reached.",
+  "syncNoteUpdated": "This was changed here and elsewhere. The server's version is shown. Yours is kept and can be brought back.",
+  "syncNoteServerSays": "The server says: {text}",
+  "@syncNoteServerSays": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "syncUseServerVersion": "Use the server's version",
+  "syncRestoreMyVersion": "Restore my version",
+  "syncSendEverythingAgain": "Send everything again",
+  "syncSendEverythingAgainBody": "This phone compares everything with the server and sends what the server lacks or holds differently, including what it no longer has. Nothing on this phone is deleted. It can take a while.",
+  "syncSendEverythingAgainConfirm": "Send everything",
+  "syncActionBusy": "Sync is busy. Try again in a moment.",
+  "syncActionNoServerRecord": "The server does not have this anymore.",
+  "syncActionRefused": "The server's version cannot be shown yet. It is kept on this phone.",
+  "syncActionNothingToRestore": "There is no earlier version of yours to bring back.",
+  "syncActionFailed": "That did not work. Nothing changed. Try again later.",
+  "syncLastSynced": "Last synced",
+  "syncLastSyncedNever": "Not yet",
+  "syncWaitingTitle": "Waiting to send",
+  "syncWaitingCount": "{count, plural, =1{1\u00a0change} other{{count}\u00a0changes}}",
+  "@syncWaitingCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncStateSyncing": "Syncing…",
+  "syncStateRetryAt": "Could not sync. Trying again at {time}.",
+  "@syncStateRetryAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "syncStateRetryLater": "Could not sync. It tries again while the app is open.",
+  "syncPausedSignIn": "Sync is paused. Sign in again to continue.",
+  "syncPausedNotAllowed": "Sync is paused. This account may not sync with this server.",
+  "syncPausedAccountUnavailable": "Sync is paused. This account is not available on the server right now.",
+  "syncPausedOtherAccount": "Sync is paused. The server signed in a different account. Sign in again to continue.",
+  "syncPausedServerChanged": "Sync is paused. A different server now answers at this address.",
+  "syncPausedMergeQuestion": "Sync is paused until you choose whether to add this phone's data to this account.",
+  "syncPausedMergeDeclined": "Sync is off for this account. You chose not to add this phone's data to it. Nothing is sent.",
+  "syncSettingsNotesTitle": "Settings",
+  "syncSyncNow": "Sync now",
+  "syncMergeTitle": "Add this phone's data?",
+  "syncMergeBody": "This phone was synced with another account or server. Add its workouts, plan and other data to this account? With Not now, nothing is sent and this phone disconnects.",
+  "syncMergeConfirm": "Add my data",
+  "syncMergeDecline": "Not now"
 }

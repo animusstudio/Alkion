@@ -51,6 +51,8 @@ import 'theme/app_theme.dart';
 import 'ui/alkion_recovery/recovery_app.dart';
 import 'ui/alkion_recovery/first_start_screen.dart';
 import 'ui/alkion_recovery/legacy_profile_screen.dart';
+import 'ui/sync/sync_activity.dart';
+import 'ui/sync/sync_activity_rows.dart';
 import 'ui/sync/sync_entry.dart';
 import 'ui/launch_failure_app.dart';
 import 'util/error_surface.dart';
@@ -123,6 +125,10 @@ class AlkionRuntime with WidgetsBindingObserver {
   /// The sync engine and scheduler that follow [sync] (sync engine plan
   /// C3); null when [sync] is.
   ProfileSyncHost? syncHost;
+
+  /// What the sync screens show of [syncHost] (sync engine plan C6); null
+  /// when [syncHost] is.
+  SyncActivity? syncActivity;
 
   /// Records that a sync download may not replace now: the workout in
   /// progress, and editors' holds (plan E8).
@@ -360,6 +366,10 @@ class AlkionRuntime with WidgetsBindingObserver {
           inUse: recordsInUse,
         );
     sessions.onWorkoutFinished = host.workoutFinished;
+    syncActivity = SyncActivity(
+      ProfileSyncSource.follow(host.current),
+      disconnect: connection.disconnect,
+    );
     host.attach();
   }
 
@@ -573,6 +583,7 @@ class AlkionRuntime with WidgetsBindingObserver {
     workoutSender.dispose();
     recoveryReview.dispose();
     animus.dispose();
+    syncActivity?.dispose();
     sync?.dispose();
     _closed = true;
   }
@@ -1094,6 +1105,10 @@ class AlkionApp extends StatelessWidget {
         ListenableProvider<SyncConnectionController?>.value(
           value: runtime.sync,
         ),
+        ChangeNotifierProvider<SyncActivity?>.value(
+          value: runtime.syncActivity,
+        ),
+        Provider<RecordsInUse?>.value(value: runtime.recordsInUse),
         Provider<DomainRecovery>.value(
           value: DomainRecovery(runtime.store.recover),
         ),
@@ -1117,42 +1132,46 @@ class AlkionApp extends StatelessWidget {
             title: AlkionIdentity.displayName,
             builder: (context, child) => _RuntimeNotificationNavigation(
               runtime: runtime,
-              child: Stack(
-                children: [
-                  if (child != null)
-                    CatalogReadyReveal.startup(
-                      enabled: revealCatalog,
-                      child: child,
+              child: SyncMergePrompt(
+                navigatorKey: appNavigatorKey,
+                child: Stack(
+                  children: [
+                    if (child != null)
+                      CatalogReadyReveal.startup(
+                        enabled: revealCatalog,
+                        child: child,
+                      ),
+                    // One self-contained notice child; later notices are
+                    // siblings here, never folded into this banner.
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: StorageRecoveryBanner(
+                        failure: runtime.persistenceFailure,
+                        onRetry: runtime.retryPersistence,
+                      ),
                     ),
-                  // One self-contained notice child; later notices are
-                  // siblings here, never folded into this banner.
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    child: StorageRecoveryBanner(
-                      failure: runtime.persistenceFailure,
-                      onRetry: runtime.retryPersistence,
+                    // Built only while no storage error holds the top slot:
+                    // the banner takes it, and the notice stays pending
+                    // until Retry clears the error. Never two overlays.
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: ValueListenableBuilder<Object?>(
+                        valueListenable: runtime.persistenceFailure,
+                        builder: (context, failure, _) => failure != null
+                            ? const SizedBox.shrink()
+                            : KeptDataNotice(
+                                notices: runtime.workflowNotices,
+                                onAcknowledge:
+                                    runtime.acknowledgeWorkflowNotices,
+                              ),
+                      ),
                     ),
-                  ),
-                  // Built only while no storage error holds the top slot:
-                  // the banner takes it, and the notice stays pending
-                  // until Retry clears the error. Never two overlays.
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    child: ValueListenableBuilder<Object?>(
-                      valueListenable: runtime.persistenceFailure,
-                      builder: (context, failure, _) => failure != null
-                          ? const SizedBox.shrink()
-                          : KeptDataNotice(
-                              notices: runtime.workflowNotices,
-                              onAcknowledge: runtime.acknowledgeWorkflowNotices,
-                            ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             theme: buildTheme(brightness, accent),
