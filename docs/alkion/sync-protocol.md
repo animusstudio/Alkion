@@ -354,8 +354,10 @@ Workouts in progress, rest timers, device state, the device-only settings
 (section 7.6), backups, derived statistics, the app's built-in template rows,
 catalog and muscle pins (the app rebuilds them from its bundled catalog),
 exercise favourites, recently used exercises and catalog labels the user picked
-in the exercise browser (kept on the phone as personal catalog state), and the
-app's own sign-in and sync state.
+in the exercise browser (kept on the phone as personal catalog state), the
+phone's own import records (what a record was imported or restored from, kept on
+the phone that imported it; the record itself is synced), and the app's own
+sign-in and sync state.
 
 ### 6.7 Record IDs on the wire
 
@@ -455,7 +457,7 @@ writes for them.
 | `finished_at`, `created_at`, `duration_minutes` | As recorded. |
 | `split_label`, `notes` | Texts of the workout. |
 | `split_id`, `original_split_id` | The split day it counts for, and the one it was started from (kept after that day is deleted). |
-| `selections` | Each catalog selection the sets use, once: `{"id": …, "selection": …}` (section 7.7). Alkion uses the SHA-256 digest of the selection's canonical bytes as `id`; any ID unique in the body works. An entry never changes once written: the same `id` always means the same selection. A server that merges parts keeps every entry that a set of the result refers to, so a set is never separated from its selection. |
+| `selections` | Each catalog selection the sets use, once: `{"id": …, "selection": …}` (section 7.7). Alkion uses the SHA-256 digest of the selection's canonical bytes as `id`; any ID unique in the body works, and the app may write its own digest in place of another client's ID when it next sends the record. Within one body the same `id` always means the same selection. A server that merges parts keeps every entry that a set of the result refers to, so a set is never separated from its selection. |
 | `sets` | The live sets in order (parts `sets/<id>`): exercise, tracking context, `block_id` (one block per exercise in the workout), `set_number` (1 or more; 1, 2, 3 … across the whole workout for workouts this app finished), `is_warmup`, `rir`, `selection_id`, `measurements`, the split item it came from and its revision label, `created_at`, `updated_at`, and optional `legacy`. |
 
 `measurements` holds each measured value by metric name (`reported_load`,
