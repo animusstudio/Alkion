@@ -61,6 +61,8 @@ enum LocalActionKind {
   catalogPlanCreate,
   catalogPlanEdit,
   catalogPlanClone,
+  // Kept as read-only history: stored operation rows name it; nothing
+  // builds it any more.
   catalogSlotContextSet,
   catalogWorkoutFinish,
   catalogWorkoutReplace,

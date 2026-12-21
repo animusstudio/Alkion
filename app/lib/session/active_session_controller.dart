@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'notification_action.dart';
 import 'dart:convert';
 
@@ -94,9 +95,11 @@ RepPair? authoredRepRangeFor(Slot slot, Exercise exercise) {
 ///
 /// Each set opens with [catalogSetDefaults]: the slot's valid [targets], a
 /// fixed authored [repRange] (low == high), then [reference]'s last session
-/// (same-numbered set, then top set for working sets). Prefilled sets stay
-/// untouched (`catalogTouched == false`). [reference] is attached to the
-/// block with [attachCatalogReference].
+/// (same-numbered set, then top set for working sets). A metric none of them
+/// fills is seeded ([catalogSetSeed]: [repRange]'s low end or 8 repetitions,
+/// a load of 0 in [loadUnit], the displayed unit) and marked as seeded.
+/// Prefilled and seeded sets stay untouched (`catalogTouched == false`).
+/// [reference] is attached to the block with [attachCatalogReference].
 BlockState buildCatalogBlock({
   required ResolvedSlot resolved,
   required CatalogSelectionEvidence selection,
@@ -105,21 +108,16 @@ BlockState buildCatalogBlock({
   String? originSlotId,
   int? originSlotRevision,
   CatalogLoadReference reference = const CatalogLoadReference(),
+  String loadUnit = 'kg',
 }) {
   _validateSetCounts(resolved);
   final fixedReps = repRange != null && repRange.low == repRange.high
       ? repRange.low
       : null;
-  SetState fresh(bool warmup, int index) => SetState(
-    id: uuid.v4(),
-    weightKg: 0,
-    reps: 0,
-    rir: null,
-    isWarmup: warmup,
-    done: false,
-    catalog: CatalogSetEvidence(
+  SetState fresh(bool warmup, int index) {
+    final opening = catalogSetOpening(
       selection: selection,
-      metrics: catalogSetDefaults(
+      defaults: catalogSetDefaults(
         selection: selection,
         isWarmup: warmup,
         index: index,
@@ -128,8 +126,28 @@ BlockState buildCatalogBlock({
         lastSets: reference.lastSets,
         lastTop: reference.lastMetrics,
       ),
-    ),
-  )..weightUnavailable = true;
+      seed: catalogSetSeed(
+        selection: selection,
+        isWarmup: warmup,
+        planRepLow: repRange?.low,
+        loadUnit: loadUnit,
+      ),
+    );
+    return SetState(
+      id: uuid.v4(),
+      weightKg: 0,
+      reps: 0,
+      rir: null,
+      isWarmup: warmup,
+      done: false,
+      catalog: CatalogSetEvidence(
+        selection: selection,
+        metrics: opening.metrics,
+      ),
+      catalogOrigins: opening.origins,
+    )..weightUnavailable = true;
+  }
+
   final block = BlockState(
     exercise: resolved.exercise,
     resolved: resolved,
@@ -235,8 +253,44 @@ class SetState {
 
   /// The performed execution and exact typed input belong to this set. A
   /// block's default is never used to reinterpret an existing observation.
-  CatalogSetEvidence? catalog;
+  CatalogSetEvidence? get catalog => _catalog;
+
+  /// Assigned evidence is the set's own: every mark of [catalogOrigins] is
+  /// dropped. Only the seed and carry paths keep marks ([_open]).
+  set catalog(CatalogSetEvidence? value) {
+    _catalog = value;
+    _origins.clear();
+  }
+
+  CatalogSetEvidence? _catalog;
   bool catalogTouched;
+
+  /// Per metric of [catalog], where a value came from when neither the plan
+  /// nor history gave one: the seed or a carried log (live workout usability
+  /// D1). An unmarked value is the set's own and never follows a log. A
+  /// draft keeps the marks; a finish's recovery snapshot does not.
+  Map<String, CatalogValueOrigin> get catalogOrigins =>
+      UnmodifiableMapView(_origins);
+  final Map<String, CatalogValueOrigin> _origins;
+
+  /// Opens this set with [evidence], [origins] marking the values that came
+  /// from the seed or a carried log.
+  void _open(
+    CatalogSetEvidence evidence,
+    Map<String, CatalogValueOrigin> origins,
+  ) {
+    final marks = Map.of(origins);
+    _catalog = evidence;
+    _origins
+      ..clear()
+      ..addAll(marks);
+  }
+
+  /// Whether this set's marked or absent values may take a log's values:
+  /// catalog-backed, not logged, never touched and never stored. A stored
+  /// set's evidence is never replaced, also when it is marked not done.
+  bool get _followsLog =>
+      _catalog != null && !done && !catalogTouched && localRevision == null;
 
   SetState({
     required this.id,
@@ -251,11 +305,18 @@ class SetState {
     this.rirTouched = false,
     required this.isWarmup,
     required this.done,
-    this.catalog,
+    CatalogSetEvidence? catalog,
     this.catalogTouched = false,
+    Map<String, CatalogValueOrigin> catalogOrigins = const {},
   }) : _weightKg = weightKg,
        _reps = reps,
-       _rir = rir {
+       _rir = rir,
+       _catalog = catalog,
+       _origins = Map.of(catalogOrigins) {
+    assert(
+      catalogOrigins.keys.every((m) => catalog?.metrics.containsKey(m) == true),
+      'A value origin needs its value',
+    );
     originalWeight ??= weightKg.toString();
   }
 
@@ -296,6 +357,12 @@ class SetState {
     if (catalog != null)
       'catalog': recovery ? catalog!.toStoredJson() : catalog!.toJson(),
     'catalogTouched': catalogTouched,
+    // Written only when a value is marked, and never into a finish's
+    // recovery snapshot: a build before marks refuses an unknown key.
+    if (!recovery && _origins.isNotEmpty)
+      'catalogOrigins': {
+        for (final MapEntry(:key, :value) in _origins.entries) key: value.name,
+      },
   };
 
   /// Reads [toJson] and [toRecoveryJson]. Version 2 evidence resolves
@@ -321,7 +388,36 @@ class SetState {
       'done',
       'catalog',
       'catalogTouched',
+      'catalogOrigins',
     });
+    final catalog = json['catalog'] == null
+        ? null
+        : selections == null
+        ? CatalogSetEvidence.fromJson(
+            Map<String, dynamic>.from(json['catalog'] as Map),
+          )
+        : selections.fromJson(
+            Map<String, dynamic>.from(json['catalog'] as Map),
+          );
+    // Absent in drafts written before marks: every value there is the set's
+    // own, and a resume seeds or carries only what a set holds no value for.
+    final origins = <String, CatalogValueOrigin>{};
+    if (json['catalogOrigins'] case final Object raw) {
+      if (raw is! Map || catalog == null) {
+        throw const FormatException('Invalid draft value origins');
+      }
+      for (final MapEntry(:key, :value) in raw.entries) {
+        final origin = CatalogValueOrigin.values
+            .where((o) => o.name == value)
+            .firstOrNull;
+        if (key is! String ||
+            origin == null ||
+            !catalog.metrics.containsKey(key)) {
+          throw const FormatException('Invalid draft value origins');
+        }
+        origins[key] = origin;
+      }
+    }
     final value = SetState(
       id: json['id'] as String,
       weightKg: (json['weightKg'] as num).toDouble(),
@@ -337,19 +433,61 @@ class SetState {
       rir: json['rir'] as int?,
       isWarmup: json['isWarmup'] as bool,
       done: json['done'] as bool,
-      catalog: json['catalog'] == null
-          ? null
-          : selections == null
-          ? CatalogSetEvidence.fromJson(
-              Map<String, dynamic>.from(json['catalog'] as Map),
-            )
-          : selections.fromJson(
-              Map<String, dynamic>.from(json['catalog'] as Map),
-            ),
+      catalog: catalog,
       catalogTouched: json['catalogTouched'] == true,
+      catalogOrigins: origins,
     );
     value.weightUnavailable = json['weightUnavailable'] == true;
     return value;
+  }
+}
+
+/// The values the last log of one kind (warm-up or working) in one exact
+/// context of a block left for its pending sets and for sets added later
+/// (live workout usability D1): the logged set's valid evidence, verbatim.
+/// [setId] names that set, so correcting it carries again and correcting an
+/// older set does not.
+final class CatalogCarry {
+  CatalogCarry({
+    required this.isWarmup,
+    required this.compatibilityKey,
+    required this.setId,
+    required Map<String, CatalogMetricEvidence> metrics,
+  }) : metrics = Map.unmodifiable(metrics);
+  final bool isWarmup;
+  final String compatibilityKey;
+  final String setId;
+  final Map<String, CatalogMetricEvidence> metrics;
+
+  bool matches(bool warmup, String key) =>
+      isWarmup == warmup && sameCatalogCompatibilityKey(compatibilityKey, key);
+
+  Map<String, Object?> toJson() => {
+    'isWarmup': isWarmup,
+    'context': compatibilityKey,
+    'setId': setId,
+    'metrics': {
+      for (final MapEntry(:key, :value) in metrics.entries) key: value.toJson(),
+    },
+  };
+
+  factory CatalogCarry.fromJson(Object? raw) {
+    if (raw is! Map) throw const FormatException('Invalid draft carry');
+    final json = Map<String, dynamic>.from(raw);
+    _draftFields(json, {'isWarmup', 'context', 'setId', 'metrics'});
+    return CatalogCarry(
+      isWarmup: json['isWarmup'] as bool,
+      compatibilityKey: json['context'] as String,
+      setId: json['setId'] as String,
+      metrics: (json['metrics'] as Map).map(
+        (metric, value) => MapEntry(
+          metric as String,
+          CatalogMetricEvidence.fromJson(
+            Map<String, dynamic>.from(value as Map),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -367,6 +505,11 @@ class BlockState {
   /// The last session's sets per exact context (`compatibilityKey`), in
   /// `set_number` order, so sets appended later prefill like built ones.
   final Map<String, List<CatalogLastSet>> catalogLastSets;
+
+  /// What this workout's logs left to carry, at most one per kind and exact
+  /// context ([CatalogCarry]). Kept in the draft, not in a finish's
+  /// recovery snapshot.
+  final List<CatalogCarry> catalogCarried;
   final Exercise exercise;
   final ResolvedSlot resolved;
   List<SetState> warmupSets;
@@ -393,6 +536,7 @@ class BlockState {
     Map<String, Map<String, CatalogMetricEvidence>> catalogLastMetrics =
         const {},
     Map<String, List<CatalogLastSet>> catalogLastSets = const {},
+    List<CatalogCarry> catalogCarried = const [],
     required this.exercise,
     required this.resolved,
     required this.warmupSets,
@@ -405,7 +549,8 @@ class BlockState {
        catalogBaselines = Map.of(catalogBaselines),
        catalogDependencies = List.of(catalogDependencies),
        catalogLastMetrics = Map.of(catalogLastMetrics),
-       catalogLastSets = Map.of(catalogLastSets);
+       catalogLastSets = Map.of(catalogLastSets),
+       catalogCarried = List.of(catalogCarried);
 
   /// All sets in display order: warm-ups first, then working.
   List<SetState> get allSets => [...warmupSets, ...workingSets];
@@ -460,6 +605,10 @@ class BlockState {
             },
         ],
     },
+    // Only when a log left values, and never in a recovery snapshot: a build
+    // before carrying refuses an unknown key.
+    if (!recovery && catalogCarried.isNotEmpty)
+      'catalogCarried': [for (final carry in catalogCarried) carry.toJson()],
     'exerciseId': exercise.id,
     'exerciseName': exercise.name,
     'exerciseSlug': exercise.slug,
@@ -514,6 +663,7 @@ class BlockState {
       'catalogDependencies',
       'catalogLastMetrics',
       'catalogLastSets',
+      'catalogCarried',
       'exerciseId',
       'exerciseName',
       'exerciseSlug',
@@ -702,6 +852,12 @@ class BlockState {
           for (final raw in sets as List) _lastSetFromJson(raw),
         ]),
       ),
+      // Absent in drafts written before carrying, and when nothing was
+      // logged: nothing to carry.
+      catalogCarried: [
+        for (final raw in json['catalogCarried'] as List? ?? const [])
+          CatalogCarry.fromJson(raw),
+      ],
       exercise: exercise,
       resolved: resolved,
       warmupSets: (json['warmupSets'] as List)
@@ -739,6 +895,7 @@ bool _catalogBlockJson(Object? block) =>
             'catalogDependencies',
             'catalogLastMetrics',
             'catalogLastSets',
+            'catalogCarried',
           }.contains,
         ) ||
         [block['warmupSets'], block['workingSets']].any(
@@ -747,7 +904,13 @@ bool _catalogBlockJson(Object? block) =>
               sets.any(
                 (set) =>
                     set is Map &&
-                    set.keys.any(const {'catalog', 'catalogTouched'}.contains),
+                    set.keys.any(
+                      const {
+                        'catalog',
+                        'catalogTouched',
+                        'catalogOrigins',
+                      }.contains,
+                    ),
               ),
         ));
 
@@ -1021,6 +1184,140 @@ class ActiveSessionController extends ChangeNotifier {
     // Whether blocks or sets were added, removed or moved is not in the
     // draft file, so an adopted draft counts as edited: Discard asks first.
     _structureEdited = true;
+    _openEmptyPendingSets(draft);
+  }
+
+  /// A resumed draft's pending sets that hold no value for a seedable metric
+  /// ([catalogSeedMetrics]) open like a set added now: the value the
+  /// block's last log of that kind and context left ([CatalogCarry]), else
+  /// the seed. Only a set that may follow a log (`_followsLog`: untouched,
+  /// not logged, never stored) is opened, and only its absent metrics: a
+  /// value it holds, marked or not, is kept exactly. A draft from this build
+  /// holds every seedable value already, so this changes nothing there; a
+  /// draft from a build before marks (live workout usability A17) has its
+  /// empty pending sets seeded, as it carries no log values.
+  void _openEmptyPendingSets(SessionDraft draft) {
+    for (final block in draft.blocks) {
+      for (final set in block.allSets) {
+        final evidence = set.catalog;
+        if (evidence == null || !set._followsLog) continue;
+        final selection = evidence.selection;
+        final absent = selection.profile.metrics.where(
+          (metric) =>
+              catalogSeedMetrics.contains(metric) &&
+              !evidence.metrics.containsKey(metric),
+        );
+        if (absent.isEmpty) continue;
+        final opening = catalogSetOpening(
+          selection: selection,
+          defaults: evidence.metrics,
+          carried: _carriedFor(block, set.isWarmup, selection),
+          seed: catalogSetSeed(
+            selection: selection,
+            isWarmup: set.isWarmup,
+            planRepLow: block.targetRepRange?.low,
+            loadUnit: _loadUnit,
+          ),
+        );
+        final metrics = {
+          ...evidence.metrics,
+          for (final metric in absent)
+            if (opening.metrics[metric] case final value?) metric: value,
+        };
+        set._open(CatalogSetEvidence(selection: selection, metrics: metrics), {
+          ...set._origins,
+          for (final metric in absent)
+            if (opening.origins[metric] case final origin?) metric: origin,
+        });
+      }
+    }
+  }
+
+  /// The values [block]'s last log of that kind in [selection]'s exact
+  /// context left to carry, or none.
+  static Map<String, CatalogMetricEvidence> _carriedFor(
+    BlockState block,
+    bool isWarmup,
+    CatalogSelectionEvidence selection,
+  ) =>
+      block.catalogCarried
+          .where((c) => c.matches(isWarmup, selection.compatibilityKey))
+          .firstOrNull
+          ?.metrics ??
+      const {};
+
+  /// The unit a seeded load opens in: the displayed unit, `kg` or `lb`. The
+  /// live screen keeps it in step with the unit setting.
+  String get loadUnit => _loadUnit;
+  String _loadUnit = 'kg';
+
+  /// Sets [loadUnit]. A seeded load that still follows a log (its set
+  /// untouched, not logged, never stored) is re-expressed as `0` in [unit],
+  /// so logging it stores what typing `0` in the displayed unit would. A
+  /// carried, prefilled or logged value is never converted. Listeners are
+  /// not told, because it may run while the screen builds: the header sets
+  /// it on mount and the log bar before it reads. Whatever prints a seed
+  /// with its unit (a pending row, the bar, the rest row) must depend on
+  /// the unit setting, so it rebuilds on a unit change and reads the
+  /// converted value. The draft saves it with the timed save. Nothing
+  /// changes while a Finish is pending. A selection upgrade the build left
+  /// still applies to a block this alone changed.
+  set loadUnit(String unit) {
+    if (unit != 'kg' && unit != 'lb') {
+      throw ArgumentError.value(unit, 'unit', 'kg or lb');
+    }
+    if (unit == _loadUnit) return;
+    _loadUnit = unit;
+    final d = _draft;
+    if (d == null || finishPending) return;
+    final unchanged = [
+      for (final upgrade in _pendingUpgrades)
+        for (final (index, entry) in upgrade.blocks.indexed)
+          if (_upgradeFingerprint(entry.block) == entry.fingerprint)
+            (upgrade, index),
+    ];
+    var changed = false;
+    for (final block in d.blocks) {
+      for (final set in block.allSets) {
+        final evidence = set.catalog;
+        if (evidence == null ||
+            !set._followsLog ||
+            set._origins['reported_load'] != CatalogValueOrigin.seed ||
+            evidence.metrics['reported_load']?.unit == unit) {
+          continue;
+        }
+        set._open(
+          CatalogSetEvidence(
+            selection: evidence.selection,
+            metrics: {
+              ...evidence.metrics,
+              'reported_load': CatalogMetricEvidence.fromInput(
+                '0',
+                metric: 'reported_load',
+                unit: unit,
+              ),
+            },
+          ),
+          Map.of(set._origins),
+        );
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    for (final (upgrade, index) in unchanged) {
+      final entry = upgrade.blocks[index];
+      upgrade.blocks[index] = (
+        block: entry.block,
+        selection: entry.selection,
+        targets: entry.targets,
+        fingerprint: _upgradeFingerprint(entry.block),
+      );
+    }
+    if (_draftStore != null) {
+      _savePending = true;
+      _valueTicks++;
+      _armTimedSave();
+    }
   }
 
   final DraftStore? _draftStore;
@@ -1594,6 +1891,7 @@ class ActiveSessionController extends ChangeNotifier {
         originSlotId: originSlotIds[i],
         originSlotRevision: originSlotRevisions[i],
         reference: references[i],
+        loadUnit: _loadUnit,
       );
       block.catalogDependencies.addAll(dependencies[i]);
       blocks.add(block);
@@ -1702,13 +2000,17 @@ class ActiveSessionController extends ChangeNotifier {
           originSlotId: block.originSlotId,
           originSlotRevision: block.originSlotRevision,
           reference: references[index],
+          loadUnit: _loadUnit,
         );
-        // The sets keep their ids; only their prefilled evidence changes.
+        // The sets keep their ids; only their prefilled or seeded evidence
+        // and its marks change.
         for (final (i, set) in block.warmupSets.indexed) {
-          set.catalog = fresh.warmupSets[i].catalog;
+          final built = fresh.warmupSets[i];
+          set._open(built.catalog!, built._origins);
         }
         for (final (i, set) in block.workingSets.indexed) {
-          set.catalog = fresh.workingSets[i].catalog;
+          final built = fresh.workingSets[i];
+          set._open(built.catalog!, built._origins);
         }
         block.catalogSelection = fresh.catalogSelection;
         block.catalogBaselines
@@ -1847,10 +2149,38 @@ class ActiveSessionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ── Live set (in-memory focus; never persisted — recomputed on resume) ──
+  // ── Live set ───────────────────────────────────────────────────────────
+  //
+  // One source for "the set the log bar acts on": [liveSet]. The rest row's
+  // and the notification's next-set line read it through [nextPendingSet].
+  // Whether that set's editor is open is one more bit, [liveSetOpen], so at
+  // most one set is open and it is always the bar's set. The tapped set and
+  // the RIR strip are saved with the draft; open or closed is not.
 
   String? _focusedSetId;
   String? _rirPromptSetId;
+
+  /// Whether the live set's editor is open (plan 2026-12-18 D8). In memory
+  /// only: a resumed workout opens the bar's set. A log, an undo and a
+  /// removal leave it as it is, so with the set closed the next one stays
+  /// closed; only [closeLiveSet] closes and only [focusSet] opens.
+  bool _liveSetOpen = true;
+  bool get liveSetOpen => _liveSetOpen;
+
+  /// Whether the live set's values are on screen: its editor is open and its
+  /// exercise shows its sets. When false the log bar names the values (D9).
+  bool get liveSetShown {
+    final live = liveSet;
+    return live != null && _liveSetOpen && live.block.expanded;
+  }
+
+  /// Folds the open set into a row (a tap on its title row). The bar keeps
+  /// logging the same set. Nothing of this is saved.
+  void closeLiveSet() {
+    if (!_liveSetOpen) return;
+    _liveSetOpen = false;
+    _notify();
+  }
 
   /// Closes the RIR strip. It has no timer: only an action on another set or
   /// a change to the set list closes it.
@@ -1897,9 +2227,9 @@ class ActiveSessionController extends ChangeNotifier {
     return _firstPending();
   }
 
-  /// What the header's "Next ·" line names: the live set while it is still
-  /// to do, otherwise the first set still to do. A logged set open for
-  /// correction is never "next".
+  /// What the header's "Next ·" line and the notification name: the live set
+  /// while it is still to do, otherwise the first set still to do. A logged
+  /// set open for correction is never "next".
   LiveSet? get nextPendingSet {
     final live = liveSet;
     if (live != null && !live.set.done) {
@@ -1911,17 +2241,18 @@ class ActiveSessionController extends ChangeNotifier {
   /// The logged set whose RIR strip is open, or null.
   String? get rirPromptSetId => _rirPromptSetId;
 
-  /// Makes [set] the live set (a tap on its row). Closes the RIR strip: a
-  /// tap on another set moves on, and a tap on the prompted set turns it
-  /// into the live card.
+  /// Makes [set] the live set and opens it (a tap on its row, the closed
+  /// row of the live set included). Closes the RIR strip: a tap on another
+  /// set moves on, and a tap on the prompted set turns it into the open set.
   void focusSet(SetState set) {
     if (finishPending) {
       throw const StoreException('finish_retry_required');
     }
-    if (_focusedSetId == set.id && _rirPromptSetId == null) {
+    if (_focusedSetId == set.id && _rirPromptSetId == null && _liveSetOpen) {
       return;
     }
     _focusedSetId = set.id;
+    _liveSetOpen = true;
     _closeRirPrompt();
     notifyListeners();
   }
@@ -1931,7 +2262,8 @@ class ActiveSessionController extends ChangeNotifier {
   /// not-done set; when that is in another block, the block just finished
   /// collapses (only if every set in it is done) and the next one expands.
   /// A valid target may offer the optional RIR strip; no-target logging closes it.
-  /// Returns null when there is no live set.
+  /// The logged values are carried to the pending sets that follow a log
+  /// ([_carryFrom]). Returns null when there is no live set.
   ({BlockState block, SetState set, bool newlyDone})? logLiveSet({
     bool? showRir,
   }) {
@@ -1944,6 +2276,7 @@ class ActiveSessionController extends ChangeNotifier {
     }
     final newlyDone = !live.set.done;
     live.set.done = true;
+    _carryFrom(live.block, live.set, newlyDone: newlyDone);
     _focusedSetId = null;
     if (newlyDone &&
         !live.set.isWarmup &&
@@ -1965,11 +2298,34 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// Un-logs [set] and makes it the live set. Use [undoLog] for a user's
   /// Undo or "Mark as not done": it also stops the rest that log started.
+  /// No value changes, on [set] or on the sets its log carried to; [set]
+  /// keeps its marks, so an untouched one follows later logs again. When
+  /// [set] is in another exercise than the live set was, that exercise
+  /// opens, as a log moving on does.
   void markNotDone(SetState set) {
+    final before = liveSet?.block;
     set.done = false;
     _focusedSetId = set.id;
     _closeRirPrompt();
+    _openLiveBlock(before);
     notifyListeners();
+  }
+
+  /// Opens or closes [block]'s sets (a tap on its header) and saves that
+  /// with the draft. Any exercise can be closed, the one holding the live
+  /// set included; the log bar keeps logging that set.
+  void setExpanded(BlockState block, bool expanded) {
+    if (block.expanded == expanded) return;
+    block.expanded = expanded;
+    notifyListeners();
+  }
+
+  /// Opens the exercise holding the live set when an edit moved the live set
+  /// out of [before] into another exercise. An exercise the user closed
+  /// stays closed while the live set stays in it.
+  void _openLiveBlock(BlockState? before) {
+    final after = liveSet?.block;
+    if (after != null && !identical(after, before)) after.expanded = true;
   }
 
   /// The rest the last log started: which set, its start, and the "rested"
@@ -2160,7 +2516,11 @@ class ActiveSessionController extends ChangeNotifier {
   /// The new set prefills from the last session in [selection]'s exact
   /// context (rules 2-4 of [catalogSetDefaults]: the same-numbered set among
   /// this block's sets of that kind and context, then the top set for a
-  /// working set). It stays untouched.
+  /// working set). A metric that gives nothing takes what this workout's
+  /// last log of that kind and context left ([CatalogCarry]), else the seed
+  /// ([catalogSetSeed]), each marked. It stays untouched. When the new set
+  /// becomes the live set in another exercise than the live set was in,
+  /// that exercise opens, as a log moving on does.
   SetState appendCatalogSet(
     BlockState block,
     CatalogSelectionEvidence selection, {
@@ -2168,6 +2528,7 @@ class ActiveSessionController extends ChangeNotifier {
     List<OperationDependency> dependencies = const [],
   }) {
     if (finishPending) throw const StoreException('finish_retry_required');
+    final before = liveSet?.block;
     final key = selection.compatibilityKey;
     final index = (isWarmup ? block.warmupSets : block.workingSets)
         .where(
@@ -2179,6 +2540,23 @@ class ActiveSessionController extends ChangeNotifier {
               ),
         )
         .length;
+    final opening = catalogSetOpening(
+      selection: selection,
+      defaults: catalogSetDefaults(
+        selection: selection,
+        isWarmup: isWarmup,
+        index: index,
+        lastSets: block.catalogLastSets[key] ?? const [],
+        lastTop: block.catalogLastMetrics[key],
+      ),
+      carried: _carriedFor(block, isWarmup, selection),
+      seed: catalogSetSeed(
+        selection: selection,
+        isWarmup: isWarmup,
+        planRepLow: block.targetRepRange?.low,
+        loadUnit: _loadUnit,
+      ),
+    );
     final added = SetState(
       id: uuid.v4(),
       weightKg: 0,
@@ -2188,14 +2566,9 @@ class ActiveSessionController extends ChangeNotifier {
       done: false,
       catalog: CatalogSetEvidence(
         selection: selection,
-        metrics: catalogSetDefaults(
-          selection: selection,
-          isWarmup: isWarmup,
-          index: index,
-          lastSets: block.catalogLastSets[key] ?? const [],
-          lastTop: block.catalogLastMetrics[key],
-        ),
+        metrics: opening.metrics,
       ),
+      catalogOrigins: opening.origins,
     )..weightUnavailable = true;
     block.catalogSelection = selection;
     for (final dependency in dependencies) {
@@ -2209,6 +2582,10 @@ class ActiveSessionController extends ChangeNotifier {
     _setsEdited.add(block);
     _structureEdited = true;
     _closeRirPrompt();
+    // Added to a finished exercise above the live one, the new set is the
+    // live set: its exercise opens. Added to the live exercise it changes
+    // nothing, and an exercise the user closed stays closed.
+    _openLiveBlock(before);
     notifyListeners();
     return added;
   }
@@ -2222,7 +2599,83 @@ class ActiveSessionController extends ChangeNotifier {
       throw const StoreException('catalog_measurements_required');
     }
     set.done = !set.done;
+    if (set.done) _carryFrom(block, set, newlyDone: true);
     notifyListeners();
+  }
+
+  /// Carries [logged]'s valid values to the pending sets of its kind
+  /// (warm-up or working) and exact context in [block] (live workout
+  /// usability D1), and keeps them for sets added later ([CatalogCarry]).
+  ///
+  /// A set takes them per metric, where its value is marked (seeded or
+  /// carried) or absent, and only while it may follow a log: untouched, not
+  /// logged and never stored (`_followsLog`). A value from the plan or
+  /// history, and every value of a touched set, stays. Warm-ups and working
+  /// sets never feed each other, nor do two contexts of one block.
+  ///
+  /// A new log always carries ([newlyDone]); a correction of a logged set
+  /// (its Update) carries only when that set is the one the kind's last log
+  /// came from, so correcting an older set changes only that set. Marking a
+  /// set as not done changes no value anywhere.
+  void _carryFrom(
+    BlockState block,
+    SetState logged, {
+    required bool newlyDone,
+  }) {
+    final evidence = logged.catalog;
+    if (evidence == null) return;
+    final key = evidence.selection.compatibilityKey;
+    final at = block.catalogCarried.indexWhere(
+      (c) => c.matches(logged.isWarmup, key),
+    );
+    if (!newlyDone && (at < 0 || block.catalogCarried[at].setId != logged.id)) {
+      return;
+    }
+    final values = {
+      for (final MapEntry(key: metric, :value) in evidence.metrics.entries)
+        if (catalogValueUsable(value, metric)) metric: value,
+    };
+    final carry = CatalogCarry(
+      isWarmup: logged.isWarmup,
+      compatibilityKey: key,
+      setId: logged.id,
+      metrics: values,
+    );
+    if (at < 0) {
+      block.catalogCarried.add(carry);
+    } else {
+      block.catalogCarried[at] = carry;
+    }
+    for (final set in logged.isWarmup ? block.warmupSets : block.workingSets) {
+      final current = set.catalog;
+      if (identical(set, logged) ||
+          current == null ||
+          !set._followsLog ||
+          !sameCatalogCompatibilityKey(
+            current.selection.compatibilityKey,
+            key,
+          )) {
+        continue;
+      }
+      final metrics = {...current.metrics};
+      final origins = {...set._origins};
+      var changed = false;
+      for (final MapEntry(key: metric, :value) in values.entries) {
+        if (!current.selection.profile.metrics.contains(metric) ||
+            (metrics.containsKey(metric) && !origins.containsKey(metric))) {
+          continue;
+        }
+        metrics[metric] = value;
+        origins[metric] = CatalogValueOrigin.carried;
+        changed = true;
+      }
+      if (changed) {
+        set._open(
+          CatalogSetEvidence(selection: current.selection, metrics: metrics),
+          origins,
+        );
+      }
+    }
   }
 
   /// Appends a new working set to [block]: a catalog set in its selection's
@@ -2239,6 +2692,7 @@ class ActiveSessionController extends ChangeNotifier {
   /// Removes [set] (warm-up or working) from [block] and returns its index in
   /// its own list (-1 if it was not there), for [restoreSet].
   int removeSet(BlockState block, SetState set) {
+    final before = liveSet?.block;
     final list = set.isWarmup ? block.warmupSets : block.workingSets;
     final index = list.indexOf(set);
     list.remove(set);
@@ -2248,6 +2702,7 @@ class ActiveSessionController extends ChangeNotifier {
     _setsEdited.add(block);
     _structureEdited = true;
     _closeRirPrompt();
+    _openLiveBlock(before);
     notifyListeners();
     return index;
   }
@@ -2260,10 +2715,12 @@ class ActiveSessionController extends ChangeNotifier {
     if (d == null || !d.blocks.contains(block)) {
       return;
     }
+    final before = liveSet?.block;
     final list = set.isWarmup ? block.warmupSets : block.workingSets;
     list.insert(index.clamp(0, list.length), set);
     _setsEdited.add(block);
     _closeRirPrompt();
+    _openLiveBlock(before);
     notifyListeners();
   }
 
@@ -2275,26 +2732,6 @@ class ActiveSessionController extends ChangeNotifier {
     final selection = block.catalogSelection;
     if (selection == null) throw const StoreException(catalogBytesRequired);
     appendCatalogSet(block, selection, isWarmup: true);
-  }
-
-  /// Moves [block] [delta] positions in the workout (negative = up). A move
-  /// past either end is a no-op.
-  void moveBlock(BlockState block, int delta) {
-    if (finishPending) {
-      throw const StoreException('finish_retry_required');
-    }
-    final blocks = draft.blocks;
-    final from = blocks.indexOf(block);
-    final to = from + delta;
-    if (from < 0 || to < 0 || to >= blocks.length || delta == 0) {
-      return;
-    }
-    blocks
-      ..removeAt(from)
-      ..insert(to, block);
-    _structureEdited = true;
-    _closeRirPrompt();
-    notifyListeners();
   }
 
   /// Moves the block at [from] so it ends up at [to] (both indexes into the
@@ -2312,9 +2749,11 @@ class ActiveSessionController extends ChangeNotifier {
         to >= blocks.length) {
       return;
     }
+    final before = liveSet?.block;
     blocks.insert(to, blocks.removeAt(from));
     _structureEdited = true;
     _closeRirPrompt();
+    _openLiveBlock(before);
     notifyListeners();
   }
 
@@ -2323,9 +2762,11 @@ class ActiveSessionController extends ChangeNotifier {
     if (finishPending) {
       throw const StoreException('finish_retry_required');
     }
+    final before = liveSet?.block;
     draft.blocks.remove(block);
     _structureEdited = true;
     _closeRirPrompt();
+    _openLiveBlock(before);
     notifyListeners();
   }
 
@@ -2395,6 +2836,7 @@ class ActiveSessionController extends ChangeNotifier {
         exercise,
       ),
       reference: reference,
+      loadUnit: _loadUnit,
     );
     block.catalogDependencies.addAll(dependencies);
     current.blocks.add(block);
@@ -2622,6 +3064,7 @@ class ActiveSessionController extends ChangeNotifier {
     _logRest = null;
     _focusedSetId = null;
     _rirPromptSetId = null;
+    _liveSetOpen = true;
     _notify();
     return intent.action.target.id;
   }
@@ -2663,6 +3106,7 @@ class ActiveSessionController extends ChangeNotifier {
     _logRest = null;
     _focusedSetId = null;
     _rirPromptSetId = null;
+    _liveSetOpen = true;
     _savePending = false;
     _savedChanges = _changes;
     _notify();

@@ -1,11 +1,14 @@
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/active_session_screen.dart';
+import 'package:alkion/session/catalog_set_values_editor.dart';
 import 'package:alkion/session/live_set_card.dart';
+import 'package:alkion/widgets/rir_picker.dart';
 import 'package:alkion/session/set_line.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/widgets/card.dart';
+import 'package:alkion/widgets/tag.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -14,7 +17,8 @@ import '../support/screen_harness.dart';
 
 // The live workout follows the shared look (Today shared look plan, D10):
 // an exercise is a section on the page, a header row, its sets and a
-// hairline, never a card. The live set is the one box among them.
+// hairline, never a card. The open set is flat like them (live workout
+// usability plan, D10): a thin accent rail marks it, not a box.
 
 /// Whether [element] draws a fill or a border of its own: a decorated box
 /// with a colour, a border or a shape, or a coloured box other than the page.
@@ -47,9 +51,8 @@ void main() {
   final harness = ScreenHarness();
   tearDown(harness.close);
 
-  testWidgets('exercises are flat sections and the live set is the one box', (
-    tester,
-  ) async {
+  testWidgets('exercises are flat sections and the open set is flat too, '
+      'marked only by its rail', (tester) async {
     await harness.open(tester);
     setPhone(tester, width: 412);
     final controller = ActiveSessionController()..seedForTest(longDraft());
@@ -95,22 +98,63 @@ void main() {
         reason: 'set line $i sits in a filled or bordered box',
       );
     }
-    // The live set keeps its box, and nothing around it adds another.
+    // The open set is flat too (plan 2026-12-18 D10): nothing around it is
+    // a box, and of its own parts only its inputs (the rulers, the RIR
+    // chips), the rep-range tag and the rail draw anything.
     final live = find.byType(LiveSetCard);
+    final title = find.byType(LiveSetTitle);
     expect(live, findsOneWidget);
+    expect(title, findsOneWidget);
     expect(_boxesAround(live, tokens), isEmpty);
-    expect(
-      find.descendant(
-        of: live,
-        matching: find.byWidgetPredicate(
-          (w) =>
-              w is DecoratedBox &&
-              w.decoration is BoxDecoration &&
-              (w.decoration as BoxDecoration).border != null,
-        ),
-      ),
-      findsWidgets,
-    );
+    expect(_boxesAround(title, tokens), isEmpty);
+    for (final part in [live, title]) {
+      expect(
+        [
+          for (final element
+              in find
+                  .descendant(
+                    of: part,
+                    matching: find.byWidgetPredicate(
+                      (w) => w is DecoratedBox || w is ColoredBox,
+                    ),
+                  )
+                  .evaluate())
+            if (_draws(element, tokens) &&
+                element.findAncestorWidgetOfExactType<RirPicker>() == null &&
+                element
+                        .findAncestorWidgetOfExactType<
+                          CatalogSetValuesEditor
+                        >() ==
+                    null &&
+                element.findAncestorWidgetOfExactType<Tag>() == null)
+              element.widget,
+        ],
+        isEmpty,
+        reason: 'the open set draws a fill or an outline of its own',
+      );
+    }
+    // Its one mark is the rail: a 2dp accent line down its leading edge,
+    // from the title row to the foot, and the only one on the screen.
+    final rail = find.byKey(const Key('live-set-rail'), skipOffstage: false);
+    expect(rail, findsOneWidget);
+    expect(tester.widget<ColoredBox>(rail).color, tokens.accentText);
+    final mark = tester.getRect(rail);
+    expect(mark.width, 2);
+    expect(mark.left, 16);
+    expect(mark.top, tester.getRect(title).top);
+    expect(mark.bottom, tester.getRect(live).bottom);
+    // Closed, the set is a row like the others, still marked by the rail.
+    await tester.tap(find.byKey(const Key('live-set-title')));
+    await settleReal(tester, ticks: 12);
+    expect(find.byType(LiveSetCard, skipOffstage: false), findsNothing);
+    final closed = find.byWidgetPredicate((w) => w is SetLine && w.next);
+    expect(closed, findsOneWidget);
+    expect(_boxesAround(closed, tokens), isEmpty);
+    expect(rail, findsOneWidget);
+    expect(tester.getRect(rail).height, tester.getRect(closed).height);
+    controller.focusSet(controller.liveSet!.set);
+    await settleReal(tester, ticks: 12);
+    expect(live, findsOneWidget);
 
     // Every control of a section keeps its 48dp target.
     for (final id in ids) {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../catalog_ui/catalog_set_format.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
@@ -8,6 +9,19 @@ import '../units/unit_service.dart';
 import '../widgets/pending_input.dart';
 import '../widgets/fit_label.dart';
 import 'active_session_controller.dart';
+
+/// The values of [set] as the log bar and the rest row's Next line name
+/// them, the one source of that text: a catalog set's evidence in the
+/// compact form (`40 kg × 8`), seeded and carried values included; a set
+/// without catalog data (old data, read-only) in the displayed unit. Empty
+/// when the set holds no valid value.
+String liveSetValues(AppLocalizations l, UnitService unit, SetState set) {
+  final evidence = set.catalog;
+  if (evidence != null) return catalogSetCompact(evidence, l);
+  return set.weightAvailable && set.repsAvailable
+      ? '${unit.fmtWt(set.weightKg)}${unit.uLabel} × ${set.reps}'
+      : '';
+}
 
 /// The live workout's one primary action, pinned above the system inset.
 /// Its label names exactly what a tap does (see [labelFor]); it renders
@@ -20,10 +34,16 @@ class LogSetBar extends StatelessWidget {
     required this.unit,
     required this.onLog,
     required this.onFinish,
+    this.valuesShown = true,
     this.busy = false,
   });
 
   final LiveSet? live;
+
+  /// Whether [live]'s values are on screen: its editor is open in an open
+  /// exercise ([ActiveSessionController.liveSetShown]). When false the label
+  /// names them.
+  final bool valuesShown;
   final bool canFinish;
   final UnitService unit;
 
@@ -39,21 +59,34 @@ class LogSetBar extends StatelessWidget {
   final VoidCallback onFinish;
 
   /// The bar's label, or null when the bar is hidden: "Log set N",
-  /// "Log warm-up", an "Update …" label for a logged set, or Finish. Classic
-  /// and catalog sets read the same: the values are already on the card.
+  /// "Log warm-up", an "Update …" label for a logged set, or Finish. With
+  /// the set's editor open the values are on screen and the label stops
+  /// there; with the set closed or its exercise collapsed ([valuesShown]
+  /// false) it carries them, "Log set 2 · 40 kg × 8" ([liveSetValues], each
+  /// value joined by no-break spaces), so a tap logs what the bar says (plan
+  /// 2026-12-18 D9).
   static String? labelFor(
     AppLocalizations l,
     UnitService unit,
     LiveSet? live,
-    bool canFinish,
-  ) {
+    bool canFinish, {
+    bool valuesShown = true,
+  }) {
     if (live == null) return canFinish ? l.sessionFinishWorkout : null;
     final s = live.set;
     final index = live.block.workingSets.indexOf(s) + 1;
-    if (s.done) {
-      return s.isWarmup ? l.sessionUpdateWarmup : l.sessionUpdateSet(index);
-    }
-    return s.isWarmup ? l.sessionLogWarmup : l.sessionLogSet(index);
+    final action = s.done
+        ? (s.isWarmup ? l.sessionUpdateWarmup : l.sessionUpdateSet(index))
+        : (s.isWarmup ? l.sessionLogWarmup : l.sessionLogSet(index));
+    final values = valuesShown ? '' : liveSetValues(l, unit, s);
+    if (values.isEmpty) return action;
+    // A value keeps its unit and its count on its line: the label wraps
+    // only between the action and the values, or between two values.
+    final joined = values
+        .split(' · ')
+        .map((value) => value.replaceAll(' ', '\u00a0'))
+        .join(' · ');
+    return '$action · $joined';
   }
 
   void _tap() {
@@ -76,7 +109,7 @@ class LogSetBar extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final label = busy
         ? l.sessionFinishSaving
-        : labelFor(l, unit, live, canFinish);
+        : labelFor(l, unit, live, canFinish, valuesShown: valuesShown);
     if (label == null) return const SizedBox.shrink();
     final text = FitLabel(
       label,

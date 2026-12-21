@@ -1,10 +1,14 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:alkion/catalog_ui/catalog_set_format.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/set_line.dart';
+import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/widgets/tag.dart';
 
 import '../support/app_fonts.dart';
@@ -75,16 +79,26 @@ void main() {
     bool top = false,
     int idx = 1,
     String? variant,
+    bool next = false,
   }) => SetLine(
     set: s,
     workIndex: s.isWarmup ? -1 : idx,
     isLiveTop: top,
     isLivePr: false,
     showRirPrompt: prompt,
+    next: next,
     onTap: () => taps++,
     onRir: rirs.add,
     variantLabel: variant,
   );
+
+  /// The colour of the measured numbers of the line's compact [values].
+  Color? valueColor(WidgetTester tester, String values) =>
+      (tester.widget<Text>(find.text(values)).textSpan! as TextSpan)
+          .children!
+          .first
+          .style!
+          .color;
 
   testWidgets(
     'the whole row carries button semantics but keeps its text readable',
@@ -99,13 +113,14 @@ void main() {
     },
   );
 
-  testWidgets('a pending line is a 48dp tap target showing only its index', (
-    tester,
-  ) async {
+  // Plan 2026-12-18 D2, A4: a pending row shows the values it opens with,
+  // dimmed, where it was blank; a logged row is unchanged.
+  testWidgets('a pending line is a 48dp tap target showing its values '
+      'dimmed; a logged line shows them in the text colour', (tester) async {
+    final tokens = WorkoutTokens.dark(accents[0]);
     await tester.pumpWidget(wrapL10n(line(_s())));
-    // Blank until logged: the values live on the card when focused.
-    expect(find.textContaining('140'), findsNothing);
-    expect(find.textContaining('×'), findsNothing);
+    expect(find.text('140 kg × 6'), findsOneWidget);
+    expect(valueColor(tester, '140 kg × 6'), tokens.dim);
     expect(find.textContaining('RIR'), findsNothing);
     expect(find.text('1'), findsOneWidget);
     expect(
@@ -114,35 +129,86 @@ void main() {
     );
     await tester.tap(find.byType(SetLine));
     expect(taps, 1);
+
+    await tester.pumpWidget(wrapL10n(line(_s(done: true))));
+    expect(valueColor(tester, '140 kg × 6'), tokens.text);
   });
 
-  testWidgets(
-    'a pending catalog line is blank: no exercise, no prompt, no quantities',
-    (tester) async {
-      final set = _s()
-        ..catalog = _typed(
-          profile: 'load_reps',
-          metrics: {
-            'reported_load': _q('reported_load', '18'),
-            'repetitions': _q('repetitions', '12'),
-          },
-        );
+  testWidgets('a pending catalog line shows its compact values and reads '
+      'them with "not done": no exercise, no prompt', (tester) async {
+    final set = _s()
+      ..catalog = _typed(
+        profile: 'load_reps',
+        metrics: {
+          'reported_load': _q('reported_load', '18'),
+          'repetitions': _q('repetitions', '12'),
+        },
+      );
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(wrapL10n(line(set, idx: 2)));
+    final l = AppLocalizations.of(tester.element(find.byType(SetLine)));
+    expect(find.text(l.catalogRequired), findsNothing);
+    expect(find.textContaining('Synthetic press'), findsNothing);
+    expect(find.textContaining('Machine A'), findsNothing);
+    expect(find.text('18 kg × 12'), findsOneWidget);
+    expect(find.byKey(const Key('set-line-rir')), findsNothing);
+    final node = tester.getSemantics(find.byType(SetLine));
+    expect(node.getSemanticsData().label, 'Set 2, 18 kg × 12, not done');
+    expect(node.flagsCollection.isSelected, Tristate.none);
+    await tester.tap(find.byType(SetLine));
+    expect(taps, 1);
+    handle.dispose();
+  });
+
+  for (final code in ['en', 'it', 'de', 'es']) {
+    testWidgets('a pending line reads its values with "not done" ($code)', (
+      tester,
+    ) async {
       final handle = tester.ensureSemantics();
-      await tester.pumpWidget(wrapL10n(line(set, idx: 2)));
-      final l = AppLocalizations.of(tester.element(find.byType(SetLine)));
-      expect(find.text(l.catalogRequired), findsNothing);
-      expect(find.textContaining('Synthetic press'), findsNothing);
-      expect(find.textContaining('Machine A'), findsNothing);
-      expect(find.textContaining('18'), findsNothing);
+      await tester.pumpWidget(
+        wrapL10n(line(_s(), idx: 3), locale: Locale(code)),
+      );
+      final l = lookupAppLocalizations(Locale(code));
       expect(
         tester.getSemantics(find.byType(SetLine)).getSemanticsData().label,
-        'Set 2, not done',
+        '${l.sessionSetSpoken(3)}, 140 kg × 6, ${l.sessionSetStateNotDone}',
       );
-      await tester.tap(find.byType(SetLine));
-      expect(taps, 1);
       handle.dispose();
-    },
-  );
+    });
+  }
+
+  testWidgets('a pending line with no valid value shows none and reads only '
+      'its state', (tester) async {
+    final handle = tester.ensureSemantics();
+    final set = _s()..catalog = _typed(profile: 'duration_load_optional');
+    await tester.pumpWidget(wrapL10n(line(set)));
+    expect(find.text('—'), findsNothing);
+    expect(find.byType(CatalogSetText), findsNothing);
+    expect(
+      tester.getSemantics(find.byType(SetLine)).getSemanticsData().label,
+      'Set 1, not done',
+    );
+    // Logged with no valid value, it says so, as before.
+    await tester.pumpWidget(wrapL10n(line(set..done = true)));
+    expect(find.text('—'), findsOneWidget);
+    expect(
+      tester.getSemantics(find.byType(SetLine)).getSemanticsData().label,
+      'Set 1, no value, RIR 1, done',
+    );
+    handle.dispose();
+  });
+
+  testWidgets('the closed row of the log bar\'s set is read as selected', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(wrapL10n(line(_s(), next: true)));
+    final node = tester.getSemantics(find.byType(SetLine));
+    expect(node.flagsCollection.isSelected, Tristate.isTrue);
+    expect(node.flagsCollection.isButton, isTrue);
+    expect(node.getSemanticsData().label, 'Set 1, 140 kg × 6, not done');
+    handle.dispose();
+  });
 
   testWidgets(
     'a logged catalog line shows the compact form, RIR as a muted tag, and '
@@ -192,12 +258,17 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('a pending line stays blank even in a different variant', (
-    tester,
-  ) async {
+  testWidgets('a pending line in a different variant shows it with its '
+      'values and reads it after the name', (tester) async {
+    final handle = tester.ensureSemantics();
     await tester.pumpWidget(wrapL10n(line(_s(), variant: 'Machine B')));
-    expect(find.text('Machine B'), findsNothing);
-    expect(find.textContaining('×'), findsNothing);
+    expect(find.text('Machine B'), findsOneWidget);
+    expect(find.text('140 kg × 6'), findsOneWidget);
+    expect(
+      tester.getSemantics(find.byType(SetLine)).getSemanticsData().label,
+      'Set 1, Machine B, 140 kg × 6, not done',
+    );
+    handle.dispose();
   });
 
   testWidgets('a logged line in a different variant shows it once, dim', (
@@ -351,11 +422,21 @@ void main() {
     expect(find.text('WARM-UP'), findsOneWidget);
   });
 
-  testWidgets('a pending warm-up shows only its tag, no index', (tester) async {
+  testWidgets('a pending warm-up shows its tag and its values dimmed, no '
+      'index', (tester) async {
+    final handle = tester.ensureSemantics();
     await tester.pumpWidget(wrapL10n(line(_s(warmup: true))));
     expect(find.text('WARM-UP'), findsOneWidget);
-    expect(find.textContaining('×'), findsNothing);
+    expect(
+      valueColor(tester, '140 kg × 6'),
+      WorkoutTokens.dark(accents[0]).dim,
+    );
     expect(find.text('W'), findsNothing);
+    expect(
+      tester.getSemantics(find.byType(SetLine)).getSemanticsData().label,
+      'Warm-up, 140 kg × 6, not done',
+    );
+    handle.dispose();
   });
 
   testWidgets('a tap on the strip RIR caption explains RIR, not focus', (
@@ -516,7 +597,6 @@ void main() {
                 showRirPrompt: false,
                 onTap: () {},
                 onRir: (_) {},
-                onMenu: () {},
                 variantLabel: 'Synthetic long variant · Machine B',
               ),
             ),

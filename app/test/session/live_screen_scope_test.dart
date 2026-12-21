@@ -476,7 +476,8 @@ void main() {
     expect(line(removed), findsOneWidget);
 
     expect(top('press'), lessThan(top('bench')));
-    c.moveBlock(live.bench, -1);
+    final at = c.draft.blocks.indexOf(live.bench);
+    c.moveBlockTo(at, at - 1);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(top('bench'), lessThan(top('press')));
@@ -577,10 +578,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(_line(tester, sets[1]), 'Set 2, 60 kg × 8, done');
 
-    // A line that is not the top set and not live: only its state changes.
+    // A line that is not the top set and not live: only its state changes,
+    // its values stay on the row.
     c.toggleDone(live.bench, sets[1]);
     await tester.pump();
-    expect(_line(tester, sets[1]), 'Set 2, not done');
+    expect(_line(tester, sets[1]), 'Set 2, 60 kg × 8, not done');
     c.toggleDone(live.bench, sets[1]);
     await tester.pump();
     expect(_line(tester, sets[1]), 'Set 2, 60 kg × 8, done');
