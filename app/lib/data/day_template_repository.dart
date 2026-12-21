@@ -191,34 +191,6 @@ Map<String, Object?> slotDraftFields(SlotDraft d) {
 }
 
 class DayTemplateRepository {
-  PreparedDomainAction prepareSlotContext({
-    required String slotId,
-    required int slotRevision,
-    required String dayId,
-    required int dayRevision,
-    required String expectedExerciseId,
-    required CatalogSelectionEvidence selection,
-    Map<String, CatalogMetricEvidence> targets = const {},
-    String? operationId,
-    List<OperationDependency> dependencies = const [],
-  }) => prepareDomain(
-    db,
-    RecordKind.trainingSlot,
-    LocalActionKind.catalogSlotContextSet,
-    slotId,
-    slotRevision,
-    {
-      'catalog_contract': 1,
-      'day_id': dayId,
-      'day_revision': dayRevision,
-      'expected_exercise_id': expectedExerciseId,
-      'selection': selection.toJson(),
-      'targets': catalogTargetsJson(targets),
-    },
-    operationId: operationId,
-    dependencies: dependencies,
-    eligibility: SyncEligibility.unsupportedMapping,
-  );
   const DayTemplateRepository.local(LocalDatabase database)
     : _database = database;
   final LocalDatabase? _database;
@@ -416,49 +388,6 @@ class DayTemplateRepository {
     final a = intent.action;
     if (tx.action?.hash != a.hash) {
       throw const StoreException('prepared_action_mismatch');
-    }
-    if (a.action == LocalActionKind.catalogSlotContextSet) {
-      final input = intent.input;
-      if (input['catalog_contract'] != 1) {
-        throw const StoreException('catalog_contract_required');
-      }
-      final previous = await observedRecord(tx, a.target, a.baseLocalRevision);
-      final dayRef = LocalRef(
-        tx.profileId,
-        RecordKind.trainingDay,
-        input['day_id'] as String,
-      );
-      final day = await observedRecord(
-        tx,
-        dayRef,
-        input['day_revision'] as int,
-      );
-      if (previous['day_template_id'] != dayRef.id ||
-          previous['exercise_id'] != input['expected_exercise_id']) {
-        throw const StoreException('revision_conflict');
-      }
-      final selection = CatalogSelectionEvidence.fromJson(
-        catalogEvidenceObject(input['selection']),
-      );
-      await validateCatalogSelection(tx, selection);
-      final targets = decodeCatalogTargets(
-        localBytes(input['targets']),
-        selection,
-      );
-      final revision = await putDomain(tx, a.target, {
-        ...projectionFields(previous),
-        'exercise_id': selection.exerciseId,
-        'tracking_context_id': selection.contextId,
-        'catalog_selection_bytes': localBytes(selection.toJson()),
-        'catalog_targets_bytes': localBytes(catalogTargetsJson(targets)),
-      }, sourceRevisionId: previous['source_revision_id'] as String?);
-      await putDomain(
-        tx,
-        dayRef,
-        projectionFields(day),
-        sourceRevisionId: day['source_revision_id'] as String?,
-      );
-      return {'id': a.target.id, 'revision': revision};
     }
     tx.requireRef(a.target, kind: RecordKind.trainingDay);
     final input = intent.input;

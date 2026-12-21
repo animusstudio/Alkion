@@ -26,6 +26,7 @@ import 'package:alkion/session/session_header.dart';
 import 'package:alkion/session/set_line.dart';
 import 'package:alkion/session/exercise_picker_sheet.dart';
 import 'package:alkion/settings/settings_service.dart';
+import 'package:alkion/theme/alkion_icon.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/units/unit_service.dart';
@@ -36,6 +37,7 @@ import '../support/app_fonts.dart';
 import '../support/layout_expect.dart';
 import '../support/catalog_rows.dart';
 import '../support/fake_stores.dart';
+import '../support/sheet_rows.dart';
 import '../support/screen_harness.dart' as real;
 import '../alkion/domains/prepared_intent_retry_test.dart' show FaultDatabase;
 
@@ -395,7 +397,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Add set'), findsOneWidget);
       expect(find.text('Mark as not done'), findsNothing);
-      expect(find.text('Add warm-up'), findsNothing);
+      // Add warm-up is the exercise's (plan 2026-12-18 D5).
+      expect(find.text('Add warm-up'), findsOneWidget);
       await tester.tapAt(const Offset(5, 5));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -404,7 +407,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Add set'), findsNothing);
       expect(find.text('Mark as not done'), findsOneWidget);
-      expect(find.text('Add warm-up'), findsOneWidget);
+      expect(find.text('Add warm-up'), findsNothing);
       await tester.tap(find.text('Delete'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -1141,7 +1144,7 @@ void main() {
     expect(controller.hasEdits, edited);
     await tester.pump(const Duration(seconds: 5));
 
-    await pick('set-menu-b1', l.sessionAddWarmupSet);
+    await pick('block-menu-bench', l.sessionAddWarmupSet);
     expect(find.text(l.catalogSaveFailed), findsOneWidget);
     expect(jsonEncode(controller.draft.toJson()), before);
     expect(controller.hasEdits, edited);
@@ -1149,7 +1152,7 @@ void main() {
 
     // Control: on the catalog block both add a set.
     await pick('block-menu-squat', l.sessionAddSet);
-    await pick('set-menu-q1', l.sessionAddWarmupSet);
+    await pick('block-menu-squat', l.sessionAddWarmupSet);
     expect(squat.workingSets, hasLength(2));
     expect(squat.warmupSets, hasLength(1));
     expect(find.text(l.catalogSaveFailed), findsNothing);
@@ -1850,4 +1853,63 @@ void main() {
       await _teardown(tester);
     },
   );
+
+  // ── Plan 2026-12-18 D5/D7: the exercise menu and closing any exercise ──
+
+  SetState pending(String id, {bool done = false}) => SetState(
+    id: id,
+    weightKg: 100,
+    reps: 5,
+    rir: 1,
+    isWarmup: false,
+    done: done,
+  );
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  // A7: without a catalog variant the setup row does not show, as before.
+  for (final count in [1, 2]) {
+    testWidgets('the exercise menu of $count exercise(s): Add set, Add '
+        'warm-up, Reorder (${count == 1 ? 'disabled' : 'enabled'}), Remove', (
+      tester,
+    ) async {
+      final controller = ActiveSessionController();
+      addTearDown(controller.dispose);
+      controller.seedForTest(
+        _draftWith([
+          _block(warm: [], work: [pending('q1')]),
+          if (count == 2) _block(warm: [], work: [pending('b1')], ex: _bench),
+        ]),
+      );
+      await tester.pumpWidget(_harness(controller));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byKey(const ValueKey('block-menu-squat')));
+      await settle(tester);
+      final l = AppLocalizations.of(
+        tester.element(find.byType(ActiveSessionScreen)),
+      );
+      expect(sheetRows(tester), [
+        (label: l.sessionAddSet, icon: AlkionGlyph.add, enabled: true),
+        (label: l.sessionAddWarmupSet, icon: AlkionGlyph.flame, enabled: true),
+        (
+          label: l.sessionReorderExercises,
+          icon: AlkionGlyph.reorder,
+          enabled: count > 1,
+        ),
+        (
+          label: l.sessionRemoveExercise,
+          icon: AlkionGlyph.delete,
+          enabled: true,
+        ),
+      ]);
+      for (final gone in ['Move up', 'Move down', 'Add again']) {
+        expect(find.text(gone), findsNothing);
+      }
+      await _teardown(tester);
+    });
+  }
 }

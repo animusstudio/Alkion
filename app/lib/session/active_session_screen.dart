@@ -11,8 +11,6 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../data/exercise_repository.dart';
-import '../data/day_template_repository.dart';
-import '../data/catalog_execution_repository.dart';
 import '../data/body_workload_projection.dart';
 import '../ui/body_figure.dart';
 import '../data/session_repository.dart';
@@ -571,11 +569,6 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
         if (set.done)
           WSheetAction(label: l.sessionMarkNotDone, value: 'undone'),
         WSheetAction(
-          label: l.sessionAddWarmupSet,
-          value: 'warmup',
-          icon: AlkionGlyph.flame,
-        ),
-        WSheetAction(
           label: l.commonDelete,
           value: 'remove',
           icon: AlkionGlyph.delete,
@@ -587,8 +580,6 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     switch (picked) {
       case 'undone':
         _undo(c, set);
-      case 'warmup':
-        _addWarmupSet(c, block);
       case 'remove':
         if (await confirmRemoveSessionSet(context, set) && mounted) {
           _removeSet(c, block, set);
@@ -596,24 +587,22 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     }
   }
 
-  Future<void> _openBlockMenu(
-    ActiveSessionController c,
-    BlockState b, {
-    SetState? contextSet,
-  }) async {
+  /// The exercise menu (plan 2026-12-18 D5): Add set, Add warm-up, Change
+  /// execution or equipment where the exercise has a catalog variant,
+  /// Reorder exercises and Remove exercise, in that order.
+  Future<void> _openBlockMenu(ActiveSessionController c, BlockState b) async {
     commitPendingInput();
     final l = AppLocalizations.of(context);
     final blocks = c.draft.blocks;
     final catalog = CatalogScope.maybeOf(context);
-    final typedSelection = contextSet?.catalog?.selection ?? b.catalogSelection;
+    final typedSelection = b.catalogSelection;
     CatalogChoice? contextChoice;
     if (catalog != null && typedSelection != null) {
       contextChoice = catalog.choiceForSelection(typedSelection);
     } else if (catalog != null &&
         catalog.exercises.containsKey(b.exercise.id)) {
-      contextChoice = contextSet == null
-          ? catalog.blockContexts[b] ?? catalog.exercises[b.exercise.id]!
-          : _choiceFor(catalog, b, contextSet);
+      contextChoice =
+          catalog.blockContexts[b] ?? catalog.exercises[b.exercise.id]!;
     }
     final locale = Localizations.localeOf(context).languageCode;
     final picked = await showWActionSheet<String>(
@@ -622,30 +611,22 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
           ? typedSelection?.displayLabel ?? b.exercise.name
           : _contextLabel(catalog!, contextChoice, locale),
       actions: [
-        if (typedSelection != null ||
-            catalog?.exercises[b.exercise.id] != null) ...[
-          if (contextChoice?.variantId != null)
-            WSheetAction(label: l.catalogChangeSetup, value: 'setup'),
-          WSheetAction(label: l.catalogAddAgain, value: 'again'),
-          WSheetAction(label: l.catalogRoutineUse, value: 'routine'),
-        ],
         WSheetAction(
           label: l.sessionAddSet,
           value: 'set',
           icon: AlkionGlyph.add,
         ),
         WSheetAction(
-          label: l.sessionMoveUp,
-          value: 'up',
-          icon: AlkionGlyph.chevronUp,
-          enabled: !identical(b, blocks.first),
+          label: l.sessionAddWarmupSet,
+          value: 'warmup',
+          icon: AlkionGlyph.flame,
         ),
-        WSheetAction(
-          label: l.sessionMoveDown,
-          value: 'down',
-          icon: AlkionGlyph.chevronDown,
-          enabled: !identical(b, blocks.last),
-        ),
+        if (contextChoice?.variantId != null)
+          WSheetAction(
+            label: l.catalogChangeSetup,
+            value: 'setup',
+            icon: AlkionGlyph.edit,
+          ),
         WSheetAction(
           label: l.sessionReorderExercises,
           value: 'reorder',
@@ -664,76 +645,6 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
       return;
     }
     switch (picked) {
-      case 'setup':
-        await _changeSetup(c, b, catalog!, currentChoice: contextChoice);
-      case 'routine':
-        final origin = b.originSlotId;
-        final templateId = c.draft.templateId;
-        if (origin == null || templateId == null) {
-          showWToast(context, l.catalogRoutineNotice);
-        } else if (typedSelection == null) {
-          // No block the app builds lacks one (catalog send follow-ups D3).
-          showWToast(context, l.catalogSaveFailed, error: true);
-        } else {
-          final template = await DayTemplateRepository.local(
-            context.read<LocalDatabase>(),
-          ).byId(templateId);
-          if (!mounted) return;
-          final slot = template?.slots.where((s) => s.id == origin).firstOrNull;
-          if (template != null &&
-              slot != null &&
-              slot.localRevision == b.originSlotRevision &&
-              slot.exerciseId == b.exercise.id &&
-              template.localRevision != null) {
-            final repo = DayTemplateRepository.local(
-              context.read<LocalDatabase>(),
-            );
-            final dependencies = await CatalogExecutionRepository.local(
-              context.read<LocalDatabase>(),
-            ).dependenciesForSelection(typedSelection);
-            if (!mounted || !c.hasSession) return;
-            final intent = repo.prepareSlotContext(
-              slotId: origin,
-              slotRevision: slot.localRevision!,
-              dayId: templateId,
-              dayRevision: template.localRevision!,
-              expectedExerciseId: b.exercise.id,
-              selection: typedSelection,
-              dependencies: dependencies,
-              targets: {
-                for (final entry in slot.catalogTargets.entries)
-                  if (entry.key != 'reported_load' &&
-                      typedSelection.profile.metrics.contains(entry.key))
-                    entry.key: entry.value,
-              },
-            );
-            try {
-              await repo.commitPrepared(intent);
-            } catch (_) {
-              if (mounted) {
-                showWToast(context, l.catalogSaveFailed, error: true);
-              }
-            }
-            return;
-          }
-          showWToast(context, l.catalogRoutineNotice);
-        }
-      case 'again':
-        if (typedSelection == null) {
-          // No block the app builds lacks one (catalog send follow-ups D3).
-          showWToast(context, l.catalogSaveFailed, error: true);
-          return;
-        }
-        final exercise = await ExerciseRepository.local(
-          context.read<LocalDatabase>(),
-        ).byId(typedSelection.exerciseId);
-        if (!mounted || exercise == null) return;
-        await c.addCatalogBlock(
-          exercise,
-          typedSelection,
-          sessionRepo: SessionRepository.local(context.read<LocalDatabase>()),
-          allowRepeat: true,
-        );
       case 'set':
         if (typedSelection == null) {
           // No block the app builds lacks one (catalog send follow-ups D3).
@@ -741,16 +652,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
         } else {
           c.appendCatalogSet(b, typedSelection);
         }
-      case 'undone':
-        _undo(c, contextSet!);
-      case 'remove-set':
-        _removeSet(c, b, contextSet!);
       case 'warmup':
         _addWarmupSet(c, b);
-      case 'up':
-        c.moveBlock(b, -1);
-      case 'down':
-        c.moveBlock(b, 1);
+      case 'setup':
+        await _changeSetup(c, b, catalog!, currentChoice: contextChoice);
       case 'reorder':
         await showReorderExercisesSheet(context, controller: c);
       case 'remove':
