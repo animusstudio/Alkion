@@ -106,7 +106,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
   bool _tickHapticFired = false; // 3s remaining → selectionClick
   bool _buzzHapticFired = false; // 0s remaining → vibrate
 
-  /// On the live card, so logging can scroll the next live set into view.
+  /// On the live set's rail, which covers that set open or closed, so
+  /// logging can scroll the next live set into view.
   final GlobalKey _liveCardKey = GlobalKey();
 
   @override
@@ -385,7 +386,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
 
   /// The log bar: logs the live set (the bar has already committed any
   /// in-flight typed value), starts rest after a newly logged working set,
-  /// and scrolls the next live set into view while its exercise is open.
+  /// and scrolls the next live set, open or closed, into view while its
+  /// exercise is open.
   void _logLive(ActiveSessionController c) {
     // Settling may synchronously report the ruler's final value. Read the
     // immutable evidence only after the barrier, never from a stale snapshot.
@@ -420,8 +422,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = _liveCardKey.currentContext;
-      // An exercise the user closed keeps its live card mounted offstage:
-      // it is not scrolled to, and the exercise stays closed (D7).
+      // An exercise the user closed keeps its sets mounted offstage: the
+      // live set is not scrolled to, and the exercise stays closed (D7).
       if (ctx == null || !mounted || !(c.liveSet?.block.expanded ?? false)) {
         return;
       }
@@ -463,6 +465,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     c.undoLog(set);
   }
 
+  /// "Delete set" at the foot of the open set, after the block confirmed a
+  /// logged set: removes it (the bar moves to the next set) and offers Undo.
   void _removeSet(ActiveSessionController c, BlockState b, SetState s) {
     final index = c.removeSet(b, s);
     final l = AppLocalizations.of(context);
@@ -552,40 +556,6 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     }
     if (picked == 'discard' && mounted) {
       await _handleClose(context, c);
-    }
-  }
-
-  Future<void> _openSetMenu(
-    ActiveSessionController c,
-    BlockState block,
-    SetState set,
-  ) async {
-    commitPendingInput();
-    final l = AppLocalizations.of(context);
-    final picked = await showWActionSheet<String>(
-      context,
-      title: set.isWarmup
-          ? l.sessionLiveWarmup
-          : l.sessionLiveSet(block.workingSets.indexOf(set) + 1),
-      actions: [
-        if (set.done)
-          WSheetAction(label: l.sessionMarkNotDone, value: 'undone'),
-        WSheetAction(
-          label: l.commonDelete,
-          value: 'remove',
-          icon: AlkionGlyph.delete,
-          destructive: true,
-        ),
-      ],
-    );
-    if (!mounted || picked == null) return;
-    switch (picked) {
-      case 'undone':
-        _undo(c, set);
-      case 'remove':
-        if (await confirmRemoveSessionSet(context, set) && mounted) {
-          _removeSet(c, block, set);
-        }
     }
   }
 
@@ -1235,6 +1205,7 @@ class _LiveBlockState extends State<_LiveBlock>
   List<Object?> _inputs() {
     final block = widget.block;
     final live = controller.liveSet?.set;
+    final open = controller.liveSetOpen;
     final prompt = controller.rirPromptSetId;
     return [
       widget.host._day.value,
@@ -1263,10 +1234,12 @@ class _LiveBlockState extends State<_LiveBlock>
         set.weightAvailable,
         set.repsAvailable,
         identical(set, live),
+        identical(set, live) && open,
         set.id == prompt,
-        // A catalog live set still to log shows its values only in its
-        // values editor, which follows the set itself.
-        if (identical(set, live) && !set.done && set.catalog != null)
+        // An open catalog live set still to log shows its values only in
+        // its values editor, which follows the set itself. Closed, it is a
+        // row that shows them.
+        if (identical(set, live) && open && !set.done && set.catalog != null)
           set.catalog!.selection
         else ...[
           set.weightKg,
@@ -1288,6 +1261,10 @@ class _LiveBlockState extends State<_LiveBlock>
     final tokens = context.tokens;
     final l = AppLocalizations.of(context);
     final unit = context.watch<UnitService>();
+    // Pending rows print a seeded load with its unit, so the seed moves to
+    // the displayed unit before this block reads it, whichever of the
+    // header, the blocks and the bar a unit change rebuilds first.
+    this.controller.loadUnit = unit.uLabel;
     final showRir = context.select<SettingsService, bool>(
       (s) => s.rirControls == RirControls.show,
     );
@@ -1309,6 +1286,7 @@ class _LiveBlockState extends State<_LiveBlock>
       showRepRange: showRepRange,
       unit: unit,
       liveSetId: controller.liveSet?.set.id,
+      liveSetOpen: controller.liveSetOpen,
       rirPromptSetId: controller.rirPromptSetId,
       liveCardKey: host._liveCardKey,
       onSetExpanded: controller.setExpanded,
@@ -1375,10 +1353,8 @@ class _LiveBlockState extends State<_LiveBlock>
           ),
         );
       },
-      onSetMenu: (set) {
-        commitPendingInput();
-        host._openSetMenu(controller, block, set);
-      },
+      // The block settles in-flight edits before it asks.
+      onCloseSet: (_, _) => controller.closeLiveSet(),
       // A ruler, typed value or RIR chip of the live card: a value change of
       // that set, saved on the timed save while the set is not logged.
       onSetChanged: (_, set) => controller.valueChanged(set),
@@ -1486,13 +1462,26 @@ class _LiveLogBarState extends State<_LiveLogBar>
     final controller = this.controller;
     final host = widget.host;
     final unit = context.watch<UnitService>();
+    // The label may name a seeded load: see [_LiveBlockState.build].
+    controller.loadUnit = unit.uLabel;
     final live = controller.finishPending ? null : controller.liveSet;
+    // With the set closed or its exercise collapsed the label names the
+    // values, so it follows them; open, the editor shows them and a value
+    // change leaves the bar alone.
+    final valuesShown = controller.liveSetShown;
     final canFinish = controller.canFinish || controller.finishPending;
     final inputs = [
       live?.block,
       live?.set,
       live?.set.done,
       live?.block.workingSets.indexOf(live.set),
+      valuesShown,
+      if (!valuesShown) ...[
+        live?.set.catalog,
+        live?.set.weightKg,
+        live?.set.reps,
+        unit.uLabel,
+      ],
       canFinish,
       widget.finishing,
       unit,
@@ -1501,6 +1490,7 @@ class _LiveLogBarState extends State<_LiveLogBar>
       _shown = inputs;
       _bar = LogSetBar(
         live: live,
+        valuesShown: valuesShown,
         canFinish: canFinish,
         busy: widget.finishing,
         unit: unit,

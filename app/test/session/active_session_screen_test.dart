@@ -382,7 +382,7 @@ void main() {
   }
 
   testWidgets(
-    'set and exercise menus have separate scopes; logged removal can be cancelled',
+    'the exercise menu and the open set\'s foot have separate scopes; logged removal can be cancelled',
     (tester) async {
       final controller = ActiveSessionController();
       addTearDown(controller.dispose);
@@ -398,19 +398,32 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Add set'), findsOneWidget);
-      expect(find.text('Mark as not done'), findsNothing);
-      // Add warm-up is the exercise's (plan 2026-12-18 D5).
+      // Add warm-up is the exercise's (plan 2026-12-18 D5); what belongs to
+      // one set is not in this menu.
       expect(find.text('Add warm-up'), findsOneWidget);
+      final rows = [for (final row in sheetRows(tester)) row.label];
+      expect(rows, isNot(contains('Mark as not done')));
+      expect(rows, isNot(contains('Delete set')));
       await tester.tapAt(const Offset(5, 5));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.tap(find.byTooltip('SET 1 options'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      // No set has a menu (plan 2026-12-18 D6): its two actions are at
+      // the foot of the open set.
+      expect(find.byTooltip('SET 1 options'), findsNothing);
+      expect(find.byKey(const Key('set-menu-logged')), findsNothing);
       expect(find.text('Add set'), findsNothing);
-      expect(find.text('Mark as not done'), findsOneWidget);
       expect(find.text('Add warm-up'), findsNothing);
-      await tester.tap(find.text('Delete'));
+      expect(
+        find.descendant(
+          of: find.byType(LiveSetCard),
+          matching: find.text('Mark as not done'),
+        ),
+        findsOneWidget,
+      );
+      final delete = find.byKey(const Key('live-delete-set'));
+      await tester.ensureVisible(delete);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(delete);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Remove set?'), findsOneWidget);
@@ -856,14 +869,19 @@ void main() {
 
       expect(block.workingSets, [s0, s1]);
 
-      await tester.tap(find.byKey(const Key('set-menu-s0')));
-      await tester.pump();
+      // Delete set is at the foot of the open set; a pending one goes
+      // without a question, and the bar moves to the next set.
+      expect(controller.liveSet!.set, same(s0));
+      final delete = find.byKey(const Key('live-delete-set'));
+      await tester.ensureVisible(delete);
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.tap(find.text('Delete'));
+      await tester.tap(delete);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
       expect(block.workingSets, [s1]);
+      expect(controller.liveSet!.set, same(s1));
+      expect(find.text('Log set 1'), findsOneWidget);
       // Removal, the more destructive action, offers Undo for five seconds.
       expect(
         tester.widget<SnackBar>(find.byType(SnackBar)).duration,
@@ -880,6 +898,8 @@ void main() {
       await tester.pump();
 
       expect(block.workingSets, [s0, s1]);
+      // The restored set is the first pending one again: the bar's set.
+      expect(controller.liveSet!.set, same(s0));
 
       await _teardown(tester);
     },
@@ -926,8 +946,11 @@ void main() {
     }
     expect(syntheticLoadOf(s0), '102');
 
+    await tester.ensureVisible(find.byType(SetLine));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.byType(SetLine));
     await tester.pump();
+    expect(s0.done, isFalse, reason: 'the row was tapped, not the bar');
 
     expect(tester.takeException(), isNull);
     expect(syntheticLoadOf(s0), '102');
@@ -1337,6 +1360,8 @@ void main() {
       await tester.tap(compactLabel);
       await tester.pump();
       expect(controller.liveSet!.set, same(a));
+      // The set that was open folds closed while this one folds open.
+      await tester.pump(const Duration(milliseconds: 800));
       expect(find.byType(LiveSetCard), findsOneWidget);
       // Tapping the selected chip clears the RIR (no Clear RIR button).
       final selected = find.descendant(
@@ -1348,15 +1373,10 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(a.rir, isNull);
-      await Scrollable.ensureVisible(
-        tester.element(find.byTooltip('SET 1 options')),
-        alignment: .5,
-      );
+      final notDone = find.byKey(const Key('live-mark-not-done'));
+      await Scrollable.ensureVisible(tester.element(notDone), alignment: .5);
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.tap(find.byTooltip('SET 1 options'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.tap(find.text('Mark as not done'));
+      await tester.tap(notDone);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(a.done, isFalse);
@@ -1543,6 +1563,8 @@ void main() {
           tester.widget<FitLabel>(reference).text,
           'last 18 kg × 08 · 3d ago',
         );
+        // The first-time line shows only where there is no last session.
+        expect(find.byKey(const Key('live-first-time')), findsNothing);
         expect(find.text('Use last values'), findsNothing);
         expect(find.textContaining('Load (kg):'), findsNothing);
         expect(find.text('Log set 1'), findsOneWidget);
@@ -1558,7 +1580,9 @@ void main() {
     );
   }
 
-  testWidgets('a catalog set without history has no last line', (tester) async {
+  // Plan 2026-12-18 D3, A5.
+  testWidgets('a catalog set without history has no last line: the '
+      'first-time line stands where it would be', (tester) async {
     real.setPhone(tester, width: 412);
     final controller = ActiveSessionController();
     addTearDown(controller.dispose);
@@ -1571,6 +1595,30 @@ void main() {
     expect(find.byType(LiveSetCard), findsOneWidget);
     expect(find.byKey(const Key('catalog-last-reference')), findsNothing);
     expect(find.textContaining('last '), findsNothing);
+    final first = find.byKey(const Key('live-first-time'));
+    expect(first, findsOneWidget);
+    expect(find.text('First time'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(LiveSetCard), matching: first),
+      findsOneWidget,
+    );
+    // Another setup of the same exercise has its own history: the line
+    // follows the set's setup, not the exercise.
+    block.catalogLastMetrics[_typedEvidence(
+      context: 'Machine B',
+    ).selection.compatibilityKey] = _typedEvidence(
+      load: '18',
+      unit: 'kg',
+    ).metrics;
+    controller.valueChanged(a);
+    await tester.pump();
+    expect(first, findsOneWidget);
+    block.catalogLastMetrics[a.catalog!.selection.compatibilityKey] =
+        _typedEvidence(load: '18', unit: 'kg').metrics;
+    controller.valueChanged(a);
+    await tester.pump();
+    expect(first, findsNothing);
+    expect(find.byKey(const Key('catalog-last-reference')), findsOneWidget);
     await _teardown(tester);
   });
 
@@ -2029,5 +2077,408 @@ void main() {
     expect(bench.expanded, isTrue, reason: 'moving on opens the exercise');
     expect(find.byType(LiveSetCard), findsOneWidget);
     await _teardown(tester);
+  });
+
+  // ── Plan 2026-12-18 D8, D9: the open set closes; the bar names values ──
+
+  /// The row of set [id], closed.
+  Finder lineOf(String id) => find.descendant(
+    of: find.byKey(ValueKey(id)),
+    matching: find.byType(SetLine),
+  );
+  final bar = find.byKey(const Key('log-set-bar'));
+  final title = find.byKey(const Key('live-set-title'));
+  final loadRuler = find.byKey(const Key('catalog-ruler-reported_load'));
+
+  /// The bar's label for [action] with [values] not on screen.
+  String named(String action, String values) =>
+      '$action · ${values.replaceAll(' ', ' ')}';
+
+  /// Whether keyboard focus sits inside a values editor.
+  bool focusInEditor() =>
+      FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<CatalogSetValuesEditor>() !=
+      null;
+
+  SetState heavy(String id) => SetState(
+    id: id,
+    weightKg: 120,
+    reps: 3,
+    rir: 1,
+    isWarmup: false,
+    done: false,
+  );
+
+  // A10, A11: closing keeps the bar's set; the bar then names what it logs.
+  testWidgets('the open set closes on its title row: the bar keeps its set '
+      'and names its values, its row is marked next, a tap logs exactly '
+      'those values and the next set stays closed', (tester) async {
+    final controller = ActiveSessionController();
+    addTearDown(controller.dispose);
+    final q1 = pending('q1'), q2 = heavy('q2'), q3 = pending('q3');
+    final squat = _block(warm: [], work: [q1, q2, q3]);
+    controller.seedForTest(_draftWith([squat]));
+    await tester.pumpWidget(_harness(controller));
+    await tester.pump(const Duration(milliseconds: 400));
+    // Open, the bar reads as it always did.
+    expect(find.text('Log set 1'), findsOneWidget);
+    expect(find.byType(LiveSetCard), findsOneWidget);
+    final saved = jsonEncode(controller.snapshot().toJson());
+
+    await tester.tap(title);
+    await settle(tester);
+    expect(controller.liveSet!.set, same(q1), reason: 'the bar keeps its set');
+    expect(controller.liveSetOpen, isFalse);
+    expect(
+      jsonEncode(controller.snapshot().toJson()),
+      saved,
+      reason: 'open or closed is not in the draft',
+    );
+    expect(find.byType(LiveSetCard, skipOffstage: false), findsNothing);
+    expect(find.byType(RulerPicker, skipOffstage: false), findsNothing);
+    expect(tester.widget<SetLine>(lineOf('q1')).next, isTrue);
+    expect(tester.widget<SetLine>(lineOf('q2')).next, isFalse);
+    expect(find.byKey(const Key('live-set-rail')), findsOneWidget);
+    final label = named('Log set 1', '100 kg × 5');
+    expect(find.text(label), findsOneWidget);
+    expect(find.text('Log set 1'), findsNothing);
+    expect(find.bySemanticsLabel(label), findsOneWidget);
+
+    final before = jsonEncode(q1.catalog!.toJson());
+    await tester.tap(bar);
+    await settle(tester);
+    expect(q1.done, isTrue);
+    expect(jsonEncode(q1.catalog!.toJson()), before);
+    expect(controller.liveSet!.set, same(q2));
+    expect(controller.liveSetOpen, isFalse, reason: 'the next stays closed');
+    expect(find.byType(LiveSetCard, skipOffstage: false), findsNothing);
+    expect(tester.widget<SetLine>(lineOf('q2')).next, isTrue);
+    expect(find.text(named('Log set 2', '120 kg × 3')), findsOneWidget);
+    // A12: the rest row names the same set and the same values.
+    expect(find.text('Next · Set 2 · 120 kg × 3'), findsOneWidget);
+
+    // A tap on a row opens that set and makes it the bar's set: its values
+    // are on screen again, so the bar stops naming them.
+    await tester.ensureVisible(lineOf('q3'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(lineOf('q3'));
+    await settle(tester);
+    expect(controller.liveSet!.set, same(q3));
+    expect(controller.liveSetOpen, isTrue);
+    expect(find.byType(LiveSetCard, skipOffstage: false), findsOneWidget);
+    expect(find.text('Log set 3'), findsOneWidget);
+    expect(find.text('Next · Set 3 · 100 kg × 5'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _teardown(tester);
+  });
+
+  // A11: a ruler still gliding is settled before the set closes, so the bar
+  // names the settled value and nothing is written after the log.
+  testWidgets('closing the set mid-fling settles the ruler: the bar names '
+      'that value, logs it while the set still folds, and no later tick is '
+      'written', (tester) async {
+    final controller = ActiveSessionController();
+    addTearDown(controller.dispose);
+    final q1 = pending('q1'), q2 = heavy('q2');
+    controller.seedForTest(
+      _draftWith([
+        _block(warm: [], work: [q1, q2]),
+      ]),
+    );
+    await tester.pumpWidget(_harness(controller));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.fling(loadRuler, const Offset(-150, 0), 3000);
+    await tester.pump(const Duration(milliseconds: 32));
+    await tester.tap(title);
+    final settled = syntheticLoadOf(q1);
+    expect(settled, isNot('100'), reason: 'the fling moved the value');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 48));
+    expect(
+      find.byType(RulerPicker, skipOffstage: false),
+      findsWidgets,
+      reason: 'the editor is still folding closed',
+    );
+    expect(syntheticLoadOf(q1), settled);
+    expect(find.text(named('Log set 1', '$settled kg × 5')), findsOneWidget);
+    await tester.tap(bar);
+    await tester.pump();
+    expect(q1.done, isTrue);
+    expect(syntheticLoadOf(q1), settled);
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+    expect(syntheticLoadOf(q1), settled, reason: 'a tick after the log');
+    expect(syntheticLoadOf(q2), '120');
+    expect(find.byType(RulerPicker, skipOffstage: false), findsNothing);
+    expect(focusInEditor(), isFalse);
+    expect(tester.takeException(), isNull);
+    await _teardown(tester);
+  });
+
+  testWidgets('collapsing the exercise mid-fling settles the ruler: the bar '
+      'names that value and logs it, and the offstage rulers neither glide '
+      'on nor keep focus', (tester) async {
+    final controller = ActiveSessionController();
+    addTearDown(controller.dispose);
+    final q1 = pending('q1'), q2 = heavy('q2');
+    final squat = _block(warm: [], work: [q1, q2]);
+    controller.seedForTest(_draftWith([squat]));
+    await tester.pumpWidget(_harness(controller));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.fling(loadRuler, const Offset(-150, 0), 3000);
+    await tester.pump(const Duration(milliseconds: 32));
+    await tester.tap(find.byKey(const ValueKey('block-title-squat')));
+    final settled = syntheticLoadOf(q1);
+    expect(settled, isNot('100'), reason: 'the fling moved the value');
+    await settle(tester);
+    expect(squat.expanded, isFalse);
+    expect(controller.liveSetOpen, isTrue, reason: 'only the exercise closed');
+    expect(syntheticLoadOf(q1), settled);
+    expect(find.byType(LiveSetCard), findsNothing);
+    expect(find.byType(LiveSetCard, skipOffstage: false), findsOneWidget);
+    expect(find.text(named('Log set 1', '$settled kg × 5')), findsOneWidget);
+    expect(focusInEditor(), isFalse);
+
+    await tester.tap(bar);
+    await tester.pump();
+    expect(q1.done, isTrue);
+    expect(syntheticLoadOf(q1), settled);
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+    expect(syntheticLoadOf(q1), settled, reason: 'a tick after the log');
+    expect(syntheticLoadOf(q2), '120');
+    expect(controller.liveSet!.set, same(q2));
+    expect(squat.expanded, isFalse);
+    expect(find.text(named('Log set 2', '120 kg × 3')), findsOneWidget);
+    expect(focusInEditor(), isFalse);
+    expect(tester.takeException(), isNull);
+    await _teardown(tester);
+  });
+
+  // A10: with every exercise collapsed the workout is a list of headers.
+  testWidgets('with every exercise collapsed the workout is a list of '
+      'headers and the bar still names and logs its set', (tester) async {
+    final controller = ActiveSessionController();
+    addTearDown(controller.dispose);
+    final q1 = pending('q1');
+    final squat = _block(warm: [], work: [q1, pending('q2')]);
+    final bench = _block(warm: [], work: [heavy('b1')], ex: _bench)
+      ..expanded = false;
+    controller.seedForTest(_draftWith([squat, bench]));
+    await tester.pumpWidget(_harness(controller));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const ValueKey('block-title-squat')));
+    await settle(tester);
+    for (final type in [SetLine, LiveSetTitle, LiveSetCard, RulerPicker]) {
+      expect(find.byType(type), findsNothing, reason: '$type');
+    }
+    expect(find.byKey(const Key('live-set-rail')), findsNothing);
+    final first = tester.getRect(
+      find.byKey(const ValueKey('block-title-squat')),
+    );
+    final second = tester.getRect(
+      find.byKey(const ValueKey('block-title-bench')),
+    );
+    expect(
+      second.top - first.top,
+      inInclusiveRange(48, 100),
+      reason: 'one header row follows the other, nothing between them',
+    );
+    expect(find.text(named('Log set 1', '100 kg × 5')), findsOneWidget);
+    await tester.tap(bar);
+    await settle(tester);
+    expect(q1.done, isTrue);
+    expect(syntheticLoadOf(q1), '100');
+    expect(squat.expanded, isFalse, reason: 'its next set is in it');
+    expect(find.byType(SetLine), findsNothing);
+    expect(tester.takeException(), isNull);
+    await _teardown(tester);
+  });
+
+  // A8, A10: undo, delete and resume with a closed set.
+  testWidgets('with the set closed, Undo brings the logged set back as the '
+      'bar\'s set, still closed; deleting a logged set asks, moves the bar '
+      'on and can be undone', (tester) async {
+    final controller = ActiveSessionController();
+    addTearDown(controller.dispose);
+    final q1 = pending('q1'), q2 = heavy('q2');
+    final squat = _block(warm: [], work: [q1, q2]);
+    controller.seedForTest(_draftWith([squat]));
+    await tester.pumpWidget(_harness(controller));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(title);
+    await settle(tester);
+    await tester.tap(bar);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(q1.done, isTrue);
+    expect(controller.liveSet!.set, same(q2));
+    tester.widget<SnackBarAction>(find.byType(SnackBarAction)).onPressed();
+    await settle(tester);
+    expect(q1.done, isFalse);
+    expect(controller.liveSet!.set, same(q1));
+    expect(controller.liveSetOpen, isFalse);
+    expect(find.byType(LiveSetCard, skipOffstage: false), findsNothing);
+    expect(find.text(named('Log set 1', '100 kg × 5')), findsOneWidget);
+
+    // Log it again, open it by its row, and delete it from its foot.
+    await tester.tap(bar);
+    await settle(tester);
+    await tester.tap(lineOf('q1'));
+    await settle(tester);
+    expect(controller.liveSet!.set, same(q1));
+    expect(find.text('Update set 1'), findsOneWidget);
+    final delete = find.byKey(const Key('live-delete-set'));
+    await tester.ensureVisible(delete);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(delete);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Remove set?'), findsOneWidget);
+    await tester.tap(find.text('Remove'));
+    await settle(tester);
+    expect(squat.workingSets, [q2]);
+    expect(controller.liveSet!.set, same(q2), reason: 'the bar moves on');
+    expect(find.text('Log set 1'), findsOneWidget);
+    tester.widget<SnackBarAction>(find.byType(SnackBarAction)).onPressed();
+    await settle(tester);
+    expect(squat.workingSets, [q1, q2]);
+    expect(q1.done, isTrue, reason: 'restored as it was');
+    expect(tester.takeException(), isNull);
+    await _teardown(tester);
+  });
+
+  testWidgets('a workout resumed after its set was closed opens the bar\'s '
+      'set', (tester) async {
+    final controller = ActiveSessionController();
+    addTearDown(controller.dispose);
+    controller.seedForTest(
+      _draftWith([
+        _block(warm: [], work: [pending('q1', done: true), pending('q2')]),
+      ]),
+    );
+    await tester.pumpWidget(_harness(controller));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(title);
+    await settle(tester);
+    expect(find.byType(LiveSetCard, skipOffstage: false), findsNothing);
+    final resumed = ActiveSessionController();
+    addTearDown(resumed.dispose);
+    resumed.seedForTest(
+      SessionDraft.fromJson(
+        jsonDecode(jsonEncode(controller.snapshot().toJson()))
+            as Map<String, dynamic>,
+      ),
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(_harness(resumed));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(resumed.liveSet!.set.id, 'q2');
+    expect(resumed.liveSetOpen, isTrue);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('q2')),
+        matching: find.byType(LiveSetCard),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Log set 2'), findsOneWidget);
+    await _teardown(tester);
+  });
+
+  // A1, A12 in pounds: a seed is built in kg before the screen is up; no
+  // text made from a set's values may show it as kilograms.
+  group('lb display', () {
+    BlockState seeded() => buildCatalogBlock(
+      resolved: const ResolvedSlot(
+        exercise: _compound,
+        workSets: 3,
+        warmupSets: 0,
+        repLow: 8,
+        repHigh: 10,
+        rirLow: null,
+        rirHigh: null,
+      ),
+      selection: syntheticSelection(
+        _compound.id,
+        label: _compound.name,
+        externalLoad: true,
+      ),
+    );
+
+    void expectNoKilograms() {
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              (w is Text &&
+                  (w.data ?? w.textSpan!.toPlainText()).contains('kg')) ||
+              (w is RichText && w.text.toPlainText().contains('kg')),
+          skipOffstage: false,
+        ),
+        findsNothing,
+      );
+    }
+
+    testWidgets('seeds built before the screen is up show as 0 lb on the '
+        'pending rows, on the bar with the set closed and on the rest row, '
+        'and are logged in pounds', (tester) async {
+      final controller = ActiveSessionController();
+      addTearDown(controller.dispose);
+      final block = seeded();
+      final sets = block.workingSets;
+      expect(
+        sets.map((s) => s.catalog!.metrics['reported_load']!.unit),
+        everyElement('kg'),
+        reason: 'built before the unit is known',
+      );
+      controller.seedForTest(_draftWith([block]));
+      final unit = UnitService();
+      unit.setUnit(Unit.lb).ignore();
+      await tester.pumpWidget(_harness(controller, unit: unit));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(controller.loadUnit, 'lb');
+      expect(find.text('0 lb × 8'), findsNWidgets(2));
+      expectNoKilograms();
+      await tester.tap(title);
+      await settle(tester);
+      expect(find.text('0 lb × 8'), findsNWidgets(3));
+      expect(find.text(named('Log set 1', '0 lb × 8')), findsOneWidget);
+      expectNoKilograms();
+      await tester.tap(bar);
+      await settle(tester);
+      expect(sets.first.done, isTrue);
+      expect(sets.first.catalog!.metrics['reported_load']!.unit, 'lb');
+      expect(sets.first.catalog!.metrics['reported_load']!.raw, '0');
+      expect(find.text('Next · Set 2 · 0 lb × 8'), findsOneWidget);
+      expect(find.text(named('Log set 2', '0 lb × 8')), findsOneWidget);
+      expectNoKilograms();
+      await _teardown(tester);
+    });
+
+    testWidgets('a unit changed while the workout is open moves the seeded '
+        'rows, the bar and the rest row with it', (tester) async {
+      final controller = ActiveSessionController();
+      addTearDown(controller.dispose);
+      final block = seeded();
+      block.workingSets.first.done = true;
+      controller.seedForTest(_draftWith([block]));
+      controller.startRest(90);
+      final unit = UnitService();
+      await tester.pumpWidget(_harness(controller, unit: unit));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(title);
+      await settle(tester);
+      expect(find.text(named('Log set 2', '0 kg × 8')), findsOneWidget);
+      expect(find.text('Next · Set 2 · 0 kg × 8'), findsOneWidget);
+      unit.setUnit(Unit.lb).ignore();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text(named('Log set 2', '0 lb × 8')), findsOneWidget);
+      expect(find.text('Next · Set 2 · 0 lb × 8'), findsOneWidget);
+      // The two pending rows; the logged one keeps what was stored.
+      expect(find.text('0 lb × 8'), findsNWidgets(2));
+      expect(find.text('0 kg × 8'), findsOneWidget);
+      await _teardown(tester);
+    });
   });
 }

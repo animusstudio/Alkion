@@ -577,10 +577,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(_line(tester, sets[1]), 'Set 2, 60 kg × 8, done');
 
-    // A line that is not the top set and not live: only its state changes.
+    // A line that is not the top set and not live: only its state changes,
+    // its values stay on the row.
     c.toggleDone(live.bench, sets[1]);
     await tester.pump();
-    expect(_line(tester, sets[1]), 'Set 2, not done');
+    expect(_line(tester, sets[1]), 'Set 2, 60 kg × 8, not done');
     c.toggleDone(live.bench, sets[1]);
     await tester.pump();
     expect(_line(tester, sets[1]), 'Set 2, 60 kg × 8, done');

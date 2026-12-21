@@ -10,6 +10,7 @@ import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/active_session_screen.dart';
 import 'package:alkion/session/exercise_block.dart';
 import 'package:alkion/session/session_manager.dart';
+import 'package:alkion/session/set_line.dart';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/shell/session_launcher.dart';
 import 'package:alkion/store/local_store.dart';
@@ -491,13 +492,20 @@ void main() {
       expect(c.restStartedBy(b), isTrue);
       expect(find.text(_l.sessionSetLogged(2)), findsOneWidget);
       expect(find.text(_l.sessionSetLogged(1)), findsNothing);
-      final menu = find.byTooltip(_l.sessionSetOptions('SET 1'));
-      await tester.ensureVisible(menu);
+      // Its row opens the logged set; Mark as not done is at its foot.
+      final row = find.descendant(
+        of: find.byKey(const ValueKey('a')),
+        matching: find.byType(SetLine),
+      );
+      await tester.ensureVisible(row);
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.tap(menu);
+      await tester.tap(row);
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      final notDone = find.byKey(const Key('live-mark-not-done'));
+      await tester.ensureVisible(notDone);
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.tap(find.text(_l.sessionMarkNotDone));
+      await tester.tap(notDone);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(a.done, isFalse);

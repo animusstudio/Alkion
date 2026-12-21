@@ -430,7 +430,6 @@ void main() {
               child: LiveSetCard(
                 set: s,
                 exercise: exercise,
-                workIndex: 1,
                 lastTop: null,
                 now: DateTime.now(),
                 unit: UnitService(),

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +9,9 @@ import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/active_session_screen.dart';
+import 'package:alkion/session/live_set_card.dart';
+import 'package:alkion/session/log_set_bar.dart';
+import 'package:alkion/session/set_line.dart';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/widgets/rir_picker.dart';
 
@@ -81,6 +85,73 @@ void main() {
         ],
         rirBefore,
         reason: 'hiding RIR changes presentation only',
+      );
+      // Plan 2026-12-18 D6, D8: the open set's title row closes it and its
+      // foot holds Delete set; both are tap targets of at least 48 dp.
+      for (final key in ['live-set-title', 'live-delete-set']) {
+        final target = find.byKey(Key(key));
+        await scrollIntoView(tester, find.byType(ActiveSessionScreen), target);
+        final size = tester.getSize(target);
+        expect(
+          math.min(size.width, size.height),
+          greaterThanOrEqualTo(48),
+          reason: 'Live $name: $key is $size',
+        );
+      }
+      await harness.unmount(tester);
+    });
+
+    // Plan 2026-12-18 D8, D9: with the set closed it is a row like the
+    // others and the log bar names its values.
+    testWidgets('the live workout with its set closed holds at $name', (
+      tester,
+    ) async {
+      await harness.open(tester);
+      setPhone(tester, width: c.width, textScale: c.textScale);
+      final controller = ActiveSessionController()..seedForTest(longDraft());
+      controller.closeLiveSet();
+      await tester.pumpWidget(
+        harness.wrap(
+          const ActiveSessionScreen(),
+          locale: c.locale,
+          extra: [
+            ChangeNotifierProvider<ActiveSessionController>.value(
+              value: controller,
+            ),
+          ],
+        ),
+      );
+      await settleReal(tester, ticks: 10);
+      expect(find.byType(LiveSetCard, skipOffstage: false), findsNothing);
+      final l = AppLocalizations.of(
+        tester.element(find.byType(ActiveSessionScreen)),
+      );
+      final live = controller.liveSet!;
+      final label = LogSetBar.labelFor(
+        l,
+        harness.units,
+        live,
+        false,
+        valuesShown: false,
+      )!;
+      expect(label, contains(' · '), reason: 'the bar names the values');
+      final shown = find.descendant(
+        of: find.byKey(const Key('log-set-bar')),
+        matching: find.text(label),
+      );
+      expect(shown, findsOneWidget, reason: 'Live closed $name');
+      expect(
+        tester.renderObject<RenderParagraph>(shown).didExceedMaxLines,
+        isFalse,
+        reason: 'Live closed $name: the bar cuts its label',
+      );
+      final row = find.byWidgetPredicate((w) => w is SetLine && w.next);
+      expect(row, findsOneWidget);
+      expect(tester.getSize(row).height, greaterThanOrEqualTo(48));
+      await expectLayoutHoldsWhileScrolling(
+        tester,
+        find.byType(ActiveSessionScreen),
+        'Live closed $name',
       );
       await harness.unmount(tester);
     });
@@ -186,6 +257,24 @@ void main() {
           find.byType(ActiveSessionScreen),
           'Live, $state, $name',
         );
+        // The foot of a logged open set holds both actions, each a tap
+        // target of at least 48 dp.
+        if (state != 'the RIR strip open') {
+          for (final key in ['live-mark-not-done', 'live-delete-set']) {
+            final target = find.byKey(Key(key));
+            await scrollIntoView(
+              tester,
+              find.byType(ActiveSessionScreen),
+              target,
+            );
+            final size = tester.getSize(target);
+            expect(
+              math.min(size.width, size.height),
+              greaterThanOrEqualTo(48),
+              reason: 'Live, $state, $name: $key is $size',
+            );
+          }
+        }
         await harness.unmount(tester);
       });
     }
