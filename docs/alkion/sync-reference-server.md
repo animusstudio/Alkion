@@ -49,10 +49,14 @@ ALKION_SYNC_WIRE_URL=http://192.0.2.10:8080 make -C app test TEST=test/sync_wire
 Without `ALKION_SYNC_WIRE_URL` the suite starts the reference server on a
 loopback port. With it, the suite drives that address. If the server asks for
 the `credentials` step, set `ALKION_SYNC_WIRE_USER` and
-`ALKION_SYNC_WIRE_PASSWORD`. Tests that need the reset hook, a policy or the
-reference server's own sign-in are skipped for an external server, with the
-reason shown. The suite writes test records with random IDs and does not clean
-up, so point it at a disposable server.
+`ALKION_SYNC_WIRE_PASSWORD`. If its only sign-in method is `oidc`, set
+`ALKION_SYNC_WIRE_TOKEN` to an access token you obtained yourself; the suite
+sends it as the bearer token and never prints it. Tests that need the reset
+hook, a policy or the reference server's own sign-in are skipped for an
+external server, with the reason shown. The suite pushes every record under the
+ID section 6.7 of the protocol prescribes for its collection (a goal under an
+ID derived from a muscle name that is new in each run, a workout under a random
+UUID) and does not clean up, so point it at a disposable server.
 
 ## What it is not
 
