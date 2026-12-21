@@ -33,7 +33,7 @@
     "personalGroups": []
   },
   "binding": {
-    "id": "00000000-0000-4000-8000-0000000000b1",
+    "id": "binding",
     "revision": 1,
     "catalog_namespace": "alkion-exercises",
     "family_id": "example-family-press",
@@ -56,9 +56,9 @@
   },
   "contexts": [
     {
-      "id": "00000000-0000-4000-8000-0000000000c1",
+      "id": "default",
       "revision": 1,
-      "binding_id": "00000000-0000-4000-8000-0000000000b1",
+      "binding_id": "binding",
       "binding_revision": 1,
       "label": "",
       "resistance_source": "external",

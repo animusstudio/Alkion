@@ -13,8 +13,8 @@
   "items": [
     {
       "id": "00000000-0000-4000-8000-000000000011",
-      "exercise_id": "00000000-0000-4000-8000-0000000000e1",
-      "tracking_context_id": "00000000-0000-4000-8000-0000000000c1",
+      "exercise_id": "46f25335-af1a-5d47-abdb-f65fc4c4e821",
+      "tracking_context_id": "default",
       "position": 1,
       "targets": {
         "warmup_sets": 1,
@@ -28,10 +28,10 @@
       "selection": {
         "format": "alkion-catalog-selection",
         "version": 1,
-        "exerciseId": "00000000-0000-4000-8000-0000000000e1",
-        "contextId": "00000000-0000-4000-8000-0000000000c1",
+        "exerciseId": "46f25335-af1a-5d47-abdb-f65fc4c4e821",
+        "contextId": "default",
         "contextRevision": 1,
-        "bindingId": "00000000-0000-4000-8000-0000000000b1",
+        "bindingId": "binding",
         "bindingRevision": 1,
         "familyId": "example-family-press",
         "variantId": "example-variant-press-barbell",

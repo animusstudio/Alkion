@@ -4,51 +4,128 @@
   "title": "Alkion body: finished workout (alkion-workout v1)",
   "description": "A finished workout with its sets. Parts: fields, sets/<id>, order (the set sequence).",
   "type": "object",
-  "required": ["format", "version", "date", "selections", "sets"],
+  "required": [
+    "format",
+    "version",
+    "date",
+    "selections",
+    "sets"
+  ],
   "properties": {
-    "format": { "const": "alkion-workout" },
-    "version": { "const": 1 },
-    "date": { "$ref": "common.schema.json#/$defs/calendarDay" },
+    "format": {
+      "const": "alkion-workout"
+    },
+    "version": {
+      "const": 1
+    },
+    "date": {
+      "$ref": "common.schema.json#/$defs/calendarDay"
+    },
     "finish_time": {
       "description": "When the workout was finished on the user's clock, or null when the app holds no such evidence.",
       "anyOf": [
-        { "type": "null" },
+        {
+          "type": "null"
+        },
         {
           "type": "object",
-          "required": ["finished_at", "time_zone", "elapsed_seconds"],
+          "required": [
+            "finished_at",
+            "offset_minutes",
+            "elapsed_seconds"
+          ],
           "properties": {
-            "finished_at": { "$ref": "common.schema.json#/$defs/offsetInstant" },
-            "time_zone": { "type": "string", "minLength": 1, "maxLength": 64 },
-            "elapsed_seconds": { "type": "integer", "minimum": 0 }
+            "finished_at": {
+              "$ref": "common.schema.json#/$defs/offsetInstant"
+            },
+            "offset_minutes": {
+              "description": "The phone's UTC offset in minutes at the finish. Authoritative.",
+              "type": "integer",
+              "minimum": -1440,
+              "maximum": 1440
+            },
+            "time_zone_label": {
+              "description": "The phone's name for its zone at the finish, free text (often an abbreviation such as CET). A label only.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 64
+            },
+            "elapsed_seconds": {
+              "type": "integer",
+              "minimum": 0
+            }
           }
         }
       ]
     },
     "finished_at": {
       "description": "The instant the app last saved this workout as finished.",
-      "anyOf": [{ "type": "null" }, { "$ref": "common.schema.json#/$defs/offsetInstant" }]
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/offsetInstant"
+        }
+      ]
     },
-    "created_at": { "$ref": "common.schema.json#/$defs/recordedTime" },
-    "duration_minutes": { "type": ["integer", "null"], "minimum": 0 },
-    "split_label": { "$ref": "common.schema.json#/$defs/text" },
-    "notes": { "$ref": "common.schema.json#/$defs/text" },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/recordedTime"
+    },
+    "duration_minutes": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "split_label": {
+      "$ref": "common.schema.json#/$defs/text"
+    },
+    "notes": {
+      "$ref": "common.schema.json#/$defs/text"
+    },
     "split_id": {
       "description": "The split day the workout counts for, or null.",
-      "anyOf": [{ "type": "null" }, { "$ref": "common.schema.json#/$defs/id" }]
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/id"
+        }
+      ]
     },
     "original_split_id": {
       "description": "The split day the workout was started from, kept even after that day is deleted.",
-      "anyOf": [{ "type": "null" }, { "$ref": "common.schema.json#/$defs/id" }]
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/id"
+        }
+      ]
     },
     "selections": {
       "description": "Each catalog selection the sets use, once, as the app stores it (alkion-catalog-selection), under an ID unique in this body. Alkion uses the SHA-256 digest of the selection's canonical bytes as the ID. Opaque to servers.",
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "selection"],
+        "required": [
+          "id",
+          "selection"
+        ],
         "properties": {
-          "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$" },
-          "selection": { "$ref": "common.schema.json#/$defs/opaqueObject" }
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          },
+          "selection": {
+            "$ref": "common.schema.json#/$defs/opaqueObject"
+          }
         }
       }
     },
@@ -57,34 +134,137 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "exercise_id", "tracking_context_id", "block_id", "set_number", "is_warmup", "rir", "selection_id", "measurements"],
+        "required": [
+          "id",
+          "exercise_id",
+          "tracking_context_id",
+          "block_id",
+          "set_number",
+          "is_warmup",
+          "rir",
+          "selection_id"
+        ],
         "properties": {
-          "id": { "$ref": "common.schema.json#/$defs/id" },
-          "exercise_id": { "$ref": "common.schema.json#/$defs/id" },
-          "tracking_context_id": { "$ref": "common.schema.json#/$defs/id" },
-          "block_id": { "$ref": "common.schema.json#/$defs/id" },
-          "set_number": { "type": "integer", "minimum": 0 },
-          "is_warmup": { "type": "boolean" },
-          "rir": { "type": ["integer", "null"] },
+          "id": {
+            "$ref": "common.schema.json#/$defs/id"
+          },
+          "exercise_id": {
+            "$ref": "common.schema.json#/$defs/id"
+          },
+          "tracking_context_id": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "common.schema.json#/$defs/id"
+              }
+            ]
+          },
+          "block_id": {
+            "$ref": "common.schema.json#/$defs/id"
+          },
+          "set_number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "is_warmup": {
+            "type": "boolean"
+          },
+          "rir": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "selection_id": {
-            "description": "The ID of this set's entry in selections.",
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            "description": "The ID of this set's entry in selections, or null when the app cannot resolve the set's selection; the set then carries stored_evidence.",
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
+              }
+            ]
           },
           "measurements": {
             "description": "Measured values by metric name, exactly as entered.",
             "type": "object",
-            "propertyNames": { "enum": ["reported_load", "repetitions", "duration", "distance"] },
-            "additionalProperties": { "$ref": "common.schema.json#/$defs/metric" }
+            "propertyNames": {
+              "enum": [
+                "reported_load",
+                "repetitions",
+                "duration",
+                "distance"
+              ]
+            },
+            "additionalProperties": {
+              "$ref": "common.schema.json#/$defs/metric"
+            }
           },
-          "origin_split_item_id": { "anyOf": [{ "type": "null" }, { "$ref": "common.schema.json#/$defs/id" }] },
-          "origin_split_item_revision": { "type": ["integer", "null"], "minimum": 1 },
-          "created_at": { "$ref": "common.schema.json#/$defs/recordedTime" },
-          "updated_at": { "$ref": "common.schema.json#/$defs/recordedTime" },
-          "legacy": { "$ref": "common.schema.json#/$defs/legacy" }
-        }
+          "origin_split_item_id": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "common.schema.json#/$defs/id"
+              }
+            ]
+          },
+          "origin_split_item_revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "created_at": {
+            "$ref": "common.schema.json#/$defs/recordedTime"
+          },
+          "updated_at": {
+            "$ref": "common.schema.json#/$defs/recordedTime"
+          },
+          "legacy": {
+            "$ref": "common.schema.json#/$defs/legacy"
+          },
+          "stored_evidence": {
+            "description": "The set's catalog evidence exactly as the app stores it, sent only when its selection cannot be resolved.",
+            "$ref": "common.schema.json#/$defs/opaqueObject"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "selection_id": {
+                  "type": "string"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "measurements"
+              ],
+              "properties": {
+                "tracking_context_id": {
+                  "$ref": "common.schema.json#/$defs/id"
+                }
+              }
+            },
+            "else": {
+              "required": [
+                "stored_evidence"
+              ]
+            }
+          }
+        ]
       }
     },
-    "legacy": { "$ref": "common.schema.json#/$defs/legacy" }
+    "legacy": {
+      "$ref": "common.schema.json#/$defs/legacy"
+    }
   }
 }

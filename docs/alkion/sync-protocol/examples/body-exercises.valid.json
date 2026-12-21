@@ -33,7 +33,7 @@
     "personalGroups": []
   },
   "binding": {
-    "id": "00000000-0000-4000-8000-0000000000b1",
+    "id": "binding",
     "revision": 1,
     "catalog_namespace": "alkion-exercises",
     "family_id": "example-family-press",
@@ -56,9 +56,9 @@
   },
   "contexts": [
     {
-      "id": "00000000-0000-4000-8000-0000000000c1",
+      "id": "default",
       "revision": 1,
-      "binding_id": "00000000-0000-4000-8000-0000000000b1",
+      "binding_id": "binding",
       "binding_revision": 1,
       "label": "",
       "resistance_source": "external",
@@ -66,10 +66,10 @@
       "selection": {
         "format": "alkion-catalog-selection",
         "version": 1,
-        "exerciseId": "00000000-0000-4000-8000-0000000000e1",
-        "contextId": "00000000-0000-4000-8000-0000000000c1",
+        "exerciseId": "46f25335-af1a-5d47-abdb-f65fc4c4e821",
+        "contextId": "default",
         "contextRevision": 1,
-        "bindingId": "00000000-0000-4000-8000-0000000000b1",
+        "bindingId": "binding",
         "bindingRevision": 1,
         "familyId": "example-family-press",
         "variantId": "example-variant-press-barbell",

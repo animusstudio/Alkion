@@ -1,6 +1,6 @@
 {
   "format": "alkion-goal",
   "version": 1,
-  "muscle": "Example muscle",
+  "muscle": "example-muscle",
   "target_sets": 41
 }
