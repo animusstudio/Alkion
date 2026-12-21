@@ -533,8 +533,9 @@ class _Bounded extends Simulation {
 /// out but rebuilds nothing.
 ///
 /// Once closed the child is dropped, unless [maintainState] keeps it mounted
-/// offstage, where it neither paints nor takes pointers. While closing, it
-/// takes no pointers and is left out of the semantics tree. Under reduced
+/// offstage, where it neither paints nor takes pointers. While closing, and
+/// while kept offstage, it takes no pointers, holds no keyboard focus and is
+/// left out of the semantics tree. Under reduced
 /// motion, and while its [TickerMode] is disabled (a hidden section or page),
 /// the fold reaches its final height in the frame it changes and runs no
 /// ticker. Pair it with [FoldChevron].
@@ -632,7 +633,12 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
         excluding: !widget.open,
         child: IgnorePointer(
           ignoring: !widget.open,
-          child: given ?? const SizedBox.shrink(),
+          // A hardware keyboard reaches nothing in a fold that is closing
+          // or kept offstage, and focus held there leaves it.
+          child: ExcludeFocus(
+            excluding: !widget.open,
+            child: given ?? const SizedBox.shrink(),
+          ),
         ),
       );
     }

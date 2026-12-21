@@ -172,7 +172,7 @@ void main() {
           await seedExercise(db, id, id);
         }
         final c = await running([a, z]);
-        c.moveBlock(z, -1); // do zz first
+        c.moveBlockTo(1, 0); // do zz first
         await c.flushPersistence();
         final id = await c.commitFinish(WorkoutRepository.local(db));
         expect(await orderOf(id), ['zz', 'aa']);

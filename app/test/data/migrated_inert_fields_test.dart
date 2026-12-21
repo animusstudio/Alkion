@@ -241,7 +241,10 @@ void main() {
         .toList();
     // A live block always carries its selection: the title is its label
     // and the sub-label its context, neither from the row's muscle.
-    expect(labels, [selection.displayLabel, selection.contextLabel]);
+    expect(labels, [
+      selection.displayLabel,
+      if (selection.contextLabel.isNotEmpty) selection.contextLabel,
+    ]);
     for (final label in labels) {
       expect(label, isNot(contains(l.muscleChest)));
       expect(label?.trimLeft().startsWith('·'), isNot(isTrue));

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:alkion/theme/alkion_icon.dart';
 import 'package:alkion/theme/motion.dart';
 import 'package:alkion/catalog/catalog.dart';
 import 'package:alkion/catalog_ui/catalog_picker.dart';
@@ -33,6 +34,7 @@ import 'package:intl/date_symbol_data_local.dart';
 
 import '../catalog/catalog_fixture.dart';
 import '../support/app_fonts.dart';
+import '../support/sheet_rows.dart';
 import '../support/screen_harness.dart'
     show RealZoneDatabase, setPhone, settleReal;
 
@@ -284,27 +286,49 @@ Future<void> _finishPast(
 void main() {
   setUpAll(preloadAppFonts);
 
-  testWidgets(
-    'block menu "again" repeats the persisted setup without a new definition',
-    (tester) async {
-      final w = await _DurableWorkout.open(tester);
-      final before = await w.exerciseCount(tester);
-      await w.openBlockMenu(tester);
-      expect(find.textContaining('Hotel pulley'), findsWidgets);
-      await tester.tap(find.text(w.labels(tester).catalogAddAgain));
-      await _settleUntil(tester, () => w.controller.draft.blocks.length == 2);
-      final blocks = w.controller.draft.blocks;
-      expect(blocks, hasLength(2));
-      expect(blocks.map((b) => b.exercise.id).toSet(), {w.exercise.id});
-      expect(
-        blocks.last.catalogSelection!.compatibilityKey,
-        blocks.first.catalogSelection!.compatibilityKey,
-      );
-      expect(blocks.last.catalogSelection!.contextLabel, 'Hotel pulley');
-      expect(await w.exerciseCount(tester), before);
-      expect(tester.takeException(), isNull);
-    },
-  );
+  // Plan 2026-12-18 D5, A7: one exercise menu of five rows with an icon
+  // each; Reorder is disabled with one exercise; Add again and Use in this
+  // day are gone; Add warm-up adds a warm-up to this exercise.
+  testWidgets('the exercise menu holds the five rows of D5 in order', (
+    tester,
+  ) async {
+    final w = await _DurableWorkout.open(tester);
+    final l = w.labels(tester);
+    final before = await w.exerciseCount(tester);
+    final sets = [for (final s in w.block.allSets) s.id];
+    final warmups = w.block.warmupSets.length;
+    await w.openBlockMenu(tester);
+    expect(sheetRows(tester), [
+      (label: l.sessionAddSet, icon: AlkionGlyph.add, enabled: true),
+      (label: l.sessionAddWarmupSet, icon: AlkionGlyph.flame, enabled: true),
+      (label: l.catalogChangeSetup, icon: AlkionGlyph.edit, enabled: true),
+      (
+        label: l.sessionReorderExercises,
+        icon: AlkionGlyph.reorder,
+        enabled: false,
+      ),
+      (label: l.sessionRemoveExercise, icon: AlkionGlyph.delete, enabled: true),
+    ]);
+    expect(find.text(l.catalogAddAgain), findsNothing);
+    await tester.tap(find.text(l.sessionAddWarmupSet));
+    await tester.pump(_transition);
+    await tester.pump(_transition);
+    final block = w.block;
+    expect(w.controller.draft.blocks, hasLength(1));
+    expect(block.warmupSets, hasLength(warmups + 1));
+    final warmup = block.warmupSets.last;
+    expect([
+      for (final s in block.allSets)
+        if (s != warmup) s.id,
+    ], sets);
+    expect(warmup.done, isFalse);
+    expect(
+      warmup.catalog!.selection.compatibilityKey,
+      block.catalogSelection!.compatibilityKey,
+    );
+    expect(await w.exerciseCount(tester), before);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'block menu "setup" adds exactly one set for a new named machine',

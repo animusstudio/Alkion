@@ -715,12 +715,16 @@ void main() {
       applyLoadFixed(d, 225, Unit.lb);
       final sets = build(d, warmups: true);
       expect(sets, hasLength(5));
-      // Warm-ups: their own history (the first), then nothing.
+      // Warm-ups: their own history (the first), then the live workout
+      // usability D1 seed, never the working prescription (6 × 225 lb).
       expect(sets[0], {
         'reported_load': {'state': 'valid', 'raw': '20', 'unit': 'kg'},
         'repetitions': {'state': 'valid', 'raw': '10', 'unit': 'count'},
       });
-      expect(sets[1], isEmpty);
+      expect(sets[1], {
+        'reported_load': {'state': 'valid', 'raw': '0', 'unit': 'kg'},
+        'repetitions': {'state': 'valid', 'raw': '8', 'unit': 'count'},
+      });
       for (final set in sets.skip(2)) {
         expect(set, {
           'reported_load': {'state': 'valid', 'raw': '225', 'unit': 'lb'},

@@ -124,9 +124,9 @@ void main() {
     expect(tester.getSize(row).height, greaterThanOrEqualTo(56));
   });
 
-  // The live block menu's six rows outgrow the sheet's 9/16 height cap on a
-  // short phone at large text: the rows scroll, the title stays put.
-  testWidgets('six rows scroll under a pinned title at 320x640dp 2.0x de', (
+  // The live exercise menu's five rows outgrow the sheet's 9/16 height cap
+  // on a short phone at large text: the rows scroll, the title stays put.
+  testWidgets('five rows scroll under a pinned title at 320x640dp 2.0x de', (
     tester,
   ) async {
     setPhone(tester, width: 320, height: 640, textScale: 2.0);
@@ -146,14 +146,9 @@ void main() {
             icon: AlkionGlyph.flame,
           ),
           WSheetAction(
-            label: l.sessionMoveUp,
-            value: 'up',
-            icon: AlkionGlyph.chevronUp,
-          ),
-          WSheetAction(
-            label: l.sessionMoveDown,
-            value: 'down',
-            icon: AlkionGlyph.chevronDown,
+            label: l.catalogChangeSetup,
+            value: 'setup',
+            icon: AlkionGlyph.edit,
           ),
           WSheetAction(
             label: l.sessionReorderExercises,
@@ -172,7 +167,7 @@ void main() {
     await open(tester);
     expect(tester.takeException(), isNull);
     final title = tester.getRect(find.text('Bankdrücken'));
-    final last = find.byKey(const ValueKey('sheet-action-5'));
+    final last = find.byKey(const ValueKey('sheet-action-4'));
     final rows = tester
         .state<ScrollableState>(
           find.descendant(

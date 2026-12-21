@@ -14,21 +14,24 @@ import '../widgets/rir_picker.dart';
 import '../widgets/tag.dart';
 import 'active_session_controller.dart';
 
-/// One not-live set in an exercise block: a read-only line that is a 48dp tap
-/// target as a whole (a tap makes the set live). A just-logged working set
-/// additionally shows the RIR correction strip under it while
-/// [showRirPrompt] is true.
+/// One set of an exercise block as a row: a read-only line that is a 48dp
+/// tap target as a whole (a tap opens the set and makes it the log bar's
+/// set). Every set that is not open is this row, the bar's own set included
+/// while it is closed ([next]). A just-logged working set additionally shows
+/// the RIR correction strip under it while [showRirPrompt] is true.
 ///
 /// Logged: `1  18 kg × 12  [RIR 1] [TOP SET|PR]  ●✓` (the set's catalog
 /// evidence in its compact form)
-/// Pending: `3   ○` (blank until logged; the live card holds the values)
-/// Warm-up: `   [WARM-UP] 10 kg × 12  ●✓`, pending `   [WARM-UP]  ○`
+/// Pending: `3  18 kg × 12  ○` (the values it opens with, dimmed; plan
+/// 2026-12-18 D2, which replaced "blank until logged")
+/// Warm-up: `   [WARM-UP] 10 kg × 12  ●✓`, pending the same, dimmed, `○`
 ///
 /// Every set carries catalog evidence: no profile the app opens holds one
-/// without it (catalog send follow-ups D3).
+/// without it (catalog send follow-ups D3). A pending set with no valid
+/// value shows none.
 ///
-/// The exercise is named by the block header; a set done in another variant
-/// or setup shows that once, dim, as [variantLabel].
+/// The exercise is named by the block header; a set in another variant or
+/// setup shows that once, dim, as [variantLabel].
 class SetLine extends StatelessWidget {
   const SetLine({
     super.key,
@@ -39,7 +42,7 @@ class SetLine extends StatelessWidget {
     required this.showRirPrompt,
     required this.onTap,
     required this.onRir,
-    this.onMenu,
+    this.next = false,
     this.showRir = true,
     this.variantLabel,
   });
@@ -56,7 +59,10 @@ class SetLine extends StatelessWidget {
 
   /// A chip tap sets RIR; tapping the selected chip clears it (null).
   final ValueChanged<int?> onRir;
-  final VoidCallback? onMenu;
+
+  /// Whether this closed row is the set the log bar acts on: a screen reader
+  /// hears it as selected. Its accent rail is drawn by the exercise block.
+  final bool next;
 
   /// The set's variant or setup when it differs from the block header;
   /// null or empty otherwise.
@@ -71,9 +77,12 @@ class SetLine extends StatelessWidget {
     // A logged working set with no RIR (resumed, or added in History) shows
     // none, as History's line does.
     final rir = showRir && done && !set.isWarmup ? set.rir : null;
-    // A pending set is blank until logged (owner decision): the variant
-    // shows on the live card when focused, and on the line once logged.
-    final variant = done ? variantLabel ?? '' : '';
+    final variant = variantLabel ?? '';
+    // A pending set shows the values it opens with, dimmed; none when it
+    // holds no valid value.
+    final evidence = set.catalog;
+    final showValues =
+        evidence != null && (done || catalogSetRuns(evidence, l).isNotEmpty);
     // The top-set tag or PR badge joins the values and RIR tag, so on a
     // narrow row it wraps under them instead of squeezing them.
     final Widget? badge = isLivePr
@@ -85,6 +94,7 @@ class SetLine extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
+      selected: next ? true : null,
       label: setLineSemanticsLabel(
         l,
         set,
@@ -137,9 +147,7 @@ class SetLine extends StatelessWidget {
                                 ),
                               ),
                             ),
-                          // A pending working set stays blank until logged;
-                          // a pending warm-up shows only its tag.
-                          if (done || set.isWarmup || badge != null)
+                          if (showValues || set.isWarmup || badge != null)
                             // The weight and reps are numbers: they never
                             // ellipsize. The group scales down as a whole
                             // only when the row is too narrow for it; the
@@ -158,9 +166,12 @@ class SetLine extends StatelessWidget {
                                       ),
                                     ),
                                   ),
-                                if (done && set.catalog != null)
+                                if (showValues)
                                   ExcludeSemantics(
-                                    child: CatalogSetText(set.catalog!),
+                                    child: CatalogSetText(
+                                      evidence,
+                                      color: done ? null : tokens.dim,
+                                    ),
                                   ),
                                 if (rir != null)
                                   ExcludeSemantics(
@@ -180,25 +191,6 @@ class SetLine extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   _StatusGlyph(done: done, tokens: tokens),
-                  if (onMenu != null)
-                    IconButton(
-                      key: ValueKey('set-menu-${set.id}'),
-                      tooltip: l.sessionSetOptions(
-                        set.isWarmup
-                            ? l.sessionLiveWarmup
-                            : l.sessionLiveSet(workIndex),
-                      ),
-                      onPressed: onMenu,
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
-                      ),
-                      icon: AlkionIcon(
-                        AlkionGlyph.more,
-                        size: 20,
-                        color: tokens.dim,
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -265,9 +257,9 @@ class _FitTag extends StatelessWidget {
 
 /// What a screen reader says for [set]'s line: its catalog evidence in the
 /// compact form, "Set 2, 18 kg × 12, RIR 1, done" (warm-up: "Warm-up, …").
-/// A pending set has no values on screen and reads "Set 3, not done". A
-/// logged set in a different variant or setup ([variantLabel]) reads it after
-/// the name.
+/// A pending set reads the values it opens with, "Set 3, 18 kg × 12, not
+/// done", and none when it holds no valid value. A set in a different
+/// variant or setup ([variantLabel]) reads it after the name.
 /// The visual digits and marks are excluded so nothing repeats.
 String setLineSemanticsLabel(
   AppLocalizations l,
@@ -280,16 +272,20 @@ String setLineSemanticsLabel(
       ? l.sessionWarmupSpoken
       : l.sessionSetSpoken(workIndex);
   final String? values;
-  if (set.catalog case final evidence? when set.done) {
+  if (set.catalog case final evidence?) {
     final compact = catalogSetCompact(evidence, l);
-    values = compact.isEmpty ? l.sessionSetNoValue : compact;
+    values = compact.isNotEmpty
+        ? compact
+        : set.done
+        ? l.sessionSetNoValue
+        : null;
   } else {
     values = null;
   }
   final rir = showRir && set.done && !set.isWarmup ? set.rir : null;
   return [
     name,
-    if (set.done && variantLabel.isNotEmpty) variantLabel,
+    if (variantLabel.isNotEmpty) variantLabel,
     ?values,
     if (rir != null) l.sessionRir(rir),
     set.done ? l.sessionSetStateDone : l.sessionSetStateNotDone,

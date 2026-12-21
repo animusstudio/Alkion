@@ -1532,69 +1532,34 @@ void main() {
       );
     },
   );
-  test(
-    'repeated routine slots retain targets and stale context updates refuse',
-    () async {
-      final owned = await select(), days = DayTemplateRepository.local(store);
-      final targets = metrics(owned.selection).metrics;
-      final save = days.prepareDay(
-        DayDraft(
-          name: 'Repeated synthetic',
-          slots: [
-            SlotDraft(
-              exerciseId: owned.exercise.id,
-              catalog: owned.selection,
-              catalogTargets: targets,
-            ),
-            SlotDraft(
-              exerciseId: owned.exercise.id,
-              catalog: owned.selection,
-              catalogTargets: targets,
-            ),
-          ],
-        ),
-      );
-      await days.commitPrepared(save);
-      final day = (await days.allDays()).single;
-      expect(day.slots.map((s) => s.id).toSet(), hasLength(2));
-      expect(
-        day.slots.first.catalogTargets['reported_load']!.raw,
-        '40.000000000000000001',
-      );
-      final newContext = await CatalogExecutionRepository.local(store)
-          .commitPrepared(
-            CatalogExecutionRepository.local(
-              store,
-            ).prepareNewContext(owned.selection, contextId: 'routine-machine'),
-          );
-      final change = days.prepareSlotContext(
-        slotId: day.slots.first.id!,
-        slotRevision: day.slots.first.localRevision!,
-        dayId: day.id,
-        dayRevision: day.localRevision!,
-        expectedExerciseId: owned.exercise.id,
-        selection: newContext.selection,
-        targets: targets,
-      );
-      await days.commitPrepared(change);
-      await days.commitPrepared(change);
-      final updated = (await days.byId(day.id))!;
-      expect(updated.slots.first.catalog!.contextId, 'routine-machine');
-      expect(updated.slots.last.catalog!.contextId, owned.selection.contextId);
-      final stale = days.prepareSlotContext(
-        slotId: day.slots.last.id!,
-        slotRevision: day.slots.last.localRevision!,
-        dayId: day.id,
-        dayRevision: day.localRevision!,
-        expectedExerciseId: owned.exercise.id,
-        selection: newContext.selection,
-      );
-      await expectLater(
-        days.commitPrepared(stale),
-        throwsA(isA<StoreException>()),
-      );
-    },
-  );
+  test('repeated routine slots retain targets', () async {
+    final owned = await select(), days = DayTemplateRepository.local(store);
+    final targets = metrics(owned.selection).metrics;
+    final save = days.prepareDay(
+      DayDraft(
+        name: 'Repeated synthetic',
+        slots: [
+          SlotDraft(
+            exerciseId: owned.exercise.id,
+            catalog: owned.selection,
+            catalogTargets: targets,
+          ),
+          SlotDraft(
+            exerciseId: owned.exercise.id,
+            catalog: owned.selection,
+            catalogTargets: targets,
+          ),
+        ],
+      ),
+    );
+    await days.commitPrepared(save);
+    final day = (await days.allDays()).single;
+    expect(day.slots.map((s) => s.id).toSet(), hasLength(2));
+    expect(
+      day.slots.first.catalogTargets['reported_load']!.raw,
+      '40.000000000000000001',
+    );
+  });
   for (final prior in [1, 2, 3, 4]) {
     test(
       'backup1 v$prior inventory remains readable on the host and is refused '

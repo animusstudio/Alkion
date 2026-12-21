@@ -301,7 +301,7 @@ void main() {
               1.25;
           c.updateCatalogMetric(live.set, 'reported_load', '$editedKg');
           movedExercise = c.draft.blocks.last.exercise.id;
-          c.moveBlock(c.draft.blocks.last, -1);
+          c.moveBlockTo(c.draft.blocks.length - 1, c.draft.blocks.length - 2);
         });
         await realSettle(tester, ticks: 4);
         for (

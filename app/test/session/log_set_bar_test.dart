@@ -8,6 +8,8 @@ import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/catalog_set_values_editor.dart';
 import 'package:alkion/session/live_set_card.dart';
 import 'package:alkion/session/log_set_bar.dart';
+import 'package:alkion/session/session_header.dart' show restNextLabel;
+import 'package:alkion/session/session_manager.dart' show notificationNextName;
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/widgets/ruler_picker.dart';
 import 'package:alkion/theme/app_theme.dart';
@@ -135,23 +137,35 @@ void main() {
 
   for (final brightness in Brightness.values) {
     for (final code in ['en', 'de', 'es', 'it']) {
-      for (final kind in ['set', 'warm-up', 'catalog']) {
+      for (final kind in ['set', 'warm-up', 'catalog', 'named']) {
         testWidgets(
           'the log action stays readable and logs once at 320dp 2x $kind $code ${brightness.name}',
           (tester) async {
+            // 'named': the set's values are not on screen, so the label
+            // carries them (plan 2026-12-18 D9).
+            final named = kind == 'named';
             final s = switch (kind) {
               'warm-up' => _s('live', warmup: true),
-              'catalog' => _typed('live'),
+              'catalog' || 'named' => _typed('live', load: '142.5'),
               _ => _s('live'),
             };
             final live = s.isWarmup
                 ? (block: _block([s], []), set: s)
                 : (block: _block([], [s]), set: s);
             final local = lookupAppLocalizations(Locale(code));
-            final label = LogSetBar.labelFor(local, unit, live, false)!;
+            final label = LogSetBar.labelFor(
+              local,
+              unit,
+              live,
+              false,
+              valuesShown: !named,
+            )!;
+            final action = s.isWarmup
+                ? local.sessionLogWarmup
+                : local.sessionLogSet(1);
             expect(
               label,
-              s.isWarmup ? local.sessionLogWarmup : local.sessionLogSet(1),
+              named ? '$action · 142.5\u00a0kg\u00a0×\u00a012' : action,
             );
             var logs = 0;
             await tester.pumpWidget(
@@ -168,6 +182,7 @@ void main() {
                         width: 320,
                         child: LogSetBar(
                           live: live,
+                          valuesShown: !named,
                           canFinish: false,
                           unit: unit,
                           onLog: () => logs++,
@@ -187,6 +202,21 @@ void main() {
             );
             expect(paragraph.didExceedMaxLines, isFalse);
             expect(paragraph.text.toPlainText(), label);
+            if (named) {
+              // The values stay whole on one line: a line never ends
+              // inside "142.5 kg × 12".
+              final values = label.indexOf('142.5');
+              final lines = {
+                for (var i = values; i < label.length; i++)
+                  paragraph
+                      .getBoxesForSelection(
+                        TextSelection(baseOffset: i, extentOffset: i + 1),
+                      )
+                      .first
+                      .top,
+              };
+              expect(lines, hasLength(1), reason: label);
+            }
             expect(tester.getSemantics(bar).label, label);
             expectNoSplitWords(tester);
             final button = tester.widget<FilledButton>(bar);
@@ -242,6 +272,89 @@ void main() {
       expect(label(tw), 'Log warm-up');
       expect(label(t1), 'Update set 1');
     });
+    test('with the values not on screen the label names them, each value '
+        'whole on its line', () {
+      final tw = _typed('tw', warmup: true, load: '10');
+      final t1 = _typed('t1', done: true);
+      final t2 = _typed('t2', load: '20.5');
+      final repsOnly = _typed('t3', load: '');
+      final none = _typed('t4')
+        ..catalog = CatalogSetEvidence(
+          selection: t1.catalog!.selection,
+          metrics: const {},
+        );
+      final typed = _block([tw], [t1, t2, repsOnly, none]);
+      String? label(SetState s) => LogSetBar.labelFor(
+        l,
+        unit,
+        (block: typed, set: s),
+        true,
+        valuesShown: false,
+      );
+      expect(label(t2), 'Log set 2 · 20.5\u00a0kg\u00a0×\u00a012');
+      expect(label(tw), 'Log warm-up · 10\u00a0kg\u00a0×\u00a012');
+      expect(label(t1), 'Update set 1 · 18\u00a0kg\u00a0×\u00a012');
+      expect(label(repsOnly), 'Log set 3 · 12\u00a0reps');
+      expect(label(none), 'Log set 4', reason: 'no valid value to name');
+      // Two values: the label may wrap between them, not inside one.
+      final timed = _typed('t5')
+        ..catalog = CatalogSetEvidence(
+          selection: CatalogSelectionEvidence(
+            exerciseId: _ex.id,
+            contextId: 'track',
+            contextRevision: 1,
+            profile: CatalogMeasurementProfileEvidence.forKey(
+              'duration_distance_optional',
+            ),
+            displayLabel: 'Synthetic run',
+          ),
+          metrics: {
+            'duration': CatalogMetricEvidence.fromInput(
+              '65.25',
+              metric: 'duration',
+              unit: 's',
+            ),
+            'distance': CatalogMetricEvidence.fromInput(
+              '100.125',
+              metric: 'distance',
+              unit: 'm',
+            ),
+          },
+        );
+      expect(
+        LogSetBar.labelFor(
+          l,
+          unit,
+          (block: _block([], [timed]), set: timed),
+          true,
+          valuesShown: false,
+        ),
+        'Log set 1 · 65.25\u00a0s · 100.125\u00a0m',
+      );
+      // A set without catalog data (old data) names its stored values.
+      expect(
+        LogSetBar.labelFor(
+          l,
+          unit,
+          (block: b, set: a2),
+          true,
+          valuesShown: false,
+        ),
+        'Log set 2 · 140kg\u00a0×\u00a06',
+      );
+      expect(
+        LogSetBar.labelFor(l, unit, null, true, valuesShown: false),
+        'Finish workout',
+      );
+      // What the bar names is what the rest row's Next line names.
+      for (final s in [tw, t2, repsOnly, none, timed, a2]) {
+        expect(
+          label(s)!.replaceAll('\u00a0', ' '),
+          s == none ? 'Log set 4' : endsWith(' · ${liveSetValues(l, unit, s)}'),
+        );
+      }
+    });
+
     test('logged working set being corrected', () {
       expect(
         LogSetBar.labelFor(l, unit, (block: b, set: a1), true),
@@ -259,6 +372,80 @@ void main() {
       expect(LogSetBar.labelFor(l, unit, null, true), 'Finish workout');
       expect(LogSetBar.labelFor(l, unit, null, false), isNull);
     });
+  });
+
+  // Plan 2026-12-18 D9, A12: one source for the bar's set and its values.
+  test('the bar, the rest row and the notification name the same set, with '
+      'the same seeded and carried values', () {
+    final selection = _typed('x').catalog!.selection;
+    BlockState built() => buildCatalogBlock(
+      resolved: const ResolvedSlot(
+        exercise: _ex,
+        workSets: 3,
+        warmupSets: 0,
+        repLow: 6,
+        repHigh: 8,
+        rirLow: null,
+        rirHigh: null,
+      ),
+      selection: selection,
+    );
+    final first = built();
+    final c = ActiveSessionController()
+      ..seedForTest(
+        SessionDraft(
+          templateId: null,
+          name: 'W',
+          focus: '',
+          startedAt: DateTime(2026, 9, 24),
+          blocks: [first, built()],
+        ),
+      );
+    addTearDown(c.dispose);
+    String bar() => LogSetBar.labelFor(
+      l,
+      unit,
+      c.liveSet,
+      false,
+      valuesShown: false,
+    )!.replaceAll('\u00a0', ' ');
+    String rest() => restNextLabel(l, unit, c.nextPendingSet);
+    final sets = first.workingSets;
+
+    // Seeded: nothing typed yet.
+    expect(c.nextPendingSet!.set, same(c.liveSet!.set));
+    expect(bar(), 'Log set 1 · 0 kg × 8');
+    expect(rest(), 'Next · Synthetic leg press · Set 1 · 0 kg × 8');
+    expect(notificationNextName(c), 'Synthetic leg press');
+
+    // Carried: the logged values moved to the sets that follow.
+    c.updateCatalogMetric(sets[0], 'reported_load', '42.5', unit: 'kg');
+    c.updateCatalogMetric(sets[0], 'repetitions', '9');
+    c.logLiveSet();
+    expect(c.nextPendingSet!.set, same(c.liveSet!.set));
+    expect(bar(), 'Log set 2 · 42.5 kg × 9');
+    expect(rest(), 'Next · Set 2 · 42.5 kg × 9');
+
+    // A later set the user tapped is the bar's set and the next one.
+    c.focusSet(sets[2]);
+    c.closeLiveSet();
+    expect(c.nextPendingSet!.set, same(sets[2]));
+    expect(bar(), 'Log set 3 · 42.5 kg × 9');
+    expect(rest(), 'Next · Set 3 · 42.5 kg × 9');
+
+    // A logged set under correction is the bar's set; it is never "next".
+    c.focusSet(sets[0]);
+    expect(bar(), 'Update set 1 · 42.5 kg × 9');
+    expect(rest(), 'Next · Set 2 · 42.5 kg × 9');
+
+    // In pounds a seed is 0 lb everywhere; a carried value keeps its unit.
+    c.loadUnit = 'lb';
+    c.logLiveSet();
+    c.logLiveSet();
+    c.logLiveSet();
+    expect(bar(), 'Log set 1 · 0 lb × 8');
+    expect(rest(), 'Next · Synthetic leg press · Set 1 · 0 lb × 8');
+    expect(notificationNextName(c), 'Synthetic leg press');
   });
 
   testWidgets('the bar is 56dp tall, labelled, and logs on tap', (
@@ -356,7 +543,6 @@ void main() {
               LiveSetCard(
                 set: s,
                 exercise: _ex,
-                workIndex: 1,
                 lastTop: null,
                 now: DateTime.now(),
                 unit: unit,
@@ -416,7 +602,6 @@ void main() {
                 LiveSetCard(
                   set: s,
                   exercise: _ex,
-                  workIndex: 1,
                   lastTop: null,
                   now: DateTime.now(),
                   unit: unit,
