@@ -79,6 +79,9 @@ final class SyncSession {
 
   static const maxBytes = 64 * 1024;
   static const timeout = Duration(seconds: 15);
+
+  /// The longest wait between retries (sync protocol section 12).
+  static const maxRetrySeconds = 15 * 60;
   static final _epoch = RegExp(r'^[!-~]{1,64}$');
 
   final SyncAccount account;
@@ -149,7 +152,11 @@ final class SyncSession {
       throw SessionFailure(
         SessionFailureKind.retryLater,
         message: message,
-        retryAfter: seconds == null ? null : Duration(seconds: seconds),
+        retryAfter: seconds == null
+            ? null
+            : Duration(
+                seconds: seconds > maxRetrySeconds ? maxRetrySeconds : seconds,
+              ),
       );
     }
     throw SessionFailure(SessionFailureKind.invalid, message: message);
@@ -163,9 +170,8 @@ final class SyncSession {
       final collection = SyncCollection.values
           .where((c) => c.name == entry.key)
           .firstOrNull;
-      if (collection == null) {
-        throw const FormatException('Unknown collection');
-      }
+      // A collection a newer protocol adds stays unknown here (section 2).
+      if (collection == null) continue;
       collections[collection] = jsonBool(jsonObject(entry.value), 'writable');
     }
     final limits = jsonObject(json['limits']);

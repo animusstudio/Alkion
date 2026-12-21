@@ -155,7 +155,9 @@ final class SyncTransport {
       ..autoUncompress = false
       ..connectionTimeout = timeout
       ..maxConnectionsPerHost = 1
-      ..userAgent = null;
+      ..userAgent = null
+      // Credentials never go through an environment proxy.
+      ..findProxy = ((_) => 'DIRECT');
     final pending = _Request(client);
     _pending.add(pending);
     pending.timer = Timer(

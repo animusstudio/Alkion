@@ -182,13 +182,10 @@ void main() {
   });
 
   test('strict parsing rejects every invalid session document', () async {
-    for (final name in ['session.invalid.json', 'session.invalid.2.json']) {
-      expect(
-        () => SyncSession.parse(example(name)),
-        throwsFormatException,
-        reason: name,
-      );
-    }
+    expect(
+      () => SyncSession.parse(example('session.invalid.2.json')),
+      throwsFormatException,
+    );
     Map<String, Object?> valid() =>
         jsonDecode(utf8.decode(example('session.valid.json')))
             as Map<String, Object?>;
@@ -223,8 +220,45 @@ void main() {
       SyncSession.parse(utf8.encode(jsonEncode(extra))).epoch,
       'e-2026-12-21-a',
     );
+  });
+
+  test('a collection the app does not know is skipped, not refused', () {
+    final session = SyncSession.parse(example('session.invalid.json'));
+    expect(session.collections, isEmpty);
+    final mixed = SyncSession.parse(
+      utf8.encode(
+        jsonEncode(
+          jsonDecode(utf8.decode(example('session.valid.json')))
+            ..['collections'] = {
+              'photos': {'writable': true, 'later': 1},
+              'goals': {'writable': false},
+            },
+        ),
+      ),
+    );
+    expect(mixed.collections, {SyncCollection.goals: false});
+  });
+
+  test('a retry delay is clamped to fifteen minutes', () async {
+    final (_, body) = await serve(
+      answer(503, error('unavailable', retryAfter: 86400)),
+    );
+    await expectLater(
+      body(),
+      failure(SessionFailureKind.retryLater, seconds: 900),
+    );
+    final (_, header) = await serve(
+      answer(500, const [], headers: {'retry-after': '3600'}),
+    );
+    await expectLater(
+      header(),
+      failure(SessionFailureKind.retryLater, seconds: 900),
+    );
+  });
+
+  test('a session the app cannot read is invalid', () async {
     final (_, invalid) = await serve(
-      answer(200, example('session.invalid.json')),
+      answer(200, example('session.invalid.2.json')),
     );
     await expectLater(invalid(), failure(SessionFailureKind.invalid));
   });

@@ -185,7 +185,9 @@ final class Discovery {
           issuer.host.isEmpty ||
           issuer.userInfo.isNotEmpty ||
           issuer.hasQuery ||
-          issuer.hasFragment) {
+          issuer.hasFragment ||
+          // No downgrade: an HTTPS server cannot name a plain-HTTP issuer.
+          (!address.plainHttp && issuer.isScheme('http'))) {
         throw const FormatException('Invalid issuer');
       }
       oidc = OidcSignIn(

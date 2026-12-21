@@ -123,6 +123,21 @@ void main() {
   test('refuses forbidden headers and bounds before any I/O', () async {
     final own = await loopback.serve(answer(200, '{}'.codeUnits));
     final transport = transportFor(own);
+    for (final uri in [
+      Uri.parse('http://user:pw@127.0.0.1:${own.port}/x'),
+      Uri.parse('http://127.0.0.1:${own.port}/x#fragment'),
+    ]) {
+      await expectLater(
+        transport.get(
+          uri,
+          bearer: token,
+          maxResponseBytes: limit,
+          timeout: timeout,
+        ),
+        failure(SyncHttpFailureKind.invalidRequest),
+        reason: '$uri',
+      );
+    }
     for (final headers in [
       {'Authorization': 'Bearer smuggled'},
       {'Cookie': 'a=b'},

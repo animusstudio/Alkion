@@ -108,7 +108,7 @@ final class ServerAddress {
       !_dotSegment.hasMatch(value);
 
   /// Appends a path that [isRelativePath] accepted. One leading and one
-  /// trailing slash are dropped, so the result never ends with a slash.
+  /// trailing slash are dropped, so `a/` gives `.../a` and `a//` `.../a/`.
   Uri resolve(String relativePath) {
     if (!isRelativePath(relativePath)) {
       throw ArgumentError('Not a relative path');

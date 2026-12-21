@@ -264,6 +264,31 @@ void main() {
     );
   });
 
+  test('an HTTPS server cannot name a plain-HTTP issuer', () {
+    final json = valid()
+      ..['sign_in'] = {
+        'methods': ['oidc'],
+        'oidc': {
+          'issuer': 'http://id.example.org',
+          'client_id': 'alkion',
+          'scopes': ['openid'],
+        },
+      };
+    final bytes = utf8.encode(jsonEncode(json));
+    expect(
+      () => Discovery.parse(
+        ServerAddress.parse('https://sync.example.org'),
+        bytes,
+      ),
+      failure(DiscoveryFailureKind.notAlkionServer),
+    );
+    // A plain-HTTP server may: it is no downgrade.
+    expect(
+      Discovery.parse(address, bytes).oidc!.issuer.toString(),
+      'http://id.example.org',
+    );
+  });
+
   test('D3: identity is the address and the server ID together', () {
     final known = ServerIdentity(address, 'example-server-0001');
     expect(
