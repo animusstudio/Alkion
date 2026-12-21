@@ -38,6 +38,20 @@ class LocalPreferences {
   });
   final _owed = <_PreferenceSnapshot>[];
   Future<void> _tail = Future.value();
+
+  /// Whether a save waits to be written. Sync keeps a server copy of this
+  /// row aside meanwhile (sync engine plan E8).
+  bool get owed => _owed.isNotEmpty;
+
+  /// Reads the row again after a sync cycle wrote it, in turn with the
+  /// saves, so [revision] is not stale. Null while a save is owed: the
+  /// row is then this app's to write.
+  Future<Map<String, dynamic>?> reload() {
+    final result = _tail.then((_) => _owed.isEmpty ? load() : null);
+    _tail = result.then<void>((_) {}, onError: (Object error) {});
+    return result;
+  }
+
   (Object, StackTrace)? _error;
 
   Future<void> save(Map<String, Object?> value) {
@@ -174,7 +188,19 @@ class SettingsService extends ChangeNotifier {
   Future<void> load() async {
     final p = _preferences;
     if (p == null) return;
-    final data = await p.load();
+    _adopt(await p.load());
+  }
+
+  /// Whether a change waits to be written (sync engine plan C3).
+  bool get saveOwed => _preferences?.owed ?? false;
+
+  /// Takes in what a sync cycle wrote; nothing while a save is owed.
+  Future<void> reload() async {
+    final data = await _preferences?.reload();
+    if (data != null) _adopt(data);
+  }
+
+  void _adopt(Map<String, dynamic> data) {
     _loaded = Map.of(data);
     _repEntry = data['training_rep_entry'] == 'range'
         ? RepEntry.range
