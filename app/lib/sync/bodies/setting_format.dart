@@ -27,7 +27,7 @@ import 'measure_support.dart';
 /// edit is sent as a restore.
 final class SettingFormat implements SyncBodyFormat<LocalTransaction> {
   SettingFormat(this.store);
-  final LocalStore store;
+  final LocalDatabase store;
 
   static const _format = 'alkion-setting';
   static const _members = {'format', 'version', 'key', 'value'};

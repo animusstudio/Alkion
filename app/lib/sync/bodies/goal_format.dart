@@ -24,7 +24,7 @@ import 'measure_support.dart';
 /// recently edited; the others are never sent (protocol 6.7).
 final class GoalFormat implements SyncBodyFormat<LocalTransaction> {
   GoalFormat(this.store);
-  final LocalStore store;
+  final LocalDatabase store;
 
   static const _format = 'alkion-goal';
   static const _members = {

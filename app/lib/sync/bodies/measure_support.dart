@@ -151,7 +151,7 @@ final class _RowChanged implements Exception {
 /// holds that state or [free] says the state cannot be live now (another
 /// live record holds its key).
 Future<bool> restoreRow(
-  LocalStore store, {
+  LocalDatabase store, {
   required RecordKind kind,
   required String localId,
   required List<SyncOwnRevision> rows,

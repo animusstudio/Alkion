@@ -23,7 +23,7 @@ import 'measure_support.dart';
 /// edited (ties: the greater ID). The others stay local and are never sent.
 final class BodyweightFormat implements SyncBodyFormat<LocalTransaction> {
   BodyweightFormat(this.store);
-  final LocalStore store;
+  final LocalDatabase store;
 
   static const _format = 'alkion-bodyweight';
   static const _members = {

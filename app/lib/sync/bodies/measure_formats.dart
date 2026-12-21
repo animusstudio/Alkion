@@ -13,7 +13,7 @@ export 'setting_format.dart' show SettingFormat;
 /// The formats of the measure collections, `bodyweight`, `goals` and
 /// `settings`, over [store]: what the engine composition adds to the other
 /// collections' formats.
-List<SyncBodyFormat<LocalTransaction>> measureFormats(LocalStore store) => [
+List<SyncBodyFormat<LocalTransaction>> measureFormats(LocalDatabase store) => [
   BodyweightFormat(store),
   GoalFormat(store),
   SettingFormat(store),
