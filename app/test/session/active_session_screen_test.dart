@@ -1978,16 +1978,43 @@ void main() {
     final squat = _block(warm: [], work: [pending('q1'), pending('q2')]);
     final bench = _block(warm: [], work: [pending('b1')], ex: _bench)
       ..expanded = false;
-    controller.seedForTest(_draftWith([squat, bench]));
+    // Closed exercises below, so the list can scroll.
+    final extras = [
+      for (var i = 0; i < 6; i++)
+        _block(
+          warm: [],
+          work: [pending('x$i')],
+          ex: Exercise(
+            id: 'x$i',
+            name: 'Extra $i',
+            slug: 'x$i',
+            compound: true,
+            isTemplate: false,
+          ),
+        )..expanded = false,
+    ];
+    controller.seedForTest(_draftWith([squat, bench, ...extras]));
     await tester.pumpWidget(_harness(controller));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.byKey(const ValueKey('block-title-squat')));
     await settle(tester);
     expect(squat.expanded, isFalse);
+    final list = tester
+        .state<ScrollableState>(
+          real.verticalScrollableIn(find.byType(ActiveSessionScreen)),
+        )
+        .position;
+    expect(list.pixels, 0);
+    expect(list.maxScrollExtent, greaterThan(0));
 
     await tester.tap(find.byKey(const Key('log-set-bar')));
     await settle(tester);
     expect(tester.takeException(), isNull);
+    expect(
+      list.pixels,
+      0,
+      reason: 'the closed exercise\'s offstage card is not scrolled to',
+    );
     expect(squat.workingSets.map((s) => s.done), [true, false]);
     expect(controller.liveSet!.set.id, 'q2');
     expect(squat.expanded, isFalse, reason: 'still closed: q2 is in it');
