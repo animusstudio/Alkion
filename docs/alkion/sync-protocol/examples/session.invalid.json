@@ -4,7 +4,7 @@
     "name": "Sam Example"
   },
   "collections": {
-    "photos": {
+    "Photos!": {
       "writable": true
     }
   },

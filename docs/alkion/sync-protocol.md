@@ -1,6 +1,7 @@
 # Alkion sync protocol, version 1
 
-Parent: [development](development.md). Formats: [schemas and examples](sync-protocol/schemas/).
+Parent: [development](development.md). Formats: [schemas and examples](sync-protocol/schemas/). Test server and wire suite:
+[sync reference server](sync-reference-server.md).
 
 Alkion keeps all its data on the phone and works fully offline. This document
 defines how Alkion syncs that data, both ways, with a server. Any server that
@@ -47,8 +48,9 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119 and RFC 817
   for the chosen version (section 3). For example, address
   `http://192.0.2.10:8080/backup` and prefix `alkion-sync/v1` give
   `http://192.0.2.10:8080/backup/alkion-sync/v1`. The prefix is always relative;
-  a leading slash does not make it absolute. The API therefore always has the
-  same origin as the address.
+  a leading slash does not make it absolute, and one trailing slash is dropped,
+  so a call path never starts with two slashes. The API therefore always has
+  the same origin as the address.
 - Calls under the API base:
 
 | Call | Path | Epoch header | Section |
@@ -70,7 +72,9 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119 and RFC 817
 - The protocol has whole-number versions. This document is version 1.
 - Discovery lists the versions a server speaks and one API path prefix for each.
   The app uses the highest version that both sides know. If there is none, it
-  says the server needs a newer or an older Alkion and stores nothing.
+  says the server and this Alkion do not share a version and stores nothing.
+  (While version 1 is the only one, that can only mean the server needs a newer
+  Alkion.)
 - Additions that old apps can ignore (a new optional member, a new rejection
   reason, a new step kind) do not change the version. Anything else does.
 - Bodies carry their own format name and version (section 7). A new body version
@@ -194,7 +198,9 @@ No token is stored before this answer arrives.
 For two-factor sign-in, social sign-in, email codes or anything else a web page
 can do, with no app change.
 
-- Discovery names the `issuer`, the `client_id` and the `scopes`. The app reads
+- Discovery names the `issuer`, the `client_id` and the `scopes`. A scope is
+  one OAuth scope token (RFC 6749 section 3.3): no spaces and no control
+  characters; the app refuses a discovery document that breaks this. The app reads
   `<issuer>/.well-known/openid-configuration` and signs in with the
   authorization code flow and PKCE (`S256`) in the system browser.
 - The app's redirect addresses are fixed. The server's operator registers Alkion
@@ -254,7 +260,8 @@ Schema: [`session.schema.json`](sync-protocol/schemas/session.schema.json).
   ID every time (`default` is recommended).
 - `collections` lists only the collections this account may use. The app keeps
   the others local, with no error. A read-only collection is downloaded but not
-  sent.
+  sent. A server may name a collection that this version
+  of the app does not know; the app ignores it.
 - `limits`: the most bytes in one push request, the most changes in one push,
   the most bytes of one change, and the most records one fetch may ask for.
 - `epoch` is the current epoch (section 11).
@@ -443,7 +450,7 @@ writes for them.
 | `finished_at`, `created_at`, `duration_minutes` | As recorded. |
 | `split_label`, `notes` | Texts of the workout. |
 | `split_id`, `original_split_id` | The split day it counts for, and the one it was started from (kept after that day is deleted). |
-| `selections` | Each catalog selection the sets use, once: `{"id": …, "selection": …}` (section 7.7). Alkion uses the SHA-256 digest of the selection's canonical bytes as `id`; any ID unique in the body works. |
+| `selections` | Each catalog selection the sets use, once: `{"id": …, "selection": …}` (section 7.7). Alkion uses the SHA-256 digest of the selection's canonical bytes as `id`; any ID unique in the body works. An entry never changes once written: the same `id` always means the same selection. A server that merges parts keeps every entry that a set of the result refers to, so a set is never separated from its selection. |
 | `sets` | The live sets in order (parts `sets/<id>`): exercise, tracking context, `block_id` (one block per exercise in the workout), `set_number` (1 or more; 1, 2, 3 … across the whole workout for workouts this app finished), `is_warmup`, `rir`, `selection_id`, `measurements`, the split item it came from and its revision label, `created_at`, `updated_at`, and optional `legacy`. |
 
 `measurements` holds each measured value by metric name (`reported_load`,
@@ -676,7 +683,9 @@ keeps its copy restorable.
   that depend on it.
 - The app keeps every request within the session's limits. It treats a single
   change over `max_change_bytes` as rejected `too_large` without sending it. A
-  request over the limits gets 413 `too_large` and nothing is stored.
+  request over the limits gets 413 `too_large` and nothing is stored. A server
+  that still receives a single change over `max_change_bytes` inside an allowed
+  request answers that change `rejected` with `too_large`.
 
 ## 9. Feed
 
@@ -729,6 +738,8 @@ Schema: [`listing-page.schema.json`](sync-protocol/schemas/listing-page.schema.j
   and from Sync now, to find anything the feed missed.
 - The app lists only the collections the session names. A collection that
   leaves the session is not listed, and its records are not reported missing.
+- A `page` token the server does not recognise gets 400 `invalid_request`; the
+  app then lists that collection again from the start.
 
 ### 10.2 Fetch
 
@@ -747,7 +758,8 @@ Schemas: [`fetch-request.schema.json`](sync-protocol/schemas/fetch-request.schem
   "missing": [ { "collection": "bodyweight", "id": "2026-03-15" } ] }
 ```
 
-- A request names at most the session's `max_fetch` records.
+- A request names at most the session's `max_fetch` records. A longer request
+  gets 413 `too_large` and returns nothing.
 - The answer returns each record the server holds, deleted ones included, in
   the usual envelope, and lists in `missing` every requested record it does not
   hold. A record of a collection the session does not name is reported missing.

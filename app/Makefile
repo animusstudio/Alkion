@@ -107,6 +107,13 @@ ANIMUS_ANALYZE_FILES ?= lib/animus test/animus
 analyze-animus:
 	$(DART) analyze $(ANIMUS_ANALYZE_FILES)
 
+# The sync reference server (a test and example tool); options in
+# docs/alkion/sync-reference-server.md, for example
+# make -C app sync-reference-server SYNC_REFERENCE_ARGS="--port 8080 --policy merge"
+.PHONY: sync-reference-server
+sync-reference-server:
+	$(DART) run tool/sync_reference/main.dart $(SYNC_REFERENCE_ARGS)
+
 # Real synthetic provider/API opt-in. Input contains only the public client
 # configuration and a private test bridge; it never contains bearer credentials.
 .PHONY: test-animus-live
