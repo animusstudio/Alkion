@@ -48,8 +48,9 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119 and RFC 817
   for the chosen version (section 3). For example, address
   `http://192.0.2.10:8080/backup` and prefix `alkion-sync/v1` give
   `http://192.0.2.10:8080/backup/alkion-sync/v1`. The prefix is always relative;
-  a leading slash does not make it absolute. The API therefore always has the
-  same origin as the address.
+  a leading slash does not make it absolute, and one trailing slash is dropped,
+  so a call path never starts with two slashes. The API therefore always has
+  the same origin as the address.
 - Calls under the API base:
 
 | Call | Path | Epoch header | Section |
@@ -71,7 +72,9 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119 and RFC 817
 - The protocol has whole-number versions. This document is version 1.
 - Discovery lists the versions a server speaks and one API path prefix for each.
   The app uses the highest version that both sides know. If there is none, it
-  says the server needs a newer or an older Alkion and stores nothing.
+  says the server and this Alkion do not share a version and stores nothing.
+  (While version 1 is the only one, that can only mean the server needs a newer
+  Alkion.)
 - Additions that old apps can ignore (a new optional member, a new rejection
   reason, a new step kind) do not change the version. Anything else does.
 - Bodies carry their own format name and version (section 7). A new body version
@@ -195,7 +198,9 @@ No token is stored before this answer arrives.
 For two-factor sign-in, social sign-in, email codes or anything else a web page
 can do, with no app change.
 
-- Discovery names the `issuer`, the `client_id` and the `scopes`. The app reads
+- Discovery names the `issuer`, the `client_id` and the `scopes`. A scope is
+  one OAuth scope token (RFC 6749 section 3.3): no spaces and no control
+  characters; the app refuses a discovery document that breaks this. The app reads
   `<issuer>/.well-known/openid-configuration` and signs in with the
   authorization code flow and PKCE (`S256`) in the system browser.
 - The app's redirect addresses are fixed. The server's operator registers Alkion
