@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "push-response.schema.json",
+  "title": "Alkion sync protocol v1: push response",
+  "description": "200 answer to a push: one result per change, in the order of the request.",
+  "type": "object",
+  "required": ["results"],
+  "properties": {
+    "results": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/result" }
+    }
+  },
+  "$defs": {
+    "result": {
+      "type": "object",
+      "required": ["change_id", "result", "record"],
+      "properties": {
+        "change_id": { "type": "string", "minLength": 1 },
+        "result": { "enum": ["applied", "merged", "superseded", "rejected"] },
+        "record": {
+          "description": "The server's current record after this change, or null when the server holds no record with this ID. A replay returns the record of the first answer.",
+          "anyOf": [{ "$ref": "record.schema.json" }, { "type": "null" }]
+        },
+        "reason": {
+          "description": "Why a change was rejected: an open set. Defined: duplicate, missing_reference, not_allowed, too_large, invalid_body, change_id_reused. A server may add its own (for example catalog_check); an app treats an unknown one as a plain rejection.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "detail": { "type": "string", "maxLength": 1000 },
+        "duplicate_of": { "$ref": "common.schema.json#/$defs/id" },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["collection", "id"],
+            "properties": {
+              "collection": { "$ref": "common.schema.json#/$defs/collection" },
+              "id": { "$ref": "common.schema.json#/$defs/id" }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "result": { "const": "rejected" } } },
+          "then": { "required": ["reason"] },
+          "else": { "properties": { "record": { "$ref": "record.schema.json" } } }
+        },
+        {
+          "if": { "properties": { "reason": { "const": "duplicate" } }, "required": ["reason"] },
+          "then": { "required": ["duplicate_of"] }
+        },
+        {
+          "if": { "properties": { "reason": { "const": "missing_reference" } }, "required": ["reason"] },
+          "then": { "required": ["missing"] }
+        }
+      ]
+    }
+  }
+}

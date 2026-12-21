@@ -1,0 +1,16 @@
+{
+  "collection": "workouts",
+  "entries": [
+    {
+      "id": "00000000-0000-4000-8000-0000000000a1",
+      "version": "v7",
+      "deleted": false
+    },
+    {
+      "id": "00000000-0000-4000-8000-0000000000a2",
+      "version": "v1",
+      "deleted": true
+    }
+  ],
+  "next_page": "p-2"
+}

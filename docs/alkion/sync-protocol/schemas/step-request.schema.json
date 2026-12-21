@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "step-request.schema.json",
+  "title": "Alkion sync protocol: sign-in step request",
+  "description": "POST to the authorization challenge endpoint, sent as application/x-www-form-urlencoded. This schema describes the decoded form fields. Answer fields are sent only with the step that asked for them.",
+  "type": "object",
+  "required": ["response_type", "code_challenge", "code_challenge_method"],
+  "properties": {
+    "client_id": { "type": "string", "minLength": 1 },
+    "response_type": { "const": "code" },
+    "scope": { "type": "string" },
+    "auth_session": { "type": "string", "minLength": 1 },
+    "code_challenge": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43,128}$" },
+    "code_challenge_method": { "const": "S256" },
+    "username": { "type": "string" },
+    "password": { "type": "string" },
+    "code": { "type": "string" },
+    "choice": { "type": "string", "minLength": 1 }
+  },
+  "dependentRequired": {
+    "username": ["password"],
+    "password": ["username"]
+  },
+  "anyOf": [
+    { "required": ["client_id"] },
+    { "required": ["auth_session"] }
+  ]
+}

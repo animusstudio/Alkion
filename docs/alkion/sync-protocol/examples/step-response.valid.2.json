@@ -1,0 +1,9 @@
+{
+  "error": "insufficient_authorization",
+  "auth_session": "as-9b1e0c",
+  "step": {
+    "kind": "choose",
+    "message": "How do you want to confirm it is you?",
+    "options": [ { "id": "totp", "label": "Authenticator app" }, { "id": "email", "label": "Email code" } ]
+  }
+}

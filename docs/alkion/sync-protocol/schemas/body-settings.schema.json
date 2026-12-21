@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "body-settings.schema.json",
+  "title": "Alkion body: one setting (alkion-setting v1)",
+  "description": "One setting. The record ID equals key. Part: value. Keys this version does not list are allowed and kept unchanged.",
+  "type": "object",
+  "required": ["format", "version", "key", "value"],
+  "properties": {
+    "format": { "const": "alkion-setting" },
+    "version": { "const": 1 },
+    "key": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
+    "value": true
+  },
+  "allOf": [
+    { "if": { "properties": { "key": { "const": "profile_name" } } }, "then": { "properties": { "value": { "type": "string", "maxLength": 200 } } } },
+    { "if": { "properties": { "key": { "const": "unit" } } }, "then": { "properties": { "value": { "enum": ["kg", "lb"] } } } },
+    { "if": { "properties": { "key": { "const": "mode" } } }, "then": { "properties": { "value": { "enum": ["dark", "light"] } } } },
+    { "if": { "properties": { "key": { "const": "accent" } } }, "then": { "properties": { "value": { "type": "integer", "minimum": 0, "maximum": 4294967295 } } } },
+    { "if": { "properties": { "key": { "const": "locale" } } }, "then": { "properties": { "value": { "anyOf": [{ "type": "null" }, { "type": "string", "pattern": "^[a-z]{2,3}$" }] } } } },
+    { "if": { "properties": { "key": { "const": "body_style" } } }, "then": { "properties": { "value": { "enum": ["male", "female"] } } } },
+    { "if": { "properties": { "key": { "const": "rest_compound_seconds" } } }, "then": { "properties": { "value": { "type": "integer", "minimum": 0 } } } },
+    { "if": { "properties": { "key": { "const": "rest_isolation_seconds" } } }, "then": { "properties": { "value": { "type": "integer", "minimum": 0 } } } },
+    { "if": { "properties": { "key": { "const": "training_rep_entry" } } }, "then": { "properties": { "value": { "enum": ["fixed", "range"] } } } },
+    { "if": { "properties": { "key": { "const": "training_rir_controls" } } }, "then": { "properties": { "value": { "enum": ["off", "show"] } } } },
+    { "if": { "properties": { "key": { "const": "training_muscle_targets" } } }, "then": { "properties": { "value": { "type": "boolean" } } } },
+    { "if": { "properties": { "key": { "const": "bodyweight_goal" } } }, "then": { "properties": { "value": { "enum": ["cut", "bulk", "maintain"] } } } },
+    { "if": { "properties": { "key": { "const": "notifications_explained" } } }, "then": false }
+  ]
+}

@@ -1,0 +1,192 @@
+{
+  "records": [
+    {
+      "collection": "workouts",
+      "id": "00000000-0000-4000-8000-0000000000a1",
+      "version": "v7",
+      "deleted": false,
+      "edited_at": "2026-03-14T18:42:10.120Z",
+      "body": {
+        "format": "alkion-workout",
+        "version": 1,
+        "date": "2026-03-14",
+        "finish_time": {
+          "finished_at": "2026-03-14T19:42:10.120+01:00",
+          "time_zone": "Europe/Rome",
+          "elapsed_seconds": 3720
+        },
+        "finished_at": "2026-03-14T18:42:10.120Z",
+        "created_at": "2026-03-14T18:42:10.120Z",
+        "duration_minutes": 62,
+        "split_label": "Example push day",
+        "notes": null,
+        "split_id": "00000000-0000-4000-8000-0000000000d1",
+        "original_split_id": "00000000-0000-4000-8000-0000000000d1",
+        "selections": [
+          {
+            "id": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "selection": {
+              "format": "alkion-catalog-selection",
+              "version": 1,
+              "exerciseId": "00000000-0000-4000-8000-0000000000e1",
+              "contextId": "00000000-0000-4000-8000-0000000000c1",
+              "contextRevision": 1,
+              "bindingId": "00000000-0000-4000-8000-0000000000b1",
+              "bindingRevision": 1,
+              "familyId": "example-family-press",
+              "variantId": "example-variant-press-barbell",
+              "variantRevision": 3,
+              "bundleDigest": "abababababababababababababababababababababababababababababababab",
+              "catalogNamespace": "alkion-exercises",
+              "labelPolicy": "eligible-familiar/1",
+              "displayLabel": "Example press",
+              "contextLabel": "",
+              "profile": {
+                "format": "alkion-catalog-measurement-profile",
+                "version": 1,
+                "key": "load_reps",
+                "requiredMetrics": [
+                  "reported_load",
+                  "repetitions"
+                ],
+                "optionalMetrics": [],
+                "progressionPolicy": "load_reps_only"
+              },
+              "resistanceSource": "external",
+              "loadConvention": "reported_mass"
+            }
+          }
+        ],
+        "sets": [
+          {
+            "id": "00000000-0000-4000-8000-000000000051",
+            "exercise_id": "00000000-0000-4000-8000-0000000000e1",
+            "tracking_context_id": "00000000-0000-4000-8000-0000000000c1",
+            "block_id": "00000000-0000-4000-8000-0000000000f1",
+            "set_number": 1,
+            "is_warmup": true,
+            "rir": null,
+            "selection_id": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "measurements": {
+              "reported_load": {
+                "state": "valid",
+                "raw": "40",
+                "unit": "kg"
+              },
+              "repetitions": {
+                "state": "valid",
+                "raw": "10",
+                "unit": "count"
+              }
+            },
+            "origin_split_item_id": "00000000-0000-4000-8000-000000000011",
+            "origin_split_item_revision": 1,
+            "created_at": "2026-03-14T18:42:10.120Z",
+            "updated_at": "2026-03-14T18:42:10.120Z"
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000052",
+            "exercise_id": "00000000-0000-4000-8000-0000000000e1",
+            "tracking_context_id": "00000000-0000-4000-8000-0000000000c1",
+            "block_id": "00000000-0000-4000-8000-0000000000f1",
+            "set_number": 2,
+            "is_warmup": false,
+            "rir": 2,
+            "selection_id": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "measurements": {
+              "reported_load": {
+                "state": "valid",
+                "raw": "62.5",
+                "unit": "kg"
+              },
+              "repetitions": {
+                "state": "valid",
+                "raw": "8",
+                "unit": "count"
+              }
+            },
+            "origin_split_item_id": "00000000-0000-4000-8000-000000000011",
+            "origin_split_item_revision": 1,
+            "created_at": "2026-03-14T18:42:10.120Z",
+            "updated_at": "2026-03-14T18:42:10.120Z"
+          }
+        ]
+      }
+    },
+    {
+      "collection": "splits",
+      "id": "00000000-0000-4000-8000-0000000000d1",
+      "version": "v2",
+      "deleted": true,
+      "edited_at": "2026-03-16T09:00:00.000Z",
+      "body": {
+        "format": "alkion-split",
+        "version": 1,
+        "name": "Example push day",
+        "slug": null,
+        "notes": null,
+        "focus": "Push",
+        "weekday": 1,
+        "position": 1,
+        "active": true,
+        "created_at": "2026-01-05T08:05:00.000Z",
+        "cloned_from": null,
+        "items": [
+          {
+            "id": "00000000-0000-4000-8000-000000000011",
+            "exercise_id": "00000000-0000-4000-8000-0000000000e1",
+            "tracking_context_id": "00000000-0000-4000-8000-0000000000c1",
+            "position": 1,
+            "targets": {
+              "warmup_sets": 1,
+              "working_sets": 3,
+              "rep_low": 6,
+              "rep_high": 10,
+              "rir_low": 1,
+              "rir_high": 2
+            },
+            "rir_policy": null,
+            "selection": {
+              "format": "alkion-catalog-selection",
+              "version": 1,
+              "exerciseId": "00000000-0000-4000-8000-0000000000e1",
+              "contextId": "00000000-0000-4000-8000-0000000000c1",
+              "contextRevision": 1,
+              "bindingId": "00000000-0000-4000-8000-0000000000b1",
+              "bindingRevision": 1,
+              "familyId": "example-family-press",
+              "variantId": "example-variant-press-barbell",
+              "variantRevision": 3,
+              "bundleDigest": "abababababababababababababababababababababababababababababababab",
+              "catalogNamespace": "alkion-exercises",
+              "labelPolicy": "eligible-familiar/1",
+              "displayLabel": "Example press",
+              "contextLabel": "",
+              "profile": {
+                "format": "alkion-catalog-measurement-profile",
+                "version": 1,
+                "key": "load_reps",
+                "requiredMetrics": [
+                  "reported_load",
+                  "repetitions"
+                ],
+                "optionalMetrics": [],
+                "progressionPolicy": "load_reps_only"
+              },
+              "resistanceSource": "external",
+              "loadConvention": "reported_mass"
+            },
+            "metric_targets": {
+              "format": "alkion-catalog-targets",
+              "version": 1,
+              "metrics": {}
+            },
+            "created_at": "2026-01-05T08:05:00.000Z"
+          }
+        ]
+      }
+    }
+  ],
+  "cursor": "c-000042",
+  "more": false
+}

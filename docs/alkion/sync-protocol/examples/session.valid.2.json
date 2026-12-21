@@ -1,0 +1,6 @@
+{
+  "account": { "id": "default", "name": "" },
+  "collections": { "workouts": { "writable": true }, "exercises": { "writable": true } },
+  "limits": { "max_request_bytes": 1048576, "max_changes": 50, "max_change_bytes": 262144 },
+  "epoch": "1"
+}

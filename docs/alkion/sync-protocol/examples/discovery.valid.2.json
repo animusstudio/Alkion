@@ -1,0 +1,7 @@
+{
+  "protocol": "alkion-sync",
+  "versions": [1],
+  "api": { "1": "alkion-sync/v1" },
+  "server": { "id": "backup-box", "name": "Backup box" },
+  "sign_in": { "methods": ["none"] }
+}

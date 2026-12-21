@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "discovery.schema.json",
+  "title": "Alkion sync protocol: discovery document",
+  "description": "GET <server address>/.well-known/alkion-sync. Unauthenticated. It never carries the epoch.",
+  "type": "object",
+  "required": ["protocol", "versions", "api", "server", "sign_in"],
+  "properties": {
+    "protocol": { "const": "alkion-sync" },
+    "epoch": false,
+    "versions": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 1 },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "api": {
+      "description": "The API path prefix of each listed version, relative to the server address the user typed. Never an absolute URL.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[1-9][0-9]*$" },
+      "additionalProperties": { "$ref": "#/$defs/relativePath" },
+      "minProperties": 1
+    },
+    "server": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 }
+      }
+    },
+    "sign_in": {
+      "type": "object",
+      "required": ["methods"],
+      "properties": {
+        "methods": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "steps": {
+          "type": "object",
+          "required": ["challenge_endpoint", "token_endpoint", "client_id"],
+          "properties": {
+            "challenge_endpoint": { "$ref": "#/$defs/relativePath" },
+            "token_endpoint": { "$ref": "#/$defs/relativePath" },
+            "client_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+            "scopes": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+          }
+        },
+        "oidc": {
+          "type": "object",
+          "required": ["issuer", "client_id", "scopes"],
+          "properties": {
+            "issuer": { "type": "string", "pattern": "^https?://", "maxLength": 2048 },
+            "client_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+            "scopes": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1 }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "methods": { "contains": { "const": "none" } } } },
+          "then": { "properties": { "methods": { "maxItems": 1 } } }
+        },
+        {
+          "if": { "properties": { "methods": { "contains": { "const": "steps" } } } },
+          "then": { "required": ["steps"] }
+        },
+        {
+          "if": { "properties": { "methods": { "contains": { "const": "oidc" } } } },
+          "then": { "required": ["oidc"] }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "relativePath": {
+      "description": "A path appended to the server address the user typed. A leading slash does not make it absolute; no scheme, host, query or dot segment.",
+      "type": "string",
+      "pattern": "^/?(?!/)[A-Za-z0-9._~/-]*$",
+      "not": { "pattern": "(^|/)\\.\\.?(/|$)" },
+      "maxLength": 512
+    }
+  }
+}

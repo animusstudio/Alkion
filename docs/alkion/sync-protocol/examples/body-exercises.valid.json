@@ -1,0 +1,98 @@
+{
+  "format": "alkion-exercise",
+  "version": 1,
+  "name": "Example press",
+  "slug": "example-press-00000000",
+  "equipment": null,
+  "compound": false,
+  "defaults": {
+    "rep_low": null,
+    "rep_high": null,
+    "warmup_sets": 0,
+    "working_sets": 1,
+    "rir_low": null,
+    "rir_high": null,
+    "rest_seconds": null
+  },
+  "created_at": "2026-01-05T08:00:00.000Z",
+  "definition": {
+    "format": "alkion-execution-definition",
+    "version": 1,
+    "profile": {
+      "format": "alkion-catalog-measurement-profile",
+      "version": 1,
+      "key": "load_reps",
+      "requiredMetrics": [
+        "reported_load",
+        "repetitions"
+      ],
+      "optionalMetrics": [],
+      "progressionPolicy": "load_reps_only"
+    },
+    "displayLabel": "Example press",
+    "personalGroups": []
+  },
+  "binding": {
+    "id": "00000000-0000-4000-8000-0000000000b1",
+    "revision": 1,
+    "catalog_namespace": "alkion-exercises",
+    "family_id": "example-family-press",
+    "variant_id": "example-variant-press-barbell",
+    "variant_revision": 3,
+    "bundle_digest": "abababababababababababababababababababababababababababababababab",
+    "label_policy": "eligible-familiar/1",
+    "stable_label": "Example press",
+    "measurement_profile": {
+      "format": "alkion-catalog-measurement-profile",
+      "version": 1,
+      "key": "load_reps",
+      "requiredMetrics": [
+        "reported_load",
+        "repetitions"
+      ],
+      "optionalMetrics": [],
+      "progressionPolicy": "load_reps_only"
+    }
+  },
+  "contexts": [
+    {
+      "id": "00000000-0000-4000-8000-0000000000c1",
+      "revision": 1,
+      "binding_id": "00000000-0000-4000-8000-0000000000b1",
+      "binding_revision": 1,
+      "label": "",
+      "resistance_source": "external",
+      "load_convention": "reported_mass",
+      "selection": {
+        "format": "alkion-catalog-selection",
+        "version": 1,
+        "exerciseId": "00000000-0000-4000-8000-0000000000e1",
+        "contextId": "00000000-0000-4000-8000-0000000000c1",
+        "contextRevision": 1,
+        "bindingId": "00000000-0000-4000-8000-0000000000b1",
+        "bindingRevision": 1,
+        "familyId": "example-family-press",
+        "variantId": "example-variant-press-barbell",
+        "variantRevision": 3,
+        "bundleDigest": "abababababababababababababababababababababababababababababababab",
+        "catalogNamespace": "alkion-exercises",
+        "labelPolicy": "eligible-familiar/1",
+        "displayLabel": "Example press",
+        "contextLabel": "",
+        "profile": {
+          "format": "alkion-catalog-measurement-profile",
+          "version": 1,
+          "key": "load_reps",
+          "requiredMetrics": [
+            "reported_load",
+            "repetitions"
+          ],
+          "optionalMetrics": [],
+          "progressionPolicy": "load_reps_only"
+        },
+        "resistanceSource": "external",
+        "loadConvention": "reported_mass"
+      }
+    }
+  ]
+}

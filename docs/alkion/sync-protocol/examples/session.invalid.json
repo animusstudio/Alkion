@@ -1,0 +1,6 @@
+{
+  "account": { "id": "account-7f3c", "name": "Sam Example" },
+  "collections": { "photos": { "writable": true } },
+  "limits": { "max_request_bytes": 4194304, "max_changes": 100, "max_change_bytes": 1048576 },
+  "epoch": "e-2026-12-21-a"
+}

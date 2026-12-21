@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "body-goals.schema.json",
+  "title": "Alkion body: muscle target (alkion-goal v1)",
+  "description": "One weekly set target for one muscle. Part: fields. A deleted goal holds target_sets 0.",
+  "type": "object",
+  "required": ["format", "version", "muscle", "target_sets"],
+  "properties": {
+    "format": { "const": "alkion-goal" },
+    "version": { "const": 1 },
+    "muscle": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
+    "target_sets": { "type": "integer", "minimum": 0, "maximum": 40 },
+    "created_at": { "$ref": "common.schema.json#/$defs/recordedTime" },
+    "legacy": { "$ref": "common.schema.json#/$defs/legacy" }
+  }
+}

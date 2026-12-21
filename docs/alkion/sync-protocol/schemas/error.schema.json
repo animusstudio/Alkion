@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "error.schema.json",
+  "title": "Alkion sync protocol v1: error",
+  "description": "The one error shape of every API call with a non-2xx status. Sign-in endpoints use the OAuth error shape instead.",
+  "type": "object",
+  "required": ["error"],
+  "properties": {
+    "error": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
+    "message": { "type": "string", "maxLength": 1000 },
+    "retry_after": { "type": "integer", "minimum": 0 },
+    "epoch": { "$ref": "common.schema.json#/$defs/epoch" }
+  },
+  "if": { "properties": { "error": { "const": "epoch_mismatch" } } },
+  "then": { "required": ["epoch"] }
+}

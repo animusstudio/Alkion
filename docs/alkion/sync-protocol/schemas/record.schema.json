@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "record.schema.json",
+  "title": "Alkion sync protocol v1: record envelope",
+  "description": "One record as a server returns it. A deleted record keeps its last body.",
+  "type": "object",
+  "required": ["collection", "id", "version", "deleted", "edited_at", "body"],
+  "properties": {
+    "collection": { "$ref": "common.schema.json#/$defs/collection" },
+    "id": { "$ref": "common.schema.json#/$defs/id" },
+    "version": { "$ref": "common.schema.json#/$defs/version" },
+    "deleted": { "type": "boolean" },
+    "edited_at": { "$ref": "common.schema.json#/$defs/utcInstant" },
+    "body": { "$ref": "common.schema.json#/$defs/body" }
+  }
+}

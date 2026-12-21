@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "token-response.schema.json",
+  "title": "Alkion sync protocol: token response",
+  "description": "The OAuth 2.0 token response (RFC 6749 section 5.1) of a `steps` or `oidc` token endpoint, for a code or a refresh.",
+  "type": "object",
+  "required": ["access_token", "token_type"],
+  "properties": {
+    "access_token": { "type": "string", "minLength": 1 },
+    "token_type": { "type": "string", "pattern": "^[Bb][Ee][Aa][Rr][Ee][Rr]$" },
+    "expires_in": { "type": "integer", "minimum": 1 },
+    "refresh_token": { "type": "string", "minLength": 1 },
+    "scope": { "type": "string" },
+    "id_token": { "type": "string" },
+    "auth_session": { "type": "string", "minLength": 1 }
+  }
+}

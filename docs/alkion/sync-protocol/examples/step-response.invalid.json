@@ -1,0 +1,5 @@
+{
+  "error": "insufficient_authorization",
+  "auth_session": "as-9b1e0c",
+  "step": { "kind": "choose" }
+}
