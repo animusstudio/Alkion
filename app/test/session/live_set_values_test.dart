@@ -5,14 +5,16 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:alkion/data/active_session_draft.dart';
+import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_repository.dart'
-    show CatalogLastSet, CatalogLoadReference;
+    show CatalogLastSet, CatalogLoadReference, SessionRepository;
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/catalog_set_defaults.dart';
+import 'package:alkion/store/local_store.dart' show StoreException;
 import 'package:alkion/util/prescription_format.dart' show RepPair;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -309,6 +311,40 @@ void main() {
       );
     });
 
+    test('lb display: a set, a warm-up and an exercise added while the '
+        'workout is open are seeded at 0 lb', () async {
+      final dir = await Directory.systemTemp.createTemp('alkion-live-lb-');
+      final db = await FixtureDatabase.open(dir);
+      await seedExercise(db, 'row', 'row');
+      final b = _built('bench', work: 1, warm: 0);
+      final c = _seeded([b]);
+      addTearDown(() async {
+        await db.close();
+        await dir.delete(recursive: true);
+      });
+      c.loadUnit = 'lb';
+      final setAdded = c.appendCatalogSet(b, b.catalogSelection!);
+      c.addSet(b);
+      c.addWarmupSet(b);
+      await c.addBlock(
+        (await ExerciseRepository.local(db).byId('row'))!,
+        sessionRepo: SessionRepository.local(db),
+        catalogSelection: _selection('row'),
+      );
+      final added = c.draft.blocks.last;
+      expect(added.exercise.id, 'row');
+      expect(added.allSets, isNotEmpty);
+      for (final set in [
+        setAdded,
+        b.workingSets.last,
+        b.warmupSets.last,
+        ...added.allSets,
+      ]) {
+        expect(_raw(set)['reported_load'], '0 lb');
+        expect(set.catalogOrigins['reported_load'], _seed);
+      }
+    });
+
     for (final unit in ['kg', 'lb']) {
       test('a logged seed stores exactly what typing it in $unit stores', () {
         final seeded = _built('seeded', work: 1, warm: 0);
@@ -544,6 +580,61 @@ void main() {
       expect(_raw(p3), {'reported_load': '50 kg', 'repetitions': '5 count'});
     });
 
+    test('a log never carries a value that is not valid: a cleared '
+        'measurement stays out of the carry, an invalid one is not logged', () {
+      // A pull-up: required repetitions, an optional added load.
+      final b = _built(
+        'pull-up',
+        work: 4,
+        warm: 0,
+        profile: 'reps_duration_optional_load',
+      );
+      final c = _seeded([b]);
+      final [one, two, three, four] = b.workingSets;
+      // A logged optional load is carried.
+      _logTyped(c, one, '10', '8');
+      for (final set in [two, three, four]) {
+        expect(_raw(set), {'repetitions': '8 count', 'reported_load': '10 kg'});
+      }
+      // The next set is logged with its load cleared: only its valid
+      // repetitions are carried, and the pending sets keep a valid load.
+      c.updateCatalogMetric(two, 'reported_load', '');
+      c.updateCatalogMetric(two, 'repetitions', '7');
+      expect(two.catalog!.metrics['reported_load']!.state, ValueState.empty);
+      c.focusSet(two);
+      c.logLiveSet();
+      for (final set in [three, four]) {
+        expect(_raw(set), {'repetitions': '7 count', 'reported_load': '10 kg'});
+        for (final value in set.catalog!.metrics.values) {
+          expect(value.state, ValueState.valid);
+        }
+      }
+      expect(b.catalogCarried.single.metrics.keys, ['repetitions']);
+      // An invalid measurement cannot be logged at all, so it never reaches
+      // the carry; cleared again, the set logs and carries what is valid.
+      c.updateCatalogMetric(three, 'duration', '-5');
+      expect(
+        three.catalog!.metrics['duration']!.state,
+        isNot(ValueState.valid),
+      );
+      c.focusSet(three);
+      expect(c.logLiveSet, throwsA(isA<StoreException>()));
+      expect(three.done, isFalse);
+      c.updateCatalogMetric(three, 'duration', '');
+      c.logLiveSet();
+      expect(three.done, isTrue);
+      expect(_raw(four), {'repetitions': '7 count', 'reported_load': '10 kg'});
+      expect(b.catalogCarried.single.metrics.keys.toSet(), {
+        'repetitions',
+        'reported_load',
+      });
+      c.addSet(b);
+      expect(_raw(b.workingSets.last), {
+        'repetitions': '7 count',
+        'reported_load': '10 kg',
+      });
+    });
+
     test('a stored set and a set of another context never take a log\'s '
         'values', () {
       final b = _built('bench', work: 1, warm: 0);
@@ -774,6 +865,42 @@ void main() {
         'repetitions': '11 count',
       });
       expect(_raw(touched), {'repetitions': '12 count'});
+    });
+
+    test('a draft saved at a7cf9cb8 with a pending set that holds one '
+        'seedable value and lacks the other resumes with the held value '
+        'kept, unmarked, and only the missing one seeded', () {
+      final json = oldDraft();
+      final sets = (json['blocks'] as List).first['workingSets'] as List;
+      // The fixture's empty pending set, given plan-fixed repetitions only.
+      final held =
+          jsonDecode(
+                jsonEncode(
+                  sets.firstWhere(
+                    (s) =>
+                        (s as Map)['done'] == false &&
+                        s['catalogTouched'] != true &&
+                        ((s['catalog'] as Map)['metrics'] as Map).isEmpty,
+                  ),
+                ),
+              )
+              as Map<String, dynamic>;
+      held['id'] = 'held-reps';
+      final six = _v('repetitions', '6').toJson();
+      (held['catalog'] as Map)['metrics'] = {'repetitions': six};
+      sets.add(held);
+      final c = ActiveSessionController.fromDraft(SessionDraft.fromJson(json));
+      addTearDown(c.dispose);
+      final set = c.draft.blocks.first.workingSets.last;
+      expect(set.id, 'held-reps');
+      expect(set.catalog!.metrics['repetitions']!.toJson(), six);
+      expect(_raw(set), {'repetitions': '6 count', 'reported_load': '0 kg'});
+      expect(set.catalogOrigins, {'reported_load': _seed});
+      // The held repetitions are the set's own: a log carries its load only.
+      final empty = c.draft.blocks.first.workingSets[1];
+      _logTyped(c, empty, '45', '11');
+      expect(_raw(set), {'repetitions': '6 count', 'reported_load': '45 kg'});
+      expect(set.catalogOrigins, {'reported_load': _carried});
     });
 
     test('a draft saved by this build resumes with the same values, marks '
