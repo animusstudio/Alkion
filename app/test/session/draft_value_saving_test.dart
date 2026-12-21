@@ -11,6 +11,8 @@ import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/session/active_session_controller.dart';
+import 'package:alkion/session/catalog_set_defaults.dart'
+    show CatalogValueOrigin;
 import 'package:alkion/session/notification_action.dart'
     show IssuedNotificationToken;
 import 'package:alkion/session/notification_envelope.dart';
@@ -560,7 +562,10 @@ void main() {
         'restore set': () => w.c.restoreSet(w.block, removed, removedAt),
         'add warm-up': () => w.c.addWarmupSet(w.block),
         'catalog selection': () => w.c.appendCatalogSet(row, w.press.selection),
-        'move exercise': () => w.c.moveBlock(row, -1),
+        'move exercise up': () {
+          final at = w.c.draft.blocks.indexOf(row);
+          w.c.moveBlockTo(at, at - 1);
+        },
         'move exercise to': () => w.c.moveBlockTo(0, 1),
         'add block': () => w.c.addBlock(
           w.row.exercise,
@@ -583,6 +588,8 @@ void main() {
             sessionRepo: SessionRepository.local(w.store),
           );
         },
+        'close or open exercise': () =>
+            w.c.setExpanded(w.block, !w.block.expanded),
         'remove exercise': () => w.c.removeBlock(w.c.draft.blocks.last),
       };
       var i = 0;
@@ -734,6 +741,48 @@ void main() {
       final saves = w.drafts.saves.length;
       await w.advance(_second * 2);
       expect(w.drafts.saves, hasLength(saves));
+    });
+
+    test('seeded loads moved to the displayed unit before the selection '
+        'upgrade: the blocks still upgrade, their seeds in that unit, and the '
+        'move is saved by the timed save', () async {
+      final w = await world(upgrade: true);
+      final curls = [
+        for (final b in w.c.draft.blocks)
+          if (b.exercise.id == w.curl!.exercise.id) b,
+      ];
+      final older = curls.first.catalogSelection!.bundleDigest;
+      String loadOf(SetState s) {
+        final load = s.catalog!.metrics['reported_load']!;
+        return '${load.raw} ${load.unit}';
+      }
+
+      for (final set in curls.expand((b) => b.allSets)) {
+        expect(loadOf(set), '0 kg');
+        expect(set.catalogOrigins['reported_load'], CatalogValueOrigin.seed);
+      }
+      final heard = <bool>[];
+      w.c.addListener(() => heard.add(w.c.notifyingValueTick));
+      // What the live screen does when it opens with lb displayed.
+      w.c.loadUnit = 'lb';
+      expect(heard, isEmpty, reason: 'a zero shows the same in both units');
+      expect(w.c.persistenceOwed, isTrue);
+      for (final set in curls.expand((b) => b.allSets)) {
+        expect(loadOf(set), '0 lb');
+      }
+      await w.c.upgradeSelections(SessionRepository.local(w.store));
+      await w.settle();
+      for (final curl in curls) {
+        expect(curl.catalogSelection!.bundleDigest, isNot(older));
+        for (final set in curl.allSets) {
+          expect(set.catalog!.selection.bundleDigest, isNot(older));
+          expect(loadOf(set), '0 lb');
+          expect(set.catalogOrigins['reported_load'], CatalogValueOrigin.seed);
+        }
+      }
+      await w.advance(_second * 2);
+      expect(w.c.persistenceOwed, isFalse);
+      await w.expectStoredEqualsMemory();
     });
 
     test('ticks, then Finish succeeds: the value is saved once before the '

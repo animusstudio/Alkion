@@ -111,13 +111,14 @@ void main() {
 
     for (final (name, set, idx, label) in [
       ('logged', _s(done: true), 1, 'Set 1, 140 kg × 6, RIR 1, done'),
-      // A pending line is blank on screen and reads no values either.
-      ('pending', _s(), 3, 'Set 3, not done'),
+      // A pending line shows its values dimmed and reads them, then its
+      // state (plan 2026-12-18 D2, A4).
+      ('pending', _s(), 3, 'Set 3, 140 kg × 6, not done'),
       (
         'warm-up',
         _s(warmup: true, load: '70', reps: '8'),
         -1,
-        'Warm-up, not done',
+        'Warm-up, 70 kg × 8, not done',
       ),
       (
         'logged warm-up',

@@ -15,6 +15,8 @@ import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/main.dart';
 import 'package:alkion/session/active_session_controller.dart';
+import 'package:alkion/session/catalog_set_defaults.dart'
+    show CatalogValueOrigin, catalogSetSeed;
 import 'package:alkion/session/exercise_block.dart' show catalogTopForSet;
 import 'package:alkion/session/resume.dart';
 import 'package:alkion/shell/session_launcher.dart';
@@ -131,8 +133,23 @@ void main() {
           sessionRepo: SessionRepository.local(store),
           allowRepeat: true,
         );
-        final set = controller.draft.blocks.last.workingSets.single;
-        expect(set.catalog!.metrics, isEmpty);
+        final block = controller.draft.blocks.last;
+        final set = block.workingSets.single;
+        // No history: only the live workout usability D1 seed of this
+        // profile (repetitions and load, if it measures them), marked.
+        expect(
+          set.catalog!.metrics.map((k, v) => MapEntry(k, v.toJson())),
+          catalogSetSeed(
+            selection: set.catalog!.selection,
+            isWarmup: false,
+            loadUnit: 'kg',
+            planRepLow: block.targetRepRange?.low,
+          ).map((k, v) => MapEntry(k, v.toJson())),
+        );
+        expect(
+          set.catalogOrigins.values,
+          everyElement(CatalogValueOrigin.seed),
+        );
         expect(set.weightUnavailable, isTrue);
         for (final metric in set.catalog!.selection.profile.metrics) {
           controller.updateCatalogMetric(
@@ -443,7 +460,21 @@ void main() {
       );
       expect(block.workingSets, hasLength(2));
       expect(jsonEncode(old.toJson()), before);
-      expect(appended.catalog!.metrics, isEmpty);
+      // The new context has no history and no log: the D1 seed, marked;
+      // nothing of the old context's typed values.
+      expect(
+        appended.catalog!.metrics.map((k, v) => MapEntry(k, v.toJson())),
+        catalogSetSeed(
+          selection: appended.catalog!.selection,
+          isWarmup: false,
+          loadUnit: 'kg',
+          planRepLow: block.targetRepRange?.low,
+        ).map((k, v) => MapEntry(k, v.toJson())),
+      );
+      expect(
+        appended.catalogOrigins.values,
+        everyElement(CatalogValueOrigin.seed),
+      );
       expect(
         appended.catalog!.selection.contextId,
         isNot(old.catalog!.selection.contextId),
@@ -464,7 +495,10 @@ void main() {
             .raw,
         '12.345000',
       );
-      expect(cold.blocks.single.workingSets.last.catalog!.metrics, isEmpty);
+      // The cold draft keeps the appended seed and its marks.
+      final coldAppended = cold.blocks.single.workingSets.last;
+      expect(coldAppended.catalog!.storedBytes, appended.catalog!.storedBytes);
+      expect(coldAppended.catalogOrigins, appended.catalogOrigins);
     },
   );
 
@@ -829,12 +863,22 @@ void main() {
         c.logLiveSet();
       }
 
-      // First workout: typed values, no history yet so nothing prefills.
+      // First workout: typed values, no history yet so nothing prefills;
+      // every set holds only the D1 seed, marked.
       final first = await start();
       final b1 = first.draft.blocks.single;
       first.addSet(b1);
       first.addWarmupSet(b1);
-      expect(b1.allSets.every((s) => s.catalog!.metrics.isEmpty), isTrue);
+      expect(
+        b1.allSets.every(
+          (s) =>
+              s.catalogOrigins.length == s.catalog!.metrics.length &&
+              s.catalogOrigins.values.every(
+                (o) => o == CatalogValueOrigin.seed,
+              ),
+        ),
+        isTrue,
+      );
       final typed = {
         b1.warmupSets.single: ('45', '10'),
         b1.workingSets[0]: ('88.5', '007'),

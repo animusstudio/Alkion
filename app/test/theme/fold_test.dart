@@ -309,6 +309,55 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  // A hardware keyboard: Tab must not reach a control in a closed fold, and
+  // focus held in a fold leaves it when the fold closes.
+  for (final maintainState in [false, true]) {
+    testWidgets('a closing fold gives up focus and its body cannot take it '
+        '${maintainState ? 'while kept offstage' : 'until it is open again'}', (
+      tester,
+    ) async {
+      final node = FocusNode();
+      addTearDown(node.dispose);
+      final body = Focus(
+        key: _body,
+        focusNode: node,
+        child: const SizedBox(height: 386),
+      );
+      Widget at({required bool open}) =>
+          host(open: open, maintainState: maintainState, body: body);
+      await tester.pumpWidget(at(open: true));
+      expect(node.canRequestFocus, isTrue);
+      node.requestFocus();
+      await tester.pump();
+      expect(node.hasFocus, isTrue);
+
+      await tester.pumpWidget(at(open: false));
+      await tester.pump(frame * 6);
+      expect(find.byKey(_body), findsOneWidget, reason: 'still closing');
+      expect(node.hasFocus, isFalse);
+      expect(node.canRequestFocus, isFalse);
+      node.requestFocus();
+      await tester.pump();
+      expect(node.hasFocus, isFalse);
+      await tester.pumpAndSettle();
+      if (maintainState) {
+        expect(find.byKey(_body, skipOffstage: false), findsOneWidget);
+        expect(node.canRequestFocus, isFalse);
+        node.requestFocus();
+        await tester.pump();
+        expect(node.hasFocus, isFalse);
+      }
+
+      await tester.pumpWidget(at(open: true));
+      await tester.pump();
+      expect(node.canRequestFocus, isTrue);
+      node.requestFocus();
+      await tester.pump();
+      expect(node.hasFocus, isTrue);
+      await tester.pumpAndSettle();
+    });
+  }
+
   testWidgets('the chevron turns with the fold, frame for frame', (
     tester,
   ) async {

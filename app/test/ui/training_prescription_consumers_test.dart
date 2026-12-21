@@ -14,6 +14,8 @@ import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/session/active_session_controller.dart';
+import 'package:alkion/session/catalog_set_defaults.dart'
+    show CatalogValueOrigin;
 import 'package:alkion/session/active_session_screen.dart';
 import 'package:alkion/session/set_line.dart';
 import 'package:alkion/session/session_manager.dart';
@@ -298,14 +300,15 @@ void main() {
         (6, 10, null),
       );
       expect(second.targetRepRange, (low: 6, high: 10));
-      // A range is a target, not a seeded value: no repetitions are filled in.
+      // A range is a target, not the set's own value: with nothing else the
+      // repetitions open at its low end as the live workout usability D1
+      // seed, marked so a log replaces it.
       expect(second.workingSets, isNotEmpty);
-      expect(
-        second.workingSets.map(
-          (s) => s.catalog!.metrics.containsKey('repetitions'),
-        ),
-        everyElement(isFalse),
-      );
+      for (final set in second.workingSets) {
+        expect(set.catalog!.metrics['repetitions']!.raw, '6');
+        expect(set.catalogOrigins['repetitions'], CatalogValueOrigin.seed);
+        expect(set.catalogTouched, isFalse);
+      }
       expect((second.resolved.rirLow, second.resolved.rirHigh), (0, 0));
       expect(second.workingSets.map((s) => s.rir), everyElement(isNull));
       expect(

@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/session/active_session_controller.dart';
+import 'package:alkion/session/catalog_set_defaults.dart'
+    show CatalogValueOrigin;
 import 'package:alkion/data/session_repository.dart'
     show CatalogLastSet, CatalogLoadReference;
 import 'package:alkion/domain/catalog_execution.dart';
@@ -146,7 +148,7 @@ void main() {
     );
   });
 
-  group('moveBlock', () {
+  group('moveBlockTo', () {
     late BlockState a, b, d;
     late ActiveSessionController c;
     setUp(() {
@@ -159,9 +161,9 @@ void main() {
     test('moves a block down and up and notifies', () {
       var notifies = 0;
       c.addListener(() => notifies++);
-      c.moveBlock(a, 1);
+      c.moveBlockTo(0, 1);
       expect(c.draft.blocks.map((x) => x.exercise.id), ['b', 'a', 'd']);
-      c.moveBlock(d, -1);
+      c.moveBlockTo(2, 1);
       expect(c.draft.blocks.map((x) => x.exercise.id), ['b', 'd', 'a']);
       expect(notifies, 2);
     });
@@ -169,8 +171,8 @@ void main() {
     test('is a no-op past either end', () {
       var notifies = 0;
       c.addListener(() => notifies++);
-      c.moveBlock(a, -1);
-      c.moveBlock(d, 1);
+      c.moveBlockTo(0, -1);
+      c.moveBlockTo(2, 3);
       expect(c.draft.blocks.map((x) => x.exercise.id), ['a', 'b', 'd']);
       expect(notifies, 0);
     });
@@ -178,7 +180,7 @@ void main() {
     test('the finished workout keeps the new order', () async {
       a.workingSets.add(_logged('sa', 'a', '50'));
       d.workingSets.add(_logged('sd', 'd', '50'));
-      c.moveBlock(d, -2);
+      c.moveBlockTo(2, 0);
       final local = await _persistedController(c);
       await local.flushPersistence();
       final db = local.draftStore!.database!;
@@ -256,12 +258,25 @@ void main() {
       final c = _seeded([b]);
       expect(b.warmupSets.map(raw), [
         {'reported_load': '45 lb', 'repetitions': '10 count'},
-        <String, Object?>{},
+        // No same-numbered warm-up last time: the live workout usability D1
+        // seed (a warm-up never takes the top set or the plan's reps).
+        {'reported_load': '0 kg', 'repetitions': '8 count'},
       ]);
       expect(b.workingSets.map(raw), [
         {'reported_load': '88.5 lb', 'repetitions': '007 count'},
         {'reported_load': '90 lb', 'repetitions': '5 count'},
         {'reported_load': '90 lb', 'repetitions': '5 count'},
+      ]);
+      // History values are the sets' own; only the seed is marked.
+      expect(b.allSets.map((s) => s.catalogOrigins), [
+        isEmpty,
+        {
+          'reported_load': CatalogValueOrigin.seed,
+          'repetitions': CatalogValueOrigin.seed,
+        },
+        isEmpty,
+        isEmpty,
+        isEmpty,
       ]);
       expect(b.allSets.any((s) => s.catalogTouched), isFalse);
       expect(b.catalogLastSets[selection.compatibilityKey], hasLength(3));
@@ -281,8 +296,16 @@ void main() {
         'repetitions': '5 count',
       });
       expect(b.workingSets.last.catalogTouched, isFalse);
-      // The third warm-up has no same-numbered set and never takes the top.
-      expect(b.warmupSets.last.catalog!.metrics, isEmpty);
+      expect(b.workingSets.last.catalogOrigins, isEmpty);
+      // The third warm-up has no same-numbered set and never takes the top:
+      // it opens with the seed, marked.
+      expect(raw(b.warmupSets.last), {
+        'reported_load': '0 kg',
+        'repetitions': '8 count',
+      });
+      expect(b.warmupSets.last.catalogOrigins.values.toSet(), {
+        CatalogValueOrigin.seed,
+      });
       c.dispose();
     });
 
@@ -290,7 +313,10 @@ void main() {
       final prefilled = block(), typed = block(prefill: false);
       final typedSet = typed.workingSets.first;
       final c = _seeded([prefilled, typed]);
-      expect(typedSet.catalog!.metrics, isEmpty);
+      expect(raw(typedSet), {
+        'reported_load': '0 kg',
+        'repetitions': '8 count',
+      });
       c.updateCatalogMetric(typedSet, 'reported_load', '88.5', unit: 'lb');
       c.updateCatalogMetric(typedSet, 'repetitions', '007');
       c.focusSet(prefilled.workingSets.first);

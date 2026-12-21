@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-screen="today" data-cards="lines" data-glass="liquid" data-bg="wash">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alkion glass study</title>
+<style>
+@font-face { font-family: "Space Grotesk"; src: local("Space Grotesk"), url("../ui-refactor-proposal/assets/SpaceGrotesk-Variable.ttf") format("truetype"); font-weight: 300 700; }
+@font-face { font-family: "Space Mono"; src: local("Space Mono"), url("../ui-refactor-proposal/assets/SpaceMono-Regular.ttf") format("truetype"); font-weight: 400; }
+
+:root {
+  --sans: "Space Grotesk", system-ui, sans-serif;
+  --mono: "Space Mono", ui-monospace, monospace;
+  --page: #0b0b0e; --page-text: #e8e8ee; --page-dim: #9a9aa6; --page-line: #24242c; --page-panel: #131318;
+}
+html[data-theme="dark"] {
+  --bg: #000000; --surface: #030305; --surface2: #09090D; --surface3: #15151D;
+  --line: #15151D; --line-strong: #767682; --grid: #202027; --glyph: #34343f;
+  --text: #F0F0F5; --dim: #A7A7B3; --accent: #FF6835; --accent-text: #FF6835; --accent-ink: #000;
+  --action: #F0F0F5; --on-action: #000; --danger: #FF6B7A; --overlay: rgba(0,0,0,.62);
+  --solid-fill: #15151D; --solid-edge: rgba(255,255,255,.09); --solid-mark: #2a2a36;
+  --glass-tint: rgba(255,255,255,.055); --glass-hi: rgba(255,255,255,.30); --glass-lo: rgba(255,255,255,.07);
+  --glass-mark: rgba(255,255,255,.14); --float-shadow: 0 10px 30px rgba(0,0,0,.55);
+}
+html[data-theme="light"] {
+  --bg: #F5F6F8; --surface: #FFFFFF; --surface2: #ECEEF2; --surface3: #ECEEF2;
+  --line: #DEE1E7; --line-strong: #7C828D; --grid: #D3D7DE; --glyph: #C3C8D1;
+  --text: #111217; --dim: #535863; --accent: #FF6835; --accent-text: #A82D00; --accent-ink: #000;
+  --action: #111217; --on-action: #fff; --danger: #C0243B; --overlay: rgba(17,18,23,.45);
+  --solid-fill: #FFFFFF; --solid-edge: rgba(17,18,23,.12); --solid-mark: #E3E6EC;
+  --glass-tint: rgba(255,255,255,.42); --glass-hi: rgba(255,255,255,.95); --glass-lo: rgba(255,255,255,.35);
+  --glass-mark: rgba(17,18,23,.09); --float-shadow: 0 10px 28px rgba(17,18,23,.16);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--page-text); font-family: var(--sans); font-size: 14px; line-height: 1.4; }
+h1 { font-size: 20px; font-weight: 500; margin: 0; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 24px 20px 56px; }
+.lede { color: var(--page-dim); max-width: 760px; margin: 6px 0 18px; }
+.lede b { color: var(--page-text); font-weight: 500; }
+
+/* ── Controls ─────────────────────────────────────────────────────────── */
+.controls { display: flex; flex-wrap: wrap; gap: 14px 22px; padding: 14px 16px; background: var(--page-panel); border: 1px solid var(--page-line); border-radius: 12px; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+legend { padding: 0; margin-bottom: 6px; font-family: var(--mono); font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--page-dim); }
+.seg { display: inline-flex; border: 1px solid var(--page-line); border-radius: 8px; overflow: hidden; }
+.seg label { position: relative; cursor: pointer; }
+.seg input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.seg span { display: block; padding: 7px 12px; font-size: 13px; color: var(--page-dim); border-right: 1px solid var(--page-line); white-space: nowrap; }
+.seg label:last-child span { border-right: 0; }
+.seg input:checked + span { background: #e8e8ee; color: #0b0b0e; }
+.seg input:focus-visible + span { outline: 2px solid #FF6835; outline-offset: -2px; }
+.sliders { display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)); gap: 6px 18px; flex: 1 1 100%; }
+.sliders label { display: flex; flex-direction: column; gap: 2px; font-family: var(--mono); font-size: 11px; color: var(--page-dim); text-transform: uppercase; letter-spacing: .04em; }
+.sliders output { color: var(--page-text); float: right; }
+input[type=range] { width: 100%; accent-color: #FF6835; }
+.checks { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.checks label { display: inline-flex; gap: 6px; align-items: center; color: var(--page-dim); cursor: pointer; }
+.checks input { accent-color: #FF6835; width: 16px; height: 16px; }
+.note { display: none; margin-top: 12px; padding: 10px 14px; border: 1px solid #5a4a20; background: #1d1809; color: #f2c14e; border-radius: 8px; }
+.note.on { display: block; }
+
+/* ── Stage ────────────────────────────────────────────────────────────── */
+.stage { display: flex; gap: 28px; justify-content: center; flex-wrap: wrap; margin-top: 26px; }
+.col { width: 320px; }
+.col h2 { font-size: 15px; font-weight: 500; margin: 0 0 2px; }
+.col p { margin: 0 0 12px; color: var(--page-dim); font-size: 13px; min-height: 54px; }
+.phone { position: relative; width: 320px; height: 664px; border-radius: 38px; overflow: hidden; background: var(--bg); color: var(--text); border: 1px solid #2c2c35; box-shadow: 0 0 0 6px #050506, 0 0 0 7px #2c2c35; isolation: isolate; }
+.phone canvas.bg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+.scroll { position: absolute; inset: 0; z-index: 1; overflow-y: auto; scrollbar-width: none; padding: 34px 0 150px; }
+.scroll::-webkit-scrollbar { display: none; }
+.status { position: absolute; top: 0; left: 0; right: 0; height: 34px; z-index: 6; display: flex; align-items: center; justify-content: space-between; padding: 6px 26px 0; font-family: var(--mono); font-size: 11px; color: var(--text); background: var(--bg); }
+.phone[data-variant="glass"] .status { background: linear-gradient(var(--bg) 40%, transparent); }
+
+/* ── App content ──────────────────────────────────────────────────────── */
+.mono { font-family: var(--mono); }
+.dim { color: var(--dim); }
+.label { font-family: var(--mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+.screen { display: none; }
+html[data-screen="today"] .screen.today, html[data-screen="workout"] .screen.workout { display: block; }
+.pad { padding: 0 16px; }
+.title-row { display: flex; align-items: baseline; justify-content: space-between; padding: 14px 16px 4px; }
+.title-row .big { font-size: 28px; font-weight: 500; letter-spacing: -.01em; }
+.section { margin-top: 22px; }
+.section > .label { display: block; padding: 0 16px 8px; }
+.rule { height: 1px; background: var(--line); margin: 0 16px; }
+
+/* A group: flat on the page by default, a panel when cards are on. */
+.card { margin: 0 16px; }
+html[data-cards="lines"] .card { margin: 0; }
+html[data-cards="lines"] .card.hero { margin: 0 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface2); }
+html[data-cards="glass"] .phone:not([data-variant="current"]) .card { border-radius: 22px; padding-top: 4px; padding-bottom: 4px; }
+html[data-cards="glass"] .phone[data-variant="current"] .card { margin: 0; }
+html[data-cards="glass"] .phone[data-variant="current"] .card.hero { margin: 0 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface2); }
+html[data-cards="glass"] .phone:not([data-variant="current"]) .section > .label { padding-left: 28px; }
+html[data-cards="glass"] .phone:not([data-variant="current"]) .card .rule { margin: 0 14px; opacity: .6; }
+html[data-cards="glass"] .phone:not([data-variant="current"]) .card > .rule:last-child { display: none; }
+
+.hero { padding: 16px !important; }
+.hero .name { font-size: 20px; font-weight: 500; }
+.hero .meta { color: var(--dim); font-size: 13px; margin-top: 2px; }
+.btn { display: flex; align-items: center; justify-content: center; height: 52px; margin-top: 14px; border-radius: 8px; background: var(--action); color: var(--on-action); font-weight: 500; font-size: 16px; }
+
+.band { display: grid; grid-template-columns: repeat(3, 1fr); padding: 12px 16px; }
+.band div + div { border-left: 1px solid var(--line); padding-left: 12px; }
+.band .v { font-family: var(--mono); font-size: 20px; margin-top: 2px; }
+.band .d { font-size: 11px; color: var(--dim); }
+
+.vol { display: grid; grid-template-columns: 82px 1fr auto; gap: 10px; align-items: center; padding: 9px 16px; font-size: 13px; }
+.dots { display: flex; gap: 3px; }
+.dots i { width: 7px; height: 7px; background: var(--surface3); }
+html[data-theme="light"] .dots i:not(.on) { background: #D3D7DE; }
+.dots i.on { background: var(--accent); }
+.vol .n { font-family: var(--mono); font-size: 12px; color: var(--dim); }
+html[data-cards="glass"] .phone:not([data-variant="current"]) .vol { grid-template-columns: 74px 1fr auto; gap: 8px; padding: 9px 14px; }
+html[data-cards="glass"] .phone:not([data-variant="current"]) .dots { gap: 2px; }
+html[data-cards="glass"] .phone:not([data-variant="current"]) .dots i { width: 6px; height: 7px; }
+
+.row { display: flex; align-items: center; gap: 12px; padding: 8px 16px; min-height: 64px; }
+.thumb { width: 52px; height: 56px; border-radius: 8px; background: #000; flex: none; display: block; }
+.row .t { font-size: 15px; font-weight: 500; }
+.row .s { font-size: 12px; color: var(--dim); margin-top: 2px; }
+.row .grow { flex: 1; min-width: 0; }
+.chev { width: 20px; height: 20px; color: var(--dim); flex: none; }
+.more { width: 20px; height: 20px; color: var(--dim); flex: none; margin: 0 6px; }
+
+/* ── Live workout ─────────────────────────────────────────────────────── */
+.whead { position: sticky; top: 0; z-index: 4; margin-top: -2px; padding: 10px 16px 10px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.whead .top { display: flex; align-items: center; gap: 10px; }
+.whead .name { font-size: 17px; font-weight: 500; flex: 1; }
+.whead .time { font-family: var(--mono); font-size: 13px; }
+.bar { height: 6px; margin-top: 10px; background: var(--surface3); position: relative; }
+html[data-theme="light"] .bar { background: #D3D7DE; }
+.bar i { position: absolute; inset: 0 38% 0 0; background: var(--accent); }
+.rest { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 12px; }
+.rest .r { font-family: var(--mono); font-size: 13px; color: var(--text); }
+.rest .nx { flex: 1; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip { font-family: var(--mono); font-size: 11px; padding: 6px 9px; border: 1px solid var(--line-strong); border-radius: 8px; color: var(--text); }
+.block .sets { padding: 0 16px 8px 16px; }
+.setline { display: flex; align-items: center; gap: 10px; min-height: 46px; font-size: 14px; }
+.setline .i { width: 22px; text-align: center; font-family: var(--mono); font-size: 13px; color: var(--accent-text); }
+.setline.pending .i, .setline.pending .vals { color: var(--dim); }
+.setline .vals { font-family: var(--mono); flex: 1; }
+.tag { font-family: var(--mono); font-size: 10px; letter-spacing: .04em; padding: 2px 6px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--dim); margin-left: 6px; }
+.tag.solid { background: var(--text); color: var(--bg); border-color: var(--text); }
+.ring { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--line-strong); flex: none; display: grid; place-items: center; }
+.ring.done { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.ring svg { width: 14px; height: 14px; }
+
+/* The open set: the one box today; a glass panel in the glass phone. */
+.openset { margin: 6px 0 8px; padding: 12px 0 6px; border-radius: 8px; background: var(--surface2); border: 1px solid var(--accent-text); }
+.openset .oh { display: flex; align-items: center; padding: 0 14px; font-weight: 500; }
+.openset .oh span { flex: 1; }
+.guide { display: flex; justify-content: space-between; padding: 10px 14px 0; font-size: 12px; color: var(--dim); }
+.ruler { position: relative; height: 62px; overflow: hidden; }
+.ruler::before { content: ""; position: absolute; left: 0; right: 0; bottom: 6px; height: 12px; background: repeating-linear-gradient(90deg, var(--line-strong) 0 1px, transparent 1px 12px); opacity: .7; -webkit-mask: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent); mask: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent); }
+.ruler::after { content: ""; position: absolute; left: 50%; bottom: 4px; width: 2px; height: 18px; margin-left: -1px; background: var(--accent); }
+.ruler .vals { position: absolute; inset: 0 0 20px; display: flex; align-items: center; justify-content: center; gap: 34px; font-family: var(--mono); }
+.ruler .vals b { font-size: 28px; font-weight: 400; color: var(--accent-text); }
+.ruler .vals span { font-size: 17px; color: var(--dim); opacity: .55; }
+.ruler .vals span.far { font-size: 13px; opacity: .3; }
+.rir { display: flex; align-items: center; gap: 8px; padding: 8px 14px 4px; font-size: 12px; color: var(--dim); }
+.rir .chip { min-width: 34px; text-align: center; padding: 8px 0; }
+.rir .chip.sel { background: var(--text); color: var(--bg); border-color: var(--text); }
+.lastref { padding: 8px 14px 4px; font-size: 12px; color: var(--dim); }
+.setacts { display: flex; gap: 18px; padding: 6px 14px 4px; font-size: 13px; }
+.setacts .del { color: var(--danger); }
+.addrow { display: flex; align-items: center; gap: 10px; padding: 14px 16px; color: var(--dim); font-size: 15px; }
+
+/* ── Bottom chrome: the three treatments ──────────────────────────────── */
+.tabbar, .logbar { position: absolute; z-index: 5; }
+html[data-screen="today"] .logbar, html[data-screen="workout"] .tabbar { display: none; }
+.tabbar { display: grid; grid-template-columns: repeat(5, 1fr); }
+.tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 10.5px; color: var(--dim); position: relative; }
+.tab svg { width: 22px; height: 22px; position: relative; z-index: 1; }
+.tab span { position: relative; z-index: 1; }
+.tab.on { color: var(--text); }
+
+.phone[data-variant="current"] .tabbar { left: 0; right: 0; bottom: 0; height: 86px; padding: 4px 0 17px; background: var(--bg); border-top: 1px solid var(--line); }
+.phone[data-variant="current"] .tab.on::before { content: ""; position: absolute; top: 3px; width: 40px; height: 40px; border-radius: 50%; background: var(--surface2); border: 1px solid var(--line); }
+.phone[data-variant="current"] .logbar { left: 0; right: 0; bottom: 0; padding: 10px 16px 18px; background: var(--bg); border-top: 1px solid var(--line); }
+.logbar .btn { margin: 0; height: 56px; }
+
+.phone:not([data-variant="current"]) .tabbar { left: 14px; right: 14px; bottom: 16px; height: 66px; border-radius: 33px; padding: 0 6px; }
+.phone:not([data-variant="current"]) .tab.on::before { content: ""; position: absolute; inset: 6px 2px; border-radius: 27px; }
+.phone:not([data-variant="current"]) .logbar { left: 14px; right: 14px; bottom: 16px; border-radius: 35px; padding: 7px; }
+.phone:not([data-variant="current"]) .logbar .btn { border-radius: 28px; }
+.fade { position: absolute; left: 0; right: 0; bottom: 0; height: 120px; z-index: 4; pointer-events: none; background: linear-gradient(transparent, var(--bg) 78%); display: none; }
+.phone[data-variant="solid"] .fade { display: block; }
+
+/* Solid: an opaque floating surface with a hairline. */
+.phone[data-variant="solid"] .gl { background: var(--solid-fill); box-shadow: inset 0 0 0 1px var(--solid-edge), var(--float-shadow); }
+.phone[data-variant="solid"] .card.gl { box-shadow: inset 0 0 0 1px var(--solid-edge); background: var(--surface2); }
+html[data-theme="light"] .phone[data-variant="solid"] .card.gl { background: var(--surface); }
+.phone[data-variant="solid"] .tab.on::before { background: var(--solid-mark); }
+.phone[data-variant="solid"] .logbar { background: none; box-shadow: none; padding: 0; }
+.phone[data-variant="solid"] .logbar .btn { box-shadow: var(--float-shadow); }
+.phone[data-variant="solid"] .whead.gl { box-shadow: none; background: var(--bg); }
+.phone[data-variant="solid"] .openset.gl { background: var(--surface2); box-shadow: none; }
+
+/* Glass: no border. A tint, a specular rim and the filtered backdrop. */
+.phone[data-variant="glass"] .gl { background: var(--glass-tint); border-color: transparent; box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 -1px 0 var(--glass-lo), inset 1px 0 0 var(--glass-lo), inset -1px 0 0 var(--glass-lo), var(--float-shadow); }
+.phone[data-variant="glass"] .card.gl, .phone[data-variant="glass"] .openset.gl { box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 -1px 0 var(--glass-lo), inset 1px 0 0 var(--glass-lo), inset -1px 0 0 var(--glass-lo); }
+.phone[data-variant="glass"] .openset.gl { border: 0; border-radius: 20px; padding-top: 13px; }
+.phone[data-variant="glass"] .whead.gl { border-bottom-color: transparent; box-shadow: inset 0 -1px 0 var(--glass-lo); }
+.phone[data-variant="glass"] .tab.on::before { background: var(--glass-mark); box-shadow: inset 0 1px 0 var(--glass-lo); }
+html[data-glass="dither"] .phone[data-variant="glass"] .gl { background: transparent; }
+
+/* Sheet and toast */
+.barrier { position: absolute; inset: 0; z-index: 7; background: var(--overlay); display: none; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 8; padding: 14px 0 22px; border-radius: 16px 16px 0 0; background: var(--surface); display: none; }
+.phone:not([data-variant="current"]) .sheet { left: 8px; right: 8px; bottom: 8px; border-radius: 28px; }
+.phone[data-variant="glass"] .barrier { background: rgba(0,0,0,.28); }
+/* A sheet carries reading text over anything, so its glass is thicker. */
+html[data-theme="dark"] .phone[data-variant="glass"] .sheet.gl { background: rgba(9,9,13,.58); }
+html[data-theme="light"] .phone[data-variant="glass"] .sheet.gl { background: rgba(255,255,255,.66); }
+html[data-sheet="on"][data-screen="workout"] .sheet, html[data-sheet="on"][data-screen="workout"] .barrier { display: block; }
+.sheet .label { display: block; padding: 4px 20px 8px; }
+.act { display: flex; align-items: center; gap: 14px; padding: 0 20px; height: 54px; font-size: 16px; }
+.act svg { width: 22px; height: 22px; color: var(--dim); }
+.act.del, .act.del svg { color: var(--danger); }
+.toast { position: absolute; left: 16px; right: 16px; bottom: 96px; z-index: 6; padding: 13px 16px; border-radius: 12px; background: var(--surface2); display: none; font-size: 14px; justify-content: space-between; }
+.phone[data-variant="current"] .toast { border: 1px solid var(--line); bottom: 100px; }
+.phone:not([data-variant="current"]) .toast { border-radius: 24px; }
+html[data-toast="on"] .toast { display: flex; }
+.toast b { font-weight: 500; color: var(--accent-text); }
+
+footer { margin-top: 30px; color: var(--page-dim); font-size: 13px; max-width: 820px; }
+footer li { margin: 4px 0; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<svg id="defs" width="0" height="0" style="position:absolute" aria-hidden="true"></svg>
+<div class="wrap">
+  <h1>Alkion glass study</h1>
+  <p class="lede">Three treatments of the same screen, side by side: <b>today's docked bar</b>, a <b>solid floating pill</b> and a <b>glass floating layer</b>. Scroll any phone and the others follow, so you can watch content pass under each bar. Everything here is synthetic; this is a web sketch, not the Flutter app.</p>
+
+  <div class="controls" id="controls">
+    <fieldset><legend>Screen</legend><div class="seg" data-key="screen">
+      <label><input type="radio" name="screen" value="today" checked><span>Today</span></label>
+      <label><input type="radio" name="screen" value="workout"><span>Live workout</span></label></div></fieldset>
+    <fieldset><legend>Content groups</legend><div class="seg" data-key="cards">
+      <label><input type="radio" name="cards" value="lines" checked><span>Lines (today)</span></label>
+      <label><input type="radio" name="cards" value="glass"><span>Cards</span></label></div></fieldset>
+    <fieldset><legend>Glass style (third phone)</legend><div class="seg" data-key="glass">
+      <label><input type="radio" name="glass" value="frost"><span>Frost</span></label>
+      <label><input type="radio" name="glass" value="liquid" checked><span>Liquid</span></label>
+      <label><input type="radio" name="glass" value="dither"><span>Dither glass</span></label></div></fieldset>
+    <fieldset><legend>Background</legend><div class="seg" data-key="bg">
+      <label><input type="radio" name="bg" value="dots"><span>Dot grid (today)</span></label>
+      <label><input type="radio" name="bg" value="ascii"><span>ASCII field</span></label>
+      <label><input type="radio" name="bg" value="wash" checked><span>Dither wash</span></label></div></fieldset>
+    <fieldset><legend>Theme</legend><div class="seg" data-key="theme">
+      <label><input type="radio" name="theme" value="dark" checked><span>Dark</span></label>
+      <label><input type="radio" name="theme" value="light"><span>Light</span></label></div></fieldset>
+    <fieldset><legend>Show</legend><div class="checks">
+      <label><input type="checkbox" id="drift"> Auto-scroll</label>
+      <label><input type="checkbox" id="toast"> Toast</label>
+      <label><input type="checkbox" id="sheet"> Exercise menu (workout)</label></div></fieldset>
+    <div class="sliders">
+      <label><span>Frost blur <output id="o-blur"></output></span><input type="range" id="s-blur" min="0" max="30" step="1" value="12"></label>
+      <label><span>Refraction <output id="o-refr"></output></span><input type="range" id="s-refr" min="0" max="140" step="2" value="78"></label>
+      <label><span>Colour split <output id="o-split"></output></span><input type="range" id="s-split" min="0" max="40" step="1" value="16"></label>
+      <label><span>Dither cell <output id="o-cell"></output></span><input type="range" id="s-cell" min="3" max="9" step="2" value="3"></label>
+    </div>
+  </div>
+  <div class="note" id="note">This browser cannot bend or dither what is behind an element, so Liquid and Dither glass fall back to plain frost here. Open the page in Brave or another Chromium browser to see them.</div>
+
+  <div class="stage" id="stage">
+    <div class="col"><h2>1 · Today's app</h2><p>Docked full-width bar, opaque. Content groups are flat lines whatever the selector says.</p><div class="phone" data-variant="current"></div></div>
+    <div class="col"><h2>2 · Solid floating pill</h2><p>Same pill shape, opaque fill, one hairline, no blur. A fade keeps content from colliding with it.</p><div class="phone" data-variant="solid"></div></div>
+    <div class="col"><h2>3 · Glass floating layer</h2><p>Borderless: a tint, a bright rim and the content behind, filtered by the chosen glass style.</p><div class="phone" data-variant="glass"></div></div>
+  </div>
+
+  <footer>
+    <ul>
+      <li><b>Frost</b> blurs what is behind. <b>Liquid</b> also bends it at the rim, with a slight colour split, like the new Apple material. <b>Dither glass</b> redraws what is behind as a 1-bit dot matrix, an Alkion-only variant.</li>
+      <li>With <b>Dot grid</b>, the app's background today, glass cards have almost nothing to bend: the effect only shows where content scrolls under a floating element. The other two backgrounds show what cards would need behind them.</li>
+      <li><b>Live workout</b> also previews the planned layout: thumbnails in the exercise header, pending sets with their values, set actions inside the open set, and the five-row exercise menu.</li>
+    </ul>
+  </footer>
+</div>
+
+<template id="tpl">
+  <canvas class="bg"></canvas>
+  <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+  <div class="scroll">
+    <!-- Today -->
+    <div class="screen today">
+      <div class="title-row"><span class="big">Today</span><span class="label">Fri 18 Dec</span></div>
+      <div class="section"><div class="card hero gl">
+        <div class="label">Today's workout</div>
+        <div class="name">Push A</div><div class="meta">6 exercises · about 55 min</div>
+        <div class="btn">Start workout</div>
+      </div></div>
+      <div class="section"><span class="label">This week</span><div class="card gl">
+        <div class="rule"></div>
+        <div class="band"><div><div class="d">Workouts</div><div class="v">3</div></div><div><div class="d">Volume</div><div class="v">12.4t</div></div><div><div class="d">PRs</div><div class="v">2</div></div></div>
+        <div class="rule"></div>
+      </div></div>
+      <div class="section"><span class="label">Weekly volume</span><div class="card gl" data-vol></div></div>
+      <div class="section"><span class="label">Push A</span><div class="card gl" data-rows="today"></div></div>
+      <div class="section"><span class="label">Up next</span><div class="card gl" data-rows="next"></div></div>
+    </div>
+    <!-- Live workout -->
+    <div class="screen workout">
+      <div class="whead gl">
+        <div class="top"><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 9l6 6 6-6"/></svg><span class="name">Push A</span><span class="time dim">5/18</span><span class="time">24:13</span><svg class="more" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></div>
+        <div class="bar"><i></i></div>
+        <div class="rest"><span class="r">REST 1:25</span><span class="nx">Next · Bench press · set 3</span><span class="chip">+30s</span><span class="chip">Skip</span></div>
+      </div>
+      <div class="block">
+        <div class="row"><canvas class="thumb" data-seed="1"></canvas><div class="grow"><div class="t">Bench press</div><div class="s">Barbell · 2/4 · 3 × 6–8</div></div><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 15l6-6 6 6"/></svg><svg class="more" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></div>
+        <div class="sets">
+          <div class="setline"><span class="i"></span><span class="vals"><span class="tag" style="margin:0 6px 0 0">Warm-up</span>40 kg × 10</span><span class="ring done"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l5 5 9-10"/></svg></span></div>
+          <div class="setline"><span class="i">1</span><span class="vals">80 kg × 8<span class="tag">RIR 2</span></span><span class="ring done"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l5 5 9-10"/></svg></span></div>
+          <div class="setline"><span class="i">2</span><span class="vals">82.5 kg × 7<span class="tag">RIR 1</span><span class="tag solid">Top set</span></span><span class="ring done"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l5 5 9-10"/></svg></span></div>
+          <div class="openset gl">
+            <div class="oh"><span>Set 3 <span class="tag">6–8</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 15l6-6 6 6"/></svg></div>
+            <div class="guide"><span>Weight</span><span>kg</span></div>
+            <div class="ruler"><div class="vals"><span class="far">77.5</span><span>80</span><b>82.5</b><span>85</span><span class="far">87.5</span></div></div>
+            <div class="guide"><span>Reps</span><span>reps</span></div>
+            <div class="ruler"><div class="vals"><span class="far">5</span><span>6</span><b>7</b><span>8</span><span class="far">9</span></div></div>
+            <div class="lastref">last 80 kg × 7 · 5d ago</div>
+            <div class="setacts"><span class="del">Delete set</span></div>
+          </div>
+        </div>
+        <div class="rule"></div>
+      </div>
+      <div data-rows="workout"></div>
+      <div class="addrow"><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 5v14M5 12h14"/></svg>Add exercise</div>
+    </div>
+  </div>
+  <div class="fade"></div>
+  <div class="toast gl"><span>Set 2 logged</span><b>Undo</b></div>
+  <nav class="tabbar gl" aria-label="Tabs"></nav>
+  <div class="logbar gl"><div class="btn">Log set 3 · 82.5 kg × 7</div></div>
+  <div class="barrier"></div>
+  <div class="sheet gl">
+    <span class="label">Bench press · Barbell</span>
+    <div class="act"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 5v14M5 12h14"/></svg>Add set</div>
+    <div class="act"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3c1 4 5 5 5 10a5 5 0 01-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/></svg>Add warm-up</div>
+    <div class="act"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h12M4 17h8M16 4l4 3-4 3M14 14l-4 3 4 3"/></svg>Change execution/equipment</div>
+    <div class="act"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 8h16M4 12h16M4 16h16"/></svg>Reorder exercises</div>
+    <div class="act del"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>Remove exercise</div>
+  </div>
+</template>
+
+<script>
+(() => {
+  const root = document.documentElement;
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const css = (name) => getComputedStyle(root).getPropertyValue(name).trim();
+
+  // ── Synthetic content ────────────────────────────────────────────────
+  const tabs = [
+    ['Progress', '<path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-7"/>'],
+    ['History', '<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>'],
+    ['Today', '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>'],
+    ['Plan', '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'],
+    ['Profile', '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>'],
+  ];
+  const volume = [['Chest', 12, 14], ['Back', 9, 14], ['Legs', 6, 12], ['Shoulders', 8, 10], ['Arms', 5, 8], ['Core', 3, 6]];
+  const rows = {
+    today: [['Bench press', 'Barbell · 3 × 6–8'], ['Incline press', 'Dumbbells · 3 × 8–10'], ['Cable fly', 'Cable · 3 × 12–15'], ['Shoulder press', 'Machine · 3 × 8–10'], ['Lateral raise', 'Dumbbells · 4 × 12–15'], ['Triceps pushdown', 'Cable, rope · 3 × 10–12']],
+    next: [['Pull A', 'Sat · 6 exercises'], ['Legs A', 'Mon · 5 exercises'], ['Push B', 'Tue · 6 exercises']],
+    workout: [['Incline press', 'Dumbbells · 0/3 · 3 × 8–10'], ['Cable fly', 'Cable · 0/3 · 3 × 12–15'], ['Shoulder press', 'Machine · 0/3 · 3 × 8–10'], ['Lateral raise', 'Dumbbells · 0/4 · 4 × 12–15'], ['Triceps pushdown', 'Cable, rope · 0/3 · 3 × 10–12']],
+  };
+  const chevDown = '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 9l6 6 6-6"/></svg>';
+  const chevRight = '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 6l6 6-6 6"/></svg>';
+  const dots = '<svg class="more" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>';
+
+  function fill(phone) {
+    phone.append($('#tpl').content.cloneNode(true));
+    $('.tabbar', phone).innerHTML = tabs.map(([name, path], i) =>
+      `<div class="tab${i === 2 ? ' on' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">${path}</svg><span>${name}</span></div>`).join('');
+    $('[data-vol]', phone).innerHTML = '<div class="rule"></div>' + volume.map(([g, n, t]) =>
+      `<div class="vol"><span>${g}</span><span class="dots">${Array.from({ length: t }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span><span class="n">${n}/${t}</span></div>`).join('') + '<div class="rule"></div>';
+    for (const host of $$('[data-rows]', phone)) {
+      const kind = host.dataset.rows;
+      host.innerHTML = rows[kind].map(([t, s], i) =>
+        `<div class="row"><canvas class="thumb" data-seed="${kind}${i}"></canvas><div class="grow"><div class="t">${t}</div><div class="s">${s}</div></div>${kind === 'workout' ? chevDown + dots : chevRight}</div><div class="rule"></div>`).join('');
+    }
+  }
+
+  // ── Thumbnails: a sparse stipple figure, like the catalog artwork ─────
+  function rng(seed) { let h = 2166136261; for (const c of String(seed)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296; }
+  function thumb(c) {
+    const r = rng(c.dataset.seed), w = 52, h = 56, s = 2;
+    c.width = w * s; c.height = h * s;
+    const g = c.getContext('2d'); g.scale(s, s); g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+    const barY = 14 + r() * 14, lean = (r() - .5) * 8, wide = 15 + r() * 6;
+    const inside = (x, y) =>
+      Math.hypot(x - 26 - lean, y - 13) < 5 ||
+      ((x - 26) / 9) ** 2 + ((y - 30) / 12) ** 2 < 1 ||
+      (Math.abs(y - barY) < 1.6 && Math.abs(x - 26) < wide + 4) ||
+      (Math.abs(Math.abs(x - 26) - wide) < 2.6 && Math.abs(y - barY) < 7) ||
+      (((x - 21) / 4) ** 2 + ((y - 46) / 9) ** 2 < 1) || (((x - 31) / 4) ** 2 + ((y - 46) / 9) ** 2 < 1);
+    for (let i = 0; i < 2600; i++) {
+      const x = r() * w, y = r() * h;
+      if (!inside(x, y)) continue;
+      g.fillStyle = `rgba(232,232,240,${.35 + r() * .65})`; g.fillRect(x, y, .9, .9);
+    }
+  }
+
+  // ── Backgrounds ──────────────────────────────────────────────────────
+  const bayer = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+  function paintBg(canvas) {
+    const w = 320, h = 664, s = Math.min(2, devicePixelRatio || 1);
+    canvas.width = w * s; canvas.height = h * s;
+    const g = canvas.getContext('2d'); g.scale(s, s);
+    const light = root.dataset.theme === 'light';
+    g.fillStyle = css('--bg'); g.fillRect(0, 0, w, h);
+    const kind = root.dataset.bg;
+    if (kind === 'wash') {
+      // Ordered-dither blobs: coral, a cool white and a faint violet.
+      const blobs = [[60, 170, 150, [255, 104, 53], .52], [280, 350, 170, light ? [60, 70, 110] : [214, 220, 255], .34], [80, 560, 190, [255, 104, 53], .44], [260, 70, 110, light ? [90, 60, 140] : [150, 120, 255], .3]];
+      const cell = 4;
+      for (let y = 0; y < h; y += cell) for (let x = 0; x < w; x += cell) {
+        let best = 0, col = null;
+        for (const [bx, by, br, c, k] of blobs) { const v = k * Math.exp(-(((x - bx) ** 2 + (y - by) ** 2) / (br * br))); if (v > best) { best = v; col = c; } }
+        if (best > (bayer[(y / cell) & 3][(x / cell) & 3] + .5) / 16) { g.fillStyle = `rgba(${col},${light ? .4 : .5})`; g.fillRect(x, y, 2, 2); }
+      }
+      return;
+    }
+    g.fillStyle = css('--grid');
+    for (let y = 0; y < h; y += 24) for (let x = 0; x < w; x += 24) g.fillRect(x, y, 1.5, 1.5);
+    if (kind === 'ascii') {
+      // The app's sparse wave field, denser here so it reads behind glass.
+      const glyphs = ['.', ':', '+', '/', '\\', '=', '*'];
+      g.font = '11px "Space Mono", monospace'; g.textBaseline = 'top';
+      for (let y = 0; y < 48; y++) for (let x = 0; x < 24; x++) {
+        const v = Math.sin(x * .45 + y * .2) + Math.cos(y * .33 - x * .12);
+        if (v < .15) continue;
+        g.fillStyle = v > 1.2 ? css('--accent') : css('--glyph');
+        g.globalAlpha = v > 1.2 ? .85 : Math.min(1, .45 + v * .5);
+        g.fillText(glyphs[(x + y * 3) % glyphs.length], 6 + x * 14 + Math.sin(y * .32) * 6, 6 + y * 14);
+      }
+      g.globalAlpha = 1;
+    }
+  }
+
+  // ── Glass ────────────────────────────────────────────────────────────
+  const NS = 'http://www.w3.org/2000/svg';
+  const defs = $('#defs');
+  const canBend = CSS.supports('backdrop-filter', 'url(#x)') || CSS.supports('-webkit-backdrop-filter', 'url(#x)');
+  const canBlur = CSS.supports('backdrop-filter', 'blur(2px)') || CSS.supports('-webkit-backdrop-filter', 'blur(2px)');
+  const mapCache = new Map();
+
+  // A displacement map for a rounded rectangle: neutral in the middle, and
+  // within `bezel` of the rim it pulls the picture inward along the normal.
+  function lensMap(w, h, r, bezel) {
+    const key = `${w}x${h}x${r}x${bezel}`;
+    if (mapCache.has(key)) return mapCache.get(key);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'), img = g.createImageData(w, h), d = img.data;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const px = x + .5 - w / 2, py = y + .5 - h / 2;
+      const qx = Math.abs(px) - (w / 2 - r), qy = Math.abs(py) - (h / 2 - r);
+      let dist, nx = 0, ny = 0;
+      if (qx > 0 && qy > 0) { const l = Math.hypot(qx, qy); dist = r - l; nx = qx / l * Math.sign(px); ny = qy / l * Math.sign(py); }
+      else if (qx > qy) { dist = r - qx; nx = Math.sign(px); }
+      else { dist = r - qy; ny = Math.sign(py); }
+      const t = Math.max(0, Math.min(1, 1 - dist / bezel));
+      const m = dist < 0 ? 0 : 1 - Math.sqrt(1 - t * t);
+      const i = (y * w + x) * 4;
+      d[i] = 128 - 127 * nx * m; d[i + 1] = 128 - 127 * ny * m; d[i + 2] = 128; d[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    const url = c.toDataURL(); mapCache.set(key, url); return url;
+  }
+  // Tiles for the dither glass: Bayer thresholds in alpha, and one square dot.
+  function ditherTiles(cell) {
+    const key = `d${cell}`; if (mapCache.has(key)) return mapCache.get(key);
+    const a = document.createElement('canvas'); a.width = a.height = cell * 4;
+    const ga = a.getContext('2d');
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { ga.fillStyle = `rgba(255,255,255,${(bayer[j][i] + .5) / 16})`; ga.fillRect(i * cell, j * cell, cell, cell); }
+    const b = document.createElement('canvas'); b.width = b.height = cell;
+    const gb = b.getContext('2d'); gb.fillStyle = '#fff'; gb.fillRect(0, 0, cell - 1, cell - 1);
+    const out = { thr: a.toDataURL(), dot: b.toDataURL() }; mapCache.set(key, out); return out;
+  }
+  const el = (name, attrs) => { const n = document.createElementNS(NS, name); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
+
+  function liquidFilter(id, w, h, r, refr, split) {
+    const f = el('filter', { id, filterUnits: 'userSpaceOnUse', x: 0, y: 0, width: w, height: h, 'color-interpolation-filters': 'sRGB' });
+    const bezel = Math.max(8, Math.min(r || 14, 26));
+    f.append(el('feImage', { href: lensMap(w, h, Math.min(r, h / 2), bezel), x: 0, y: 0, width: w, height: h, preserveAspectRatio: 'none', result: 'm' }));
+    const chan = [['r', refr + split, '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0'], ['g', refr, '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0'], ['b', Math.max(0, refr - split), '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0']];
+    for (const [n, scale, values] of chan) {
+      f.append(el('feDisplacementMap', { in: 'SourceGraphic', in2: 'm', scale, xChannelSelector: 'R', yChannelSelector: 'G', result: n + '0' }));
+      f.append(el('feColorMatrix', { in: n + '0', type: 'matrix', values, result: n }));
+    }
+    f.append(el('feBlend', { in: 'r', in2: 'g', mode: 'screen', result: 'rg' }));
+    f.append(el('feBlend', { in: 'rg', in2: 'b', mode: 'screen' }));
+    return f;
+  }
+  function ditherFilter(id, w, h, cell) {
+    const light = root.dataset.theme === 'light', t = ditherTiles(cell), half = Math.floor(cell / 2);
+    const f = el('filter', { id, filterUnits: 'userSpaceOnUse', x: 0, y: 0, width: w, height: h, 'color-interpolation-filters': 'sRGB' });
+    f.append(el('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: cell * .45, result: 'soft' }));
+    // One sample per cell, grown back to the whole cell.
+    f.append(el('feFlood', { x: half, y: half, width: 1, height: 1, 'flood-color': '#000', result: 'p' }));
+    f.append(el('feComposite', { in: 'p', in2: 'p', operator: 'over', x: 0, y: 0, width: cell, height: cell, result: 'p1' }));
+    f.append(el('feTile', { in: 'p1', result: 'grid' }));
+    f.append(el('feComposite', { in: 'soft', in2: 'grid', operator: 'in', result: 'pick' }));
+    f.append(el('feMorphology', { in: 'pick', operator: 'dilate', radius: half, result: 'pix' }));
+    // Its brightness (darkness, in the light theme) becomes alpha.
+    f.append(el('feColorMatrix', { in: 'pix', type: 'matrix', result: 'lum', values: light ? '0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  -.42 -1.43 -.15 0 1.96' : '0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  .9 3 .3 0 -.05' }));
+    f.append(el('feImage', { href: t.thr, x: 0, y: 0, width: cell * 4, height: cell * 4, result: 'thr0' }));
+    f.append(el('feTile', { in: 'thr0', result: 'thr' }));
+    f.append(el('feComposite', { in: 'lum', in2: 'thr', operator: 'arithmetic', k1: 0, k2: 1, k3: -1, k4: 0, result: 'cmp' }));
+    const on = el('feComponentTransfer', { in: 'cmp', result: 'on' }); on.append(el('feFuncA', { type: 'linear', slope: 255, intercept: 0 })); f.append(on);
+    f.append(el('feImage', { href: t.dot, x: 0, y: 0, width: cell, height: cell, result: 'dot0' }));
+    f.append(el('feTile', { in: 'dot0', result: 'dot' }));
+    f.append(el('feComposite', { in: 'on', in2: 'dot', operator: 'in', result: 'mask' }));
+    const lift = el('feComponentTransfer', { in: 'pix', result: 'ink' });
+    for (const c of ['R', 'G', 'B']) lift.append(el('feFunc' + c, light ? { type: 'linear', slope: .55, intercept: 0 } : { type: 'linear', slope: .8, intercept: .1 }));
+    f.append(lift);
+    f.append(el('feComposite', { in: 'ink', in2: 'mask', operator: 'in', result: 'dots' }));
+    f.append(el('feFlood', { 'flood-color': css('--bg'), 'flood-opacity': light ? .82 : .9, result: 'base' }));
+    const m = el('feMerge', {}); m.append(el('feMergeNode', { in: 'base' }), el('feMergeNode', { in: 'dots' })); f.append(m);
+    return f;
+  }
+
+  let gid = 0;
+  function applyGlass() {
+    defs.replaceChildren();
+    const style = root.dataset.glass, blur = +$('#s-blur').value, refr = +$('#s-refr').value, split = +$('#s-split').value, cell = +$('#s-cell').value;
+    $('#note').classList.toggle('on', !canBend && style !== 'frost');
+    for (const node of $$('.phone .gl')) {
+      const glass = node.closest('.phone').dataset.variant === 'glass';
+      const isCard = node.classList.contains('card');
+      const off = !glass || !canBlur || (isCard && root.dataset.cards === 'lines' && !node.classList.contains('hero')) || node.offsetWidth === 0;
+      // In "lines" mode a group has no surface at all, in any phone.
+      node.classList.toggle('bare', isCard && root.dataset.cards === 'lines');
+      let value = 'none';
+      if (!off) {
+        const w = node.offsetWidth, h = node.offsetHeight, r = parseFloat(getComputedStyle(node).borderTopLeftRadius) || 0;
+        const id = 'g' + (node.dataset.gid ||= String(++gid));
+        if (style === 'liquid' && canBend) { defs.append(liquidFilter(id, w, h, r, refr, split)); value = `url(#${id}) blur(${Math.max(2, blur * .5).toFixed(1)}px) saturate(1.4) brightness(1.08)`; }
+        else if (style === 'dither' && canBend) { defs.append(ditherFilter(id, w, h, cell)); value = `url(#${id})`; }
+        else value = `blur(${blur}px) saturate(1.5) brightness(1.06)`;
+      }
+      node.style.backdropFilter = value; node.style.webkitBackdropFilter = value;
+    }
+  }
+
+  // ── Wiring ───────────────────────────────────────────────────────────
+  const phones = $$('.phone');
+  phones.forEach(fill);
+  $$('canvas.thumb').forEach(thumb);
+  const bare = document.createElement('style');
+  bare.textContent = '.phone .card.bare:not(.hero){background:none!important;box-shadow:none!important;border-radius:0!important}';
+  document.head.append(bare);
+
+  function refresh() {
+    for (const s of ['blur', 'refr', 'split', 'cell']) $('#o-' + s).textContent = $('#s-' + s).value;
+    $$('canvas.bg').forEach(paintBg);
+    requestAnimationFrame(applyGlass);
+  }
+  for (const seg of $$('.seg')) seg.addEventListener('change', (e) => { root.dataset[seg.dataset.key] = e.target.value; refresh(); });
+  for (const s of $$('.sliders input')) s.addEventListener('input', refresh);
+  $('#toast').addEventListener('change', (e) => { root.dataset.toast = e.target.checked ? 'on' : 'off'; refresh(); });
+  $('#sheet').addEventListener('change', (e) => { root.dataset.sheet = e.target.checked ? 'on' : 'off'; if (e.target.checked) { root.dataset.screen = 'workout'; $('input[name=screen][value=workout]').checked = true; } refresh(); });
+
+  // One scroll position for the three phones.
+  const scrollers = $$('.scroll'); let lock = false;
+  for (const s of scrollers) s.addEventListener('scroll', () => { if (lock) return; lock = true; for (const o of scrollers) if (o !== s) o.scrollTop = s.scrollTop; lock = false; }, { passive: true });
+  let raf = 0, t0 = 0;
+  $('#drift').addEventListener('change', (e) => {
+    cancelAnimationFrame(raf); if (!e.target.checked) return;
+    t0 = performance.now();
+    const step = (t) => { const s = scrollers[0], max = s.scrollHeight - s.clientHeight; s.scrollTop = max * (.5 - .5 * Math.cos((t - t0) / 3800)); raf = requestAnimationFrame(step); };
+    raf = requestAnimationFrame(step);
+  });
+
+  // The URL can preset a state: ?screen=workout&glass=dither&cards=glass&bg=ascii&theme=light&scroll=180&sheet=1&toast=1
+  const q = new URLSearchParams(location.search);
+  for (const key of ['screen', 'cards', 'glass', 'bg', 'theme']) if (q.get(key)) { root.dataset[key] = q.get(key); const i = $(`input[name=${key}][value="${q.get(key)}"]`); if (i) i.checked = true; }
+  for (const key of ['sheet', 'toast']) if (q.get(key)) { root.dataset[key] = 'on'; $('#' + key).checked = true; }
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { refresh(); if (q.get('scroll')) scrollers[0].scrollTop = +q.get('scroll'); });
+  addEventListener('resize', refresh);
+})();
+</script>
+</body>
+</html>
