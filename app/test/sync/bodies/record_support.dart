@@ -1,0 +1,349 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:alkion/data/catalog_execution_repository.dart';
+import 'package:alkion/data/day_template_repository.dart';
+import 'package:alkion/data/exercise_repository.dart';
+import 'package:alkion/data/models.dart';
+import 'package:alkion/data/session_writer.dart';
+import 'package:alkion/domain/catalog_execution.dart';
+import 'package:alkion/domain/evidence.dart';
+import 'package:alkion/domain/local_action.dart';
+import 'package:alkion/store/local_store.dart';
+import 'package:alkion/sync/bodies/record_formats.dart';
+import 'package:alkion/sync/engine/body_format.dart';
+import 'package:alkion/sync/engine/canonical_json.dart';
+import 'package:alkion/sync/engine/sync_storage.dart';
+
+import '../engine/engine_support.dart';
+
+// Sync engine plan C4: shared pieces of the record format tests. Synthetic
+// data only.
+
+/// The record formats over a phone's store.
+List<SyncBodyFormat<LocalTransaction>> records(LocalStore store) =>
+    recordFormats(store);
+
+String _protocolPath(String path) {
+  for (final base in [
+    '../docs/alkion/sync-protocol',
+    'docs/alkion/sync-protocol',
+  ]) {
+    final file = File('$base/$path');
+    if (file.existsSync()) return file.path;
+  }
+  throw StateError('No protocol file $path');
+}
+
+Map<String, Object?> _json(String path) =>
+    jsonDecode(File(_protocolPath(path)).readAsStringSync())
+        as Map<String, Object?>;
+
+/// A protocol example (`examples/<name>.json`).
+Map<String, Object?> example(String name) => _json('examples/$name.json');
+
+/// The problems of [value] against the protocol schema `body-<collection>`,
+/// read from the schema files with the keywords they use: empty when it
+/// conforms.
+List<String> schemaProblems(String collection, Object? value) {
+  final schema = _json('schemas/body-$collection.schema.json');
+  final common = _json('schemas/common.schema.json');
+  final problems = <String>[];
+  _validate(value, schema, r'$', problems, schema, common);
+  return problems;
+}
+
+Object? _resolve(
+  String ref,
+  Map<String, Object?> own,
+  Map<String, Object?> common,
+) {
+  final (doc, pointer) = ref.startsWith('common.schema.json#')
+      ? (common, ref.substring('common.schema.json#'.length))
+      : ref.startsWith('#')
+      ? (own, ref.substring(1))
+      : throw StateError('ref $ref');
+  Object? node = doc;
+  for (final part in pointer.split('/').where((p) => p.isNotEmpty)) {
+    node = (node! as Map)[part];
+  }
+  return node;
+}
+
+bool _type(Object? value, String type) => switch (type) {
+  'null' => value == null,
+  'string' => value is String,
+  'integer' => value is int,
+  'number' => value is num,
+  'boolean' => value is bool,
+  'object' => value is Map,
+  'array' => value is List,
+  _ => throw StateError('type $type'),
+};
+
+void _validate(
+  Object? value,
+  Map<String, Object?> schema,
+  String at,
+  List<String> problems,
+  Map<String, Object?> own,
+  Map<String, Object?> common,
+) {
+  void sub(Object? v, Object? s, String where) {
+    if (s is bool) {
+      if (!s) problems.add('$where: not allowed');
+      return;
+    }
+    _validate(v, s! as Map<String, Object?>, where, problems, own, common);
+  }
+
+  final ref = schema[r'$ref'];
+  if (ref is String) {
+    final target = _resolve(ref, own, common)! as Map<String, Object?>;
+    _validate(
+      value,
+      target,
+      at,
+      problems,
+      ref.startsWith('common') ? common : own,
+      common,
+    );
+  }
+  final type = schema['type'];
+  if (type != null) {
+    final types = type is List ? type.cast<String>() : [type as String];
+    if (!types.any((t) => _type(value, t))) {
+      problems.add('$at: not $types');
+      return;
+    }
+  }
+  if (schema.containsKey('const') &&
+      canonicalJson(schema['const'], strict: false) !=
+          canonicalJson(value, strict: false)) {
+    problems.add('$at: not ${schema['const']}');
+  }
+  final values = schema['enum'];
+  if (values is List && !values.contains(value)) {
+    problems.add('$at: not one of $values');
+  }
+  if (value is String) {
+    final length = value.runes.length;
+    if (schema['minLength'] is int && length < (schema['minLength']! as int)) {
+      problems.add('$at: too short');
+    }
+    if (schema['maxLength'] is int && length > (schema['maxLength']! as int)) {
+      problems.add('$at: too long');
+    }
+    if (schema['pattern'] is String &&
+        !RegExp(schema['pattern']! as String).hasMatch(value)) {
+      problems.add('$at: does not match ${schema['pattern']}');
+    }
+  }
+  if (value is num) {
+    if (schema['minimum'] is num && value < (schema['minimum']! as num)) {
+      problems.add('$at: below minimum');
+    }
+    if (schema['maximum'] is num && value > (schema['maximum']! as num)) {
+      problems.add('$at: above maximum');
+    }
+  }
+  if (value is Map) {
+    for (final key in (schema['required'] as List?) ?? const []) {
+      if (!value.containsKey(key)) problems.add('$at: no $key');
+    }
+    final properties = (schema['properties'] as Map?) ?? const {};
+    for (final MapEntry(:key, value: member) in value.entries) {
+      if (properties.containsKey(key)) {
+        sub(member, properties[key], '$at.$key');
+      } else if (schema.containsKey('additionalProperties')) {
+        sub(member, schema['additionalProperties'], '$at.$key');
+      }
+      if (schema['propertyNames'] != null) {
+        sub(key, schema['propertyNames'], '$at.$key (name)');
+      }
+    }
+  }
+  if (value is List && schema['items'] != null) {
+    for (var i = 0; i < value.length; i++) {
+      sub(value[i], schema['items'], '$at[$i]');
+    }
+  }
+  final anyOf = schema['anyOf'];
+  if (anyOf is List) {
+    final fits = anyOf.any((s) {
+      final found = <String>[];
+      _validate(value, s as Map<String, Object?>, at, found, own, common);
+      return found.isEmpty;
+    });
+    if (!fits) problems.add('$at: fits no anyOf branch');
+  }
+  for (final s in (schema['allOf'] as List?) ?? const []) {
+    sub(value, s, at);
+  }
+  final condition = schema['if'];
+  if (condition is Map<String, Object?>) {
+    final found = <String>[];
+    _validate(value, condition, at, found, own, common);
+    final branch = found.isEmpty ? schema['then'] : schema['else'];
+    if (branch != null) sub(value, branch, at);
+  }
+}
+
+/// The body a format reads of [id] on [phone], checked against the
+/// protocol's schema and the format's own strict check.
+Future<Map<String, Object?>> readBody(
+  Phone phone,
+  SyncLocalKind kind,
+  String id, {
+  bool deleted = false,
+}) async {
+  final built = (await phone.built(kind, id))!;
+  final collection = phone.formats
+      .firstWhere((f) => f.localKind == kind)
+      .collection;
+  final problems = schemaProblems(collection.name, built.body);
+  if (problems.isNotEmpty) throw StateError('$problems');
+  final refused = phone.formats
+      .firstWhere((f) => f.localKind == kind)
+      .check(built.body);
+  if (refused != null) throw StateError('check refused ${refused.reason}');
+  if (built.deleted != deleted) throw StateError('deleted ${built.deleted}');
+  return built.body;
+}
+
+/// Every record of the three collections that travels from [phone]: its
+/// `collection/wireId` with its deleted flag and canonical body.
+Future<Map<String, String>> recordBodies(Phone phone) async {
+  final all = <String, String>{};
+  for (final (kind, table) in const [
+    (SyncLocalKind.exercise, 'exercises'),
+    (SyncLocalKind.trainingDay, 'day_templates'),
+    (SyncLocalKind.workout, 'sessions'),
+  ]) {
+    for (final row in await phone.rows(table)) {
+      final built = await phone.built(kind, row['id'] as String);
+      if (built == null) continue;
+      final collection = phone.formats
+          .firstWhere((f) => f.localKind == kind)
+          .collection;
+      all['${collection.name}/${built.wireId}'] =
+          '${built.deleted} ${canonicalJson(built.body)}';
+    }
+  }
+  return all;
+}
+
+/// Writes [fields] over the rows of one local action on the record [owner]
+/// as a local edit, bypassing the repositories' rules: for states the app
+/// cannot reach any more but a phone may hold (an exercise deleted while a
+/// set uses it, evidence whose selection pin is gone).
+Future<void> rawEdit(
+  LocalStore store,
+  LocalRef owner,
+  LocalActionKind action,
+  List<(LocalRef, Map<String, Object?>, bool)> rows,
+) async {
+  final base = await store.readTransaction((tx) => tx.latestRevision(owner));
+  await store.apply(
+    LocalAction(
+      operationId: newId(),
+      target: owner,
+      action: action,
+      baseLocalRevision: base,
+      createdAt: OperationInstant.now(),
+      input: {'synthetic': true},
+    ),
+    (tx) async {
+      for (final (ref, fields, deleted) in rows) {
+        final row = await tx.record(ref);
+        final merged = {if (row != null) ...projectionFields(row), ...fields};
+        if (ref.kind == RecordKind.workoutSet) {
+          await putWorkoutSet(tx, ref, merged, deleted: deleted);
+        } else {
+          await putDomain(tx, ref, merged, deleted: deleted);
+        }
+      }
+      return {'synthetic': true};
+    },
+  );
+}
+
+/// Makes the one set of the workout [id] name a selection pin this store
+/// does not hold (E-A30); returns the stored evidence.
+Future<Map<String, Object?>> unresolveSet(LocalStore store, String id) async {
+  final set = (await store.getAll(
+    'SELECT * FROM sets WHERE session_id=? AND deleted=0',
+    [id],
+  )).single;
+  final evidence = <String, Object?>{
+    'format': 'alkion-catalog-set',
+    'version': 2,
+    'selectionDigest': 'ab' * 32,
+    'metrics': {
+      'reported_load': {'state': 'valid', 'raw': '65', 'unit': 'kg'},
+      'repetitions': {'state': 'valid', 'raw': '6', 'unit': 'count'},
+    },
+  };
+  await rawEdit(
+    store,
+    LocalRef(store.profileId, RecordKind.workout, id),
+    LocalActionKind.workoutEdit,
+    [
+      (
+        LocalRef(store.profileId, RecordKind.workoutSet, set['id'] as String),
+        {'catalog_set_bytes': localBytes(evidence)},
+        false,
+      ),
+      (LocalRef(store.profileId, RecordKind.workout, id), const {}, false),
+    ],
+  );
+  return evidence;
+}
+
+/// A catalog day named [name] with one item of [selection]; its ID.
+Future<String> catalogDay(
+  LocalStore store,
+  String name,
+  CatalogOwnedSelection chosen, {
+  String? cloneId,
+  int? cloneRevision,
+  String? itemId,
+}) async {
+  final repo = DayTemplateRepository.local(store);
+  final before = {
+    for (final row in await store.getAll('SELECT id FROM day_templates'))
+      row['id'],
+  };
+  await repo.commitPrepared(
+    repo.prepareDay(
+      DayDraft(
+        name: name,
+        focus: 'Synthetic focus',
+        weekday: 2,
+        slots: [
+          SlotDraft(
+            itemId: itemId,
+            exerciseId: chosen.exercise.id,
+            workSets: 3,
+            warmupSets: 1,
+            repLow: 6,
+            repHigh: 10,
+            catalog: chosen.selection,
+            catalogTargets: {
+              'repetitions': CatalogMetricEvidence.fromInput(
+                '8',
+                metric: 'repetitions',
+                unit: 'count',
+              ),
+            },
+          ),
+        ],
+      ),
+      cloneId: cloneId,
+      cloneRevision: cloneRevision,
+    ),
+  );
+  return (await store.getAll(
+    'SELECT id FROM day_templates',
+  )).map((r) => r['id'] as String).firstWhere((id) => !before.contains(id));
+}
