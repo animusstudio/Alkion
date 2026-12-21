@@ -1097,6 +1097,8 @@ class _LiveHeaderState extends State<_LiveHeader>
     super.didChangeDependencies();
     _l = AppLocalizations.of(context);
     _unit = Provider.of<UnitService>(context);
+    // A seeded load opens in the displayed unit (live workout usability D1).
+    controller.loadUnit = _unit.uLabel;
     _catalog = CatalogScope.maybeOf(context);
     _updateNext();
   }

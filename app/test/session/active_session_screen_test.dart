@@ -16,6 +16,8 @@ import 'package:alkion/store/local_store.dart';
 import 'package:alkion/session/session_summary_screen.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/active_session_controller.dart';
+import 'package:alkion/session/catalog_set_defaults.dart'
+    show CatalogValueOrigin;
 import 'package:alkion/session/active_session_screen.dart';
 import 'package:alkion/session/confirmed_set_feedback.dart';
 import 'package:alkion/widgets/state_motion.dart';
@@ -270,11 +272,22 @@ void main() {
         );
         if (range != null) expect(find.text('5–9'), findsOneWidget);
         expect(restored.workingSets.single.toJson(), observations);
+        // Neither the resolved seed nor a range target is an actual: the set
+        // opens with the live workout usability D1 seed (the range's low end,
+        // else 8, and 0 kg), each value marked as seeded, never as its own.
+        final opened = restored.workingSets.single;
         expect(
-          restored.workingSets.single.catalog!.metrics,
-          isEmpty,
-          reason: 'neither the resolved seed nor a range target is an actual',
+          {
+            for (final e in opened.catalog!.metrics.entries)
+              e.key: '${e.value.raw} ${e.value.unit}',
+          },
+          {'repetitions': '${range?.low ?? 8} count', 'reported_load': '0 kg'},
         );
+        expect(opened.catalogOrigins, {
+          'repetitions': CatalogValueOrigin.seed,
+          'reported_load': CatalogValueOrigin.seed,
+        });
+        expect(opened.catalogTouched, isFalse);
         await _teardown(tester);
       },
     );

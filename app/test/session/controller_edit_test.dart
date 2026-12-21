@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/session/active_session_controller.dart';
+import 'package:alkion/session/catalog_set_defaults.dart'
+    show CatalogValueOrigin;
 import 'package:alkion/data/session_repository.dart'
     show CatalogLastSet, CatalogLoadReference;
 import 'package:alkion/domain/catalog_execution.dart';
@@ -256,12 +258,25 @@ void main() {
       final c = _seeded([b]);
       expect(b.warmupSets.map(raw), [
         {'reported_load': '45 lb', 'repetitions': '10 count'},
-        <String, Object?>{},
+        // No same-numbered warm-up last time: the live workout usability D1
+        // seed (a warm-up never takes the top set or the plan's reps).
+        {'reported_load': '0 kg', 'repetitions': '8 count'},
       ]);
       expect(b.workingSets.map(raw), [
         {'reported_load': '88.5 lb', 'repetitions': '007 count'},
         {'reported_load': '90 lb', 'repetitions': '5 count'},
         {'reported_load': '90 lb', 'repetitions': '5 count'},
+      ]);
+      // History values are the sets' own; only the seed is marked.
+      expect(b.allSets.map((s) => s.catalogOrigins), [
+        isEmpty,
+        {
+          'reported_load': CatalogValueOrigin.seed,
+          'repetitions': CatalogValueOrigin.seed,
+        },
+        isEmpty,
+        isEmpty,
+        isEmpty,
       ]);
       expect(b.allSets.any((s) => s.catalogTouched), isFalse);
       expect(b.catalogLastSets[selection.compatibilityKey], hasLength(3));
@@ -281,8 +296,16 @@ void main() {
         'repetitions': '5 count',
       });
       expect(b.workingSets.last.catalogTouched, isFalse);
-      // The third warm-up has no same-numbered set and never takes the top.
-      expect(b.warmupSets.last.catalog!.metrics, isEmpty);
+      expect(b.workingSets.last.catalogOrigins, isEmpty);
+      // The third warm-up has no same-numbered set and never takes the top:
+      // it opens with the seed, marked.
+      expect(raw(b.warmupSets.last), {
+        'reported_load': '0 kg',
+        'repetitions': '8 count',
+      });
+      expect(b.warmupSets.last.catalogOrigins.values.toSet(), {
+        CatalogValueOrigin.seed,
+      });
       c.dispose();
     });
 
@@ -290,7 +313,10 @@ void main() {
       final prefilled = block(), typed = block(prefill: false);
       final typedSet = typed.workingSets.first;
       final c = _seeded([prefilled, typed]);
-      expect(typedSet.catalog!.metrics, isEmpty);
+      expect(raw(typedSet), {
+        'reported_load': '0 kg',
+        'repetitions': '8 count',
+      });
       c.updateCatalogMetric(typedSet, 'reported_load', '88.5', unit: 'lb');
       c.updateCatalogMetric(typedSet, 'repetitions', '007');
       c.focusSet(prefilled.workingSets.first);
