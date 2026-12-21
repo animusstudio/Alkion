@@ -187,6 +187,15 @@ final class ProfileSyncHost {
     sync._appliedSettings = scheduler.applied.listen(
       (records) => _reloadSettings(sync, records),
     );
+    // A cycle that lost the sign-in: the connection shows it too.
+    scheduler.states.listen((state) {
+      if (state.phase == SyncSchedulerPhase.paused &&
+          state.pause == SyncPauseReason.signInAgain &&
+          identical(_current.value, sync) &&
+          !_closed) {
+        controller.syncSignInLost(record);
+      }
+    });
     int? revision, setting;
     var first = true;
     sync._edits = database

@@ -345,6 +345,10 @@ void main() {
       reason: 'paused',
     );
     expect(scheduler.state.pause, SyncPauseReason.signInAgain);
+    // The connection shows it too: the Profile row and the scheduler agree.
+    await until(() => c.phase == SyncConnectionPhase.signInAgain);
+    expect(c.connection!.signedIn, isTrue);
+    expect(h.current.value?.scheduler, same(scheduler));
     final engine = h.current.value!.engine;
     final waiting = await engine.status();
     expect(waiting.waiting + waiting.unread, greaterThan(0));

@@ -238,7 +238,10 @@ final class SyncScheduler {
   /// Pauses from outside, as when the connection itself found the sign-in
   /// gone. Waiting changes are kept.
   void pause(SyncPauseReason reason) {
-    if (_disposed) return;
+    if (_disposed ||
+        (_state.phase == SyncSchedulerPhase.paused && _state.pause == reason)) {
+      return;
+    }
     _cancelTimers();
     _again = false;
     _publish(
