@@ -18,6 +18,7 @@ import 'package:alkion/sync/engine/sync_storage.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/common.dart' show SqliteException;
 
 import '../../support/sync_engine_fixtures.dart';
 
@@ -392,12 +393,14 @@ void main() {
     final seeded = await seedSyncProfile(store);
     final start = await storage.read((sync) => sync.latestPosition());
     expect(
-      (await storage.read((sync) => sync.changedSince(start))).records,
+      (await storage.read(
+        (sync) => sync.changedSince(_account, start),
+      )).records,
       isEmpty,
     );
     // Everything since the beginning: the seeded records and settings.
     final all = await storage.read(
-      (sync) => sync.changedSince(RevisionPosition.start),
+      (sync) => sync.changedSince(_account, RevisionPosition.start),
     );
     expect(all.position, start);
     expect(
@@ -471,11 +474,30 @@ void main() {
       ),
     );
 
-    final changed = await storage.read((sync) => sync.changedSince(start));
+    final changed = await storage.read(
+      (sync) => sync.changedSince(_account, start),
+    );
     expect(changed.records, const [
       SyncLocalRecord(SyncLocalKind.workout, 'catalog-w2'),
       SyncLocalRecord(SyncLocalKind.setting, 'mode'),
     ]);
+    // What one server and account wrote is the phone's own data for any
+    // other: a change to send there.
+    const elsewhere = SyncAccountKey(
+      serverAddress: 'https://other.example/',
+      serverId: 'other',
+      accountId: 'account-1',
+    );
+    expect(
+      (await storage.read(
+        (sync) => sync.changedSince(elsewhere, start),
+      )).records,
+      [
+        const SyncLocalRecord(SyncLocalKind.workout, 'catalog-w2'),
+        SyncLocalRecord(SyncLocalKind.bodyweight, appliedRevision.id),
+        const SyncLocalRecord(SyncLocalKind.setting, 'mode'),
+      ],
+    );
     expect(changed.position.records, greaterThan(start.records));
     expect(changed.position.settings, start.settings + 1);
     // A first connection looks at every record, whoever wrote it.
@@ -490,7 +512,7 @@ void main() {
     expect(every.toSet(), hasLength(every.length));
     expect(
       (await storage.read(
-        (sync) => sync.changedSince(changed.position),
+        (sync) => sync.changedSince(_account, changed.position),
       )).records,
       isEmpty,
     );
@@ -533,6 +555,42 @@ void main() {
         isEmpty,
       );
     });
+
+    // A setting a server wrote: its history names no server, so the value
+    // is that account's only while it is the state settled with it.
+    const mode = SyncLocalRecord(SyncLocalKind.setting, 'mode');
+    await storage.transaction((sync, tx) async {
+      await recordSettingRevisions(
+        tx,
+        'settings',
+        utf8.encode(jsonEncode({'mode': 'dark'})),
+        origin: SettingOrigin.server,
+        serverVersion: 'v9',
+      );
+      await sync.putAccount(const SyncAccountState(key: _account));
+      await sync.putAccount(const SyncAccountState(key: elsewhere));
+    });
+    Future<List<SyncLocalRecord>> since(SyncAccountKey key) async =>
+        (await storage.read(
+          (sync) => sync.changedSince(key, changed.position),
+        )).records;
+    expect(await since(_account), [mode]);
+    await storage.transaction((sync, tx) async {
+      await sync.putRecord(
+        _account,
+        SyncRecordState(
+          collection: SyncCollection.settings,
+          wireId: 'mode',
+          local: mode,
+          serverVersion: 'v9',
+          serverDeleted: false,
+          settled: await sync.revisionsOf(mode),
+          settledAt: DateTime.utc(2026, 12, 21, 14),
+        ),
+      );
+    });
+    expect(await since(_account), isEmpty);
+    expect(await since(elsewhere), [mode]);
   });
 
   test('finish times read through the storage, for existing and new '
@@ -671,6 +729,7 @@ void main() {
         at,
         () => putDomain(tx, ref('t-1'), fields),
         editedAt: edited,
+        epoch: 'e-1',
       );
       expect(revision, 1);
     });
@@ -696,6 +755,9 @@ void main() {
       // The server's own edit time is kept with the revision: what the
       // phone holds is that server's copy until the user edits it.
       expect(origin.editedAt, edited);
+      // So is the epoch it was read under: within it the server's later
+      // copy replaces this one.
+      expect(origin.epoch, 'e-1');
       final copy = (await sync.serverCopyOf(target))!;
       expect(
         [
@@ -704,14 +766,15 @@ void main() {
           copy.wireId,
           copy.serverVersion,
           copy.editedAt,
+          copy.epoch,
         ],
-        [_account, SyncCollection.goals, 'g-1', 'v7', edited],
+        [_account, SyncCollection.goals, 'g-1', 'v7', edited, 'e-1'],
       );
       expect(await sync.everyRecord(), [target]);
       expect(await sync.latestOwnRevision('muscleTarget', 't-1'), isNull);
       // What a server record wrote is not this phone's change.
       expect(
-        (await sync.changedSince(RevisionPosition.start)).records,
+        (await sync.changedSince(_account, RevisionPosition.start)).records,
         isEmpty,
       );
     });
@@ -721,8 +784,9 @@ void main() {
       storage.transaction((sync, tx) => putDomain(tx, ref('t-2'), fields)),
       _sqlFailure('domain_action_required'),
     );
-    // A refused write is the record's; a statement the database aborts is
-    // the store's, and so is a store that cannot be used.
+    // A refused write is the record's, and so is a statement a constraint
+    // refuses; a statement the database cannot run is the store's, and so
+    // is a store that cannot be used.
     expect(
       storage.isStoreFailure(const StoreException('domain_action_required')),
       isFalse,
@@ -740,6 +804,23 @@ void main() {
       aborted = error;
     }
     expect(storage.isStoreFailure(aborted!), isTrue);
+    Object? refused;
+    try {
+      await storage.transaction(
+        (sync, tx) => tx.execute(
+          'INSERT INTO sync_setting_revisions(profile_id,position,setting_key,'
+          "value_json,edited_at,origin) VALUES(?,0,'mode','1',"
+          "'2026-12-21T10:00:00.000Z','local')",
+          [tx.profileId],
+        ),
+      );
+    } catch (error) {
+      refused = error;
+    }
+    expect(refused, isA<SqliteException>());
+    expect(storage.isStoreFailure(refused!), isFalse);
+    // The store is usable again after either.
+    expect(await count('muscle_targets'), 1);
     // Never nested, and never inside a local action.
     await expectLater(
       storage.transaction(

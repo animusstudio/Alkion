@@ -41,19 +41,22 @@ void main() {
 
   group('limits', () {
     test('E-A8 a change frozen before the session lowered the change limit '
-        'is not sent and is marked, until the record is edited', () async {
+        'and never sent is not sent and is marked, until the record is '
+        'edited', () async {
       final a = await phone(await serve());
       await a.synced();
       final large = await a.target('large', 1, note: 'x' * 20000);
-      a.api.before = (call) async {
-        if (call == 'push') {
-          throw const SyncApiFailure(SyncApiFailureKind.unreachable);
-        }
-      };
-      expect((await a.sync()).outcome, SyncCycleOutcome.unreachable);
-      expect(await a.changes(), hasLength(1));
+      // The app stops after freezing the change, before it goes out.
+      a.faults = FaultPlan()..failOn = 'markSent';
+      a.restart();
+      expect((await a.sync()).ok, isFalse);
+      expect(
+        [for (final change in await a.changes()) change.state],
+        [SyncChangeState.waiting],
+      );
 
-      a.api.before = null;
+      a.faults = null;
+      a.restart();
       a.api.onSession = (s) => sessionWith(s, maxChangeBytes: 16384);
       final result = await a.synced();
       expect([result.sent, result.rejected, result.waiting], [0, 1, 0]);
@@ -65,6 +68,50 @@ void main() {
       await a.editTarget(large, {'user_id': 'short'});
       expect((await a.synced()).applied, 1);
       expect(await a.drift(), isEmpty);
+    });
+
+    test('E-A6 E-A8 a change that went out before the session lowered the '
+        'change limit goes again with the same bytes and is not marked: the '
+        'server may hold it', () async {
+      for (final stored in [true, false]) {
+        final server = await serve();
+        final a = await phone(server);
+        await a.synced();
+        await a.target('large', 1, note: 'x' * 20000);
+        // The request goes out and its answer is lost, or it never arrives.
+        if (stored) {
+          a.afterCall = (call) async {
+            if (call == 'push') {
+              throw const SyncApiFailure(SyncApiFailureKind.unreachable);
+            }
+          };
+        } else {
+          a.api.before = (call) async {
+            if (call == 'push') {
+              throw const SyncApiFailure(SyncApiFailureKind.unreachable);
+            }
+          };
+        }
+        expect((await a.sync()).outcome, SyncCycleOutcome.unreachable);
+        final sent = (await a.changes()).single;
+        expect(sent.state, SyncChangeState.sent);
+        expect(
+          (await a.serverRecords()).keys,
+          stored ? [contains(wire('large'))] : isEmpty,
+        );
+
+        a.afterCall = null;
+        a.api.before = null;
+        a.api.pushes.clear();
+        a.api.onSession = (s) => sessionWith(s, maxChangeBytes: 16384);
+        final result = await a.synced();
+        expect(
+          [result.sent, result.applied, result.rejected, result.waiting],
+          [1, 1, 0, 0],
+        );
+        expect(a.api.pushes.single.single['change_id'], sent.changeId);
+        expect(await a.drift(), isEmpty);
+      }
     });
 
     test('E-A8 a change that fits no request on its own is not sent and is '
@@ -120,6 +167,43 @@ void main() {
       a.api.onSession = null;
       expect((await a.synced()).applied, 1);
       expect(await a.drift(), isEmpty);
+    });
+
+    test('E-A8 E-A14 a collection the session read again after a 413 no '
+        'longer names is listed and compared when it comes back', () async {
+      final server = await serve();
+      final a = await phone(server);
+      final chest = await a.target('chest', 10);
+      await a.synced();
+      final b = await phone(server);
+      await b.synced();
+      // The other phone adds a workout; this one has an exercise to send.
+      final log = await a.log('2026-12-01', exercise: chest);
+      await a.synced();
+      await b.target('back', 8);
+      var sessions = 0;
+      b.api.onSession = (s) =>
+          ++sessions == 1 ? s : sessionWith(s, collections: {ex: true});
+      var refused = false;
+      b.api.onPush = (changes) {
+        if (refused) return;
+        refused = true;
+        throw const SyncApiFailure(SyncApiFailureKind.tooLarge);
+      };
+      final narrow = await b.synced();
+      // The feed moved past the workout without applying it.
+      expect([narrow.applied, narrow.downloaded], [1, 0]);
+      expect(await b.row('bodyweight_logs', log), isNull);
+      expect((await b.accountState())!.collections, {ex: true});
+
+      b.api.onSession = null;
+      b.api.onPush = null;
+      b.api.listings.clear();
+      final back = await b.synced();
+      expect(b.api.listings, [wo]);
+      expect(back.downloaded, 1);
+      expect(await b.row('bodyweight_logs', log), isNotNull);
+      expect(await b.drift(), isEmpty);
     });
 
     test('E-A7 after a 400 for several changes each goes alone, and the one '
@@ -211,6 +295,66 @@ void main() {
 
       b.format<TargetFormat>().failStore.clear();
       expect((await b.synced()).downloaded, 2);
+      expect(await b.drift(), isEmpty);
+    });
+
+    test('E-A15 a body that passes its check and that a table constraint '
+        'refuses costs that record only: it is kept aside and the feed goes '
+        'on, in this cycle and the next', () async {
+      final b = await phone(await serve());
+      await b.synced();
+      await b.serverPut(ex, wire('arms'), targetBody('arms', 4));
+      await b.serverPut(ex, wire('core'), targetBody('core', 3));
+      await b.serverPut(ex, wire('legs'), targetBody('legs', 6));
+      b.format<TargetFormat>().failConstraint.add(wire('core'));
+
+      final result = await b.synced();
+      expect([result.downloaded, result.keptAside], [2, 1]);
+      final mark = 'keptAside exercises/${wire('core')} malformedBody';
+      expect(await b.marks(), [mark]);
+      expect(await b.targetOf('core'), isNull);
+      // The cursor is past it: the next cycle asks for nothing again.
+      final cursor = (await b.accountState())!.feedCursor;
+      await b.serverPut(ex, wire('back'), targetBody('back', 8));
+      final next = await b.synced();
+      expect([next.downloaded, next.keptAside], [1, 0]);
+      expect((await b.accountState())!.feedCursor, isNot(cursor));
+      expect(await b.drift(marks: [mark]), isEmpty);
+
+      // A new engine tries the copy again, as after an app update.
+      b.restart();
+      b.format<TargetFormat>().failConstraint.clear();
+      expect((await b.synced()).downloaded, 1);
+      expect(await b.drift(), isEmpty);
+    });
+
+    test('E-A23 a record a format failed on is tried again after an epoch '
+        'change: its version text may name other content', () async {
+      final server = await serve();
+      final b = await phone(server);
+      await b.synced();
+      final first = await b.serverPut(
+        ex,
+        wire('chest'),
+        targetBody('chest', 10),
+      );
+      b.format<TargetFormat>().failApply.add(wire('chest'));
+      expect((await b.synced()).keptAside, 1);
+      b.format<TargetFormat>().failApply.clear();
+      // The same engine does not ask the format about that version again.
+      expect((await b.synced()).downloaded, 0);
+      expect(await b.targetOf('chest'), isNull);
+
+      server.reset();
+      final again = await b.serverPut(
+        ex,
+        wire('chest'),
+        targetBody('chest', 12),
+      );
+      expect(again.record!.version, first.record!.version);
+      final result = await b.synced();
+      expect([result.firstConnection, result.downloaded], [true, 1]);
+      expect((await b.targetOf('chest'))!['target_sets'], 12);
       expect(await b.drift(), isEmpty);
     });
 

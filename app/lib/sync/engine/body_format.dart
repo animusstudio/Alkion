@@ -172,10 +172,14 @@ final class SyncOwnRevision {
 /// refuses ([SyncApplyRefused]); an error it throws in [read], [wireIdOf],
 /// [localIdFor], [apply] or [hide] is taken as a fault of that one record,
 /// which is set aside while the rest of the page goes on. It never lets a
-/// statement the database aborts (a constraint, a trigger, a missing row)
-/// escape as its way of refusing: that is a failure of the store
-/// ([SyncStorage.isStoreFailure]), which ends the whole cycle, marks no
-/// record and is tried again by the next cycle.
+/// statement the database cannot run escape as its way of refusing: that
+/// is a failure of the store ([SyncStorage.isStoreFailure]), which ends
+/// the whole cycle, marks no record and is tried again by the next cycle.
+/// A value a table's constraint or trigger refuses is still taken as the
+/// record's fault, so that one such record cannot stop every cycle, but it
+/// costs the whole step: the transaction rolls back, the store reopens its
+/// connections and the step runs again without the record. A format checks
+/// what it can before it writes.
 abstract interface class SyncBodyFormat<D> {
   SyncCollection get collection;
 

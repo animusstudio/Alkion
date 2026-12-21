@@ -26,12 +26,15 @@ final class StoreSyncStorage implements SyncStorage<LocalTransaction> {
     Future<T> Function(SyncStorageWriter sync, LocalTransaction records) body,
   ) => database.writeTransaction((tx) => body(_Writer(tx), tx));
 
-  /// A statement SQLite aborted (the store then closes and reopens its
-  /// pool), or the store saying that it cannot be used now. Every other
-  /// [StoreException] is a refusal of one write, which is the record's.
+  /// A statement SQLite could not run, or the store saying that it cannot
+  /// be used now. Every other [StoreException] is a refusal of one write,
+  /// which is the record's. So is a constraint or trigger that refused a
+  /// statement (`SQLITE_CONSTRAINT`): the transaction has rolled back, the
+  /// store has reopened its pool, and the same values would be refused the
+  /// same way in every cycle.
   @override
   bool isStoreFailure(Object error) =>
-      error is SqliteException ||
+      (error is SqliteException && error.resultCode != _sqliteConstraint) ||
       (error is StoreException &&
           const {
             'foreign_profile',
@@ -40,6 +43,9 @@ final class StoreSyncStorage implements SyncStorage<LocalTransaction> {
             'expired_transaction_context',
           }.contains(error.category));
 }
+
+/// The primary result code of a refused constraint, check or trigger.
+const _sqliteConstraint = 19;
 
 String _time(DateTime time) => utcMillis(time);
 DateTime? _parse(Object? text) =>
@@ -322,7 +328,8 @@ WITH changed AS (
   SELECT r.rowid AS pos,r.kind,r.record_id FROM record_revisions r
   WHERE r.profile_id=?1 AND r.rowid>?2 AND r.rowid<=?3 AND (?4=1 OR NOT EXISTS (
     SELECT 1 FROM sync_revision_origins o WHERE o.profile_id=r.profile_id
-      AND o.kind=r.kind AND o.record_id=r.record_id AND o.revision=r.revision))
+      AND o.kind=r.kind AND o.record_id=r.record_id AND o.revision=r.revision
+      AND o.server_address=?5 AND o.server_id=?6 AND o.account_id=?7))
 ), owners AS (
   SELECT c.pos,
     CASE c.kind WHEN 'catalogBinding' THEN 'exercise' WHEN 'trackingContext' THEN 'exercise'
@@ -343,42 +350,66 @@ WHERE o.owner_id IS NOT NULL AND (
   OR (o.owner_kind='muscleTarget' AND EXISTS (SELECT 1 FROM muscle_targets m WHERE m.profile_id=?1 AND m.id=o.owner_id)))
 GROUP BY owner_kind,owner_id ORDER BY first,owner_kind,owner_id''';
 
-  /// The records with a revision in ([from], [to]]; [all] also counts the
-  /// revisions a server record wrote.
+  /// The records with a revision in ([from], [to]]: every one without
+  /// [written], else those with a revision that no record of that server
+  /// and account wrote.
   Future<List<SyncLocalRecord>> _recordsBetween(
     RevisionPosition from,
     RevisionPosition to, {
-    required bool all,
-  }) async => [
-    for (final row in await tx.getAll(_changedRecords, [
-      profileId,
-      from.records,
-      to.records,
-      all ? 1 : 0,
-    ]))
-      SyncLocalRecord(
-        SyncLocalKind.values.byName(row['owner_kind'] as String),
-        row['owner_id'] as String,
-      ),
+    SyncAccountKey? written,
+  }) async {
+    final found = [
+      for (final row in await tx.getAll(_changedRecords, [
+        profileId,
+        from.records,
+        to.records,
+        written == null ? 1 : 0,
+        written?.serverAddress ?? '',
+        written?.serverId ?? '',
+        written?.accountId ?? '',
+      ]))
+        SyncLocalRecord(
+          SyncLocalKind.values.byName(row['owner_kind'] as String),
+          row['owner_id'] as String,
+        ),
+    ];
     for (final row in await tx.getAll(
-      "SELECT setting_key,MIN(position) AS first FROM sync_setting_revisions WHERE profile_id=?1 AND position>?2 AND position<=?3 AND (?4=1 OR origin<>'server') GROUP BY setting_key ORDER BY first",
-      [profileId, from.settings, to.settings, all ? 1 : 0],
-    ))
-      SyncLocalRecord(SyncLocalKind.setting, row['setting_key'] as String),
-  ];
-
-  @override
-  Future<ChangedRecords> changedSince(RevisionPosition from) async {
-    final to = await latestPosition();
-    return ChangedRecords(await _recordsBetween(from, to, all: false), to);
+      "SELECT setting_key,MIN(position) AS first,MAX(origin<>'server') AS own FROM sync_setting_revisions WHERE profile_id=?1 AND position>?2 AND position<=?3 GROUP BY setting_key ORDER BY first",
+      [profileId, from.settings, to.settings],
+    )) {
+      final setting = SyncLocalRecord(
+        SyncLocalKind.setting,
+        row['setting_key'] as String,
+      );
+      // The history of a setting names no server. Its server-written value
+      // is that account's while it is the state settled with it; any other
+      // came from elsewhere.
+      if (written != null && row['own'] != 1) {
+        final settled = (await recordFor(written, setting))?.settled;
+        final current = await revisionsOf(setting);
+        if (settled != null &&
+            settled.length == current.length &&
+            settled.toSet().containsAll(current)) {
+          continue;
+        }
+      }
+      found.add(setting);
+    }
+    return found;
   }
 
   @override
-  Future<List<SyncLocalRecord>> everyRecord() async => _recordsBetween(
-    RevisionPosition.start,
-    await latestPosition(),
-    all: true,
-  );
+  Future<ChangedRecords> changedSince(
+    SyncAccountKey key,
+    RevisionPosition from,
+  ) async {
+    final to = await latestPosition();
+    return ChangedRecords(await _recordsBetween(from, to, written: key), to);
+  }
+
+  @override
+  Future<List<SyncLocalRecord>> everyRecord() async =>
+      _recordsBetween(RevisionPosition.start, await latestPosition());
 
   @override
   Future<ServerWrittenCopy?> serverCopyOf(SyncLocalRecord record) async {
@@ -414,6 +445,7 @@ GROUP BY owner_kind,owner_id ORDER BY first,owner_kind,owner_id''';
       wireId: newest['wire_id'] as String,
       serverVersion: newest['server_version'] as String,
       editedAt: _parse(newest['edited_at']),
+      epoch: newest['epoch'] as String?,
     );
   }
 
@@ -471,6 +503,7 @@ GROUP BY owner_kind,owner_id ORDER BY first,owner_kind,owner_id''';
       serverVersion: row['server_version'] as String,
       appliedAt: _parse(row['applied_at'])!,
       editedAt: _parse(row['edited_at']),
+      epoch: row['epoch'] as String?,
     );
   }
 
@@ -711,6 +744,7 @@ final class _Writer extends _Reader implements SyncStorageWriter {
     DateTime at,
     Future<T> Function() write, {
     DateTime? editedAt,
+    String? epoch,
   }) => _tx.asServerRecord(
     ServerRecordSource(
       serverAddress: key.serverAddress,
@@ -721,6 +755,7 @@ final class _Writer extends _Reader implements SyncStorageWriter {
       serverVersion: serverVersion,
       appliedAt: at,
       editedAt: editedAt,
+      epoch: epoch,
     ),
     write,
   );

@@ -350,6 +350,7 @@ final class RevisionOrigin {
     required this.serverVersion,
     required this.appliedAt,
     this.editedAt,
+    this.epoch,
   });
 
   /// A record revision; never a `setting` one (a setting revision carries
@@ -364,6 +365,10 @@ final class RevisionOrigin {
   /// The server record's own edit time; null when the revision is not a
   /// server record's content (a copy hidden after a `duplicate` answer).
   final DateTime? editedAt;
+
+  /// The server's epoch when the record was applied
+  /// ([ServerWrittenCopy.epoch]).
+  final String? epoch;
 }
 
 /// The server record a local record's newest revision was written from
@@ -376,6 +381,7 @@ final class ServerWrittenCopy {
     this.wireId,
     required this.serverVersion,
     this.editedAt,
+    this.epoch,
   });
 
   /// The server and account, collection and wire ID the copy came from;
@@ -388,6 +394,11 @@ final class ServerWrittenCopy {
   /// That record's edit time on the server, which is the edit time of what
   /// the phone holds; null when none was recorded.
   final DateTime? editedAt;
+
+  /// The server's epoch when the copy was applied (protocol 11). Within one
+  /// epoch a server never goes back, so what it holds now of that record
+  /// replaces this copy. Null for a setting and when none was recorded.
+  final String? epoch;
 }
 
 /// One revision of a synced setting: its value as JSON text, when it was
@@ -465,12 +476,18 @@ abstract interface class SyncStorageReader {
   /// The end of the local revision history now.
   Future<RevisionPosition> latestPosition();
 
-  /// Every synced local record with a revision after [from] that no server
-  /// record wrote ([RevisionOrigin]): a revision of an exercise's binding or
-  /// context names the exercise, of a slot its training day, of a set its
-  /// workout. Built-in template rows and settings written from the server
-  /// are left out.
-  Future<ChangedRecords> changedSince(RevisionPosition from);
+  /// Every synced local record with a revision after [from] that no record
+  /// of the server and account [key] wrote ([RevisionOrigin]): a revision
+  /// of an exercise's binding or context names the exercise, of a slot its
+  /// training day, of a set its workout. What another server or account
+  /// wrote is the phone's own data for this one and is listed. A setting's
+  /// history names no server: a server-written value is left out only
+  /// while it is the state settled with [key]. Built-in template rows are
+  /// left out.
+  Future<ChangedRecords> changedSince(
+    SyncAccountKey key,
+    RevisionPosition from,
+  );
 
   /// Every synced local record that exists, whoever wrote its revisions
   /// (the user or a server record), in the order of its first revision:
@@ -531,7 +548,8 @@ abstract interface class SyncStorageWriter implements SyncStorageReader {
   /// names its origin itself and needs no such scope. Never nested.
   /// [editedAt] is the server record's own edit time, kept with each
   /// revision ([ServerWrittenCopy.editedAt]); null when what is written is
-  /// not that record's content.
+  /// not that record's content. [epoch] is the server's epoch the record
+  /// was read under ([ServerWrittenCopy.epoch]), kept the same way.
   Future<T> asServerRecord<T>(
     SyncAccountKey key,
     SyncCollection collection,
@@ -540,6 +558,7 @@ abstract interface class SyncStorageWriter implements SyncStorageReader {
     DateTime at,
     Future<T> Function() write, {
     DateTime? editedAt,
+    String? epoch,
   });
 
   /// Keeps the finish-time evidence of a workout that a server record
@@ -562,9 +581,11 @@ abstract interface class SyncStorage<D> {
   );
 
   /// Whether [error], thrown out of [read] or [transaction], is a failure
-  /// of the store itself (a statement the database aborted, a constraint
-  /// or trigger, input or output, a store that is closed or recovering)
-  /// and not of the one record a format was handling. The engine ends the
-  /// cycle on it and marks no record.
+  /// of the store itself (a statement the database could not run, input or
+  /// output, a store that is closed or recovering) and not of the one
+  /// record a format was handling. The engine ends the cycle on it and
+  /// marks no record. A constraint or trigger that refused a statement is
+  /// not one: the values written did not fit the tables, which is the
+  /// fault of the record they came from.
   bool isStoreFailure(Object error);
 }

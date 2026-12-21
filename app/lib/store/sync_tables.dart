@@ -55,6 +55,7 @@ final class ServerRecordSource {
     required this.serverVersion,
     required this.appliedAt,
     this.editedAt,
+    this.epoch,
   });
   final String serverAddress;
   final String serverId;
@@ -72,6 +73,11 @@ final class ServerRecordSource {
   /// Null when the revision is not a server record's content (a local copy
   /// hidden after a `duplicate` answer).
   final DateTime? editedAt;
+
+  /// The server's epoch the record was read under (sync protocol 11): a
+  /// later copy of the same record from the same epoch replaces this one,
+  /// since a server never goes back within an epoch. Null like [editedAt].
+  final String? epoch;
 }
 
 /// A UTC instant with millisecond precision, `YYYY-MM-DDThh:mm:ss.sssZ`

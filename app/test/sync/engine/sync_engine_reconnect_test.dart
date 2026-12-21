@@ -40,6 +40,16 @@ void main() {
   Future<String> editTime(Phone phone, String key) async =>
       (await phone.serverRecords())[key]!.editedAt;
 
+  /// The epoch recorded with the server-written copy of a muscle's record.
+  Future<String?> epochOf(Phone phone, String muscle) async {
+    final id = (await phone.targetOf(muscle))!['id'] as String;
+    final copy = await phone.storage.read(
+      (sync) =>
+          sync.serverCopyOf(SyncLocalRecord(SyncLocalKind.muscleTarget, id)),
+    );
+    return copy!.epoch;
+  }
+
   group('a restored backup', () {
     for (final policy in SyncPolicy.values) {
       test('E-A21 takes what the server changed meanwhile, sends nothing and '
@@ -115,11 +125,61 @@ void main() {
       expect(await b.drift(), isEmpty);
     });
 
-    test(
-      'E-A21 never takes a delete from its first connection: a record '
-      'live in the backup and deleted on the server goes as restore',
-      () async {
-        final server = await serve();
+    test('E-A21 takes the server\'s copy of the same epoch whatever the edit '
+        'times say: an edit that was made earlier and arrived later is not '
+        'sent over (last arrival wins)', () async {
+      final server = await serve(policy: SyncPolicy.lastArrival);
+      final b = await phone(server);
+      final key = 'exercises/${wire('chest')}';
+      final t0 = DateTime.utc(2026, 12, 1, 8);
+      final v1 = await b.serverPut(
+        ex,
+        wire('chest'),
+        targetBody('chest', 10),
+        editedAt: t0,
+      );
+      // One phone edits late in the day and syncs at once.
+      await b.serverPut(
+        ex,
+        wire('chest'),
+        targetBody('chest', 12),
+        baseVersion: v1.record!.version,
+        editedAt: t0.add(const Duration(hours: 12)),
+      );
+      // This phone downloads that copy, and a backup of it is taken.
+      expect((await b.synced()).downloaded, 1);
+      expect(await epochOf(b, 'chest'), server.epoch);
+      // Another phone edited in the morning, offline, and syncs only now:
+      // the server takes it and stores its earlier edit time.
+      final late = await b.serverPut(
+        ex,
+        wire('chest'),
+        targetBody('chest', 11),
+        baseVersion: v1.record!.version,
+        editedAt: t0.add(const Duration(hours: 2)),
+      );
+      expect(late.result, 'applied');
+      final held = (await b.serverRecords())[key]!;
+      expect(held.editedAt, '2026-12-01T10:00:00.000Z');
+
+      await b.forgetSyncState();
+      final result = await b.synced();
+      expect(
+        [result.firstConnection, result.sent, result.downloaded],
+        [true, 0, 1],
+      );
+      expect(b.api.pushes, isEmpty);
+      expect((await b.targetOf('chest'))!['target_sets'], 11);
+      expect((await b.serverRecords())[key]!.version, held.version);
+      expect(await b.marks(), isEmpty);
+      expect(await b.drift(), isEmpty);
+    });
+
+    for (final policy in SyncPolicy.values) {
+      test('E-A21 takes a delete the server made in the same epoch: the '
+          'backup holds no work of the user in that record, and no restore '
+          'is sent (${policy.name})', () async {
+        final server = await serve(policy: policy);
         final a = await phone(server);
         final chest = await a.target('chest', 10);
         await a.synced();
@@ -131,17 +191,54 @@ void main() {
 
         await b.forgetSyncState();
         final result = await b.synced();
-        final sent = b.api.pushes.single.single;
-        expect([sent['kind'], sent['base_version']], ['restore', null]);
-        expect([result.applied, result.downloaded], [1, 0]);
-        expect((await b.targetOf('chest'))!['deleted'], 0);
+        expect([result.sent, result.downloaded], [0, 1]);
+        expect(b.api.pushes, isEmpty);
+        expect((await b.targetOf('chest'))!['deleted'], 1);
         await a.synced();
-        expect((await a.targetOf('chest'))!['deleted'], 0);
+        expect((await a.targetOf('chest'))!['deleted'], 1);
         for (final p in [a, b]) {
+          expect(await p.marks(), isEmpty);
           expect(await p.drift(), isEmpty);
         }
-      },
-    );
+      });
+    }
+
+    test('E-A21 a copy applied before the epoch was recorded follows the '
+        'edit times and never takes a delete: the server may have gone '
+        'back', () async {
+      final server = await serve();
+      final a = await phone(server);
+      final chest = await a.target('chest', 10);
+      final arms = await a.target('arms', 4);
+      await a.synced();
+      final b = await phone(server);
+      b.withoutEpoch = true;
+      b.restart();
+      expect((await b.synced()).downloaded, 2);
+      expect(await epochOf(b, 'chest'), isNull);
+      await later();
+      await a.editTarget(arms, {'target_sets': 5});
+      await a.deleteTarget(chest);
+      await a.synced();
+
+      await b.forgetSyncState();
+      final result = await b.synced();
+      // The later edit applies; the delete does not, and the live record
+      // goes as `restore` for the server to decide.
+      final sent = b.api.pushes.single.single;
+      expect(
+        [sent['id'], sent['kind'], sent['base_version']],
+        [wire('chest'), 'restore', null],
+      );
+      expect([result.applied, result.downloaded], [1, 1]);
+      expect((await b.targetOf('arms'))!['target_sets'], 5);
+      expect((await b.targetOf('chest'))!['deleted'], 0);
+      await a.synced();
+      expect((await a.targetOf('chest'))!['deleted'], 0);
+      for (final p in [a, b]) {
+        expect(await p.drift(), isEmpty);
+      }
+    });
   });
 
   group('another server', () {
@@ -214,6 +311,67 @@ void main() {
       );
       expect(await b.marks(), isEmpty);
       expect(await b.drift(), isEmpty);
+    });
+  });
+
+  group('an account used before', () {
+    test('E-A22 what another server wrote meanwhile is this phone\'s data '
+        'for the first one: its records are sent there with their edit '
+        'times and none stays kept aside', () async {
+      final one = await serve();
+      final two = await serve();
+      final p = await phone(one);
+      await p.target('chest', 10);
+      await p.synced();
+      await later();
+      // The second server holds a later chest and a record of its own.
+      final q = await phone(two);
+      await q.target('chest', 12);
+      await q.target('arms', 4);
+      await q.synced();
+      final other = await q.serverRecords();
+
+      // Connected to the second server: it rewrites chest and brings arms.
+      p.restart(to: two);
+      expect((await p.sync()).pause, SyncPauseReason.mergeQuestion);
+      await p.engine.answerMerge(SyncMergeAnswer.merge);
+      final merged = await p.synced();
+      expect([merged.superseded, merged.downloaded], [1, 2]);
+      expect((await p.targetOf('chest'))!['target_sets'], 12);
+      // Meanwhile another phone edits chest on the first server.
+      await later();
+      final r = await phone(one);
+      await r.synced();
+      await r.editTarget((await r.targetOf('chest'))!['id'] as String, {
+        'target_sets': 13,
+      });
+      await r.synced();
+
+      // Back to the first server: not a first connection.
+      p.restart(to: one);
+      final result = await p.synced();
+      expect(result.firstConnection, isFalse);
+      final sent = {
+        for (final push in p.api.pushes)
+          for (final change in push) change['id']: change,
+      };
+      expect(sent.keys, unorderedEquals([wire('chest'), wire('arms')]));
+      expect(sent[wire('arms')]!['base_version'], isNull);
+      expect(sent[wire('chest')]!['base_version'], isNotNull);
+      for (final id in sent.keys) {
+        expect(
+          sent[id]!['edited_at'],
+          other['exercises/$id']!.editedAt,
+          reason: '$id',
+        );
+      }
+      expect(await p.keptAside(), isEmpty);
+      expect(await p.marks(), isEmpty);
+      expect(await p.drift(), isEmpty);
+      await r.synced();
+      expect(await r.drift(), isEmpty);
+      expect(await p.snapshot(), await r.snapshot());
+      expect((await p.targetOf('arms'))!['target_sets'], 4);
     });
   });
 

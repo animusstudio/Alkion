@@ -886,7 +886,7 @@ final syncEngineMigrationStatements = <String>[
     revision INTEGER NOT NULL, server_address TEXT NOT NULL, server_id TEXT NOT NULL,
     account_id TEXT NOT NULL, collection TEXT NOT NULL $_syncCollections,
     wire_id TEXT NOT NULL, server_version TEXT NOT NULL, applied_at TEXT NOT NULL,
-    edited_at TEXT, label INTEGER CHECK(label IS NULL OR label>=1),
+    edited_at TEXT, label INTEGER CHECK(label IS NULL OR label>=1), epoch TEXT,
     PRIMARY KEY(profile_id,kind,record_id,revision),
     FOREIGN KEY(profile_id,kind,record_id,revision) REFERENCES record_revisions(profile_id,kind,record_id,revision) DEFERRABLE INITIALLY DEFERRED)''',
   '''CREATE TABLE sync_setting_revisions (

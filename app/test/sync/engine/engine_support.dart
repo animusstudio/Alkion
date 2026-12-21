@@ -155,6 +155,10 @@ abstract base class _RowFormat implements SyncBodyFormat<LocalTransaction> {
   /// of the store, not of the record.
   final failStore = <String>{};
 
+  /// Wire IDs whose apply writes a value a table's constraint refuses: a
+  /// body that passed the format's check and does not fit the tables.
+  final failConstraint = <String>{};
+
   /// Wire IDs the format fails to find a local record for.
   final failLocate = <String>{};
 
@@ -274,6 +278,15 @@ abstract base class _RowFormat implements SyncBodyFormat<LocalTransaction> {
     if (failApply.contains(record.wireId)) throw StateError('stand-in fault');
     if (failStore.contains(record.wireId)) {
       await tx.execute('INSERT INTO no_such_table VALUES(1)');
+    }
+    if (failConstraint.contains(record.wireId)) {
+      // A setting revision's position starts at one.
+      await tx.execute(
+        'INSERT INTO sync_setting_revisions(profile_id,position,setting_key,'
+        "value_json,edited_at,origin) VALUES(?,0,'mode','1',"
+        "'2026-12-21T10:00:00.000Z','local')",
+        [tx.profileId],
+      );
     }
     final body = record.body;
     final refusal = check(body);
@@ -788,14 +801,15 @@ final class InjectedFault implements Exception {
 
 /// Counts every point where a cycle can stop: before and after each
 /// request, and before each write of the engine's state. [failAt] makes
-/// that point throw, once.
+/// that point throw, once; [failOn] the first point of that name.
 final class FaultPlan {
   int points = 0;
   int? failAt;
+  String? failOn;
   bool fired = false;
 
-  void point() {
-    if (points++ == failAt && !fired) {
+  void point([String? name]) {
+    if ((points++ == failAt || (name != null && name == failOn)) && !fired) {
       fired = true;
       throw const InjectedFault();
     }
@@ -803,9 +817,12 @@ final class FaultPlan {
 }
 
 final class FaultyStorage implements SyncStorage<LocalTransaction> {
-  FaultyStorage(this.inner, this.plan);
+  FaultyStorage(this.inner, this.plan, {this.withoutEpoch = false});
   final SyncStorage<LocalTransaction> inner;
   final FaultPlan plan;
+
+  /// Applies server records as a build before the epoch was recorded did.
+  final bool withoutEpoch;
 
   @override
   Future<T> read<T>(Future<T> Function(SyncStorageReader sync) body) =>
@@ -814,7 +831,9 @@ final class FaultyStorage implements SyncStorage<LocalTransaction> {
   @override
   Future<T> transaction<T>(
     Future<T> Function(SyncStorageWriter sync, LocalTransaction records) body,
-  ) => inner.transaction((sync, tx) => body(_FaultyWriter(sync, plan), tx));
+  ) => inner.transaction(
+    (sync, tx) => body(_FaultyWriter(sync, plan, withoutEpoch), tx),
+  );
 
   /// An injected fault is the app being killed: never a record's fault.
   @override
@@ -823,9 +842,10 @@ final class FaultyStorage implements SyncStorage<LocalTransaction> {
 }
 
 final class _FaultyWriter implements SyncStorageWriter {
-  _FaultyWriter(this.w, this.plan);
+  _FaultyWriter(this.w, this.plan, this.withoutEpoch);
   final SyncStorageWriter w;
   final FaultPlan plan;
+  final bool withoutEpoch;
 
   @override
   Future<void> putAccount(SyncAccountState state) {
@@ -847,7 +867,7 @@ final class _FaultyWriter implements SyncStorageWriter {
 
   @override
   Future<void> markSent(String changeId, DateTime at) {
-    plan.point();
+    plan.point('markSent');
     return w.markSent(changeId, at);
   }
 
@@ -888,6 +908,7 @@ final class _FaultyWriter implements SyncStorageWriter {
     DateTime at,
     Future<T> Function() write, {
     DateTime? editedAt,
+    String? epoch,
   }) async {
     // After the record's rows were written: the page must roll back whole.
     final result = await w.asServerRecord(
@@ -898,6 +919,7 @@ final class _FaultyWriter implements SyncStorageWriter {
       at,
       write,
       editedAt: editedAt,
+      epoch: withoutEpoch ? null : epoch,
     );
     plan.point();
     return result;
@@ -918,8 +940,10 @@ final class _FaultyWriter implements SyncStorageWriter {
     Set<SyncChangeState>? states,
   }) => w.changes(key, states: states);
   @override
-  Future<ChangedRecords> changedSince(RevisionPosition from) =>
-      w.changedSince(from);
+  Future<ChangedRecords> changedSince(
+    SyncAccountKey key,
+    RevisionPosition from,
+  ) => w.changedSince(key, from);
   @override
   Future<List<SyncLocalRecord>> everyRecord() => w.everyRecord();
   @override
@@ -1023,6 +1047,10 @@ final class Phone {
   /// When set, the engine's requests and state writes stop where it says.
   FaultPlan? faults;
 
+  /// From [restart]: server records are applied without their epoch, as by
+  /// a build that did not record it.
+  bool withoutEpoch = false;
+
   /// Runs after each answer came back and before the engine acts on it,
   /// also after [restart]: where a test edits "meanwhile".
   Future<void> Function(String call)? afterCall;
@@ -1058,7 +1086,13 @@ final class Phone {
     formats = _formats(store);
     engine = SyncEngine(
       account: account,
-      storage: plan == null ? storage : FaultyStorage(storage, plan),
+      storage: plan == null && !withoutEpoch
+          ? storage
+          : FaultyStorage(
+              storage,
+              plan ?? FaultPlan(),
+              withoutEpoch: withoutEpoch,
+            ),
       api: api,
       formats: formats,
       now: () => clock(),
