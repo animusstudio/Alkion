@@ -49,6 +49,56 @@ void main() {
     }
   });
 
+  test('C2: the engine holds no network, file or timer code; its requests '
+      'go through the one adapter over the transport (E15)', () {
+    for (final file in dartFiles('lib/sync/engine')) {
+      final source = file.readAsStringSync();
+      for (final word in const [
+        "'dart:io'",
+        'HttpClient',
+        'Socket',
+        'Timer',
+        'Future.delayed',
+        'sleep(',
+      ]) {
+        expect(source.contains(word), isFalse, reason: '${file.path}: $word');
+      }
+    }
+    final adapters = [
+      for (final file in dartFiles('lib'))
+        if (file.readAsStringSync().contains('implements SyncApi')) file.path,
+    ];
+    expect(adapters, ['lib/sync/adapters/http_sync_api.dart']);
+    // The adapter has no HTTP client of its own.
+    final adapter = File(adapters.single).readAsStringSync();
+    expect(adapter.contains("'dart:io'"), isFalse);
+    expect(adapter.contains('HttpClient'), isFalse);
+    expect(adapter.contains("'../core/transport.dart'"), isTrue);
+  });
+
+  test('C2: the engine is built in one place, behind the flag and a '
+      'signed-in connection', () {
+    final builders = [
+      for (final file in dartFiles('lib'))
+        if (RegExp(
+          r'\bSyncEngine(<[^>]*>)?\(',
+        ).hasMatch(file.readAsStringSync()))
+          file.path,
+    ]..sort();
+    expect(builders, [
+      'lib/sync/engine/sync_engine.dart',
+      'lib/sync/engine_binding.dart',
+    ]);
+    final binding = File('lib/sync/engine_binding.dart').readAsStringSync();
+    expect(
+      binding.contains(
+        'if (!enabled || connection == null || !connection.signedIn) '
+        'return null;',
+      ),
+      isTrue,
+    );
+  });
+
   test('C1: the flag is read in one place', () {
     final readers = [
       for (final file in dartFiles('lib'))
