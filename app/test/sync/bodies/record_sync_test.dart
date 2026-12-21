@@ -606,6 +606,12 @@ void main() {
         await markProvenance(a.store, owner, LocalActionKind.definitionEdit, [
           owner,
           ...await refs(
+            RecordKind.catalogBinding,
+            'exercise_catalog_bindings',
+            'exercise_id',
+            exercise,
+          ),
+          ...await refs(
             RecordKind.trackingContext,
             'exercise_tracking_contexts',
             'exercise_id',
@@ -636,6 +642,7 @@ void main() {
 
       const tables = [
         'exercises',
+        'exercise_catalog_bindings',
         'exercise_tracking_contexts',
         'day_templates',
         'day_template_items',
