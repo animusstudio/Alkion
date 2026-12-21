@@ -33,16 +33,36 @@ void main() {
     expect(readers, ['lib/sync/flag.dart']);
   });
 
-  test('C1: nothing outside lib/sync reaches the new connection yet', () {
+  test('C1: only main.dart and the sync screens reach the connection', () {
+    final import = RegExp(r'''^import\s+['"]([^'"]+)['"]''', multiLine: true);
     for (final file in dartFiles('lib')) {
       if (file.path.startsWith('lib/sync/')) continue;
-      expect(
-        file.readAsStringSync(),
-        isNot(
-          matches(RegExp(r'''import\s+['"](package:alkion/|[./]*)sync/''')),
-        ),
-        reason: file.path,
-      );
+      final allowed =
+          file.path == 'lib/main.dart' || file.path.startsWith('lib/ui/sync/');
+      for (final match in import.allMatches(file.readAsStringSync())) {
+        final target = match.group(1)!;
+        final resolved = target.startsWith('package:alkion/')
+            ? 'lib/${target.substring('package:alkion/'.length)}'
+            : target.contains(':')
+            ? null
+            : Uri.parse('${file.parent.path}/').resolve(target).path;
+        if (resolved == null) continue;
+        expect(
+          allowed || !resolved.startsWith('lib/sync/'),
+          isTrue,
+          reason: '${file.path} imports $target',
+        );
+      }
     }
+  });
+
+  test('C1: only main.dart turns the connection on', () {
+    final readers = [
+      for (final file in dartFiles('lib'))
+        if (!file.path.startsWith('lib/sync/') &&
+            file.readAsStringSync().contains('alkionSyncEnabled'))
+          file.path,
+    ];
+    expect(readers, ['lib/main.dart']);
   });
 }

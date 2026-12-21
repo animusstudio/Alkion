@@ -1007,5 +1007,92 @@
   "plainWorkoutWarmupTag": "Calentamiento",
   "@plainWorkoutWarmupTag": {
     "description": "Tag for a warm-up set in a set row."
-  }
+  },
+  "syncFirstBody": "Tus entrenamientos se quedan en este teléfono. Inicia sesión en un servidor si quieres conectarlo.",
+  "syncStartOnPhone": "Empezar en este teléfono",
+  "syncSignIn": "Iniciar sesión",
+  "syncRestoreBackup": "Restaurar un respaldo",
+  "syncSignInIntro": "Inicia sesión en un servidor para conectar este teléfono. Tus entrenamientos se quedan en este teléfono de todos modos.",
+  "syncAdvanced": "Avanzado",
+  "syncServerAddress": "Dirección del servidor",
+  "syncContinue": "Continuar",
+  "syncReadingServer": "Leyendo el servidor…",
+  "syncChooseMethod": "¿Cómo quieres iniciar sesión en {server}?",
+  "@syncChooseMethod": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "syncMethodNone": "Continuar sin iniciar sesión",
+  "syncMethodSteps": "Iniciar sesión con tu cuenta",
+  "syncMethodOidc": "Iniciar sesión con el navegador",
+  "syncHttpTitle": "Este servidor no es seguro",
+  "syncHttpBody": "Esta dirección usa HTTP sin cifrar. Cualquiera en la misma red puede leer y cambiar lo que se envía entre este teléfono y el servidor, incluida tu contraseña.",
+  "syncHttpContinue": "Continuar de todos modos",
+  "syncUsername": "Nombre de usuario",
+  "syncPassword": "Contraseña",
+  "syncCode": "Código",
+  "syncSigningIn": "Iniciando sesión…",
+  "syncBrowserOpen": "Continuar en el navegador",
+  "syncBrowserBack": "Ya volví",
+  "syncBrowserBody": "Termina de iniciar sesión en el navegador y vuelve aquí.",
+  "syncBrowserWaiting": "Esperando al navegador…",
+  "syncBrowserOffered": "Este servidor pide un paso de inicio de sesión que esta versión de Alkion no puede mostrar. Puedes iniciar sesión con el navegador.",
+  "syncConnectedTitle": "Conectado",
+  "syncConnectedBody": "Este teléfono está conectado a {server}. Tus entrenamientos se quedan en este teléfono.",
+  "@syncConnectedBody": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "syncAccount": "Cuenta",
+  "syncTryAgain": "Reintentar",
+  "syncErrorEmpty": "Escribe la dirección de tu servidor.",
+  "syncErrorMalformed": "Eso no parece una dirección de servidor.",
+  "syncErrorScheme": "Usa una dirección que empiece por https:// o http://.",
+  "syncErrorUserInfo": "No pongas usuario ni contraseña en la dirección.",
+  "syncErrorQuery": "No pongas nada después de ? o # en la dirección.",
+  "syncErrorPath": "Esta dirección tiene una ruta que Alkion no puede usar.",
+  "syncErrorNotAlkion": "Esa dirección no es un servidor de Alkion. Revísala e inténtalo de nuevo. No se cambió nada.",
+  "syncErrorUnreachable": "No se pudo llegar al servidor. Revisa la dirección y tu conexión.",
+  "syncErrorUnavailable": "El servidor está ocupado o caído. Inténtalo más tarde.",
+  "syncErrorNewerAlkion": "Este servidor necesita una versión más reciente de Alkion.",
+  "syncErrorBrowserOnly": "Este servidor pide iniciar sesión en la web, algo que esta versión de Alkion no puede hacer.",
+  "syncErrorRefused": "El servidor no te dejó iniciar sesión.",
+  "syncErrorTimedOut": "Iniciar sesión tardó demasiado. Inténtalo de nuevo.",
+  "syncErrorSessionLost": "El servidor perdió este inicio de sesión. Empieza de nuevo.",
+  "syncErrorForbidden": "Esta cuenta no está permitida en este servidor.",
+  "syncErrorAccountUnavailable": "Esta cuenta no se puede usar ahora. Pregunta a quien administra el servidor.",
+  "syncErrorServerChanged": "El servidor de esta dirección no es al que estabas conectado. No se envió nada.",
+  "syncErrorSecureStorage": "El almacenamiento seguro de este teléfono no está disponible, así que Alkion no puede conservar la sesión.",
+  "syncErrorLocalStore": "No se pudo guardar la conexión en este teléfono.",
+  "syncErrorInvalidResponse": "El servidor envió una respuesta que Alkion no puede leer.",
+  "syncSignInAgainTitle": "Inicia sesión de nuevo",
+  "syncSignInAgainBody": "Tu sesión en {server} terminó. Inicia sesión de nuevo para seguir usándolo. Todo lo de este teléfono se conserva.",
+  "@syncSignInAgainBody": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "syncGroup": "Servidor",
+  "syncRowNone": "Sin servidor",
+  "syncRowNoneSub": "Inicia sesión para conectar este teléfono a un servidor. Tus entrenamientos se quedan aquí de todos modos.",
+  "syncStateConnected": "Conectado",
+  "syncStateNotConnected": "No conectado",
+  "syncDisconnect": "Desconectar",
+  "syncDisconnectBody": "¿Desconectar de {server}? Tus entrenamientos, borradores y respaldos se quedan en este teléfono.",
+  "@syncDisconnectBody": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "syncChangeServer": "Cambiar de servidor"
 }

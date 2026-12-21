@@ -41,7 +41,7 @@ import '../widgets/w_toast.dart';
 import '../recovery/recovery_host.dart';
 import 'alkion_recovery/recovery_format.dart';
 import 'alkion_recovery/recovery_screen.dart';
-import 'animus_connection_panel.dart';
+import 'sync/sync_profile_section.dart';
 import 'profile_rows.dart';
 import 'training_preferences_sheet.dart';
 
@@ -738,7 +738,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ],
             ),
 
-            const AnimusConnectionPanel(),
+            const ProfileConnectionSection(),
 
             // ── Data ────────────────────────────────────────────────────────
             ProfileGroup(

@@ -1,0 +1,491 @@
+import 'dart:io';
+
+import 'package:alkion/animus/adapters/sign_in_presenter.dart';
+import 'package:alkion/l10n/app_localizations.dart';
+import 'package:alkion/ui/sync/sync_sign_in_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../tool/sync_reference/reference_server.dart';
+import '../support/app_fonts.dart';
+import '../sync/sign_in_support.dart';
+import '../sync/support.dart';
+import 'sync_ui_support.dart';
+
+final l = lookupAppLocalizations(const Locale('en'));
+
+void main() {
+  setUpAll(preloadAppFonts);
+  // Real loopback servers: the test binding answers every request 400.
+  setUp(() => HttpOverrides.global = null);
+
+  Future<void> mount(
+    WidgetTester tester,
+    SyncRig rig, {
+    String defaultServer = '',
+    String? initialAddress,
+    VoidCallback? onDone,
+  }) => tester.pumpWidget(
+    syncApp(
+      SyncSignInScreen(
+        controller: rig.controller,
+        defaultServer: defaultServer,
+        initialAddress: initialAddress,
+        onDone: onDone,
+      ),
+    ),
+  );
+
+  Future<void> typeAddress(WidgetTester tester, String address) async {
+    await tester.enterText(find.byKey(const Key('sync-address')), address);
+    await tapKey(tester, 'sync-continue');
+  }
+
+  Future<FakeSyncServer> fake(
+    SyncRig rig, {
+    List<String> methods = const ['steps'],
+    Map<String, Object?>? oidc,
+  }) async {
+    final server = await rig.serve(
+      () => FakeSyncServer.start(methods: methods, oidc: oidc),
+      (s) => s.close(),
+    );
+    server.challenge = (form) =>
+        (200, {'authorization_code': server.issueCode(form)});
+    return server;
+  }
+
+  Future<void> acceptWarning(WidgetTester tester) async {
+    await waitForKey(tester, 'sync-http-continue');
+    await tapKey(tester, 'sync-http-continue');
+  }
+
+  testWidgets('with no default server the address field shows directly', (
+    tester,
+  ) async {
+    final rig = SyncRig(tester);
+    await mount(tester, rig);
+    expect(find.byKey(const Key('sync-address')), findsOneWidget);
+    expect(find.byKey(const Key('sync-advanced')), findsNothing);
+    await rig.close();
+  });
+
+  testWidgets('D8: a default server sits under Advanced, pre-filled', (
+    tester,
+  ) async {
+    final rig = SyncRig(tester);
+    await mount(tester, rig, defaultServer: 'https://sync.example.org');
+    expect(find.byKey(const Key('sync-address')), findsNothing);
+    await tapKey(tester, 'sync-advanced');
+    await tester.pump(const Duration(seconds: 1));
+    final field = tester.widget<TextField>(
+      find.byKey(const Key('sync-address')),
+    );
+    expect(field.controller!.text, 'https://sync.example.org');
+    await rig.close();
+  });
+
+  testWidgets('C2: exactly the methods the server lists', (tester) async {
+    final rig = SyncRig(tester);
+    final server = await fake(
+      rig,
+      methods: ['steps', 'oidc'],
+      oidc: {
+        'issuer': 'http://127.0.0.1:9',
+        'client_id': 'alkion',
+        'scopes': ['openid'],
+      },
+    );
+    await mount(tester, rig);
+    await typeAddress(tester, server.address);
+    await acceptWarning(tester);
+    await waitForKey(tester, 'sync-method-steps');
+    for (final method in ['steps', 'oidc']) {
+      expect(find.byKey(Key('sync-method-$method')), findsOneWidget);
+    }
+    expect(find.byKey(const Key('sync-method-none')), findsNothing);
+    expect(find.text(l.syncMethodSteps), findsOneWidget);
+    expect(find.text(l.syncMethodOidc), findsOneWidget);
+    expect(find.byKey(const Key('sync-address')), findsNothing);
+    rig.expectNothingStored();
+    await rig.close();
+  });
+
+  testWidgets('C2, C6: a none server connects on its own and shows its '
+      'account; the warning comes once per server', (tester) async {
+    final rig = SyncRig(tester);
+    final server = await rig.serve(ReferenceServer.start, (s) => s.close());
+    var done = 0;
+    await mount(tester, rig, onDone: () => done++);
+    await typeAddress(tester, server.address);
+    await waitForKey(tester, 'sync-http-continue');
+    expect(find.text(l.syncHttpTitle), findsOneWidget);
+    expect(
+      find.textContaining('Anyone on the same network can read and change'),
+      findsOneWidget,
+    );
+    await tapKey(tester, 'sync-http-continue');
+    await waitForKey(tester, 'sync-done');
+    expect(find.byKey(const Key('sync-connected-server')), findsOneWidget);
+    expect(find.text('Alkion reference server'), findsWidgets);
+    expect(find.text('default'), findsOneWidget);
+    expect(find.text(l.syncAccount), findsOneWidget);
+    expect(rig.records.record!.signedIn, isTrue);
+    expect(rig.secrets.writes, isEmpty, reason: 'none has no token');
+    await tapKey(tester, 'sync-done');
+    expect(done, 1);
+
+    // The same server again: no second warning.
+    rig.controller.changeServer();
+    await tester.pump();
+    await typeAddress(tester, server.address);
+    await waitForKey(tester, 'sync-done');
+    expect(find.byKey(const Key('sync-http-continue')), findsNothing);
+    await rig.close();
+  });
+
+  testWidgets('C4: a wrong password is retried; nothing is kept before '
+      'success', (tester) async {
+    final rig = SyncRig(tester);
+    final server = await rig.serve(
+      () => ReferenceServer.start(
+        credentials: true,
+        user: 'sam',
+        password: 'correct horse',
+      ),
+      (s) => s.close(),
+    );
+    await mount(tester, rig);
+    await typeAddress(tester, server.address);
+    await acceptWarning(tester);
+    // One method: straight on to the step.
+    await waitForKey(tester, 'sync-username');
+    expect(find.byKey(const Key('sync-method-steps')), findsNothing);
+    await tester.enterText(find.byKey(const Key('sync-username')), 'sam');
+    await tester.enterText(find.byKey(const Key('sync-password')), 'wrong');
+    await tapKey(tester, 'sync-step-submit');
+    await waitForKey(tester, 'sync-step-message');
+    expect(find.text('Wrong username or password.'), findsOneWidget);
+    rig.expectNothingStored();
+    // The name stays, the password is gone, and both fields are usable.
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('sync-username')))
+          .controller!
+          .text,
+      'sam',
+    );
+    final password = tester.widget<TextField>(
+      find.byKey(const Key('sync-password')),
+    );
+    expect(password.controller!.text, isEmpty);
+    expect(password.enabled, isNot(false));
+    await tester.enterText(
+      find.byKey(const Key('sync-password')),
+      'correct horse',
+    );
+    await tapKey(tester, 'sync-step-submit');
+    await waitForKey(tester, 'sync-done');
+    expect(rig.secrets.writes, hasLength(1));
+    expect(rig.records.record!.signedIn, isTrue);
+    await rig.close();
+  });
+
+  testWidgets('C4: credentials, then a one-time code', (tester) async {
+    final rig = SyncRig(tester);
+    final server = await fake(rig);
+    server.challenge = (form) {
+      if (form['auth_session'] == null) {
+        return (403, stepBody('as-1', {'kind': 'credentials'}));
+      }
+      if (form['username'] != null) {
+        return (403, stepBody('as-2', {'kind': 'code', 'label': 'App code'}));
+      }
+      if (form['code'] == '000000') {
+        return (
+          403,
+          stepBody('as-3', {'kind': 'code', 'message': 'Wrong code.'}),
+        );
+      }
+      return (200, {'authorization_code': server.issueCode(form)});
+    };
+    await mount(tester, rig);
+    await typeAddress(tester, server.address);
+    await acceptWarning(tester);
+    await waitForKey(tester, 'sync-username');
+    await tester.enterText(find.byKey(const Key('sync-username')), 'sam');
+    await tester.enterText(find.byKey(const Key('sync-password')), 'pw');
+    await tapKey(tester, 'sync-step-submit');
+    await waitForKey(tester, 'sync-code');
+    expect(find.text('App code'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('sync-code')), '000000');
+    await tapKey(tester, 'sync-step-submit');
+    await waitForKey(tester, 'sync-step-message');
+    expect(find.text('Wrong code.'), findsOneWidget);
+    rig.expectNothingStored();
+    await tester.enterText(find.byKey(const Key('sync-code')), '123456');
+    await tapKey(tester, 'sync-step-submit');
+    await waitForKey(tester, 'sync-done');
+    expect(rig.secrets.writes, hasLength(1));
+    await rig.close();
+  });
+
+  testWidgets('C4: a choice step has one button per option, and Cancel '
+      'ends the attempt', (tester) async {
+    final rig = SyncRig(tester);
+    final server = await fake(rig);
+    server.challenge = (form) => (
+      403,
+      stepBody('as-1', {
+        'kind': 'choose',
+        'message': 'Pick one.',
+        'options': [
+          {'id': 'a', 'label': 'Option A'},
+          {'id': 'b', 'label': 'Option B'},
+        ],
+      }),
+    );
+    await mount(tester, rig);
+    await typeAddress(tester, server.address);
+    await acceptWarning(tester);
+    await waitForKey(tester, 'sync-choice-a');
+    expect(find.text('Pick one.'), findsOneWidget);
+    expect(find.byKey(const Key('sync-choice-b')), findsOneWidget);
+    await tapKey(tester, 'sync-cancel');
+    await waitForKey(tester, 'sync-address');
+    rig.expectNothingStored();
+    await rig.close();
+  });
+
+  testWidgets('C4: an unknown step offers the browser when oidc is listed', (
+    tester,
+  ) async {
+    final rig = SyncRig(tester);
+    final server = await fake(
+      rig,
+      methods: ['steps', 'oidc'],
+      oidc: {
+        'issuer': 'http://127.0.0.1:9',
+        'client_id': 'alkion',
+        'scopes': ['openid'],
+      },
+    );
+    server.challenge = (_) => (403, stepBody('as-1', {'kind': 'passkey'}));
+    await mount(tester, rig);
+    await typeAddress(tester, server.address);
+    await acceptWarning(tester);
+    await waitForKey(tester, 'sync-method-steps');
+    await tapKey(tester, 'sync-method-steps');
+    await waitForKey(tester, 'sync-browser-offered');
+    expect(find.byKey(const Key('sync-method-oidc')), findsOneWidget);
+    expect(find.byKey(const Key('sync-method-steps')), findsNothing);
+    await rig.close();
+  });
+
+  testWidgets('C4: an unknown step with no oidc says a newer Alkion is '
+      'needed', (tester) async {
+    final rig = SyncRig(tester);
+    final server = await fake(rig);
+    server.challenge = (_) => (403, stepBody('as-1', {'kind': 'passkey'}));
+    await mount(tester, rig);
+    await typeAddress(tester, server.address);
+    await acceptWarning(tester);
+    await waitForKey(tester, 'sync-error');
+    expect(find.text(l.syncErrorNewerAlkion), findsOneWidget);
+    await rig.close();
+  });
+
+  testWidgets('a browser step opens the page and waits for I\u2019m back', (
+    tester,
+  ) async {
+    final rig = SyncRig(tester);
+    final server = await fake(rig);
+    server.challenge = (form) {
+      if (form['auth_session'] == null) {
+        return (
+          403,
+          stepBody('as-1', {'kind': 'browser', 'url': 'https://idp.example/x'}),
+        );
+      }
+      return (200, {'authorization_code': server.issueCode(form)});
+    };
+    final opened = <Uri>[];
+    await tester.pumpWidget(
+      syncApp(
+        SyncSignInScreen(
+          controller: rig.controller,
+          defaultServer: '',
+          launchUrl: (url) async {
+            opened.add(url);
+            return true;
+          },
+        ),
+      ),
+    );
+    await typeAddress(tester, server.address);
+    await acceptWarning(tester);
+    await waitForKey(tester, 'sync-browser-open');
+    await tapKey(tester, 'sync-browser-open');
+    expect(opened, [Uri.parse('https://idp.example/x')]);
+    await tapKey(tester, 'sync-browser-back');
+    await waitForKey(tester, 'sync-done');
+    await rig.close();
+  });
+
+  group('C3: an address with no valid discovery document', () {
+    for (final (typed, sentence) in [
+      ('ftp://example.org', l.syncErrorScheme),
+      ('', l.syncErrorEmpty),
+    ]) {
+      testWidgets('"$typed" is refused and nothing is stored', (tester) async {
+        final rig = SyncRig(tester);
+        await mount(tester, rig);
+        await typeAddress(tester, typed);
+        await waitForKey(tester, 'sync-error');
+        expect(find.text(sentence), findsOneWidget);
+        // The field is back, with what was typed, ready to correct.
+        expect(find.byKey(const Key('sync-address')), findsOneWidget);
+        rig.expectNothingStored();
+        await rig.close();
+      });
+    }
+
+    testWidgets('not an Alkion server, and one that does not answer', (
+      tester,
+    ) async {
+      final rig = SyncRig(tester);
+      final loopback = Loopback();
+      final stub = await rig.serve(
+        () async => loopback.serve(answer(404, const [])),
+        (_) => loopback.close(),
+      );
+      await mount(tester, rig);
+      await typeAddress(tester, stub.address.toString());
+      await waitForKey(tester, 'sync-error');
+      expect(find.text(l.syncErrorNotAlkion), findsOneWidget);
+      rig.expectNothingStored();
+
+      // A port nobody listens on.
+      final closed = await rig.real(() async {
+        final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        final port = socket.port;
+        await socket.close();
+        return port;
+      });
+      await typeAddress(tester, 'http://127.0.0.1:$closed');
+      await waitUntil(
+        tester,
+        () => find.text(l.syncErrorUnreachable).evaluate().isNotEmpty,
+      );
+      rig.expectNothingStored();
+      await rig.close();
+    });
+  });
+
+  testWidgets('C7, C9: forbidden, account unavailable and sign in again read '
+      'differently', (tester) async {
+    final rig = SyncRig(tester);
+    final server = await fake(rig, methods: ['none']);
+    final sentences = <String>{};
+    for (final (code, sentence) in [
+      ('forbidden', l.syncErrorForbidden),
+      ('account_unavailable', l.syncErrorAccountUnavailable),
+    ]) {
+      server.session = (_) => (403, {'error': code, 'message': 'Text $code'});
+      await mount(tester, rig);
+      await typeAddress(tester, server.address);
+      await acceptWarning(tester);
+      await waitForKey(tester, 'sync-error');
+      expect(find.text(sentence), findsOneWidget);
+      // The server's own text sits under the app's sentence.
+      expect(find.text('Text $code'), findsOneWidget);
+      sentences.add(sentence);
+      await tapKey(tester, 'sync-try-again');
+      await waitForKey(tester, 'sync-address');
+    }
+    rig.expectNothingStored();
+    sentences.add(l.syncSignInAgainBody('S'));
+    expect(sentences, hasLength(3));
+    await rig.close();
+  });
+
+  testWidgets('D10: showing the screen makes no call', (tester) async {
+    final rig = SyncRig(tester);
+    final server = await fake(rig);
+    await mount(tester, rig, initialAddress: server.address);
+    await tester.pump(const Duration(seconds: 1));
+    await rig.real(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    expect(server.received, isEmpty);
+    await rig.close();
+  });
+
+  testWidgets('the in-app screens of an oidc server are registered while the '
+      'screen shows, and close quietly when a sign-in ends', (tester) async {
+    final rig = SyncRig(tester);
+    await mount(tester, rig);
+    final presenter = animusSignInPresenters.current!;
+    final answer = presenter.ask(
+      AnimusSignInStep(
+        screen: AnimusSignInScreen.credentials,
+        windowEndsAt: DateTime.now().add(const Duration(minutes: 5)),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const Key('animus-sign-in-username')), findsOneWidget);
+    // The host's own end screens belong to the Animus connection; this
+    // screen shows how the sign-in ended.
+    presenter.finish(AnimusSignInEnd.unsupported);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const Key('animus-sign-in-username')), findsNothing);
+    expect(find.text(l.animusSignInNeedsBrowser), findsNothing);
+    expect(await answer, isA<AnimusSignInCancel>());
+    await rig.close();
+    expect(animusSignInPresenters.current, isNull);
+  });
+
+  for (final locale in ['en', 'de', 'it', 'es']) {
+    testWidgets('the screens fit at 320 dp and twice the text ($locale)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 760);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final rig = SyncRig(tester);
+      final server = await fake(
+        rig,
+        methods: ['steps', 'oidc'],
+        oidc: {
+          'issuer': 'http://127.0.0.1:9',
+          'client_id': 'alkion',
+          'scopes': ['openid'],
+        },
+      );
+      final loc = lookupAppLocalizations(Locale(locale));
+      await tester.pumpWidget(
+        syncApp(
+          SyncSignInScreen(
+            controller: rig.controller,
+            defaultServer: server.address,
+          ),
+          locale: locale,
+        ),
+      );
+      expect(find.text(loc.syncAdvanced), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tapKey(tester, 'sync-continue');
+      await waitForKey(tester, 'sync-http-continue');
+      expect(tester.takeException(), isNull);
+      await tapKey(tester, 'sync-http-continue');
+      await waitForKey(tester, 'sync-method-steps');
+      expect(find.text(loc.syncMethodOidc), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await rig.close();
+    });
+  }
+}

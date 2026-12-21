@@ -1,0 +1,93 @@
+import 'package:alkion/l10n/app_localizations.dart';
+import 'package:alkion/sync/connection.dart';
+import 'package:alkion/theme/app_theme.dart';
+import 'package:alkion/theme/tokens.dart';
+import 'package:alkion/ui/sync/sync_entry.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../sync/sign_in_support.dart';
+
+Widget syncApp(Widget home, {String locale = 'en'}) => MaterialApp(
+  theme: buildTheme(Brightness.dark, accents[0]),
+  locale: Locale(locale),
+  localizationsDelegates: const [
+    AppLocalizations.delegate,
+    GlobalMaterialLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+  ],
+  supportedLocales: AppLocalizations.supportedLocales,
+  home: home,
+);
+
+/// Pumps until [done], letting real socket I/O progress between frames.
+Future<void> waitUntil(
+  WidgetTester tester,
+  bool Function() done, {
+  Duration timeout = const Duration(seconds: 10),
+}) async {
+  final deadline = DateTime.now().add(timeout);
+  while (DateTime.now().isBefore(deadline)) {
+    if (done()) return;
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  throw TestFailure('Timed out waiting for the screen');
+}
+
+Future<void> waitForKey(WidgetTester tester, String key) =>
+    waitUntil(tester, () => find.byKey(Key(key)).evaluate().isNotEmpty);
+
+Future<void> tapKey(WidgetTester tester, String key) async {
+  final finder = find.byKey(Key(key));
+  await tester.ensureVisible(finder);
+  await tester.tap(finder);
+  await tester.pump(const Duration(milliseconds: 50));
+}
+
+/// A controller over an in-memory record and secret store, plus the servers
+/// a test started (closed by [close]).
+final class SyncRig {
+  SyncRig(this.tester) {
+    controller = SyncConnectionController(secrets: secrets, records: records);
+  }
+
+  final WidgetTester tester;
+  final secrets = MemorySecretStore();
+  final records = PendingSyncRecords();
+  late final SyncConnectionController controller;
+  final _closers = <Future<void> Function()>[];
+
+  Future<T> real<T>(Future<T> Function() body) async =>
+      (await tester.runAsync(body)) as T;
+
+  Future<T> serve<T>(
+    Future<T> Function() start,
+    Future<void> Function(T) close,
+  ) async {
+    final server = await real(start);
+    _closers.add(() => close(server));
+    return server;
+  }
+
+  Future<void> close({bool disposeController = true}) async {
+    await tester.pumpWidget(const SizedBox());
+    if (disposeController) controller.dispose();
+    await real(() async {
+      for (final close in _closers.reversed) {
+        await close();
+      }
+    });
+  }
+
+  /// Nothing was kept anywhere: no token, no record.
+  void expectNothingStored() {
+    expect(secrets.writes, isEmpty);
+    expect(secrets.values, isEmpty);
+    expect(records.record, isNull);
+  }
+}

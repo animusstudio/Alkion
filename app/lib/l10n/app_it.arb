@@ -1007,5 +1007,92 @@
   "plainWorkoutWarmupTag": "Riscaldamento",
   "@plainWorkoutWarmupTag": {
     "description": "Tag for a warm-up set in a set row."
-  }
+  },
+  "syncFirstBody": "Gli allenamenti restano su questo telefono. Accedi a un server se vuoi collegarlo.",
+  "syncStartOnPhone": "Inizia su questo telefono",
+  "syncSignIn": "Accedi",
+  "syncRestoreBackup": "Ripristina un backup",
+  "syncSignInIntro": "Accedi a un server per collegarci questo telefono. Gli allenamenti restano comunque su questo telefono.",
+  "syncAdvanced": "Avanzate",
+  "syncServerAddress": "Indirizzo del server",
+  "syncContinue": "Continua",
+  "syncReadingServer": "Lettura del server…",
+  "syncChooseMethod": "Come vuoi accedere a {server}?",
+  "@syncChooseMethod": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "syncMethodNone": "Continua senza accedere",
+  "syncMethodSteps": "Accedi con il tuo account",
+  "syncMethodOidc": "Accedi con il browser",
+  "syncHttpTitle": "Questo server non è sicuro",
+  "syncHttpBody": "Questo indirizzo usa HTTP semplice. Chiunque sia sulla stessa rete può leggere e modificare ciò che viene inviato tra questo telefono e il server, password compresa.",
+  "syncHttpContinue": "Continua comunque",
+  "syncUsername": "Nome utente",
+  "syncPassword": "Password",
+  "syncCode": "Codice",
+  "syncSigningIn": "Accesso in corso…",
+  "syncBrowserOpen": "Continua nel browser",
+  "syncBrowserBack": "Sono tornato",
+  "syncBrowserBody": "Completa l’accesso nel browser, poi torna qui.",
+  "syncBrowserWaiting": "In attesa del browser…",
+  "syncBrowserOffered": "Questo server chiede un passaggio di accesso che questa versione di Alkion non può mostrare. Puoi accedere con il browser.",
+  "syncConnectedTitle": "Connesso",
+  "syncConnectedBody": "Questo telefono è collegato a {server}. Gli allenamenti restano su questo telefono.",
+  "@syncConnectedBody": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "syncAccount": "Account",
+  "syncTryAgain": "Riprova",
+  "syncErrorEmpty": "Scrivi l’indirizzo del tuo server.",
+  "syncErrorMalformed": "Non sembra un indirizzo di server.",
+  "syncErrorScheme": "Usa un indirizzo che inizia con https:// o http://.",
+  "syncErrorUserInfo": "Non inserire nome utente e password nell’indirizzo.",
+  "syncErrorQuery": "Non inserire nulla dopo ? o # nell’indirizzo.",
+  "syncErrorPath": "Questo indirizzo ha un percorso che Alkion non può usare.",
+  "syncErrorNotAlkion": "Questo indirizzo non è un server Alkion. Controllalo e riprova. Non è stato cambiato nulla.",
+  "syncErrorUnreachable": "Impossibile raggiungere il server. Controlla l’indirizzo e la connessione.",
+  "syncErrorUnavailable": "Il server è occupato o non disponibile. Riprova più tardi.",
+  "syncErrorNewerAlkion": "Questo server richiede una versione più recente di Alkion.",
+  "syncErrorBrowserOnly": "Questo server chiede di accedere dal web, cosa che questa versione di Alkion non può fare.",
+  "syncErrorRefused": "Il server non ti ha lasciato accedere.",
+  "syncErrorTimedOut": "L’accesso ha richiesto troppo tempo. Riprova.",
+  "syncErrorSessionLost": "Il server ha perso questo accesso. Ricomincia.",
+  "syncErrorForbidden": "Questo account non è ammesso su questo server.",
+  "syncErrorAccountUnavailable": "Questo account non può essere usato in questo momento. Chiedi a chi gestisce il server.",
+  "syncErrorServerChanged": "Il server a questo indirizzo non è quello a cui eri collegato. Non è stato inviato nulla.",
+  "syncErrorSecureStorage": "L’archivio sicuro di questo telefono non è disponibile, quindi Alkion non può conservare l’accesso.",
+  "syncErrorLocalStore": "Non è stato possibile salvare il collegamento su questo telefono.",
+  "syncErrorInvalidResponse": "Il server ha inviato una risposta che Alkion non riesce a leggere.",
+  "syncSignInAgainTitle": "Accedi di nuovo",
+  "syncSignInAgainBody": "Il tuo accesso a {server} è scaduto. Accedi di nuovo per continuare a usarlo. Tutto ciò che è su questo telefono resta.",
+  "@syncSignInAgainBody": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "syncGroup": "Server",
+  "syncRowNone": "Nessun server",
+  "syncRowNoneSub": "Accedi per collegare questo telefono a un server. Gli allenamenti restano comunque qui.",
+  "syncStateConnected": "Connesso",
+  "syncStateNotConnected": "Non connesso",
+  "syncDisconnect": "Disconnetti",
+  "syncDisconnectBody": "Disconnettere da {server}? Allenamenti, bozze e backup restano su questo telefono.",
+  "@syncDisconnectBody": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "syncChangeServer": "Cambia server"
 }
