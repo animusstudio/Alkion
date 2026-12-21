@@ -1101,8 +1101,8 @@ void main() {
   }
 
   // Catalog send follow-ups D3 and F3: no block the app builds lacks a
-  // selection, so Add set (the block menu) and Add warm-up (a set's menu) on
-  // one show the existing save failure and change nothing.
+  // selection, so Add set and Add warm-up (both in the exercise menu) on one
+  // show the existing save failure and change nothing.
   testWidgets('Add set and Add warm-up on a block without a selection show '
       'the save failure and change nothing', (tester) async {
     real.setPhone(tester, width: 412, height: 2400);
