@@ -6,6 +6,37 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Live workout fixes from the first real workout: host checks, 2026-12-21
+
+[Plan](../plans/2026-12-18-live-workout-usability.md) T1 to T3, branch
+`feat/live-workout-usability-20261218` (baseline `a7cf9cb8`), code at `1aa1b6c4`
+(`42ea1a51` only corrects a test comment). Contract: the
+[live set focus design](../superpowers/specs/2026-09-24-live-set-focus-design.md), addendum of
+2026-12-21. Commits and checks per task are in the plan's task state.
+
+- PASS on the host at `1aa1b6c4`: `make -C app test TEST=--concurrency=2` (5,939 passed,
+  6 skipped), `make -C app test TEST='test/session test/layout test/theme test/l10n'`
+  (1,274 passed), `make -C app test TEST='test/shell test/alkion test/widgets
+  test/catalog_ui test/data'` (2,575 passed, 1 skipped), `make -C app analyze`,
+  `make -C app format`.
+- What was checked: a set with no plan or history value opens seeded (the plan's low rep
+  end or 8, a load of 0 in the displayed unit, required measurements only) and logs
+  without the "required" notice; a log carries its valid values to the untouched pending
+  sets of its kind and to sets added later, while plan, history and touched values stay;
+  prefills from the plan or history are unchanged; a draft from `a7cf9cb8` resumes with
+  its values, order and open exercises unchanged (A1 to A3, A17). The header shows the
+  artwork or the neutral tile, the count or the all-done check; the exercise menu has the
+  five rows in order; any exercise closes and stays closed after a resume (A6, A7, A9).
+  Pending rows show their values dimmed and read them with "not done"; the first-time
+  line; the open set is flat with the accent rail, closes on its title row and folds on
+  `Fold`; Delete set and Mark as not done at its foot confirm and undo as the menu rows
+  did; the bar names the values only when they are not on screen and logs exactly them;
+  the rest row names the same set and values; no overflow at 320 dp and 2.0 text in
+  English, Italian, German and Spanish (A4, A5, A8, A10 to A15).
+- Limits: host only; nothing was checked on a device, and host PASS is not device
+  qualification. The rail's 3:1 contrast is a token check, not a measured render.
+  Known limits are listed in `app/AGENTS.md` (live workout known limits).
+
 ## Today, Plan volume and the workout summary in the shared look: host checks, 2026-12-17
 
 [Plan](../plans/2026-12-17-today-ui.md) T1, T2, T4 and T5, branch `feat/today-ui-20261217`
