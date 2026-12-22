@@ -174,14 +174,22 @@ class CatalogRuntimeState extends ChangeNotifier {
     for (final locale in ['shared']) {
       final memory = _PersonalMemory(saved.revision);
       for (final reference in saved.recents) {
-        // An older build's owned-exercise choice is dropped silently.
+        // An older build's owned-exercise choice is dropped silently, and so
+        // is another bundle's choice of a variant this one does not have.
+        if (saved.carried && !_offered(reference['variantId'])) continue;
         final choice = _decodeChoice(reference);
         if (choice == null) continue;
         choices[choice.key] = choice;
         if (reference['recent'] != false) memory.recents.add(choice);
       }
       memory.favorites.addAll(
-        saved.favorites.where((key) => !key.startsWith('owned:')),
+        saved.favorites.where(
+          (key) =>
+              !key.startsWith('owned:') &&
+              (!saved.carried ||
+                  !key.startsWith('variant:') ||
+                  _offered(key.substring(8).split('@').first)),
+        ),
       );
       _memories[locale] = memory;
       for (final presentationLocale in ['en', 'it', 'de', 'es']) {
@@ -317,6 +325,11 @@ class CatalogRuntimeState extends ChangeNotifier {
     _dirty.add('shared');
     unawaited(flushPersistence().catchError((Object _) {}));
   }
+
+  /// Whether a saved choice's [variantId] can be chosen here; a custom
+  /// exercise names none.
+  bool _offered(Object? variantId) =>
+      variantId == null || bundle.variants.containsKey(variantId);
 
   Map<String, Object?> _encodeChoice(
     CatalogChoice choice, {

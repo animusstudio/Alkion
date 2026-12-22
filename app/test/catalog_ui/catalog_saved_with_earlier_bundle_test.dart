@@ -80,6 +80,20 @@ void main() {
     runtime = null;
   }
 
+  /// Ends the app as a kill does: the next [open] finds the files as they
+  /// are now, without what an orderly close still writes.
+  Future<void> kill() async {
+    final left = Directory(
+      '${temporary.path}/killed/${root.path.split('/').last}',
+    );
+    await left.create(recursive: true);
+    final copied = await Process.run('cp', ['-a', '${root.path}/.', left.path]);
+    expect(copied.exitCode, 0);
+    await runtime!.close();
+    runtime = null;
+    root = left;
+  }
+
   Future<Map<String, Object?>> rows() async => {
     for (final table in [
       'exercises',
@@ -376,6 +390,81 @@ void main() {
     for (final row in marks) {
       expect(after, contains(equals(row)));
     }
+    await close();
+  });
+
+  test('favourites and recents of the latest earlier bundle carry over, and '
+      'its row is never written', () async {
+    Future<List<Map<String, Object?>>> saved() => runtime!.store.getAll(
+      "SELECT * FROM local_state WHERE state_kind='catalogSelection' "
+      'ORDER BY state_key',
+    );
+    Map<String, List<String>> personal(CatalogRuntimeState state) => {
+      'recents': [for (final c in state.recents) c.key],
+      'favorites': [...state.favorites]..sort(),
+    };
+
+    var state = await open(_earlier());
+    final curl = CatalogChoice.variant(_earlier().variantId('neutral_curl'));
+    final press = CatalogChoice.variant(_earlier().variantId('standing_press'));
+    // A variant the next bundle no longer has.
+    const missing = CatalogChoice.variant('synthetic-withdrawn');
+    final custom = CatalogChoice.custom(
+      'Synthetic own',
+      'load_reps',
+      id: 'synthetic-own',
+    );
+    for (final choice in [curl, missing, custom, press]) {
+      state.remember(choice);
+    }
+    for (final choice in [curl, missing, custom]) {
+      state.toggleFavorite(choice);
+    }
+    await state.flushPersistence();
+    final before = await saved();
+    expect(before, hasLength(1));
+    await close();
+
+    final expected = {
+      'recents': [press.key, custom.key, curl.key],
+      'favorites': [custom.key, curl.key]..sort(),
+    };
+    for (var launch = 0; launch < 2; launch++) {
+      state = await open(_next());
+      expect(personal(state), expected);
+      expect(await saved(), before, reason: 'opening writes nothing');
+      await close();
+    }
+
+    // The first write does not land (the app ends before its commit): the
+    // next launch reads the earlier row again.
+    state = await open(_next());
+    await runtime!.store.writeTransaction(
+      (tx) => tx.execute(
+        'CREATE TEMP TRIGGER synthetic_end BEFORE INSERT ON main.local_state '
+        "BEGIN SELECT RAISE(ABORT,'synthetic end'); END",
+      ),
+    );
+    state.toggleFavorite(press);
+    await expectLater(state.flushPersistence(), throwsA(anything));
+    await kill();
+    state = await open(_next());
+    expect(personal(state), expected);
+    expect(await saved(), before);
+    await close();
+
+    // Removed here, a favourite stays removed; the earlier row is untouched.
+    state = await open(_next());
+    state.toggleFavorite(curl);
+    await state.flushPersistence();
+    expect(await saved(), hasLength(2));
+    expect(await saved(), contains(equals(before.single)));
+    await close();
+    state = await open(_next());
+    expect(personal(state), {
+      ...expected,
+      'favorites': [custom.key],
+    });
     await close();
   });
 

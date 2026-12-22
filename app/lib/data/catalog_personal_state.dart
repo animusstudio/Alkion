@@ -10,6 +10,7 @@ final class CatalogPersonalState {
     required Set<String> favorites,
     required List<Map<String, Object?>> recents,
     Map<String, String> labels = const {},
+    this.carried = false,
   }) : favorites = Set.unmodifiable(favorites),
        recents = List.unmodifiable(
          recents.map((r) => Map<String, Object?>.unmodifiable(r)),
@@ -19,6 +20,10 @@ final class CatalogPersonalState {
   final Set<String> favorites;
   final List<Map<String, Object?>> recents;
   final Map<String, String> labels;
+
+  /// Read from another bundle's row: it may name variants this bundle does
+  /// not have.
+  final bool carried;
 }
 
 final class PreparedCatalogPersonalState {
@@ -39,7 +44,10 @@ final class CatalogPersonalStateStore {
   final LocalDatabase db;
   String _key(String digest) => 'exercise-discovery:$digest:shared';
 
-  /// The personal state saved for [bundleDigest], read in [tx].
+  /// The personal state saved for [bundleDigest], read in [tx]. When none is
+  /// saved yet, the one last saved for another bundle, as
+  /// [CatalogPersonalState.carried] at revision 0: the first change then
+  /// writes this bundle's own row, and the other row is never touched.
   Future<CatalogPersonalState> loadIn(
     LocalRead tx, {
     required String bundleDigest,
@@ -48,9 +56,54 @@ final class CatalogPersonalStateStore {
       LocalStateKind.catalogSelection,
       _key(bundleDigest),
     );
-    if (row == null) {
-      return CatalogPersonalState(revision: 0, favorites: {}, recents: []);
+    return row == null
+        ? await _carriedIn(tx) ??
+              CatalogPersonalState(revision: 0, favorites: {}, recents: [])
+        : _decode(row, bundleDigest);
+  }
+
+  /// The latest state any bundle saved, or null. A row this build cannot
+  /// read is skipped and kept: the next older one is taken.
+  Future<CatalogPersonalState?> _carriedIn(LocalRead tx) async {
+    final rows = [
+      for (final row in await tx.getAll(
+        "SELECT state_key,revision,payload_bytes,updated_at FROM local_state "
+        "WHERE profile_id=? AND state_kind=? "
+        "AND state_key LIKE 'exercise-discovery:%:shared'",
+        [tx.profileId, LocalStateKind.catalogSelection.name],
+      ))
+        (
+          row: row,
+          key: row['state_key'] as String,
+          at:
+              DateTime.tryParse('${row['updated_at']}') ??
+              DateTime.fromMillisecondsSinceEpoch(0),
+        ),
+    ];
+    rows.sort((a, b) {
+      final time = b.at.compareTo(a.at);
+      return time != 0 ? time : a.key.compareTo(b.key);
+    });
+    for (final (:row, :key, at: _) in rows) {
+      try {
+        final saved = _decode(row, key.split(':')[1]);
+        return CatalogPersonalState(
+          revision: 0,
+          favorites: saved.favorites,
+          recents: saved.recents,
+          carried: true,
+        );
+      } on Object {
+        continue;
+      }
     }
+    return null;
+  }
+
+  static CatalogPersonalState _decode(
+    Map<String, dynamic> row,
+    String bundleDigest,
+  ) {
     final json = decodeCatalogBytes(row['payload_bytes']!);
     catalogEvidenceKeys(json, {
       'format',

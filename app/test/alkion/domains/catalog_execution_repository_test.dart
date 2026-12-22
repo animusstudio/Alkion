@@ -1661,7 +1661,47 @@ void main() {
       expect((await load('synthetic')).favorites, {
         'variant:synthetic@default',
       });
+      // Another bundle without its own row reads the latest one at revision
+      // 0, whatever offset its time was written with, and skips a row it
+      // cannot read. Nothing is written.
+      final carried = await load('other');
+      expect(carried.favorites, {'variant:synthetic@default'});
+      expect((carried.revision, carried.carried), (0, true));
+      expect((await load('synthetic')).carried, isFalse);
+      await personal.commitPrepared(
+        personal.prepare(
+          bundleDigest: 'later',
+          expectedRevision: 0,
+          favorites: {},
+          recents: const [],
+        ),
+      );
+      Future<void> savedAt(String digest, String at) => store.writeTransaction(
+        (tx) => tx.execute(
+          "UPDATE local_state SET updated_at=? WHERE state_key=?",
+          [at, 'exercise-discovery:$digest:shared'],
+        ),
+      );
+      await savedAt('synthetic', '2026-12-01T23:30:00-05:00');
+      await savedAt('later', '2026-12-02T03:00:00Z');
+      expect((await load('other')).favorites, isNotEmpty);
+      await savedAt('later', '2026-12-02T05:00:00Z');
       expect((await load('other')).favorites, isEmpty);
+      await store.writeTransaction(
+        (tx) => tx.execute(
+          "UPDATE local_state SET payload_bytes=? WHERE state_key LIKE '%later%'",
+          [
+            localBytes({'format': 'newer'}),
+          ],
+        ),
+      );
+      expect((await load('other')).favorites, isNotEmpty);
+      expect(
+        await store.getAll(
+          "SELECT 1 FROM local_state WHERE state_kind='catalogSelection'",
+        ),
+        hasLength(2),
+      );
       final foreignProfile = await AlkionProfile.open(
         supportRoot: Directory(
           '${root.path}/foreign/dev.animusstudio.alkion.dev',
