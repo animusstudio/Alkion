@@ -22,11 +22,16 @@ final _header = find
     .descendant(of: _sliver, matching: find.byType(Padding))
     .first;
 
-/// The header has an opaque fill only while it lies over the list: at the
-/// top the page behind it shows.
+/// The header has an opaque fill, as large as itself, only while it lies over
+/// the list: at the top the page behind it shows.
 void _expectFill(WidgetTester tester, Color color, {required bool floating}) {
-  final filled = paints..rect(color: color);
-  expect(_sliver, floating ? filled : isNot(filled));
+  expect(
+    _sliver,
+    floating
+        ? (paints
+            ..rect(rect: Offset.zero & tester.getSize(_header), color: color))
+        : isNot(paints..rect(color: color)),
+  );
 }
 
 double _offset(WidgetTester tester, Finder scroll) =>
