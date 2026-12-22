@@ -12,6 +12,7 @@ import '../data/body_workload.dart';
 import '../data/day_template_repository.dart';
 import '../data/models.dart';
 import '../data/planned_workload.dart';
+import '../domain/superset_list.dart';
 import '../l10n/app_localizations.dart';
 import '../session/session_manager.dart';
 import '../store/local_store.dart';
@@ -25,6 +26,7 @@ import '../widgets/fit_label.dart';
 import '../widgets/glyph_loading.dart';
 import '../widgets/plan_form.dart';
 import '../widgets/section_label.dart';
+import '../widgets/superset_bracket.dart';
 import '../widgets/swap_fade.dart';
 import '../widgets/split_card.dart';
 import 'body_figure.dart';
@@ -263,12 +265,11 @@ class _DayViewState extends State<DayView> {
         SectionLabel(label: l.splitExercises),
         const SizedBox(height: 4),
         if (inputs != null)
-          for (final slot in day.slots)
-            _ExerciseRow(
-              key: ValueKey('day-view-row-${slot.id}'),
-              slot: slot,
-              exercise: inputs.exercisesById[slot.exerciseId],
-            )
+          for (final entry in SupersetList(
+            day.slots,
+            supersetId: (slot) => slot.supersetId,
+          ).entries)
+            _entry(context, entry, inputs)
         else if (_inputsFailed)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
@@ -288,6 +289,55 @@ class _DayViewState extends State<DayView> {
               active: false,
             ),
           ),
+      ],
+    );
+  }
+
+  /// One exercise's row, or the rows of a superset under its label.
+  Widget _entry(
+    BuildContext context,
+    SupersetEntry<Slot> entry,
+    PlanWorkloadInputs inputs,
+  ) {
+    final l = AppLocalizations.of(context);
+    Exercise? exerciseOf(Slot slot) => inputs.exercisesById[slot.exerciseId];
+    final rows = [
+      for (final slot in entry.items)
+        _ExerciseRow(
+          key: ValueKey('day-view-row-${slot.id}'),
+          slot: slot,
+          exercise: exerciseOf(slot),
+          divided: slot == entry.items.last,
+        ),
+    ];
+    if (!entry.isSuperset) return rows.single;
+    final names = [
+      for (final slot in entry.items)
+        _slotName(context, slot, exerciseOf(slot)),
+    ];
+    return Column(
+      key: ValueKey('day-view-superset-${entry.items.first.id}'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: Semantics(
+            container: true,
+            label: '${l.superset}: ${names.join(', ')}',
+            excludeSemantics: true,
+            child: SectionLabel(label: l.superset),
+          ),
+        ),
+        // In the page's margin, so the artwork keeps its column.
+        SupersetBracket(
+          start: -10,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: rows,
+          ),
+        ),
       ],
     );
   }
@@ -583,14 +633,38 @@ class _Overview extends StatelessWidget {
 
 // ── Exercise rows ───────────────────────────────────────────────────────────
 
+/// The name of the slot's selection, as the catalog state gives it
+/// ([CatalogRuntimeState.selectionLabel]); else the exercise's own name, or
+/// that it is missing.
+String _slotName(BuildContext context, Slot slot, Exercise? exercise) {
+  if (exercise == null) {
+    return AppLocalizations.of(context).dayViewExerciseUnavailable;
+  }
+  final scope = CatalogScope.maybeOf(context);
+  final selection = slot.catalog;
+  if (scope == null || selection == null) return exercise.name;
+  return scope.selectionLabel(
+    selection,
+    Localizations.localeOf(context).languageCode,
+  );
+}
+
 /// One exercise: art (or the neutral tile), name and summary chips, read as
 /// one accessibility node. A row is a button that opens the read-only catalog
 /// details of its catalog or custom choice; a missing exercise, one without a
 /// catalog choice, or one the bundle cannot describe is not interactive.
 class _ExerciseRow extends StatelessWidget {
-  const _ExerciseRow({super.key, required this.slot, required this.exercise});
+  const _ExerciseRow({
+    super.key,
+    required this.slot,
+    required this.exercise,
+    this.divided = true,
+  });
 
   final Slot slot;
+
+  /// Whether a hairline closes the row; inside a superset only the last does.
+  final bool divided;
 
   /// Null when the slot's exercise is missing from the store.
   final Exercise? exercise;
@@ -601,9 +675,7 @@ class _ExerciseRow extends StatelessWidget {
     final units = Provider.of<UnitService?>(context) ?? UnitService();
     final exercise = this.exercise;
     final summary = exercise == null ? null : slotSummary(slot, exercise);
-    final name = exercise == null
-        ? l.dayViewExerciseUnavailable
-        : _displayName(context, exercise);
+    final name = _slotName(context, slot, exercise);
     final labels = summary?.labels(l, units) ?? const <String>[];
     final scope = CatalogScope.maybeOf(context);
     final choice = _detailsChoice(scope, exercise);
@@ -613,9 +685,11 @@ class _ExerciseRow extends StatelessWidget {
     final row = Container(
       constraints: const BoxConstraints(minHeight: 48),
       padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: t.line)),
-      ),
+      decoration: divided
+          ? BoxDecoration(
+              border: Border(bottom: BorderSide(color: t.line)),
+            )
+          : null,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -703,18 +777,6 @@ class _ExerciseRow extends StatelessWidget {
           catalogMetricLabel(l, metric),
       ],
       actions: const [],
-    );
-  }
-
-  /// The name of the slot's selection, as the catalog state gives it
-  /// ([CatalogRuntimeState.selectionLabel]); else the exercise's own name.
-  String _displayName(BuildContext context, Exercise exercise) {
-    final scope = CatalogScope.maybeOf(context);
-    final selection = slot.catalog;
-    if (scope == null || selection == null) return exercise.name;
-    return scope.selectionLabel(
-      selection,
-      Localizations.localeOf(context).languageCode,
     );
   }
 }
