@@ -1264,7 +1264,7 @@
   "bodyFemaleArtwork": "Female artwork",
   "bodyRetryArtwork": "Reload artwork",
   "bodyLoadingArtwork": "Loading artwork…",
-  "animusSignInTitle": "Sign in to Animus",
+  "animusSignInTitle": "Sign in",
   "animusSignInUsername": "Username",
   "animusSignInPassword": "Password",
   "animusSignInShowPassword": "Show password",
@@ -1702,10 +1702,6 @@
   "alkionLegacyProfileCopyCancelledBody": "Nothing was saved. Your data is unchanged.",
   "@alkionLegacyProfileCopyCancelledBody": {
     "description": "Dialog body when saving the copy was cancelled."
-  },
-  "alkionLegacyProfileSignInOpen": "A sign-in is still open. Nothing was changed.",
-  "@alkionLegacyProfileSignInOpen": {
-    "description": "Error when Start new is refused because a sign-in is still pending."
   },
   "alkionLegacyProfileBackupTooOld": "This backup is too old to restore here. Choose a newer one.",
   "@alkionLegacyProfileBackupTooOld": {

@@ -217,7 +217,7 @@ void main() {
     await host.settle();
     expect(find.byKey(_route), findsOneWidget);
     expect(host.events, ['secure:true']);
-    expect(find.text('Sign in to Animus'), findsOneWidget);
+    expect(find.text('Sign in'), findsOneWidget);
     expect(find.text('Username'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);
     expect(find.text('Continue'), findsOneWidget);
