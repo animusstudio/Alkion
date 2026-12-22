@@ -103,6 +103,7 @@ void main() {
           tester,
           () => tester.enterText(
             find.byKey(const Key('catalog-search')),
+            // An earlier name of the exercise.
             'Incline dumbbell bench press',
           ),
         );
@@ -115,7 +116,7 @@ void main() {
         // A result row, with its picture, not just the typed query.
         final rows = tester
             .widgetList<CatalogPickerRow>(find.byType(CatalogPickerRow))
-            .where((row) => row.label == 'Incline dumbbell bench press')
+            .where((row) => row.label == 'Incline dumbbell press')
             .toList();
         expect(rows, isNotEmpty);
         expect(

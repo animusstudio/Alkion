@@ -11,10 +11,11 @@ Example credit: "Alkion exercise catalog — psychonaut0 (2026), CC BY-SA 4.0. U
 
 ## Product names
 
-Some search terms in this data are product or brand names: TRX. They appear only as
-search vocabulary, so that people can find an exercise by the word they already use. Neither the
-licensor nor the Alkion project is affiliated with, sponsored by or endorsed by the owners of those
-names, which remain theirs.
+Some search terms in this data use
+product or brand names: Delts Machine, Prowler, StairMill, TRX, Vertical Traction.
+They are there so that people can find an exercise by the word they already use. Titles and
+publisher names of cited sources can hold more of them. Neither the licensor nor the Alkion project
+is affiliated with, sponsored by or endorsed by the owners of those names, which remain theirs.
 
 ## No warranty
 
@@ -29,16 +30,16 @@ browse groups and classifications, and muscle roles can be wrong. Counts per man
 
 | Manifest class | What | Unreviewed | Total |
 | --- | --- | ---: | ---: |
-| `families` | Exercise families | 129 | 129 |
-| `variants` | Exercise variants | 432 | 432 |
+| `families` | Exercise families | 131 | 131 |
+| `variants` | Exercise variants | 453 | 453 |
 | `collections` | Collections | 4 | 4 |
-| `aliases` | Aliases | 407 | 407 |
-| `scoped_terms` | Scoped search terms | 1053 | 1053 |
+| `aliases` | Aliases | 1036 | 1036 |
+| `scoped_terms` | Scoped search terms | 1102 | 1102 |
 | `abbreviations` | Abbreviations | 99 | 99 |
 | `anatomy_nodes` | Catalog anatomy entries | 31 | 31 |
 | `muscle_anatomy_nodes` | Muscle anatomy entries | 73 | 73 |
 | `semantic_mappings` | Body-map mappings | 37 | 37 |
-| `profiles` | Muscle profiles (muscle roles) | 432 | 432 |
+| `profiles` | Muscle profiles (muscle roles) | 453 | 453 |
 
 Browse groups and classifications (`browse.json`) carry no row-level human review status, so all
 of them count as unreviewed:
@@ -47,9 +48,9 @@ of them count as unreviewed:
 | --- | --- | ---: | ---: |
 | `group_names` | Browse group names (en 16, it 16, de 16, es 16) | 64 | 64 |
 | `group_synonyms` | Browse group synonyms (en 32, it 26, de 28, es 27) | 113 | 113 |
-| `variant_classifications` | Per-variant browse classifications | 432 | 432 |
+| `variant_classifications` | Per-variant browse classifications | 453 | 453 |
 
-A classification's `status` field (`reviewed` 382, `unresolved` 50) is the editorial status
+A classification's `status` field (`reviewed` 402, `unresolved` 51) is the editorial status
 of the classification pass that assigned browse groups. It is not a human review.
 
 `PROVENANCE.md` explains how the data was made and checked. `manifest.json` lists every

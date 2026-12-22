@@ -29,24 +29,24 @@ Map<String, List<int>> _committedFiles() {
 
 String _sha256(List<int> bytes) => sha256.convert(bytes).toString();
 
-/// The counts of the approved export (`manifest.json`, G2 2026-12-06).
+/// The counts of the approved export (`manifest.json`, 2026-12-22).
 const _approvedCounts = {
   'abbreviations': 99,
-  'aliases': 407,
+  'aliases': 1036,
   'anatomy_nodes': 31,
   'browse_groups': 16,
-  'claims': 4729,
+  'claims': 4951,
   'collections': 4,
-  'families': 129,
+  'families': 131,
   'measurement_profiles': 8,
   'muscle_anatomy_nodes': 73,
-  'profiles': 432,
-  'relationships': 1617,
-  'scoped_terms': 1053,
+  'profiles': 453,
+  'relationships': 1703,
+  'scoped_terms': 1102,
   'scopes': 2,
   'semantic_mappings': 37,
-  'sources': 311,
-  'variants': 432,
+  'sources': 317,
+  'variants': 453,
 };
 
 void main() {
@@ -162,7 +162,7 @@ void main() {
 
     test('variant identities are unique and every family has members', () {
       final rows = (catalogJson['variants'] as List).cast<Map>();
-      expect(rows, hasLength(432));
+      expect(rows, hasLength(_approvedCounts['variants']!));
       expect({for (final r in rows) r['id']}, hasLength(rows.length));
       expect({for (final r in rows) r['key']}, hasLength(rows.length));
       expect(bundle.variants.keys.toSet(), {for (final r in rows) r['id']});
@@ -184,7 +184,14 @@ void main() {
     });
 
     test('every alias, scoped term and abbreviation resolves', () {
-      expect(bundle.terms, hasLength(407 + 1053 + 99));
+      expect(
+        bundle.terms,
+        hasLength(
+          _approvedCounts['aliases']! +
+              _approvedCounts['scoped_terms']! +
+              _approvedCounts['abbreviations']!,
+        ),
+      );
       for (final term in bundle.terms) {
         expect(
           bundle.entity(term.kind, term.targetId),
@@ -252,7 +259,7 @@ void main() {
               fail('unexpected coverage ${p.coverage}: ${v.key}');
           }
         }
-        expect(coverage, {'partial': 413, 'unknown': 19});
+        expect(coverage, {'partial': 434, 'unknown': 19});
       },
     );
 
@@ -285,7 +292,10 @@ void main() {
       );
       expect(text('NOTICE.md'), contains('psychonaut0'));
       expect(text('NOTICE.md'), contains('CC BY-SA 4.0'));
-      expect(text('PROVENANCE.md'), contains('432 variants'));
+      expect(
+        text('PROVENANCE.md'),
+        contains('${_approvedCounts['variants']} variants'),
+      );
     });
   });
 
@@ -309,7 +319,12 @@ void main() {
         for (final c in bundle.collections.values)
           ('collection', c, c.selector.matches),
       ];
-      expect(groups, hasLength(129 + 4));
+      expect(
+        groups,
+        hasLength(
+          _approvedCounts['families']! + _approvedCounts['collections']!,
+        ),
+      );
       for (final (kind, entity, member) in groups) {
         final name = '$kind:${entity.key}';
         final key = catalogRepresentativeVariantKeys[name];
@@ -348,6 +363,10 @@ void main() {
       final barbellRdl = variant('barbell_rdl').id;
       final hammerPreacher = variant('hammer_preacher_curl').id;
       // Canonical names, each in its own language.
+      expect(ids(en, 'Incline dumbbell press'), contains(inclineDumbbell));
+      expect(ids(it, 'Panca inclinata manubri'), contains(inclineDumbbell));
+      expect(ids(it, 'Curl Scott a martello'), contains(hammerPreacher));
+      // The names an earlier bundle showed still find their exercise.
       expect(
         ids(en, 'Incline dumbbell bench press'),
         contains(inclineDumbbell),
@@ -383,10 +402,7 @@ void main() {
         ]),
       );
       // A query labels its rows in the index locale.
-      expect(
-        it.variantLabel(inclineDumbbell),
-        'Distensioni su panca inclinata con manubri',
-      );
+      expect(it.variantLabel(inclineDumbbell), 'Panca inclinata manubri');
       expect(en.search('qwertyuiop zxcvbnm').variantIds, isEmpty);
     });
   });

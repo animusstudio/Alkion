@@ -228,6 +228,31 @@ final class CatalogSelectionEvidence {
       profile.key == 'load_reps' &&
       resistanceSource == 'external' &&
       loadConvention == 'reported_mass';
+
+  /// What sets are compared by: last values, best loads, PRs and progress
+  /// lines (saved data across catalogs D1). Two selections of one setup share
+  /// it while the exercise itself is unchanged, whichever catalog bundle each
+  /// was made with; another variant revision, execution, profile, resistance
+  /// source or load convention separates them. A version 1 selection records
+  /// no execution, so it stays with its bundle and binding revision.
+  ///
+  /// Never stored: a stored key is [compatibilityKey]. Computed once per
+  /// instance, so rows sharing one selection encode it once.
+  late final String setupKey = jsonEncode([
+    exerciseId,
+    contextId,
+    bindingId,
+    familyId,
+    variantId,
+    variantRevision,
+    executionSha256 ?? [bundleDigest, bindingRevision],
+    profile.toJson(),
+    resistanceSource,
+    loadConvention,
+  ]);
+
+  /// The exact context: [setupKey]'s setup in one bundle and one binding
+  /// revision. Drafts, derivations and dependency lookups are keyed by it.
   // Labels/context rename revisions do not change physical comparability.
   String get compatibilityKey => jsonEncode([
     exerciseId,
@@ -702,8 +727,9 @@ final _catalogDigest = RegExp(r'^[0-9a-f]{64}$');
 String catalogCompatibilityDigest(String key) =>
     _catalogDigest.hasMatch(key) ? key : catalogHash(key);
 
-/// Whether two exact-context `compatibilityKey` values name the same
-/// comparable setup. Every Dart comparison of these keys goes through here.
+/// Whether two exact-context `compatibilityKey` values name the same exact
+/// context. Every Dart comparison of these keys goes through here; sets are
+/// compared by [CatalogSelectionEvidence.setupKey] instead.
 ///
 /// Either side may be the raw key, as a selection computes it and older
 /// `exact-context` derivations store it, or its hashed form (D7). Both are

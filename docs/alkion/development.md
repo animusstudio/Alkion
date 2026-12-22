@@ -1,5 +1,7 @@
 # Alkion development and qualified driver handoff
 
+2026-12-22 · [Saved data across catalog bundles](../plans/2026-12-22-saved-data-across-catalogs.md) · Implemented; ships with the merge of the branch below.
+2026-12-22 · [Common exercises and shorter names in the bundled catalog](../plans/2026-12-22-catalog-basics-names.md) · Implemented; export pair approved 2026-12-22, ships with the merge of its branch.
 2026-12-22 · [Clear live exercises, a new ruler, a flat Today hero and the dither background](../plans/2026-12-22-live-today-waves.md) · Done.
 2026-12-22 · [Common exercises first in catalog search](../plans/2026-12-22-catalog-search-order.md) · Approved.
 2026-12-21 · [Sync engine: two-way sync with any server](../plans/2026-12-21-sync-engine.md) · Approved.
@@ -378,15 +380,19 @@ Profile close waits for the running cycle before the store closes.
     holds (`sync_revision_origins.label`). A selection naming content the
     joining phone never received, such as a context state the server had
     already replaced when that phone joined, cannot be validated there: the
-    workouts and plans that quote it arrive and show, but using that
-    selection again (a History edit of those sets, new work with it) is
-    refused on that phone. Current labels resolve.
+    workouts and plans that quote it arrive and show. Work that already
+    names it (a History edit of those sets, the workout finished again, the
+    day saved again) is accepted with exactly that selection; new work takes
+    the setup's current selection
+    ([saved data across catalog bundles](../plans/2026-12-22-saved-data-across-catalogs.md)).
+    Current labels resolve.
   - A downloaded selection's muscle pin is rebuilt from the bundled catalog
     the host passes to the formats, and only when that catalog rebuilds it
     exactly; when an engine is made, the pins the exercise setups quote are
     rebuilt the same way. Without such a catalog the records still arrive
     and stay byte-equal, and picking the exercise fails with
-    `catalog_missing_pin`. Plan slots and sets quoting a pin that no setup
+    `catalog_missing_pin` while the setup names that catalog; a setup of
+    another bundle moves to this phone's on new use. Plan slots and sets quoting a pin that no setup
     quotes are not rebuilt then, nor are execution pins.
 - Requests go through `SyncApi` (`sync_api.dart`); its one implementation,
   `lib/sync/adapters/http_sync_api.dart`, sends through the connection's

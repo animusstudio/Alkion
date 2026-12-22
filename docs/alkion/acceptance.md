@@ -6,6 +6,27 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Common exercises, shorter names and saved data across bundles: host checks, 2026-12-22
+
+Plans: [common exercises and shorter names](../plans/2026-12-22-catalog-basics-names.md) and
+[saved data across catalog bundles](../plans/2026-12-22-saved-data-across-catalogs.md), branch
+`feat/catalog-basics-names-final-20261222` (baseline `e2a9e113`). Contract and counts:
+[exercise catalog](exercise-catalog.md).
+
+- The bundle now holds 453 variants in 131 families, 21 variants more, pinned to the export digest
+  `9055c07639a9f488355afa3c1fe100f9765abbacc9fbdd730c9ebc299f4fe61d` and manifest SHA-256
+  `65d98d9922fd2a98541503bb3318e2be1e0f5aa15e5b3f21289048363fed11ea`. The owner approved the
+  pair on 2026-12-22; it ships with the merge of the branch.
+- PASS on the host at `c25e3f8e`: `make -C app test` (5,891 passed, 3 skipped),
+  `make -C app analyze`, `make -C app format`, `make -C app test-catalog-import` and
+  `make -C app verify-catalog-bundle`. Later commits change the search leads, tests and docs.
+- PASS: the bundle pair check from the bundle before to this one, over a synthetic history of
+  four years (835 workouts, 16,700 sets): all 432 earlier exercises continue, with their last
+  values, best loads, progress lines, favourites and recents, and no earlier row changes.
+- PASS: two phones with different bundles, through the in-process reference server that merges.
+- UNRUN: APK size, load time, any check on a device, and two phones with a server that keeps
+  whatever arrives last.
+
 ## Clear live exercises, a new ruler, a flat Today hero and the waves: host checks, 2026-12-22
 
 [Plan](../plans/2026-12-22-live-today-waves.md) T1 to T4, branch

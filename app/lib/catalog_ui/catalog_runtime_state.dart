@@ -174,14 +174,22 @@ class CatalogRuntimeState extends ChangeNotifier {
     for (final locale in ['shared']) {
       final memory = _PersonalMemory(saved.revision);
       for (final reference in saved.recents) {
-        // An older build's owned-exercise choice is dropped silently.
+        // An older build's owned-exercise choice is dropped silently, and so
+        // is another bundle's choice of a variant this one does not have.
+        if (saved.carried && !_offered(reference['variantId'])) continue;
         final choice = _decodeChoice(reference);
         if (choice == null) continue;
         choices[choice.key] = choice;
         if (reference['recent'] != false) memory.recents.add(choice);
       }
       memory.favorites.addAll(
-        saved.favorites.where((key) => !key.startsWith('owned:')),
+        saved.favorites.where(
+          (key) =>
+              !key.startsWith('owned:') &&
+              (!saved.carried ||
+                  !key.startsWith('variant:') ||
+                  _offered(key.substring(8).split('@').first)),
+        ),
       );
       _memories[locale] = memory;
       for (final presentationLocale in ['en', 'it', 'de', 'es']) {
@@ -222,8 +230,9 @@ class CatalogRuntimeState extends ChangeNotifier {
   }) {
     final variant = bundle.variants[selection.variantId];
     if (variant != null &&
-        selection.bundleDigest == bundle.digest &&
-        variant.revision == selection.variantRevision) {
+        variant.revision == selection.variantRevision &&
+        (selection.bundleDigest == bundle.digest ||
+            catalogSelectionMatches(selection, bundle))) {
       return CatalogChoice.variant(
         variant.id,
         setupId: repository.isDefaultContext(selection)
@@ -243,6 +252,13 @@ class CatalogRuntimeState extends ChangeNotifier {
       personalGroups: exercise?.executionDefinition?.personalGroups ?? const {},
     );
   }
+
+  /// The name of a saved [selection]: the catalog's in [locale], or the name
+  /// it was saved with when it was saved with another bundle.
+  String selectionLabel(CatalogSelectionEvidence selection, String locale) =>
+      selection.bundleDigest == bundle.digest
+      ? identifyingLabel(choiceForSelection(selection), locale)
+      : selection.displayLabel;
 
   CatalogSelectionEvidence? selectionFor(CatalogChoice choice) =>
       _results[choice.key]?.selection;
@@ -293,6 +309,11 @@ class CatalogRuntimeState extends ChangeNotifier {
     unawaited(flushPersistence().catchError((Object _) {}));
   }
 
+  /// Whether a saved choice's [variantId] can be chosen here; a custom
+  /// exercise names none.
+  bool _offered(Object? variantId) =>
+      variantId == null || bundle.variants.containsKey(variantId);
+
   Map<String, Object?> _encodeChoice(
     CatalogChoice choice, {
     required bool recent,
@@ -313,21 +334,7 @@ class CatalogRuntimeState extends ChangeNotifier {
   /// The persisted choice, or null for an older build's owned-exercise
   /// choice, which no longer exists.
   CatalogChoice? _decodeChoice(Map<String, Object?> json) {
-    catalogEvidenceKeys(Map<String, dynamic>.from(json), {
-      'version',
-      'recent',
-      'variantId',
-      'customId',
-      'customName',
-      'customProfile',
-      'ownedExerciseId',
-      'setupId',
-      'nickname',
-      'personalGroups',
-    });
-    if (json['version'] != 1) {
-      throw const FormatException('Newer personal choice');
-    }
+    checkSavedCatalogChoice(json);
     if (json['variantId'] case final String id) {
       if (!bundle.variants.containsKey(id)) {
         throw const FormatException('Foreign catalog choice');
@@ -362,7 +369,11 @@ class CatalogRuntimeState extends ChangeNotifier {
     required String locale,
   }) async {
     _requireActive();
-    if (_results[choice.key] case final result?) {
+    final saved = _results[choice.key];
+    // One saved with another bundle is upgraded before new use.
+    if (saved case final result?
+        when choice.variantId == null ||
+            result.selection.bundleDigest == bundle.digest) {
       remember(choice, locale: locale);
       return result.exercise;
     }
@@ -379,7 +390,13 @@ class CatalogRuntimeState extends ChangeNotifier {
           .firstOrNull;
       final prepared =
           _prepared[choice.key] ??
-          (previous != null && choice.setupId != 'default'
+          // A new setup of an exercise saved with another bundle starts from
+          // this bundle, not from a copy of the earlier selection.
+          (previous != null &&
+                  saved == null &&
+                  choice.setupId != 'default' &&
+                  (choice.variantId == null ||
+                      previous.selection.bundleDigest == bundle.digest)
               ? repository.prepareNewContext(
                   previous.selection,
                   contextId: choice.setupId,
