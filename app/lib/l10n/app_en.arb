@@ -2013,11 +2013,17 @@
   "syncActionRefused": "The server's version cannot be shown yet. It is kept on this phone.",
   "syncActionNothingToRestore": "There is no earlier version of yours to bring back.",
   "syncActionFailed": "That did not work. Nothing changed. Try again later.",
-  "syncLastSynced": "Last synced",
-  "syncLastSyncedNever": "Not yet",
-  "syncWaitingTitle": "Waiting to send",
-  "syncWaitingCount": "{count, plural, =1{1\u00a0change} other{{count}\u00a0changes}}",
-  "@syncWaitingCount": {
+  "syncLastSyncedAt": "Last synced {time}",
+  "@syncLastSyncedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "syncNotSyncedYet": "Not synced yet",
+  "syncChangesToSend": "{count, plural, =1{1\u00a0change to send} other{{count}\u00a0changes to send}}",
+  "@syncChangesToSend": {
     "placeholders": {
       "count": {
         "type": "int"

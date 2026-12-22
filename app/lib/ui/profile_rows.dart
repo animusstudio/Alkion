@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme/alkion_icon.dart';
@@ -29,40 +31,201 @@ class ProfileHairline extends StatelessWidget {
   );
 }
 
+/// Space above and under a group's label.
+const double _labelTop = 26, _labelBottom = 8;
+
+/// The icon button at the end of a group's label line.
+class ProfileLabelAction {
+  const ProfileLabelAction({
+    required this.label,
+    required this.icon,
+    required this.onTap,
+    this.key,
+  });
+
+  /// The spoken name.
+  final String label;
+
+  /// Drawn [iconSize] wide and high.
+  final Widget icon;
+
+  /// Null while the action cannot run.
+  final VoidCallback? onTap;
+  final Key? key;
+
+  static const double iconSize = 18;
+}
+
 /// A group's label over a hairline, in the style of History's week labels.
+///
+/// With an [action], the line ends in [status] and that button. The status
+/// moves under the label when the two do not fit on one line.
 class ProfileGroupLabel extends StatelessWidget {
-  const ProfileGroupLabel(this.label, {super.key});
+  const ProfileGroupLabel(
+    this.label, {
+    super.key,
+    this.status,
+    this.statusKey,
+    this.action,
+  }) : assert(status == null || action != null);
 
   final String label;
 
+  /// What the group's state is, over [statusStyle].
+  final TextSpan? status;
+  final Key? statusKey;
+  final ProfileLabelAction? action;
+
+  static TextStyle statusStyle(BuildContext context) =>
+      WorkoutType.body(size: 13, color: context.tokens.dim);
+
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(profileInset, 26, profileInset, 8),
-        child: FitLabel(
-          label.toUpperCase(),
-          maxLines: 2,
-          style: StatBand.labelStyle(context.tokens),
+  Widget build(BuildContext context) {
+    final title = FitLabel(
+      label.toUpperCase(),
+      maxLines: 2,
+      style: StatBand.labelStyle(context.tokens),
+    );
+    final action = this.action;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (action == null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              profileInset,
+              _labelTop,
+              profileInset,
+              _labelBottom,
+            ),
+            child: title,
+          )
+        else
+          LayoutBuilder(
+            builder: (context, box) =>
+                _withAction(context, title, action, box.maxWidth),
+          ),
+        const ProfileHairline(),
+      ],
+    );
+  }
+
+  Widget _withAction(
+    BuildContext context,
+    Widget title,
+    ProfileLabelAction action,
+    double width,
+  ) {
+    const target = 48.0;
+    final status = this.status;
+    final text = status?.toPlainText() ?? '';
+    final titleStyle = StatBand.labelStyle(context.tokens);
+    final style = statusStyle(context);
+    final inline =
+        status == null ||
+        _naturalWidth(context, label.toUpperCase(), titleStyle) +
+                12 +
+                _naturalWidth(context, text, style) <=
+            width - profileInset - target;
+    final titleHeight = labelHeight(
+      context,
+      label.toUpperCase(),
+      titleStyle,
+      space: width,
+    );
+    final lineHeight = !inline || status == null
+        ? titleHeight
+        : math.max(
+            titleHeight,
+            labelHeight(context, text, style, space: width),
+          );
+    // The icon sits level with the first line's middle. The target around it
+    // stays above the hairline, so on a low line the icon is below its middle.
+    final middle = _labelTop + lineHeight / 2;
+    final centred = middle - target / 2;
+    final top = inline
+        ? math.min(centred, _labelTop + lineHeight + _labelBottom - target)
+        : centred;
+    final statusText = status == null
+        ? null
+        : FitLabel.rich(
+            status,
+            key: statusKey,
+            maxLines: inline ? 1 : 3,
+            style: style,
+          );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(
+              start: profileInset,
+              top: _labelTop,
+              bottom: _labelBottom,
+            ),
+            child: inline
+                ? Row(
+                    children: [
+                      Expanded(child: title),
+                      if (statusText != null) ...[
+                        const SizedBox(width: 12),
+                        statusText,
+                      ],
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [title, const SizedBox(height: 3), ?statusText],
+                  ),
+          ),
         ),
-      ),
-      const ProfileHairline(),
-    ],
-  );
+        Padding(
+          padding: EdgeInsets.only(top: math.max(0, top)),
+          child: IconButton(
+            key: action.key,
+            tooltip: action.label,
+            onPressed: action.onTap,
+            style: IconButton.styleFrom(
+              fixedSize: const Size.square(target),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              // The highlight reaches the hairline and the screen edge, as a
+              // row's does; the icon ends on the content inset.
+              shape: const RoundedRectangleBorder(),
+              alignment: AlignmentDirectional.topEnd,
+              padding: EdgeInsetsDirectional.only(
+                end: profileInset,
+                top:
+                    middle - math.max(0, top) - ProfileLabelAction.iconSize / 2,
+              ),
+            ),
+            icon: action.icon,
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// A labelled group of rows.
 class ProfileGroup extends StatelessWidget {
-  const ProfileGroup({super.key, required this.label, required this.children});
+  const ProfileGroup({
+    super.key,
+    required this.label,
+    this.heading,
+    required this.children,
+  });
 
   final String label;
+
+  /// The label line, when it carries more than [label].
+  final Widget? heading;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [ProfileGroupLabel(label), ...children],
+    children: [heading ?? ProfileGroupLabel(label), ...children],
   );
 }
 

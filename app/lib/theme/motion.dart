@@ -95,6 +95,10 @@ class Motion {
   /// while a real load is pending.
   static const glyphSweep = Duration(milliseconds: 1400);
 
+  /// One turn of an icon that turns while its work runs, 36 [tick]s of 10
+  /// degrees.
+  static const turn = Duration(milliseconds: 1200);
+
   /// The longest centre-out glyph wave, 15 [tick]s: a whole screen or a
   /// large figure. A smaller one is done sooner.
   static const reveal = Duration(milliseconds: 500);

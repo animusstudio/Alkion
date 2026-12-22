@@ -1010,11 +1010,17 @@
   "syncActionRefused": "La versione del server non si può ancora mostrare. Resta su questo telefono.",
   "syncActionNothingToRestore": "Non c'è una tua versione precedente da ripristinare.",
   "syncActionFailed": "Non ha funzionato. Non è cambiato nulla. Riprova più tardi.",
-  "syncLastSynced": "Ultima sincronizzazione",
-  "syncLastSyncedNever": "Non ancora",
-  "syncWaitingTitle": "In attesa di invio",
-  "syncWaitingCount": "{count, plural, =1{1\u00a0modifica} other{{count}\u00a0modifiche}}",
-  "@syncWaitingCount": {
+  "syncLastSyncedAt": "Ultima sincronizzazione: {time}",
+  "@syncLastSyncedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "syncNotSyncedYet": "Non ancora sincronizzato",
+  "syncChangesToSend": "{count, plural, =1{1\u00a0modifica da inviare} other{{count}\u00a0modifiche da inviare}}",
+  "@syncChangesToSend": {
     "placeholders": {
       "count": {
         "type": "int"

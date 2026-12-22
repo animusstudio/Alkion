@@ -1,8 +1,14 @@
+import 'dart:async';
+
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/sync/connection.dart';
 import 'package:alkion/sync/core/secret_store.dart';
+import 'package:alkion/sync/engine/sync_engine.dart';
+import 'package:alkion/sync/engine/sync_storage.dart';
+import 'package:alkion/sync/scheduler.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
+import 'package:alkion/ui/sync/sync_activity.dart';
 import 'package:alkion/ui/sync/sync_entry.dart';
 import 'package:alkion/widgets/alkion_brand.dart';
 import 'package:flutter/material.dart';
@@ -154,5 +160,80 @@ final class _Guarded implements SyncSecretStore {
   Future<void> delete(SyncSecretKey key) async {
     if (failDelete) throw const SyncSecretStoreUnavailable();
     await inner.delete(key);
+  }
+}
+
+/// The engine and scheduler as the screens use them, driven by the test.
+final class FakeSource implements SyncActivitySource {
+  FakeSource({
+    this.state = const SyncSchedulerState(phase: SyncSchedulerPhase.idle),
+  });
+
+  @override
+  SyncSchedulerState state;
+  final _states = StreamController<SyncSchedulerState>.broadcast();
+  final _applied = StreamController<List<SyncAppliedRecord>>.broadcast();
+  SyncActivitySnapshot snapshot = const SyncActivitySnapshot(
+    status: SyncStatus(waiting: 0, marks: []),
+    records: [],
+  );
+  SyncRecordActionOutcome outcome = SyncRecordActionOutcome.done;
+  final calls = <String>[];
+  int reads = 0;
+  bool readFails = false;
+
+  /// Holds [syncNow] until completed.
+  Completer<void>? holdSync;
+
+  void emit(SyncSchedulerState next) {
+    state = next;
+    _states.add(next);
+  }
+
+  void apply(List<SyncAppliedRecord> records) => _applied.add(records);
+
+  @override
+  Stream<SyncSchedulerState> get states => _states.stream;
+  @override
+  Stream<List<SyncAppliedRecord>> get applied => _applied.stream;
+
+  @override
+  Future<SyncActivitySnapshot> read() async {
+    reads++;
+    if (readFails) throw StateError('store in recovery');
+    return snapshot;
+  }
+
+  @override
+  Future<SyncSchedulerState> syncNow() async {
+    calls.add('syncNow');
+    await holdSync?.future;
+    holdSync = null;
+    return state;
+  }
+
+  @override
+  Future<void> answerMerge(SyncMergeAnswer answer) async =>
+      calls.add('answerMerge ${answer.name}');
+
+  @override
+  Future<void> sendEverythingAgain() async => calls.add('sendEverythingAgain');
+
+  @override
+  Future<SyncRecordActionOutcome> useServerVersion(
+    SyncCollection collection,
+    String wireId,
+  ) async {
+    calls.add('useServerVersion ${collection.name}/$wireId');
+    return outcome;
+  }
+
+  @override
+  Future<SyncRecordActionOutcome> restoreMyVersion(
+    SyncCollection collection,
+    String wireId,
+  ) async {
+    calls.add('restoreMyVersion ${collection.name}/$wireId');
+    return outcome;
   }
 }

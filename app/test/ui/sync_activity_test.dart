@@ -5,89 +5,28 @@ import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/sync/engine/sync_engine.dart';
 import 'package:alkion/sync/engine/sync_storage.dart';
 import 'package:alkion/sync/scheduler.dart';
+import 'package:alkion/theme/alkion_icon.dart';
+import 'package:alkion/theme/motion.dart';
+import 'package:alkion/ui/alkion_recovery/recovery_format.dart';
+import 'package:alkion/ui/profile_rows.dart';
 import 'package:alkion/ui/sync/sync_activity.dart';
 import 'package:alkion/ui/sync/sync_activity_rows.dart';
 import 'package:alkion/ui/sync/sync_profile_section.dart';
 import 'package:alkion/ui/sync/sync_record_mark.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
 
 import '../support/app_fonts.dart';
+import '../support/layout_expect.dart';
 import 'sync_ui_support.dart';
 
 // Sync engine plan C6: what the user sees of sync, over a fake engine and
 // scheduler. Test names carry the plan's acceptance IDs.
 
 final l = lookupAppLocalizations(const Locale('en'));
-
-/// The engine and scheduler as the screens use them, driven by the test.
-final class FakeSource implements SyncActivitySource {
-  FakeSource({
-    this.state = const SyncSchedulerState(phase: SyncSchedulerPhase.idle),
-  });
-
-  @override
-  SyncSchedulerState state;
-  final _states = StreamController<SyncSchedulerState>.broadcast();
-  final _applied = StreamController<List<SyncAppliedRecord>>.broadcast();
-  SyncActivitySnapshot snapshot = const SyncActivitySnapshot(
-    status: SyncStatus(waiting: 0, marks: []),
-    records: [],
-  );
-  SyncRecordActionOutcome outcome = SyncRecordActionOutcome.done;
-  final calls = <String>[];
-  int reads = 0;
-
-  void emit(SyncSchedulerState next) {
-    state = next;
-    _states.add(next);
-  }
-
-  void apply(List<SyncAppliedRecord> records) => _applied.add(records);
-
-  @override
-  Stream<SyncSchedulerState> get states => _states.stream;
-  @override
-  Stream<List<SyncAppliedRecord>> get applied => _applied.stream;
-
-  @override
-  Future<SyncActivitySnapshot> read() async {
-    reads++;
-    return snapshot;
-  }
-
-  @override
-  Future<SyncSchedulerState> syncNow() async {
-    calls.add('syncNow');
-    return state;
-  }
-
-  @override
-  Future<void> answerMerge(SyncMergeAnswer answer) async =>
-      calls.add('answerMerge ${answer.name}');
-
-  @override
-  Future<void> sendEverythingAgain() async => calls.add('sendEverythingAgain');
-
-  @override
-  Future<SyncRecordActionOutcome> useServerVersion(
-    SyncCollection collection,
-    String wireId,
-  ) async {
-    calls.add('useServerVersion ${collection.name}/$wireId');
-    return outcome;
-  }
-
-  @override
-  Future<SyncRecordActionOutcome> restoreMyVersion(
-    SyncCollection collection,
-    String wireId,
-  ) async {
-    calls.add('restoreMyVersion ${collection.name}/$wireId');
-    return outcome;
-  }
-}
 
 SyncRecordNotes notesOf(
   SyncLocalKind kind,
@@ -123,11 +62,12 @@ void main() {
     sources.dispose();
   });
 
-  Widget host(Widget child) => syncApp(
+  Widget host(Widget child, {String locale = 'en'}) => syncApp(
     ChangeNotifierProvider<SyncActivity?>.value(
       value: activity,
       child: Scaffold(body: SingleChildScrollView(child: child)),
     ),
+    locale: locale,
   );
 
   Widget rows({List<String>? log}) => SyncActivityRows(
@@ -135,6 +75,35 @@ void main() {
     onChangeServer: () => log?.add('changeServer'),
     onDisconnect: () => log?.add('disconnect'),
   );
+
+  /// Profile's Server group around the sync parts, without its server row.
+  Widget server({List<String>? log, String label = 'Server'}) => ProfileGroup(
+    label: label,
+    heading: SyncGroupLabel(label),
+    children: [rows(log: log)],
+  );
+
+  void synced({DateTime? at, int waiting = 0, int unread = 0}) =>
+      source.snapshot = SyncActivitySnapshot(
+        status: SyncStatus(
+          lastSuccessAt: at,
+          waiting: waiting,
+          unread: unread,
+          marks: const [],
+        ),
+        records: const [],
+      );
+
+  final status = find.byKey(const Key('sync-status'));
+  final refresh = find.byKey(const Key('sync-refresh'));
+
+  /// What the label line says at its end.
+  String statusText(WidgetTester tester) => tester
+      .widget<RichText>(
+        find.descendant(of: status, matching: find.byType(RichText)),
+      )
+      .text
+      .toPlainText();
 
   Future<void> settle(WidgetTester tester) async {
     for (var i = 0; i < 4; i++) {
@@ -149,93 +118,357 @@ void main() {
       caseSensitive: false,
     );
     for (final widget in find.byType(Text).evaluate()) {
-      final text = (widget.widget as Text).data ?? '';
+      final shown = widget.widget as Text;
+      final text = shown.data ?? shown.textSpan!.toPlainText();
       expect(claim.hasMatch(text), isFalse, reason: text);
     }
   }
 
   group('Profile rows', () {
-    testWidgets('E-A31 last success, the changes waiting (frozen and edited '
-        'but not read yet) and Sync now; never "everything is synced"', (
-      tester,
-    ) async {
-      final last = DateTime(2026, 12, 20, 9, 30);
-      source.snapshot = SyncActivitySnapshot(
-        status: SyncStatus(
-          lastSuccessAt: last,
-          waiting: 2,
-          unread: 1,
-          marks: const [],
-        ),
-        records: const [],
-      );
-      await tester.pumpWidget(host(rows()));
+    testWidgets('E-A31 A5 the label line says when it last synced, or the '
+        'changes waiting (frozen and edited but not read yet) with that '
+        'time; never "everything is synced"', (tester) async {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day, 14, 5);
+      synced(at: today);
+      await tester.pumpWidget(host(server()));
       await settle(tester);
-      expect(find.text(l.syncLastSynced), findsOneWidget);
-      expect(find.textContaining('2026'), findsOneWidget);
-      expect(find.text(l.syncWaitingCount(3)), findsOneWidget);
+      expect(statusText(tester), l.syncLastSyncedAt('14:05'));
       expect(find.byKey(const Key('sync-state')), findsNothing);
+      expect(find.byType(ProfileRow), findsNothing);
       expectNoCompletenessClaim();
 
-      // Nothing waiting still names a count, not a promise.
-      source.snapshot = const SyncActivitySnapshot(
-        status: SyncStatus(waiting: 0, marks: []),
-        records: [],
-      );
+      synced(at: today, waiting: 2, unread: 1);
       await activity.refresh();
       await settle(tester);
-      expect(find.text(l.syncLastSyncedNever), findsOneWidget);
-      expect(find.text(l.syncWaitingCount(0)), findsOneWidget);
-      expectNoCompletenessClaim();
+      expect(statusText(tester), '3\u00a0changes to send\u00a0· 14:05');
 
-      await tapKey(tester, 'sync-now');
+      synced(at: today, unread: 1);
+      await activity.refresh();
       await settle(tester);
-      expect(source.calls, ['syncNow']);
+      expect(statusText(tester), '1\u00a0change to send\u00a0· 14:05');
+      expectNoCompletenessClaim();
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('E-A31 syncing: the state says so and Sync now waits', (
-      tester,
-    ) async {
-      await tester.pumpWidget(host(rows()));
+    testWidgets('A5 before the first success it says so, and still names '
+        'the changes waiting', (tester) async {
+      await tester.pumpWidget(host(server()));
+      await settle(tester);
+      expect(statusText(tester), l.syncNotSyncedYet);
+
+      synced(waiting: 2);
+      await activity.refresh();
+      await settle(tester);
+      expect(
+        statusText(tester),
+        '2\u00a0changes to send\u00a0· ${l.syncNotSyncedYet}',
+      );
+      expectNoCompletenessClaim();
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('A5 a count that cannot be read is not shown, and with '
+        'nothing known the line says nothing', (tester) async {
+      final now = DateTime.now();
+      source.readFails = true;
+      sources.value = null;
+      sources.value = source;
+      await tester.pumpWidget(host(server()));
+      await settle(tester);
+      expect(status, findsNothing);
+      expect(refresh, findsOneWidget);
+
+      source.emit(
+        SyncSchedulerState(
+          phase: SyncSchedulerPhase.idle,
+          lastSuccessAt: DateTime(now.year, now.month, now.day, 14, 5),
+        ),
+      );
+      await settle(tester);
+      expect(statusText(tester), l.syncLastSyncedAt('14:05'));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    test('A5 the time is the clock today, else the date, with its year when '
+        'it is another one', () async {
+      for (final code in ['en', 'de', 'es', 'it']) {
+        await initializeDateFormatting(code);
+      }
+      final now = DateTime(2026, 12, 22, 0, 30);
+      String short(DateTime at, [String locale = 'en']) =>
+          fmtShortInstant(at, locale, now: now);
+      expect(short(DateTime(2026, 12, 22, 0, 5)), '00:05');
+      expect(short(DateTime(2026, 12, 21, 23, 55)), 'Dec\u00a021');
+      expect(short(DateTime(2026, 12, 21), 'de'), '21.\u00a0Dez.');
+      expect(short(DateTime(2026, 12, 21), 'es'), '21\u00a0dic');
+      expect(short(DateTime(2026, 12, 21), 'it'), '21\u00a0dic');
+      expect(short(DateTime(2025, 12, 22)), 'Dec\u00a022,\u00a02025');
+      // A stored UTC instant is read in local time.
+      expect(short(DateTime(2026, 12, 22, 0, 5).toUtc()), '00:05');
+    });
+
+    testWidgets('A6 the refresh button has a 48 dp target and a spoken name, '
+        'and starts one sync', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(host(server()));
+      await settle(tester);
+      expect(tester.getSize(refresh), const Size(48, 48));
+      expect(
+        tester.getSemantics(refresh),
+        isSemantics(
+          tooltip: l.syncSyncNow,
+          isButton: true,
+          isEnabled: true,
+          hasTapAction: true,
+        ),
+      );
+      // The status is one node, and its changes are not announced.
+      expect(find.semantics.byLabel(l.syncNotSyncedYet), findsOne);
+      expect(
+        find.semantics.byLabel(l.syncNotSyncedYet).evaluate().single,
+        isSemantics(label: l.syncNotSyncedYet, isLiveRegion: false),
+      );
+
+      // A second tap while the first is under way starts nothing.
+      final done = source.holdSync = Completer<void>();
+      await tester.tap(refresh);
+      await tester.tap(refresh);
+      await tester.pump();
+      await tester.tap(refresh);
+      await tester.pump();
+      expect(source.calls, ['syncNow']);
+      expect(statusText(tester), l.syncStateSyncing);
+      done.complete();
+      await settle(tester);
+      expect(statusText(tester), l.syncNotSyncedYet);
+      await tester.tap(refresh);
+      await settle(tester);
+      expect(source.calls, ['syncNow', 'syncNow']);
+      await tester.pumpWidget(const SizedBox());
+      semantics.dispose();
+    });
+
+    testWidgets('E-A31 A5 A6 a sync that runs on its own shows once, on the '
+        'label line, and the button waits', (tester) async {
+      synced(waiting: 2);
+      await tester.pumpWidget(host(server()));
       await settle(tester);
       source.emit(const SyncSchedulerState(phase: SyncSchedulerPhase.running));
       await settle(tester);
-      expect(find.text(l.syncStateSyncing), findsOneWidget);
-      final button = tester.widget<TextButton>(
-        find.descendant(
-          of: find.byKey(const Key('sync-now')),
-          matching: find.byType(TextButton),
-        ),
-      );
-      expect(button.onPressed, isNull);
+      expect(statusText(tester), l.syncStateSyncing);
+      expect(find.byKey(const Key('sync-state')), findsNothing);
+      expect(tester.widget<IconButton>(refresh).onPressed, isNull);
 
       // A cycle that ended reads the status again.
       final reads = source.reads;
+      synced();
       source.emit(const SyncSchedulerState(phase: SyncSchedulerPhase.idle));
       await settle(tester);
       expect(source.reads, greaterThan(reads));
-      expect(find.text(l.syncStateSyncing), findsNothing);
+      // The state stream runs outside the test's fake time.
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await settle(tester);
+      expect(statusText(tester), l.syncNotSyncedYet);
+      expect(tester.widget<IconButton>(refresh).onPressed, isNotNull);
       await tester.pumpWidget(const SizedBox());
     });
 
+    /// The icon's rotation matrix.
+    Matrix4 turn(WidgetTester tester) => tester
+        .widget<Transform>(
+          find
+              .ancestor(
+                of: find.descendant(
+                  of: refresh,
+                  matching: find.byType(AlkionIcon),
+                ),
+                matching: find.byType(Transform),
+              )
+              .first,
+        )
+        .transform;
+
+    testWidgets('A6 the icon turns one step per tick while a sync runs and '
+        'rests upright after it', (tester) async {
+      await tester.pumpWidget(host(server()));
+      await settle(tester);
+      expect(turn(tester), Matrix4.identity());
+      source.emit(const SyncSchedulerState(phase: SyncSchedulerPhase.running));
+      await tester.pump();
+      await tester.pump();
+      final seen = <Matrix4>[];
+      final frame = Motion.tick ~/ 4;
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(frame);
+        final now = turn(tester).clone();
+        if (seen.isEmpty || seen.last != now) seen.add(now);
+      }
+      expect(
+        seen.length,
+        inInclusiveRange(9, 12),
+        reason: '40 frames, four to a tick',
+      );
+      source.emit(const SyncSchedulerState(phase: SyncSchedulerPhase.idle));
+      await settle(tester);
+      expect(turn(tester), Matrix4.identity());
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('A6 under reduced motion the icon stands still', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures.allOn;
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await tester.pumpWidget(host(server()));
+      await settle(tester);
+      source.emit(const SyncSchedulerState(phase: SyncSchedulerPhase.running));
+      await tester.pump();
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(Motion.tick);
+        expect(turn(tester), Matrix4.identity());
+      }
+      expect(statusText(tester), l.syncStateSyncing);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    /// The group as one of the shell's kept-mounted tabs.
+    Widget tab({required bool shown}) => host(
+      IndexedStack(index: shown ? 0 : 1, children: [server(), const Text('x')]),
+    );
+
+    testWidgets('A6 in a hidden tab the icon asks for no frames', (
+      tester,
+    ) async {
+      await tester.pumpWidget(tab(shown: false));
+      await settle(tester);
+      source.emit(const SyncSchedulerState(phase: SyncSchedulerPhase.running));
+      // The button's own change to disabled ends; the turn would not.
+      await settle(tester);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+
+      // Shown while the sync still runs, it turns; hidden again, it stops.
+      await tester.pumpWidget(tab(shown: true));
+      await settle(tester);
+      expect(tester.binding.hasScheduledFrame, isTrue);
+      await tester.pumpWidget(tab(shown: false));
+      await settle(tester);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('A5 a tab shown again reads the changes waiting again, once', (
+      tester,
+    ) async {
+      await tester.pumpWidget(tab(shown: true));
+      await settle(tester);
+      expect(statusText(tester), l.syncNotSyncedYet);
+
+      await tester.pumpWidget(tab(shown: false));
+      await settle(tester);
+      final reads = source.reads;
+      synced(waiting: 2);
+      await tester.pumpWidget(tab(shown: true));
+      await settle(tester);
+      expect(statusText(tester), startsWith(l.syncChangesToSend(2)));
+      expect(source.reads, reads + 1);
+
+      // Another dependency changing is not a visit.
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await settle(tester);
+      expect(source.reads, reads + 1);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    for (final code in ['en', 'de', 'es', 'it']) {
+      testWidgets('A5 the label line holds at 320 and 412 dp, 1x and 2x, '
+          'in $code', (tester) async {
+        final t = lookupAppLocalizations(Locale(code));
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        tester.view.devicePixelRatio = 1;
+        for (final (width, scale) in [
+          (320.0, 1.0),
+          (320.0, 2.0),
+          (412.0, 1.0),
+          (412.0, 2.0),
+        ]) {
+          tester.view.physicalSize = Size(width, 800);
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          for (final (at, waiting, running) in [
+            (null, 0, false),
+            (null, 128, false),
+            (DateTime(2025, 12, 28), 0, false),
+            (DateTime(2025, 12, 28), 128, false),
+            (null, 0, true),
+          ]) {
+            final where = '$code ${width}dp ${scale}x $at $waiting $running';
+            await tester.pumpWidget(const SizedBox());
+            synced(at: at, waiting: waiting);
+            source.emit(
+              SyncSchedulerState(
+                phase: running
+                    ? SyncSchedulerPhase.running
+                    : SyncSchedulerPhase.idle,
+              ),
+            );
+            await activity.refresh();
+            await tester.pumpWidget(
+              host(server(label: t.syncGroup), locale: code),
+            );
+            await settle(tester);
+            expect(tester.takeException(), isNull, reason: where);
+            expect(status, findsOneWidget, reason: where);
+            expectNoSplitWords(tester, where: where);
+            for (final p in tester.renderObjectList<RenderParagraph>(
+              find.byType(RichText),
+            )) {
+              expect(p.didExceedMaxLines, isFalse, reason: where);
+            }
+            expect(
+              tester.getRect(status).overlaps(tester.getRect(refresh)),
+              isFalse,
+              reason: where,
+            );
+            expect(tester.getSize(refresh), const Size(48, 48), reason: where);
+          }
+        }
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
     testWidgets('E-A5 waiting to retry names the next try; the server\'s '
         'text shows under it', (tester) async {
-      await tester.pumpWidget(host(rows()));
+      await tester.pumpWidget(host(server()));
       await settle(tester);
       source.emit(
         SyncSchedulerState(
           phase: SyncSchedulerPhase.waitingToRetry,
-          nextAt: DateTime(2026, 12, 21, 14, 5),
+          nextAt: DateTime(2026, 1, 21, 14, 5),
           message: 'Maintenance until two.',
         ),
       );
       await settle(tester);
       expect(find.textContaining('Trying again at'), findsOneWidget);
+      expect(find.textContaining('2026'), findsOneWidget, reason: 'not today');
       expect(
         find.text(l.syncNoteServerSays('Maintenance until two.')),
         findsOneWidget,
       );
+      final now = DateTime.now();
+      source.emit(
+        SyncSchedulerState(
+          phase: SyncSchedulerPhase.waitingToRetry,
+          nextAt: DateTime(now.year, now.month, now.day, 14, 20),
+        ),
+      );
+      await settle(tester);
+      expect(find.text(l.syncStateRetryAt('14:20')), findsOneWidget);
       source.emit(
         const SyncSchedulerState(phase: SyncSchedulerPhase.waitingToRetry),
       );
@@ -273,7 +506,7 @@ void main() {
       testWidgets('E-A5 E-A22 paused (${reason.name}): the reason and the '
           'action that resolves it', (tester) async {
         final log = <String>[];
-        await tester.pumpWidget(host(rows(log: log)));
+        await tester.pumpWidget(host(server(log: log)));
         await settle(tester);
         source.emit(
           SyncSchedulerState(phase: SyncSchedulerPhase.paused, pause: reason),
@@ -282,8 +515,8 @@ void main() {
         expect(find.text(sentence), findsOneWidget);
         if (action == null) {
           expect(find.byKey(const Key('sync-paused-action')), findsNothing);
-          // Sync now asks the server again.
-          await tapKey(tester, 'sync-now');
+          // The refresh button asks the server again.
+          await tapKey(tester, 'sync-refresh');
           await settle(tester);
           expect(source.calls, ['syncNow']);
         } else {
@@ -296,22 +529,13 @@ void main() {
       });
     }
 
-    testWidgets('E-A25 Send everything again asks first and says what it '
-        'does', (tester) async {
-      await tester.pumpWidget(host(rows()));
+    testWidgets('A7 Send everything again is not offered in Profile', (
+      tester,
+    ) async {
+      synced(waiting: 2);
+      await tester.pumpWidget(host(server()));
       await settle(tester);
-      await tapKey(tester, 'sync-send-everything');
-      await settle(tester);
-      expect(find.text(l.syncSendEverythingAgainBody), findsOneWidget);
-      await tester.tap(find.text(l.commonCancel));
-      await settle(tester);
-      expect(source.calls, isEmpty);
-
-      await tapKey(tester, 'sync-send-everything');
-      await settle(tester);
-      await tester.tap(find.text(l.syncSendEverythingAgainConfirm));
-      await settle(tester);
-      expect(source.calls, ['sendEverythingAgain']);
+      expect(find.text(l.syncSendEverythingAgain), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -325,7 +549,7 @@ void main() {
           ], collection: SyncCollection.settings),
         ],
       );
-      await tester.pumpWidget(host(rows()));
+      await tester.pumpWidget(host(server()));
       await settle(tester);
       expect(find.text(l.syncSettingsNotesTitle), findsOneWidget);
       expect(find.text(l.syncMarkRejected), findsOneWidget);
@@ -457,6 +681,16 @@ void main() {
       await tester.tap(find.text(l.syncSendEverythingAgain).last);
       await settle(tester);
       expect(find.text(l.syncSendEverythingAgainBody), findsOneWidget);
+      expect(source.calls, isEmpty, reason: 'not before the confirm');
+      await tester.tap(find.text(l.commonCancel));
+      await settle(tester);
+      expect(find.text(l.syncSendEverythingAgainBody), findsNothing);
+      expect(source.calls, isEmpty);
+
+      await open(tester, RecordKind.exercise);
+      await tester.tap(find.text(l.syncSendEverythingAgain).last);
+      await settle(tester);
+      expect(source.calls, isEmpty);
       await tester.tap(find.text(l.syncSendEverythingAgainConfirm));
       await settle(tester);
       expect(source.calls, ['sendEverythingAgain']);
