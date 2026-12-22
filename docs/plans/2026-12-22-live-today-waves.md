@@ -1,6 +1,6 @@
 # Clear live exercises, a new ruler, a flat Today hero and the dither background
 
-2026-12-22 · Standard lane · **Approved** (owner, 2026-12-22, from a moving mockup: "I like the new ruler and also smooth tape, everything right now"). Branch `feat/live-today-waves-20261222` from main `a8ee89a4`. `lib/`, `test/` and `shaders/` paths are relative to `app/`.
+2026-12-22 · Standard lane · **Done** (approved by the owner, 2026-12-22, from a moving mockup: "I like the new ruler and also smooth tape, everything right now"). Branch `feat/live-today-waves-20261222` from main `a8ee89a4`. `lib/`, `test/` and `shaders/` paths are relative to `app/`.
 Parent: [Today in the shared look](2026-12-17-today-ui.md) (this plan replaces the hero part of its D4) and [Live workout fixes](2026-12-18-live-workout-usability.md) (its flat open set stays).
 
 ## Outcome and why
@@ -26,7 +26,7 @@ Parent: [Today in the shared look](2026-12-17-today-ui.md) (this plan replaces t
 
   In the light theme no place goes over 7 %. The owner lowered every value twice after seeing the builds on the phone (they began at 18, 10, 4 and 12 %).
 - **D6 Steps, not frames.** The field advances ten times a second, in line with the app's stepped motion, as one low-resolution image drawn scaled up; a frame between two steps only draws that image. It holds still while a page scrolls or a tab or route moves, and stops when the screen is covered, the app is in the background or battery saver is on. Reduced motion shows one still field.
-- **D7 Fallback.** T5 measures on the owner's phone. If A9 fails, the step rate goes down (5, then 2 a second), then the field stays still on the screens with the body figure. The look does not change; the choice is reported.
+- **D7 Fallback.** T5 measured on the owner's phone; no fallback was needed. Had A9 failed, the step rate would have gone down (5, then 2 a second), then the field would have stood still on the screens with the body figure.
 - **D8 The figure on the waves.** The body view already draws on a transparent surface, so T4 first tries it without a fill, with the waves behind it. If that shows seams or costs frames, the waves fade out around the figure, as in the mockup.
 - **D9 The status bar** always shows the waves: a scrolled page is cut off below it. (Until the owner's word on the phone build, an opaque strip covered it while a page was scrolled.)
 - **D10 The ruler** keeps today's layout, size and gestures, with these changes:
@@ -82,6 +82,7 @@ Proposed on 2026-12-22; the ruler (D10) and the stronger live header added the s
 | T3 Today hero | Done | `8c28a418`, `70d4716a`, `e152de21`, `20eec975` | PASS with findings, fixed |
 | T4 Waves | Done | `3caa90ae`, `95031fb5`, `9b69dbea`, `28b3ebe9` | PASS with findings, fixed |
 | T5 Phone record | Done, with the gaps below | `be44306f` built | |
+| Owner's changes | Done | `31a6a6ec`, `b0ad1317`, `e622267c` | PASS |
 | T6 Docs | Done | | docs only |
 
 - `make -C app test` at `be44306f`: 5,904 passed, 3 skipped, 0 failed. `make -C app analyze`: no issues. `make -C app format`: no change. The re-check of the last fixes (`e35139a3..be44306f`): PASS.
@@ -104,4 +105,8 @@ The owner's phone at 120 Hz, charging, thermal status normal; release-mode build
 - D7: no fallback needed, since no tab change draws fewer frames.
 - Not done: rest was measured for 25 to 45 seconds, not five minutes; battery drain (the phone was charging); battery saver; the light theme on the phone.
 
-Next: the owner's look at it in real use, battery included. Then the two build switches become plain values and the unused `WCard` goes.
+### After the phone record, 2026-12-22
+
+- The owner saw the builds on the phone and asked for quieter waves (D5, twice) and for the waves behind the status bar at all times (D9). `b0ad1317` clips the tabs below the status bar in place of the strip; `e622267c` drops the switch that stopped the waves behind Plan's day view and editors. Review: PASS. The owner accepted the build of `e622267c` ("now it's perfect").
+- Ten steps a second and the see-through figure stay: the two build switches are gone, and so is the unused `WCard`.
+- The record's figures at rest were taken before these changes; the waves now also step behind Plan's day view and editors.
