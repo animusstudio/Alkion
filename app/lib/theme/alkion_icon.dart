@@ -54,6 +54,8 @@ enum AlkionGlyph {
   eyeClosed('eye-closed'),
   info('info-circle'),
   list('list'),
+  // Exercises done as a superset.
+  link('link'),
   imageUnavailable('media-image-xmark'),
   bicycle('bicycle'),
   run('running'),
