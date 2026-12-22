@@ -22,7 +22,7 @@ and run every local Flutter/Dart command through Make from the repository root:
 make -C app get
 make -C app alkion-toolchain
 make -C app analyze
-make -C app test TEST=--concurrency=2
+make -C app test   # full suite as bundles (tool/test_bundles.dart)
 make -C app test TEST=test/path/to/focused_test.dart
 make -C app format
 make -C app build
