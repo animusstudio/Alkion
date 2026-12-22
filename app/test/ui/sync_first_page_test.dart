@@ -4,6 +4,7 @@ import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/recovery/restore.dart';
 import 'package:alkion/ui/alkion_recovery/first_start_screen.dart';
 import 'package:alkion/ui/sync/sync_entry.dart';
+import 'package:alkion/widgets/alkion_brand.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -66,7 +67,7 @@ void main() {
     expect(find.text(l.syncStartOnPhone), findsOneWidget);
     expect(find.text(l.syncSignIn), findsOneWidget);
     expect(find.text(l.syncRestoreBackup), findsOneWidget);
-    expect(find.text(l.syncFirstBody), findsOneWidget);
+    expect(find.text(l.alkionEntryTitle), findsOneWidget);
 
     await tapKey(tester, 'first-sync-sign-in');
     await tester.pump(const Duration(seconds: 1));
@@ -84,6 +85,27 @@ void main() {
     expect(calls, isEmpty);
     await rig.close(disposeController: false);
   });
+
+  for (final size in const [Size(412, 892), Size(1280, 800)]) {
+    testWidgets('A1: the first page is one centred block at '
+        '${size.width.round()} dp', (tester) async {
+      reduceMotion(tester);
+      setView(tester, size);
+      final rig = SyncRig(tester);
+      await tester.pumpWidget(
+        page(
+          syncEntry: SyncEntry(controller: rig.controller, start: () async {}),
+          calls: [],
+          documents: FakeDocuments(Directory.systemTemp),
+        ),
+      );
+      await tester.pump();
+      expectCentredBlock(tester, find.byKey(const Key('first-restore')));
+      expect(tester.getSize(find.byType(AlkionArm)).width, 216);
+      expect(find.byType(AlkionBrandName), findsOneWidget);
+      await rig.close(disposeController: false);
+    });
+  }
 
   testWidgets('Start on this phone starts the local profile', (tester) async {
     reduceMotion(tester);
@@ -252,6 +274,7 @@ void main() {
       expect(find.text(l.syncStartOnPhone), findsOneWidget);
       expect(find.text(l.syncSignIn), findsOneWidget);
       expect(find.text(l.syncRestoreBackup), findsOneWidget);
+      expectWholeText(tester, where: locale);
       expect(tester.takeException(), isNull);
       await rig.close(disposeController: false);
     });

@@ -6,6 +6,29 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## A centred first page and sign-in, and a one-row Server group: host checks, 2026-12-22
+
+[Plan](../plans/2026-12-22-sign-in-and-server-look.md) T1 and T2, branch
+`feat/sign-in-look-20261222` (baseline `fc855e4d`), code at `d48f0b57`.
+
+- PASS on the host at `d48f0b57`: `make -C app test` (5,944 passed, 4 skipped),
+  `make -C app analyze`, `make -C app format`.
+- What was checked: the logo, title and form are centred on the first page and every sign-in
+  page, stay whole at 320 dp and 2.0 text in English, Italian, German and Spanish, and keep
+  the form in reach with the keyboard open; the form does not move when the countdown or
+  the progress row comes or goes; the first page's choices, the interrupted restore and the
+  sign-in steps behave as before (A1 to A4). Profile's Server group is its label line and one
+  row; the line shows each sync state, the refresh starts one sync at a time, its icon rests
+  in a hidden tab, and Send everything again is only in the sheet of a record missing on the
+  server (A5 to A7).
+- The check for split words missed splits in display text. Corrected, it also found the
+  shared dialog title, Plan's editor header and the Workload title; all are fixed.
+- With main merged in (`212d429e`): `make -C app test` (5,973 passed, 4 skipped), analyze and
+  format PASS. The owner used that release-mode build on their phone and accepted it.
+- Limits: the first page shows only on a new install, so it was not seen on the phone, and
+  the username and code pages were not recorded as checked there. No password manager or
+  screen reader was tried.
+
 ## Common exercises, shorter names and saved data across bundles: host checks, 2026-12-22
 
 Plans: [common exercises and shorter names](../plans/2026-12-22-catalog-basics-names.md) and

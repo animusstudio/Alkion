@@ -22,6 +22,14 @@ class Motion {
 
   static const curve = Cubic(0.23, 1, 0.32, 1);
 
+  /// The first page's choices over the whole opening, [entryIntro] and then
+  /// [base]: nothing while the material plays, then the fade.
+  static final entryRevealCurve = Interval(
+    entryIntro.inMicroseconds / (entryIntro + base).inMicroseconds,
+    1,
+    curve: curve,
+  );
+
   /// Exits: [curve] flipped, so a reversing animation leaves on the same
   /// ease-out it entered on and has no dead start. Use it as `reverseCurve`
   /// or `switchOutCurve`.
@@ -86,6 +94,10 @@ class Motion {
   /// One pass of the glyph skeleton's loading band, 42 [tick]s. It runs only
   /// while a real load is pending.
   static const glyphSweep = Duration(milliseconds: 1400);
+
+  /// One turn of an icon that turns while its work runs, 36 [tick]s of 10
+  /// degrees.
+  static const turn = Duration(milliseconds: 1200);
 
   /// The longest centre-out glyph wave, 15 [tick]s: a whole screen or a
   /// large figure. A smaller one is done sooner.

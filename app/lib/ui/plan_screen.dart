@@ -13,6 +13,7 @@ import '../theme/alkion_icon.dart';
 import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
+import '../widgets/fit_label.dart';
 import '../widgets/pending_input.dart';
 import '../widgets/swap_fade.dart';
 import '../widgets/text_motion.dart';
@@ -270,8 +271,11 @@ class PlanScreenState extends State<PlanScreen> {
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: Text(
+                        child: FitLabel(
                           _titleOf(l),
+                          maxLines: 6,
+                          minScale: .5,
+                          ellipsisLines: 6,
                           style: WorkoutType.display(
                             size: 22,
                             weight: FontWeight.w500,

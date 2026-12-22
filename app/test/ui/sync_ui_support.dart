@@ -1,13 +1,22 @@
+import 'dart:async';
+
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/sync/connection.dart';
 import 'package:alkion/sync/core/secret_store.dart';
+import 'package:alkion/sync/engine/sync_engine.dart';
+import 'package:alkion/sync/engine/sync_storage.dart';
+import 'package:alkion/sync/scheduler.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
+import 'package:alkion/ui/sync/sync_activity.dart';
 import 'package:alkion/ui/sync/sync_entry.dart';
+import 'package:alkion/widgets/alkion_brand.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/layout_expect.dart';
 import '../sync/sign_in_support.dart';
 
 Widget syncApp(Widget home, {String locale = 'en'}) => MaterialApp(
@@ -22,6 +31,43 @@ Widget syncApp(Widget home, {String locale = 'en'}) => MaterialApp(
   supportedLocales: AppLocalizations.supportedLocales,
   home: home,
 );
+
+/// A view with a phone's status and navigation bars, reset after the test.
+void setView(WidgetTester tester, Size size, {double keyboard = 0}) {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  tester.view.viewPadding = const FakeViewPadding(top: 44, bottom: 24);
+  tester.view.padding = FakeViewPadding(top: 44, bottom: keyboard > 0 ? 0 : 24);
+  tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+  addTearDown(tester.view.reset);
+}
+
+/// The arm and everything down to [last] are one block in the middle of what
+/// the system bars leave, in both directions.
+void expectCentredBlock(WidgetTester tester, Finder last) {
+  final view = tester.view, size = view.physicalSize;
+  final arm = tester.getRect(find.byType(AlkionArm));
+  final end = tester.getRect(last);
+  expect(arm.center.dx, closeTo(size.width / 2, .5));
+  expect(end.center.dx, closeTo(size.width / 2, .5));
+  expect(
+    (arm.top + end.bottom) / 2,
+    closeTo((view.padding.top + size.height - view.padding.bottom) / 2, .5),
+  );
+}
+
+/// No word is split, and no text is cut short by an ellipsis or a line limit.
+void expectWholeText(WidgetTester tester, {String? where}) {
+  expectNoSplitWords(tester, where: where);
+  for (final element in find.byType(RichText).evaluate()) {
+    final text = element.renderObject! as RenderParagraph;
+    expect(
+      text.didExceedMaxLines,
+      isFalse,
+      reason: '$where: ${text.text.toPlainText()}',
+    );
+  }
+}
 
 /// Pumps until [done], letting real socket I/O progress between frames.
 Future<void> waitUntil(
@@ -114,5 +160,80 @@ final class _Guarded implements SyncSecretStore {
   Future<void> delete(SyncSecretKey key) async {
     if (failDelete) throw const SyncSecretStoreUnavailable();
     await inner.delete(key);
+  }
+}
+
+/// The engine and scheduler as the screens use them, driven by the test.
+final class FakeSource implements SyncActivitySource {
+  FakeSource({
+    this.state = const SyncSchedulerState(phase: SyncSchedulerPhase.idle),
+  });
+
+  @override
+  SyncSchedulerState state;
+  final _states = StreamController<SyncSchedulerState>.broadcast();
+  final _applied = StreamController<List<SyncAppliedRecord>>.broadcast();
+  SyncActivitySnapshot snapshot = const SyncActivitySnapshot(
+    status: SyncStatus(waiting: 0, marks: []),
+    records: [],
+  );
+  SyncRecordActionOutcome outcome = SyncRecordActionOutcome.done;
+  final calls = <String>[];
+  int reads = 0;
+  bool readFails = false;
+
+  /// Holds [syncNow] until completed.
+  Completer<void>? holdSync;
+
+  void emit(SyncSchedulerState next) {
+    state = next;
+    _states.add(next);
+  }
+
+  void apply(List<SyncAppliedRecord> records) => _applied.add(records);
+
+  @override
+  Stream<SyncSchedulerState> get states => _states.stream;
+  @override
+  Stream<List<SyncAppliedRecord>> get applied => _applied.stream;
+
+  @override
+  Future<SyncActivitySnapshot> read() async {
+    reads++;
+    if (readFails) throw StateError('store in recovery');
+    return snapshot;
+  }
+
+  @override
+  Future<SyncSchedulerState> syncNow() async {
+    calls.add('syncNow');
+    await holdSync?.future;
+    holdSync = null;
+    return state;
+  }
+
+  @override
+  Future<void> answerMerge(SyncMergeAnswer answer) async =>
+      calls.add('answerMerge ${answer.name}');
+
+  @override
+  Future<void> sendEverythingAgain() async => calls.add('sendEverythingAgain');
+
+  @override
+  Future<SyncRecordActionOutcome> useServerVersion(
+    SyncCollection collection,
+    String wireId,
+  ) async {
+    calls.add('useServerVersion ${collection.name}/$wireId');
+    return outcome;
+  }
+
+  @override
+  Future<SyncRecordActionOutcome> restoreMyVersion(
+    SyncCollection collection,
+    String wireId,
+  ) async {
+    calls.add('restoreMyVersion ${collection.name}/$wireId');
+    return outcome;
   }
 }

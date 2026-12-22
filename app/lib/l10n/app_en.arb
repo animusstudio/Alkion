@@ -1213,7 +1213,6 @@
       }
     }
   },
-  "alkionFirstStartBody": "Start fresh or bring your workouts from a backup. No account needed.",
   "alkionFirstRestoreTitle": "Restore backup",
   "alkionFirstRestoreConfirm": "Restore this backup on this device? Its workouts and plans will be available here.",
   "alkionFirstResumeBody": "Finish the restore to get your data back. Nothing from your earlier attempt was lost.",
@@ -1891,11 +1890,10 @@
   "@plainWorkoutWarmupTag": {
     "description": "Tag for a warm-up set in a set row."
   },
-  "syncFirstBody": "Your workouts stay on this phone. Sign in to a server if you want to connect it.",
   "syncStartOnPhone": "Start on this phone",
   "syncSignIn": "Sign in",
   "syncRestoreBackup": "Restore a backup",
-  "syncSignInIntro": "Sign in to a server to connect this phone to it. Your workouts stay on this phone either way.",
+  "syncSignInIntro": "Connect this phone to your server.",
   "syncAdvanced": "Advanced",
   "syncServerAddress": "Server address",
   "syncContinue": "Continue",
@@ -1924,7 +1922,7 @@
   "syncBrowserWaiting": "Waiting for the browser…",
   "syncBrowserOffered": "This server asks for a sign-in step this version of Alkion can’t show. You can sign in with the browser instead.",
   "syncConnectedTitle": "Connected",
-  "syncConnectedBody": "This phone is connected to {server}. Your workouts stay on this phone.",
+  "syncConnectedBody": "This phone is connected to {server}.",
   "@syncConnectedBody": {
     "placeholders": {
       "server": {
@@ -1955,7 +1953,7 @@
   "syncErrorLocalStore": "Couldn’t save the connection on this phone.",
   "syncErrorInvalidResponse": "The server sent an answer Alkion can’t read.",
   "syncSignInAgainTitle": "Sign in again",
-  "syncSignInAgainBody": "Your sign-in on {server} has ended. Sign in again to keep using it. Everything on this phone is kept.",
+  "syncSignInAgainBody": "Your sign-in on {server} has ended. Everything on this phone is kept.",
   "@syncSignInAgainBody": {
     "placeholders": {
       "server": {
@@ -2015,11 +2013,17 @@
   "syncActionRefused": "The server's version cannot be shown yet. It is kept on this phone.",
   "syncActionNothingToRestore": "There is no earlier version of yours to bring back.",
   "syncActionFailed": "That did not work. Nothing changed. Try again later.",
-  "syncLastSynced": "Last synced",
-  "syncLastSyncedNever": "Not yet",
-  "syncWaitingTitle": "Waiting to send",
-  "syncWaitingCount": "{count, plural, =1{1\u00a0change} other{{count}\u00a0changes}}",
-  "@syncWaitingCount": {
+  "syncLastSyncedAt": "Last synced {time}",
+  "@syncLastSyncedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "syncNotSyncedYet": "Not synced yet",
+  "syncChangesToSend": "{count, plural, =1{1\u00a0change to send} other{{count}\u00a0changes to send}}",
+  "@syncChangesToSend": {
     "placeholders": {
       "count": {
         "type": "int"

@@ -17,6 +17,8 @@ import '../domains/local_screen_harness.dart' show settleReal;
 import '../files/fake_documents.dart';
 import 'first_start_restore_test.dart' show firstActionReady, openFirstChoices;
 import '../../support/app_fonts.dart';
+import '../../ui/sync_ui_support.dart'
+    show expectCentredBlock, expectWholeText, setView;
 
 Widget _app(
   Widget home, {
@@ -87,9 +89,6 @@ void main() {
         );
         await tester.pump();
         expect(find.byKey(const Key('first-sync-sign-in')), findsNothing);
-        // The body does not mention a sign-in that is not offered.
-        expect(find.text(l.alkionFirstStartBody), findsOneWidget);
-        expect(find.text(l.syncFirstBody), findsNothing);
         expect(find.byKey(const Key('first-start-local')), findsOneWidget);
         expect(find.byKey(const Key('first-restore')), findsOneWidget);
         expect(
@@ -135,7 +134,7 @@ void main() {
       final viewport = tester.getRect(find.byType(SingleChildScrollView));
       expect(position().pixels, 0);
       expect(
-        tester.getRect(find.byType(AlkionBrandLockup)).top,
+        tester.getRect(find.byType(AlkionArm)).top,
         greaterThanOrEqualTo(viewport.top),
       );
       final restore = find.byKey(const Key('first-restore'));
@@ -192,7 +191,7 @@ void main() {
           context.tokens.bg,
         );
         expect(find.byKey(const Key('first-start-local')), findsOneWidget);
-        expect(find.byType(AlkionBrandLockup), findsOneWidget);
+        expect(find.byType(AlkionBrandName), findsOneWidget);
         _completeParagraphs(tester);
       }
       await tester.pumpWidget(const SizedBox());
@@ -244,9 +243,11 @@ void main() {
               ),
             );
             await tester.pump();
-            expect(find.byType(AlkionBrandLockup), findsOneWidget);
+            expect(find.byType(AlkionBrandName), findsOneWidget);
             expect(find.text('Alkion'), findsOneWidget);
             expect(find.text('by Animus'), findsOneWidget);
+            expect(find.byType(AlkionArm), findsOneWidget);
+            expectWholeText(tester, where: '$locale $i');
             if (state.canStartLocal) {
               // No sync entry here: Sign in is not offered.
               expect(find.byKey(const Key('first-sync-sign-in')), findsNothing);
@@ -329,7 +330,7 @@ void main() {
       expect(localCalls, 0);
       expect(relaunches, 0);
       expect(root.existsSync(), isFalse);
-      expect(tester.widget<OutlinedButton>(restore).onPressed, isNotNull);
+      expect(tester.widget<TextButton>(restore).onPressed, isNotNull);
       final local = find.byKey(const Key('first-start-local'));
       await tester.ensureVisible(local);
       await tester.tap(local);
@@ -338,7 +339,7 @@ void main() {
       }
       expect(localCalls, 1);
       expect(tester.widget<FilledButton>(local).onPressed, isNull);
-      expect(tester.widget<OutlinedButton>(restore).onPressed, isNull);
+      expect(tester.widget<TextButton>(restore).onPressed, isNull);
       gate.complete();
       for (
         var i = 0;
@@ -355,7 +356,7 @@ void main() {
       await tester.ensureVisible(failure);
       _completeParagraphs(tester);
       expect(tester.widget<FilledButton>(local).onPressed, isNotNull);
-      expect(tester.widget<OutlinedButton>(restore).onPressed, isNotNull);
+      expect(tester.widget<TextButton>(restore).onPressed, isNotNull);
       expect(localCalls, 1);
       expect(relaunches, 0);
       expect(root.existsSync(), isFalse);
@@ -363,6 +364,35 @@ void main() {
       await tester.runAsync(() => temp.delete(recursive: true));
     },
   );
+
+  testWidgets('A1, A3: an interrupted restore is one centred block too', (
+    tester,
+  ) async {
+    setView(tester, const Size(412, 892));
+    await tester.pumpWidget(
+      _app(
+        FirstStartScreen(
+          service: RestoreService(Directory('/synthetic-unopened-target')),
+          state: FreshRestoreState(
+            canStartLocal: false,
+            pending: PendingRestore('rs-synthetic', {
+              'backup': {'container_sha256': List.filled(64, 'a').join()},
+              'staged': <String, Object?>{},
+            }),
+          ),
+          startLocal: () async {},
+          relaunch: () async {},
+        ),
+      ),
+    );
+    await tester.pump();
+    final l = lookupAppLocalizations(const Locale('en'));
+    expect(find.text(l.alkionRestoreInterruptedTitle), findsOneWidget);
+    expect(find.text(l.alkionFirstResumeBody), findsOneWidget);
+    expect(find.byKey(const Key('first-restore-details')), findsOneWidget);
+    expectCentredBlock(tester, find.byKey(const Key('first-restore-complete')));
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('normal phone first page shows its choices without scrolling', (
     tester,

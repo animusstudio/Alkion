@@ -13,9 +13,9 @@ class IconoirAssetsTest(unittest.TestCase):
         self.manifest = json.loads((generator.INPUT / 'manifest.json').read_text())
 
     def test_reproducible_subset_and_pinned_source_hashes(self):
-        self.assertEqual(len(self.manifest['assets']), 49)
+        self.assertEqual(len(self.manifest['assets']), 51)
         self.assertEqual(len(self.manifest['custom_assets']), 42)
-        self.assertEqual(generator.generate(check=True), 182)
+        self.assertEqual(generator.generate(check=True), 186)
         self.assertEqual(generator.outputs(), generator.outputs())
         self.assertEqual(self.manifest['revision'], '39834e3f193bc0cca2c36bebb6a650471977433d')
         self.assertEqual(self.manifest['license']['spdx'], 'MIT')

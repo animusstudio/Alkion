@@ -158,16 +158,9 @@ class AlkionSplashMark extends StatelessWidget {
 ///
 /// Uses only the foreground's alpha, so the same glyphs read in both themes.
 class AlkionBrandLockup extends StatelessWidget {
-  const AlkionBrandLockup({
-    super.key,
-    this.compact = false,
-    this.entry = false,
-  });
+  const AlkionBrandLockup({super.key, this.compact = false});
 
   final bool compact;
-
-  /// Cropped artwork is reserved for the first-use composition.
-  final bool entry;
 
   @override
   Widget build(BuildContext context) {
@@ -178,17 +171,14 @@ class AlkionBrandLockup extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (entry)
-              AlkionArm(width: compact ? 48 : 72)
-            else
-              Image.asset(
-                kAlkionForegroundAsset,
-                width: compact ? 56 : 88,
-                height: compact ? 56 : 88,
-                color: ink,
-                colorBlendMode: BlendMode.srcIn,
-                excludeFromSemantics: true,
-              ),
+            Image.asset(
+              kAlkionForegroundAsset,
+              width: compact ? 56 : 88,
+              height: compact ? 56 : 88,
+              color: ink,
+              colorBlendMode: BlendMode.srcIn,
+              excludeFromSemantics: true,
+            ),
             const SizedBox(width: 12),
             Flexible(
               child: Column(
@@ -222,6 +212,9 @@ class AlkionArm extends StatelessWidget {
   final int frame;
   final double width;
 
+  /// The artwork's height for each unit of its width.
+  static const heightRatio = 636 / 640;
+
   static String assetFor(int frame) => 'assets/icon/entry/arm-$frame.png';
 
   @override
@@ -229,7 +222,7 @@ class AlkionArm extends StatelessWidget {
     assetFor(frame),
     key: ValueKey('alkion-arm-$frame'),
     width: width,
-    height: width * 636 / 640,
+    height: width * heightRatio,
     color: context.tokens.text,
     colorBlendMode: BlendMode.srcIn,
     excludeFromSemantics: true,
@@ -237,26 +230,34 @@ class AlkionArm extends StatelessWidget {
   );
 }
 
-/// Only the character material changes; native lettering remains still.
-class AlkionOpeningBrand extends StatelessWidget {
-  const AlkionOpeningBrand({super.key, this.frame = 3});
-  final int frame;
+/// The app's name over its maker's, centred under the arm of the first page.
+class AlkionBrandName extends StatelessWidget {
+  const AlkionBrandName({super.key, this.size = 40});
+  final double size;
 
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      AlkionArm(frame: frame, width: 260),
-      const SizedBox(height: 28),
-      Text(
-        'Alkion',
-        style: WorkoutType.display(size: 36, color: context.tokens.text),
+  Widget build(BuildContext context) {
+    final ink = context.tokens.text;
+    return Semantics(
+      label: 'Alkion, by Animus',
+      child: ExcludeSemantics(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Alkion',
+              textAlign: TextAlign.center,
+              style: WorkoutType.display(size: size, color: ink),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'by Animus',
+              textAlign: TextAlign.center,
+              style: WorkoutType.body(size: 14, color: ink),
+            ),
+          ],
+        ),
       ),
-      const SizedBox(height: 4),
-      Text(
-        'by Animus',
-        style: WorkoutType.body(size: 14, color: context.tokens.text),
-      ),
-    ],
-  );
+    );
+  }
 }
