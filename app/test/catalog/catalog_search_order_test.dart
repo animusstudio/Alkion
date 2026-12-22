@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:alkion/catalog/catalog.dart';
 import 'package:alkion/catalog/catalog_loader.dart';
+import 'package:alkion/catalog/catalog_priority.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -75,6 +76,8 @@ void main() {
       'dumbbell lunge': 'dumbbell_forward_lunge',
       'floor press': 'barbell_floor_press',
       'rowing machine': 'rowing_ergometer',
+      'lower back': 'machine_back_extension',
+      'obliques': 'side_plank',
     };
     for (final MapEntry(key: query, value: key) in wanted.entries) {
       expect(order(english, query).first, key, reason: query);
@@ -104,5 +107,35 @@ void main() {
     expect(own, greaterThan(10));
     expect(targets.take(own), everyElement(isTrue));
     expect(order(english, 'chest'), contains('chest_supported_dumbbell_row'));
+  });
+
+  test('every ordered key is in the bundle, except the ones it lacks', () {
+    final held = {for (final v in english.bundle.variants.values) v.key};
+    final named = {
+      ...catalogPriority.keys,
+      ...catalogQueryLeads.values.expand((k) => k),
+    };
+    // A renamed or dropped key would lose its place without this list.
+    expect(named.difference(held), {
+      'bar_hang',
+      'barbell_bench_press',
+      'barbell_curl',
+      'barbell_pendlay_row',
+      'barbell_preacher_curl',
+      'bench_dip',
+      'close_grip_push_up',
+      'concentration_curl',
+      'dumbbell_bench_press',
+      'dumbbell_hammer_curl',
+      'dumbbell_preacher_curl',
+      'ez_preacher_curl',
+      'floor_bicycle_crunch',
+    });
+  });
+
+  test('five exercises come before the family in the full result', () {
+    final rows = english.search('curl').rows;
+    expect(rows.take(5).map((h) => h.isNavigation), everyElement(isFalse));
+    expect(rows[5].isNavigation, isTrue);
   });
 }

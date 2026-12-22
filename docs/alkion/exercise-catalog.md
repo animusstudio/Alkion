@@ -137,10 +137,11 @@ personal names stay verbatim. Execution qualifiers remain part of the identity
 and matching contract. Search/index caches retain bundle, locale and profile
 identity.
 
-Words are compared by one search key, for names and queries alike: English
+Built-in words are compared by one search key, for names and queries alike: English
 plurals count as their singular (`sit ups`), two words the vocabulary also
 writes as one are joined (`dead lift`), and an unknown word made of two
 neighbouring vocabulary words is split (`situp`). Shown names never change.
+Custom exercise names match as plain text, without these rules.
 
 Results are ordered by how well the words match (exact, composed, prefix,
 spelling; then direct, canonical and current-language matches). Between equal
