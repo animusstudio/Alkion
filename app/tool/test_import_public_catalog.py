@@ -14,7 +14,7 @@ spec = importlib.util.spec_from_file_location(
 importer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(importer)
 
-# The approved export pair (plan 2026-11-23-public-catalog-bundle, part B).
+# The approved export pair (plan 2026-12-22-catalog-basics-names).
 APPROVED_EXPORT_DIGEST = '9055c07639a9f488355afa3c1fe100f9765abbacc9fbdd730c9ebc299f4fe61d'
 APPROVED_MANIFEST_SHA256 = '65d98d9922fd2a98541503bb3318e2be1e0f5aa15e5b3f21289048363fed11ea'
 

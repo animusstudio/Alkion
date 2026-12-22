@@ -92,9 +92,10 @@ Importing a different pair also means changing the three constants above first
 - the counts in this page and in `test/catalog/real_public_bundle_test.dart`;
 - the two rows `test/catalog/catalog_load_record.dart` names in its header;
 - the artwork review page, `python3 app/tool/prepare_artwork_library.py --write`
-  ([exercise media](exercise-media.md#numbered-local-review-library)); and
+  ([exercise media](exercise-media.md#numbered-local-review-library));
 - the names it replaces, added to `test/fixtures/catalog_earlier_names.txt` when a
-  published bundle showed them.
+  published bundle showed them; and
+- a section in the [acceptance record](acceptance.md).
 
 An exercise whose execution or measurement definition changes in any way (load
 policy, conventions, metrics) needs a new variant revision in the export: sets are

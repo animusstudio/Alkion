@@ -1,7 +1,7 @@
 # Alkion development and qualified driver handoff
 
-2026-12-22 · [Saved data across catalog bundles](../plans/2026-12-22-saved-data-across-catalogs.md) · Implemented; not yet published.
-2026-12-22 · [Common exercises and shorter names in the bundled catalog](../plans/2026-12-22-catalog-basics-names.md) · Implemented; export pair approved by the owner on 2026-12-22, not yet published.
+2026-12-22 · [Saved data across catalog bundles](../plans/2026-12-22-saved-data-across-catalogs.md) · Implemented; ships with the merge of the branch below.
+2026-12-22 · [Common exercises and shorter names in the bundled catalog](../plans/2026-12-22-catalog-basics-names.md) · Implemented; export pair approved 2026-12-22, ships with the merge of its branch.
 2026-12-22 · [Common exercises first in catalog search](../plans/2026-12-22-catalog-search-order.md) · Approved.
 2026-12-21 · [Sync engine: two-way sync with any server](../plans/2026-12-21-sync-engine.md) · Approved.
 2026-12-21 · [Sync connection: any server, the server's own sign-in](../plans/2026-12-21-sync-connection.md) · Done; its build flag is removed (sync engine plan E13), so it is in every build. Contract: [Alkion sync protocol](sync-protocol.md).
