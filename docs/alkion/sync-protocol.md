@@ -11,8 +11,8 @@ answers and downloads what changed on the server. Animus is one example of a
 server; a small self-hosted server with no sign-in at all is another.
 
 Status: version 1, a draft defined together with the app's sync work. The app
-speaks it, the six collections included, in builds made with the `ALKION_SYNC`
-flag; a default build sends and fetches nothing.
+speaks it, the six collections included, in every build; a profile with no
+signed-in server sends and fetches nothing.
 
 The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119 and RFC 8174.
 

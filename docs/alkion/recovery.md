@@ -70,9 +70,10 @@ When the store refuses with `legacy_profile_preserved`
   new empty root. A durable intent file (`.<appId>-preserved-intent`) is
   written first and resumed at launch if the app is killed mid-way. Nothing is
   deleted. The sibling journals (`.<appId>-notification-intents`,
-  `.<appId>-first-entry`) stay put. It is refused while a sign-in reservation
-  is pending. Animus must be attached again: the old attachment and pending
-  sends stay with the old profile.
+  `.<appId>-first-entry`) stay put; a leftover pending sign-in reservation of an
+  older build is renamed to `retained-<id>` inside its own journal directory,
+  bytes unchanged. A server must be connected again: the old connection's rows stay
+  with the old profile.
 - **Restore backup** is Start new followed by the first-start fresh restore. A
   restore never replaces a legacy-refused profile in place. The backup is
   verified before the root moves: one that is too old, or that the legacy
@@ -85,6 +86,11 @@ Removing the preserved copy, or downgrading, means uninstalling or clearing
 Alkion's storage, which wipes it.
 
 ## Animus server recovery
+
+*Retired 2026-12-22.* The Animus connection, the manual send and the recovery
+review described here no longer exist in the app ([disposition](legacy-retirement.md#animus-connection-and-manual-send-retirement-2026-12-22)).
+The tables stay in every profile, unread and unchanged. This section records
+what they held and how they behaved while the feature existed.
 
 The optional connection's server generation G is independent of the local store
 generation. Each prepared operation retains immutable origin O, original IDs,
@@ -223,7 +229,7 @@ deleted.
 * If that close fails, nothing is restored. *Reopen* shows the same runtime
   again only when the flush barrier itself refused, before any teardown
   (`AlkionRuntime.teardownBegan` is false). The close fence has already closed
-  the optional Animus connection, the workout sender and the recovery review,
+  the sync connection and its engine,
   so they stay closed in that runtime until the next launch; local use, the
   pause flush and the storage banner keep working. Once teardown began (the
   lifecycle observer and persistence callbacks are removed, notifications may
@@ -496,7 +502,7 @@ stays blocked.
 Process-kill proof is not physical power-loss proof. Android storage, share and
 background behavior are UNRUN in this T6 proof. It exercises separate-storage
 restore through the service and proof target; current first-use Restore backup
-is described in [connection](animus-connection.md#first-use-and-offline-behavior). An Alkion
+is described in [first use](../../app/README.md). An Alkion
 backup is not a complete legacy (Reps) backup. The T5 `IncomingQuarantine` seam
 was removed with the Reps transfer code on 2026-11-24
 ([owner gates](owner-gates.md#incoming-quarantine-wiring-t5t6-carry)); artifacts

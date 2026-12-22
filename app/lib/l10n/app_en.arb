@@ -1225,7 +1225,6 @@
     }
   },
   "alkionFirstStartBody": "Start fresh or bring your workouts from a backup. No account needed.",
-  "alkionFirstStartLocal": "Start new",
   "alkionFirstRestoreTitle": "Restore backup",
   "alkionFirstRestoreConfirm": "Restore this backup on this device? Its workouts and plans will be available here.",
   "alkionFirstResumeBody": "Finish the restore to get your data back. Nothing from your earlier attempt was lost.",
@@ -1265,46 +1264,7 @@
   "bodyFemaleArtwork": "Female artwork",
   "bodyRetryArtwork": "Reload artwork",
   "bodyLoadingArtwork": "Loading artwork…",
-  "animusConnect": "Connect to Animus",
-  "animusChangeAccount": "Change account",
-  "animusRestore": "Reconnect",
-  "animusConnectedAs": "Connected as {name}",
-  "animusConnected": "Connected to Animus",
-  "animusDetails": "Details",
-  "@animusConnectedAs": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "animusVerify": "Verify access",
-  "animusDisconnect": "Disconnect",
-  "animusAccount": "Account",
-  "animusDataSpace": "Data space",
-  "animusConfirm": "Confirm account and space",
-  "animusConfirmBody": "Confirm this account and data space before saving the connection and checking workout read access.",
-  "animusDisconnected": "Not connected. Workouts stay available locally.",
-  "animusAuthenticating": "Opening sign-in in your browser…",
-  "animusAwaitingConfirmation": "Signed in. Confirm the account and data space.",
-  "animusVerifying": "Checking workout read access…",
-  "animusVerified": "Workout read access verified.",
-  "animusAccessDenied": "Signed in, but workout read access was denied. Check your access or choose another account.",
-  "animusCancelled": "Connection cancelled. Local workouts are available.",
-  "animusMisconfigured": "Animus setup is unavailable. Local workouts are available.",
-  "animusSecureStorageUnavailable": "Secure storage is unavailable. Unlock your system key store and try again.",
-  "animusAccountChanged": "The account changed. Connect again and confirm the intended account.",
-  "animusSessionExpired": "Your session expired. Connect again.",
-  "animusOffline": "Offline. Check your connection and try again.",
-  "animusTimeout": "The request timed out. Try again.",
-  "animusServiceUnavailable": "Animus is temporarily unavailable. Try again later.",
-  "animusVerificationUnavailable": "Signed in, but the verification record is unavailable. Try again later.",
-  "animusInvalidResponse": "The connection could not be verified. Connect again or try later.",
-  "animusUnavailable": "Sign-in is unavailable. Try again.",
-  "animusSignInTimedOut": "Sign-in timed out before it was finished. Try again.",
-  "animusSignOutUnconfirmed": "Disconnected on this device. The server sign-out could not be confirmed.",
-  "animusDifferentAccount": "This profile is linked to a different Animus account. Connect with that account to continue.",
-  "animusSignInTitle": "Sign in to Animus",
+  "animusSignInTitle": "Sign in",
   "animusSignInUsername": "Username",
   "animusSignInPassword": "Password",
   "animusSignInShowPassword": "Show password",
@@ -1316,12 +1276,6 @@
   "animusSignInSubmit": "Sign in",
   "animusSignInIncorrect": "Username or password is incorrect.",
   "animusSignInCodeRejected": "That code didn't work. Enter the current code.",
-  "animusSignInRefused": "Sign-in couldn't be completed.",
-  "animusSignInUnreachable": "Can't reach the sign-in server. Check your connection and try again.",
-  "animusSignInNeedsBrowser": "This sign-in needs your browser.",
-  "animusSignInTryAgain": "Try again",
-  "animusSignInClose": "Close",
-  "animusSignInContinueInBrowser": "Continue in browser",
   "animusSignInTimeLeft": "{time} left",
   "@animusSignInTimeLeft": {
     "placeholders": {
@@ -1332,20 +1286,7 @@
     }
   },
   "animusSignInRunning": "Signing in…",
-  "animusSignInRefusedStatus": "Sign-in couldn't be completed. Try again.",
-  "animusSignInUnsupportedStatus": "This sign-in needs your browser. Connect again and choose Continue in browser.",
-  "animusDisconnectBody": "Disconnect on this device? Local workouts, drafts, pending changes and backups are kept.",
-  "animusReadOnly": "Send one workout at a time from History. Sending is manual; local workouts and backups remain available.",
-  "alkionEntryBody": "Sign in with Animus, or use Alkion without an account.",
-  "alkionEntrySignIn": "Get started",
-  "alkionEntryOffline": "Use without an account",
-  "alkionEntryUnavailable": "Sign-in isn't available right now.",
-  "alkionEntrySignupUnavailable": "Creating an account isn't available right now.",
-  "alkionEntryFailed": "Something went wrong. Try again or use Alkion without an account.",
-  "alkionOfflineTitle": "Use without an account",
-  "alkionEntryContinueOffline": "Continue without an account",
   "alkionEntryTitle": "Make every workout count.",
-  "alkionEntryJoin": "Don’t have an account? Join now",
   "trainingPreferences": "Training preferences",
   "trainingPreferencesHint": "Rep style and RIR update the active workout. Rest defaults apply to the next timer; saved targets stay unchanged.",
   "trainingRepEntry": "Rep entry",
@@ -1549,130 +1490,8 @@
   "catalogCustomExercise": "Custom exercise",
   "catalogNotIncludedTitle": "Exercise catalog unavailable",
   "catalogNotIncluded": "The exercise catalog isn't available, so you can't add exercises here.",
-  "animusSavedLocally": "Saved locally",
-  "animusSend": "Send to Animus",
-  "animusSendRetry": "Try again",
-  "animusSendVerifyCopy": "Verify sent copy",
-  "animusSendPreparing": "Preparing workout…",
-  "animusSendSending": "Sending to Animus…",
-  "animusSendSent": "Sent to Animus",
-  "animusSendSentVerified": "Sent to Animus · copy verified",
-  "animusSendUncertain": "Send result uncertain",
-  "animusSendNeedsReview": "Send needs review",
-  "animusSendUnsupported": "This workout stays on this device.",
-  "animusSendConfirmTitle": "Send to Animus?",
-  "animusSendConfirmBody": "{what}\n\nThe workout also stays on this device.",
-  "animusSendScope": "1 workout · Exercises: {exercises} · Sets: {sets}",
-  "animusSendConnectInProfile": "Connect in Profile to send this workout.",
-  "animusSendOpenProfile": "Open Profile",
-  "animusSendDifferentScope": "This selection belongs to another account or data space. Reconnect its original account and space to retry.",
-  "animusSendMissingTime": "The original finish time and timezone evidence are missing or inconsistent. This workout cannot be sent.",
-  "animusSendUnsupportedWorkout": "Only a workout finished in the app and not changed since can be sent. A workout edited in History or resumed after finishing stays on this device.",
-  "animusSendUnsupportedDefinition": "An exercise in this workout is in a form Animus does not take, such as an older or deleted exercise. The workout stays on this device.",
-  "animusSendInvalidValues": "Some recorded values cannot be represented exactly by Animus. They remain unchanged locally.",
-  "animusSendCapabilityMissing": "This Animus server does not take catalog workouts yet, or does not know this catalog version. The workout is kept; once Animus is updated, Try again sends the same request.",
-  "animusSendRecoveryBlocked": "Server history or restored send records need review. Kept selections stay blocked until their exact requests are reviewed.",
-  "animusSendAccessDenied": "Animus denied access. Check the account, data space and workout permissions in Profile before retrying.",
-  "animusSendDependencyFailed": "Animus refused part of this send, so its result is unresolved. The workout is kept.",
-  "animusSendNetwork": "The connection ended without a confirmed result. Retry this same selection to check or complete the send.",
-  "animusSendInvalidResponse": "Animus returned a response that could not be validated. Keep this selection and review the connection before retrying.",
-  "animusSendLocalUnavailable": "The local send record needs recovery or review. Keep the saved workout and retry after local recovery.",
-  "animusSendReadBackFailed": "Animus acknowledged the send, but its copy could not be verified. Verify the sent copy again; this does not create another workout.",
-  "animusSendCancelled": "Sending stopped after the connection changed or was cancelled. Any uncertain request is kept for the same selection.",
-  "animusSendTooLarge": "This workout is larger than Animus accepts. It stays on this device.",
-  "animusSendRetiredSendRecords": "This profile holds send records from an earlier version of the app, so its workouts cannot be sent to Animus. They stay on this device.",
-  "animusSendBusy": "Another send is still running. Try again when it ends.",
-  "animusSendConnectionBusy": "A selected workout is sending from History. Disconnecting stops further requests; an uncertain result is kept for retry.",
-  "animusSendOffline": "Can't reach Animus. Check your connection and try again.",
-  "animusSendSignInAgain": "Sign in again: tap Reconnect in Profile.",
-  "animusSendWrongAccount": "Wrong Animus account. Change it in Profile, then try again.",
-  "animusSendNeedsUpdate": "Animus needs an update. The workout is kept to send later.",
-  "animusSendFailed": "Couldn't send. Try again.",
-  "animusSendFailedDetails": "Couldn't send. See Details.",
-  "animusSendServerReason": "Reason from Animus: {reason}",
-  "@animusSendConfirmBody": {
-    "placeholders": {
-      "what": {
-        "type": "String"
-      }
-    }
-  },
-  "@animusSendServerReason": {
-    "placeholders": {
-      "reason": {
-        "type": "String"
-      }
-    }
-  },
-  "@animusSendScope": {
-    "placeholders": {
-      "exercises": {
-        "type": "int"
-      },
-      "sets": {
-        "type": "int"
-      }
-    }
-  },
-  "animusSendVerifyConfirmBody": "Verify the already-sent copy for this account and data space?\n\nAccount:\n{account}\n\nData space:\n{space}\n\nOriginal selection:\n{scope}\n\nThis checks the existing remote copy without creating another workout. Your local workout is kept.",
-  "@animusSendVerifyConfirmBody": {
-    "placeholders": {
-      "account": {
-        "type": "String"
-      },
-      "space": {
-        "type": "String"
-      },
-      "scope": {
-        "type": "String"
-      }
-    }
-  },
   "catalogArtworkDescription": "Exercise illustration",
   "catalogMediaUnavailable": "Image unavailable",
-  "animusRecoveryTitle": "Server history needs review",
-  "animusRecoveryOpen": "Review connection",
-  "animusRecoveryHide": "Hide review",
-  "animusRecoveryCompare": "Compare known copies",
-  "animusRecoveryAdopt": "Use reviewed view",
-  "animusRecoveryKept": "Your local workouts and earlier send evidence are kept. Missing copies have an unresolved outcome.",
-  "animusRecoveryCoverage": "Only known workout and exercise copies are compared. Coverage is incomplete; this is not a copy of the whole server.",
-  "animusRecoveryInventory": "Known copies: {count}",
-  "animusRecoveryCounts": "Unchanged: {unchanged} · Changed: {changed}\nPreviously acknowledged, now missing: {missing}\nMissing with uncertain history: {uncertain}",
-  "animusRecoveryCompared": "Comparison complete for these known copies. Older selections remain blocked.",
-  "animusRecoveryIncomplete": "This comparison is incomplete or outdated. Compare again before using it.",
-  "animusRecoveryAdoptBody": "Use this reviewed server view for new sends? Your saved workouts and earlier evidence are kept. Older selections and restored records with unknown send history remain blocked. This does not authorize a retry.",
-  "animusRecoveryAdopted": "Reviewed view in use",
-  "animusRecoveryWorking": "Reviewing known copies…",
-  "animusRecoveryDenied": "Access was denied. Confirm the original account, data space and permissions, then compare again. Denied access is not a missing copy.",
-  "animusRecoveryFailed": "The comparison could not be completed or used safely. Keep the saved workouts, check the connection or local recovery, then compare again.",
-  "animusRecoveryUnknownHistory": "Some restored workouts or exercises have no recoverable send history. They stay blocked until explicit reconciliation. New unrelated workouts can be sent after this review.",
-  "animusRecoveryRetry": "Retry reviewed request",
-  "animusRecoveryRetryBody": "Send one exact retained request for this selection? Server review is required. Animus decides whether it may run. This keeps the original request and identifiers; it does not resend other requests or authorize missing work.",
-  "animusRecoveryReviewedReply": "Animus acknowledged this exact reviewed request. Earlier evidence is kept. Other retained requests remain blocked.",
-  "@animusRecoveryInventory": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@animusRecoveryCounts": {
-    "placeholders": {
-      "unchanged": {
-        "type": "int"
-      },
-      "changed": {
-        "type": "int"
-      },
-      "missing": {
-        "type": "int"
-      },
-      "uncertain": {
-        "type": "int"
-      }
-    }
-  },
   "trainingMuscleTargets": "Muscle targets",
   "bodyZoomIn": "Zoom in",
   "bodyZoomOut": "Zoom out",
@@ -1883,10 +1702,6 @@
   "alkionLegacyProfileCopyCancelledBody": "Nothing was saved. Your data is unchanged.",
   "@alkionLegacyProfileCopyCancelledBody": {
     "description": "Dialog body when saving the copy was cancelled."
-  },
-  "alkionLegacyProfileSignInOpen": "A sign-in is still open. Nothing was changed.",
-  "@alkionLegacyProfileSignInOpen": {
-    "description": "Error when Start new is refused because a sign-in is still pending."
   },
   "alkionLegacyProfileBackupTooOld": "This backup is too old to restore here. Choose a newer one.",
   "@alkionLegacyProfileBackupTooOld": {

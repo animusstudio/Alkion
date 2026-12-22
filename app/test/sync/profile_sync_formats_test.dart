@@ -120,7 +120,6 @@ void main() {
       units: units,
       inUse: RecordsInUse(),
       catalog: catalog,
-      enabled: true,
       scheduler: (runner) => SyncScheduler(
         runner: runner,
         editDelay: const Duration(milliseconds: 100),

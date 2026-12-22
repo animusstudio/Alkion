@@ -19,7 +19,7 @@ import 'package:provider/provider.dart';
 import '../../support/layout_expect.dart';
 import '../domains/local_screen_harness.dart';
 import '../files/fake_documents.dart';
-import 'first_start_restore_test.dart' show fixtureBackup, openOfflineChoices;
+import 'first_start_restore_test.dart' show fixtureBackup, openFirstChoices;
 import 'keep_all_test.dart' show seedNewerWork;
 
 /// A host whose backup waits on [gate]; the read-only facts are fixed.
@@ -378,7 +378,7 @@ void main() {
         ),
       );
       await tester.pump();
-      await openOfflineChoices(tester);
+      await openFirstChoices(tester);
       expect(find.byType(BusyRow), findsNothing);
       await press(tester, find.byKey(const Key('first-restore')));
       await settleUntil(tester, find.text(_en.alkionFirstRestoreConfirm));

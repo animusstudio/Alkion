@@ -1,7 +1,7 @@
 # Alkion development and qualified driver handoff
 
 2026-12-21 · [Sync engine: two-way sync with any server](../plans/2026-12-21-sync-engine.md) · Approved.
-2026-12-21 · [Sync connection: any server, the server's own sign-in](../plans/2026-12-21-sync-connection.md) · Done, behind the `ALKION_SYNC` build flag. Contract: [Alkion sync protocol](sync-protocol.md).
+2026-12-21 · [Sync connection: any server, the server's own sign-in](../plans/2026-12-21-sync-connection.md) · Done; its build flag is removed (sync engine plan E13), so it is in every build. Contract: [Alkion sync protocol](sync-protocol.md).
 2026-12-21 · [Sync reference server](../plans/2026-12-21-sync-reference-server.md) · Done. Use: [reference server](sync-reference-server.md).
 2026-12-18 · [Live workout fixes from the first real workout](../plans/2026-12-18-live-workout-usability.md) · Approved.
 2026-12-17 · [Today in the shared look](../plans/2026-12-17-today-ui.md) · Done.
@@ -136,20 +136,20 @@ historical evidence.
 2026-10-21 · [Local profile and workout completion](../plans/2026-10-20-local-profile-workflows.md) · Done.
 Focused checks and the normal APK are recorded in [acceptance](acceptance.md#profile-import-removal-2026-10-21).
 
-## Catalog and optional connection build
+## Catalog and sync connection build
 
 The exercise catalog is bundled in every build ([catalog](exercise-catalog.md)), so
-no catalog step or flag exists. When an explicitly configured APK also needs the
-optional connection, put the public connection values in an explicit
-`ANIMUS_CONFIG` JSON and run `build-apk-animus`. Select
-`ANIMUS_TARGET_PLATFORM=android-arm64` or `android-x64`, an existing disposable
-`ANDROID_USER_HOME`, and the existing `ANIMUS_LOOPBACK_HTTP` opt-in only for a
-local debug API. Then check the packaged catalog against the approved bundle with
-`make -C app verify-catalog-apk CATALOG_APK=build/app/outputs/flutter-apk/app-dev-debug.apk`.
-`build-apk` and `build-apk-local-test-release` run that verifier themselves; the
-connection route does not. Keep the current private body-assets opt-in and
-verification when those assets are required. No extra build route is introduced.
-The isolated body-preview build still cannot enable Animus.
+no catalog step or flag exists. The sync connection is in every build as well
+(no flag since the [sync engine plan](../plans/2026-12-21-sync-engine.md) E13);
+the optional `ALKION_SYNC_DEFAULT_SERVER=<address>` only sets the address the
+sign-in screen starts with. The Android manifest holds `INTERNET`, cleartext
+traffic and a network security config that permits plain HTTP, because the user
+types the server address (the app warns first); the isolated body-preview build
+removes `INTERNET` again. `build-apk` and `build-apk-local-test-release` verify
+the packaged catalog against the approved bundle themselves. Keep the current
+private body-assets opt-in and verification when those assets are required. The
+Animus connection routes (`build-apk-animus`, `ANIMUS_CONFIG`, `ALKION_ANIMUS_*`)
+are retired ([disposition](legacy-retirement.md#animus-connection-and-manual-send-retirement-2026-12-22)).
 
 ## Sync engine core
 
@@ -159,7 +159,7 @@ The engine of the [sync engine plan](../plans/2026-12-21-sync-engine.md) lives i
 
 The scheduler (`app/lib/sync/scheduler.dart`, no Flutter imports) runs it.
 `ProfileSyncHost` (`app/lib/sync/profile_sync.dart`) creates one engine and
-scheduler for the open profile, but only when `ALKION_SYNC` is on and the
+scheduler for the open profile, but only when the
 connection is signed in; otherwise nothing is created, no timer runs and no
 request is made. It starts them at app start or when a sign-in completes, and
 ends them on Disconnect, Change server, another account and profile close.
@@ -389,7 +389,7 @@ Profile close waits for the running cycle before the store closes.
 - Requests go through `SyncApi` (`sync_api.dart`); its one implementation,
   `lib/sync/adapters/http_sync_api.dart`, sends through the connection's
   `SyncTransport`. `syncEngineFor` (`lib/sync/engine_binding.dart`) builds the
-  engine and returns null when `ALKION_SYNC` is off or no signed-in connection
+  engine and returns null when no signed-in connection
   exists.
 - A server record is written inside `LocalTransaction.asServerRecord`: no local
   action, no journal row, and each revision gets its `sync_revision_origins` row
@@ -414,7 +414,7 @@ Profile close waits for the running cycle before the store closes.
 
 The [source cleanup](legacy-retirement.md) removed the retired backend,
 PowerSync service, deployment/API and legacy signing workflows. The app uses
-standalone SQLite with account-free local use and an optional explicitly configured manual sender of one finished catalog workout. See the
+standalone SQLite with account-free local use and an optional sync connection to a server the user names. See the
 [app README](../../app/README.md) for current commands: offline locked `get`,
 `analyze`, `test TEST=--concurrency=2`, check-only `format`, Linux `build` and
 debug `build-apk` through pinned FVM. Normal Android builds use an explicit

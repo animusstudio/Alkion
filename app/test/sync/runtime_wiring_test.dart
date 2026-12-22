@@ -54,14 +54,17 @@ void main() {
     signedIn: true,
   );
 
-  test('C1: with the flag off (the default) the runtime has no sync '
-      'connection', () async {
+  test('C1: a new profile has a sync connection with no server, no engine '
+      'and no request', () async {
     runtime = await AlkionRuntime.open(root(), catalogBundle: _bundle());
-    expect(runtime!.sync, isNull);
+    final sync = runtime!.sync!;
+    expect(sync.connection, isNull);
+    expect(sync.phase, SyncConnectionPhase.disconnected);
+    expect(runtime!.syncHost!.current.value, isNull);
   });
 
-  test('D10: a profile started with a connection keeps it, reads it at '
-      'open and calls no server', () async {
+  test('D10: a profile started with a connection keeps it and reads it at '
+      'open without the connection contacting the server', () async {
     final transports = <ServerAddress>[];
     runtime = await AlkionRuntime.open(
       root(),
@@ -91,8 +94,8 @@ void main() {
       (await LocalSyncConnectionRecords(runtime!.store).load())!.signedIn,
       isTrue,
     );
-    // The engine is behind the build flag too (off in tests): none ran.
-    expect(runtime!.syncHost!.current.value, isNull);
+    // The engine of a signed-in profile starts at open (plan E12): its own
+    // cycle is covered by the next tests, against a reference server.
   });
 
   test('C3, E-A11: the workout in progress and the exercises it uses are '
@@ -181,7 +184,6 @@ void main() {
         settings: runtime.settings,
         units: runtime.units,
         inUse: runtime.recordsInUse,
-        enabled: true,
         formats: (_) => [
           TargetFormat(runtime.store, collection: SyncCollection.exercises),
         ],

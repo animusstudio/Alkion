@@ -64,7 +64,8 @@ Map<String, String> storageTree(Directory root) => {
     },
 };
 
-Future<void> openOfflineChoices(WidgetTester tester) async {
+/// Waits for the first page's choices, skipping the decorative opening.
+Future<void> openFirstChoices(WidgetTester tester) async {
   // These tests exercise recovery; decorative first-use motion is qualified
   // separately and can always be skipped without touching a functional action.
   final opening = find.byKey(const Key('first-entry-opening'));
@@ -72,9 +73,6 @@ Future<void> openOfflineChoices(WidgetTester tester) async {
     await tester.tap(opening);
     await tester.pump();
   }
-  final offline = find.byKey(const Key('first-go-offline'));
-  await tester.ensureVisible(offline);
-  await tester.tap(offline);
   await settleUntil(tester, find.byKey(const Key('first-start-local')));
 }
 
@@ -120,7 +118,7 @@ void main() {
         try {
           expect(presented.single, isA<AlkionFirstStartApp>());
           await tester.pumpWidget(presented.single);
-          await openOfflineChoices(tester);
+          await openFirstChoices(tester);
           final action = tester
               .widget<FilledButton>(find.byKey(const Key('first-start-local')))
               .onPressed!;
@@ -210,7 +208,7 @@ void main() {
         expect(root.existsSync(), isFalse);
         await tester.pumpWidget(presented.single);
         await tester.pump();
-        await openOfflineChoices(tester);
+        await openFirstChoices(tester);
         expect(find.byKey(const Key('first-start-local')), findsOneWidget);
         expect(find.byKey(const Key('first-restore')), findsOneWidget);
         final action = tester
@@ -313,7 +311,7 @@ void main() {
           ),
         );
         await tester.pump();
-        await openOfflineChoices(tester);
+        await openFirstChoices(tester);
         final staleLocal = tester
             .widget<FilledButton>(find.byKey(const Key('first-start-local')))
             .onPressed!;
@@ -425,7 +423,7 @@ void main() {
           ),
         );
         await tester.pump();
-        await openOfflineChoices(tester);
+        await openFirstChoices(tester);
         final choose = tester
             .widget<OutlinedButton>(find.byKey(const Key('first-restore')))
             .onPressed!;

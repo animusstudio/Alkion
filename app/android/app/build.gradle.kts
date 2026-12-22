@@ -1,6 +1,4 @@
 import java.io.File
-import java.net.URI
-import java.util.Base64
 
 plugins {
     id("com.android.application")
@@ -20,87 +18,9 @@ require(!(localReleaseTest && localProfileTest)) {
     "Choose one of the local release and local profile test routes"
 }
 
-// Browser callback is disabled unless the optional connection build opts in.
-val animusEnabled = providers.environmentVariable("ALKION_ANIMUS_NATIVE").orNull == "1"
-// The new sync connection (plan 2026-12-21-sync-connection, D2/D7): with
-// ALKION_SYNC=1 the build may reach a server address typed at run time, also
-// over plain HTTP, in every mode. Off, nothing below changes. It never
-// combines with the build-time Animus connection or its private HTTP routes.
-val syncEnabled = providers.environmentVariable("ALKION_SYNC").orNull == "1"
-require(!syncEnabled || (!animusEnabled &&
-    providers.environmentVariable("ALKION_ANIMUS_PRIVATE_HTTP").orNull != "1" &&
-    providers.environmentVariable("ALKION_ANIMUS_LOOPBACK_HTTP").orNull != "1")) {
-    "ALKION_SYNC=1 cannot be combined with the Animus connection options"
-}
-val animusLoopbackHttp =
-    providers.environmentVariable("ALKION_ANIMUS_LOOPBACK_HTTP").orNull == "1"
-if (animusLoopbackHttp) {
-    require(animusEnabled && gradle.startParameter.taskNames.all {
-        it == "assembleDevDebug" || it == ":app:assembleDevDebug"
-    }) { "Animus loopback HTTP is available only in explicit dev/debug connection builds" }
-}
-
-// Both compiler setup and native build must explicitly select this debug policy.
-// Decode only setup locators; never print Dart-define values in errors.
-val animusPrivateHttp = providers.environmentVariable("ALKION_ANIMUS_PRIVATE_HTTP").orNull == "1"
-val connectionDefines = try {
-    val pairs = providers.gradleProperty("dart-defines").orNull.orEmpty()
-        .split(',').filter { it.isNotEmpty() }.map {
-            String(Base64.getDecoder().decode(it), Charsets.UTF_8).split('=', limit = 2)
-        }.filter { it.size == 2 && it[0].startsWith("ALKION_ANIMUS_") }
-    require(pairs.map { it[0] }.toSet().size == pairs.size)
-    pairs.associate { it[0] to it[1] }
-} catch (_: Exception) {
-    throw GradleException("Invalid connection build setup")
-}
-val privateHttpDart = connectionDefines["ALKION_ANIMUS_ALLOW_PRIVATE_HTTP"] == "true"
-val privateHttpResources = file("../../build/private-animus-http/res")
-if (animusPrivateHttp || privateHttpDart) {
-    val tasks = gradle.startParameter.taskNames
-    require(animusPrivateHttp && privateHttpDart && animusEnabled && !animusLoopbackHttp &&
-        !localReleaseTest && tasks.size == 1 && tasks.single() in
-        setOf("assembleDevDebug", ":app:assembleDevDebug")) {
-        "Private HTTP requires matching setup and only the explicit Dev/debug APK task"
-    }
-    require(connectionDefines["ALKION_ANIMUS_ENABLED"] == "true" &&
-        connectionDefines["ALKION_ANIMUS_ALLOW_LOOPBACK_HTTP"] != "true" &&
-        connectionDefines["ALKION_ANIMUS_ENROLLMENT_FLOW"].isNullOrEmpty() &&
-        connectionDefines["ALKION_ANIMUS_REDIRECT_URI"] == "dev.animusstudio.alkion.dev:/oauth2redirect") {
-        "Private HTTP connection setup is incomplete or incompatible"
-    }
-    fun privateHost(key: String, issuer: Boolean): String {
-        val text = connectionDefines[key] ?: throw GradleException("Missing connection origin")
-        val uri = try { URI(text) } catch (_: Exception) { throw GradleException("Invalid connection origin") }
-        val host = uri.host.orEmpty()
-        val hostPattern = Regex("^[a-z0-9]+(?:[.-][a-z0-9-]+)*$")
-        require(uri.scheme == "http" && hostPattern.matches(host) && uri.rawUserInfo == null &&
-            uri.rawQuery == null && uri.rawFragment == null && uri.port in -1..65535 && uri.port != 0 &&
-            uri.rawAuthority == host + (if (uri.port == -1) "" else ":${uri.port}") &&
-            (if (issuer) Regex("^/application/o/[A-Za-z0-9_-]+/$").matches(uri.rawPath.orEmpty())
-             else uri.rawPath.isNullOrEmpty() || uri.rawPath == "/")) {
-            "Invalid private HTTP connection origin"
-        }
-        return host
-    }
-    val hosts = setOf(privateHost("ALKION_ANIMUS_API_ORIGIN", false),
-        privateHost("ALKION_ANIMUS_ISSUER", true))
-    val xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" +
-        "<network-security-config><base-config cleartextTrafficPermitted=\"false\"/>" +
-        "<domain-config cleartextTrafficPermitted=\"true\">" +
-        hosts.joinToString("") { "<domain includeSubdomains=\"false\">$it</domain>" } +
-        "</domain-config></network-security-config>\n"
-    val output = File(privateHttpResources, "xml/animus_private_http_network_security_config.xml")
-    output.parentFile.mkdirs()
-    output.writeText(xml)
-}
-
 // A one-off synthetic device artifact, never a product flavor or release identity.
 val isolatedBodyPreview =
     providers.environmentVariable("ALKION_ISOLATED_BODY_PREVIEW").orNull == "1"
-require(!animusEnabled || (!isolatedBodyPreview &&
-    providers.environmentVariable("ALKION_BODY_PREVIEW_OFFLINE").orNull != "1")) {
-    "An offline preview cannot enable an Animus connection"
-}
 if (isolatedBodyPreview) {
     val requestedTasks = gradle.startParameter.taskNames
     val onlyDebugApk = requestedTasks.size == 1 && requestedTasks.single() in
@@ -186,18 +106,11 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         manifestPlaceholders["oidcRedirectScheme"] = "dev.animusstudio.alkion"
-        manifestPlaceholders["alkionAnimusEnabled"] = (animusEnabled || syncEnabled).toString()
         // Aggregate body timing log (stage times, frame and message counts
         // only) in release mode: honored only for the opt-in local release
         // test APK, off by default. Debug builds always log it.
         buildConfigField("boolean", "BODY_TIMING", (localReleaseTest &&
             providers.environmentVariable("ALKION_BODY_TIMING").orNull == "1").toString())
-        manifestPlaceholders["alkionNetworkSecurityConfig"] = when {
-            syncEnabled -> "@xml/sync_network_security_config"
-            animusPrivateHttp -> "@xml/animus_private_http_network_security_config"
-            animusLoopbackHttp -> "@xml/animus_loopback_network_security_config"
-            else -> "@xml/network_security_config"
-        }
         if (localReleaseTest || localProfileTest) {
             ndk.abiFilters.clear()
             ndk.abiFilters.add("arm64-v8a")
@@ -253,20 +166,6 @@ android {
             dimension = "installation"
             manifestPlaceholders["alkionLabel"] = "Alkion"
         }
-    }
-    if (animusPrivateHttp) {
-        sourceSets.getByName("dev").res.srcDir(privateHttpResources)
-    }
-    if (syncEnabled) {
-        // INTERNET, cleartext and its network security config; all build types.
-        for (flavor in listOf("dev", "supported")) {
-            sourceSets.getByName(flavor).manifest.srcFile("src/syncConnection/AndroidManifest.xml")
-            sourceSets.getByName(flavor).res.srcDir("src/syncConnection/res")
-        }
-    }
-    if (animusEnabled) {
-        sourceSets.getByName("dev").manifest.srcFile("src/animusConnection/AndroidManifest.xml")
-        sourceSets.getByName("supported").manifest.srcFile("src/animusConnection/AndroidManifest.xml")
     }
 }
 kotlin {

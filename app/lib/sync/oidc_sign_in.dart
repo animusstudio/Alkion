@@ -4,12 +4,12 @@ import 'dart:math';
 
 import 'package:oidc/oidc.dart';
 
-import '../animus/adapters/auth_browser.dart';
-import '../animus/adapters/browser_port.dart';
-import '../animus/adapters/composite_browser.dart';
-import '../animus/adapters/native_sign_in.dart';
-import '../animus/adapters/sign_in_presenter.dart';
-import '../animus/config.dart' show AnimusPlatform;
+import 'signin/auth_browser.dart';
+import 'signin/browser_port.dart';
+import 'signin/composite_browser.dart';
+import 'signin/native_sign_in.dart';
+import 'signin/sign_in_presenter.dart';
+import 'signin/platform.dart';
 import '../identity/alkion_identity.dart';
 import 'core/discovery.dart';
 import 'core/json_fields.dart';

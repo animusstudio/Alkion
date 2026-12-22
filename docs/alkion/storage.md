@@ -243,8 +243,8 @@ inheritance. Native backup includes the snapshot with all other local state.
 Added 2026-12-21 by the [sync engine plan](../plans/2026-12-21-sync-engine.md)
 (C1). Migration 10 only creates tables, indexes and triggers, fills the three
 history tables from rows already stored, and rewrites no existing row (checked
-by per-table digests inside its transaction). Records move only in a build
-made with `ALKION_SYNC`, for a profile with a signed-in connection.
+by per-table digests inside its transaction). Records move only for a
+profile with a signed-in connection.
 
 | Table | Holds | Key |
 | --- | --- | --- |
@@ -398,6 +398,13 @@ fence precedes the separate fallible full-state archive transaction. Failed
 fence/archive writes cannot reopen remote work, while offline authored editing
 keeps its existing transaction rules. Manual backup/restore covers these records
 and all prior archive references. See [server recovery](recovery.md#animus-server-recovery).
+
+Since 2026-12-22 nothing in the app reads or writes the `animus_*` tables or the
+`animus.native-workout.*` local-state keys: the manual send, its recovery review
+and the old connection are retired ([disposition](legacy-retirement.md#animus-connection-and-manual-send-retirement-2026-12-22)).
+No migration drops or rewrites them. A profile that held them opens as before, keeps them
+byte for byte, and backups still carry them; only the sync connection (its own
+record and secret namespace) is offered.
 
 ## Quarantined workflow state
 

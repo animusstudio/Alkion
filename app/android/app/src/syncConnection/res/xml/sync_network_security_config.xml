@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<network-security-config>
-    <!-- ALKION_SYNC=1 builds only: the user types the server address at run
-         time, so plain HTTP to any host is permitted. The app warns first. -->
-    <base-config cleartextTrafficPermitted="true"/>
-</network-security-config>

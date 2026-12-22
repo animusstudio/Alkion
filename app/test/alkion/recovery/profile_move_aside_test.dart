@@ -201,6 +201,58 @@ void main() {
     });
 
     test(
+      'a leftover first-start sign-in reservation no longer refuses Start '
+      'new: its bytes are renamed inside the journal, never deleted',
+      () async {
+        final root = await legacyProfile(caseRoot('sign-in'));
+        plantPendingEntry(root);
+        final before = fileTree(root.path);
+        final journalsBefore = journalTrees(root);
+        final entryName = p.basename(EntryJournal(root).directory);
+        final reservationBytes = File(
+          p.join(EntryJournal(root).directory, 'pending', 'reservation.json'),
+        ).readAsStringSync();
+
+        final moved = (await ProfileMoveAside(root).moveAside())!;
+
+        expect(moved.root, preserved(root, moved.stamp));
+        expectTree(moved.root!, before);
+        expect(root.listSync(), isEmpty);
+        expect(
+          await EntryJournal(root).read(),
+          isNull,
+          reason: 'nothing pending',
+        );
+        final retained = p.join(
+          EntryJournal(root).directory,
+          'retained-$plantedEntryId',
+        );
+        expect(
+          File(p.join(retained, 'reservation.json')).readAsStringSync(),
+          reservationBytes,
+        );
+        // Only that rename differs; the other journals and files are as before.
+        final expected = {
+          for (final entry in journalsBefore[entryName]!.entries)
+            if (entry.key == 'pending')
+              'retained-$plantedEntryId': entry.value
+            else if (entry.key.startsWith('pending${p.separator}'))
+              'retained-$plantedEntryId${entry.key.substring(7)}': entry.value
+            else
+              entry.key: entry.value,
+        };
+        expect(journalTrees(root)[entryName], expected);
+        expect(
+          journalTrees(root)[p.basename(
+            notificationJournalDirectory(root).path,
+          )],
+          journalsBefore[p.basename(notificationJournalDirectory(root).path)],
+        );
+        expect(await ProfileMoveAside(root).resume(), isNull);
+      },
+    );
+
+    test(
       'the new root receives a first-start fresh restore (spec D4)',
       () async {
         final root = await legacyProfile(caseRoot('restore'));
@@ -482,28 +534,6 @@ void main() {
   });
 
   group('refusals change nothing', () {
-    test('S16: a pending sign-in reservation refuses Start new with the '
-        'existing conflict', () async {
-      final root = await legacyProfile(caseRoot('sign-in'));
-      final reservation = await EntryJournal(root).reserve();
-      expect(reservation.creating, isFalse);
-      final rootBefore = fileTree(root.path);
-      final journals = journalTrees(root);
-      final names = siblingNames(root);
-      await expectLater(
-        ProfileMoveAside(root).moveAside(),
-        refusedWith('entry_profile_conflict'),
-      );
-      expect(fileTree(root.path), rootBefore);
-      expect(journalTrees(root), journals);
-      expect(siblingNames(root), names, reason: 'no intent, nothing moved');
-      expect(
-        (await EntryJournal(root).read())?.entryId,
-        reservation.entryId,
-        reason: 'the reservation stays pending',
-      );
-    });
-
     test(
       'a profile still owned elsewhere is refused as profile_in_use',
       () async {

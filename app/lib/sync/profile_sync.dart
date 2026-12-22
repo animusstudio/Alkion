@@ -21,7 +21,6 @@ import 'engine/body_format.dart';
 import 'engine/sync_engine.dart';
 import 'engine/sync_storage.dart';
 import 'engine_binding.dart';
-import 'flag.dart';
 import 'scheduler.dart';
 
 /// The newest local edit: the last revision a local action wrote and the
@@ -71,13 +70,13 @@ final class ProfileSync {
 /// Keeps one [ProfileSync] for the open profile while its connection is
 /// signed in (plan E12): made and started when the connection is (also at
 /// app start), ended on Disconnect, Change server, another account and
-/// profile close. With the build flag off, or with no signed-in
-/// connection, nothing is made and no timer runs (E-A1).
+/// profile close. With no signed-in connection, nothing is made and no timer
+/// runs (E-A1).
 ///
 /// [catalog] gives the bundled catalog the app validates selections
 /// against. It is read when a format applies a record and when an engine
-/// is made, never at construction, so nothing extra is loaded while sync
-/// is off; a catalog that changes is seen by the next apply without
+/// is made, never at construction, so nothing extra is loaded while there is no
+/// connection; a catalog that changes is seen by the next apply without
 /// rebuilding the engine. Without one, a downloaded selection whose muscle
 /// pin this store lacks stays unusable for new work (`catalog_missing_pin`).
 final class ProfileSyncHost {
@@ -88,14 +87,12 @@ final class ProfileSyncHost {
     required this.units,
     required this.inUse,
     SyncCatalog? catalog,
-    @visibleForTesting bool enabled = alkionSyncEnabled,
     @visibleForTesting
     Iterable<SyncBodyFormat<LocalTransaction>> Function(LocalDatabase)? formats,
     @visibleForTesting SyncTransport Function(ServerAddress)? transportFor,
     @visibleForTesting
     SyncScheduler Function(SyncCycleRunner runner)? scheduler,
-  }) : _enabled = enabled,
-       _catalog = catalog,
+  }) : _catalog = catalog,
        _formats = formats,
        _transportFor = transportFor ?? SyncTransport.new,
        _scheduler = scheduler ?? ((runner) => SyncScheduler(runner: runner));
@@ -105,7 +102,6 @@ final class ProfileSyncHost {
   final SettingsService settings;
   final UnitService units;
   final RecordsInUse inUse;
-  final bool _enabled;
   final SyncCatalog? _catalog;
   final Iterable<SyncBodyFormat<LocalTransaction>> Function(LocalDatabase)?
   _formats;
@@ -197,7 +193,6 @@ final class ProfileSyncHost {
             catalog: _catalog,
             restorer: _restoreSetting,
           ),
-      enabled: _enabled,
       transportFor: _transportFor,
       isBusy: _isBusy,
     );

@@ -68,6 +68,44 @@ without catalog data, which no profile the app opens can hold:
 
 History and the export still display such rows read-only.
 
+## Animus connection and manual send retirement (2026-12-22)
+
+The [sync engine plan](../plans/2026-12-21-sync-engine.md) (E12, E13; task C7)
+retires the manual send of one finished catalog workout, its recovery review and
+the Animus connection that served them. The sync connection replaces them in
+every build; the `ALKION_SYNC` build flag is removed with them. The last tree
+that held the retired code is the parent of the commit
+`refactor: remove the manual send, its recovery review and the old Animus connection`
+(git history keeps every path).
+
+| Retired | Disposition |
+| --- | --- |
+| `app/lib/animus/` (29 files: config, connection, entry lifecycle, auth and HTTP adapters, send translation, repository and sender, remote recovery and its review) | Removed. |
+| `app/lib/ui/animus_connection_panel.dart`, `animus_recovery_review.dart`, `animus_workout_send.dart`; the first-start Animus branch and offline step; History's send panel; Profile's connection panel fallback | Removed. |
+| `app/test/animus/` and the send, entry and recovery tests; `app/tool/animus_native_*`; the Makefile targets `analyze-animus`, `test-animus-live`, `build-animus*`, `build-apk-animus*` and the Gradle `ALKION_ANIMUS_*` inputs, source sets and loopback network config | Removed. |
+| `app/test/fixtures/animus_catalog_workout_upload/` and `tests/test_animus_catalog_workout_upload_fixtures.py` | Removed with the contract they captured; [animus-workout-upload](animus-workout-upload.md) stays as the record. |
+| [animus-connection](animus-connection.md), [animus-workout-upload](animus-workout-upload.md) | Kept, marked retired, with a pointer to the sync pages. |
+
+Moved, not retired (the sync connection's in-app sign-in uses them,
+[sync connection plan](../plans/2026-12-21-sync-connection.md) D5): the sign-in
+adapters now live in `app/lib/sync/signin/` and `app/lib/sync/adapters/`, the strict JSON reader in
+`app/lib/sync/core/`, and the sign-in screens in `app/lib/ui/sync/`. Their
+`Animus*` class names are kept for now.
+
+What stays in a profile that had the old connection (plan E-A34): migrations 1
+to 10 are untouched, so the `animus_*` tables (migrations 6 and 7) and the
+`animus.native-workout.*` local-state keys stay byte for byte, and backups still
+carry them. Nothing reads or writes them. The old connection's tokens sit in the
+OS secret store under the `alkion_animus_v1` namespace (Android) and
+`alkion.animus.v1.*` keys; nothing reads, rewrites or deletes them (the sync
+connection uses `alkion_sync_v1`). Such a profile opens directly and is offered
+Sign in from Profile like any other
+(`app/test/alkion/acceptance/old_connection_profile_test.dart`). A first-start
+sign-in journal left by a crash during the old first-use sign-in is no longer
+resumed and nothing writes one now. Start new on a legacy profile no longer
+refuses because of one: the pending reservation is renamed to `retained-<id>`
+inside its own journal directory, its bytes unchanged, and the move goes on.
+
 ## Runtime and delivery removal
 
 | Paths | Actual callers and disposition |

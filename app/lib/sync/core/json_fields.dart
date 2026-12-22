@@ -2,7 +2,7 @@
 
 import 'dart:convert';
 
-import '../../animus/strict_json.dart';
+import 'strict_json.dart';
 
 /// Strict UTF-8 and duplicate-free JSON; any fault is a [FormatException].
 /// Members the protocol does not name are ignored (sync protocol section 1).

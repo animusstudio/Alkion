@@ -1,6 +1,13 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Explicit offline APK check: no debugger network permission. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Explicit offline APK check: no debugger network permission, and the
+         main manifest's INTERNET (sync connection) removed again. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
     <application>
+        <!-- The sync sign-in's redirect activity has no use offline. -->
+        <activity
+            android:name="com.bdayadev.oidc.OidcRedirectActivity"
+            tools:node="remove" />
         <!-- Dataless synthetic isolation probe; absent from ordinary/release manifests. -->
         <activity
             android:name=".BodyGraphicsProbeActivity"

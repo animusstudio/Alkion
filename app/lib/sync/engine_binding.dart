@@ -7,7 +7,6 @@ import 'core/transport.dart';
 import 'engine/body_format.dart';
 import 'engine/sync_engine.dart';
 import 'engine/sync_storage.dart';
-import 'flag.dart';
 
 /// A profile's engine with the transport it sends through.
 final class SyncEngineBinding {
@@ -26,9 +25,9 @@ final class SyncEngineBinding {
   }
 }
 
-/// The engine of a connected profile, or null when the build has no sync
-/// (`ALKION_SYNC` off) or the profile has no signed-in connection: then no
-/// engine exists and no request can be made (sync engine plan E-A1).
+/// The engine of a connected profile, or null when the profile has no
+/// signed-in connection: then no engine exists and no request can be made
+/// (sync engine plan E-A1).
 /// Building it performs no I/O, and it runs nothing by itself: the
 /// scheduler calls [SyncEngine.runCycle].
 SyncEngineBinding? syncEngineFor({
@@ -36,13 +35,12 @@ SyncEngineBinding? syncEngineFor({
   required SyncConnectionRecord? connection,
   required SyncAuthorization authorization,
   required Iterable<SyncBodyFormat<LocalTransaction>> formats,
-  bool enabled = alkionSyncEnabled,
   SyncTransport Function(ServerAddress address) transportFor =
       SyncTransport.new,
   bool Function(SyncLocalRecord local)? isBusy,
   DateTime Function()? now,
 }) {
-  if (!enabled || connection == null || !connection.signedIn) return null;
+  if (connection == null || !connection.signedIn) return null;
   final transport = transportFor(connection.address);
   return SyncEngineBinding._(
     SyncEngine(

@@ -1,12 +1,13 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:alkion/animus/config.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/recovery/restore.dart';
+import 'package:alkion/sync/connection.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/ui/alkion_recovery/first_start_screen.dart';
+import 'package:alkion/ui/sync/sync_entry.dart';
 import 'package:alkion/widgets/alkion_brand.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -14,17 +15,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../animus/support.dart';
-import '../support/app_fonts.dart';
 import '../alkion/files/fake_documents.dart';
+import '../support/app_fonts.dart';
+import '../sync/sign_in_support.dart';
 
 const _captureKey = Key('entry-visual-capture');
 
-Widget _app(
-  Brightness brightness, {
-  String locale = 'en',
-  bool available = true,
-}) => RepaintBoundary(
+Widget _app(Brightness brightness, {String locale = 'en'}) => RepaintBoundary(
   key: _captureKey,
   child: MaterialApp(
     debugShowCheckedModeBanner: false,
@@ -42,16 +39,13 @@ Widget _app(
       service: RestoreService(Directory('/synthetic-unopened-visual-target')),
       state: const FreshRestoreState(canStartLocal: true),
       documents: FakeDocuments(Directory.systemTemp),
-      entryConfig: available
-          ? AnimusConfig.fromEnvironment(
-              syntheticAnimusValues()
-                ..['ALKION_ANIMUS_ENROLLMENT_FLOW'] = 'synthetic-enrollment',
-              platform: AnimusPlatform.linux,
-            )
-          : null,
-      prepareConnection: available
-          ? () async => throw StateError('Visual only')
-          : null,
+      syncEntry: SyncEntry(
+        controller: SyncConnectionController(
+          secrets: MemorySecretStore(),
+          records: PendingSyncRecords(),
+        ),
+        start: () async => fail('Visuals must not start a profile'),
+      ),
       startLocal: () async => fail('Visuals must not start a profile'),
       relaunch: () async => fail('Visuals must not relaunch'),
     ),
@@ -122,30 +116,16 @@ void main() {
       tester.platformDispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(disableAnimations: true);
       await tester.pump();
-      await tester.tap(find.byKey(const Key('first-go-offline')));
-      await tester.pumpAndSettle();
-      await _capture(tester, '$theme-390-local');
-      await tester.pumpWidget(const SizedBox());
-      tester.platformDispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
-      await tester.pumpWidget(_app(brightness, available: false));
-      await tester.pump();
-      await _capture(tester, '$theme-390-unavailable');
+      await _capture(tester, '$theme-390-entry-still');
       await tester.pumpWidget(const SizedBox());
       tester.view.physicalSize = const Size(320, 760);
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       await tester.pumpWidget(_app(brightness, locale: 'de'));
       await tester.pump();
       await _capture(tester, '$theme-320-2x-de-entry-top');
-      await tester.ensureVisible(find.byKey(const Key('first-go-offline')));
-      await tester.pumpAndSettle();
-      await _capture(tester, '$theme-320-2x-de-entry-bottom');
-      await tester.tap(find.byKey(const Key('first-go-offline')));
-      await tester.pumpAndSettle();
-      await _capture(tester, '$theme-320-2x-de-local-top');
       await tester.ensureVisible(find.byKey(const Key('first-restore')));
       await tester.pumpAndSettle();
-      await _capture(tester, '$theme-320-2x-de-local-bottom');
+      await _capture(tester, '$theme-320-2x-de-entry-bottom');
       await tester.pumpWidget(const SizedBox());
       tester.view.physicalSize = const Size(390, 844);
       tester.platformDispatcher.clearTextScaleFactorTestValue();

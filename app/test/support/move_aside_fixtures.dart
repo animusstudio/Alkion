@@ -90,6 +90,26 @@ void seedSiblingJournals(Directory root) {
   ).writeAsStringSync('synthetic retained sign-in bytes');
 }
 
+/// The entry id of [plantPendingEntry].
+const plantedEntryId = '11111111-1111-4111-8111-111111111111';
+
+/// A pending first-start sign-in reservation of the kind an older build left
+/// after a crash, written by hand (nothing in the app writes one now).
+void plantPendingEntry(Directory root) {
+  final pending = Directory(p.join(EntryJournal(root).directory, 'pending'))
+    ..createSync(recursive: true);
+  File(p.join(pending.path, 'reservation.json')).writeAsStringSync(
+    jsonEncode({
+      'format': 'alkion-first-entry/1',
+      'application_id': AlkionIdentity.applicationId,
+      'entry_id': plantedEntryId,
+      'installation_id': '22222222-2222-4222-8222-222222222222',
+      'profile_id': '33333333-3333-4333-8333-333333333333',
+      'generation': 1,
+    }),
+  );
+}
+
 Map<String, Map<String, String>> journalTrees(Directory root) => {
   for (final journal in siblingJournals(root))
     p.basename(journal.path): fileTree(journal.path),

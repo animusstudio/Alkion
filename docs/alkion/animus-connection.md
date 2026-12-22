@@ -1,5 +1,13 @@
 # Optional Animus connection
 
+> **Retired 2026-12-22.** The Animus connection, its first-use branch, Profile
+> controls, the manual send and the build routes described here are removed from
+> the app ([disposition](legacy-retirement.md#animus-connection-and-manual-send-retirement-2026-12-22)).
+> The page stays as the record of what existed. The current connection is the
+> [sync connection](../plans/2026-12-21-sync-connection.md) (any server, the
+> server's own sign-in; protocol: [sync-protocol](sync-protocol.md)). Setup
+> values (`ALKION_ANIMUS_*`, `ANIMUS_CONFIG`) and `build-apk-animus` no longer exist.
+
 The connection is an explicit foreground feature. First use offers optional
 Animus sign-in and a complete offline path; existing profiles open directly.
 Before an explicit connection action, startup creates no authentication manager,
@@ -362,7 +370,7 @@ one `definition` member. Match `definition.ref.kind: exercise` and the exact
 configured `definition.ref.id`, and validate shared revision/attribution
 metadata. `definition.id` is a typed captured value and is not the canonical
 record identity. The synthetic
-[fixture](../../app/test/animus/fixtures/definition_read.json) deliberately
+fixture (`app/test/animus/fixtures/definition_read.json`, removed 2026-12-22) deliberately
 demonstrates that distinction. The validated response remains byte-exact recovery
 evidence in SQLite; it is not installed as a local exercise or replica.
 

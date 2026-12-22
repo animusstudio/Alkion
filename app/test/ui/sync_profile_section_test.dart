@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/sync/connection.dart';
 import 'package:alkion/sync/core/tokens.dart';
-import 'package:alkion/ui/animus_connection_panel.dart';
 import 'package:alkion/ui/sync/sync_profile_section.dart';
 import 'package:alkion/ui/sync/sync_sign_in_screen.dart';
 import 'package:flutter/material.dart';
@@ -51,21 +50,15 @@ void main() {
     expect(c.phase, SyncConnectionPhase.connected);
   });
 
-  testWidgets('C1: with no sync connection Profile keeps the Animus panel', (
+  testWidgets('with no sync connection Profile shows no connection group', (
     tester,
   ) async {
     await tester.pumpWidget(profile(null));
-    expect(find.byType(AnimusConnectionPanel), findsOneWidget);
     expect(find.byKey(const Key('sync-profile-group')), findsNothing);
 
     final rig = SyncRig(tester);
     await tester.pumpWidget(profile(rig.controller));
     expect(find.byKey(const Key('sync-profile-group')), findsOneWidget);
-    expect(
-      find.byType(AnimusConnectionPanel),
-      findsNothing,
-      reason: 'with the connection on, today\u2019s row is not shown',
-    );
     await rig.close();
   });
 

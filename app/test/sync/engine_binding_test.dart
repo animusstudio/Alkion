@@ -55,36 +55,29 @@ void main() {
         signedIn: signedIn,
       );
 
-  SyncEngineBinding? build({
-    required bool enabled,
-    required SyncConnectionRecord? connection,
-  }) => syncEngineFor(
-    database: store,
-    connection: connection,
-    authorization: const NoSyncAuthorization(),
-    formats: const [],
-    enabled: enabled,
-    transportFor: (address) {
-      transports++;
-      return SyncTransport(address);
-    },
-  );
+  SyncEngineBinding? build({required SyncConnectionRecord? connection}) =>
+      syncEngineFor(
+        database: store,
+        connection: connection,
+        authorization: const NoSyncAuthorization(),
+        formats: const [],
+        transportFor: (address) {
+          transports++;
+          return SyncTransport(address);
+        },
+      );
 
-  test('E-A1 no engine without the flag, without a connection or after '
+  test('E-A1 no engine without a connection or after '
       'Disconnect; none of them opens a transport', () {
-    expect(build(enabled: false, connection: connection()), isNull);
-    expect(build(enabled: true, connection: null), isNull);
-    expect(
-      build(enabled: true, connection: connection(signedIn: false)),
-      isNull,
-    );
+    expect(build(connection: null), isNull);
+    expect(build(connection: connection(signedIn: false)), isNull);
     expect(transports, 0);
     expect(stub.requests, isEmpty);
   });
 
   test('E-A1 a connected profile gets its engine; building it makes no '
       'request, only a cycle does', () async {
-    final binding = build(enabled: true, connection: connection())!;
+    final binding = build(connection: connection())!;
     expect(transports, 1);
     expect(binding.engine.account.accountId, 'default');
     expect(binding.engine.account.serverId, 'server-1');

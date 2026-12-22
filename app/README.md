@@ -3,15 +3,15 @@
 The account-free Alkion runtime stores local profiles, workouts, settings and
 immutable outbox entries in SQLite. Backup/restore preserves original bytes and
 uncertain recovery state. Local use requires no backend or account.
-An explicitly configured [optional Animus connection](../docs/alkion/animus-connection.md)
-provides browser sign-in, a confirmed foreground read-access check and a separate
-[manual selected-workout send](../docs/alkion/animus-workout-upload.md). Fresh
-startup offers optional sign-in or Go fully offline, then Start new/Restore
-backup. Existing profiles open directly; Profile retains connect/disconnect.
-Startup performs no connection I/O before an explicit action. Sending confirms
-one finished catalog workout and its exercise definitions. Automatic
-or background sending, bulk history attachment, replica download and update
-transport remain unavailable.
+A profile can optionally sign in to a server whose address the user types, with
+that server's own sign-in (the [sync protocol](../docs/alkion/sync-protocol.md)).
+The connection is in every build. Once signed in, the app exchanges its records
+with that server at start and resume and while it is open, never while it is
+closed. A profile with no server makes no request, and sync is not a backup.
+Fresh startup offers Start on this phone, Sign in or Restore a backup; existing
+profiles open directly. The manual send of one workout and the old Animus
+connection are retired ([disposition](../docs/alkion/legacy-retirement.md)).
+Update transport remains unavailable.
 
 ## Toolchain and checks
 
@@ -36,9 +36,10 @@ with the committed lock enforced. See
 `get` resolves offline with the lock enforced. `format` checks without writing;
 `fmt FORMAT_FILES=...` formats explicitly owned files. `build` creates the Linux
 bundle. Tests use disposable fixtures, including actual standalone SQLite;
-ordinary tests do not need a backend. The separate opt-in real Animus check
-uses an explicitly supplied disposable provider/API fixture; see the
-[live fixture contract](../docs/alkion/animus-connection.md#real-providerapi-integration).
+ordinary tests do not need a backend. The wire tests (`test/sync_wire`) run
+against the repository's own [reference server](../docs/alkion/sync-reference-server.md);
+`ALKION_SYNC_WIRE_URL` (with `_USER`, `_PASSWORD` or `_TOKEN`) points them at
+another disposable server.
 
 For a normal development APK, select an explicit disposable Android user
 directory for the debug key, with Android SDK and Java 21 configured:
@@ -78,18 +79,14 @@ ANDROID_USER_HOME=/tmp/alkion-debug-user ALKION_LOCAL_PROFILE_TEST=1 \
 Gradle permits only `assembleDevProfile` for this route and blocks every
 profile task without the opt-in. The two opt-ins exclude each other.
 
-The new sync connection is compiled in with `ALKION_SYNC=1` (optional
-`ALKION_SYNC_DEFAULT_SERVER=<address>`), set on the command line or in the
-environment of any of the three routes above, for example
-`ANDROID_USER_HOME=/tmp/alkion-debug-user ALKION_SYNC=1 make -C app build-apk`.
-Gradle then merges the `src/syncConnection` overlay in every build type,
-release mode included: the `INTERNET` permission, cleartext traffic and a
-network security config that permits plain HTTP to any host, because the user
-types the server address at run time (the app warns first). Without the flag
-the manifest, permissions and network config are exactly as before. The flag
-cannot be combined with the Animus connection options (`build-apk-animus`,
-`ALKION_ANIMUS_*`); the Makefile and Gradle both refuse that. The build-time
-Animus release guard is unchanged. Linux needs nothing.
+The sync connection is compiled into every build; there is no build flag.
+The optional `ALKION_SYNC_DEFAULT_SERVER=<address>`, set on the command line or
+in the environment of any of the three routes above, names the address the
+sign-in screen starts with. The Android manifest therefore holds the `INTERNET`
+permission, cleartext traffic and a network security config that permits plain
+HTTP to any host, because the user types the server address at run time (the
+app warns first). The explicit offline body-preview build removes `INTERNET`
+again. Linux needs nothing.
 
 The exercise catalog is bundled in every build from `assets/catalog/`
 (CC BY-SA 4.0 data; see its notices and the
@@ -188,8 +185,8 @@ it from `adb shell am start -W`.
   revisioned domain actions and immutable local outbox.
 - `lib/data/`, `lib/session/`: repositories, drafts, finished workouts and timers.
 - `lib/recovery/`, `lib/export/`: backup, restore, quarantine and the history export.
-- `lib/animus/`: optional scoped auth, secret storage, foreground read verification
-  and the explicit send of one selected catalog workout.
+- `lib/sync/`, `lib/ui/sync/`: the sync connection (sign-in, tokens in the OS
+  secret store), engine, scheduler, record formats and their screens.
 - `lib/ui/`, `lib/shell/`, `lib/widgets/`, `lib/theme/`: application UI.
 - `test/`, `tool/`: unit/widget/native-boundary tests and focused local proof tools.
 

@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../animus/adapters/sign_in_presenter.dart';
+import '../../sync/signin/sign_in_presenter.dart';
 import '../../l10n/app_localizations.dart';
 import '../../sync/adapters/browser_launcher.dart';
 import '../../sync/connection.dart';
 import '../../sync/core/sign_in_steps.dart';
 import '../../sync/core/tokens.dart' show SyncSignInMethod;
-import '../../sync/flag.dart';
+import '../../sync/default_server.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/alkion_icon.dart';
 import '../../theme/motion.dart';
@@ -17,7 +17,7 @@ import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
 import '../../theme/workout_canvas.dart';
 import '../../widgets/busy_row.dart';
-import '../animus_sign_in.dart';
+import 'animus_sign_in.dart';
 import '../profile_rows.dart';
 import 'sync_copy.dart';
 
@@ -73,8 +73,7 @@ class SyncSignInScreen extends StatefulWidget {
 
 /// Registered in the app-wide registry the `oidc` sign-in reads. It hands the
 /// in-app screens to the one host of this screen, and closes them quietly
-/// whenever a ceremony ends: this screen shows how it ended, and the host's
-/// own end screens offer buttons that belong to the Animus connection.
+/// whenever a ceremony ends: this screen shows how it ended.
 final class _PresenterBridge implements AnimusSignInPresenter {
   _PresenterBridge(this._hosts);
   final AnimusSignInPresenters _hosts;
@@ -301,7 +300,6 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
                     // The in-app screens of an `oidc` server; they register
                     // here, behind the bridge.
                     presenters: _hosts,
-                    connection: () => null,
                     child: _body(context, l, tokens),
                   ),
                 ),

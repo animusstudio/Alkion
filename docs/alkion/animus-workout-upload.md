@@ -1,5 +1,12 @@
 # Catalog workout send contract
 
+> **Retired 2026-12-22.** The manual send of one finished workout is removed
+> from the app, with its translation, repository, sender, History panel and the
+> synthetic capture fixtures (`app/test/fixtures/animus_catalog_workout_upload/`
+> and their checker). The page stays as the record of the contract. Records now
+> move through the [sync protocol](sync-protocol.md)
+> ([disposition](legacy-retirement.md#animus-connection-and-manual-send-retirement-2026-12-22)).
+
 Alkion sends one finished catalog workout to Animus, by hand, after one
 confirmation. The translation contract is `alkion-catalog-workout-send/1`
 ([plan](../plans/2026-11-23-catalog-workout-send.md)). It sends v2 definition
@@ -276,7 +283,7 @@ and [qualification](acceptance.md) for the tested scope and remaining boundaries
 
 ## Fixtures and check
 
-The [synthetic fixtures](../../app/test/fixtures/animus_catalog_workout_upload/manifest.json)
+The synthetic fixtures (`app/test/fixtures/animus_catalog_workout_upload/manifest.json`, removed 2026-12-22)
 (`alkion-catalog-workout-send-capture/1`) hold 86 cases captured over HTTP
 from a disposable Animus server loaded with a synthetic catalog manifest of
 two synthetic bundles: 84 on 2026-12-06, and cases 57 and 58 on 2026-12-17. Body bytes are unchanged; the manifest
