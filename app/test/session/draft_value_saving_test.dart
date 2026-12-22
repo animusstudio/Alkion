@@ -203,6 +203,7 @@ final class _World {
     bool notifications = false,
     bool second = false,
     bool upgrade = false,
+    bool superset = false,
   }) async {
     final temp = await Directory.systemTemp.createTemp('alkion-draft-value-');
     final store = await FixtureDatabase.open(temp);
@@ -248,6 +249,8 @@ final class _World {
                 workSets: 2,
                 warmupSets: 0,
                 catalog: curl.selection,
+                supersetId: superset ? 'day-superset' : null,
+                targetDrops: superset && position == 0 ? 2 : null,
               ),
           ],
         ),
@@ -386,11 +389,13 @@ void main() {
     bool notifications = false,
     bool second = false,
     bool upgrade = false,
+    bool superset = false,
   }) async {
     final w = await _World.open(
       notifications: notifications,
       second: second,
       upgrade: upgrade,
+      superset: superset,
     );
     worlds.add(w);
     return w;
@@ -716,6 +721,48 @@ void main() {
       );
       await w.advance(_second * 2);
       expect(w.drafts.saves, hasLength(2));
+    });
+
+    test('supersets and drop sets A16: a day starts with its superset, and '
+        'its planned drops on the last working set; the selection upgrade '
+        'keeps both, also when the superset is changed before it', () async {
+      final w = await world(upgrade: true, superset: true);
+      final [first, second, ..._] = w.c.draft.blocks;
+      final drops = [...first.workingSets.last.drops];
+      void expectKept() {
+        expect(first.workingSets.map((s) => s.drops.length), [0, 2]);
+        expect(first.workingSets.last.drops, drops);
+        expect(drops.map((d) => d.metrics['repetitions']!.raw), ['8', '8']);
+        expect(second.allSets.every((s) => s.drops.isEmpty), isTrue);
+      }
+
+      expectKept();
+      expect(w.c.groups.first, [first, second]);
+      expect(first.supersetId, 'day-superset');
+      expect(first.workingSets.map((s) => s.round), [0, 1]);
+      expect(second.expanded, first.expanded);
+      final older = first.catalogSelection!.bundleDigest;
+      w.c.joinSuperset(first, w.block);
+      await w.c.upgradeSelections(SessionRepository.local(w.store));
+      await w.settle();
+      for (final block in [first, second]) {
+        expect(block.catalogSelection!.bundleDigest, isNot(older));
+      }
+      expectKept();
+      expect(w.c.groups.first, [first, second, w.block]);
+      await w.expectStoredEqualsMemory();
+    });
+
+    test('a drop added before the selection upgrade: its exercise keeps the '
+        'older selection, as one with a set added does', () async {
+      final w = await world(upgrade: true, superset: true);
+      final [first, second, ..._] = w.c.draft.blocks;
+      final older = first.catalogSelection!.bundleDigest;
+      w.c.addDrop(first, first.workingSets.first);
+      await w.c.upgradeSelections(SessionRepository.local(w.store));
+      expect(first.catalogSelection!.bundleDigest, older);
+      expect(second.catalogSelection!.bundleDigest, isNot(older));
+      await w.settle();
     });
 
     test('the selection upgrade after the first frame is written at once '

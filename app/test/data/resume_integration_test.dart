@@ -871,6 +871,196 @@ void main() {
       },
     );
 
+    // Supersets and drop sets A9 and A17: row and bench in a superset, finished
+    // by mistake in round 2 in the middle of a drop set.
+    group('a superset with drops', () {
+      Future<ActiveSessionController> startSuperset() async {
+        await drafts.load();
+        final draft = freshDraft();
+        for (final b in draft.blocks) {
+          b.supersetId = 'ss';
+        }
+        final c = ActiveSessionController(draftStore: drafts)
+          ..seedForTest(draft);
+        addTearDown(c.dispose);
+        await c.flushPersistence();
+        m.register(c);
+        // s2 gets three drops: one logged, one open and untouched, one typed.
+        final bench = draft.blocks[1];
+        final s2 = bench.workingSets[1];
+        for (var i = 0; i < 3; i++) {
+          c.addDrop(bench, s2);
+        }
+        c.updateCatalogMetric(s2, 'reported_load', '50.0', drop: s2.drops.last);
+        c.focusSet(s2, drop: s2.drops.first);
+        c.logLivePart();
+        return c;
+      }
+
+      List<String> order(ActiveSessionController c) => [
+        for (final part in c.parts)
+          '${part.set.id}'
+              '${part.dropNumber == null ? '' : '.${part.dropNumber}'}'
+              '${part.round == null ? '' : ' r${part.round}'}'
+              '${part.done ? ' done' : ''}'
+              ' ${part.evidence!.metrics['reported_load']!.raw}',
+      ];
+      const atFinish = [
+        'w1 done 40',
+        't1 r1 done 52.5',
+        's1 r1 done 100',
+        't2 r2 52.5',
+        's2 r2 done 95',
+        's2.1 r2 done 75',
+        's2.2 r2 60',
+        's2.3 r2 50.0',
+        's3 r3 95',
+      ];
+      Future<List<Map<String, Object?>>> stored(String id) => db.getAll(
+        'SELECT id,set_number,block_id,superset_id FROM sets '
+        'WHERE deleted=0 AND session_id=? ORDER BY set_number',
+        [id],
+      );
+      Future<Map<String, LoggedSet>> logged(String id) async => {
+        for (final s in await SessionRepository.local(db).setsForSession(id))
+          s.id: s,
+      };
+      Future<int> revision(String id) async =>
+          (await SessionRepository.local(db).sessionById(id))!.localRevision!;
+
+      test('finished by mistake and resumed: the same order, rounds and open '
+          'drops; stored exercise by exercise, and finished again as it '
+          'was', () async {
+        final c = await startSuperset();
+        expect(order(c), atFinish);
+        expect(c.livePart!.set.id, 't2');
+        expect(c.unloggedWorkingSets, 3);
+        final f = await finish(c);
+        final rows = await stored(f.sessionId);
+        expect(rows.map((r) => r['id']), ['t1', 'w1', 's1', 's2']);
+        expect(rows.map((r) => r['set_number']), [1, 2, 3, 4]);
+        expect(rows.map((r) => r['superset_id']), everyElement('ss'));
+        expect(
+          [
+            for (final drop in (await logged(
+              f.sessionId,
+            ))['s2']!.catalog!.drops)
+              drop['reported_load']!.raw,
+          ],
+          ['75'],
+          reason: 'the open drops are left out',
+        );
+
+        final again = (await resume(f))!;
+        expect(order(again), atFinish);
+        expect(again.livePart!.set.id, 't2');
+        final bytes = await db.getAll(
+          'SELECT id,catalog_set_bytes FROM sets WHERE deleted=0 '
+          'AND session_id=? ORDER BY id',
+          [f.sessionId],
+        );
+        await finish(again);
+        expect(await stored(f.sessionId), rows);
+        expect(
+          await db.getAll(
+            'SELECT id,catalog_set_bytes FROM sets WHERE deleted=0 '
+            'AND session_id=? ORDER BY id',
+            [f.sessionId],
+          ),
+          bytes,
+        );
+      });
+
+      test('a logged drop deleted and its set changed in History: the open '
+          'drops stay and the untouched one follows', () async {
+        final f = await finish(await startSuperset());
+        final repo = SessionRepository.local(db);
+        final s2 = (await logged(f.sessionId))['s2']!;
+        await repo.commitPrepared(
+          repo.prepareCatalogSetEdit(
+            sessionId: f.sessionId,
+            workoutRevision: await revision(f.sessionId),
+            setId: s2.id,
+            setRevision: s2.localRevision!,
+            evidence: s2.catalog!
+                .withMetrics(loadAndReps('60', '7'))
+                .withDrops(const []),
+          ),
+        );
+        final c = (await resume(f))!;
+        expect(order(c), [
+          ...atFinish.take(4),
+          's2 r2 done 60',
+          's2.1 r2 47.5',
+          's2.2 r2 50.0',
+          's3 r3 95',
+        ]);
+      });
+
+      test('a set added in History comes back apart; its section or the '
+          'superset moved, the superset stays one', () async {
+        final f = await finish(await startSuperset());
+        final repo = SessionRepository.local(db);
+        final block = (await logged(f.sessionId))['s1']!.blockId!;
+        await repo.preloadCatalogDependencies(selectionOf('bench'));
+        await repo.commitPrepared(
+          repo.prepareCatalogSetAdd(
+            sessionId: f.sessionId,
+            workoutRevision: await revision(f.sessionId),
+            setId: 'added',
+            evidence: syntheticSetEvidence(
+              'bench',
+              '80',
+              '10',
+              selection: selectionOf('bench'),
+            ),
+            blockId: block,
+          ),
+        );
+        List<int> groups(ActiveSessionController c) => [
+          for (final group in c.groups) group.length,
+        ];
+        final c = (await resume(f))!;
+        expect(groups(c), [2, 1]);
+        final section = c.draft.blocks.last;
+        expect(section.workingSets.single.id, 'added');
+        expect(section.blockId, block);
+        c.moveGroupTo(0, 1);
+        expect(groups(c), [1, 2]);
+        final again = await finish(c);
+        final rows = await stored(f.sessionId);
+        expect(rows.map((r) => r['id']), ['added', 't1', 'w1', 's1', 's2']);
+        expect(rows.map((r) => r['superset_id']), [
+          null,
+          'ss',
+          'ss',
+          'ss',
+          'ss',
+        ]);
+        expect(rows.first['block_id'], block);
+        expect({for (final r in rows.skip(2)) r['block_id']}, hasLength(1));
+        expect(rows.last['block_id'], isNot(block));
+        expect(setSupersets((await logged(f.sessionId)).values).single.blocks, [
+          rows[1]['block_id'],
+          rows[2]['block_id'],
+        ]);
+        // The snapshot has the new ID too: nothing changes once more.
+        await finish((await resume(again))!);
+        expect(await stored(f.sessionId), rows);
+      });
+
+      test('with one exercise logged nothing is stored as a superset, and '
+          'Resume still has it', () async {
+        final c = await startSuperset();
+        c.toggleDone(c.draft.blocks[0], c.draft.blocks[0].workingSets[0]);
+        final f = await finish(c);
+        final rows = await stored(f.sessionId);
+        expect(rows.map((r) => r['superset_id']), everyElement(isNull));
+        final again = (await resume(f))!;
+        expect(again.groups.first, hasLength(2));
+      });
+    });
+
     test('History edits between finish and resume survive', () async {
       final f = await finishFresh();
       final repo = SessionRepository.local(db);
@@ -933,7 +1123,7 @@ void main() {
       expect(syntheticLoadOf(bench.workingSets[1]), '97.5');
       expect(bench.workingSets[1].catalog!.metrics['repetitions']!.raw, '6');
       expect(
-        bench.workingSets[1].catalog!.drops.single['reported_load']!.raw,
+        bench.workingSets[1].loggedCatalog!.drops.single['reported_load']!.raw,
         '77.50',
       );
       // In a catalog workout a set added in History comes back done, as a
