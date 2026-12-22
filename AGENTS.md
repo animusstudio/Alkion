@@ -20,7 +20,7 @@ and the relevant approved plan before changing behavior; app rules are in
   adds the [sync connection](docs/plans/2026-12-21-sync-connection.md): a server
   address the user types and that server's own sign-in. In such a build a
   signed-in profile also syncs its records with that server while the app is
-  open ([sync engine](docs/plans/2026-12-21-sync-engine.md)); without the flag,
+  open, from start and resume on ([sync engine](docs/plans/2026-12-21-sync-engine.md)); without the flag,
   or with no signed-in connection, nothing is sent or fetched. Final release identity/signing remain open.
 - Use explicit disposable storage and synthetic fixtures for qualification.
   Never discover/read owner profiles, keys, credentials, queues or real exports.
