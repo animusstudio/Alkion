@@ -294,7 +294,8 @@ Profile close waits for the running cycle before the store closes.
   with each page, and the listings read so far stay with the engine, so the
   next cycle reads on; the result says so (`SyncCycleResult.more`) and the
   scheduler runs the next cycle at once, at most `SyncScheduler.maxReadingOn`
-  (10) times in a row, then waits for its ordinary triggers. While a first
+  (10) times in a row, then waits for its ordinary triggers. Such a cycle
+  does not move the time of the last success. While a first
   connection's listing has not
   ended nothing is sent. A listing kept for longer than the time between two
   checks, or from another epoch, starts again; so does one after the app was
@@ -324,6 +325,10 @@ Profile close waits for the running cycle before the store closes.
   1 to 7. A body that marks an exercise, a day or an item as a template is kept
   aside.
 - Known limits:
+  - While a working set of an exercise setup cannot be read on this phone, that
+    setup shows no best load, a finish stores no PR for it and the Progress
+    series marks none, since the unreadable set may hold the real best; the
+    last load and the last sets still show.
   - A weigh-in or goal whose stored weight is not a decimal, or whose
     `created_at` is longer than 64 characters or not text, stays on the phone
     (unsendable) and is never sent as something else.
