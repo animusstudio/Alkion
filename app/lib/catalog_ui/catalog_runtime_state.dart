@@ -232,7 +232,7 @@ class CatalogRuntimeState extends ChangeNotifier {
     if (variant != null &&
         variant.revision == selection.variantRevision &&
         (selection.bundleDigest == bundle.digest ||
-            _sameExecution(selection, variant))) {
+            catalogSelectionMatches(selection, bundle))) {
       return CatalogChoice.variant(
         variant.id,
         setupId: repository.isDefaultContext(selection)
@@ -252,23 +252,6 @@ class CatalogRuntimeState extends ChangeNotifier {
       personalGroups: exercise?.executionDefinition?.personalGroups ?? const {},
     );
   }
-
-  /// Whether [selection], saved with another bundle, is the execution this
-  /// bundle calls [variant]: the rule an upgrade of the selection checks. A
-  /// selection without a recorded execution never is.
-  bool _sameExecution(
-    CatalogSelectionEvidence selection,
-    CatalogVariant variant,
-  ) =>
-      selection.executionSha256 != null &&
-      selection.executionSha256 ==
-          bundle.muscleProfileFor(variant.id)?.executionSha256 &&
-      catalogCanonicalJson(selection.profile.toJson()) ==
-          catalogCanonicalJson(
-            CatalogMeasurementProfileEvidence.fromCatalog(
-              bundle.measurementFor(variant),
-            ).toJson(),
-          );
 
   /// The name of a saved [selection]: the catalog's in [locale], or the name
   /// it was saved with when it was saved with another bundle.
@@ -421,7 +404,13 @@ class CatalogRuntimeState extends ChangeNotifier {
           .firstOrNull;
       final prepared =
           _prepared[choice.key] ??
-          (previous != null && saved == null && choice.setupId != 'default'
+          // A new setup of an exercise saved with another bundle starts from
+          // this bundle, not from a copy of the earlier selection.
+          (previous != null &&
+                  saved == null &&
+                  choice.setupId != 'default' &&
+                  (choice.variantId == null ||
+                      previous.selection.bundleDigest == bundle.digest)
               ? repository.prepareNewContext(
                   previous.selection,
                   contextId: choice.setupId,

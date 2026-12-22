@@ -1,7 +1,16 @@
 import 'package:alkion/catalog/catalog.dart';
+import 'package:alkion/data/active_session_draft.dart';
 import 'package:alkion/data/catalog_execution_repository.dart';
+import 'package:alkion/data/day_template_repository.dart';
+import 'package:alkion/data/exercise_repository.dart';
+import 'package:alkion/data/models.dart';
+import 'package:alkion/data/planned_workload.dart';
 import 'package:alkion/data/session_repository.dart';
+import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
+import 'package:alkion/domain/evidence.dart' show localBytes;
+import 'package:alkion/session/active_session_controller.dart';
+import 'package:alkion/shell/session_launcher.dart' as launcher;
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/sync/bodies/record_body_support.dart';
 import 'package:alkion/sync/bodies/record_formats.dart';
@@ -354,5 +363,453 @@ void main() {
       wire(c.store, (await pick(c.store, current)).selection),
       wire(a.store, chosen.selection),
     );
+  });
+
+  // Saved data across catalogs C5 to C7: phones whose apps bundle different
+  // catalogs. The later bundle describes the same exercise.
+  group('phones with different catalog bundles', () {
+    final next = SyntheticMuscleCatalog(previous: fixture).load();
+
+    Future<CatalogOwnedSelection> use(
+      LocalStore store,
+      CatalogBundle bundle, {
+      String setupId = 'default',
+    }) async {
+      final repo = CatalogExecutionRepository.local(store);
+      return repo.commitPrepared(
+        await repo.prepareSelection(
+          bundle: bundle,
+          variantId: SyntheticMuscleCatalog.variantId,
+          displayLabel: 'Synthetic press',
+          setupId: setupId,
+          nickname: setupId == 'default' ? null : 'Synthetic setup',
+          resistanceSource: 'external',
+          loadConvention: 'reported_mass',
+        ),
+      );
+    }
+
+    /// The muscles recorded for [selection]: the refusal, or null.
+    Future<String?> unknown(
+      LocalStore store,
+      CatalogSelectionEvidence selection,
+    ) async => (await CatalogExecutionRepository.local(
+      store,
+    ).resolveMuscles([selection])).values.single.reason;
+
+    Future<List<LoggedSet>> setsOf(LocalStore store, String id) =>
+        SessionRepository.local(store).setsForSession(id);
+
+    /// Saves [dayId] again as the day editor does, renamed.
+    Future<void> saveDayAgain(LocalStore store, String dayId) async {
+      final days = DayTemplateRepository.local(store);
+      final day = (await days.byId(dayId))!;
+      await days.commitPrepared(
+        days.prepareDay(
+          DayDraft(
+            name: '${day.name} again',
+            weekday: day.scheduledWeekday,
+            localRevision: day.localRevision,
+            slots: [
+              for (final slot in day.slots)
+                SlotDraft(
+                  itemId: slot.id,
+                  localRevision: slot.localRevision,
+                  exerciseId: slot.exerciseId,
+                  workSets: slot.workSets,
+                  warmupSets: slot.warmupSets,
+                  repLow: slot.repLow,
+                  repHigh: slot.repHigh,
+                  catalog: slot.catalog,
+                  catalogTargets: slot.catalogTargets,
+                ),
+            ],
+          ),
+          id: dayId,
+        ),
+      );
+    }
+
+    /// A workout started from [dayId] with [bundle], before the deferred
+    /// upgrade.
+    Future<ActiveSessionController> start(
+      LocalStore store,
+      String dayId,
+      CatalogBundle? bundle,
+    ) async {
+      final drafts = DraftStore.local(store);
+      await drafts.load();
+      final controller = ActiveSessionController(draftStore: drafts);
+      addTearDown(controller.dispose);
+      await controller.buildFromTemplate(
+        (await DayTemplateRepository.local(store).byId(dayId))!,
+        exerciseRepo: ExerciseRepository.local(store),
+        sessionRepo: SessionRepository.local(store),
+        currentBundle: bundle,
+      );
+      await controller.flushPersistence();
+      return controller;
+    }
+
+    Future<String> finish(
+      LocalStore store,
+      ActiveSessionController controller,
+      String load,
+    ) async {
+      for (final set in controller.draft.blocks.single.allSets) {
+        controller
+          ..updateCatalogMetric(set, 'reported_load', load)
+          ..updateCatalogMetric(set, 'repetitions', '8');
+        set.done = true;
+      }
+      await controller.flushPersistence();
+      return launcher.finishWorkout(
+        controller,
+        null,
+        repository: WorkoutRepository.local(store),
+      );
+    }
+
+    /// The first phone's work with its bundle: a workout and a plan day with
+    /// the default setup and with a second one.
+    Future<
+      ({
+        Phone a,
+        String second,
+        List<String> workouts,
+        List<String> days,
+        List<CatalogSelectionEvidence> selections,
+      })
+    >
+    first(ReferenceServer server, CatalogBundle bundle) async {
+      final a = await phone(server, catalog: bundle);
+      final second = newId();
+      final chosen = [
+        await use(a.store, bundle),
+        await use(a.store, bundle, setupId: second),
+      ];
+      final workouts = [newId(), newId()];
+      await finishWorkout(
+        a.store,
+        workouts[0],
+        '2026-07-01',
+        chosen[0].selection,
+        load: '60',
+      );
+      await finishWorkout(
+        a.store,
+        workouts[1],
+        '2026-07-02',
+        chosen[1].selection,
+        load: '40',
+      );
+      final days = [
+        await catalogDay(a.store, 'Synthetic day', chosen[0]),
+        await catalogDay(a.store, 'Synthetic other day', chosen[1]),
+      ];
+      return (
+        a: a,
+        second: second,
+        workouts: workouts,
+        days: days,
+        selections: [for (final c in chosen) c.selection],
+      );
+    }
+
+    for (final (name, theirs, mine) in [
+      ('the next bundle', current, next),
+      ('the earlier bundle', next, current),
+    ]) {
+      test('a phone with $name uses, edits, plans and finishes what another '
+          'phone saved with the other bundle', () async {
+        final server = await serve();
+        final work = await first(server, theirs);
+        final a = work.a;
+        await a.synced();
+        final b = await phone(server, catalog: mine);
+        expect((await b.synced()).keptAside, 0);
+        final setsBefore = await b.store.getAll('SELECT * FROM sets');
+        final slotsBefore = await b.store.getAll(
+          'SELECT * FROM day_template_items',
+        );
+
+        // The plan shows this bundle's muscles; History and Progress, which
+        // read recorded sets, show none.
+        final day = (await DayTemplateRepository.local(
+          b.store,
+        ).byId(work.days[0]))!;
+        final slot = day.slots.single.catalog!;
+        final planned = (await PlanWorkloadInputs.load(b.store, [
+          day,
+        ], mine)).resolutions[slot.muscleResolutionKey]!;
+        expect(planned.profile, isNotNull);
+        expect(planned.recordedProfile, isNull);
+        final shown =
+            (await CatalogExecutionRepository.local(b.store).resolveMuscles(
+              [slot],
+              currentBundle: mine,
+              currentAssessment: true,
+            )).values.single;
+        expect((shown.profile, shown.reason), (null, 'missing_pin'));
+
+        // A workout started from the synced plan and changed before its
+        // upgrade lands stays on the recorded selection and can be finished.
+        final early = await start(b.store, work.days[0], mine);
+        final recorded = early.draft.blocks.single.catalogSelection!;
+        expect(recorded.bundleDigest, theirs.digest);
+        early.updateCatalogMetric(
+          early.draft.blocks.single.workingSets.first,
+          'repetitions',
+          '7',
+        );
+        await early.upgradeSelections(SessionRepository.local(b.store));
+        expect(
+          early.draft.blocks.single.catalogSelection!.digest,
+          recorded.digest,
+        );
+        final earlyId = await finish(b.store, early, '62.5');
+        for (final set in await setsOf(b.store, earlyId)) {
+          expect(set.catalog!.selection.digest, recorded.digest);
+        }
+        expect(await unknown(b.store, recorded), 'missing_pin');
+
+        // The next one takes the upgrade: this bundle's pin, and the values
+        // of the sets before.
+        final later = await start(b.store, work.days[1], mine);
+        expect(
+          later
+              .draft
+              .blocks
+              .single
+              .workingSets
+              .first
+              .catalog!
+              .metrics['reported_load']!
+              .raw,
+          '40',
+        );
+        await later.upgradeSelections(SessionRepository.local(b.store));
+        final moved = later.draft.blocks.single.catalogSelection!;
+        expect(moved.bundleDigest, mine.digest);
+        expect(moved.contextLabel, 'Synthetic setup');
+        expect(await unknown(b.store, moved), isNull);
+        expect(
+          later
+              .draft
+              .blocks
+              .single
+              .workingSets
+              .first
+              .catalog!
+              .metrics['reported_load']!
+              .raw,
+          '40',
+        );
+        final laterId = await finish(b.store, later, '45');
+        final marks = await setsOf(b.store, laterId);
+        expect(marks.where((s) => s.isPr), hasLength(1));
+
+        // The picker moves the default setup.
+        final picked = (await use(b.store, mine)).selection;
+        expect(picked.bundleDigest, mine.digest);
+        expect(await unknown(b.store, picked), isNull);
+        final reference = await SessionRepository.local(
+          b.store,
+        ).catalogLoadReference(picked);
+        expect(reference.bestKg, 62.5);
+
+        // The downloaded rows are as they came, their muscles unknown.
+        for (final row in setsBefore) {
+          expect(await b.row('sets', row['id'] as String), row);
+        }
+        expect(
+          await b.store.getAll('SELECT * FROM day_template_items'),
+          slotsBefore,
+        );
+        for (final id in work.workouts) {
+          final set = (await setsOf(b.store, id)).single;
+          expect(await unknown(b.store, set.catalog!.selection), 'missing_pin');
+        }
+        for (final (i, id) in work.workouts.indexed) {
+          await editInHistory(b.store, id, '${50 + i}');
+        }
+        for (final day in work.days) {
+          await saveDayAgain(b.store, day);
+        }
+
+        await b.synced();
+        await a.synced();
+        await agree(a, b);
+      });
+    }
+
+    test('a phone that joins after only one setup has moved uses, edits, '
+        'plans and finishes with revisions it never received', () async {
+      final server = await serve();
+      final work = await first(server, current);
+      final a = work.a;
+      // The first phone's app is updated and moves only the default setup.
+      final moved = (await use(a.store, next)).selection;
+      expect(moved.bindingRevision, 2);
+      await a.synced();
+      final b = await phone(server, catalog: next);
+      expect((await b.synced()).keptAside, 0);
+
+      Future<void> refused(CatalogSelectionEvidence s, String category) =>
+          expectLater(
+            validate(b.store, s),
+            throwsA(
+              isA<StoreException>().having(
+                (e) => e.category,
+                'category',
+                category,
+              ),
+            ),
+          );
+      final old = [
+        for (final id in work.workouts)
+          (await setsOf(b.store, id)).single.catalog!.selection,
+      ];
+      await refused(old[0], 'catalog_context_mismatch');
+      await refused(old[1], 'catalog_binding_mismatch');
+
+      // Both workouts edited and a set added, both days saved again, also as
+      // a copy.
+      for (final (i, id) in work.workouts.indexed) {
+        await editInHistory(b.store, id, '${50 + i}');
+        final history = SessionRepository.local(b.store);
+        final set = (await setsOf(b.store, id)).single;
+        await history.commitPrepared(
+          history.prepareCatalogSetAdd(
+            sessionId: id,
+            workoutRevision: (await history.sessionById(id))!.localRevision!,
+            evidence: set.catalog!,
+            blockId: set.blockId!,
+          ),
+        );
+        expect(await setsOf(b.store, id), hasLength(2));
+      }
+      for (final day in work.days) {
+        await saveDayAgain(b.store, day);
+      }
+
+      // The old workout finished again with one more set, as a resume does.
+      final id = work.workouts[0];
+      final sets = await setsOf(b.store, id);
+      final session = (await SessionRepository.local(b.store).sessionById(id))!;
+      final draft = await b.store.getOptional(
+        "SELECT revision FROM local_state WHERE state_kind='draft' AND "
+        "state_key='active'",
+      );
+      final revision = await commitWorkflowState(
+        b.store,
+        PreparedWorkflowState(
+          b.store,
+          {'draftId': 'resumed'},
+          {'draftId': 'resumed', 'restStart': null, 'restTotal': 0},
+          draft?['revision'] as int? ?? 0,
+        ),
+      );
+      final workouts = WorkoutRepository.local(b.store);
+      await workouts.commitPrepared(
+        workouts.prepareFinish(
+          write: SessionWrite(
+            id: id,
+            dateIso: session.date,
+            sets: [
+              for (final (i, setId) in [
+                ...sets.map((s) => s.id),
+                newId(),
+              ].indexed)
+                SetWrite(
+                  id: setId,
+                  exerciseId: sets.first.exerciseId,
+                  setNumber: i + 1,
+                  weightKg: null,
+                  reps: 0,
+                  rir: null,
+                  isWarmup: false,
+                  catalog: sets.first.catalog,
+                  blockId: sets.first.blockId,
+                ),
+            ],
+          ),
+          baseRevision: session.localRevision!,
+          setBases: {for (final set in sets) set.id: set.localRevision!},
+          recovery: {'sessionId': id},
+          draftRevision: revision,
+          draftId: 'resumed',
+        ),
+      );
+      expect(await setsOf(b.store, id), hasLength(3));
+
+      // Without a catalog a workout starts on what the slot recorded, and
+      // can be finished on it.
+      final asPlanned = await start(b.store, work.days[0], null);
+      expect(
+        asPlanned.draft.blocks.single.catalogSelection!.digest,
+        old[0].digest,
+      );
+      await finish(b.store, asPlanned, '47.5');
+
+      // A new workout from the day whose slot quotes the replaced revision
+      // starts on the setup's current selection; the other setup moves.
+      final onMoved = await start(b.store, work.days[0], next);
+      expect(
+        onMoved.draft.blocks.single.catalogSelection!.bundleDigest,
+        next.digest,
+      );
+      await finish(b.store, onMoved, '70');
+      final onOther = await start(b.store, work.days[1], next);
+      await finish(b.store, onOther, '42.5');
+      final localSecond = old[1].contextId;
+      final other = (await use(b.store, next, setupId: localSecond)).selection;
+      expect(other.bundleDigest, next.digest);
+      expect(await unknown(b.store, other), isNull);
+      expect((await use(b.store, next)).selection.bundleDigest, next.digest);
+
+      await b.synced();
+      await a.synced();
+      await agree(a, b);
+    });
+
+    test('a corrupt pin refuses saved work and never moves', () async {
+      final server = await serve();
+      final work = await first(server, current);
+      await work.a.synced();
+      final b = await phone(server, catalog: next);
+      await b.synced();
+      final set = (await setsOf(b.store, work.workouts[0])).single;
+      final selection = set.catalog!.selection;
+      await b.store.writeTransaction(
+        (tx) => tx.execute('INSERT INTO catalog_pins VALUES(?,?,?,?,?,?,?,?)', [
+          b.store.profileId,
+          selection.musclePinNamespace,
+          selection.musclePinDigest,
+          selection.musclePinDigest,
+          'alkion-muscle-pin/3',
+          localBytes({'synthetic': 'corrupt'}),
+          localBytes({}),
+          '2026-07-03T10:00:00.000Z',
+        ]),
+      );
+      final corrupt = throwsA(
+        isA<StoreException>().having(
+          (e) => e.category,
+          'category',
+          'catalog_corrupt_pin',
+        ),
+      );
+      await expectLater(
+        editInHistory(b.store, work.workouts[0], '61'),
+        corrupt,
+      );
+      await expectLater(saveDayAgain(b.store, work.days[0]), corrupt);
+      await expectLater(
+        finishWorkout(b.store, newId(), '2026-07-04', selection),
+        corrupt,
+      );
+      await expectLater(use(b.store, next), corrupt);
+    });
   });
 }

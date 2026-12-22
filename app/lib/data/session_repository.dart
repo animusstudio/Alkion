@@ -11,7 +11,7 @@ export 'catalog_load_history.dart' show CatalogLastSet, CatalogLoadReference;
 import 'exercise_repository.dart';
 import 'models.dart';
 import 're_listenable.dart';
-import 'session_writer.dart' show putWorkoutSet;
+import 'session_writer.dart' show putWorkoutSet, storedSetSelections;
 
 // ── Mutation builder (pure) ───────────────────────────────────────────────────
 
@@ -745,7 +745,11 @@ class SessionRepository {
       if (submitted != null) {
         final catalog = catalogSetResolver(tx);
         final stored = previous?['catalog_set_bytes'];
-        await catalog.resolve([stored, submitted]);
+        await catalog.resolve([
+          stored,
+          submitted,
+          for (final row in rows) row['catalog_set_bytes'],
+        ]);
         final evidence = decodeSubmittedCatalogSet(catalog, submitted);
         if (!catalogLoggingChangeAllowed(
           evidence,
@@ -753,7 +757,11 @@ class SessionRepository {
         )) {
           throw const StoreException('malformed_catalog_set');
         }
-        await validateCatalogSelection(tx, evidence.selection);
+        await validateSavedCatalogSelection(
+          tx,
+          evidence.selection,
+          stored: storedSetSelections(catalog, rows),
+        );
         next.addAll({
           'exercise_id': evidence.selection.exerciseId,
           'tracking_context_id': evidence.selection.contextId,

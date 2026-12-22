@@ -15,6 +15,8 @@ import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/main.dart';
+import 'package:alkion/recovery/backup.dart';
+import 'package:alkion/recovery/restore.dart';
 import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/exercise_block.dart' show catalogTopForSet;
 import 'package:alkion/shell/session_launcher.dart';
@@ -320,6 +322,12 @@ void main() {
 
     state = await open(_next());
     expect(await shown(old), before);
+    // A setup made now starts in this bundle, whatever the others are in.
+    final fresh = state.newSetup(choice, 'Synthetic new setup');
+    await use(fresh);
+    expect(state.selectionFor(fresh)!.bundleDigest, state.bundle.digest);
+    expect(state.selectionFor(fresh)!.contextLabel, 'Synthetic new setup');
+    expect(state.selectionFor(choice)!.digest, old.digest);
     await use(choice);
     final now = state.selectionFor(choice)!;
     expect(now.bundleDigest, isNot(old.bundleDigest));
@@ -465,6 +473,163 @@ void main() {
       ...expected,
       'favorites': [custom.key],
     });
+    await close();
+  });
+
+  test('an earlier backup with favourites, setups, a plan and an open workout '
+      'restores into the next bundle and moves; a kill after the upgrade and '
+      'before the draft is saved loses nothing', () async {
+    var state = await open(_earlier());
+    final choice = CatalogChoice.variant(_earlier().variantId('neutral_curl'));
+    Future<Exercise> use(CatalogChoice choice) => state.materialize(
+      choice,
+      ExerciseRepository.local(runtime!.store),
+      locale: 'en',
+    );
+    final exercise = await use(choice);
+    final setup = state.newSetup(choice, 'Synthetic setup');
+    await use(setup);
+    state.toggleFavorite(choice);
+    final old = [state.selectionFor(choice)!, state.selectionFor(setup)!];
+    await fixtures.finishWorkout(
+      runtime!.store,
+      'default',
+      '2026-10-01',
+      old[0],
+      load: '50',
+    );
+    await fixtures.finishWorkout(
+      runtime!.store,
+      'setup',
+      '2026-10-02',
+      old[1],
+      load: '30',
+    );
+    await DayTemplateRepository.local(runtime!.store).saveDay(
+      draft: DayDraft(
+        name: 'Synthetic day',
+        slots: [
+          for (final selection in old)
+            SlotDraft(
+              exerciseId: exercise.id,
+              workSets: 1,
+              warmupSets: 0,
+              catalog: selection,
+            ),
+        ],
+      ),
+    );
+    Future<ActiveSessionController> start({bool register = true}) async {
+      await runtime!.sessions.draftStore!.load();
+      final controller = ActiveSessionController(
+        draftStore: runtime!.sessions.draftStore,
+      );
+      await controller.buildFromTemplate(
+        (await DayTemplateRepository.local(runtime!.store).allDays()).single,
+        exerciseRepo: ExerciseRepository.local(runtime!.store),
+        sessionRepo: SessionRepository.local(runtime!.store),
+        currentBundle: state.bundle,
+      );
+      if (register) runtime!.sessions.register(controller);
+      await controller.flushPersistence();
+      return controller;
+    }
+
+    Future<String> finish(ActiveSessionController controller) {
+      for (final block in controller.draft.blocks) {
+        final set = block.workingSets.single;
+        controller.updateCatalogMetric(set, 'repetitions', '8');
+        controller.focusSet(set);
+        controller.logLiveSet(showRir: false);
+      }
+      return finishWorkout(
+        controller,
+        runtime!.sessions,
+        repository: WorkoutRepository.local(runtime!.store),
+      );
+    }
+
+    await start();
+    await runtime!.flushPersistence();
+    final backup = await createBackup(
+      runtime!.store,
+      await Directory('${temporary.path}/backups').create(),
+    );
+    await close();
+
+    // Restored on another phone, whose app has the next bundle.
+    root = Directory('${temporary.path}/restored/dev.animusstudio.alkion.dev');
+    await root.parent.create();
+    await RestoreService(root).restore(File(backup.path));
+    state = await open(_next());
+    final restored = await rows();
+    expect(state.favorites, {choice.key});
+    expect(state.recents.map((c) => c.key), [setup.key, choice.key]);
+    expect(state.setups[choice.variantId]!.single.key, setup.key);
+
+    // The open workout goes on where it was, on what it recorded.
+    expect(await runtime!.sessions.resumeFromDraft(), isTrue);
+    final open1 = runtime!.sessions.active!;
+    expect(
+      [for (final b in open1.draft.blocks) b.catalogSelection!.digest],
+      [for (final s in old) s.digest],
+    );
+    final first = await finish(open1);
+    expect(await storedPrs(first), 0);
+
+    // A new one moves both setups, and the app is killed before the draft
+    // that names the moved selections is saved: a disposed workout commits
+    // the move and changes nothing else.
+    final live = await start(register: false);
+    live.dispose();
+    await live.upgradeSelections(SessionRepository.local(runtime!.store));
+    final contexts = [
+      for (final row in await runtime!.store.getAll(
+        'SELECT execution_bytes FROM exercise_tracking_contexts',
+      ))
+        CatalogSelectionEvidence.fromJson(
+          decodeCatalogBytes(row['execution_bytes']!),
+        ),
+    ];
+    final moved = [
+      for (final s in old)
+        contexts.singleWhere((c) => c.contextId == s.contextId),
+    ];
+    expect(moved.map((s) => s.bundleDigest).toSet(), {state.bundle.digest});
+    await kill();
+    state = await open(_next());
+    expect(await runtime!.sessions.resumeFromDraft(), isTrue);
+    final after = runtime!.sessions.active!;
+    expect(
+      [for (final b in after.draft.blocks) b.catalogSelection!.digest],
+      [for (final s in old) s.digest],
+    );
+    expect(
+      [
+        for (final b in after.draft.blocks)
+          b.workingSets.single.catalog!.metrics['reported_load']!.raw,
+      ],
+      ['50', '30'],
+    );
+    await finish(after);
+    final next = await start();
+    expect(
+      [for (final b in next.draft.blocks) b.catalogSelection!.digest],
+      [for (final s in moved) s.digest],
+      reason: 'both setups have moved',
+    );
+    for (final (i, selection) in moved.indexed) {
+      expect((await shown(selection))['best'], [50, 30][i]);
+      expect((await shown(selection))['line'], hasLength(3));
+    }
+
+    // Every restored row is still there, byte for byte.
+    final now = await rows();
+    for (final table in ['sets', 'day_template_items', 'catalog_pins']) {
+      for (final row in restored[table]! as List) {
+        expect(now[table], contains(equals(row)), reason: table);
+      }
+    }
     await close();
   });
 

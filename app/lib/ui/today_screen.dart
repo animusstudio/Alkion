@@ -243,7 +243,7 @@ class _TodayScreenState extends State<TodayScreen> {
                   if (slot.catalog != null) slot.catalog!,
             ],
             currentBundle: _muscleBundle,
-            currentAssessment: true,
+            newUse: true,
           );
       requireWorkloadToken(database, token);
       if (!mounted ||

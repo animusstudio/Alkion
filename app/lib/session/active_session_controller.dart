@@ -163,6 +163,14 @@ BlockState buildCatalogBlock({
   return block;
 }
 
+/// Whether a refused selection upgrade is about the catalog evidence itself,
+/// so the workout starts on the recorded selection; anything else (a closed
+/// or replaced store) ends the start.
+bool _keepsRecordedSelection(String category) =>
+    category.startsWith('catalog_') ||
+    category == 'incompatible_catalog_revision' ||
+    category == 'deleted_target';
+
 /// Attaches [selection]'s exact-context [reference] to [block]: the best and
 /// last top set, the PR baseline, and the last session's sets that later
 /// appended sets prefill from. Shared by every site that reads a reference.
@@ -1830,14 +1838,18 @@ class ActiveSessionController extends ChangeNotifier {
           tx,
           selections,
           currentBundle: currentBundle,
-          currentAssessment: true,
+          newUse: true,
         );
         final upgraded = <String, CatalogSelectionEvidence>{};
         for (var i = 0; i < selections.length; i++) {
-          final selection = selections[i];
-          if (resolutions[selection.muscleResolutionKey]?.profile == null) {
-            continue;
+          final resolution = resolutions[selections[i].muscleResolutionKey];
+          if (resolution?.profile == null) continue;
+          // Something this phone never received: the slot may quote a
+          // revision it does not hold.
+          if (resolution!.recordedProfile == null) {
+            selections[i] = await repository.heldSelectionIn(tx, selections[i]);
           }
+          final selection = selections[i];
           if (selection.bundleDigest == currentBundle.digest) continue;
           final key = selection.muscleResolutionKey;
           if (upgradeRequests.containsKey(key)) {
@@ -1846,14 +1858,21 @@ class ActiveSessionController extends ChangeNotifier {
           }
           var frozen = upgraded[key];
           if (frozen == null) {
-            final prepared = await repository.prepareSelectionIn(
-              tx,
-              bundle: currentBundle,
-              variantId: selection.variantId,
-              setupId: selection.contextId,
-              catalogNamespace: selection.catalogNamespace,
-              displayLabel: selection.displayLabel,
-            );
+            final PreparedCatalogSelection prepared;
+            try {
+              prepared = await repository.prepareSelectionIn(
+                tx,
+                bundle: currentBundle,
+                variantId: selection.variantId,
+                setupId: selection.contextId,
+                catalogNamespace: selection.catalogNamespace,
+                displayLabel: selection.displayLabel,
+              );
+            } on StoreException catch (error) {
+              // A setup that may not move keeps what the slot recorded.
+              if (!_keepsRecordedSelection(error.category)) rethrow;
+              continue;
+            }
             if (prepared.intent != null) {
               upgradeRequests[key] = selection;
               upgrades[i] = key;

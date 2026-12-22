@@ -555,7 +555,27 @@ class DayTemplateRepository {
               selection.contextId != values['tracking_context_id']) {
             throw const StoreException('catalog_context_mismatch');
           }
-          await validateCatalogSelection(tx, selection);
+          // A slot keeps the selection it, or the slot it is a copy of,
+          // already names, also one this phone never received the setup
+          // revision of.
+          final copied = input['clone_id'] == null
+              ? null
+              : await tx.record(
+                  LocalRef(
+                    tx.profileId,
+                    RecordKind.trainingSlot,
+                    slot['original_id'] as String? ?? '',
+                  ),
+                );
+          await validateSavedCatalogSelection(
+            tx,
+            selection,
+            stored: [
+              for (final row in [old, copied])
+                if (row?['catalog_selection_bytes'] case final Object bytes)
+                  CatalogSelectionEvidence.fromJson(decodeCatalogBytes(bytes)),
+            ],
+          );
           if (values['catalog_targets_bytes'] != null) {
             decodeCatalogTargets(values['catalog_targets_bytes']!, selection);
           }

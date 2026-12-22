@@ -449,7 +449,7 @@ CatalogMuscleResolution _resolveRecordedMuscle(
   }
   if (corrupt) return const CatalogMuscleResolution(reason: 'corrupt_pin');
   if (candidates.isEmpty) {
-    return const CatalogMuscleResolution(reason: 'missing_pin');
+    return const CatalogMuscleResolution(reason: _missingPin);
   }
   if (candidates.length != 1) {
     return const CatalogMuscleResolution(reason: 'conflicting_pins');
@@ -920,25 +920,137 @@ Future<int> catalogRevisionLabel(
 /// Verifies the pinned revision, never the mutable current context label.
 /// The revision is the one carrying the selection's labels
 /// ([_selectionHistory]).
+///
+/// With [unpinned], a selection whose muscle pin is only missing passes: its
+/// muscles stay unknown. With [live], so does the setup's current selection
+/// whose binding revision this store never received, when the live binding is
+/// the same exercise ([_liveSelection]). Corrupt revisions and corrupt,
+/// conflicting or foreign pins never pass.
 Future<void> validateCatalogSelection(
+  LocalRead tx,
+  CatalogSelectionEvidence selection, {
+  bool unpinned = false,
+  bool live = false,
+}) async {
+  final failure = (await _selectionHistory(tx, selection)).failure;
+  if (failure != null &&
+      !(live &&
+          _notReceived.contains(failure) &&
+          await _liveSelection(tx, selection))) {
+    throw StoreException(failure);
+  }
+  await _validateMusclePin(tx, selection, unpinned: unpinned);
+}
+
+/// Verifies [selection] for saving work that already names it (saved data
+/// across catalogs D7): as [validateCatalogSelection], except that a missing
+/// muscle pin passes, and that a selection identical to one of [stored], the
+/// selections this store already holds for that work, passes when its
+/// revisions were never received here. A phone that joined by sync holds
+/// only each setup's current revision.
+Future<void> validateSavedCatalogSelection(
+  LocalRead tx,
+  CatalogSelectionEvidence selection, {
+  Iterable<CatalogSelectionEvidence?> stored = const [],
+}) async {
+  final failure = (await _selectionHistory(tx, selection)).failure;
+  if (failure != null &&
+      !(_notReceived.contains(failure) &&
+          (stored.any((held) => held?.digest == selection.digest) ||
+              await _liveSelection(tx, selection)))) {
+    throw StoreException(failure);
+  }
+  await _validateMusclePin(tx, selection, unpinned: true);
+}
+
+/// The history failures of a selection whose context or binding revision
+/// this store does not hold: no revision has its label, or another one has.
+const _notReceived = {
+  'catalog_context_unavailable',
+  'catalog_context_mismatch',
+  'catalog_binding_unavailable',
+  'catalog_binding_mismatch',
+};
+
+/// Whether [selection] is its setup's live selection and the live binding
+/// still is its exercise: the same variant, variant revision, family,
+/// namespace and profile, whatever bundle the binding was last written with.
+Future<bool> _liveSelection(
   LocalRead tx,
   CatalogSelectionEvidence selection,
 ) async {
-  final failure = (await _selectionHistory(tx, selection)).failure;
-  if (failure != null) throw StoreException(failure);
-  if (selection.musclePinDigest != null) {
-    final pins = _CatalogMusclePinRead(
-      await tx.getAll(
-        'SELECT * FROM catalog_pins WHERE profile_id=? AND namespace=? AND pin_id=?',
-        [tx.profileId, selection.musclePinNamespace, selection.musclePinDigest],
-      ),
-    );
-    await pins.loadShared(tx);
-    final resolution = _resolveRecordedMuscle(selection, pins);
-    if (!resolution.available) {
-      throw StoreException('catalog_${resolution.reason}');
-    }
+  final context = await tx.record(
+    LocalRef(tx.profileId, RecordKind.trackingContext, selection.contextId),
+  );
+  final bindingId = selection.bindingId;
+  if (context == null || context['deleted'] == 1 || bindingId == null) {
+    return false;
   }
+  final binding = await tx.record(
+    LocalRef(tx.profileId, RecordKind.catalogBinding, bindingId),
+  );
+  return binding != null &&
+      binding['deleted'] == 0 &&
+      binding['exercise_id'] == selection.exerciseId &&
+      binding['variant_id'] == selection.variantId &&
+      binding['variant_revision'] == selection.variantRevision &&
+      binding['family_id'] == selection.familyId &&
+      binding['catalog_namespace'] == selection.catalogNamespace &&
+      base64Encode(
+            (binding['measurement_profile_bytes'] as List).cast<int>(),
+          ) ==
+          base64Encode(localBytes(selection.profile.toJson())) &&
+      CatalogSelectionEvidence.fromJson(
+            decodeCatalogBytes(context['execution_bytes']!),
+          ).digest ==
+          selection.digest;
+}
+
+Future<void> _validateMusclePin(
+  LocalRead tx,
+  CatalogSelectionEvidence selection, {
+  required bool unpinned,
+}) async {
+  if (selection.musclePinDigest == null) return;
+  final pins = _CatalogMusclePinRead(
+    await tx.getAll(
+      'SELECT * FROM catalog_pins WHERE profile_id=? AND namespace=? AND pin_id=?',
+      [tx.profileId, selection.musclePinNamespace, selection.musclePinDigest],
+    ),
+  );
+  await pins.loadShared(tx);
+  final resolution = _resolveRecordedMuscle(selection, pins);
+  if (!resolution.available &&
+      !(unpinned && resolution.reason == _missingPin)) {
+    throw StoreException('catalog_${resolution.reason}');
+  }
+}
+
+const _missingPin = 'missing_pin';
+
+/// Whether [selection], saved with any bundle, is the execution [bundle]
+/// calls the same variant (saved data across catalogs D5): the same variant
+/// revision, family, execution digest and measurement profile, all as the
+/// selection itself records them. A version 1 selection records no execution
+/// and never is.
+bool catalogSelectionMatches(
+  CatalogSelectionEvidence selection,
+  CatalogBundle bundle,
+) {
+  final variant = bundle.variants[selection.variantId];
+  return variant != null &&
+      selection.executionSha256 != null &&
+      selection.catalogNamespace == 'alkion-exercises' &&
+      variant.revision == selection.variantRevision &&
+      variant.familyId == selection.familyId &&
+      bundle.muscleProfileFor(variant.id)?.executionSha256 ==
+          selection.executionSha256 &&
+      catalogCanonicalJson(selection.profile.toJson()) ==
+          catalogCanonicalJson(
+            CatalogMeasurementProfileEvidence.fromCatalog(
+              bundle.measurementFor(variant),
+            ).toJson(),
+          );
 }
 
 Future<List<OperationDependency>> catalogSelectionDependencies(
@@ -1486,8 +1598,14 @@ final class CatalogExecutionRepository {
           previousSelection.catalogNamespace != catalogNamespace) {
         throw const StoreException('catalog_context_mismatch');
       }
-      await validateCatalogSelection(tx, previousSelection);
-      if (!upgradingContext && !upgradingBinding) {
+      final upgrading = upgradingContext || upgradingBinding;
+      await validateCatalogSelection(
+        tx,
+        previousSelection,
+        live: true,
+        unpinned: upgrading,
+      );
+      if (!upgrading) {
         return PreparedCatalogSelection(previousSelection, null, token);
       }
     }
@@ -1513,19 +1631,30 @@ final class CatalogExecutionRepository {
           );
         }
       }
-      final old = observed == null
-          ? const CatalogMuscleResolution(reason: 'missing_pin')
-          : _resolveRecordedMuscle(observed, pins);
       final current = bundle?.muscleProfileFor(variantId!);
-      if (old.profile == null ||
-          current == null ||
-          old.profile!.executionSha256 != current.executionSha256 ||
-          (!old.profile!.isLegacy &&
-              !current.isLegacy &&
-              catalogCanonicalJson(old.profile!.measurementDefinition) !=
-                  catalogCanonicalJson(current.measurementDefinition)) ||
-          catalogCanonicalJson(observed!.profile.toJson()) !=
-              catalogCanonicalJson(metricProfile.toJson())) {
+      bool compatible(CatalogSelectionEvidence observed) {
+        final old = _resolveRecordedMuscle(observed, pins);
+        // Without its pin, what the selection itself records decides.
+        if (old.reason == _missingPin) {
+          return bundle != null && catalogSelectionMatches(observed, bundle);
+        }
+        return old.profile != null &&
+            current != null &&
+            old.profile!.executionSha256 == current.executionSha256 &&
+            (old.profile!.isLegacy ||
+                current.isLegacy ||
+                catalogCanonicalJson(old.profile!.measurementDefinition) ==
+                    catalogCanonicalJson(current.measurementDefinition)) &&
+            catalogCanonicalJson(observed.profile.toJson()) ==
+                catalogCanonicalJson(metricProfile.toJson());
+      }
+
+      // The binding and the setup can come from different bundles.
+      if (observed == null ||
+          !compatible(observed) ||
+          (previousSelection != null &&
+              !identical(previousSelection, observed) &&
+              !compatible(previousSelection))) {
         throw const StoreException('incompatible_catalog_revision');
       }
     }
@@ -1706,7 +1835,7 @@ final class CatalogExecutionRepository {
     LocalRead tx,
     CatalogSelectionEvidence selection,
   ) async {
-    await validateCatalogSelection(tx, selection);
+    await validateCatalogSelection(tx, selection, live: true);
     final row = await tx.record(
       LocalRef(tx.profileId, RecordKind.exercise, selection.exerciseId),
     );
@@ -1754,7 +1883,7 @@ final class CatalogExecutionRepository {
         'label': selection.contextLabel,
         'execution_bytes': localBytes(selection.toJson()),
       });
-      await validateCatalogSelection(tx, selection);
+      await validateCatalogSelection(tx, selection, live: true, unpinned: true);
       return {
         'context_id': selection.contextId,
         'context_revision': selection.contextRevision,
@@ -1856,7 +1985,7 @@ final class CatalogExecutionRepository {
         'execution_bytes': localBytes(selection.toJson()),
       },
     );
-    await validateCatalogSelection(tx, selection);
+    await validateCatalogSelection(tx, selection, live: true);
     return {
       'exercise_id': selection.exerciseId,
       'context_id': selection.contextId,
@@ -1956,21 +2085,31 @@ final class CatalogExecutionRepository {
     List<CatalogSelectionEvidence> selections, {
     CatalogBundle? currentBundle,
     bool currentAssessment = false,
+    bool newUse = false,
   }) => db.readTransaction(
     (tx) => resolveMusclesIn(
       tx,
       selections,
       currentBundle: currentBundle,
       currentAssessment: currentAssessment,
+      newUse: newUse,
     ),
   );
 
   /// [resolveMuscles] inside the read [tx].
+  ///
+  /// [newUse] is for work that is planned or starting, never for recorded
+  /// sets: the current assessment is then also given for a selection whose
+  /// pin or revisions this store never received, when the selection itself
+  /// records the current execution ([catalogSelectionMatches]). Such a
+  /// resolution has no recorded profile and keeps the `reason` there is none
+  /// (saved data across catalogs D6).
   Future<Map<String, CatalogMuscleResolution>> resolveMusclesIn(
     LocalRead tx,
     List<CatalogSelectionEvidence> selections, {
     CatalogBundle? currentBundle,
     bool currentAssessment = false,
+    bool newUse = false,
   }) async {
     final unique = {
       for (final selection in selections)
@@ -1980,11 +2119,15 @@ final class CatalogExecutionRepository {
     final recorded = await _recordedMuscles(tx, unique);
     return {
       for (final MapEntry(:key, value: selection) in unique.entries)
-        key: _assessCurrent(
+        key: _forNewUse(
           selection,
-          recorded[key]!,
-          currentBundle: currentBundle,
-          currentAssessment: currentAssessment,
+          _assessCurrent(
+            selection,
+            recorded[key]!,
+            currentBundle: currentBundle,
+            currentAssessment: currentAssessment || newUse,
+          ),
+          newUse ? currentBundle : null,
         ),
     };
   }
@@ -2053,6 +2196,44 @@ final class CatalogExecutionRepository {
       }
     }
     return found;
+  }
+
+  /// [resolution], or with a [bundle] for new use the current assessment of a
+  /// [selection] of which this store only lacks the pin or the revisions.
+  static CatalogMuscleResolution _forNewUse(
+    CatalogSelectionEvidence selection,
+    CatalogMuscleResolution resolution,
+    CatalogBundle? bundle,
+  ) =>
+      bundle == null ||
+          !(resolution.reason == _missingPin ||
+              _notReceived.contains(resolution.reason)) ||
+          !catalogSelectionMatches(selection, bundle)
+      ? resolution
+      : CatalogMuscleResolution(
+          profile: bundle.muscleProfileFor(selection.variantId!),
+          reason: resolution.reason,
+          currentAssessment: true,
+        );
+
+  /// The selection new work on [selection]'s setup starts from: [selection]
+  /// itself while this store holds the revisions it names, else the setup's
+  /// live selection when it is the same setup (`setupKey`). A plan slot can
+  /// quote a revision a phone that joined by sync never received.
+  Future<CatalogSelectionEvidence> heldSelectionIn(
+    LocalRead tx,
+    CatalogSelectionEvidence selection,
+  ) async {
+    final failure = (await _selectionHistory(tx, selection)).failure;
+    if (!_notReceived.contains(failure)) return selection;
+    final context = await tx.record(
+      LocalRef(tx.profileId, RecordKind.trackingContext, selection.contextId),
+    );
+    if (context == null || context['deleted'] == 1) return selection;
+    final live = CatalogSelectionEvidence.fromJson(
+      decodeCatalogBytes(context['execution_bytes']!),
+    );
+    return live.setupKey == selection.setupKey ? live : selection;
   }
 
   /// [selection]'s resolution from what [found] recorded, compared with the
