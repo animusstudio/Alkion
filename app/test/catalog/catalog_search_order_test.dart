@@ -60,7 +60,7 @@ void main() {
       'biceps curl': 'standing_dumbbell_curl',
       'lat pulldown': 'wide_grip_pulldown',
       'lat pull down': 'wide_grip_pulldown',
-      'chest': 'machine_flat_press',
+      'chest': 'barbell_bench_press',
       'biceps': 'standing_dumbbell_curl',
       'triceps': 'rope_pushdown',
       'glutes': 'barbell_hip_thrust',
@@ -87,7 +87,7 @@ void main() {
       'lat machine': 'wide_grip_pulldown',
       'stacco': 'conventional_deadlift',
       'chest press': 'machine_flat_press',
-      'petto': 'machine_flat_press',
+      'petto': 'barbell_bench_press',
       'glutei': 'barbell_hip_thrust',
       'tricipiti': 'rope_pushdown',
     };
@@ -109,28 +109,16 @@ void main() {
     expect(order(english, 'chest'), contains('chest_supported_dumbbell_row'));
   });
 
-  test('every ordered key is in the bundle, except the ones it lacks', () {
+  test('every ordered key is in the bundle', () {
     final held = {for (final v in english.bundle.variants.values) v.key};
-    final named = {
-      ...catalogPriority.keys,
-      ...catalogQueryLeads.values.expand((k) => k),
-    };
-    // A renamed or dropped key would lose its place without this list.
-    expect(named.difference(held), {
-      'bar_hang',
-      'barbell_bench_press',
-      'barbell_curl',
-      'barbell_pendlay_row',
-      'barbell_preacher_curl',
-      'bench_dip',
-      'close_grip_push_up',
-      'concentration_curl',
-      'dumbbell_bench_press',
-      'dumbbell_hammer_curl',
-      'dumbbell_preacher_curl',
-      'ez_preacher_curl',
-      'floor_bicycle_crunch',
-    });
+    // A renamed or dropped key would lose its place without this check.
+    expect(
+      {
+        ...catalogPriority.keys,
+        ...catalogQueryLeads.values.expand((k) => k),
+      }.difference(held),
+      isEmpty,
+    );
   });
 
   test('five exercises come before the family in the full result', () {

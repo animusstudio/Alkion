@@ -22,20 +22,20 @@ schemas under `schemas/`, and the notices `LICENSE.txt`, `NOTICE.md` and
 
 | What | Count |
 | --- | ---: |
-| Exercise families | 129 |
-| Exercise variants | 432 |
+| Exercise families | 131 |
+| Exercise variants | 453 |
 | Collections | 4 |
-| Aliases | 407 |
-| Scoped search terms | 1053 |
+| Aliases | 1036 |
+| Scoped search terms | 1102 |
 | Abbreviations | 99 |
 | Measurement profiles | 8 |
 | Catalog anatomy entries | 31 |
 | Muscle anatomy entries | 73 |
 | Body-map mappings | 37 |
-| Muscle profiles (one per variant) | 432 |
-| Muscle roles (relationships) | 1617 |
-| Citation claims | 4729 |
-| Cited sources | 311 |
+| Muscle profiles (one per variant) | 453 |
+| Muscle roles (relationships) | 1703 |
+| Citation claims | 4951 |
+| Cited sources | 317 |
 | Muscle scopes | 2 |
 | Browse groups | 16 |
 
@@ -58,17 +58,17 @@ and implies no non-involvement.
 
 The bundle is pinned to one owner-approved export. The approval is a pair:
 
-- export digest `a8d847744b53799167da880939018c4f2ad2df300b54b536b540059c19f33e28`
+- export digest `9055c07639a9f488355afa3c1fe100f9765abbacc9fbdd730c9ebc299f4fe61d`
   (`export_digest` in `manifest.json`; a file cannot hold its own digest), and
-- manifest SHA-256 `074a1e5117b03b12c34de834c543552e33f3e2e85cf62bd5a9a558e8df5479ed`.
+- manifest SHA-256 `65d98d9922fd2a98541503bb3318e2be1e0f5aa15e5b3f21289048363fed11ea`.
 
 The pair is written in three places that a test keeps equal: `app/Makefile`
 (`CATALOG_APPROVED_EXPORT_DIGEST` and `CATALOG_APPROVED_MANIFEST_SHA256`),
 `approvedPublicCatalog` in `app/lib/catalog/catalog_loader.dart`, and the importer
 test constants. Revisions of this export: catalog
-`2026-11-23-public-catalog.1`, search `2026-11-23-public-catalog-search.1`, muscle
-`2026-11-23-public-muscle.1`, scopes `2026-11-23-public-scopes.1`, browse
-`2026-11-23-public-browse.1`.
+`2026-12-22-public-catalog.1`, search `2026-12-22-public-catalog-search.1`, muscle
+`2026-12-22-public-muscle.1`, scopes `2026-12-22-public-scopes.1`, browse
+`2026-12-22-public-browse.1`.
 
 ## Importing a newly approved export
 
