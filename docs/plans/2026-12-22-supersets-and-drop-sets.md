@@ -8,7 +8,7 @@ Branch `feat/supersets-drop-sets-20261222`, from `390fd3f8`; it takes in current
 
 A person can plan supersets and drop sets in a training day, make or change them in the
 middle of a workout, and find them again in History. The rest starts after a whole round. A
-day or workout without either behaves, and is stored and sent, exactly as today.
+day or workout without either behaves, and is sent and exported, exactly as today.
 
 Decisions (S1 to S17), boundaries and acceptance (A1 to A20) are in the spec.
 
@@ -25,17 +25,19 @@ Decisions (S1 to S17), boundaries and acceptance (A1 to A20) are in the spec.
 
 ## Tasks
 
-T1 comes first. T2, T4 and T6 then own disjoint files and may run side by side, and so may T3
-and T5 after them. T4 adds every new string of this plan, in the four languages, so no other
-task edits the ARB files except T3 for a correction.
+T1 comes first. T2, T4 and T6 then own disjoint files and may run side by side. T3 follows T2
+and T4, and T5 follows T3. Each task adds the strings it uses, in the four languages, because
+a test fails on a string no code uses. T2 and T6 need none, so one task at a time owns the
+ARB files.
 
 - **T1 Stored data and counting (S1 to S5; A1 to A5).** `drops` in set evidence with its
-  limits; one method that changes a set's metrics or selection and keeps its drops, used at
-  every place that builds changed evidence today; the lifted weight of a set with drops in
-  all three readers; migration 11; the two columns of a plan item and the one of a set
-  through the repositories, the workout writer and copying a day; the pure function that
-  reads supersets, in its own file; restore's comparison and the backup verifier for
-  schema 11. Owns `lib/domain/catalog_execution.dart`, a new `lib/domain/supersets.dart`,
+  limits; one method that changes a set's metrics and keeps its drops, used at every place
+  that builds changed evidence today; the lifted weight of a set with drops in all three
+  readers; migration 11; the two columns of a plan item and the one of a set through the
+  repositories, the workout writer, a set added in History and a copied day; the pure
+  function that reads supersets by block, in its own file; restore's comparison and the
+  backup verifier for schema 11. Owns `lib/domain/catalog_execution.dart`, a new
+  `lib/domain/supersets.dart`,
   `lib/data/{models,progress_repository,day_template_repository,session_repository,session_writer}.dart`,
   `lib/store/schema.dart`, `lib/recovery/`, `tool/alkion_store_recovery.dart`,
   `docs/alkion/{storage,backup,recovery}.md`, their tests, and the evidence constructor calls
@@ -44,43 +46,46 @@ task edits the ARB files except T3 for a correction.
   `make -C app alkion-verify-backup` on a schema 11 backup.
 - **T2 Order, rounds, rest and drops in the live workout (S6 to S10, the actions of S11; A6 to
   A14).** The order as a pure function over the draft, in its own file, with the cases of A6
-  as a table test; the live part and the next part; rounds, joining, leaving, adding a round;
-  drops: add, value, log, undo, not done, delete, restore; the rest decision, moved from the
-  screen into the controller; the draft's new optional keys; starting from a day, Resume,
-  Finish and its question. Owns `lib/session/active_session_controller.dart`, a new
-  `lib/session/workout_order.dart`, `lib/session/{resume,catalog_set_defaults,session_manager}.dart`,
+  as a table test; the live part and the next part; rounds: joining, leaving, adding, a set
+  for one exercise, Undo; drops: add, value, log, undo, not done, delete, restore; one open
+  state per superset; the rest decision with the waiting round, moved from the screen into
+  the controller; the new optional keys of the draft and of the finish's snapshot; starting
+  from a day, Resume, Finish and its question. Owns `lib/session/active_session_controller.dart`,
+  a new `lib/session/workout_order.dart`,
+  `lib/session/{resume,catalog_set_defaults,session_manager}.dart`,
   `lib/data/catalog_load_history.dart`, the rest and log calls in
   `lib/session/active_session_screen.dart`, their tests. Work class: standard, the hardest
   task here. Checks: `test/session test/data`.
 - **T3 The live workout screen (S9, S11, S12; A7, A10, A12 to A15).** The superset section by
   round, drop rows, Add drop, the sixth menu row, Add round, the "No rest" state of the rest
-  row, the reorder sheet with groups, the list's place after grouping, screen reader texts.
-  Owns the screen and row files of `lib/session/` that T2 does not, a new
-  `lib/session/superset_section.dart`, their tests. Work class: standard (UI). Checks:
-  `test/session test/layout test/theme test/l10n`.
+  row, the RIR strip during drops, the reorder sheet with groups, the list's place after
+  grouping, screen reader texts. Owns the screen and row files of `lib/session/` that T2 does
+  not, a new `lib/session/superset_section.dart`, its strings, their tests. Work class:
+  standard (UI). Checks: `test/session test/layout test/theme test/l10n`.
 - **T4 The day editor and the day view (S13, the sheet of S11; A13, A16).** The Superset row
-  and the shared sheet, the drops stepper, the superset card and its reordering, copying and
-  the unsaved-changes check, the day view's bracket and chips, the link icon, the strings.
-  Owns `lib/ui/{day_editor,day_slot_card,day_view,slot_summary,slot_modes,editor_guard}.dart`,
-  a new `lib/widgets/superset_sheet.dart`, `lib/theme/alkion_icon.dart` with its asset,
-  `lib/l10n/*.arb`, their tests. Work class: standard (UI). Checks: `test/ui test/layout
-  test/l10n`.
+  and the shared sheet, the drops stepper, the superset card and its reordering, the
+  unsaved-changes check, the day view's bracket and chips, the link icon. Owns
+  `lib/ui/{day_editor,day_slot_card,day_view,slot_summary,slot_modes,editor_guard}.dart`,
+  a new `lib/widgets/superset_sheet.dart`, `lib/theme/alkion_icon.dart` with its asset, its
+  strings, their tests. Work class: standard (UI). Checks: `test/ui test/layout test/l10n`.
 - **T5 History, summary and export (S14, S15; A17, and A3 on screen).** Drops after their set
   and the superset bracket in History and the summary; drops in the History editor; the
-  export. Owns `lib/ui/{history_screen,catalog_history_editor}.dart`,
+  export. The text of drops is a function of its own: `catalogSetCompact` stays as it is,
+  because the live rows and the log bar use it. Owns
+  `lib/ui/{history_screen,catalog_history_editor}.dart`,
   `lib/session/session_summary_screen.dart`, `lib/catalog_ui/catalog_set_format.dart`,
-  `lib/export/`, `docs/alkion/exports.md`, their tests. Work class: standard (UI). Checks:
-  `test/ui test/catalog_ui test/alkion/export test/data`.
-- **T6 Sync (S16, S17; A18 to A20).** The members in both body formats, read and written; the
-  protocol's sections 7.2, 7.3 and 7.8, its schemas and examples; the test that finds a
-  stored column no body carries or names; two devices through the reference server; one run
-  of the new examples against the baseline's sync code, recorded here. Owns
-  `lib/sync/bodies/`, `docs/alkion/sync-protocol.md`, `docs/alkion/sync-protocol/`,
-  `test/sync/`. Work class: full. Checks: `test/sync test/sync_wire`,
-  `node docs/alkion/sync-protocol/validate.cjs`.
+  `lib/export/`, `docs/alkion/exports.md`, its strings, their tests. Work class: standard
+  (UI). Checks: `test/ui test/catalog_ui test/alkion/export test/data test/l10n`.
+- **T6 Sync (S16, S17; A18 to A20).** The members in both body formats, read, written and
+  compared; the protocol's sections 7.2 and 7.3, the version rule of 7.8 replaced, its
+  schemas and examples; the test that finds a stored column no body carries or names; two
+  devices through the reference server; one run of the new examples against the baseline's
+  sync code, recorded here. Owns `lib/sync/bodies/`, `docs/alkion/sync-protocol.md`,
+  `docs/alkion/sync-protocol/`, `test/sync/`. Work class: full. Checks: `test/sync
+  test/sync_wire`, `node docs/alkion/sync-protocol/validate.cjs`.
 - **T7 Records and the phone.** `app/AGENTS.md` (the exercise menu, the live part, the
-  verifier's range), [acceptance](../alkion/acceptance.md), this plan. Then, at the owner's
-  word, a build on the phone. Work class: docs.
+  numbering at Finish, the verifier's range), [acceptance](../alkion/acceptance.md), this
+  plan. Then, at the owner's word, a build on the phone. Work class: docs.
 
 Integrated checks before the final review: `make -C app analyze`, `make -C app format`, the
 full `make -C app test`, `make -C app alkion-store-recovery`, the protocol's `validate.cjs`.
@@ -95,10 +100,13 @@ full `make -C app test`, `make -C app alkion-store-recovery`, the protocol's `va
   and today's tests for workouts without supersets stay as they are (A8).
 - **A reader that forgets drops shows too little weight.** Three readers exist today; A3 runs
   one workout through all of them.
-- **First new members in a released sync body.** Builds from before this plan keep such a
-  record aside until they are updated; they do not lose it. A19 proves it with their code.
-- **Drops and memberships that meet in a merge.** The later edit of an item wins and may end
-  a superset (S17). The exercises and all their sets stay.
+- **First new members in a released sync body.** An app from before this plan keeps such a
+  record aside until it is updated; it loses nothing (A19). A phone that never had the day
+  also waits with every workout started from it. So every phone gets the new build before
+  the first superset or drop is saved.
+- **Two devices changing one exercise.** Grouping edits every exercise of the superset, and
+  the later edit of an item wins whole, as today (S17). A change made to one of them on
+  another device before the next sync is then replaced, targets included.
 - **By round is a new kind of list.** Long workouts, large text and narrow screens are in A15;
   how it feels between two machines only the phone check shows.
 
@@ -112,14 +120,35 @@ backup and the phone install each wait for the owner's word.
 
 With the owner's own build and a verified backup: a day with a superset and planned drops,
 one workout from it, a superset made in the middle, a drop added after a logged set, a
-planned drop skipped, the app killed in the middle of a round, History and one sync. Notes
-go into acceptance.
+planned drop skipped, the app killed in the middle of a round, a finish by mistake with
+Resume, History and one sync. Notes go into acceptance.
+
+## Design review
+
+2026-12-22 on `03b87bd2`: FINDINGS, 10 blocking and 8 minor. Each was checked against the code
+and all of them held. The storage and sync model stayed. What changed:
+
+- Finish keeps numbering sets exercise by exercise (S6), and an exercise is its block (S3).
+- The live part survives a change of a superset (S11), and the exercises of one open and
+  close together (S12).
+- Rounds survive a finish and Resume, and every way to add or restore a set has a round (S7).
+- What a waiting round is, what ends it and what Undo does (S8).
+- One rule for the value of an untouched drop, never above the part before it (S10); a drop
+  carries nothing, and the RIR strip stays open during drops (S9).
+- What Resume does with drops (S14). Here the plan differs from the reviewer's proposal: open
+  drops come back like open sets do, instead of being dropped.
+- Merging and unreadable sets are described as they are today, without promises the code
+  does not keep (S17, A2, A18, A19). The version rule of the protocol is replaced (S16).
+- Strings per task, and T5 after T3.
+
+Not taken: leaving out "Take this exercise out", and leaving out last time's drop as an opening
+value, which is the owner's question O4.
 
 ## Task state
 
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
-| Design review | Pending | | |
+| Design review | Findings fixed, second look pending | | FINDINGS on `03b87bd2` |
 | T1 Stored data and counting | Not started | | |
 | T2 Order, rounds, rest, drops | Not started | | |
 | T3 Live workout screen | Not started | | |
@@ -128,4 +157,4 @@ go into acceptance.
 | T6 Sync | Not started | | |
 | T7 Records and the phone | Not started | | |
 
-Next: design review, then the owner's answers and approval.
+Next: the second look at the changed parts, then the owner's answers and approval.
