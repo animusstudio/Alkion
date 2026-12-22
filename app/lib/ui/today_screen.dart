@@ -31,7 +31,6 @@ import '../theme/typography.dart';
 import '../units/unit_service.dart';
 import '../util/clock_format.dart';
 import '../util/dates.dart';
-import '../widgets/card.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/plan_form.dart';
 import '../widgets/prescription_controls.dart';
@@ -79,9 +78,10 @@ String resumeSessionTitle(
 ///   4. Stat band (bodyweight / sets this week / PRs this week)
 ///   5. Weekly volume (VolumeBars vs targets)
 ///
-/// Only the two heroes the user acts on (the split card with Start, the
-/// resume hero) are boxes; everything else is labels, hairline rows and
-/// figures on the page, inset 16 dp, hairlines included.
+/// Nothing is a box: the heroes (the split pager with Start, the running
+/// workout with Resume) sit on the page too, as wide as the screen so their
+/// figure meets its edge; everything else is labels, hairline rows and
+/// figures inset 16 dp, hairlines included.
 ///
 /// All repos are instantiated from the global [db]. Stream-fed sections are
 /// wrapped in [StreamBuilder] and degrade gracefully when data is absent.
@@ -128,8 +128,7 @@ class TodayScreen extends StatefulWidget {
   final bool visible;
   final ValueListenable<bool>? visibility;
 
-  /// The current time for the calendar day, the week and "days ago";
-  /// [DateTime.now] when null (tests fix it). The resume hero's clock and
+  /// The current time for the calendar day and the week; [DateTime.now] when null (tests fix it). The resume hero's clock and
   /// rest countdown always read the real time its workout started from.
   final DateTime Function()? clock;
 
@@ -161,8 +160,7 @@ class _TodayScreenState extends State<TodayScreen> {
   /// rotation pick (e.g. finishing a repeated day).
   String? _newestSessionId;
 
-  // ── Session map: templateId → most-recent session date ───────────────────────
-  // Populated from watchRecentSessions to provide per-day "last trained" labels.
+  // ── Recent sessions: the rotation's last day and this week's trained days ────
   List<SessionSummaryRow> _recentSessions = [];
 
   // ── Stream subscriptions ──────────────────────────────────────────────────────
@@ -200,7 +198,23 @@ class _TodayScreenState extends State<TodayScreen> {
   SessionManager? _activeOwner;
 
   void _shownActiveChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    // A workout can run on a day outside the rotation, whose muscles are not
+    // read yet.
+    final day = _runningDay(_shownActive!.value);
+    if (day != null && !day.isActive) _loadWorkloadProfiles();
+  }
+
+  /// The plan day the workout in [active] was started from, if it still
+  /// exists; the day may have left the rotation since.
+  DayTemplate? _runningDay(ActiveSessionController? active) {
+    final id = active?.draftOrNull?.templateId;
+    if (id == null) return null;
+    for (final day in _allDays) {
+      if (day.id == id) return day;
+    }
+    return null;
   }
 
   @override
@@ -234,11 +248,15 @@ class _TodayScreenState extends State<TodayScreen> {
       _muscleReadFailed = true;
       return;
     }
+    final running = _runningDay(_shownActive?.value);
     try {
       final results = await CatalogExecutionRepository.local(database)
           .resolveMuscles(
             [
-              for (final day in _dayList)
+              for (final day in [
+                ..._dayList,
+                if (running != null && !running.isActive) running,
+              ])
                 for (final slot in day.slots)
                   if (slot.catalog != null) slot.catalog!,
             ],
@@ -280,13 +298,13 @@ class _TodayScreenState extends State<TodayScreen> {
   late final Stream<WeeklyMuscleVolume> _volumeStream;
   late final Stream<List<MuscleTarget>> _targetsStream;
 
-  /// The calendar day the last build showed (the date line, "days ago").
+  /// The calendar day the last build showed (the date line).
   String? _shownDay;
 
   DateTime _now() => widget.clock?.call() ?? DateTime.now();
 
   /// Shown again by the shell: rebuilds once if the day changed since the
-  /// last build, as the date line and the "days ago" labels read it.
+  /// last build, as the date line reads it.
   void _visibilityChanged() {
     if (widget.visibility?.value != true) return;
     if (_shownDay != isoDate(_now())) setState(() {});
@@ -432,19 +450,6 @@ class _TodayScreenState extends State<TodayScreen> {
     super.dispose();
   }
 
-  // ── Helpers ───────────────────────────────────────────────────────────────────
-
-  /// Returns the most-recent session date (ISO string) for a given
-  /// [dayTemplateId], or null if that day has never been trained.
-  String? _lastDateForDay(String dayId) {
-    for (final s in _recentSessions) {
-      if (s.dayTemplateId == dayId) {
-        return s.date;
-      }
-    }
-    return null;
-  }
-
   // ── Build ─────────────────────────────────────────────────────────────────────
 
   @override
@@ -510,26 +515,25 @@ class _TodayScreenState extends State<TodayScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (hasActive)
-                _inset(
-                  _ResumeHero(
-                    controller: active,
-                    dayList: _allDays,
-                    onResume: widget.onResume,
-                  ),
+                _ResumeHero(
+                  key: ObjectKey(active),
+                  controller: active,
+                  title: activeName!,
+                  planned: _runningWorkload(active),
+                  visible: widget.visible,
+                  visibility: widget.visibility,
+                  onResume: widget.onResume,
                 )
-              else ...[
-                // The card-shaped skeleton holds the card's height, so there
+              else
+                // The hero-shaped skeleton holds the hero's height, so there
                 // is no layout jump when the rotation arrives.
-                _inset(
-                  GlyphReveal.builder(
-                    loading: !_rotationLoaded,
-                    shape: GlyphRevealShape.sweep,
-                    skeleton: const _SplitCardSkeleton(),
-                    builder: (_) => _buildSplitCard(),
-                  ),
+                GlyphReveal.builder(
+                  loading: !_rotationLoaded,
+                  shape: GlyphRevealShape.sweep,
+                  skeleton: const _SplitCardSkeleton(),
+                  builder: (_) => _buildSplitCard(),
                 ),
-                const SizedBox(height: 24),
-              ],
+              const SizedBox(height: 24),
             ],
           ),
         ),
@@ -616,14 +620,30 @@ class _TodayScreenState extends State<TodayScreen> {
   int _heroIndex() =>
       (_selectedIndex ?? _nextIndex()).clamp(0, _dayList.length);
 
-  WorkoutWorkload _selectedWorkload() {
-    const mode = WorkoutWorkloadMode.planned;
-    if (_daysReadFailed) return WorkoutWorkload.unavailable(mode);
-    final index = _heroIndex();
-    if (index >= _dayList.length) {
-      return calculateWorkoutWorkload(mode: mode, exercises: const []);
+  /// Each day's planned workload over the inputs it was computed from, so a
+  /// rebuild that changes none of them computes nothing.
+  final _dayWorkloads = <String, WorkoutWorkload>{};
+  Object? _dayWorkloadInputs;
+
+  WorkoutWorkload _dayWorkload(DayTemplate day) {
+    final inputs = (
+      _allDays,
+      _workloadCatalog,
+      _muscleResolutions,
+      _workloadReadFailed,
+      _muscleReadFailed,
+      _daysReadFailed,
+    );
+    if (inputs != _dayWorkloadInputs) {
+      _dayWorkloadInputs = inputs;
+      _dayWorkloads.clear();
     }
-    if (_workloadReadFailed || _muscleReadFailed) {
+    return _dayWorkloads[day.id] ??= _computeDayWorkload(day);
+  }
+
+  WorkoutWorkload _computeDayWorkload(DayTemplate day) {
+    const mode = WorkoutWorkloadMode.planned;
+    if (_daysReadFailed || _workloadReadFailed || _muscleReadFailed) {
       return WorkoutWorkload.unavailable(mode);
     }
     final catalog = _workloadCatalog;
@@ -631,7 +651,7 @@ class _TodayScreenState extends State<TodayScreen> {
     final byId = {for (final exercise in catalog) exercise.id: exercise};
     final slots = <ResolvedSlot>[];
     try {
-      for (final slot in _dayList[index].slots) {
+      for (final slot in day.slots) {
         final exercise = byId[slot.exerciseId];
         // No profile the app opens holds a slot without a selection (catalog
         // send follow-ups D3); such a slot has no planned workload.
@@ -640,9 +660,7 @@ class _TodayScreenState extends State<TodayScreen> {
         }
         slots.add(resolveSlot(slot, exercise));
       }
-      final selections = [
-        for (final slot in _dayList[index].slots) slot.catalog,
-      ];
+      final selections = [for (final slot in day.slots) slot.catalog];
       if (selections.any((selection) => selection != null) &&
           _muscleResolutions == null) {
         return WorkoutWorkload.loading(mode);
@@ -657,19 +675,29 @@ class _TodayScreenState extends State<TodayScreen> {
     }
   }
 
+  /// The planned workload of the day the running workout was started from,
+  /// or null when it has none (a custom workout, a deleted day): its hero
+  /// then shows the sets it has done.
+  WorkoutWorkload? _runningWorkload(ActiveSessionController active) {
+    final day = _runningDay(active);
+    if (day != null) return _dayWorkload(day);
+    return active.draftOrNull?.templateId != null && !_rotationLoaded
+        ? WorkoutWorkload.loading(WorkoutWorkloadMode.planned)
+        : null;
+  }
+
   Widget _buildSplitCard() {
     final l = AppLocalizations.of(context);
-    // Build SplitCard entries: exerciseCount from slots, lastAgo from sessions.
-    final entries = _dayList.map((day) {
-      final lastDate = _lastDateForDay(day.id);
-      final lastAgo = lastDate != null
-          ? todayDaysAgoLabel(l, lastDate)
-          : l.plainTodayNoValue;
-      return (day: day, exerciseCount: day.slots.length, lastAgo: lastAgo);
-    }).toList();
+    final entries = [
+      for (final day in _dayList)
+        (
+          day: day,
+          exerciseCount: day.slots.length,
+          workload: _dayWorkload(day),
+        ),
+    ];
 
     final card = SplitCard(
-      workload: _selectedWorkload(),
       visible: widget.visible,
       visibility: widget.visibility,
       days: entries,
@@ -685,16 +713,20 @@ class _TodayScreenState extends State<TodayScreen> {
       children: [
         card,
         const SizedBox(height: 12),
-        Text(
-          l.trainingNoActiveDays,
-          style: WorkoutType.body(color: context.tokens.dim),
+        _inset(
+          Text(
+            l.trainingNoActiveDays,
+            style: WorkoutType.body(color: context.tokens.dim),
+          ),
         ),
         if (widget.onOpenPlan != null)
-          TrainingAction(
-            _allDays.any((d) => d.active == false)
-                ? l.trainingEnableDayInPlan
-                : l.trainingOpenPlan,
-            onTap: widget.onOpenPlan,
+          _inset(
+            TrainingAction(
+              _allDays.any((d) => d.active == false)
+                  ? l.trainingEnableDayInPlan
+                  : l.trainingOpenPlan,
+              onTap: widget.onOpenPlan,
+            ),
           ),
       ],
     );
@@ -1159,24 +1191,25 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
-/// The split card's shape while the rotation loads: the day text beside the
-/// body figure, at the height [splitCardLoadingHeight] measures for the card.
+/// The hero's shape while the rotation loads: the text and bars beside the
+/// body figure, at the height [splitCardLoadingHeight] measures for the hero.
 class _SplitCardSkeleton extends StatelessWidget {
   const _SplitCardSkeleton();
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      // Card padding and border, as in SplitCard.
-      final inner = box.maxWidth - 34;
-      final figureWidth = splitFigureWidth(context, inner);
-      final stacked = splitOverviewStacked(context, inner);
+      const pad = AppSpacing.pad;
+      final figureWidth = heroFigureWidth(context, box.maxWidth);
+      final stacked = heroStacked(context, box.maxWidth);
       final text = GlyphSkeleton.blocks(const [
-        GlyphBlock(12, widthFactor: .4),
-        GlyphBlock(22, widthFactor: .85, gap: 12),
-        GlyphBlock(14, widthFactor: .6, gap: 10),
-        GlyphBlock(12, widthFactor: .7, gap: 24),
-        GlyphBlock(12, widthFactor: .5, gap: 8),
+        GlyphBlock(26, widthFactor: .85),
+        GlyphBlock(12, widthFactor: .4, gap: 12),
+        GlyphBlock(12, widthFactor: .6, gap: 10),
+        GlyphBlock(26, gap: 26),
+        GlyphBlock(26, gap: 22),
+        GlyphBlock(26, gap: 22),
+        GlyphBlock(26, gap: 22),
       ]);
       final figure = GlyphSkeleton.box(
         width: figureWidth,
@@ -1184,26 +1217,27 @@ class _SplitCardSkeleton extends StatelessWidget {
       );
       return SizedBox(
         height: splitCardLoadingHeight(context, box.maxWidth),
-        child: Padding(
-          padding: const EdgeInsets.all(17),
-          child: stacked
-              ? Column(
+        child: stacked
+            ? Padding(
+                padding: const EdgeInsets.symmetric(horizontal: pad),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     text,
                     const SizedBox(height: 24),
                     Center(child: figure),
                   ],
-                )
-              : Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: text),
-                    const SizedBox(width: 12),
-                    figure,
-                  ],
                 ),
-        ),
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(width: pad),
+                  Expanded(child: text),
+                  const SizedBox(width: 12),
+                  figure,
+                ],
+              ),
       );
     },
   );
@@ -1211,17 +1245,28 @@ class _SplitCardSkeleton extends StatelessWidget {
 
 // ── Resume hero ─────────────────────────────────────────────────────────────
 
-/// Replaces the SplitCard hero pager on Today while a workout is active: a
-/// single card showing the active day, live elapsed (accent rest countdown
-/// while resting), and a Resume button. Its own 1s ticker keeps the clock live.
+/// Replaces the split pager on Today while a workout is active, in the same
+/// layout: the active day, "Active now", the live clock (an accent rest
+/// countdown while resting) with the sets done, the day's main muscles and
+/// the figure, and Resume.
 class _ResumeHero extends StatefulWidget {
   const _ResumeHero({
+    super.key,
     required this.controller,
-    required this.dayList,
+    required this.title,
+    required this.planned,
+    required this.visible,
+    required this.visibility,
     required this.onResume,
   });
   final ActiveSessionController controller;
-  final List<DayTemplate> dayList;
+  final String title;
+
+  /// The planned workload of the workout's day; null without a plan day,
+  /// when the hero shows the sets done so far.
+  final WorkoutWorkload? planned;
+  final bool visible;
+  final ValueListenable<bool>? visibility;
   final VoidCallback onResume;
 
   @override
@@ -1229,6 +1274,174 @@ class _ResumeHero extends StatefulWidget {
 }
 
 class _ResumeHeroState extends State<_ResumeHero> {
+  /// Follows the done sets of a workout with no plan day, only while this
+  /// route is on screen: under the live workout every ruler step would
+  /// otherwise recompute it.
+  ActiveWorkloadProjection? _done;
+  WorkoutWorkload? _doneWorkload;
+
+  /// Whether this route is on screen: false while another one, such as the
+  /// live workout, covers it. The figure, a native view, exists only then.
+  bool _shown = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _shown = TickerMode.valuesOf(context).enabled;
+    _followDone();
+  }
+
+  @override
+  void didUpdateWidget(_ResumeHero oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _followDone();
+  }
+
+  void _followDone() {
+    if (!_shown || widget.planned != null) {
+      _done?.dispose();
+      _done = null;
+      return;
+    }
+    if (_done != null) return;
+    _done = ActiveWorkloadProjection(
+      widget.controller,
+      context.read<LocalDatabase>(),
+    )..addListener(_doneChanged);
+    _takeDone();
+  }
+
+  void _doneChanged() {
+    if (mounted) setState(_takeDone);
+  }
+
+  /// Keeps the last counts while a new projection reads its muscles.
+  void _takeDone() {
+    final next = _done!.workload;
+    if (_doneWorkload == null ||
+        next.availability != WorkloadAvailability.loading) {
+      _doneWorkload = next;
+    }
+  }
+
+  @override
+  void dispose() {
+    _done?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    if (widget.controller.draftOrNull == null) {
+      return const SizedBox.shrink();
+    }
+    return LayoutBuilder(
+      builder: (context, box) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ConstrainedBox(
+            // The muscles arriving move nothing below.
+            constraints: BoxConstraints(
+              minHeight: heroHeight(context, box.maxWidth, (
+                title: widget.title,
+                state: l.todayActiveNow,
+                line: _ResumeClock.longest(context, widget.controller),
+                lineLines: _ResumeClock.maxLines,
+              )),
+            ),
+            child: HeroLayout(
+              title: widget.title,
+              state: l.todayActiveNow,
+              line: _ResumeClock(controller: widget.controller),
+              workload: widget.planned ?? _doneWorkload,
+              bodyVisible: widget.visible && _shown,
+              bodyVisibility: widget.visibility,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: PrimaryBtn(
+              l.todayResumeWorkout,
+              enabled: true,
+              onTap: widget.onResume,
+              glitch: true,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The running workout's line: how long it has run, or the rest left, and
+/// the sets done. Its own 1 s ticker rebuilds only this line. It keeps the
+/// height of [longest], so a rest starting or ending moves nothing below.
+class _ResumeClock extends StatefulWidget {
+  const _ResumeClock({required this.controller});
+
+  final ActiveSessionController controller;
+
+  static const maxLines = 2;
+  static TextStyle _style([Color? color]) =>
+      WorkoutType.body(size: 14, color: color);
+
+  /// The line with its longest rest, as the live workout would start one:
+  /// the words around the time, its digits (minutes take two from ten on) and
+  /// every set done.
+  static InlineSpan longest(
+    BuildContext context,
+    ActiveSessionController controller,
+  ) {
+    final settings = Provider.of<SettingsService?>(context, listen: false);
+    var rest = controller.restTotal;
+    for (final block in controller.draft.blocks) {
+      rest = max(
+        rest,
+        block.exercise.defaultRestSeconds ??
+            (block.exercise.compound
+                ? settings?.restCompoundSeconds
+                : settings?.restIsolationSeconds) ??
+            0,
+      );
+    }
+    final l = AppLocalizations.of(context);
+    return _span(
+      l,
+      time: l.todayRestTimer(rest < 600 ? '0:00' : '00:00'),
+      done: controller.totalWork,
+      total: controller.totalWork,
+    );
+  }
+
+  /// [time], then the sets; no sets are counted while there are none. Only
+  /// the gap between the two breaks onto a second line.
+  static InlineSpan _span(
+    AppLocalizations l, {
+    required String time,
+    Color? timeColor,
+    required int done,
+    required int total,
+  }) => TextSpan(
+    children: [
+      TextSpan(
+        text: time.replaceAll(' ', '\u00a0'),
+        style: WorkoutType.mono(size: 14, color: timeColor),
+      ),
+      if (total > 0)
+        TextSpan(
+          text:
+              ' · ${l.sessionSetsProgress(done, total).replaceAll(' ', '\u00a0')}',
+        ),
+    ],
+  );
+
+  @override
+  State<_ResumeClock> createState() => _ResumeClockState();
+}
+
+class _ResumeClockState extends State<_ResumeClock> {
   Timer? _ticker;
 
   /// Whether this route is on screen (its tickers are on): false while
@@ -1248,7 +1461,7 @@ class _ResumeHeroState extends State<_ResumeHero> {
     _syncTicker();
   }
 
-  /// The clock ticks once a second only while the hero is on screen; shown
+  /// The clock ticks once a second only while it is on screen; shown
   /// again, it rebuilds at once with the current time.
   void _shownChanged() {
     final shown = _isShown;
@@ -1283,100 +1496,40 @@ class _ResumeHeroState extends State<_ResumeHero> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final tokens = context.tokens;
-    final draft = widget.controller.draftOrNull;
-    if (draft == null) {
-      return const SizedBox.shrink();
-    }
-    DayTemplate? day;
-    if (draft.templateId != null) {
-      for (final d in widget.dayList) {
-        if (d.id == draft.templateId) {
-          day = d;
-          break;
-        }
-      }
-    }
-    final title = resumeSessionTitle(widget.controller, widget.dayList, l);
-    final focus = day?.focus ?? draft.focus;
-    final exCount = day?.slots.length ?? draft.blocks.length;
+    final controller = widget.controller;
+    final draft = controller.draftOrNull;
+    if (draft == null) return const SizedBox.shrink();
     final now = DateTime.now();
-    var restRemaining = 0;
-    final rs = widget.controller.restStart;
-    if (rs != null) {
-      restRemaining =
-          widget.controller.restTotal - now.difference(rs).inSeconds;
-      if (restRemaining < 0) {
-        restRemaining = 0;
-      }
-    }
+    final restStart = controller.restStart;
+    final restRemaining = restStart == null
+        ? 0
+        : controller.restTotal - now.difference(restStart).inSeconds;
     final resting = restRemaining > 0;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        WCard(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // A long single-word name shrinks, then ellipsizes; the full
-              // name stays the label's text and semantics, never split.
-              FitLabel(
-                title,
-                maxLines: 3,
-                style: WorkoutType.display(size: 28, color: tokens.text),
-              ),
-              Text(
-                l.todayActiveNow,
-                style: WorkoutType.body(
-                  size: 12,
-                  weight: FontWeight.w500,
-                  color: tokens.accentText,
-                ),
-              ),
-              const SizedBox(height: 10),
-              if (focus.isNotEmpty) ...[
-                const SizedBox(height: 2),
-                Text(
-                  focus,
-                  style: WorkoutType.body(size: 16, color: tokens.dim),
-                ),
-              ],
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 12,
-                runSpacing: 8,
-                children: [
-                  Text(
-                    resting
-                        ? l.todayRestTimer(
-                            fmtClock(Duration(seconds: restRemaining)),
-                          )
-                        : fmtClock(now.difference(draft.startedAt)),
-                    style: WorkoutType.mono(
-                      size: 14,
-                      weight: FontWeight.w400,
-                      color: resting ? tokens.accentText : tokens.text,
-                    ),
-                  ),
-                  Text(
-                    l.todayExerciseCount(exCount),
-                    style: WorkoutType.body(size: 12, color: tokens.dim),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              PrimaryBtn(
-                l.todayResumeWorkout,
-                enabled: true,
-                onTap: widget.onResume,
-                glitch: true,
-              ),
-            ],
+    return LayoutBuilder(
+      builder: (context, box) => ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: spanHeight(
+            context,
+            _ResumeClock.longest(context, controller),
+            _ResumeClock._style(),
+            lines: _ResumeClock.maxLines,
+            space: box.maxWidth,
           ),
         ),
-        const SizedBox(height: 24),
-      ],
+        child: FitLabel.rich(
+          _ResumeClock._span(
+            l,
+            time: resting
+                ? l.todayRestTimer(fmtClock(Duration(seconds: restRemaining)))
+                : fmtClock(now.difference(draft.startedAt)),
+            timeColor: resting ? tokens.accentText : tokens.text,
+            done: controller.doneWork,
+            total: controller.totalWork,
+          ),
+          maxLines: _ResumeClock.maxLines,
+          style: _ResumeClock._style(tokens.dim),
+        ),
+      ),
     );
   }
 }

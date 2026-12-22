@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import '../data/models.dart';
 import '../data/body_workload.dart';
 import '../ui/body_figure.dart';
+import '../ui/workload_top_muscles.dart';
 import '../l10n/app_localizations.dart';
+import '../theme/alkion_icon.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../theme/tokens.dart';
@@ -15,18 +17,359 @@ import 'fit_label.dart';
 import 'row_spinner.dart';
 import 'text_motion.dart';
 
+// ── HeroLayout ────────────────────────────────────────────────────────────────
+
+/// The gap between the info column and the figure.
+const _figureGap = 12.0;
+
+/// The info column keeps this width beside the figure.
+const _heroInfoWidth = 152.0;
+
+/// The widest figure of the hero, about 1.35 times the day view's.
+const _heroFigureWidth = 240.0;
+
+/// The muscles the hero lists.
+const _heroMuscles = 4;
+
+const _titleLines = 4, _stateLines = 4, _messageLines = 5;
+
+/// A long word in the title shrinks this far before it is cut.
+const _titleMinScale = .6;
+
+const _titleGap = 6.0, _stateGap = 4.0, _musclesGap = 16.0, _entryGap = 8.0;
+
+TextStyle _titleStyle([Color? color]) =>
+    WorkoutType.display(size: 28, color: color);
+TextStyle _stateStyle([Color? color]) =>
+    WorkoutType.body(size: 13, color: color);
+TextStyle _lineStyle([Color? color]) =>
+    WorkoutType.body(size: 14, color: color);
+
+/// Whether the hero on a screen [width] wide stacks the figure under its
+/// text: from about 1.33 times the normal text size, earlier than the other
+/// overviews ([splitOverviewStacked]), because its larger figure leaves too
+/// little room for a long word beside it.
+bool heroStacked(BuildContext context, double width) =>
+    width - 2 * AppSpacing.pad < 240 ||
+    MediaQuery.textScalerOf(context).scale(12) > 16;
+
+/// The hero figure's width on a screen [width] wide. Beside the info it takes
+/// what the info column leaves, up to the screen's end edge; stacked under
+/// the info it is the size every other screen shows.
+double heroFigureWidth(BuildContext context, double width) {
+  if (heroStacked(context, width)) {
+    return max(1, min(BodyFigure.largeWidth, width - 2 * AppSpacing.pad));
+  }
+  return (width - AppSpacing.pad - _figureGap - _heroInfoWidth).clamp(
+    BodyFigure.compactWidth,
+    _heroFigureWidth,
+  );
+}
+
+/// The lines above the muscles, for measuring: the same texts the layout
+/// draws. [lineLines] is how many lines [line] may take.
+typedef HeroText = ({
+  String title,
+  String? state,
+  InlineSpan line,
+  int lineLines,
+});
+
+/// The height a [HeroLayout] on a screen [width] wide needs for [text]. It
+/// always leaves room for four muscles, so a workload that arrives, or has
+/// fewer, moves nothing below.
+double heroHeight(
+  BuildContext context,
+  double width,
+  HeroText text, {
+  bool muscles = true,
+}) {
+  final stacked = heroStacked(context, width);
+  final figureWidth = heroFigureWidth(context, width);
+  final figureHeight = BodyFigure.artHeightFor(figureWidth);
+  final space =
+      width -
+      AppSpacing.pad -
+      (stacked ? AppSpacing.pad : _figureGap + figureWidth);
+  double height(String text, TextStyle style, int lines) =>
+      labelHeight(context, text, style, lines: lines, space: space);
+  final l = AppLocalizations.of(context);
+  final info =
+      height(text.title, _titleStyle(), _titleLines) +
+      _titleGap +
+      (text.state == null
+          ? 0
+          : height(text.state!, _stateStyle(), _stateLines) + _stateGap) +
+      spanHeight(
+        context,
+        text.line,
+        _lineStyle(),
+        lines: text.lineLines,
+        space: space,
+      ) +
+      (muscles
+          ? _musclesGap +
+                [
+                  WorkloadTopMuscles.accentBarsHeight(context, _heroMuscles),
+                  for (final message in [l.bodyEmpty, l.plainTodayCouldntLoad])
+                    height(message, _lineStyle(), _messageLines),
+                ].reduce(max)
+          : 0) +
+      _entryGap +
+      _entryHeight(context);
+  return (stacked
+          ? info + AppSpacing.md + figureHeight
+          : max(info, figureHeight))
+      .ceilToDouble();
+}
+
+double _entryHeight(BuildContext context) => max(
+  AppSpacing.touch,
+  labelHeight(context, '0', _lineStyle(), space: double.infinity),
+);
+
+/// Today's hero, flat on the page and as wide as the screen: the workout's
+/// name, its state and one line, its main muscles as dot bars and the way to
+/// the whole workload, beside a body figure that runs to the screen's end
+/// edge. Large text stacks the figure below. The figure's box never meets
+/// the text's. The day pages and the running workout use it.
+class HeroLayout extends StatefulWidget {
+  const HeroLayout({
+    super.key,
+    required this.title,
+    this.state,
+    required this.line,
+    this.muscles = true,
+    this.workload,
+    this.bodyVisible = true,
+    this.bodyVisibility,
+  });
+
+  final String title;
+
+  /// Why this workout is shown ("Up next"), in the accent; the empty workout
+  /// has none.
+  final String? state;
+
+  /// The line below the state, such as the exercise count.
+  final Widget line;
+
+  /// Whether the main muscles are listed; the empty workout plans none.
+  final bool muscles;
+
+  /// Null reads as loading.
+  final WorkoutWorkload? workload;
+  final bool bodyVisible;
+
+  /// When given, must also be true for the body to show; only the body
+  /// follows its changes.
+  final ValueListenable<bool>? bodyVisibility;
+
+  @override
+  State<HeroLayout> createState() => _HeroLayoutState();
+}
+
+class _HeroLayoutState extends State<HeroLayout> {
+  final _figure = BodyFigureController();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final workload =
+        widget.workload ?? WorkoutWorkload.loading(WorkoutWorkloadMode.planned);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final stacked = heroStacked(context, box.maxWidth);
+        final width = heroFigureWidth(context, box.maxWidth);
+        Widget figureFor(bool shown) => shown
+            ? BodyFigure(
+                // Every page shares Today's one intro turn.
+                introKey: SplitCard,
+                width: width,
+                workload: workload,
+                controller: _figure,
+                // Drags beside the body swipe the day pages.
+                turnFraction: .5,
+                // The figure sits on the page: its box takes `bg`.
+                background: t.bg,
+              )
+            : SizedBox(width: width, height: BodyFigure.artHeightFor(width));
+        final visibility = widget.bodyVisibility;
+        final figure = visibility == null
+            ? figureFor(widget.bodyVisible)
+            : ValueListenableBuilder<bool>(
+                valueListenable: visibility,
+                builder: (context, shown, _) =>
+                    figureFor(widget.bodyVisible && shown),
+              );
+        final information = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FitLabel(
+              widget.title,
+              maxLines: _titleLines,
+              minScale: _titleMinScale,
+              style: _titleStyle(t.text),
+            ),
+            const SizedBox(height: _titleGap),
+            if (widget.state case final state?) ...[
+              FitLabel(
+                state,
+                maxLines: _stateLines,
+                style: _stateStyle(t.accentText),
+              ),
+              const SizedBox(height: _stateGap),
+            ],
+            widget.line,
+            if (widget.muscles) ...[
+              const SizedBox(height: _musclesGap),
+              _HeroMuscles(workload: workload),
+            ],
+            const SizedBox(height: _entryGap),
+            _HeroWorkloadEntry(onPressed: _figure.openWorkload),
+          ],
+        );
+        if (stacked) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.pad),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                information,
+                const SizedBox(height: AppSpacing.md),
+                Center(child: figure),
+              ],
+            ),
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(width: AppSpacing.pad),
+            Expanded(child: information),
+            const SizedBox(width: _figureGap),
+            figure,
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// The hero's main muscles, or one short line when there are none to show.
+/// Loading holds the height of the full list.
+class _HeroMuscles extends StatelessWidget {
+  const _HeroMuscles({required this.workload});
+
+  final WorkoutWorkload workload;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    Widget message(String text) => FitLabel(
+      text,
+      key: const Key('hero-muscles-state'),
+      maxLines: _messageLines,
+      style: _lineStyle(context.tokens.dim),
+    );
+    const list = _heroMuscles;
+    switch (workload.availability) {
+      case WorkloadAvailability.unavailable:
+        return message(l.plainTodayCouldntLoad);
+      case WorkloadAvailability.loading:
+        return SizedBox(
+          height: WorkloadTopMuscles.accentBarsHeight(context, list),
+          child: WorkloadTopMuscles(workload: workload, limit: list),
+        );
+      case WorkloadAvailability.ready:
+        if (topWorkloadMuscles(workload, 1).isEmpty) {
+          return message(l.bodyEmpty);
+        }
+        return Semantics(
+          container: true,
+          excludeSemantics: true,
+          label: WorkloadTopMuscles.spoken(context, workload, list),
+          child: WorkloadTopMuscles(
+            workload: workload,
+            limit: list,
+            bars: true,
+            accent: true,
+          ),
+        );
+    }
+  }
+}
+
+/// The hero's way to the whole workload: a text button in the info column,
+/// speaking the full sheet title as the other entries do.
+class _HeroWorkloadEntry extends StatelessWidget {
+  const _HeroWorkloadEntry({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context), t = context.tokens;
+    return TextButton(
+      key: const Key('body-workload-entry'),
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        minimumSize: const Size.square(AppSpacing.touch),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.standard,
+        alignment: AlignmentDirectional.centerStart,
+        foregroundColor: t.dim,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.control),
+        ),
+      ).copyWith(overlayColor: pressOverlay(t)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Semantics(
+              label: l.bodyWorkload,
+              child: ExcludeSemantics(
+                child: FitLabel(l.bodyWorkloadEntry, style: _lineStyle(t.dim)),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          AlkionIcon(AlkionGlyph.chevronRight, size: 16, color: t.dim),
+        ],
+      ),
+    );
+  }
+}
+
 // ── DaySlide ──────────────────────────────────────────────────────────────────
+
+/// "Up next" for the rotation's next day, else "Switch to" and the day's
+/// weekday, or its name without a valid one.
+String _dayState(BuildContext context, DayTemplate day, {required bool next}) {
+  final l = AppLocalizations.of(context);
+  if (next) return l.splitNextInRotation;
+  final weekday = day.scheduledWeekday;
+  return l.splitSwitchTo(
+    weekday != null && weekday >= 0 && weekday <= 6
+        ? weekdayShort(weekday, Localizations.localeOf(context).toLanguageTag())
+        : day.name,
+  );
+}
 
 /// One page of the split-picker pager showing a single day template.
 ///
 /// [index] is the slide's position among all slides (0-based).
-/// [nextIndex] is the rotation target so the eyebrow can be keyed off it.
+/// [nextIndex] is the rotation target, which keys the state line, never the
+/// literal first page.
 class DaySlide extends StatelessWidget {
   const DaySlide({
     super.key,
     required this.day,
     required this.exerciseCount,
-    required this.lastAgo,
     required this.index,
     required this.nextIndex,
     this.workload,
@@ -34,15 +377,14 @@ class DaySlide extends StatelessWidget {
     this.bodyVisibility,
   });
 
+  /// The day's own planned workload; null reads as loading.
   final WorkoutWorkload? workload;
   final bool bodyVisible;
 
-  /// When given, must also be true for the body to show; only the body
-  /// follows its changes.
+  /// See [HeroLayout.bodyVisibility].
   final ValueListenable<bool>? bodyVisibility;
   final DayTemplate day;
   final int exerciseCount;
-  final String lastAgo;
 
   /// Position of this slide within the full slides list.
   final int index;
@@ -51,169 +393,29 @@ class DaySlide extends StatelessWidget {
   final int nextIndex;
 
   @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-
-    // Eyebrow keyed off the rotation target, NOT literal index 0.
-    final isNext = index == nextIndex;
-    final eyebrow = isNext
-        ? l.splitNextInRotation
-        : l.splitSwitchTo(
-            (day.scheduledWeekday != null &&
-                        day.scheduledWeekday! >= 0 &&
-                        day.scheduledWeekday! <= 6
-                    ? weekdayShort(
-                        day.scheduledWeekday!,
-                        Localizations.localeOf(context).toLanguageTag(),
-                      )
-                    : day.name)
-                .toUpperCase(),
-          );
-
-    // Estimated time: max(20, (exerciseCount * 9 + 10).round())m
-    final est = max(20, exerciseCount * 9 + 10);
-
-    return _SlideLayout(
-      workload: workload,
-      bodyVisible: bodyVisible,
-      bodyVisibility: bodyVisibility,
-      title: day.name,
-      contextLabel: eyebrow,
-      focus: day.focus,
-      details: [
-        (label: l.splitExercises, value: '$exerciseCount'),
-        (label: l.splitEstTime, value: l.splitEstTimeValue(est)),
-        (
-          label: l.splitLast,
-          value: lastAgo.isEmpty ? l.plainTodayNoValue : lastAgo,
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => HeroLayout(
+    workload: workload,
+    bodyVisible: bodyVisible,
+    bodyVisibility: bodyVisibility,
+    title: day.name,
+    state: _dayState(context, day, next: index == nextIndex),
+    line: FitLabel(
+      AppLocalizations.of(context).todayExerciseCount(exerciseCount),
+      style: _lineStyle(context.tokens.dim),
+    ),
+  );
 }
 
-/// Workout metadata remains separate from the selected workload artwork.
-/// Large text stacks the figure below the real workout metadata. A slide
-/// with no [contextLabel] (the empty workout) has no eyebrow line.
-class _SlideLayout extends StatelessWidget {
-  const _SlideLayout({
-    required this.title,
-    this.contextLabel,
-    this.focus,
-    this.details = const [],
-    this.workload,
-    this.bodyVisible = true,
-    this.bodyVisibility,
-  });
-
-  final WorkoutWorkload? workload;
-  final bool bodyVisible;
-  final ValueListenable<bool>? bodyVisibility;
-  final String title;
-  final String? contextLabel;
-  final String? focus;
-  final List<({String label, String value})> details;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return LayoutBuilder(
-      builder: (context, box) {
-        final stacked = splitOverviewStacked(context, box.maxWidth);
-        final width = splitFigureWidth(context, box.maxWidth);
-        Widget figureFor(bool shown) => shown
-            ? BodyFigure(
-                // Every slide shares Today's one intro turn.
-                introKey: SplitCard,
-                width: width,
-                workload:
-                    workload ??
-                    WorkoutWorkload.loading(WorkoutWorkloadMode.planned),
-              )
-            : SizedBox(width: width, height: BodyFigure.heightFor(width));
-        final visibility = bodyVisibility;
-        final figure = visibility == null
-            ? figureFor(bodyVisible)
-            : ValueListenableBuilder<bool>(
-                valueListenable: visibility,
-                builder: (context, shown, _) => figureFor(bodyVisible && shown),
-              );
-        final information = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (focus?.isNotEmpty == true) ...[
-              FitLabel(
-                focus!,
-                maxLines: 3,
-                style: WorkoutType.body(size: 16, color: t.dim),
-              ),
-              const SizedBox(height: 16),
-            ],
-            for (final detail in details) ...[
-              FitLabel(
-                detail.label,
-                maxLines: 2,
-                style: WorkoutType.body(size: 12, color: t.dim),
-              ),
-              const SizedBox(height: 2),
-              FitLabel(
-                detail.value,
-                maxLines: 2,
-                style: WorkoutType.mono(size: 12, color: t.text),
-              ),
-              const SizedBox(height: 12),
-            ],
-          ],
-        );
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            FitLabel(
-              title,
-              maxLines: 2,
-              style: WorkoutType.display(size: 28, color: t.text),
-            ),
-            if (contextLabel case final label?) ...[
-              const SizedBox(height: 8),
-              FitLabel(
-                label,
-                maxLines: 1,
-                style: WorkoutType.body(size: 12, color: t.accentText),
-              ),
-            ],
-            const SizedBox(height: 12),
-            if (stacked) ...[
-              information,
-              const SizedBox(height: 12),
-              Center(child: figure),
-            ] else
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: information),
-                  const SizedBox(width: _figureGap),
-                  figure,
-                ],
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-/// Whether a slide [width] wide stacks the figure under its info.
+/// Whether an overview [width] wide stacks the figure under its info.
 bool splitOverviewStacked(BuildContext context, double width) =>
     width < 240 || MediaQuery.textScalerOf(context).scale(12) > 18;
 
-const _figureGap = 12.0;
-
-/// The info column keeps at least this width beside the figure.
+/// The info column of Plan's volume block and the day view keeps at least
+/// this width beside the figure.
 const _minInfoWidth = 140.0;
 
-/// The body figure's width on a slide [width] wide. Beside the info it takes
+/// The body figure's width on an overview [width] wide, as Plan's volume
+/// block and the day view show it. Beside the info it takes
 /// what the info column leaves, from [BodyFigure.compactWidth] up to
 /// [BodyFigure.largeWidth]; stacked under the info it is full size, centred.
 double splitFigureWidth(BuildContext context, double width) {
@@ -226,128 +428,69 @@ double splitFigureWidth(BuildContext context, double width) {
   );
 }
 
-typedef SplitDayEntry = ({DayTemplate day, int exerciseCount, String lastAgo});
+/// One day page: the template, its exercise count and its own planned
+/// workload.
+typedef SplitDayEntry = ({
+  DayTemplate day,
+  int exerciseCount,
+  WorkoutWorkload workload,
+});
 
-/// The card's padding and border on each side.
-const _cardInset = AppSpacing.pad + 1;
-const _startGap = 18.0;
+const _startGap = 16.0;
 
-double _labelHeight(
-  BuildContext context,
-  String text,
-  TextStyle style,
-  int lines,
-  double space,
-) {
-  final painter = TextPainter(
-    text: TextSpan(
-      text: text,
-      style: DefaultTextStyle.of(context).style.merge(style),
-    ),
-    textDirection: Directionality.of(context),
-    textScaler: MediaQuery.textScalerOf(context),
-    maxLines: lines,
-  )..layout(maxWidth: max(1, space));
-  final height = painter.height;
-  painter.dispose();
-  return height;
-}
-
-/// The pager height for slides [width] wide: the tallest of the Custom slide
-/// and every day in [days], so paging never moves Start. Labels may fit
-/// smaller through FitLabel, but never need more height.
+/// The pager height on a screen [width] wide: the tallest of the Custom page
+/// and every day in [days], so paging never moves Start.
 double splitPagerHeight(
   BuildContext context,
   double width,
   List<SplitDayEntry> days,
 ) {
   final l = AppLocalizations.of(context);
-  final scaler = MediaQuery.textScalerOf(context);
-  double labelHeight(String text, TextStyle style, int lines, double space) =>
-      _labelHeight(context, text, style, lines, space);
-
-  final title = WorkoutType.display(size: 28);
-  final body = WorkoutType.body(size: 16);
-  final caption = WorkoutType.body(size: 12);
-  final mono = WorkoutType.mono(size: 12);
-  final stacked = splitOverviewStacked(context, width);
-  final figureWidth = splitFigureWidth(context, width);
-  final figureHeight = BodyFigure.heightFor(figureWidth);
-  final infoWidth = stacked ? width : width - figureWidth - _figureGap;
-  double focusHeight(String? focus) => focus?.isNotEmpty == true
-      ? labelHeight(focus!, body, 3, infoWidth) + 16
-      : 0;
-  double totalHeight(
-    String name,
-    String? focus,
-    List<({String label, String value})> details, {
-    bool eyebrow = true,
-  }) {
-    final infoHeight =
-        focusHeight(focus) +
-        details.fold<double>(
-          0,
-          (sum, detail) =>
-              sum +
-              labelHeight(detail.label, caption, 2, infoWidth) +
-              2 +
-              labelHeight(detail.value, mono, 2, infoWidth) +
-              12,
-        );
-    return labelHeight(name, title, 2, width) +
-        (eyebrow ? 8 + scaler.scale(12) * 1.4 : 0) +
-        12 +
-        (stacked
-            ? infoHeight + 12 + figureHeight
-            : max(infoHeight, figureHeight));
-  }
-
-  var tallest = totalHeight(
-    l.todayCustomSession,
-    l.plainTodayEmptyWorkout,
-    [],
-    eyebrow: false,
-  );
+  var tallest = heroHeight(context, width, (
+    title: l.todayCustomSession,
+    state: null,
+    line: TextSpan(text: l.plainTodayEmptyWorkout),
+    lineLines: _messageLines,
+  ), muscles: false);
   for (final entry in days) {
-    final est = max(20, entry.exerciseCount * 9 + 10);
-    tallest = max(
-      tallest,
-      totalHeight(entry.day.name, entry.day.focus, [
-        (label: l.splitExercises, value: '${entry.exerciseCount}'),
-        (label: l.splitEstTime, value: l.splitEstTimeValue(est)),
-        (
-          label: l.splitLast,
-          value: entry.lastAgo.isEmpty ? l.plainTodayNoValue : entry.lastAgo,
-        ),
-      ]),
-    );
+    // A day's state changes with the rotation; either fits.
+    for (final next in [true, false]) {
+      tallest = max(
+        tallest,
+        heroHeight(context, width, (
+          title: entry.day.name,
+          state: _dayState(context, entry.day, next: next),
+          line: TextSpan(text: l.todayExerciseCount(entry.exerciseCount)),
+          lineLines: 1,
+        )),
+      );
+    }
   }
-  return tallest.ceilToDouble() + 4;
+  return tallest;
 }
 
-/// The Start button's height for a card [width] wide showing [label].
+/// The Start button's height on a screen [width] wide showing [label].
 double _startHeight(BuildContext context, double width, String label) {
   final density = Theme.of(context).visualDensity.baseSizeAdjustment.dy;
-  final text = _labelHeight(
+  final text = labelHeight(
     context,
     label,
     WorkoutType.body(size: 16, weight: FontWeight.w500),
-    2,
-    width - 2 * _cardInset - 32,
+    lines: 2,
+    space: width - 2 * AppSpacing.pad - 32,
   );
   return max(56.0, text + 24) + density;
 }
 
-/// The whole card's height at [width] (outer) for [days], opened on a day
-/// slide (or on Custom when [days] is empty). Shared with Today's skeleton.
+/// The whole hero's height on a screen [width] wide for [days], opened on a
+/// day page (or on Custom when [days] is empty). Shared with Today's skeleton.
 double splitCardHeight(
   BuildContext context,
   double width,
   List<SplitDayEntry> days,
 ) {
   final l = AppLocalizations.of(context);
-  return 2 * _cardInset +
-      splitPagerHeight(context, width - 2 * _cardInset, days) +
+  return splitPagerHeight(context, width, days) +
       _startGap +
       _startHeight(
         context,
@@ -356,23 +499,17 @@ double splitCardHeight(
       );
 }
 
-/// The card height Today reserves while its rotation loads, before any day
-/// is known: the Custom slide and one reference day with a one-line name and
-/// focus, through the same measure as the card. A loaded day whose name or
-/// focus needs more lines than that grows the card by exactly those lines
-/// when it reveals; the days are not known any earlier.
+/// The height Today reserves while its rotation loads, before any day is
+/// known: the Custom page and one reference day with a one-line name, through
+/// the same measure as the hero. A loaded day whose name needs more lines
+/// than that can only grow the hero when it reveals; the days are not known
+/// any earlier.
 double splitCardLoadingHeight(BuildContext context, double width) {
   return splitCardHeight(context, width, [
     (
-      day: DayTemplate(
-        id: '',
-        name: 'A',
-        focus: 'A',
-        position: 0,
-        slots: const [],
-      ),
+      day: const DayTemplate(id: '', name: 'A', position: 0, slots: []),
       exerciseCount: 5,
-      lastAgo: AppLocalizations.of(context).plainTodayNoValue,
+      workload: WorkoutWorkload.loading(WorkoutWorkloadMode.planned),
     ),
   ]);
 }
@@ -382,30 +519,27 @@ double splitCardLoadingHeight(BuildContext context, double width) {
 /// The final page of the split-picker pager for a free-form custom session:
 /// its title and one line, [AppLocalizations.plainTodayEmptyWorkout].
 class CustomSlide extends StatelessWidget {
-  const CustomSlide({
-    super.key,
-    this.bodyVisible = true,
-    this.bodyVisibility,
-    this.workload,
-  });
+  const CustomSlide({super.key, this.bodyVisible = true, this.bodyVisibility});
   final bool bodyVisible;
   final ValueListenable<bool>? bodyVisibility;
-  final WorkoutWorkload? workload;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return _SlideLayout(
+    return HeroLayout(
       bodyVisible: bodyVisible,
       bodyVisibility: bodyVisibility,
-      workload:
-          workload ??
-          calculateWorkoutWorkload(
-            mode: WorkoutWorkloadMode.planned,
-            exercises: const [],
-          ),
+      workload: calculateWorkoutWorkload(
+        mode: WorkoutWorkloadMode.planned,
+        exercises: const [],
+      ),
       title: l.todayCustomSession,
-      focus: l.plainTodayEmptyWorkout,
+      muscles: false,
+      line: FitLabel(
+        l.plainTodayEmptyWorkout,
+        maxLines: _messageLines,
+        style: _lineStyle(context.tokens.dim),
+      ),
     );
   }
 }
@@ -414,9 +548,10 @@ class CustomSlide extends StatelessWidget {
 
 /// The hero split-picker pager on the Today dashboard.
 ///
-/// Renders a [PageView] of [DaySlide]s plus a final [CustomSlide].
-/// The card body animates between accent (day slides) and surface (custom slide).
-/// A fixed Start button sits below the pager inside the card.
+/// Renders a [PageView] of [DaySlide]s plus a final [CustomSlide], flat on the
+/// page: no card, border or fill. It takes the screen's full width, so pages
+/// swipe from edge to edge and the figure meets the screen's edge; the text
+/// and the fixed Start button below the pager keep the page's 16 dp inset.
 /// The pager responds to both swipes and outside selection control.
 class SplitCard extends StatefulWidget {
   const SplitCard({
@@ -426,13 +561,10 @@ class SplitCard extends StatefulWidget {
     required this.onStart,
     this.selectedIndex,
     this.onSelectedChanged,
-    this.workload,
     this.visible = true,
     this.visibility,
     this.starting,
   });
-
-  final WorkoutWorkload? workload;
 
   /// While true the Start button is busy: it holds its pressed look, shows
   /// a spinner and takes no taps.
@@ -443,14 +575,14 @@ class SplitCard extends StatefulWidget {
   /// the body follows its changes, so the pager is not rebuilt.
   final ValueListenable<bool>? visibility;
 
-  /// Day slides data. Each entry carries the template, exercise count, and
-  /// a human-readable "last trained" label (e.g. '3d ago' or the dash).
+  /// Day slides data. Each page shows its own day's workload, so a swipe
+  /// never shows one day's muscles under another's name.
   final List<SplitDayEntry> days;
 
   /// Index (within [days]) of the rotation target.
   ///
-  /// The pager opens on this slide. The eyebrow on the matching slide reads
-  /// 'UP NEXT'; all others read 'SWITCH TO · {WEEKDAY}'.
+  /// The pager opens on this slide. The state line on the matching slide reads
+  /// "Up next"; all others read "Switch to · {weekday}".
   final int nextIndex;
 
   /// Called when the user taps Start.
@@ -617,105 +749,72 @@ class _SplitCardState extends State<SplitCard> {
     final l = AppLocalizations.of(context);
     final tokens = context.tokens;
 
-    // A neutral plate keeps day identity and the Start action distinct.
-    final cardBg = tokens.surface;
-
     // Start button colours
     final btnBg = tokens.action;
     final btnInk = tokens.onAction;
     final btnLabel = _isCustom ? l.splitStartEmpty : l.splitStartWorkout;
 
-    return Column(
-      children: [
-        // ── Card body ────────────────────────────────────────────────────────
-        AnimatedContainer(
-          duration: Motion.of(context, Motion.base),
-          curve: Motion.curve,
-          decoration: BoxDecoration(
-            color: cardBg,
-            borderRadius: BorderRadius.circular(AppRadius.radius),
-            border: Border.all(color: tokens.line),
-          ),
-          child: Stack(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(AppSpacing.pad),
-                child: LayoutBuilder(
-                  builder: (context, box) => Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // ── Pager ────────────────────────────────────────────────
-                      SizedBox(
-                        height: splitPagerHeight(
-                          context,
-                          box.maxWidth,
-                          widget.days,
-                        ),
-                        child: ClipRect(
-                          child: PageView.builder(
-                            controller: _pageController,
-                            itemCount: _totalSlides,
-                            onPageChanged: (page) {
-                              setState(() => _currentPage = page);
-                              // While a programmatic _goTo is driving the
-                              // pager, PageView reports every intermediate
-                              // page the animation crosses — swallow those so
-                              // the strip/parent only ever hear about the
-                              // final target.
-                              if (_driveTarget != null &&
-                                  page != _driveTarget) {
-                                return;
-                              }
-                              widget.onSelectedChanged?.call(page);
-                            },
-                            itemBuilder: (context, i) {
-                              if (i < widget.days.length) {
-                                final entry = widget.days[i];
-                                return DaySlide(
-                                  workload: widget.workload,
-                                  bodyVisibility: widget.visibility,
-                                  bodyVisible:
-                                      widget.visible &&
-                                      i == _currentPage &&
-                                      (_driveTarget == null ||
-                                          i == _driveTarget),
-                                  day: entry.day,
-                                  exerciseCount: entry.exerciseCount,
-                                  lastAgo: entry.lastAgo,
-                                  index: i,
-                                  nextIndex: widget.nextIndex,
-                                );
-                              }
-                              return CustomSlide(
-                                workload: widget.workload,
-                                bodyVisibility: widget.visibility,
-                                bodyVisible:
-                                    widget.visible &&
-                                    i == _currentPage &&
-                                    (_driveTarget == null || i == _driveTarget),
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: _startGap),
-                      // ── Start button ─────────────────────────────────────────
-                      if (widget.starting case final starting?)
-                        ValueListenableBuilder<bool>(
-                          valueListenable: starting,
-                          builder: (context, busy, _) =>
-                              _startButton(btnLabel, btnBg, btnInk, busy: busy),
-                        )
-                      else
-                        _startButton(btnLabel, btnBg, btnInk, busy: false),
-                    ],
-                  ),
-                ),
+    return LayoutBuilder(
+      builder: (context, box) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // ── Pager ──────────────────────────────────────────────────────────
+          SizedBox(
+            height: splitPagerHeight(context, box.maxWidth, widget.days),
+            child: ClipRect(
+              child: PageView.builder(
+                controller: _pageController,
+                itemCount: _totalSlides,
+                onPageChanged: (page) {
+                  setState(() => _currentPage = page);
+                  // While a programmatic _goTo is driving the pager, PageView
+                  // reports every intermediate page the animation crosses —
+                  // swallow those so the strip/parent only ever hear about
+                  // the final target.
+                  if (_driveTarget != null && page != _driveTarget) {
+                    return;
+                  }
+                  widget.onSelectedChanged?.call(page);
+                },
+                itemBuilder: (context, i) {
+                  final bodyVisible =
+                      widget.visible &&
+                      i == _currentPage &&
+                      (_driveTarget == null || i == _driveTarget);
+                  if (i < widget.days.length) {
+                    final entry = widget.days[i];
+                    return DaySlide(
+                      workload: entry.workload,
+                      bodyVisibility: widget.visibility,
+                      bodyVisible: bodyVisible,
+                      day: entry.day,
+                      exerciseCount: entry.exerciseCount,
+                      index: i,
+                      nextIndex: widget.nextIndex,
+                    );
+                  }
+                  return CustomSlide(
+                    bodyVisibility: widget.visibility,
+                    bodyVisible: bodyVisible,
+                  );
+                },
               ),
-            ],
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: _startGap),
+          // ── Start button ───────────────────────────────────────────────────
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.pad),
+            child: widget.starting == null
+                ? _startButton(btnLabel, btnBg, btnInk, busy: false)
+                : ValueListenableBuilder<bool>(
+                    valueListenable: widget.starting!,
+                    builder: (context, busy, _) =>
+                        _startButton(btnLabel, btnBg, btnInk, busy: busy),
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }

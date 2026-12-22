@@ -85,6 +85,16 @@ class BodyWorkloadButton extends StatelessWidget {
   }
 }
 
+/// Opens the sheet of the [BodyFigure] it is given to, for a host that draws
+/// the workload entry itself. Going through the figure takes its artwork down
+/// while the sheet shows its own.
+class BodyFigureController {
+  _BodyFigureState? _figure;
+
+  /// Opens the sheet; does nothing while no figure is mounted.
+  void openWorkload() => _figure?._open();
+}
+
 class BodyFigure extends StatefulWidget {
   const BodyFigure({
     super.key,
@@ -93,9 +103,20 @@ class BodyFigure extends StatefulWidget {
     this.width = largeWidth,
     this.background,
     this.introKey,
-  });
+    this.controller,
+    this.turnFraction = 1,
+  }) : assert(turnFraction > 0 && turnFraction <= 1);
   final WorkoutWorkload workload;
   final bool visible;
+
+  /// When given, the host draws the workload entry and opens it here: the
+  /// figure is the artwork alone, [artHeightFor] tall, with no pill below.
+  final BodyFigureController? controller;
+
+  /// The centred share of the width where a horizontal drag turns the figure.
+  /// A host inside a pager narrows it, so that a drag beside the body still
+  /// swipes the page. A tap opens the sheet anywhere on the artwork.
+  final double turnFraction;
 
   /// The artwork turns once, slowly, when it first appears, then holds still.
   /// Figures sharing this key in one route share that one turn: a host that
@@ -112,8 +133,8 @@ class BodyFigure extends StatefulWidget {
   /// Figure width; the artwork height follows [artHeightFor].
   final double width;
 
-  /// The Today card's narrowest side-by-side figure and its full size: the
-  /// full figure's 176×308 artwork is over 1.35× the old 128×212 both ways.
+  /// The narrowest side-by-side figure and the full size of Plan's volume
+  /// block and the day view; Today's hero goes larger beside its text.
   static const double compactWidth = 128;
   static const double largeWidth = 176;
 
@@ -123,7 +144,7 @@ class BodyFigure extends StatefulWidget {
   /// Every width keeps the artwork's 4:7 aspect.
   static double artHeightFor(double width) => (width * 1.75).roundToDouble();
 
-  /// The whole figure: artwork plus entry.
+  /// The whole figure with its own entry: artwork plus pill.
   static double heightFor(double width) => artHeightFor(width) + entryHeight;
 
   @override
@@ -164,11 +185,18 @@ class _BodyFigureState extends State<BodyFigure> {
   void initState() {
     super.initState();
     _current = ValueNotifier(widget.workload);
+    widget.controller?._figure = this;
   }
 
   @override
   void didUpdateWidget(BodyFigure oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.controller, widget.controller)) {
+      if (identical(oldWidget.controller?._figure, this)) {
+        oldWidget.controller?._figure = null;
+      }
+      widget.controller?._figure = this;
+    }
     // The sheet is on a sibling route; notify it after this parent build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _current.value = widget.workload;
@@ -177,11 +205,15 @@ class _BodyFigureState extends State<BodyFigure> {
 
   @override
   void dispose() {
+    if (identical(widget.controller?._figure, this)) {
+      widget.controller?._figure = null;
+    }
     _current.dispose();
     super.dispose();
   }
 
   Future<void> _open() async {
+    if (_expanded) return;
     setState(() => _expanded = true);
     try {
       await showBodyWorkloadSheet(
@@ -198,16 +230,17 @@ class _BodyFigureState extends State<BodyFigure> {
   Widget build(BuildContext context) {
     final width = widget.width;
     final artHeight = BodyFigure.artHeightFor(width);
+    final entry = widget.controller == null;
     return SizedBox(
       width: width,
-      height: BodyFigure.heightFor(width),
+      height: entry ? BodyFigure.heightFor(width) : artHeight,
       child: Column(
         children: [
           SizedBox(
             height: artHeight,
             child: _expanded
                 ? const SizedBox.expand()
-                // The pill below is the accessible entry; the art's tap is a
+                // The entry is the accessible way in; the art's tap is a
                 // shortcut for sighted users and is not announced twice.
                 : ExcludeSemantics(
                     child: GestureDetector(
@@ -219,21 +252,24 @@ class _BodyFigureState extends State<BodyFigure> {
                         intro: _claimIntro(),
                         onIntroStarted: _recordIntro,
                         compact: true,
+                        turnFraction: widget.turnFraction,
                         size: Size(width, artHeight),
                         background: widget.background ?? context.tokens.surface,
                       ),
                     ),
                   ),
           ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: width,
-            height: 48,
-            child: BodyWorkloadButton(
-              key: const Key('body-workload-entry'),
-              onPressed: _open,
+          if (entry) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              width: width,
+              height: 48,
+              child: BodyWorkloadButton(
+                key: const Key('body-workload-entry'),
+                onPressed: _open,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -513,6 +549,7 @@ class _BodyArtwork extends StatefulWidget {
     required this.background,
     required this.intro,
     this.onIntroStarted,
+    this.turnFraction = 1,
   });
   final WorkoutWorkload workload;
   final bool visible;
@@ -525,6 +562,9 @@ class _BodyArtwork extends StatefulWidget {
   final VoidCallback? onIntroStarted;
   final Size size;
   final Color background;
+
+  /// See [BodyFigure.turnFraction].
+  final double turnFraction;
 
   @override
   State<_BodyArtwork> createState() => _BodyArtworkState();
@@ -678,13 +718,30 @@ class _BodyArtworkState extends State<_BodyArtwork> {
     // A horizontal-only recognizer wins the enclosing split pager when the
     // gesture starts on artwork, while leaving vertical scrolling to the list.
     // Both sizes use the same native controller; rotateBy also ends the intro turn.
-    final interactiveArt = GestureDetector(
+    Widget turnArea({Widget? child}) => GestureDetector(
       behavior: HitTestBehavior.opaque,
       onHorizontalDragStart: (_) => _controller.pause(),
       onHorizontalDragUpdate: (details) =>
           _controller.rotateBy(details.delta.dx * .009),
-      child: art,
+      child: child,
     );
+    final interactiveArt = widget.turnFraction == 1
+        ? turnArea(child: art)
+        : Stack(
+            children: [
+              art,
+              Positioned.fill(
+                child: Center(
+                  child: FractionallySizedBox(
+                    key: const Key('body-turn-area'),
+                    widthFactor: widget.turnFraction,
+                    heightFactor: 1,
+                    child: turnArea(),
+                  ),
+                ),
+              ),
+            ],
+          );
     if (widget.compact) return interactiveArt;
     // Drag turns the close-up; the only control is Reload after a failure.
     return Column(

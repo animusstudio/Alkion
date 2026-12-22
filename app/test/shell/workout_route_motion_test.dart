@@ -6,6 +6,7 @@ import 'package:alkion/shell/app_shell.dart';
 import 'package:alkion/shell/session_indicator.dart';
 import 'package:alkion/shell/session_launcher.dart';
 import 'package:alkion/shell/w_tab_bar.dart';
+import 'package:alkion/ui/character_body.dart';
 import 'package:alkion/widgets/split_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -74,7 +75,10 @@ String _rect(Rect r) =>
 /// opacity, the tab bar, the indicator (box and opacity, its own fades
 /// included) and every line of text on the current tab with its box,
 /// opacity and words. Digits read as `#` (clocks tick on their own), and
-/// Today's Start control, which shows its busy state, is left out.
+/// Today's Start control, which shows its busy state, is left out. So is the
+/// body artwork's own status text: the running workout's hero lets go of the
+/// native view while the route covers it and loads it again on the way back,
+/// inside a box that keeps its size.
 String _shown(WidgetTester tester) {
   final shell = find.byType(AppShell);
   final lines = <String>[];
@@ -116,7 +120,21 @@ String _shown(WidgetTester tester) {
   final excluded = {
     ...find.descendant(of: start, matching: find.byType(RichText)).evaluate(),
     ...find.descendant(of: pill, matching: find.byType(RichText)).evaluate(),
+    ...find
+        .descendant(
+          of: find.byType(CharacterBody),
+          matching: find.byType(RichText),
+        )
+        .evaluate(),
   };
+  for (final e
+      in find
+          .descendant(of: shell, matching: find.byType(CharacterBody))
+          .evaluate()) {
+    final box = e.renderObject! as RenderBox;
+    if (!box.hasSize) continue;
+    lines.add('body ${_rect(box.localToGlobal(Offset.zero) & box.size)}');
+  }
   for (final e
       in find
           .descendant(of: shell, matching: find.byType(RichText))
