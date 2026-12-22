@@ -51,6 +51,8 @@
     "undo": "undo",
     "favorite": "star",
     "favoriteFilled": "star-solid",
+    "eye": "eye",
+    "eyeClosed": "eye-closed",
     "info": "info-circle",
     "list": "list",
     "imageUnavailable": "media-image-xmark",
@@ -193,6 +195,18 @@
       "source": "sources/edit-pencil.svg",
       "url": "https://raw.githubusercontent.com/iconoir-icons/iconoir/39834e3f193bc0cca2c36bebb6a650471977433d/icons/regular/edit-pencil.svg",
       "sha256": "a01d659d78db9428e76f71abe111bb2d4b9fa5981149e8ea99efbc4d7ee3ba37"
+    },
+    {
+      "name": "eye",
+      "source": "sources/eye.svg",
+      "url": "https://raw.githubusercontent.com/iconoir-icons/iconoir/39834e3f193bc0cca2c36bebb6a650471977433d/icons/regular/eye.svg",
+      "sha256": "7afa1efa3b4c294a2dd10fc4f8979ed2b40d61b40719e73db50456ad55111e53"
+    },
+    {
+      "name": "eye-closed",
+      "source": "sources/eye-closed.svg",
+      "url": "https://raw.githubusercontent.com/iconoir-icons/iconoir/39834e3f193bc0cca2c36bebb6a650471977433d/icons/regular/eye-closed.svg",
+      "sha256": "7f70ab3a80698c4fe24c2217e35e6527c6d652e5a121f56c833cf8a5a304a166"
     },
     {
       "name": "fire-flame",
