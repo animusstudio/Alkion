@@ -24,14 +24,17 @@ final _at = OperationInstant('2026-10-15T09:00:00Z');
 Directory supportRootOf(Directory caseRoot) =>
     Directory(p.join(caseRoot.path, AlkionIdentity.applicationId));
 
-Future<LocalStore> openStore(Directory caseRoot) async {
+Future<LocalStore> openStore(
+  Directory caseRoot, {
+  SchemaRegistry? schema,
+}) async {
   final profile = await AlkionProfile.open(
     supportRoot: supportRootOf(caseRoot),
   );
   return LocalStore.open(
     profile: profile,
     expectedProfileId: profile.profileId,
-    schema: remoteRecoverySchemaRegistry(),
+    schema: schema ?? remoteRecoverySchemaRegistry(),
   );
 }
 
@@ -292,6 +295,11 @@ Map<String, String> _rows(CoveredState state, String table) => {
     state.rowKey(table, row): _canon(row),
 };
 
+bool _connectionRecord(String table, Map<String, Object?> row) =>
+    table == 'local_state' &&
+    row['state_kind'] == 'semanticSetting' &&
+    row['state_key'] == 'alkion.sync.connection/1';
+
 bool _lineageReview(Map<String, Object?> row) =>
     (row['category'] as String).startsWith('restore_');
 
@@ -329,6 +337,13 @@ List<String> restoreViolations({
     'restore_journal',
   };
   for (final table in preservedTables.where((t) => !special.contains(t))) {
+    // Sync engine E11: a restored generation starts unconnected.
+    if (syncStateTables.contains(table)) {
+      if (_rows(restored, table).isNotEmpty) {
+        violations.add('$table kept sync state');
+      }
+      continue;
+    }
     if (_canon(_rows(restored, table)) != _canon(_rows(backup, table))) {
       violations.add('$table differs from backup');
     }
@@ -344,7 +359,8 @@ List<String> restoreViolations({
   }
   final local = [
     for (final row in backup.tables['local_state']!)
-      {...row, 'generation': generation},
+      if (!_connectionRecord('local_state', row))
+        {...row, 'generation': generation},
   ];
   if (_canon(restored.tables['local_state']) != _canon(local)) {
     violations.add('local_state differs beyond generation adoption');
@@ -361,14 +377,25 @@ List<String> restoreViolations({
       for (final row in previous.tables['reviews']!)
         if (_lineageReview(row)) row['review_id'],
     };
-    for (final table in preservedTables) {
+    for (final table in {...backup.tables.keys, ...previous.tables.keys}) {
       if (table == 'profile_state' || table == 'schema_migrations') continue;
+      if (syncStateTables.contains(table)) continue;
+      // What migration 10 derives again when a backup from before it opens:
+      // not a finish time a server record brought, which names no operation.
+      final derived = !backup.tables.containsKey(table);
+      bool notWork(Map<String, Object?> row) =>
+          _connectionRecord(table, row) ||
+          derived &&
+              (table == 'sync_finish_times' && row['operation_id'] != null ||
+                  table == 'sync_setting_revisions' &&
+                      row['origin'] == 'migration');
       final before = {
-        for (final row in backup.tables[table]!) backup.rowKey(table, row): row,
+        for (final row in backup.tables[table] ?? const [])
+          if (!notWork(row)) backup.rowKey(table, row): row,
       };
       final after = {
-        for (final row in previous.tables[table]!)
-          previous.rowKey(table, row): row,
+        for (final row in previous.tables[table] ?? const [])
+          if (!notWork(row)) previous.rowKey(table, row): row,
       };
       String strip(Map<String, Object?> row) => _canon(
         table == 'local_state' ? ({...row}..remove('generation')) : row,

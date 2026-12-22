@@ -30,8 +30,8 @@ void main() {
     await temporary.delete(recursive: true);
   });
 
-  test('the series keeps its points, and an unreadable set is an error, '
-      'never a dropped or zero point', () async {
+  test('the series keeps its points, and an unreadable set is skipped, '
+      'never a zero point', () async {
     final app = runtime = await AlkionRuntime.open(
       Directory('${temporary.path}/dev.animusstudio.alkion.dev'),
       catalogBundle: CatalogBundle.fromJsonString(
@@ -94,9 +94,12 @@ void main() {
         [utf8.encode('{not json'), tx.profileId, target],
       ),
     );
-    await expectLater(
-      progress.watchCatalogSeriesFor(selection).first,
-      throwsFormatException,
-    );
+    // Its workout has no other working set, so it has no point; the
+    // readable workout keeps its own (sync stage review: an unreadable set
+    // never fails its whole context).
+    final kept = await progress.watchCatalogSeriesFor(selection).first;
+    expect(kept.map((p) => (p.topWeightKg, p.topReps, p.isPr)), [
+      (42.5, 8, false),
+    ]);
   });
 }

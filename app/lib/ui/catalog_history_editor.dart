@@ -19,7 +19,9 @@ import '../widgets/fit_label.dart';
 import '../widgets/pending_input.dart';
 import '../util/error_message.dart';
 import '../widgets/w_dialog.dart';
+import '../domain/local_action.dart';
 import 'history_discard_dialog.dart';
+import 'record_hold.dart';
 
 /// Whether a History write failed for good: retrying the same prepared
 /// write cannot succeed (the set or workout changed or is gone, a base was
@@ -56,7 +58,8 @@ class CatalogHistoryEditor extends StatefulWidget {
   State<CatalogHistoryEditor> createState() => _CatalogHistoryEditorState();
 }
 
-class _CatalogHistoryEditorState extends State<CatalogHistoryEditor> {
+class _CatalogHistoryEditorState extends State<CatalogHistoryEditor>
+    with HoldsRecord {
   late final _rows = [
     for (final row in widget.block.sets)
       _CatalogEditedRow(
@@ -102,6 +105,8 @@ class _CatalogHistoryEditorState extends State<CatalogHistoryEditor> {
   void initState() {
     super.initState();
     _barrier;
+    // A download keeps the server's copy aside while the workout is open.
+    holdRecord(RecordKind.workout, widget.sessionId);
   }
 
   @override

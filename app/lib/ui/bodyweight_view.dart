@@ -21,6 +21,8 @@ import '../widgets/section_label.dart';
 import '../widgets/stat_band.dart';
 import 'add_weight_sheet.dart';
 import 'progress_change.dart';
+import '../domain/local_action.dart';
+import 'sync/sync_record_mark.dart';
 
 /// Progress's Bodyweight section: its own section, never an exercise, so it
 /// has no exercise picker and appears in none.
@@ -551,7 +553,7 @@ class _BodyweightHistoryCardState extends State<BodyweightHistoryCard> {
         entry.dateAvailable &&
         entry.id != null &&
         entry.localRevision != null;
-    return LogRow(
+    final row = LogRow(
       date: date,
       dateWidth: dateWidth,
       value: FittedBox(
@@ -610,6 +612,20 @@ class _BodyweightHistoryCardState extends State<BodyweightHistoryCard> {
           : null,
       onTap: editable ? () => widget.onEdit!(entry) : null,
       onTapHint: editable ? l.bodyweightEditTitle : null,
+    );
+    final id = entry.id;
+    if (id == null) return row;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        row,
+        SyncRecordMark(
+          kind: RecordKind.bodyweight,
+          id: id,
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
+        ),
+      ],
     );
   }
 }

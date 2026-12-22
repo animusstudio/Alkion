@@ -25,7 +25,9 @@ import '../widgets/prescription_controls.dart';
 import '../widgets/w_action_sheet.dart';
 import '../widgets/w_dialog.dart';
 import '../widgets/w_toast.dart';
+import '../domain/local_action.dart';
 import 'split_volume_card.dart';
+import 'sync/sync_record_mark.dart';
 
 /// The Plan route owns immutable status intents independently of the list's
 /// lifetime, so opening an editor or another sub-tab cannot discard a retry.
@@ -358,6 +360,7 @@ class _SplitTabState extends State<SplitTab> {
     name: day.name,
     focus: day.focus,
     exerciseCount: day.slots.length,
+    dayId: day.id,
     onTap: () => widget.onOpenDay(day.id),
     onActions: () => _actions(day),
     status: _statusActions.isBusy(day.id)
@@ -454,7 +457,11 @@ class SplitDayCard extends StatelessWidget {
     required this.onTap,
     this.onActions,
     this.status,
+    this.dayId,
   });
+
+  /// The stored day, whose sync note shows under its meta line.
+  final String? dayId;
 
   /// Monday-origin (0-6) scheduled weekday, or null if unscheduled.
   final int? weekday;
@@ -577,6 +584,8 @@ class SplitDayCard extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (dayId case final id?)
+                    SyncRecordMark(kind: RecordKind.trainingDay, id: id),
                 ],
               ),
             ),

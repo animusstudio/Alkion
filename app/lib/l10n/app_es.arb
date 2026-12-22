@@ -1091,5 +1091,78 @@
       }
     }
   },
-  "syncChangeServer": "Cambiar de servidor"
+  "syncChangeServer": "Cambiar de servidor",
+  "syncMarkRejected": "No aceptado por el servidor",
+  "syncMarkMissing": "No está en el servidor",
+  "syncMarkKeptAside": "Copia del servidor en espera",
+  "syncMarkWaiting": "Pendiente de enviar",
+  "syncMarkUpdated": "Actualizado desde el servidor",
+  "syncNoteRejected": "El servidor no aceptó tu último cambio. Se queda en este teléfono tal como lo dejaste y no se vuelve a enviar hasta que lo edites.",
+  "syncNoteRejectedDuplicate": "El servidor ya tiene lo mismo en otra entrada. Tu copia se queda en este teléfono.",
+  "syncNoteRejectedMissing": "El servidor no aceptó tu último cambio porque usa algo que el servidor no tiene. Se queda en este teléfono y no se vuelve a enviar hasta que lo edites.",
+  "syncNoteRejectedNotAllowed": "Esta cuenta no puede cambiarlo en el servidor. Tu versión se queda en este teléfono y no se vuelve a enviar hasta que la edites.",
+  "syncNoteRejectedTooLarge": "Tu último cambio es demasiado grande para este servidor. Se queda en este teléfono y no se vuelve a enviar hasta que lo edites.",
+  "syncNoteRejectedUnreadable": "El servidor no pudo leer tu último cambio. Se queda en este teléfono y no se vuelve a enviar hasta que lo edites.",
+  "syncNoteMissing": "El servidor ya no lo tiene. Se queda en este teléfono. Usa Enviar todo de nuevo para volver a ponerlo en el servidor.",
+  "syncNoteKeptEdited": "El servidor tiene una copia más reciente. Espera porque mientras tanto lo cambiaste en este teléfono.",
+  "syncNoteKeptWaitsFor": "El servidor tiene una copia más reciente. Espera algo de lo que depende y que aún no ha llegado.",
+  "syncNoteKeptNewerApp": "El servidor tiene una copia que necesita una versión más reciente de esta app. Tu copia se queda como está.",
+  "syncNoteKeptUnreadable": "El servidor envió una copia que esta app no puede leer. Tu copia se queda como está.",
+  "syncNoteHeldBack": "Tu cambio espera hasta que el servidor acepte algo que usa.",
+  "syncNoteWaitingLong": "Tu cambio lleva más de un día esperando. Se envía cuando se pueda contactar con el servidor.",
+  "syncNoteUpdated": "Se cambió aquí y en otro sitio. Se muestra la versión del servidor. La tuya se guarda y se puede recuperar.",
+  "syncNoteServerSays": "El servidor dice: {text}",
+  "@syncNoteServerSays": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "syncUseServerVersion": "Usar la versión del servidor",
+  "syncRestoreMyVersion": "Recuperar mi versión",
+  "syncSendEverythingAgain": "Enviar todo de nuevo",
+  "syncSendEverythingAgainBody": "Este teléfono compara todo con el servidor y envía lo que le falta o tiene distinto, también lo que ya no tiene. En este teléfono no se borra nada. Puede tardar un rato.",
+  "syncSendEverythingAgainConfirm": "Enviar todo",
+  "syncActionBusy": "La sincronización está en curso. Inténtalo de nuevo en un momento.",
+  "syncActionNoServerRecord": "El servidor ya no lo tiene.",
+  "syncActionRefused": "La versión del servidor aún no se puede mostrar. Se guarda en este teléfono.",
+  "syncActionNothingToRestore": "No hay una versión tuya anterior que recuperar.",
+  "syncActionFailed": "No ha funcionado. No ha cambiado nada. Inténtalo más tarde.",
+  "syncLastSynced": "Última sincronización",
+  "syncLastSyncedNever": "Todavía no",
+  "syncWaitingTitle": "Pendiente de enviar",
+  "syncWaitingCount": "{count, plural, =1{1\u00a0cambio} other{{count}\u00a0cambios}}",
+  "@syncWaitingCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncStateSyncing": "Sincronizando…",
+  "syncStateRetryAt": "No se pudo sincronizar. Nuevo intento a las {time}.",
+  "@syncStateRetryAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "syncStateRetryLater": "No se pudo sincronizar. Lo intentará de nuevo mientras la app esté abierta.",
+  "syncPausedSignIn": "La sincronización está en pausa. Inicia sesión de nuevo para continuar.",
+  "syncPausedNotAllowed": "La sincronización está en pausa. Esta cuenta no puede sincronizarse con este servidor.",
+  "syncPausedAccountUnavailable": "La sincronización está en pausa. Esta cuenta no está disponible ahora en el servidor.",
+  "syncPausedOtherAccount": "La sincronización está en pausa. El servidor inició sesión con otra cuenta. Inicia sesión de nuevo para continuar.",
+  "syncPausedServerChanged": "La sincronización está en pausa. Ahora responde otro servidor en esta dirección.",
+  "syncPausedMergeQuestion": "La sincronización está en pausa hasta que elijas si añadir los datos de este teléfono a esta cuenta.",
+  "syncPausedMergeDeclined": "La sincronización está desactivada para esta cuenta. Elegiste no añadir los datos de este teléfono. No se envía nada.",
+  "syncSettingsNotesTitle": "Ajustes",
+  "syncSyncNow": "Sincronizar ahora",
+  "syncMergeTitle": "¿Añadir los datos de este teléfono?",
+  "syncMergeBody": "Este teléfono estaba sincronizado con otra cuenta u otro servidor. ¿Añadir sus entrenamientos, su plan y otros datos a esta cuenta? Con Ahora no, no se envía nada y este teléfono se desconecta.",
+  "syncMergeConfirm": "Añadir mis datos",
+  "syncMergeDecline": "Ahora no",
+  "syncUseServerVersionTitle": "¿Usar la versión del servidor?",
+  "syncUseServerVersionBody": "La versión del servidor sustituye a la tuya en este teléfono. Mientras no la edites, Recuperar mi versión trae la tuya de vuelta."
 }

@@ -19,6 +19,8 @@ import 'data/local_state_adoption.dart';
 import 'data/session_writer.dart';
 import 'data/workflow_state_quarantine.dart';
 import 'data/exercise_repository.dart' show DomainRecovery;
+import 'data/records_in_use.dart';
+import 'domain/local_action.dart' show RecordKind;
 import 'identity/alkion_identity.dart';
 import 'identity/alkion_flutter_identity.dart';
 import 'files/publication_directory.dart';
@@ -44,10 +46,13 @@ import 'sync/adapters/os_secret_store.dart';
 import 'sync/connection.dart';
 import 'sync/connection_record.dart';
 import 'sync/flag.dart';
+import 'sync/profile_sync.dart';
 import 'theme/app_theme.dart';
 import 'ui/alkion_recovery/recovery_app.dart';
 import 'ui/alkion_recovery/first_start_screen.dart';
 import 'ui/alkion_recovery/legacy_profile_screen.dart';
+import 'ui/sync/sync_activity.dart';
+import 'ui/sync/sync_activity_rows.dart';
 import 'ui/sync/sync_entry.dart';
 import 'ui/launch_failure_app.dart';
 import 'util/error_surface.dart';
@@ -116,6 +121,18 @@ class AlkionRuntime with WidgetsBindingObserver {
 
   /// The sync connection of this profile; null unless the build turns it on.
   final SyncConnectionController? sync;
+
+  /// The sync engine and scheduler that follow [sync] (sync engine plan
+  /// C3); null when [sync] is.
+  ProfileSyncHost? syncHost;
+
+  /// What the sync screens show of [syncHost] (sync engine plan C6); null
+  /// when [syncHost] is.
+  SyncActivity? syncActivity;
+
+  /// Records that a sync download may not replace now: the workout in
+  /// progress, and editors' holds (plan E8).
+  final recordsInUse = RecordsInUse();
   late final AnimusWorkoutSender workoutSender;
   late final AnimusRecoveryReview recoveryReview;
   final CatalogRuntimeState? catalog;
@@ -132,6 +149,12 @@ class AlkionRuntime with WidgetsBindingObserver {
     SyncConnectionRecord? syncRecord,
     @visibleForTesting
     SyncConnectionController Function(LocalStore store)? syncFactory,
+    @visibleForTesting
+    ProfileSyncHost Function(
+      AlkionRuntime runtime,
+      SyncConnectionController sync,
+    )?
+    syncHostFactory,
   }) async {
     GoogleFonts.config.allowRuntimeFetching = false;
     final timing = OpenPhases.startIfEnabled()?..begin();
@@ -258,6 +281,7 @@ class AlkionRuntime with WidgetsBindingObserver {
       // Drain what was handed off during the open, then wake-ups drain
       // directly.
       await sessions.releaseOwedNotificationDrains();
+      runtime._attachSync(syncHostFactory);
       WidgetsBinding.instance.addObserver(runtime);
       timing?.finish();
       return runtime;
@@ -309,6 +333,50 @@ class AlkionRuntime with WidgetsBindingObserver {
     return controller;
   }
 
+  /// The workout in progress is never changed by a download (plan E-A11):
+  /// neither its own record (a resumed workout) nor the exercises it uses,
+  /// and while a workout is being started or resumed, none of them.
+  bool _inWorkout(RecordKind kind, String id) {
+    if (kind != RecordKind.workout && kind != RecordKind.exercise) {
+      return false;
+    }
+    if (sessions.launching) return true;
+    final draft = sessions.active?.draftOrNull;
+    if (draft == null) return false;
+    return kind == RecordKind.workout
+        ? draft.sessionId == id
+        : draft.blocks.any((block) => block.exercise.id == id);
+  }
+
+  /// Follows the sync connection: with a signed-in connection (and the
+  /// build flag on) the engine runs from now on, starting with a cycle.
+  void _attachSync(
+    ProfileSyncHost Function(AlkionRuntime, SyncConnectionController)? factory,
+  ) {
+    recordsInUse.addCheck(_inWorkout);
+    final connection = sync;
+    if (connection == null) return;
+    final host = syncHost =
+        factory?.call(this, connection) ??
+        ProfileSyncHost(
+          controller: connection,
+          database: store,
+          settings: settings,
+          units: units,
+          inUse: recordsInUse,
+          // The bundle this runtime validates selections against: loaded
+          // before the host exists and fixed for the runtime; read only when
+          // the engine applies a record or opens.
+          catalog: () => catalog?.bundle,
+        );
+    sessions.onWorkoutFinished = host.workoutFinished;
+    syncActivity = SyncActivity(
+      ProfileSyncSource.follow(host.current),
+      disconnect: connection.disconnect,
+    );
+    host.attach();
+  }
+
   final persistenceFailure = ValueNotifier<Object?>(null);
 
   /// Kept unreadable workout state whose one-time notice is not acknowledged
@@ -358,6 +426,18 @@ class AlkionRuntime with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (_closing) {
       return;
+    }
+    // Sync runs only while the app is in front (plan E12): a cycle on
+    // resume, no timer in the background.
+    switch (state) {
+      case AppLifecycleState.resumed:
+        syncHost?.lifecycle(foreground: true);
+      case AppLifecycleState.paused ||
+          AppLifecycleState.hidden ||
+          AppLifecycleState.detached:
+        syncHost?.lifecycle(foreground: false);
+      case AppLifecycleState.inactive:
+        break;
     }
     // A sign-in field keeps its focus: a password manager's fill lands after
     // its picker returns the app to the foreground.
@@ -482,7 +562,11 @@ class AlkionRuntime with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     sessions
       ..onPersistenceError = null
-      ..onPersistenceCleared = null;
+      ..onPersistenceCleared = null
+      ..onWorkoutFinished = null;
+    // No cycle starts from here; the running one ends before the store
+    // closes. Waiting changes stay for the next start.
+    final syncStop = syncHost?.close();
     await senderClose;
     await reviewClose;
     await apiDrain;
@@ -492,6 +576,7 @@ class AlkionRuntime with WidgetsBindingObserver {
       catalog?.dispose();
       _ownersDisposed = true;
     }
+    await syncStop;
     await (closeStore ?? store.close)();
     sessions.unregisterNotificationPort();
     settings.dispose();
@@ -502,6 +587,7 @@ class AlkionRuntime with WidgetsBindingObserver {
     workoutSender.dispose();
     recoveryReview.dispose();
     animus.dispose();
+    syncActivity?.dispose();
     sync?.dispose();
     _closed = true;
   }
@@ -1023,6 +1109,10 @@ class AlkionApp extends StatelessWidget {
         ListenableProvider<SyncConnectionController?>.value(
           value: runtime.sync,
         ),
+        ChangeNotifierProvider<SyncActivity?>.value(
+          value: runtime.syncActivity,
+        ),
+        Provider<RecordsInUse?>.value(value: runtime.recordsInUse),
         Provider<DomainRecovery>.value(
           value: DomainRecovery(runtime.store.recover),
         ),
@@ -1046,42 +1136,46 @@ class AlkionApp extends StatelessWidget {
             title: AlkionIdentity.displayName,
             builder: (context, child) => _RuntimeNotificationNavigation(
               runtime: runtime,
-              child: Stack(
-                children: [
-                  if (child != null)
-                    CatalogReadyReveal.startup(
-                      enabled: revealCatalog,
-                      child: child,
+              child: SyncMergePrompt(
+                navigatorKey: appNavigatorKey,
+                child: Stack(
+                  children: [
+                    if (child != null)
+                      CatalogReadyReveal.startup(
+                        enabled: revealCatalog,
+                        child: child,
+                      ),
+                    // One self-contained notice child; later notices are
+                    // siblings here, never folded into this banner.
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: StorageRecoveryBanner(
+                        failure: runtime.persistenceFailure,
+                        onRetry: runtime.retryPersistence,
+                      ),
                     ),
-                  // One self-contained notice child; later notices are
-                  // siblings here, never folded into this banner.
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    child: StorageRecoveryBanner(
-                      failure: runtime.persistenceFailure,
-                      onRetry: runtime.retryPersistence,
+                    // Built only while no storage error holds the top slot:
+                    // the banner takes it, and the notice stays pending
+                    // until Retry clears the error. Never two overlays.
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: ValueListenableBuilder<Object?>(
+                        valueListenable: runtime.persistenceFailure,
+                        builder: (context, failure, _) => failure != null
+                            ? const SizedBox.shrink()
+                            : KeptDataNotice(
+                                notices: runtime.workflowNotices,
+                                onAcknowledge:
+                                    runtime.acknowledgeWorkflowNotices,
+                              ),
+                      ),
                     ),
-                  ),
-                  // Built only while no storage error holds the top slot:
-                  // the banner takes it, and the notice stays pending
-                  // until Retry clears the error. Never two overlays.
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    child: ValueListenableBuilder<Object?>(
-                      valueListenable: runtime.persistenceFailure,
-                      builder: (context, failure, _) => failure != null
-                          ? const SizedBox.shrink()
-                          : KeptDataNotice(
-                              notices: runtime.workflowNotices,
-                              onAcknowledge: runtime.acknowledgeWorkflowNotices,
-                            ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             theme: buildTheme(brightness, accent),

@@ -11,6 +11,7 @@ import '../animus_connection_panel.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/typography.dart';
 import '../profile_rows.dart';
+import 'sync_activity_rows.dart';
 import 'sync_copy.dart';
 import 'sync_sign_in_screen.dart';
 
@@ -71,6 +72,12 @@ class SyncProfileGroup extends StatelessWidget {
             onTap: () =>
                 _open(context, connected || signInAgain || stillSignedIn),
           ),
+          if (record?.signedIn == true)
+            SyncActivityRows(
+              onSignInAgain: () => _signInAgain(context),
+              onChangeServer: () => _changeServer(context),
+              onDisconnect: () => _disconnect(context),
+            ),
           if (error != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(
@@ -126,21 +133,34 @@ class SyncProfileGroup extends StatelessWidget {
     if (choice == null || !context.mounted) return;
     switch (choice) {
       case _ManageAction.signInAgain:
-        final address = record?.address.toString();
-        if (address != null) unawaited(controller.connect(address));
-        await _push(context, initialAddress: address);
+        await _signInAgain(context);
       case _ManageAction.changeServer:
-        controller.changeServer();
-        await _push(context, openAddress: true);
+        await _changeServer(context);
       case _ManageAction.disconnect:
-        final confirmed = await showWConfirm(
-          context,
-          title: l.syncDisconnect,
-          message: l.syncDisconnectBody(record?.serverName ?? ''),
-          confirmLabel: l.syncDisconnect,
-        );
-        if (confirmed == true) await controller.disconnect();
+        await _disconnect(context);
     }
+  }
+
+  Future<void> _signInAgain(BuildContext context) async {
+    final address = controller.connection?.address.toString();
+    if (address != null) unawaited(controller.connect(address));
+    await _push(context, initialAddress: address);
+  }
+
+  Future<void> _changeServer(BuildContext context) async {
+    controller.changeServer();
+    await _push(context, openAddress: true);
+  }
+
+  Future<void> _disconnect(BuildContext context) async {
+    final l = AppLocalizations.of(context);
+    final confirmed = await showWConfirm(
+      context,
+      title: l.syncDisconnect,
+      message: l.syncDisconnectBody(controller.connection?.serverName ?? ''),
+      confirmLabel: l.syncDisconnect,
+    );
+    if (confirmed == true) await controller.disconnect();
   }
 
   Future<void> _signIn(BuildContext context) async {

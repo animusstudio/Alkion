@@ -108,12 +108,14 @@ void requireCatalogBytes(
 /// Writes one revision of [ref] and its projection row. [fields] is the
 /// whole resulting row; an exercise, plan slot or set row without catalog
 /// bytes is refused ([requireCatalogBytes]) before anything is written.
+/// [label] is a server record's revision label ([LocalTransaction.writeRevision]).
 Future<int> putDomain(
   LocalTransaction tx,
   LocalRef ref,
   Map<String, Object?> fields, {
   bool deleted = false,
   String? sourceRevisionId,
+  int? label,
 }) async {
   requireCatalogBytes(tx, ref.kind, fields);
   fields = Map<String, Object?>.from(fields);
@@ -129,6 +131,7 @@ Future<int> putDomain(
     localBytes(fields),
     deleted: deleted,
     sourceRevisionId: sourceRevisionId,
+    label: label,
   );
   await tx.putRecord(
     ref,

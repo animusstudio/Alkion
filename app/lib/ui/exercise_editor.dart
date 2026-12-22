@@ -20,7 +20,10 @@ import '../widgets/stepper.dart';
 import '../widgets/w_dialog.dart';
 import '../widgets/glyph_loading.dart';
 import '../widgets/text_motion.dart';
+import '../domain/local_action.dart';
 import 'editor_guard.dart';
+import 'record_hold.dart';
+import 'sync/sync_record_mark.dart';
 import 'plan_save_failed.dart';
 
 /// Editor for a stored catalog or custom exercise. Exercises are created
@@ -46,7 +49,7 @@ class ExerciseEditor extends StatefulWidget {
   State<ExerciseEditor> createState() => _ExerciseEditorState();
 }
 
-class _ExerciseEditorState extends State<ExerciseEditor> {
+class _ExerciseEditorState extends State<ExerciseEditor> with HoldsRecord {
   // ── load state ─────────────────────────────────────────────────────────────
 
   bool _loaded = false;
@@ -100,6 +103,8 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
     _nameCtrl = TextEditingController();
     _equipCtrl = TextEditingController();
     widget.guard?.isDirty = _isDirty;
+    // A download keeps the server's copy aside while the exercise is open.
+    holdRecord(RecordKind.exercise, widget.id);
     _loadData();
   }
 
@@ -507,6 +512,11 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
     return ListView(
       padding: EdgeInsets.fromLTRB(16, 8, 16, bottomNavInset(context)),
       children: [
+        SyncRecordMark(
+          kind: RecordKind.exercise,
+          id: widget.id,
+          padding: const EdgeInsets.only(bottom: 8),
+        ),
         ExcludeFocus(
           excluding: _controlsLocked,
           child: AbsorbPointer(

@@ -9,8 +9,23 @@ enum Unit { kg, lb }
 class UnitService extends ChangeNotifier {
   UnitService() : _preferences = null;
   UnitService.local(LocalDatabase database)
-    : _preferences = LocalPreferences(database, 'units');
+    : _preferences = LocalPreferences(database, 'units') {
+    // A save rebased onto a row a sync cycle wrote shows the merged value.
+    _preferences!.onRebased = (data) {
+      if (_disposed) return;
+      _unit = data['unit'] == 'lb' ? Unit.lb : Unit.kg;
+      notifyListeners();
+    };
+  }
   final LocalPreferences? _preferences;
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
   Unit _unit = Unit.kg;
   Unit get unit => _unit;
   static const double lbFactor = 2.2046226;
@@ -21,12 +36,33 @@ class UnitService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether a change waits to be written (sync engine plan C3).
+  bool get saveOwed => _preferences?.owed ?? false;
+
+  /// Takes in what a sync cycle wrote; nothing while a save is owed.
+  Future<void> reload() async {
+    final data = await _preferences?.reload();
+    if (data == null) return;
+    _unit = data['unit'] == 'lb' ? Unit.lb : Unit.kg;
+    notifyListeners();
+  }
+
   bool _unboundOwed = false;
 
   /// Switches the display unit at once and persists it. The returned write
   /// may fail (the store needs recovery); a caller that does not await it
   /// still leaves it owed, so the next change or flush retries it.
-  Future<void> setUnit(Unit u) {
+  Future<void> setUnit(Unit u) => _write(u, u.name);
+
+  /// Puts the user's own value of the synced setting [name] back after a
+  /// server value replaced it (sync's Restore my version), exactly as it
+  /// was saved: shown at once and saved as a local change, like [setUnit].
+  Future<void> restoreSynced(String name, Object? value) {
+    if (name != 'unit') return Future.value();
+    return _write(value == 'lb' ? Unit.lb : Unit.kg, value);
+  }
+
+  Future<void> _write(Unit u, Object? stored) {
     _unit = u;
     final p = _preferences;
     final Future<void> write;
@@ -34,7 +70,7 @@ class UnitService extends ChangeNotifier {
       _unboundOwed = true;
       write = Future<void>.error(const StoreException('unbound_preferences'));
     } else {
-      write = p.save({'unit': u.name});
+      write = p.save({'unit': stored});
     }
     // Handled here so a caller that ignores it raises no unhandled error;
     // callers that listen still receive the failure.

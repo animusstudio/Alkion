@@ -30,6 +30,8 @@ import '../widgets/split_card.dart';
 import 'body_figure.dart';
 import 'slot_summary.dart';
 import 'workload_top_muscles.dart';
+import '../domain/local_action.dart';
+import 'sync/sync_record_mark.dart';
 
 /// Read-only overview of one saved training day: header, counts, Start and
 /// Edit, the planned volume (top muscles beside one body figure) and one
@@ -361,6 +363,7 @@ class _Header extends StatelessWidget {
             style: WorkoutType.body(size: 16, color: t.dim),
           ),
         ],
+        SyncRecordMark(kind: RecordKind.trainingDay, id: day.id),
       ],
     );
   }

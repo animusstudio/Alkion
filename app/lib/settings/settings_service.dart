@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../domain/evidence.dart';
 import '../store/local_store.dart';
+import '../store/sync_tables.dart';
 import '../theme/tokens.dart';
 import '../identity/alkion_identity.dart';
 import 'bodyweight_goal.dart';
@@ -25,18 +26,103 @@ class LocalPreferences {
   final LocalDatabase database;
   final String key;
   int revision = 0;
+
+  /// The stored bytes at [revision], as this instance last read or wrote
+  /// them; null for no row.
+  Uint8List? _stored;
+
+  /// Told the stored value after a save was rebased onto a row another
+  /// writer (a sync cycle) changed meanwhile, so the owner shows it.
+  void Function(Map<String, dynamic> value)? onRebased;
+
   Future<Map<String, dynamic>> load() => database.readTransaction((tx) async {
     final row = await tx.localState(LocalStateKind.semanticSetting, key);
     revision = row?['revision'] as int? ?? 0;
-    return row == null
-        ? <String, dynamic>{}
-        : Map<String, dynamic>.from(
-            jsonDecode(utf8.decode((row['payload_bytes'] as List).cast<int>()))
-                as Map,
-          );
+    _stored = row == null
+        ? null
+        : Uint8List.fromList((row['payload_bytes'] as List).cast<int>());
+    return _decode(_stored);
   });
+
+  static Map<String, dynamic> _decode(List<int>? bytes) => bytes == null
+      ? <String, dynamic>{}
+      : Map<String, dynamic>.from(jsonDecode(utf8.decode(bytes)) as Map);
+
+  static bool _sameValue(Object? a, Object? b) =>
+      listEquals<int>(localBytes({'v': a}), localBytes({'v': b}));
+
+  /// Whether the row moved from [parent] to [stored] only by values a sync
+  /// cycle applied: every key that changed is a synced key of this row
+  /// whose latest history entry is that value, recorded from the server.
+  /// Any other writer's change stays a conflict (`stale_local_state`).
+  Future<bool> _onlyServerChanges(
+    LocalTransaction tx,
+    List<int>? parent,
+    List<int> stored,
+  ) async {
+    final from = _decode(parent);
+    final Map<String, dynamic> now;
+    try {
+      now = _decode(stored);
+    } on Object {
+      return false;
+    }
+    for (final name in {...from.keys, ...now.keys}) {
+      if (from.containsKey(name) &&
+          now.containsKey(name) &&
+          _sameValue(from[name], now[name])) {
+        continue;
+      }
+      if (syncedSettingKeys[name] != key || !now.containsKey(name)) {
+        return false;
+      }
+      final latest = await tx.getOptional(
+        'SELECT value_json,origin FROM sync_setting_revisions WHERE profile_id=? AND setting_key=? ORDER BY position DESC LIMIT 1',
+        [tx.profileId, name],
+      );
+      if (latest == null ||
+          latest['origin'] != SettingOrigin.server.name ||
+          latest['value_json'] != jsonEncode(now[name])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// [mine] rebuilt on [onto]: the keys [mine] changed against [parent]
+  /// take its value (or go, when it removed them); every other key keeps
+  /// the value [onto] holds.
+  static Uint8List _rebase(List<int>? parent, List<int> mine, List<int>? onto) {
+    final from = _decode(parent), want = _decode(mine);
+    final result = _decode(onto);
+    for (final key in {...from.keys, ...want.keys}) {
+      if (!want.containsKey(key)) {
+        result.remove(key);
+      } else if (!from.containsKey(key) || !_sameValue(from[key], want[key])) {
+        result[key] = want[key];
+      }
+    }
+    return localBytes(result).asUnmodifiableView();
+  }
+
   final _owed = <_PreferenceSnapshot>[];
   Future<void> _tail = Future.value();
+
+  /// Whether a save waits to be written. Sync keeps a server copy of this
+  /// row aside meanwhile (sync engine plan E8).
+  bool get owed => _owed.isNotEmpty;
+
+  /// Reads the row again after a sync cycle wrote it, in turn with the
+  /// saves, so [revision] is not stale. Null while a save is owed: the
+  /// row is then this app's to write.
+  Future<Map<String, dynamic>?> reload() {
+    final result = _tail.then<Map<String, dynamic>?>(
+      (_) => _owed.isEmpty ? load() : null,
+    );
+    _tail = result.then<void>((_) {}, onError: (Object error) {});
+    return result;
+  }
+
   (Object, StackTrace)? _error;
 
   Future<void> save(Map<String, Object?> value) {
@@ -45,6 +131,8 @@ class LocalPreferences {
       _PreferenceSnapshot(
         localBytes(value).asUnmodifiableView(),
         database.token,
+        // What this change was made over: its predecessor, or the row.
+        _owed.isEmpty ? _stored : _owed.last.bytes,
       ),
     );
     // Every new change also retries what an earlier failure left owed, in
@@ -71,38 +159,82 @@ class LocalPreferences {
       if (!retry && error != null) {
         Error.throwWithStackTrace(error.$1, error.$2);
       }
+      var rebased = false;
       try {
         while (_owed.isNotEmpty) {
           final attempt = _owed.first;
+          // A change made over a value that a rebase replaced is rebuilt on
+          // what is stored now, so it does not bring the old values back.
+          if (!attempt.uncertain &&
+              attempt.base == null &&
+              !_sameBytes(attempt.parent, _stored)) {
+            attempt.bytes = _rebase(attempt.parent, attempt.bytes, _stored);
+            attempt.parent = _stored;
+          }
           // A newer snapshot acquires its base only after its predecessor is
           // acknowledged. Failed attempts retain this exact base on every retry.
           final base = attempt.base ??= revision;
-          final committed = await database.writeTransaction((tx) async {
-            final row = await tx.localState(
-              LocalStateKind.semanticSetting,
-              key,
-            );
-            if (row != null &&
-                row['generation'] == attempt.token.generation &&
-                row['status'] == 'active' &&
-                row['revision'] == base + 1 &&
-                listEquals<int>(
-                  (row['payload_bytes'] as List).cast<int>(),
-                  attempt.bytes,
-                )) {
-              return base + 1;
+          final int committed;
+          try {
+            committed = await database.writeTransaction((tx) async {
+              final row = await tx.localState(
+                LocalStateKind.semanticSetting,
+                key,
+              );
+              if (row != null &&
+                  row['generation'] == attempt.token.generation &&
+                  row['status'] == 'active' &&
+                  row['revision'] == base + 1 &&
+                  listEquals<int>(
+                    (row['payload_bytes'] as List).cast<int>(),
+                    attempt.bytes,
+                  )) {
+                return base + 1;
+              }
+              var expected = base;
+              // Another writer of this generation (a sync cycle applying a
+              // server setting) moved the row since this change was made.
+              // A change whose earlier COMMIT may have landed is never
+              // rebased: its conflict stays visible (stale_local_state).
+              final stored = row == null
+                  ? null
+                  : (row['payload_bytes'] as List).cast<int>();
+              if (row != null &&
+                  !attempt.uncertain &&
+                  row['generation'] == attempt.token.generation &&
+                  row['status'] == 'active' &&
+                  (row['revision'] as int) > base &&
+                  await _onlyServerChanges(tx, attempt.parent, stored!)) {
+                attempt.bytes = _rebase(attempt.parent, attempt.bytes, stored);
+                attempt.parent = Uint8List.fromList(stored);
+                attempt.base = expected = row['revision'] as int;
+                rebased = true;
+              }
+              final committed = await tx.putLocalState(
+                LocalStateKind.semanticSetting,
+                key,
+                attempt.bytes,
+                expectedRevision: expected,
+              );
+              // The synced keys' history (sync engine E2), in the same
+              // transaction as the value; device-only keys record nothing.
+              await recordSettingRevisions(tx, key, attempt.bytes);
+              return committed;
+            }, expected: attempt.token);
+          } catch (error) {
+            // Anything but a refusal before the write may have committed.
+            if (!(error is StoreException &&
+                error.category == 'stale_local_state')) {
+              attempt.uncertain = true;
             }
-            return tx.putLocalState(
-              LocalStateKind.semanticSetting,
-              key,
-              attempt.bytes,
-              expectedRevision: base,
-            );
-          }, expected: attempt.token);
+            rethrow;
+          }
           revision = committed;
+          _stored = attempt.bytes;
           _owed.removeAt(0);
         }
         _error = null;
+        if (rebased) onRebased?.call(_decode(_stored));
       } catch (error, stack) {
         _error = (error, stack);
         rethrow;
@@ -114,11 +246,20 @@ class LocalPreferences {
   }
 }
 
+bool _sameBytes(List<int>? a, List<int>? b) =>
+    a == null ? b == null : b != null && listEquals<int>(a, b);
+
 class _PreferenceSnapshot {
-  _PreferenceSnapshot(this.bytes, this.token);
-  final Uint8List bytes;
+  _PreferenceSnapshot(this.bytes, this.token, this.parent);
+  Uint8List bytes;
   final StoreToken token;
   int? base;
+
+  /// The stored value this change was made over.
+  Uint8List? parent;
+
+  /// An attempt failed in a way that may have committed it.
+  bool uncertain = false;
 }
 
 enum RepEntry { fixed, range }
@@ -128,8 +269,21 @@ enum RirControls { off, show }
 class SettingsService extends ChangeNotifier {
   SettingsService() : _preferences = null;
   SettingsService.local(LocalDatabase database)
-    : _preferences = LocalPreferences(database, 'settings');
+    : _preferences = LocalPreferences(database, 'settings') {
+    // A save rebased onto a row a sync cycle wrote shows the merged value.
+    _preferences!.onRebased = (data) {
+      if (!_disposed) _adopt(data);
+    };
+  }
   final LocalPreferences? _preferences;
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
   String _mode = 'dark', _profileName = 'Athlete';
   Color _accent = accents[0];
   int _restCompoundSeconds = 180, _restIsolationSeconds = 90;
@@ -169,7 +323,19 @@ class SettingsService extends ChangeNotifier {
   Future<void> load() async {
     final p = _preferences;
     if (p == null) return;
-    final data = await p.load();
+    _adopt(await p.load());
+  }
+
+  /// Whether a change waits to be written (sync engine plan C3).
+  bool get saveOwed => _preferences?.owed ?? false;
+
+  /// Takes in what a sync cycle wrote; nothing while a save is owed.
+  Future<void> reload() async {
+    final data = await _preferences?.reload();
+    if (data != null) _adopt(data);
+  }
+
+  void _adopt(Map<String, dynamic> data) {
     _loaded = Map.of(data);
     _repEntry = data['training_rep_entry'] == 'range'
         ? RepEntry.range
@@ -230,6 +396,15 @@ class SettingsService extends ChangeNotifier {
   Future<void> flushPersistence() async {
     if (_unboundOwed) throw const StoreException('unbound_preferences');
     await _preferences?.flushPersistence();
+  }
+
+  /// Puts the user's own value of the synced setting [name] back after a
+  /// server value replaced it (sync's Restore my version): shown at once
+  /// and saved as a local change, like any setter, so what is shown, the
+  /// next save's base and the stored row agree.
+  Future<void> restoreSynced(String name, Object? value) {
+    _adopt({..._snapshot(), name: value});
+    return _save();
   }
 
   Future<void> setMuscleTargetsEnabled(bool value) {

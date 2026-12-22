@@ -22,8 +22,11 @@ import '../util/dates.dart';
 import '../util/number_input.dart';
 import '../widgets/stepper.dart';
 import '../widgets/w_dialog.dart';
+import '../domain/local_action.dart';
 import 'history_discard_dialog.dart';
+import 'record_hold.dart';
 import '../widgets/w_sheet.dart';
+import 'sync/sync_record_mark.dart';
 
 /// The bodyweight the sheet accepts, inclusive, in the DISPLAY [unit]:
 /// 20 to 500 kg, or 44 to 1100 lb. Save converts the value to kg with
@@ -99,7 +102,7 @@ class _AddWeightSheet extends StatefulWidget {
 }
 
 class _AddWeightSheetState extends State<_AddWeightSheet>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, HoldsRecord {
   late double? _val;
   bool _seeded = false;
 
@@ -155,6 +158,8 @@ class _AddWeightSheetState extends State<_AddWeightSheet>
     _seedResolved = selected != null;
     WidgetsBinding.instance.addObserver(this);
     _focusNode.addListener(_onFocusChange);
+    // A download keeps the server's copy aside while the entry is open.
+    holdRecord(RecordKind.bodyweight, selected?.id);
   }
 
   @override
@@ -539,6 +544,8 @@ class _AddWeightSheetState extends State<_AddWeightSheet>
                       ),
                     ],
                   ),
+                  if (widget.selected?.id case final id?)
+                    SyncRecordMark(kind: RecordKind.bodyweight, id: id),
 
                   // Stepper + value row
                   Padding(

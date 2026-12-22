@@ -135,6 +135,10 @@ class SessionManager extends ChangeNotifier with WidgetsBindingObserver {
   ActiveSessionController? get active => _active;
   bool get hasActive => _active != null;
 
+  /// Told once a workout's finish has committed (`finishWorkout`); the
+  /// runtime starts a sync cycle from it. Null without sync.
+  void Function()? onWorkoutFinished;
+
   /// The live workout route's state, set by the launcher from the route's
   /// own animation. What shows under the route (the shell, Today) changes
   /// only while it is [WorkoutRouteState.open] or as it starts closing,

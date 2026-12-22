@@ -36,7 +36,9 @@ Matcher _refused(String category) => throwsA(
   isA<StoreException>().having((e) => e.category, 'category', category),
 );
 
-/// Tables a restore itself writes or replaces, outside the backup's rows.
+/// Tables a restore itself writes or replaces, outside the backup's rows,
+/// and the tables migration 10 adds to the schema-8 backup on open, whose
+/// rows it derives from the rows compared.
 const _lineage = {
   'profile_state',
   'local_state',
@@ -44,6 +46,8 @@ const _lineage = {
   'review_decisions',
   'restore_journal',
   'schema_migrations',
+  ...syncStateTables,
+  ...syncHistoryTables,
 };
 
 void main() {

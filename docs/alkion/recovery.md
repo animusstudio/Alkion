@@ -34,8 +34,9 @@ with `GenerationSelectionException`:
 
 No restore-specific schema migration is needed: the T2 `restore_journal`,
 `reviews`, `review_decisions` and `profile_state` fence carry restore selection
-and lineage. Current normal-app storage is schema 9 (6 added Animus recovery, 8 dropped
-the `reps_compat1_*` views, 9 marks compact catalog set evidence). Migrations 1–8 remain frozen; schema-specific backup
+and lineage. Current normal-app storage is schema 10 (6 added Animus recovery, 8 dropped
+the `reps_compat1_*` views, 9 marks compact catalog set evidence, 10 adds sync
+engine state). Migrations 1–9 remain frozen; schema-specific backup
 inventories preserve older snapshots. See [storage](storage.md#schema-and-forward-registration)
 and the [durable catalog integration contract](../specs/2026-10-30-catalog-in-alkion-dev.md)
 (2026-10-30, Approved).
@@ -44,7 +45,7 @@ and the [durable catalog integration contract](../specs/2026-10-30-catalog-in-al
 
 Restore needs a backup at schema `user_version` 8 or newer; older ones fail as
 `restore_backup_too_old` before staging ([backup](backup.md#version-floor)). A
-backup at schema 8 or 9 that the legacy check would refuse at open fails as
+backup at schema 8 or newer that the legacy check would refuse at open fails as
 `restore_backup_legacy_profile`, also before staging
 ([storage](storage.md#legacy-profile-gate)); the host verifier reports it as
 not restorable in the app. At

@@ -79,7 +79,9 @@ void main() {
 
   test('the older-build registry is the production chain cut at 8', () {
     expect(eight.latestVersion, 8);
-    expect(currentSchemaVersion, 9);
+    // The newer store below is held at 9 (the first schema after 8), not at
+    // the current version.
+    expect(currentSchemaVersion, greaterThan(8));
     expect(
       [for (final m in eight.migrations) (m.version, m.digest)],
       [
@@ -103,7 +105,7 @@ void main() {
   >
   schema9(String name) async {
     final root = await Directory(p.join(temp.path, name)).create();
-    final store = await proof.openStore(root);
+    final store = await proof.openStore(root, schema: schemaRegistryAt(9));
     try {
       final seeded = await seedCleanCatalogProfile(store);
       expect((await store.get('PRAGMA user_version')).values.single, 9);
@@ -267,7 +269,10 @@ void main() {
       schema: remoteRecoverySchemaRegistry(),
     );
     try {
-      expect((await store.get('PRAGMA user_version')).values.single, 9);
+      expect(
+        (await store.get('PRAGMA user_version')).values.single,
+        currentSchemaVersion,
+      );
       expect((await _storedEvidence(store)).map((d) => d['version']).toSet(), {
         2,
       });

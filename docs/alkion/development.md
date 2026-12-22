@@ -1,5 +1,6 @@
 # Alkion development and qualified driver handoff
 
+2026-12-21 · [Sync engine: two-way sync with any server](../plans/2026-12-21-sync-engine.md) · Approved.
 2026-12-21 · [Sync connection: any server, the server's own sign-in](../plans/2026-12-21-sync-connection.md) · Done, behind the `ALKION_SYNC` build flag. Contract: [Alkion sync protocol](sync-protocol.md).
 2026-12-21 · [Sync reference server](../plans/2026-12-21-sync-reference-server.md) · Done. Use: [reference server](sync-reference-server.md).
 2026-12-18 · [Live workout fixes from the first real workout](../plans/2026-12-18-live-workout-usability.md) · Approved.
@@ -149,6 +150,265 @@ local debug API. Then check the packaged catalog against the approved bundle wit
 connection route does not. Keep the current private body-assets opt-in and
 verification when those assets are required. No extra build route is introduced.
 The isolated body-preview build still cannot enable Animus.
+
+## Sync engine core
+
+The engine of the [sync engine plan](../plans/2026-12-21-sync-engine.md) lives in
+`app/lib/sync/engine/` and imports only `dart:` libraries and `package:crypto`
+(`test/sync/boundary_test.dart`).
+
+The scheduler (`app/lib/sync/scheduler.dart`, no Flutter imports) runs it.
+`ProfileSyncHost` (`app/lib/sync/profile_sync.dart`) creates one engine and
+scheduler for the open profile, but only when `ALKION_SYNC` is on and the
+connection is signed in; otherwise nothing is created, no timer runs and no
+request is made. It starts them at app start or when a sign-in completes, and
+ends them on Disconnect, Change server, another account and profile close.
+Profile close waits for the running cycle before the store closes.
+
+- Triggers: start, resume from the background, a finished workout (one call
+  in `finishWorkout`), a local edit five seconds after the last one (found by
+  watching the local revision history, so no write path changes), every five
+  minutes while the app is in front, and Sync now (`syncNow()`, which also
+  lists every collection). Nothing runs in the background. The connection
+  returning has no signal of its own: resume and the retry timer cover it.
+- One cycle at a time: triggers during a cycle cause exactly one more cycle
+  afterwards.
+- Retry after a failure: 30 seconds, doubling, at most fifteen minutes. A
+  server's `retry_after` is honoured within that limit. A success returns to
+  the five-minute rhythm. While a retry waits, edits wait for it; a finish,
+  a resume and Sync now run at once.
+- Pause: a paused cycle (Sign in again, not allowed, the merge question)
+  stops automatic cycles and keeps every waiting change. Sign in again also
+  shows on the connection. Signing in again or Sync now resumes.
+- Tokens: the engine's `SyncAuthorization` comes from the connection
+  controller. It refreshes before expiry and once after a 401, sharing the
+  controller's single in-flight refresh and its fencing.
+- Busy records: `RecordsInUse` (`app/lib/data/records_in_use.dart`) holds the
+  workout in progress with its exercises and editors' holds. A setting is
+  busy while its save is owed. A setting a cycle applied reloads the
+  preferences. A local preference save that meets a row only a sync cycle
+  changed is rebuilt on it: the user's keys win.
+
+- `SyncEngine.runCycle()` runs one whole cycle (session, first connection or new
+  collections, local changes, push, feed, the full check when due, copies kept
+  aside) and returns a `SyncCycleResult`; it never throws. `status()`,
+  `answerMerge`, `sendEverythingAgain`, `useServerVersion` and `restoreMyVersion`
+  are the other entry points. `applied` is a stream of the local records each
+  committed step wrote from the server.
+- Bodies are opaque to it. Each collection has one `SyncBodyFormat`
+  (`body_format.dart`), which reads a local record into a body, applies a server
+  record, names references and translates IDs. It works only through the store
+  transaction it is handed. A format parses strictly: a body with a member it
+  does not know is refused like an unknown version ([protocol](sync-protocol.md)
+  7.8), so the copy is kept aside, nothing of it is applied, and the record is
+  not sent while it stays so.
+- The base of a change is the version the local copy is built on (protocol 8.2):
+  an answer or feed record that is not adopted leaves it where it was, with its
+  deleted flag (`sync_changes.base_deleted`).
+- A first connection (also after a restored backup, on another server or account,
+  and after an epoch change) looks at every local record, whoever wrote it:
+  - The same content under the same ID is the same record and nothing moves.
+    A format whose bodies hold a list without an `order` part says what the
+    same content is (`SyncBodyComparison.comparable`): such a list is compared
+    by its entries' IDs, never by position (protocol 6.2). That is an exercise's `contexts` and a workout's
+    `selections`; a selection is named by the digest of its own content, so
+    another client's IDs for the same selections are no difference (protocol
+    7.3). `items` and `sets` have an `order` part and keep their sequence.
+  - A record the user has not edited since a server record wrote it is that
+    record, with its server, account, wire ID and epoch
+    (`sync_revision_origins`). What the server holds of it now replaces it, or
+    it is sent:
+    - The same server, account, wire ID and epoch as this cycle: the server's
+      copy applies like any download, whatever the edit times say. Within one
+      epoch a server never goes back (protocol 11), and a server may store the
+      edit time of a change that arrived late. This is what a restored backup
+      meets.
+    - Another epoch, or a copy applied before the epoch was recorded: the
+      server may have gone back. Its copy applies only when its edit time is
+      not earlier than the phone's copy's.
+    - Another server or account: the phone's copy is the phone's own data.
+    - A setting is the exception: its history (`sync_setting_revisions`) names
+      no server, account or epoch, so its last server-written value is treated
+      as a copy of whichever server is connected and always follows the
+      edit-time rule (see the known limits).
+    - Whatever does not apply is sent, and it keeps the edit time of the record
+      it came from (`sync_revision_origins.edited_at`), never the time it was
+      written on the phone, so an old copy cannot pass as the latest edit.
+  - No delete comes out of a first connection, in any epoch (protocol 15): a
+    live record the server holds deleted stays live, the server's copy is kept
+    aside, and the record is sent as `restore` for the server to decide. Only a
+    change without a base does this.
+  - The other way round is the union too: a record deleted on the phone that
+    the server holds live, never met under this server and account, sends
+    nothing and takes the server's live copy; the deleted state stays in the
+    phone's history. While that copy cannot apply it waits aside and still no
+    delete is frozen. A deleted record the server does not hold goes
+    out as `delete` without a base (protocol 8.2), and a delete with a base
+    deletes as always.
+  - The phone's own revisions the server holds as they were are recorded with
+    the record (`sync_records.matched_revisions`): those of a change answered
+    `applied`, and those found with the same content on both sides, where no
+    change was sent. An epoch change forgets them. The screens read them: a
+    server copy over a version the server held is a plain download, and one
+    over a version it does not hold is shown as "Updated from the server" with
+    Restore my version, for a setting too, until another server version
+    replaces that copy.
+  - An epoch change also drops the copies kept aside and forgets which records
+    a format failed on: their versions belong to the old epoch. The first
+    connection fetches what the server holds now.
+- Returning to a server and account used before is not a first connection. What
+  another server or account wrote meanwhile is the phone's own data for this
+  one: change detection leaves out only the revisions this same server and
+  account wrote, so those records are sent, with the edit time of the copy they
+  came from.
+- A failure of the store inside a format (a statement the database cannot run, a
+  store that is recovering) ends the cycle as `failed` and marks no record. Any
+  other error of a format costs only its record, which is kept aside or left
+  unsent while the rest goes on. A value a table constraint or trigger refuses
+  inside an apply counts as the record's (kept aside as a malformed body): the
+  same values would be refused in every cycle. The step rolls back and runs
+  again without the record, after the store reopened its connections.
+- A copy kept aside as malformed is not tried again by an ordinary cycle or by
+  a new engine's first cycle: each refusal by the store costs a reopening of
+  its connections. A cycle that ran the full check (the daily one, Sync now, a
+  first connection) tries it again, and it applies when the server sends
+  another version of the record. The screens offer no action for such a copy.
+  A host may also build the engine with `retryMalformed` (none does). The first
+  cycle of an engine still tries the copies kept aside as not readable in full
+  (`unknownBody`).
+- A change over the session's limits that never went out is marked `too_large`
+  and not sent. One that went out before goes again with the same bytes, since
+  the server may hold it. The same holds for a lone change the server answers
+  with 413 after the session was read again: marked only when it never went out
+  before this cycle; otherwise it stays sent and is held as below.
+- Only HTTP 400 rejects a change (alone in its request it is marked
+  `invalid_body`). Any other 4xx the protocol gives no meaning
+  (`SyncApiFailureKind.refused`) rejects nothing: the changes of that request go
+  one request each, and the one refused alone is held for the rest of the cycle
+  with whatever references its record. It counts as held back and waiting,
+  shows as waiting more than a day later on, and goes again in the next cycle;
+  the other changes and the feed go on. When the first three of them (or all
+  of fewer) are each refused alone as well and none was answered, the server
+  takes no change at all (an account that may not write): the cycle ends as
+  `failed` with the server's message and sends no further single request. The
+  same holds after a repeated 413 for changes that went out before. A request
+  the transport refused before any I/O (`notSent`) ends the cycle as `failed`
+  and marks nothing.
+- One cycle reads at most `feedPagesPerCycle` feed pages and
+  `listingPagesPerCycle` listing pages (200 each). The feed's cursor is stored
+  with each page, and the listings read so far stay with the engine, so the
+  next cycle reads on; the result says so (`SyncCycleResult.more`) and the
+  scheduler runs the next cycle at once, at most `SyncScheduler.maxReadingOn`
+  (10) times in a row, then waits for its ordinary triggers. Such a cycle
+  does not move the time of the last success. While a first
+  connection's listing has not
+  ended nothing is sent. A listing kept for longer than the time between two
+  checks, or from another epoch, starts again; so does one after the app was
+  closed. A record settled after a listing began is not marked missing by that
+  check: it may not be in what was listed before.
+- Use the server's version asks the server like a cycle does (one sign-in
+  refresh after a 401). When the server no longer holds the record the answer
+  is `noServerRecord`, and when it refuses, `failed`: the copy kept aside is
+  used only when the server cannot be reached. Restore my version leaves a
+  record in use alone (`pendingChange`). Send everything again asked while a
+  cycle runs is done when that engine's next cycle starts.
+- When the session read again after a 413 names fewer collections, the narrower
+  set is recorded, so a collection that comes back is listed and compared like
+  a new one.
+- After a `duplicate` answer the local copy is hidden once the record the server
+  named is on the phone and live, not before.
+- A stored set whose evidence this phone cannot read is skipped by the load
+  observations (last and best load, the PR derivations a finish writes, the
+  Progress series), as workout prefill already skipped it. One such set no
+  longer fails its whole exercise setup. This includes a set another phone's
+  sync brought whose selection this store does not hold. The row is kept
+  unchanged and still syncs byte-equal; it counts in no load, never as zero.
+  History still marks it unreadable.
+- Restore my version of a setting goes through the preference service that
+  holds it; it is then a local save like any other.
+- A split's weekday is stored as 0 (Monday) to 6 and travels as the ISO weekday
+  1 to 7. A body that marks an exercise, a day or an item as a template is kept
+  aside.
+- Known limits:
+  - While a working set of an exercise setup cannot be read on this phone, that
+    setup shows no best load, a finish stores no PR for it and the Progress
+    series marks none, since the unreadable set may hold the real best; the
+    last load and the last sets still show.
+  - A weigh-in or goal whose stored weight is not a decimal, or whose
+    `created_at` is longer than 64 characters or not text, stays on the phone
+    (unsendable) and is never sent as something else.
+  - A record this phone wrote itself has no `sync_revision_origins` row. After a
+    backup restore it is sent without a base and with its old edit time when the
+    server holds other content: a server that decides by edit time lets a later
+    edit made elsewhere win, and a last-arrival server lets the restored copy
+    replace it.
+  - Frozen changes and their answers are never removed while the account
+    exists. They are read by state, so the answered ones cost storage, not
+    time in a cycle.
+  - A delete of a record this phone never synced is frozen before the feed is
+    read. When another phone made the same record meanwhile (a derived ID, such
+    as a goal for the same muscle), the delete goes out without a base and the
+    server decides.
+  - A record deleted on the phone whose live server copy cannot be applied (a
+    body this app cannot read in full, or a malformed one) stays deleted on the
+    phone and live on the server, and no list shows its mark.
+  - A new goal for a muscle with no stored row cannot be held while its first
+    save runs, so a server copy for the same muscle that arrives in that moment
+    can make the save fail with a conflict.
+  - A setting restored from a backup can go out over a later value on a server
+    whose edit times are not monotonic (one that stores the edit time of a
+    change that arrived late): a setting's history names no epoch, so only the
+    edit times decide. A server that keeps edit times monotonic is not
+    affected.
+  - A part this phone added in a change, which the other side removed before this
+    phone's next change, comes back when an edit made meanwhile is sent on the
+    old base: the merge sees it as newly added (protocol 8.2).
+  - One record larger than the transport reads in one answer (8 MiB) cannot be
+    downloaded. The feed and the fetch ask for smaller pages down to one record,
+    then the cycle ends as `failed` with `response_too_large`, every time; the
+    cursor does not move past it and no record is skipped. A server keeps its
+    records well below that size.
+  - When a change is answered again with its first answer while a newer server
+    copy was kept aside, the record is fetched again in that cycle. If the app
+    stops between the two, the next full check (daily, or Sync now) fetches it.
+  - A catalog selection names its binding and tracking context by revision
+    label, and a phone resolves a label only to a revision whose content it
+    holds (`sync_revision_origins.label`). A selection naming content the
+    joining phone never received, such as a context state the server had
+    already replaced when that phone joined, cannot be validated there: the
+    workouts and plans that quote it arrive and show, but using that
+    selection again (a History edit of those sets, new work with it) is
+    refused on that phone. Current labels resolve.
+  - A downloaded selection's muscle pin is rebuilt from the bundled catalog
+    the host passes to the formats, and only when that catalog rebuilds it
+    exactly; when an engine is made, the pins the exercise setups quote are
+    rebuilt the same way. Without such a catalog the records still arrive
+    and stay byte-equal, and picking the exercise fails with
+    `catalog_missing_pin`. Plan slots and sets quoting a pin that no setup
+    quotes are not rebuilt then, nor are execution pins.
+- Requests go through `SyncApi` (`sync_api.dart`); its one implementation,
+  `lib/sync/adapters/http_sync_api.dart`, sends through the connection's
+  `SyncTransport`. `syncEngineFor` (`lib/sync/engine_binding.dart`) builds the
+  engine and returns null when `ALKION_SYNC` is off or no signed-in connection
+  exists.
+- A server record is written inside `LocalTransaction.asServerRecord`: no local
+  action, no journal row, and each revision gets its `sync_revision_origins` row
+  in the same transaction. Migration 10 gained two additive parts for this:
+  `sync_accounts.collections` (the collections the last session named) and a
+  `sync_finish_times` row without an operation (the finish time of a workout a
+  server record brought). A restore of a backup older than migration 10 over a
+  profile at 10 compares such a row like any other and keeps it for review: no
+  operation in the backup derives it again.
+- Tests use a stand-in format over real stores in temporary directories against
+  the in-process [reference server](sync-reference-server.md) with both policies:
+  `test/sync/engine/sync_engine_test.dart` (scenarios named by acceptance ID),
+  `sync_engine_reconnect_test.dart` (a restored backup, another server, a new
+  epoch), `sync_engine_faults_test.dart` (limits, refused requests, failing
+  formats and stores) and `sync_engine_crash_test.dart` (a cycle stopped at
+  every point, also while the epoch changes). The drift check of
+  `engine_support.dart` compares IDs, versions, deleted flags, bodies (in each
+  format's comparable form) and known edit times, and a scenario names every
+  mark it ends with.
 
 ## Current standalone development
 

@@ -468,6 +468,7 @@ Future<String> finishWorkout(
   if (finished != null) {
     manager?.adoptCommitted(finished);
   }
+  manager?.onWorkoutFinished?.call();
   return id;
 }
 

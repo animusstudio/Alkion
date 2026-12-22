@@ -155,58 +155,63 @@ void main() {
       }
     });
 
-    test('readers keep their unreadable paths: never skipped silently, '
-        'never zero', () async {
-      final selection = loadSelection('press');
-      final good = evidence('press', '80', '5').v1;
-      final bad = utf8.encode('{not json');
-      final (resolver, _) = counting();
-      await resolver.resolve([good, bad]);
-      Map<String, dynamic> row(String id, Object bytes) => {
-        'id': id,
-        'session_id': 'session',
-        'exercise_id': 'press',
-        'set_number': id == 'good' ? 1 : 2,
-        'is_warmup': 0,
-        'catalog_set_bytes': bytes,
-        'date': '2026-11-23',
-        'weight_kg': '0',
-        'reps': 0,
-      };
-      // Progress counts it as unreadable evidence.
-      final parsed = parseProgressSetRows([
-        row('good', good),
-        row('bad', bad),
-      ], catalog: resolver);
-      expect(parsed.rows.map((r) => r.setId), ['good']);
-      expect(parsed.excluded.single.setId, 'bad');
-      expect(
-        parsed.excluded.single.reason,
-        ProgressExclusion.unreadableEvidence,
-      );
-      // History and load observations refuse it.
-      expect(
-        () => LoggedSet.fromRow(row('bad', bad), catalog: resolver),
-        throwsFormatException,
-      );
-      expect(
-        () => catalogLoadObservations(
-          [row('good', good), row('bad', bad)],
-          selection,
-          catalog: resolver,
-        ),
-        throwsFormatException,
-      );
-      // Prefill skips it and keeps the readable set.
-      expect(
-        catalogLastSets(
-          [row('bad', bad), row('good', good)],
-          selection,
-          catalog: resolver,
-        ).single.metrics['reported_load']!.raw,
-        '80',
-      );
-    });
+    test(
+      'readers keep their unreadable paths: never zero; Progress counts '
+      'it, History refuses it, load observations and prefill skip it',
+      () async {
+        final selection = loadSelection('press');
+        final good = evidence('press', '80', '5').v1;
+        final bad = utf8.encode('{not json');
+        final (resolver, _) = counting();
+        await resolver.resolve([good, bad]);
+        Map<String, dynamic> row(String id, Object bytes) => {
+          'id': id,
+          'session_id': 'session',
+          'exercise_id': 'press',
+          'set_number': id == 'good' ? 1 : 2,
+          'is_warmup': 0,
+          'catalog_set_bytes': bytes,
+          'date': '2026-11-23',
+          'weight_kg': '0',
+          'reps': 0,
+        };
+        // Progress counts it as unreadable evidence.
+        final parsed = parseProgressSetRows([
+          row('good', good),
+          row('bad', bad),
+        ], catalog: resolver);
+        expect(parsed.rows.map((r) => r.setId), ['good']);
+        expect(parsed.excluded.single.setId, 'bad');
+        expect(
+          parsed.excluded.single.reason,
+          ProgressExclusion.unreadableEvidence,
+        );
+        // History refuses it.
+        expect(
+          () => LoggedSet.fromRow(row('bad', bad), catalog: resolver),
+          throwsFormatException,
+        );
+        // Load observations skip it and keep the readable set (sync stage
+        // review: one unreadable set never fails its whole context).
+        expect(
+          catalogLoadObservations(
+            [row('good', good), row('bad', bad)],
+            selection,
+            catalog: resolver,
+          ).map((o) => o.row['id']),
+          ['good'],
+        );
+        // Prefill skips it and keeps the readable set.
+        expect(
+          catalogLastSets(
+            [row('bad', bad), row('good', good)],
+            selection,
+            catalog: resolver,
+          ).single.metrics['reported_load']!.raw,
+          '80',
+        );
+      },
+    );
   });
 
   group('referenced selections', () {
@@ -536,7 +541,7 @@ void main() {
     });
 
     test('an unresolved v2 reference keeps every reader on its unreadable '
-        'path: never skipped silently, never zero', () async {
+        'path: never zero; load observations skip it', () async {
       final selection = loadSelection('press');
       final good = evidence('press', '80', '5').storedBytes;
       final missing = evidence('row', '60', '8').storedBytes;
@@ -567,12 +572,12 @@ void main() {
         throwsA(isA<UnresolvedCatalogSelection>()),
       );
       expect(
-        () => catalogLoadObservations(
+        catalogLoadObservations(
           [row('good', good), row('missing', missing)],
           selection,
           catalog: resolver,
-        ),
-        throwsFormatException,
+        ).map((o) => o.row['id']),
+        ['good'],
       );
     });
   });

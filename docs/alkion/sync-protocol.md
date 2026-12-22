@@ -11,8 +11,8 @@ answers and downloads what changed on the server. Animus is one example of a
 server; a small self-hosted server with no sign-in at all is another.
 
 Status: version 1, a draft defined together with the app's sync work. The app
-speaks only discovery, sign-in and the session so far, in builds made with the
-`ALKION_SYNC` flag; no records move yet.
+speaks it, the six collections included, in builds made with the `ALKION_SYNC`
+flag; a default build sends and fetches nothing.
 
 The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119 and RFC 8174.
 
@@ -318,6 +318,19 @@ edited. A catalog-bound exercise has exactly one binding, the part `binding`;
 its default tracking context has the part ID `default`; contexts the user made
 keep their own IDs.
 
+Only `splits` and `workouts` have an `order` part. Where a list in a body has
+none (an exercise's `contexts`, a workout's `selections`), the sequence of its
+entries carries no meaning: a server MAY return them in any sequence, for
+example after merging parts, and an app compares two such lists by the entries'
+IDs, never by position.
+
+In `splits` and `workouts` each item also holds its `position` and each set its
+`set_number`, and an app sends them in agreement with the sequence. After a
+server merged parts they can disagree, for example a reorder on one device
+against an edit of a moved item on another. The app then shows items by
+`position` and sets by `set_number`, ties by ID, and sends the sequence in
+agreement again with its next change of the record.
+
 ### 6.3 References
 
 A split item and a workout set reference an exercise and one of its tracking
@@ -354,8 +367,10 @@ Workouts in progress, rest timers, device state, the device-only settings
 (section 7.6), backups, derived statistics, the app's built-in template rows,
 catalog and muscle pins (the app rebuilds them from its bundled catalog),
 exercise favourites, recently used exercises and catalog labels the user picked
-in the exercise browser (kept on the phone as personal catalog state), and the
-app's own sign-in and sync state.
+in the exercise browser (kept on the phone as personal catalog state), the
+phone's own import records (what a record was imported or restored from, kept on
+the phone that imported it; the record itself is synced), and the app's own
+sign-in and sync state.
 
 ### 6.7 Record IDs on the wire
 
@@ -455,7 +470,7 @@ writes for them.
 | `finished_at`, `created_at`, `duration_minutes` | As recorded. |
 | `split_label`, `notes` | Texts of the workout. |
 | `split_id`, `original_split_id` | The split day it counts for, and the one it was started from (kept after that day is deleted). |
-| `selections` | Each catalog selection the sets use, once: `{"id": …, "selection": …}` (section 7.7). Alkion uses the SHA-256 digest of the selection's canonical bytes as `id`; any ID unique in the body works. An entry never changes once written: the same `id` always means the same selection. A server that merges parts keeps every entry that a set of the result refers to, so a set is never separated from its selection. |
+| `selections` | Each catalog selection the sets use, once: `{"id": …, "selection": …}` (section 7.7). Alkion uses the SHA-256 digest of the selection's canonical bytes as `id`; any ID unique in the body works, and the app may write its own digest in place of another client's ID when it next sends the record. Within one body the same `id` always means the same selection. A server that merges parts keeps every entry that a set of the result refers to, so a set is never separated from its selection. |
 | `sets` | The live sets in order (parts `sets/<id>`): exercise, tracking context, `block_id` (one block per exercise in the workout), `set_number` (1 or more; 1, 2, 3 … across the whole workout for workouts this app finished), `is_warmup`, `rir`, `selection_id`, `measurements`, the split item it came from and its revision label, `created_at`, `updated_at`, and optional `legacy`. |
 
 `measurements` holds each measured value by metric name (`reported_load`,
@@ -483,7 +498,8 @@ null). One weigh-in per local calendar day: the record ID equals `date`
 
 [`body-goals.schema.json`](sync-protocol/schemas/body-goals.schema.json).
 `muscle` (its key, as the app stores it) and `target_sets` per week, 1 to 40. A
-deleted goal holds 0. One goal per muscle: the record ID is derived from
+deleted goal holds 0: this is the one body that does not keep its last value
+when deleted (section 6.1). One goal per muscle: the record ID is derived from
 `muscle` (section 6.7).
 
 ### 7.6 `settings`: `alkion-setting` version 1
@@ -509,7 +525,8 @@ Never synced, because they describe one device or one installation:
 `notifications_explained` (whether the notification explainer was shown), the
 goal set-up state, onboarding, order choices, and any key the app keeps for its
 own connection. A server MUST keep a key it does not know; an app ignores a key
-it does not know and keeps the record.
+it does not know and keeps the record. A setting is never deleted: the app
+sends no `delete` for one and ignores a setting record that is marked deleted.
 
 ### 7.7 Catalog selections
 
@@ -542,6 +559,8 @@ app already writes:
 - Version 2 adds `musclePinNamespace`, `musclePinDigest` and `executionSha256`,
   which name the muscle data the app resolved from its catalog.
 - `contextRevision`, `bindingRevision` and `variantRevision` are opaque labels.
+  A label written as a number and the same digits written as text are the same
+  label.
 - **A selection is self-contained evidence.** An app MUST NOT check a downloaded
   selection against its own revision history or local IDs; it checks it only
   against itself and its bundled catalog, found by catalog namespace and variant
@@ -551,7 +570,11 @@ app already writes:
 ### 7.8 Body versions
 
 - A server MUST keep members it does not know (section 6.4). An app that sends a
-  record again MUST keep the members it does not know as well.
+  record again MUST NOT drop members it does not know or cannot keep (for
+  example `legacy` on a record type where it has no place for it). An app that
+  cannot carry them through treats a body that holds such a member like a body
+  of an unknown version: it keeps the body aside, marks the record and does not send that
+  record. The version 1 app does this.
 - A change that an older app could not carry through unchanged raises the body
   version. A new optional member that old apps can keep does not.
 - An app keeps aside a downloaded body whose version it does not know, and marks
@@ -589,7 +612,7 @@ as one change.
 | --- | --- |
 | `change_id` | A lowercase UUID made by the app for this change. |
 | `collection`, `id` | The record. |
-| `base_version` | The version the app last saw for this record, or null when it has seen none. |
+| `base_version` | The last version of this record that the app's copy is built on (section 8.2), or null when there is none. |
 | `edited_at` | When the user made the last edit in this change. |
 | `kind` | `put` (create or edit), `delete`, or `restore` (revive a record the app last saw deleted). |
 | `parts` | Optional: `added`, `changed` and `removed` part names. Absent means the whole record. |
@@ -627,11 +650,23 @@ server MAY ignore `parts` and `base_version` entirely.
   it (RFC 8785 section 3.2.2.2). A plain serializer that sorts keys and writes
   no whitespace is enough, provided it does not escape non-ASCII characters.
 - The app stores a change before sending it and resends the same bytes until it
-  gets an answer. An edit made meanwhile waits and becomes the next change, based
-  on the version that answer returns.
+  gets an answer. An edit made meanwhile waits and becomes the next change.
+- **The base of the next change** is the last version the app's copy is built
+  on. After `applied` that is the returned version. After `merged` or
+  `superseded` the app adopts the returned record, and its version becomes the
+  base, unless the record was edited meanwhile: then the app keeps its own
+  record, and the next change names the same base as the answered change did.
+  Naming the returned version there would tell a merging server that the app had
+  seen what the other side changed and had removed it. One limit remains: a part
+  the app added in the answered change, and the other side removed before the
+  next change, comes back, because the server sees it as newly added.
 - **Replay:** a change ID the server already answered, with the same bytes, gets
   the original answer again, with the record as that answer gave it, even if the
   record changed since. Nothing is stored twice.
+- **Plain JSON only.** A change is interoperable JSON (RFC 7493): no duplicate
+  member names, no unpaired surrogates in strings, and no number that a double
+  cannot hold exactly. A server may answer a change that breaks this `rejected`
+  with `invalid_body`; it must not store an altered copy.
 - **Reuse:** a known change ID with different bytes is answered `rejected` with
   the reason `change_id_reused`. Nothing is stored for it.
 - A server MUST remember the change IDs it answered at least for the life of the
@@ -686,6 +721,12 @@ keeps its copy restorable.
 - The app sends an exercise, deleted or not, before any workout or split that
   references it. When a change is rejected, the app holds back only the changes
   that depend on it.
+- A server that cannot read one change, but can read its change ID, answers
+  that change `rejected` with `invalid_body` and goes on. It answers 400 for
+  the whole request only when the request is not a list of changes or a change
+  has no readable ID. After a 400 on a push of several changes, the app sends
+  them one request each; a change that gets 400 on its own is treated as
+  rejected `invalid_body`.
 - The app keeps every request within the session's limits. It treats a single
   change over `max_change_bytes` as rejected `too_large` without sending it. A
   request over the limits gets 413 `too_large` and nothing is stored. A server
@@ -743,6 +784,9 @@ Schema: [`listing-page.schema.json`](sync-protocol/schemas/listing-page.schema.j
   and from Sync now, to find anything the feed missed.
 - The app lists only the collections the session names. A collection that
   leaves the session is not listed, and its records are not reported missing.
+- When a collection appears in the session that was not there before, the app
+  lists it in that same cycle. A feed may leave out changes made while the
+  caller could not read a collection, so the listing is how they arrive.
 - A `page` token the server does not recognise gets 400 `invalid_request`; the
   app then lists that collection again from the start.
 
@@ -785,7 +829,9 @@ Schemas: [`fetch-request.schema.json`](sync-protocol/schemas/fetch-request.schem
   treats the next cycle as a first connection. Changes that were waiting or sent
   but unanswered are retired (the app keeps them in its history), and their
   records go out again as new changes, under new change IDs, with no
-  `base_version`. Nothing local is deleted.
+  `base_version`. Nothing local is deleted. As on every first connection
+  (section 15), a record the app holds deleted does not go out as a `delete`
+  when the server holds it live: the app takes the server's copy.
 
 ## 12. Errors
 

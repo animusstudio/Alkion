@@ -215,14 +215,16 @@ Map<String, Map<String, String>> localStateRows(ExactTables tables) => {
 /// Asserts that [after] differs from [before] only in the `generation` of
 /// the `local_state` rows stamped below [to], which now carry [to]: every
 /// other column (`typeof(payload_bytes)` included), every other row and
-/// every table not in [ignoring] is exact.
+/// every table not in [ignoring] is exact. [after] may hold the [added]
+/// tables a migration created, which are not compared.
 void expectOnlyAdopted(
   ExactTables before,
   ExactTables after, {
   required int to,
   Set<String> ignoring = const {},
+  Set<String> added = const {},
 }) {
-  expect(after.keys, before.keys);
+  expect(after.keys.toSet(), {...before.keys, ...added});
   for (final table in before.keys) {
     if (table == 'local_state' || ignoring.contains(table)) continue;
     expect(after[table], before[table], reason: table);

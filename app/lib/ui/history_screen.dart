@@ -41,6 +41,8 @@ import '../domain/catalog_execution.dart';
 import '../widgets/glyph_loading.dart';
 import 'slot_summary.dart' show SlotThumbnail;
 import '../widgets/w_sheet.dart';
+import '../domain/local_action.dart';
+import 'sync/sync_record_mark.dart';
 
 /// The History tab: a four-week summary band, then flat workout rows grouped
 /// by ISO week, each opening in place to its exercises and sets.
@@ -1028,6 +1030,12 @@ class _SessionCardState extends State<SessionCard> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Listener(onPointerDown: _pointerDown, child: header),
+        // A sync note, aligned with the name; nothing without one.
+        SyncRecordMark(
+          kind: RecordKind.workout,
+          id: session.id,
+          padding: const EdgeInsetsDirectional.fromSTEB(87, 0, 16, 8),
+        ),
         // ── The open workout, in place under its row ─────────────────────
         // Given nothing once closing, the fold keeps showing what the open
         // row last built until it has closed, whatever the row forgets.

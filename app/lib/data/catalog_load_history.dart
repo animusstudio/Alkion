@@ -47,6 +47,9 @@ final class CatalogLoadReference {
     this.lastSets = const [],
   });
   final ({double weightKg, int reps, String date})? last;
+
+  /// The best load; both null while a working set of the context cannot be
+  /// read, as it may hold the real best (so a finish stores no PR then).
   final double? bestKg;
   final Map<String, CatalogMetricEvidence>? lastMetrics, bestMetrics;
 
@@ -106,12 +109,17 @@ final class CatalogLoadObservation {
 
 /// The supported load observations of [rows] in [selection]'s exact
 /// context: the working sets [catalogWorkingLoad] counts. [catalog] decodes
-/// the rows' evidence; resolve it over [rows] first. Unreadable evidence
-/// throws.
+/// the rows' evidence; resolve it over [rows] first. A row whose evidence
+/// cannot be read here (unreadable bytes, or a selection this store does
+/// not hold, as in a set another phone's sync brought) is skipped, as
+/// [catalogLastSets] skips it: it never fails the rest of its context. The
+/// row itself is not touched. [onUnreadable] is told of each working set so
+/// skipped, whose load may be higher than any counted.
 List<CatalogLoadObservation> catalogLoadObservations(
   List<Map<String, dynamic>> rows,
   CatalogSelectionEvidence selection, {
   CatalogSetResolver? catalog,
+  void Function()? onUnreadable,
 }) {
   if (!selection.supportsLoadProgression) return [];
   final reads = catalog ?? CatalogSetResolver.preResolved();
@@ -119,7 +127,13 @@ List<CatalogLoadObservation> catalogLoadObservations(
   for (final row in rows) {
     final bytes = row['catalog_set_bytes'];
     if (bytes == null || row['is_warmup'] != 0) continue;
-    final evidence = reads.decode(bytes);
+    final CatalogSetEvidence evidence;
+    try {
+      evidence = reads.decode(bytes);
+    } catch (_) {
+      onUnreadable?.call();
+      continue;
+    }
     if (!sameCatalogCompatibilityKey(
       evidence.selection.compatibilityKey,
       selection.compatibilityKey,
@@ -182,7 +196,15 @@ Future<CatalogLoadReference> readCatalogLoadReference(
   final lastSets = includeLastSets
       ? catalogLastSets(qualified, selection, catalog: reads)
       : const <CatalogLastSet>[];
-  final values = catalogLoadObservations(qualified, selection, catalog: reads);
+  // A working set skipped as unreadable may hold the real best: then there
+  // is no best, so no finish can store a lower load as a PR.
+  var unreadable = false;
+  final values = catalogLoadObservations(
+    qualified,
+    selection,
+    catalog: reads,
+    onUnreadable: () => unreadable = true,
+  );
   if (values.isEmpty) return CatalogLoadReference(lastSets: lastSets);
   final best = values.reduce((a, b) => compareCatalogLoad(a, b) >= 0 ? a : b);
   final lastSession = values.first.row['session_id'];
@@ -198,11 +220,11 @@ Future<CatalogLoadReference> readCatalogLoadReference(
             reps: last.reps,
             date: last.row['date']?.toString() ?? '',
           ),
-    bestKg: best.load.displayDouble?.isFinite == true
+    bestKg: !unreadable && best.load.displayDouble?.isFinite == true
         ? best.load.displayDouble
         : null,
     lastMetrics: last.evidence.metrics,
-    bestMetrics: best.evidence.metrics,
+    bestMetrics: unreadable ? null : best.evidence.metrics,
     lastSets: lastSets,
   );
 }
@@ -218,17 +240,25 @@ Future<void> writeCatalogDerivations(
   );
   final catalog = catalogSetResolver(tx);
   await catalog.resolve(rows.map((row) => row['catalog_set_bytes']));
+  // A set whose evidence cannot be read here gets no derived result, as it
+  // counts in no load observation; its row is not touched.
   final groups = <String, List<Map<String, dynamic>>>{};
+  final selections = <String, CatalogSelectionEvidence>{};
   for (final row in rows) {
     final bytes = row['catalog_set_bytes'];
     if (bytes == null) continue;
-    final evidence = catalog.decode(bytes);
-    (groups[evidence.selection.compatibilityKey] ??= []).add(row);
+    final CatalogSetEvidence evidence;
+    try {
+      evidence = catalog.decode(bytes);
+    } catch (_) {
+      continue;
+    }
+    final key = evidence.selection.compatibilityKey;
+    (groups[key] ??= []).add(row);
+    selections[key] ??= evidence.selection;
   }
-  for (final group in groups.values) {
-    final selection = catalog
-        .decode(group.first['catalog_set_bytes']!)
-        .selection;
+  for (final MapEntry(key: key, value: group) in groups.entries) {
+    final selection = selections[key]!;
     final supported = catalogLoadObservations(
       group,
       selection,

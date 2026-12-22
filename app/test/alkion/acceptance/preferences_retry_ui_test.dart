@@ -8,7 +8,11 @@ import 'package:alkion/units/unit_service.dart';
 import '../../support/app_fonts.dart';
 import '../domains/local_screen_harness.dart' show seedExercise;
 import '../domains/preferences_retry_test.dart'
-    show recordPreferenceProof, settingsSnapshot;
+    show
+        expectSettingHistory,
+        recordPreferenceProof,
+        settingsRevisions,
+        settingsSnapshot;
 import 'acceptance_support.dart';
 
 void main() {
@@ -30,6 +34,7 @@ void main() {
           final inventories = <Map<String, Object?>>[];
           Map<String, Object?>? expectedSettings;
           Unit? expectedUnit;
+          late List<(String, Object?)> expectedRevisions;
           try {
             await tester.runAsync(() async {
               await preloadAppFonts();
@@ -89,14 +94,27 @@ void main() {
               expect(runtime!.persistenceFailure.value, isA<StoreException>());
             }
             await tester.runAsync(() async {
+              // The refused saves and Retry attempts recorded no history.
+              expectSettingHistory(
+                inventories.first,
+                await runtime!.store.inventory(),
+                [],
+                reason: 'after the failed attempts',
+              );
+              // The owed save writes every synced key of a new row.
+              expectedRevisions = key == 'settings'
+                  ? settingsRevisions(settingsSnapshot(runtime!.settings))
+                  : [('unit', 'lb')];
               if (queued) {
                 if (key == 'settings') {
                   await expectLater(
                     runtime!.settings.setRestIsolationSeconds(77),
                     throwsA(isA<StoreException>()),
                   );
+                  expectedRevisions.add(('rest_isolation_seconds', 77));
                 } else {
                   runtime!.units.setUnit(Unit.kg);
+                  expectedRevisions.add(('unit', 'kg'));
                 }
               }
               expectedSettings = settingsSnapshot(runtime!.settings);
@@ -145,8 +163,12 @@ void main() {
               );
               expect(row['status'], 'active');
               final after = await runtime!.store.inventory();
+              // Each successful save adds one revision per changed synced
+              // key (sync engine E2); the Retry attempts add none.
+              expectSettingHistory(inventories.first, after, expectedRevisions);
               for (final table in inventories.first.keys.where(
-                (table) => table != 'local_state',
+                (table) =>
+                    table != 'local_state' && table != 'sync_setting_revisions',
               )) {
                 expect(
                   after[table],

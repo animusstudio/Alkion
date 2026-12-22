@@ -29,6 +29,8 @@ import 'catalog_floating_header.dart';
 import 'catalog_artwork_edition.dart';
 import 'catalog_media_widgets.dart';
 import '../widgets/w_sheet.dart';
+import '../domain/local_action.dart';
+import '../ui/sync/sync_record_mark.dart';
 
 /// The explicit Close/Back paths protect pending occurrences. Modal drag and
 /// barrier dismissal are disabled so neither can bypass the same decision.
@@ -1099,7 +1101,18 @@ class _CatalogPickerState extends State<CatalogPicker> {
         ? null
         : index.groupLabel(group);
 
+    // The Library's stored exercises by choice, for their sync notes.
+    final ownedByChoice = !widget.embedded
+        ? const <String, String>{}
+        : {
+            for (final exercise
+                in widget.ownedExercises ?? state.ownedExercises)
+              if (state.exercises[exercise.id] case final owned?)
+                owned.key: exercise.id,
+          };
+
     Widget choiceRow(CatalogChoice choice, {List<CatalogVariant>? siblings}) {
+      final owned = ownedByChoice[choice.key];
       final count = _selected.where((c) => c.key == choice.key).length;
       final variant = state.bundle.variants[choice.variantId];
       final distinction = choice.setupId == 'default' && variant != null
@@ -1140,6 +1153,9 @@ class _CatalogPickerState extends State<CatalogPicker> {
             ? () => _choose(choice, again: true)
             : null,
         onMenu: () => _details(choice),
+        note: owned == null
+            ? null
+            : SyncRecordMark(kind: RecordKind.exercise, id: owned),
       );
     }
 
@@ -1961,8 +1977,12 @@ class CatalogPickerRow extends StatelessWidget {
     this.inspection = false,
     this.count = 0,
     this.artwork,
+    this.note,
   });
   final CatalogExerciseArtwork? artwork;
+
+  /// Under the labels: a stored exercise's sync note.
+  final Widget? note;
 
   /// Null for a row that does not reveal: it then builds a plain label.
   final CatalogRowReveal? reveal;
@@ -2142,6 +2162,7 @@ class CatalogPickerRow extends StatelessWidget {
                                           ],
                                         ),
                                       ],
+                                      ?note,
                                     ],
                                   ),
                                 ),

@@ -38,6 +38,11 @@ void main() {
     return records.isEmpty ? null : records.single;
   }
 
+  test('the suite derives record IDs as section 6.7 publishes', () {
+    expect(derivedId(_exerciseName), '46f25335-af1a-5d47-abdb-f65fc4c4e821');
+    expect(Goal('example-muscle').id, 'abd2cecf-f490-5421-94f1-96ea07434ded');
+  });
+
   group('R1 discovery and session', () {
     test(
       'discovery names the version, the API prefix and the sign-in',
@@ -86,8 +91,9 @@ void main() {
 
   group('R2 push', () {
     test('a change is stored and fetched back as sent', () async {
-      final id = uuid();
-      final body = goalBody(12);
+      final goal = Goal.fresh();
+      final id = goal.id;
+      final body = goal.body(12);
       final result = await pushOne(change('goals', id, body, editedAt: at(1)));
       expect(result['result'], 'applied');
       final record = result['record']! as Map;
@@ -103,8 +109,9 @@ void main() {
     // Replays a change after the record moved on; [rewrite] turns the exact
     // bytes of the first push into the bytes of the replay.
     Future<void> replayAfterEdit(String Function(String bytes) rewrite) async {
-      final id = uuid();
-      final first = change('goals', id, goalBody(10), editedAt: at(1));
+      final goal = Goal.fresh();
+      final id = goal.id;
+      final first = change('goals', id, goal.body(10), editedAt: at(1));
       final firstBytes = '{"changes":[${canonicalJson(first)}]}';
       final firstPush = await c.push(const [], rawBody: firstBytes);
       expect(firstPush.status, 200, reason: firstPush.text);
@@ -116,7 +123,7 @@ void main() {
         change(
           'goals',
           id,
-          goalBody(11),
+          goal.body(11),
           baseVersion: (firstAnswer['record']! as Map)['version'] as String,
           editedAt: at(2),
         ),
@@ -156,13 +163,14 @@ void main() {
     );
 
     test('the same change ID with other bytes is rejected as reused', () async {
-      final id = uuid();
+      final goal = Goal.fresh();
+      final id = goal.id;
       final changeId = uuid();
       final first = await pushOne(
-        change('goals', id, goalBody(10), changeId: changeId),
+        change('goals', id, goal.body(10), changeId: changeId),
       );
       final reused = await pushOne(
-        change('goals', id, goalBody(20), changeId: changeId),
+        change('goals', id, goal.body(20), changeId: changeId),
       );
       expect(reused['result'], 'rejected');
       expect(reused['reason'], 'change_id_reused');
@@ -170,20 +178,21 @@ void main() {
         ((await held('goals', id))!)['version'],
         (first['record']! as Map)['version'],
       );
-      expect((await held('goals', id))!['body'], goalBody(10));
+      expect((await held('goals', id))!['body'], goal.body(10));
     });
 
     test(
       'a malformed change is rejected alone and the rest are processed',
       () async {
-        final good1 = uuid();
-        final good2 = uuid();
-        final bad = change('goals', uuid(), goalBody(1));
+        final good1 = Goal.fresh();
+        final good2 = Goal.fresh();
+        final badGoal = Goal.fresh();
+        final bad = change('goals', badGoal.id, badGoal.body(1));
         bad['body'] = 'not an object';
         final res = await c.push([
-          change('goals', good1, goalBody(1)),
+          change('goals', good1.id, good1.body(1)),
           bad,
-          change('goals', good2, goalBody(2)),
+          change('goals', good2.id, good2.body(2)),
         ]);
         expect(res.status, 200, reason: res.text);
         expect(res.result(0)['result'], 'applied');
@@ -191,7 +200,7 @@ void main() {
         expect(res.result(1)['reason'], 'invalid_body');
         expect(res.result(1)['change_id'], bad['change_id']);
         expect(res.result(2)['result'], 'applied');
-        expect(await held('goals', good2), isNotNull);
+        expect(await held('goals', good2.id), isNotNull);
 
         // A request that is not valid as a whole is a 400.
         final whole = await c.push(const [], rawBody: '{"changes": 5}');
@@ -203,9 +212,10 @@ void main() {
 
     test('a batch over max_changes is refused and nothing is stored', () async {
       final max = c.limits['max_changes']! as int;
-      final ids = [for (var i = 0; i <= max; i++) uuid()];
+      final goals = [for (var i = 0; i <= max; i++) Goal.fresh()];
+      final ids = [for (final goal in goals) goal.id];
       final res = await c.push([
-        for (final id in ids) change('goals', id, goalBody(5)),
+        for (final goal in goals) change('goals', goal.id, goal.body(5)),
       ]);
       expect(res.status, 413, reason: res.text);
       expect(res.map['error'], 'too_large');
@@ -219,15 +229,16 @@ void main() {
 
   group('R3 deleted records', () {
     test('a delete for an ID never held is kept as a deleted record', () async {
-      final id = uuid();
+      final goal = Goal.fresh();
+      final id = goal.id;
       final before = await c.feedEnd();
       final result = await pushOne(
-        change('goals', id, goalBody(0), kind: 'delete', editedAt: at(3)),
+        change('goals', id, goal.body(0), kind: 'delete', editedAt: at(3)),
       );
       expect(result['result'], applied);
       final record = result['record']! as Map;
       expect(record['deleted'], true);
-      expect(record['body'], goalBody(0));
+      expect(record['body'], goal.body(0));
 
       // Readable in fetch, listing and feed.
       expect((await held('goals', id))!['deleted'], true);
@@ -238,9 +249,10 @@ void main() {
     });
 
     test('restore revives a deleted record', () async {
-      final id = uuid();
+      final goal = Goal.fresh();
+      final id = goal.id;
       final deleted = await pushOne(
-        change('goals', id, goalBody(8), kind: 'delete', editedAt: at(1)),
+        change('goals', id, goal.body(8), kind: 'delete', editedAt: at(1)),
       );
       final deletedVersion = (deleted['record']! as Map)['version'];
       final before = await c.feedEnd();
@@ -248,7 +260,7 @@ void main() {
         change(
           'goals',
           id,
-          goalBody(9),
+          goal.body(9),
           kind: 'restore',
           baseVersion: deletedVersion as String,
           editedAt: at(2),
@@ -257,7 +269,7 @@ void main() {
       expect(revived['result'], applied);
       final record = revived['record']! as Map;
       expect(record['deleted'], false);
-      expect(record['body'], goalBody(9));
+      expect(record['body'], goal.body(9));
       expect(record['version'], isNot(deletedVersion));
       final (feed, _) = await c.readFeed(cursor: before);
       expect(feed.singleWhere((r) => r['id'] == id)['deleted'], false);
@@ -266,15 +278,16 @@ void main() {
     test(
       'a put never revives a deleted record',
       () async {
-        final id = uuid();
+        final goal = Goal.fresh();
+        final id = goal.id;
         final deleted = await pushOne(
-          change('goals', id, goalBody(8), kind: 'delete', editedAt: at(1)),
+          change('goals', id, goal.body(8), kind: 'delete', editedAt: at(1)),
         );
         final answer = await pushOne(
           change(
             'goals',
             id,
-            goalBody(9),
+            goal.body(9),
             baseVersion: (deleted['record']! as Map)['version'] as String,
             editedAt: at(2),
           ),
@@ -290,9 +303,10 @@ void main() {
   group('R4 feed, listing and fetch', () {
     test('the feed pages by cursor and skips nothing', () async {
       final start = await c.feedEnd();
-      final ids = [for (var i = 0; i < 5; i++) uuid()];
-      for (final id in ids) {
-        await pushOne(change('goals', id, goalBody(3)));
+      final goals = [for (var i = 0; i < 5; i++) Goal.fresh()];
+      final ids = [for (final goal in goals) goal.id];
+      for (final goal in goals) {
+        await pushOne(change('goals', goal.id, goal.body(3)));
       }
       final seen = <String>[];
       String? cursor = start;
@@ -315,14 +329,15 @@ void main() {
     });
 
     test('a later change to a record shows again in the feed', () async {
-      final id = uuid();
-      final first = await pushOne(change('goals', id, goalBody(3)));
+      final goal = Goal.fresh();
+      final id = goal.id;
+      final first = await pushOne(change('goals', id, goal.body(3)));
       final start = await c.feedEnd();
       final second = await pushOne(
         change(
           'goals',
           id,
-          goalBody(4),
+          goal.body(4),
           baseVersion: (first['record']! as Map)['version'] as String,
           editedAt: at(5),
         ),
@@ -331,15 +346,17 @@ void main() {
       final mine = feed.where((r) => r['id'] == id).toList();
       expect(mine, isNotEmpty);
       expect(mine.last['version'], (second['record']! as Map)['version']);
-      expect(mine.last['body'], goalBody(4));
+      expect(mine.last['body'], goal.body(4));
     });
 
     test('the listing pages and names deleted records', () async {
-      final live = uuid();
-      final gone = uuid();
-      final a = await pushOne(change('goals', live, goalBody(3)));
+      final liveGoal = Goal.fresh();
+      final goneGoal = Goal.fresh();
+      final live = liveGoal.id;
+      final gone = goneGoal.id;
+      final a = await pushOne(change('goals', live, liveGoal.body(3)));
       final b = await pushOne(
-        change('goals', gone, goalBody(0), kind: 'delete'),
+        change('goals', gone, goneGoal.body(0), kind: 'delete'),
       );
       final entries = await _listAll(c, 'goals', limit: 2);
       final byId = {for (final e in entries) e['id']: e};
@@ -351,9 +368,10 @@ void main() {
     });
 
     test('fetch returns held records and names the ones it lacks', () async {
-      final id = uuid();
-      final absent = uuid();
-      final result = await pushOne(change('goals', id, goalBody(7)));
+      final goal = Goal.fresh();
+      final id = goal.id;
+      final absent = Goal.fresh().id;
+      final result = await pushOne(change('goals', id, goal.body(7)));
       final res = await c.fetch([('goals', id), ('goals', absent)]);
       expect(res.status, 200, reason: res.text);
       expect(res.list('records').single, result['record']);
@@ -372,9 +390,10 @@ void main() {
         addTearDown(other.stop);
         final otherClient = await other.client();
         addTearDown(otherClient.close);
-        await otherClient.push([change('goals', uuid(), goalBody(2))]);
-        final foreign = await otherClient.feedEnd();
-        final res = await c.feed(cursor: foreign);
+        final foreign = Goal.fresh();
+        await otherClient.push([change('goals', foreign.id, foreign.body(2))]);
+        final foreignCursor = await otherClient.feedEnd();
+        final res = await c.feed(cursor: foreignCursor);
         expect(res.status, 410);
         expect(res.map['error'], 'cursor_expired');
       },
@@ -386,6 +405,7 @@ void main() {
     test(
       'a wrong or missing epoch is refused with the current epoch',
       () async {
+        final mismatch = Goal.fresh();
         Future<void> expectMismatch(Resp res, String what) async {
           expect(res.status, 409, reason: what);
           expect(res.map['error'], 'epoch_mismatch', reason: what);
@@ -399,7 +419,7 @@ void main() {
         ]) {
           await expectMismatch(
             await c.push(
-              [change('goals', uuid(), goalBody(1))],
+              [change('goals', mismatch.id, mismatch.body(1))],
               epoch: epoch,
               sendEpoch: sendEpoch,
             ),
@@ -415,7 +435,7 @@ void main() {
           );
           await expectMismatch(
             await c.fetch(
-              [('goals', uuid())],
+              [('goals', mismatch.id)],
               epoch: epoch,
               sendEpoch: sendEpoch,
             ),
@@ -426,9 +446,10 @@ void main() {
     );
 
     test('a refused push stores nothing', () async {
-      final id = uuid();
+      final goal = Goal.fresh();
+      final id = goal.id;
       final res = await c.push([
-        change('goals', id, goalBody(1)),
+        change('goals', id, goal.body(1)),
       ], epoch: 'not-the-epoch');
       expect(res.status, 409);
       expect(await held('goals', id), isNull);
@@ -450,8 +471,9 @@ void main() {
       'after a reset the data is gone and the old cursor is refused',
       () async {
         final server = target.server!;
-        final id = uuid();
-        await pushOne(change('goals', id, goalBody(1)));
+        final goal = Goal.fresh();
+        final id = goal.id;
+        await pushOne(change('goals', id, goal.body(1)));
         final oldCursor = await c.feedEnd();
         final oldEpoch = c.epoch!;
 
@@ -499,9 +521,10 @@ void main() {
         addTearDown(a.close);
         addTearDown(b.close);
         expect(a.token, isNot(b.token));
-        final id = uuid();
+        final goal = Goal.fresh();
+        final id = goal.id;
         final first = await a.push([
-          change('goals', id, goalBody(10), editedAt: at(9)),
+          change('goals', id, goal.body(10), editedAt: at(9)),
         ]);
         final version =
             (first.result(0)['record']! as Map)['version'] as String;
@@ -510,18 +533,18 @@ void main() {
           change(
             'goals',
             id,
-            goalBody(20),
+            goal.body(20),
             baseVersion: version,
             editedAt: at(1),
           ),
         ]);
         expect(second.result(0)['result'], 'applied');
-        expect((second.result(0)['record']! as Map)['body'], goalBody(20));
+        expect((second.result(0)['record']! as Map)['body'], goal.body(20));
 
         final (fromA, _) = await a.readFeed();
         final (fromB, _) = await b.readFeed();
         expect(fromA, fromB);
-        expect(fromA.singleWhere((r) => r['id'] == id)['body'], goalBody(20));
+        expect(fromA.singleWhere((r) => r['id'] == id)['body'], goal.body(20));
       },
     );
 
@@ -543,14 +566,13 @@ void main() {
             'version': 1,
             'date': '2026-03-14',
             'notes': note,
+            'selections': [_selection('sel-a')],
             'sets': [
               {
-                'id': 'set-1',
-                'set_number': 1,
-                'reps': reps1,
+                ..._set('set-1', 1, 'sel-a', reps1),
                 'unknown_member': [1, 2],
               },
-              {'id': 'set-2', 'set_number': 2, 'reps': reps2},
+              _set('set-2', 2, 'sel-a', reps2),
             ],
           };
 
@@ -684,21 +706,79 @@ void main() {
         expect((delete.result(0)['record']! as Map)['deleted'], true);
       });
 
+      test('a part one side removed stays removed, in either order', () async {
+        Map<String, Object?> oneSet() => {
+          ...workout(10, 10),
+          'sets': [(workout(10, 10)['sets']! as List).first],
+        };
+        // Removed first; an edit of the removed set with a later edit time
+        // arrives afterwards and does not bring it back.
+        final id = uuid();
+        final v1 = await create(id);
+        final removed = await a.push([
+          change('workouts', id, oneSet(), baseVersion: v1, editedAt: at(1)),
+        ]);
+        expect(removed.result(0)['result'], 'applied');
+        final edited = await b.push([
+          change(
+            'workouts',
+            id,
+            workout(10, 12),
+            baseVersion: v1,
+            editedAt: at(2),
+          ),
+        ]);
+        expect(edited.result(0)['result'], 'superseded');
+        expect((edited.result(0)['record']! as Map)['body'], oneSet());
+
+        // Edited first; the removal has an older edit time, arrives last
+        // and still removes the set.
+        final other = uuid();
+        final w1 = await create(other);
+        await a.push([
+          change(
+            'workouts',
+            other,
+            workout(10, 12),
+            baseVersion: w1,
+            editedAt: at(5),
+          ),
+        ]);
+        final late = await b.push([
+          change('workouts', other, oneSet(), baseVersion: w1, editedAt: at(1)),
+        ]);
+        expect(late.result(0)['result'], 'applied');
+        expect((late.result(0)['record']! as Map)['body'], oneSet());
+        // A part of another set changed on the other side is still merged.
+        final third = uuid();
+        final x1 = await create(third);
+        await a.push([
+          change(
+            'workouts',
+            third,
+            workout(11, 10),
+            baseVersion: x1,
+            editedAt: at(5),
+          ),
+        ]);
+        final both = await b.push([
+          change('workouts', third, oneSet(), baseVersion: x1, editedAt: at(1)),
+        ]);
+        expect(both.result(0)['result'], 'merged');
+        expect((both.result(0)['record']! as Map)['body'], {
+          ...workout(11, 10),
+          'sets': [(workout(11, 10)['sets']! as List).first],
+        });
+      });
+
       test('two sets that each bring a new selection both keep it', () async {
-        Map<String, Object?> sel(String id) => {
-          'id': id,
-          'selection': {'format': 'alkion-catalog-selection', 'version': 1},
-        };
-        Map<String, Object?> set(String id, String selection) => {
-          'id': id,
-          'set_number': 1,
-          'selection_id': selection,
-        };
+        Map<String, Object?> set(String id, String selection) =>
+            _set(id, 1, selection, 10);
         Map<String, Object?> body(List<String> selections, List sets) => {
           'format': 'alkion-workout',
           'version': 1,
           'date': '2026-03-14',
-          'selections': [for (final id in selections) sel(id)],
+          'selections': [for (final id in selections) _selection(id)],
           'sets': sets,
         };
         final id = uuid();
@@ -857,11 +937,36 @@ void main() {
       expect(session.status, 200);
       // Data calls need the token too.
       client.token = null;
-      final fetch = await client.fetch([('goals', uuid())]);
+      final fetch = await client.fetch([('goals', Goal.fresh().id)]);
       expect(fetch.status, 401);
     });
   }, skip: isExternal ? onlyInProcess : null);
 }
+
+/// A catalog selection entry of a workout body, as the schema asks.
+Map<String, Object?> _selection(String id) => {
+  'id': id,
+  'selection': {'format': 'alkion-catalog-selection', 'version': 1},
+};
+
+const _exerciseName = 'exercise:alkion-exercises:example-variant-press-barbell';
+
+/// A set of a workout body with every member the schema requires. The
+/// exercise is a catalog-bound one, so its ID is derived (section 6.7).
+Map<String, Object?> _set(String id, int number, String selection, int reps) =>
+    {
+      'id': id,
+      'exercise_id': derivedId(_exerciseName),
+      'tracking_context_id': 'default',
+      'block_id': 'block-1',
+      'set_number': number,
+      'is_warmup': false,
+      'rir': null,
+      'selection_id': selection,
+      'measurements': {
+        'repetitions': {'state': 'valid', 'raw': '$reps', 'unit': 'count'},
+      },
+    };
 
 Future<List<Map<String, Object?>>> _listAll(
   WireClient c,

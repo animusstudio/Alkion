@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../catalog/catalog_browse.dart';
 import '../catalog_ui/catalog_scope.dart';
 import '../data/models.dart';
+import '../data/records_in_use.dart';
+import '../domain/local_action.dart';
 import '../data/muscle_target_repository.dart';
 import '../data/muscles.dart';
 import '../data/exercise_repository.dart';
@@ -16,6 +18,7 @@ import '../widgets/fit_label.dart';
 import '../widgets/stepper.dart';
 import '../widgets/w_dialog.dart';
 import 'today_labels.dart';
+import 'sync/sync_record_mark.dart';
 
 /// The Targets sub-tab: edit weekly per-muscle set goals.
 ///
@@ -48,6 +51,10 @@ class _TargetsTabState extends State<TargetsTab> {
   /// written next, so no tap is dropped.
   final Map<String, int> _queued = {};
 
+  /// Per muscle, the stored goal the screen shows: held from the first tap,
+  /// before anything is read.
+  final Map<String, String> _shownIds = {};
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<List<MuscleTarget>>(
@@ -69,6 +76,12 @@ class _TargetsTabState extends State<TargetsTab> {
               targetSets: entry.value,
             ),
         };
+        _shownIds
+          ..clear()
+          ..addAll({
+            for (final t in byMuscle.values)
+              if (t.id.isNotEmpty) t.muscle: t.id,
+          });
 
         return Column(
           children: [
@@ -102,6 +115,16 @@ class _TargetsTabState extends State<TargetsTab> {
     return row == null ? null : MuscleTarget.fromRow(row);
   }
 
+  /// Every stored row of [muscle], live or deleted: the one a server copy
+  /// of this muscle's goal would be applied to is among them.
+  Future<List<String>> _rowsOf(String muscle) async => [
+    for (final row in await _repo.db.getAll(
+      'SELECT id FROM muscle_targets WHERE profile_id=? AND muscle=?',
+      [_repo.db.profileId, muscle],
+    ))
+      row['id'] as String,
+  ];
+
   /// Persists a stepped target; a failed or refused write (e.g. while the
   /// store needs recovery) is shown, never dropped silently.
   ///
@@ -116,10 +139,26 @@ class _TargetsTabState extends State<TargetsTab> {
     }
     setState(() => _writing.add(muscle));
     final recovery = context.read<DomainRecovery?>();
+    final inUse = context.read<RecordsInUse?>();
+    // The goal is open in this row while its write runs: a download keeps
+    // the server's copy aside meanwhile (plan E8). Held before the first
+    // read, so no cycle applies between the read and the commit.
+    final holds = <RecordHold>[];
+    void hold(String? id) {
+      if (inUse != null && id != null && id.isNotEmpty) {
+        holds.add(inUse.hold(RecordKind.muscleTarget, id));
+      }
+    }
+
+    hold(_shownIds[muscle]);
     try {
       await recovery?.recover();
       var intent = _pending[muscle];
+      hold(intent?.action.target.id);
       if (intent == null || intent.input['sets'] != sets) {
+        for (final id in await _rowsOf(muscle)) {
+          hold(id);
+        }
         final existing = await _stored(muscle);
         if (existing == null && sets == 0) {
           _pending.remove(muscle);
@@ -133,11 +172,15 @@ class _TargetsTabState extends State<TargetsTab> {
         _pending[muscle] = intent;
         if (mounted) setState(() {});
       }
+      hold(intent.action.target.id);
       await _repo.commitPrepared(intent);
       if (identical(_pending[muscle], intent)) _pending.remove(muscle);
     } catch (e) {
       if (mounted) await showWriteFailed(context, e);
     } finally {
+      for (final held in holds) {
+        held.release();
+      }
       _writing.remove(muscle);
       final next = _queued.remove(muscle);
       if (mounted) {
@@ -189,6 +232,7 @@ class TargetsList extends StatelessWidget {
             writing: writing.contains(muscle),
             unsaved: unsaved.contains(muscle),
             sets: targets[muscle]?.targetSets ?? 0,
+            id: targets[muscle]?.id,
             tokens: tokens,
             onChanged: onChanged,
           ),
@@ -206,8 +250,11 @@ class _TargetRow extends StatelessWidget {
     required this.sets,
     required this.tokens,
     required this.onChanged,
+    this.id,
   });
 
+  /// The stored goal, whose sync note shows under the labels.
+  final String? id;
   final String muscle;
   final CatalogBrowse? browse;
   final bool writing, unsaved;
@@ -258,6 +305,8 @@ class _TargetRow extends StatelessWidget {
                     color: unsaved ? tokens.danger : tokens.faint,
                   ),
                 ),
+                if (id case final id? when id.isNotEmpty)
+                  SyncRecordMark(kind: RecordKind.muscleTarget, id: id),
               ],
             );
             final stepper = SizedBox(

@@ -16,6 +16,13 @@ final String? externalUrl = () {
 final String? wireUser = Platform.environment['ALKION_SYNC_WIRE_USER'];
 final String? wirePassword = Platform.environment['ALKION_SYNC_WIRE_PASSWORD'];
 
+/// A bearer token for an external server whose only sign-in method is `oidc`.
+/// The suite sends it as is and never prints it.
+final String? wireToken = () {
+  final token = Platform.environment['ALKION_SYNC_WIRE_TOKEN'];
+  return token == null || token.isEmpty ? null : token;
+}();
+
 final bool isExternal = externalUrl != null;
 
 const onlyInProcess =
@@ -41,6 +48,54 @@ String uuid() {
   return '${hex(8)}-${hex(4)}-4${hex(3)}-8${hex(3)}-${hex(12)}';
 }
 
+/// The namespace of derived record IDs (protocol section 6.7).
+const _idNamespace = '80d3ed94-d6dc-4f27-b428-340c9672e323';
+
+/// A derived record ID (protocol section 6.7): UUID version 5 over the
+/// published namespace and [name] as UTF-8, in 36 lowercase characters. A goal
+/// passes `goal:<muscle>`, a catalog exercise
+/// `exercise:<catalog namespace>:<variant ID>`.
+String derivedId(String name) {
+  final namespace = <int>[
+    for (var i = 0; i < 32; i += 2)
+      int.parse(
+        _idNamespace.replaceAll('-', '').substring(i, i + 2),
+        radix: 16,
+      ),
+  ];
+  final bytes = sha1
+      .convert([...namespace, ...utf8.encode(name)])
+      .bytes
+      .sublist(0, 16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x50;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+      '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
+
+/// A goal: its muscle and the record ID derived from it (section 6.7).
+class Goal {
+  Goal(this.muscle) : id = derivedId('goal:$muscle');
+
+  /// A goal for a muscle no earlier run used, so a server that keeps its data
+  /// between runs still sees a new record.
+  factory Goal.fresh() => Goal('wire-suite-$_runTag-${_goalCount++}');
+
+  final String muscle;
+  final String id;
+
+  Map<String, Object?> body(int sets) => {
+    'format': 'alkion-goal',
+    'version': 1,
+    'muscle': muscle,
+    'target_sets': sets,
+  };
+}
+
+final _runTag = uuid().substring(0, 8);
+var _goalCount = 0;
+
 /// An edit time `minutes` after a fixed point, as `YYYY-MM-DDThh:mm:ss.sssZ`.
 String at(int minutes) => DateTime.utc(
   2026,
@@ -48,13 +103,6 @@ String at(int minutes) => DateTime.utc(
   15,
   7,
 ).add(Duration(minutes: minutes)).toIso8601String();
-
-Map<String, Object?> goalBody(int sets) => {
-  'format': 'alkion-goal',
-  'version': 1,
-  'muscle': 'example-muscle',
-  'target_sets': sets,
-};
 
 Map<String, Object?> change(
   String collection,
@@ -113,12 +161,15 @@ class WireClient {
       '',
     );
     final sign = found['sign_in']! as Map<String, Object?>;
-    if ((sign['methods']! as List).contains('steps')) {
+    final methods = sign['methods']! as List;
+    if (methods.contains('steps')) {
       token = await signIn(
         found,
         user ?? wireUser ?? 'alkion',
         password ?? wirePassword ?? 'alkion',
       );
+    } else if (!methods.contains('none') && wireToken != null) {
+      token = wireToken;
     }
     final session = (await this.session()).map;
     epoch = session['epoch']! as String;
