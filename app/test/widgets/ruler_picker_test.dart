@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/widgets/ruler_picker.dart';
 
@@ -62,49 +63,285 @@ void main() {
       }
     },
   );
-  testWidgets('integer count rulers omit intermediate tick strokes only', (
-    tester,
-  ) async {
-    for (final showMinorTicks in [true, false]) {
+
+  /// The marks of the ruler on screen: the value each stands for (from its
+  /// place on the tape) and its length.
+  Map<double, double> marks(WidgetTester tester, {required double pxPerValue}) {
+    final found = <double, double>{};
+    final ruler = find.byType(RulerPicker);
+    final centre = tester.getSize(ruler).width / 2;
+    final position = tester.state<RulerPickerState>(ruler).position;
+    expect(
+      find.descendant(of: ruler, matching: find.byType(CustomPaint)),
+      paints..everything((method, args) {
+        if (method == #drawLine) {
+          final from = args[0] as Offset, to = args[1] as Offset;
+          if (from.dx == to.dx) {
+            final value = position + (from.dx - centre) / pxPerValue;
+            found[(value * 1000).round() / 1000] = from.dy - to.dy;
+          }
+        }
+        return true;
+      }),
+    );
+    return found;
+  }
+
+  testWidgets('every mark is a value of the fine grid; whole marks only '
+      'without one', (tester) async {
+    Widget ruler(double value, double step, double? fineStep) => wrapL10n(
+      Center(
+        child: SizedBox(
+          width: 280,
+          child: RulerPicker(
+            key: ValueKey((value, step, fineStep)),
+            value: value,
+            step: step,
+            fineStep: fineStep,
+            max: 500,
+            format: (v) => '$v',
+            onChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+    const extent = RulerPicker.defaultItemExtent;
+
+    // Kilograms: quarters, the half a little longer.
+    await tester.pumpWidget(ruler(60, 1, .25));
+    final kg = marks(tester, pxPerValue: extent);
+    expect(
+      {
+        for (final v in <double>[60, 60.25, 60.5, 60.75, 61]) v: kg[v],
+      },
+      {60: 14, 60.25: 5, 60.5: 8, 60.75: 5, 61: 14},
+    );
+    expect(kg.keys.where((v) => v > 60 && v < 61), hasLength(3));
+
+    // Pounds: each of the four between two steps is a pound.
+    await tester.pumpWidget(ruler(225, 5, 1));
+    final lb = marks(tester, pxPerValue: extent / 5);
+    expect(
+      {for (var v = 225.0; v <= 230; v++) v: lb[v]},
+      {225: 14, 226: 5, 227: 5, 228: 5, 229: 5, 230: 14},
+    );
+    expect(lb.keys.every((v) => v == v.roundToDouble()), isTrue);
+
+    // Repetitions, and any ruler with no fine step: whole marks only.
+    for (final step in [1.0, 5.0]) {
+      await tester.pumpWidget(ruler(10, step, null));
+      final whole = marks(tester, pxPerValue: extent / step);
+      expect(whole, isNotEmpty);
+      expect(whole.keys.every((v) => v % step == 0), isTrue);
+      expect(whole.values.toSet(), {14});
+    }
+
+    // Zoomed in, the marks are the same values, grown towards the major one.
+    await tester.pumpWidget(ruler(60.25, 1, .25));
+    expect(tester.state<RulerPickerState>(find.byType(RulerPicker)).zoom, 1);
+    final fine = marks(tester, pxPerValue: kFineExtent / .25);
+    expect(
+      {
+        for (final v in <double>[60, 60.25, 60.5]) v: fine[v],
+      },
+      {60: 14, 60.25: 9, 60.5: 9},
+    );
+    expect(fine.keys.every((v) => v * 4 == (v * 4).roundToDouble()), isTrue);
+  });
+
+  group('number change', () {
+    String fmt(double v) => v == v.roundToDouble() ? '${v.toInt()}' : '$v';
+
+    Future<RulerPickerState> mount(
+      WidgetTester tester, {
+      required double value,
+      double step = 1,
+      double? fineStep = .25,
+      double scale = 1,
+    }) async {
       await tester.pumpWidget(
         wrapL10n(
-          Center(
-            child: SizedBox(
-              width: 280,
-              child: RulerPicker(
-                value: 6,
-                step: 1,
-                max: 50,
-                format: (v) => v.toInt().toString(),
-                onChanged: (_) {},
-                showMinorTicks: showMinorTicks,
+          MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: Center(
+              child: SizedBox(
+                width: 288,
+                child: RulerPicker(
+                  value: value,
+                  step: step,
+                  fineStep: fineStep,
+                  max: 1100,
+                  format: fmt,
+                  unitLabel: 'kg',
+                  onChanged: (_) {},
+                ),
               ),
             ),
           ),
         ),
       );
-      final tape = find.descendant(
-        of: find.byType(RulerPicker),
-        matching: find.byType(CustomPaint),
-      );
-      var minor = 0, major = 0;
-      expect(
-        tape,
-        paints..everything((method, args) {
-          if (method == #drawLine) {
-            final from = args[0] as Offset, to = args[1] as Offset;
-            if (from.dx == to.dx) {
-              final length = (from.dy - to.dy).abs();
-              if ((length - 5).abs() < 0.01) minor++;
-              if ((length - 14).abs() < 0.01) major++;
-            }
-          }
-          return true;
-        }),
-      );
-      expect(major, greaterThan(0));
-      expect(minor, showMinorTicks ? greaterThan(0) : 0);
+      return tester.state<RulerPickerState>(find.byType(RulerPicker));
     }
+
+    /// Fails when a label changed size or brightness by a jump since
+    /// [before], or when two labels touch. Returns the labels drawn now.
+    Map<String, RulerLabel> check(
+      RulerPickerState state,
+      Map<String, RulerLabel>? before,
+      double textScale, {
+      double brightnessStep = .15,
+    }) {
+      final now = {for (final l in state.drawnLabels) l.text: l};
+      expect(now, hasLength(state.drawnLabels.length));
+      final labels = state.drawnLabels;
+      for (var i = 0; i < labels.length; i++) {
+        for (var j = i + 1; j < labels.length; j++) {
+          expect(
+            labels[i].bounds.inflate(1).overlaps(labels[j].bounds),
+            isFalse,
+            reason: '${labels[i]} touches ${labels[j]} at ${state.position}',
+          );
+        }
+      }
+      if (before == null) return now;
+      final centre = state.context.size!.width / 2;
+      for (final text in {...now.keys, ...before.keys}) {
+        final a = before[text], b = now[text];
+        // A label that slid out past the tape's end was faded there already.
+        if ((a ?? b)!.bounds.center.dx case final x
+            when (x - centre).abs() > centre) {
+          continue;
+        }
+        expect(
+          ((a?.opacity ?? 0) - (b?.opacity ?? 0)).abs(),
+          // Twice the text covers twice the ground in the same move.
+          lessThanOrEqualTo(brightnessStep * textScale + 1e-9),
+          reason: 'brightness of $text jumped at ${state.position}: $a, $b',
+        );
+        if (a == null || b == null) continue;
+        final full = 42 * textScale;
+        expect(
+          (a.bounds.height - b.bounds.height).abs() / full,
+          lessThanOrEqualTo(.03),
+          reason: 'size of $text jumped at ${state.position}: $a, $b',
+        );
+      }
+      return now;
+    }
+
+    for (final (name, value, step, fineStep, scale) in [
+      ('coarse', 58.0, 1.0, .25, 1.0),
+      ('coarse, pounds', 225.0, 5.0, 1.0, 1.0),
+      ('coarse, large text', 998.0, 1.0, .25, 2.0),
+      ('repetitions', 8.0, 1.0, null, 2.0),
+      ('fine', 59.25, 1.0, .25, 1.0),
+      ('fine, long values', 142.25, 1.0, .25, 1.0),
+      ('fine, long values and large text', 1000.25, 1.0, .25, 2.0),
+    ]) {
+      testWidgets('size and brightness follow the finger without a jump: '
+          '$name', (tester) async {
+        final state = await mount(
+          tester,
+          value: value,
+          step: step,
+          fineStep: fineStep,
+          scale: scale,
+        );
+        final fine = state.zoom == 1;
+        final from = state.position;
+        var labels = check(state, null, scale);
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byType(RulerPicker)),
+        );
+        await gesture.moveBy(const Offset(-kTouchSlop - 1, 0));
+        await tester.pump();
+        labels = check(state, null, scale);
+        ({RulerLabel a, RulerLabel b})? crossing;
+        for (var i = 0; i < 340; i++) {
+          await gesture.moveBy(const Offset(-.5, 0));
+          await tester.pump();
+          labels = check(state, labels, scale);
+          final near = [
+            for (final l in labels.values)
+              if ((l.distance - .5).abs() < .012) l,
+          ];
+          if (near.length == 2) crossing = (a: near[0], b: near[1]);
+        }
+        expect(state.zoom, fine ? 1 : 0, reason: 'the drag kept its grid');
+        expect(state.position, greaterThan(from));
+        // Half way at the crossing: the two share one size and brightness.
+        expect(crossing, isNotNull, reason: 'both show at the crossing');
+        final (:a, :b) = crossing!;
+        expect(a.bounds.height, closeTo(b.bounds.height, 1.5 * scale));
+        expect(a.opacity, closeTo(b.opacity, .1));
+        expect(a.opacity, greaterThan(.7));
+        await gesture.up();
+        await tester.pumpAndSettle();
+        // At rest the selected value is the large, bright one.
+        final centre = state.drawnLabels.first;
+        expect(centre.opacity, 1);
+        expect(centre.distance, closeTo(0, 1e-6));
+        for (final other in state.drawnLabels.skip(1)) {
+          expect(
+            other.bounds.height / centre.bounds.height,
+            closeTo(13 / 32, .002),
+          );
+          expect(other.opacity, lessThanOrEqualTo(.7));
+        }
+      });
+    }
+
+    for (final (value, scale) in [(60.0, 1.0), (142.0, 1.0), (142.0, 2.0)]) {
+      testWidgets('the zoom hands the labels over without a jump or a touch: '
+          '$value at ${scale}x', (tester) async {
+        final state = await mount(tester, value: value, scale: scale);
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byType(RulerPicker)),
+        );
+        // Rest the finger between two whole values, near a fine one.
+        await gesture.moveBy(const Offset(-kTouchSlop - 1, 0));
+        await gesture.moveBy(const Offset(-32, 0));
+        await tester.pump();
+        var labels = check(state, null, scale);
+        // Up to the zoom, then through it slowed down, in steps about as
+        // fine as its curve resolves.
+        timeDilation = 10;
+        addTearDown(() => timeDilation = 1);
+        while (state.zoom == 0) {
+          await tester.pump(const Duration(milliseconds: 1));
+        }
+        labels = check(state, null, scale);
+        var steps = 0;
+        while (state.zoom < 1) {
+          await tester.pump(const Duration(milliseconds: 1));
+          labels = check(state, labels, scale, brightnessStep: .25);
+          steps++;
+        }
+        expect(steps, greaterThan(500));
+        timeDilation = 1;
+        await gesture.up();
+        await tester.pumpAndSettle();
+      });
+    }
+
+    testWidgets('a label costs no more than its steps of brightness', (
+      tester,
+    ) async {
+      final state = await mount(tester, value: 60);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(RulerPicker)),
+      );
+      await gesture.moveBy(const Offset(-kTouchSlop - 1, 0));
+      final seen = <double>{};
+      for (var i = 0; i < 300; i++) {
+        await gesture.moveBy(const Offset(-.5, 0));
+        await tester.pump();
+        seen.addAll(state.drawnLabels.map((l) => l.opacity));
+      }
+      expect(seen.length, lessThanOrEqualTo(20));
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
   });
 
   group('RulerScale', () {

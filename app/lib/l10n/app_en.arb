@@ -260,7 +260,6 @@
   "a11yIncreaseGeneric": "Increase",
   "commonBack": "Back",
   "sessionMinimize": "Minimize",
-  "sessionReps": "Reps",
   "sessionRepsUnit": "reps",
   "sessionReorderExercises": "Reorder exercises",
   "restLabel": "REST",
@@ -1401,6 +1400,15 @@
       }
     }
   },
+  "sessionChangeSinceLastTime": "{change} vs last time",
+  "@sessionChangeSinceLastTime": {
+    "placeholders": {
+      "change": {
+        "type": "String"
+      }
+    }
+  },
+  "sessionSameAsLastTime": "same as last time",
   "catalogAddAgain": "Add again",
   "catalogAddSelected": "Add selected",
   "catalogChangeSetup": "Change variation or equipment",

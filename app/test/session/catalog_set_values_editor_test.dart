@@ -6,8 +6,8 @@ import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/session/catalog_set_values_editor.dart';
 import 'package:alkion/session/set_values_editor.dart';
-import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/units/unit_service.dart';
+import 'package:alkion/widgets/ruler_picker.dart';
 
 import '../support/app_fonts.dart';
 import '../support/l10n_harness.dart';
@@ -137,17 +137,11 @@ void main() {
     of: find.textContaining(name, findRichText: true),
     matching: find.byType(SetFieldGuide),
   );
-  String unitOf(WidgetTester tester, Finder guide) => tester
-      .widget<Text>(
-        find.descendant(
-          of: guide,
-          matching: find.byKey(const Key('set-field-unit')),
-        ),
-      )
-      .data!;
+  String? unitOf(WidgetTester tester, String metric) =>
+      tester.widget<RulerPicker>(ruler(metric)).unitLabel;
 
   testWidgets(
-    'captions split the name from its unit, drawn in the accent, with no painted guide',
+    'captions name the field and leave the unit to the ruler, with no painted guide',
     (tester) async {
       final value = evidence(
         metrics: {
@@ -169,9 +163,16 @@ void main() {
         ),
         findsNothing,
       );
-      expect(unitOf(tester, caption('REPETITIONS')), 'reps');
-      expect(unitOf(tester, caption('LOAD · OPTIONAL')), 'kg');
-      expect(unitOf(tester, caption('DURATION · OPTIONAL')), 's');
+      for (final name in [
+        'REPETITIONS',
+        'LOAD · OPTIONAL',
+        'DURATION · OPTIONAL',
+      ]) {
+        expect(caption(name), findsOneWidget);
+      }
+      expect(unitOf(tester, 'repetitions'), 'reps');
+      expect(unitOf(tester, 'reported_load'), 'kg');
+      expect(unitOf(tester, 'duration'), 's');
       expect(
         find.descendant(
           of: find.byType(SetFieldGuide),
@@ -180,14 +181,6 @@ void main() {
         findsNothing,
         reason: 'the unit is no longer inside the name',
       );
-      final tokens = tester.element(find.byType(SetFieldGuide).first).tokens;
-      for (final unit
-          in find
-              .byKey(const Key('set-field-unit'))
-              .evaluate()
-              .map((e) => e.widget as Text)) {
-        expect(unit.style!.color, tokens.accentText);
-      }
       // The modal title still names the unit.
       await tester.tap(
         find.descendant(
@@ -201,12 +194,10 @@ void main() {
     },
   );
 
-  testWidgets('a distance caption shows metres in its unit slot', (
-    tester,
-  ) async {
+  testWidgets('a distance ruler shows metres under its value', (tester) async {
     await tester.pumpWidget(host(evidence(profile: 'distance_duration')));
-    expect(unitOf(tester, caption('DISTANCE')), 'm');
-    expect(unitOf(tester, caption('DURATION')), 's');
+    expect(unitOf(tester, 'distance'), 'm');
+    expect(unitOf(tester, 'duration'), 's');
   });
 
   for (final code in ['en', 'de', 'it']) {
@@ -238,17 +229,13 @@ void main() {
       for (var i = 0; i < 3; i++) {
         final guide = guides.at(i);
         expectNoSplitWords(tester, within: guide, where: '$code caption $i');
-        final unit = find.descendant(
-          of: guide,
-          matching: find.byKey(const Key('set-field-unit')),
-        );
-        expect(tester.getRect(unit).right, lessThanOrEqualTo(320 - 16 + 0.01));
+        expect(tester.getRect(guide).right, lessThanOrEqualTo(320 - 16 + 0.01));
       }
       if (code == 'de') {
         final word = find.text('WIEDERHOLUNGEN');
         expect(word, findsOneWidget);
         expectOneLine(tester, word);
-        expect(unitOf(tester, caption('WIEDERHOLUNGEN')), 'Wdh.');
+        expect(unitOf(tester, 'repetitions'), 'Wdh.');
       }
     });
   }

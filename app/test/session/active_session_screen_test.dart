@@ -1575,6 +1575,14 @@ void main() {
         expect(a.catalog!.toJson(), before);
         expectNoSplitWords(tester);
         expect(tester.takeException(), isNull);
+        // The captions compare with that same line, and follow the value.
+        expect(find.text('same as last time'), findsNWidgets(2));
+        controller.updateCatalogMetric(a, 'reported_load', '20.5', unit: 'kg');
+        await tester.pump();
+        expect(find.text('+2.5 vs last time'), findsOneWidget);
+        expect(find.text('same as last time'), findsOneWidget);
+        expectNoSplitWords(tester);
+        expect(tester.takeException(), isNull);
         await _teardown(tester);
       },
     );
@@ -1598,6 +1606,7 @@ void main() {
     final first = find.byKey(const Key('live-first-time'));
     expect(first, findsOneWidget);
     expect(find.text('First time'), findsOneWidget);
+    expect(find.byKey(const Key('set-field-change')), findsNothing);
     expect(
       find.descendant(of: find.byType(LiveSetCard), matching: first),
       findsOneWidget,
