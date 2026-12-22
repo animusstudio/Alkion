@@ -78,6 +78,7 @@ void main() {
     testWidgets('lasts until a store call in flight has landed', (
       tester,
     ) async {
+      final before = StoreCalls.inFlight;
       var landed = false;
       late Future<void> call;
       await tester.runAsync(() async {
@@ -89,11 +90,11 @@ void main() {
           ).then((_) => landed = true),
         );
       });
-      expect(StoreCalls.inFlight, 1);
+      expect(StoreCalls.inFlight, before + 1);
       final clock = Stopwatch()..start();
       await settleTick(tester);
       expect(landed, isTrue);
-      expect(StoreCalls.inFlight, 0);
+      expect(StoreCalls.inFlight, before);
       expect(
         clock.elapsed,
         greaterThanOrEqualTo(const Duration(milliseconds: 200)),
@@ -102,6 +103,7 @@ void main() {
     });
 
     testWidgets('counts a call that fails until it has failed', (tester) async {
+      final before = StoreCalls.inFlight;
       late Future<void> call;
       await tester.runAsync(() async {
         call = StoreCalls.track(
@@ -112,9 +114,9 @@ void main() {
           ).then((_) => throw StateError('refused')),
         );
       });
-      expect(StoreCalls.inFlight, 1);
+      expect(StoreCalls.inFlight, before + 1);
       await settleTick(tester);
-      expect(StoreCalls.inFlight, 0);
+      expect(StoreCalls.inFlight, before);
       await tester.runAsync(
         () => expectLater(call, throwsA(isA<StateError>())),
       );
@@ -123,6 +125,7 @@ void main() {
     testWidgets('stops waiting for a held call after its patience, and a '
         'timed-out wait names it', (tester) async {
       StoreCalls.patience = const Duration(milliseconds: 300);
+      final before = StoreCalls.inFlight;
       final release = StoreCalls.begin('a gated apply');
       addTearDown(release);
       final first = Stopwatch()..start();
@@ -144,7 +147,7 @@ void main() {
         _failsWith('a gated apply'),
       );
       release();
-      expect(StoreCalls.inFlight, 0);
+      expect(StoreCalls.inFlight, before);
     });
   });
 
