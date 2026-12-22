@@ -69,8 +69,7 @@ class Motion {
   static const skeletonMinimum = Duration(microseconds: 6 * _tickMicros);
 
   /// The time between two steps of the background's waves.
-  static Duration waveStep(int perSecond) =>
-      Duration(microseconds: 1000000 ~/ perSecond);
+  static const waveStep = Duration(milliseconds: 100);
 
   /// Not an animation's length: the longest that motion running on tickers
   /// alone, with no pointer down, keeps the display at its highest rate. A

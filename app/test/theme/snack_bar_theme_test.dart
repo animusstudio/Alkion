@@ -17,9 +17,8 @@ void main() {
         final tokens = theme.extension<WorkoutTokens>()!;
         final snackBar = theme.snackBarTheme;
         expect(snackBar.behavior, SnackBarBehavior.floating);
-        // The same fill and border tokens as the app's other cards (`WCard`
-        // and the tonal panels use a `surface` or `surface2` fill with a
-        // `line` border), in both themes.
+        // The same fill and border tokens as the app's other panels (a
+        // `surface` or `surface2` fill with a `line` border), in both themes.
         expect(snackBar.backgroundColor, tokens.surface2);
         expect(snackBar.contentTextStyle!.color, tokens.text);
         expect(snackBar.contentTextStyle!.fontFamily, contains('SpaceGrotesk'));

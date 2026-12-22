@@ -10,7 +10,6 @@ import 'package:flutter/services.dart';
 import '../data/body_workload.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
-import '../theme/workout_canvas.dart';
 import '../widgets/glyph_loading.dart';
 import '../widgets/settle.dart';
 
@@ -613,10 +612,13 @@ class _CharacterBodyState extends State<CharacterBody>
       return Stack(
         fit: StackFit.expand,
         children: [
+          // The native view is see-through: on the page the waves show behind
+          // the figure, any other surface needs its own colour there.
           if (_supported)
-            _Backdrop(
-              color: widget.background,
-              onPage: widget.background == context.tokens.bg,
+            ColoredBox(
+              color: widget.background == context.tokens.bg
+                  ? Colors.transparent
+                  : widget.background,
             ),
           if (_supported)
             // The native view has no fill of its own. It loads hidden behind
@@ -689,27 +691,5 @@ class _CharacterBodyState extends State<CharacterBody>
     _channel = null;
     _resetSends();
     super.dispose();
-  }
-}
-
-/// What the see-through native view sits on. A surface other than the page
-/// gets its own [color]. On the page nothing is painted, so the waves show
-/// behind the figure, or, with [WaveSwitches.fadeAtFigure], the page colour
-/// that softens towards the box's edges.
-class _Backdrop extends StatelessWidget {
-  const _Backdrop({required this.color, required this.onPage});
-
-  final Color color;
-  final bool onPage;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!onPage) return ColoredBox(color: color);
-    if (!WaveSwitches.fadeAtFigure) return const SizedBox.shrink();
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        boxShadow: [BoxShadow(color: color, blurRadius: 20, spreadRadius: -18)],
-      ),
-    );
   }
 }

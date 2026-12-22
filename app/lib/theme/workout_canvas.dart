@@ -9,21 +9,6 @@ import '../util/power_save.dart';
 import 'app_theme.dart';
 import 'motion.dart';
 
-/// Build-time switches for the measurement on the phone
-/// (docs/plans/2026-12-22-live-today-waves.md, D7 and D8). They go, or
-/// become plain values, once it is done.
-abstract final class WaveSwitches {
-  /// Steps a second; 0 keeps the field still.
-  static const int stepsPerSecond = int.fromEnvironment(
-    'ALKION_WAVE_STEPS',
-    defaultValue: 10,
-  );
-
-  /// False: the waves show behind the body figure. True: they fade out
-  /// towards it.
-  static const bool fadeAtFigure = bool.fromEnvironment('ALKION_FIGURE_FADE');
-}
-
 /// How strong the waves are on a screen: the opacity of the brightest dot,
 /// and what is left of it further down.
 enum WaveLevel {
@@ -155,10 +140,6 @@ class WorkoutCanvas extends StatefulWidget {
 
 class _WorkoutCanvasState extends State<WorkoutCanvas>
     with WidgetsBindingObserver {
-  static final Duration? _step = WaveSwitches.stepsPerSecond > 0
-      ? Motion.waveStep(WaveSwitches.stepsPerSecond)
-      : null;
-
   final _waves = _Waves();
   late final Listenable _conditions = Listenable.merge([
     WaveField._ready,
@@ -208,23 +189,22 @@ class _WorkoutCanvasState extends State<WorkoutCanvas>
   }
 
   void _updatePlayback() {
-    final step = _step;
     final current = _route?.isCurrent ?? true;
-    if (current && !_current && step != null) {
-      _wait = (Motion.slow.inMicroseconds / step.inMicroseconds).ceil();
+    if (current && !_current) {
+      _wait = (Motion.slow.inMicroseconds / Motion.waveStep.inMicroseconds)
+          .ceil();
       // The canvas above moved the field on: take its place now, under the
       // moving page, not as a jump on the next step.
       _waves.step();
     }
     _current = current;
-    if (step != null &&
-        WaveField._ready.value &&
+    if (WaveField._ready.value &&
         !PowerSave.on.value &&
         !_reduced &&
         _resumed &&
         _ticking &&
         current) {
-      _timer ??= Timer.periodic(step, _advance);
+      _timer ??= Timer.periodic(Motion.waveStep, _advance);
     } else {
       _timer?.cancel();
       _timer = null;
@@ -245,7 +225,7 @@ class _WorkoutCanvasState extends State<WorkoutCanvas>
         (route?.secondaryAnimation?.isAnimating ?? false)) {
       return;
     }
-    WaveField._advance(_step!);
+    WaveField._advance(Motion.waveStep);
     _waves.step();
   }
 

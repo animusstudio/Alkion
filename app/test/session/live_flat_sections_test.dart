@@ -10,7 +10,6 @@ import 'package:alkion/session/set_line.dart';
 import 'package:alkion/theme/alkion_icon.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
-import 'package:alkion/widgets/card.dart';
 import 'package:alkion/widgets/tag.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -100,7 +99,6 @@ void main() {
     await settleReal(tester, ticks: 10);
     final tokens = tester.element(find.byType(ActiveSessionScreen)).tokens;
 
-    expect(find.byType(WCard, skipOffstage: false), findsNothing);
     final ids = [for (final b in controller.draft.blocks) b.exercise.id];
     expect(ids, hasLength(3));
     for (final id in ids) {

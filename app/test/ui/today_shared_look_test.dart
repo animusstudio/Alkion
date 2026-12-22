@@ -9,7 +9,6 @@ import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/ui/body_figure.dart';
 import 'package:alkion/ui/today_screen.dart';
 import 'package:alkion/util/dates.dart';
-import 'package:alkion/widgets/card.dart';
 import 'package:alkion/widgets/dot_chart.dart';
 import 'package:alkion/widgets/fit_label.dart';
 import 'package:alkion/widgets/plan_form.dart';
@@ -289,13 +288,6 @@ void main() {
     await _openToday(tester, harness);
     final t = tester.element(find.byType(TodayScreen)).tokens;
     expect(find.byType(SplitCard), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byType(TodayScreen),
-        matching: find.byType(WCard),
-      ),
-      findsNothing,
-    );
     expect(find.byKey(const Key('today-stats-band')), findsOneWidget);
     expect(find.byType(VolumeBars), findsOneWidget);
     _expectFlat(tester, t);
@@ -303,13 +295,6 @@ void main() {
     // A running workout: its hero is flat too; the weekly volume shows its
     // live part on the page.
     await _run(tester, harness);
-    expect(
-      find.descendant(
-        of: find.byType(TodayScreen),
-        matching: find.byType(WCard),
-      ),
-      findsNothing,
-    );
     final l = AppLocalizations.of(tester.element(find.byType(TodayScreen)));
     expect(find.text(l.todayResumeWorkout), findsWidgets);
     expect(find.byKey(const Key('volume-live-legend')), findsOneWidget);
