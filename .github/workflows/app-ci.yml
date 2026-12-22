@@ -62,6 +62,16 @@ jobs:
         working-directory: app
         run: flutter pub get
 
+      # Many screen tests wait a fixed number of real-time ticks for store
+      # work. On this slow shared machine one of them now and then runs out
+      # of ticks, a different one each run, and public main fails the same
+      # way under a CPU limit. Here only, a failed test is run again, twice
+      # at most; its first failure stays in the log. Local runs do not retry.
+      - name: Retry a failed test on the shared runner
+        working-directory: app
+        run: |
+          printf 'retry: 2\n' > dart_test.yaml
+
       - name: Test
         env:
           # Child Make CLI checks use the Dart and Flutter shipped by
