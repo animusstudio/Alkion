@@ -20,11 +20,11 @@ Parent: [Today in the shared look](2026-12-17-today-ui.md) (this plan replaces t
 
   | Where | Peak opacity, dark | Shape |
   | --- | --- | --- |
-  | Today, Plan | 18 % | full at the top, fading to a trace by two thirds of the screen |
-  | Live workout | 10 % | strongest behind the fixed header, easing to 4 % behind the exercises, with no step at the header's edge |
-  | History, Progress, Profile, start and sign-in screens | 10 % | as Today |
+  | Today, Plan | 14 % | full at the top, fading to a trace by two thirds of the screen |
+  | Live workout | 8 % | strongest behind the fixed header, easing to 3 % behind the exercises, with no step at the header's edge |
+  | History, Progress, Profile, start and sign-in screens | 8 % | as Today |
 
-  In the light theme no place goes over 12 %: at 18 % accent text falls to 4.3:1.
+  In the light theme no place goes over 9 %. The owner lowered every value by about a fifth after seeing the build on the phone (they were 18, 10, 4 and 12 %).
 - **D6 Steps, not frames.** The field advances ten times a second, in line with the app's stepped motion, as one low-resolution image drawn scaled up; a frame between two steps only draws that image. It holds still while a page scrolls or a tab or route moves, and stops when the screen is covered, the app is in the background or battery saver is on. Reduced motion shows one still field.
 - **D7 Fallback.** T5 measures on the owner's phone. If A9 fails, the step rate goes down (5, then 2 a second), then the field stays still on the screens with the body figure. The look does not change; the choice is reported.
 - **D8 The figure on the waves.** The body view already draws on a transparent surface, so T4 first tries it without a fill, with the waves behind it. If that shows seams or costs frames, the waves fade out around the figure, as in the mockup.

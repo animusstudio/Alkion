@@ -122,7 +122,7 @@ void main() {
       final rows = (size.height * dpr / pitch).ceil();
       final peak = brightness == Brightness.dark
           ? level.peak
-          : math.min(level.peak, .12);
+          : math.min(level.peak, .09);
       var dots = 0, wrong = 0, lit = 0;
       for (var row = 0; row < rows - 1; row++) {
         for (var column = 0; column < columns - 1; column++) {
