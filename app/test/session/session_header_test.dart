@@ -123,18 +123,23 @@ void main() {
     Locale locale = const Locale('en'),
     TextDirection direction = TextDirection.ltr,
     String nextLabel = 'Next · Lying leg curl · Set 1 · 40kg × 8',
+    bool restExtensionAvailable = true,
+    int doneWork = 1,
+    int prCount = 0,
+    SessionDraft? draft,
   }) => wrapL10n(
     Directionality(
       textDirection: direction,
       child: SessionHeader(
-        draft: _draft,
-        doneWork: 1,
+        draft: draft ?? _draft,
+        doneWork: doneWork,
         totalWork: 14,
-        prCount: 0,
+        prCount: prCount,
         restStart: restStart,
         restTotal: restTotal,
         restEndedAt: restEndedAt,
         showRestRow: showRestRow,
+        restExtensionAvailable: restExtensionAvailable,
         nextLabel: ValueNotifier(nextLabel),
         ticks: _ticks,
         now: _clock,
@@ -523,6 +528,105 @@ void main() {
       expect(find.text(label), findsOneWidget);
       expect(find.bySemanticsLabel(label), findsOneWidget);
       expectNoSplitWords(tester);
+    });
+  }
+
+  for (final code in ['en', 'de', 'es', 'it']) {
+    testWidgets('320×568 / 2× $code: only a long title is cut, on its second '
+        'line, and the header leaves half the screen', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final long = SessionDraft(
+        templateId: 't',
+        name: 'Oberkörper Schwerpunkt Brust & Schultern',
+        focus: '',
+        // Three digits of minutes: the widest clock.
+        startedAt: _now.subtract(const Duration(minutes: 128)),
+        blocks: const [],
+      );
+      for (final (resting, saved, draft) in [
+        (true, true, _draft),
+        (true, true, long),
+        (true, false, _draft),
+        (false, true, _draft),
+      ]) {
+        final where = '$code resting $resting, saved $saved, ${draft.name}';
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          Align(
+            alignment: Alignment.topCenter,
+            child: header(
+              showRestRow: true,
+              restStart: resting ? _now : null,
+              restTotal: 90,
+              restEndedAt: resting
+                  ? null
+                  : _now.subtract(const Duration(minutes: 12)),
+              restExtensionAvailable: saved,
+              doneWork: 12,
+              prCount: 3,
+              draft: draft,
+              locale: Locale(code),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull, reason: where);
+        expectNoSplitWords(tester, where: where);
+        final labels = find.descendant(
+          of: find.byType(SessionHeader),
+          matching: find.byType(FitLabel),
+        );
+        for (final element in labels.evaluate()) {
+          final label = element.widget as FitLabel;
+          final fit =
+              tester.renderObject(
+                    find
+                        .descendant(
+                          of: find.byWidget(label),
+                          matching: find.byWidgetPredicate(
+                            (w) => w is SingleChildRenderObjectWidget,
+                          ),
+                        )
+                        .first,
+                  )
+                  as RenderFitLabel;
+          if (label.key == const Key('session-title')) {
+            expect(fit.ellipsized, draft == long, reason: where);
+            final title = tester.renderObject<RenderParagraph>(
+              find.descendant(
+                of: find.byWidget(label),
+                matching: find.byType(RichText),
+              ),
+            );
+            expect(title.maxLines, 2, reason: where);
+            continue;
+          }
+          expect(fit.ellipsized, isFalse, reason: '$where: ${label.text}');
+        }
+        final skip = find.byKey(const Key('rest-skip'));
+        for (final target in [
+          find.byKey(const Key('session-minimize')),
+          find.byKey(const Key('session-menu')),
+          if (resting) ...[find.byKey(const Key('rest-add')), skip],
+        ]) {
+          expect(tester.getSize(target).width, greaterThanOrEqualTo(48));
+          expect(tester.getSize(target).height, greaterThanOrEqualTo(48));
+        }
+        expect(
+          tester.getSize(find.byType(SessionHeader)).height,
+          lessThanOrEqualTo(568 / 2),
+        );
+        if (resting && saved) {
+          final before = skips;
+          await tester.ensureVisible(skip);
+          await tester.pump();
+          await tester.tap(skip);
+          expect(skips, before + 1, reason: where);
+        }
+      }
     });
   }
 

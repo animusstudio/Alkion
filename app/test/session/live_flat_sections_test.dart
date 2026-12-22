@@ -312,4 +312,29 @@ void main() {
     expect(tester.widget<ListView>(list).clipBehavior, Clip.hardEdge);
     await harness.unmount(tester);
   });
+
+  testWidgets('a short, narrow phone with large text keeps room for the list '
+      'under the header', (tester) async {
+    await harness.open(tester);
+    setPhone(tester, width: 320, height: 568, textScale: 2);
+    final controller = ActiveSessionController()..seedForTest(longDraft());
+    controller.startRest(90);
+    await tester.pumpWidget(
+      harness.wrap(
+        const ActiveSessionScreen(),
+        locale: const Locale('de'),
+        extra: [
+          ChangeNotifierProvider<ActiveSessionController>.value(
+            value: controller,
+          ),
+        ],
+      ),
+    );
+    await settleReal(tester, ticks: 12);
+    expect(tester.takeException(), isNull);
+    final list = tester.getRect(find.byType(ListView).first);
+    expect(list.height, greaterThanOrEqualTo(568 / 5));
+    expect(list.top, tester.getRect(find.byType(SessionHeader)).bottom);
+    await harness.unmount(tester);
+  });
 }

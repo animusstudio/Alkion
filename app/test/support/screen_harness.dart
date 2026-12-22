@@ -35,6 +35,7 @@ import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/util/dates.dart';
 import 'package:alkion/theme/alkion_icon.dart';
+import 'package:alkion/session/session_header.dart';
 import 'app_fonts.dart';
 import 'catalog_rows.dart';
 import 'layout_expect.dart';
@@ -526,13 +527,18 @@ Future<void> openTab(WidgetTester tester, AlkionGlyph icon) async {
   await settleReal(tester, ticks: 10);
 }
 
+/// The vertical list under [within]. The live header is not it: with large
+/// text it scrolls in its own bounds above the exercises.
 Finder verticalScrollableIn(Finder within) => find
     .descendant(
       of: within,
-      matching: find.byWidgetPredicate(
-        (w) =>
-            w is Scrollable &&
-            axisDirectionToAxis(w.axisDirection) == Axis.vertical,
+      matching: find.byElementPredicate(
+        (e) => switch (e.widget) {
+          Scrollable(:final axisDirection) =>
+            axisDirectionToAxis(axisDirection) == Axis.vertical &&
+                e.findAncestorWidgetOfExactType<SessionHeader>() == null,
+          _ => false,
+        },
       ),
     )
     .first;
