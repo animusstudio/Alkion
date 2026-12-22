@@ -778,9 +778,10 @@ Future<bool> restoreOwnRows(
               throw const StoreException('revision_conflict');
             }
             revision = await writeRowIfChanged(tx, ref, stored, {
-              // A revision that names none of them had none.
+              // A revision that names none of them had none: a value the row
+              // holds now is cleared.
               for (final column in supersetsColumns)
-                if (stored.containsKey(column)) column: null,
+                if (stored[column] != null) column: null,
               ..._payloadFields(history['payload_bytes']),
             }, deleted: history['deleted'] == 1);
           }
