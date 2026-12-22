@@ -129,8 +129,8 @@ abstract final class WaveField {
 /// drawn scaled up, so a frame between two steps draws that image and
 /// nothing else, and [child] is never repainted for it.
 ///
-/// The steps come from a timer, not a ticker. It stops while the canvas is
-/// [covered], its route is not the current one, its tab is hidden, the app
+/// The steps come from a timer, not a ticker. It stops while the canvas's
+/// route is not the current one, its tab is hidden, the app
 /// is not resumed, battery saver is on or motion is reduced; the field then
 /// stays as it is. It skips its steps while a page scrolls, a route moves or
 /// [moving] says so.
@@ -139,17 +139,11 @@ class WorkoutCanvas extends StatefulWidget {
     super.key,
     required this.child,
     this.level = WaveLevel.page,
-    this.covered,
     this.moving,
   });
 
   final Widget child;
   final WaveLevel level;
-
-  /// True while [child] covers the whole canvas with an opaque fill: the
-  /// waves are then not painted at all. Only the canvas's own layer listens
-  /// to it, so a change rebuilds nothing else. Null: never covered.
-  final ValueListenable<bool>? covered;
 
   /// Whether something the canvas cannot see itself, a tab change, moves
   /// now. Asked once a step.
@@ -192,7 +186,6 @@ class _WorkoutCanvasState extends State<WorkoutCanvas>
     _resumed = _isResumed(WidgetsBinding.instance.lifecycleState);
     WidgetsBinding.instance.addObserver(this);
     _conditions.addListener(_updatePlayback);
-    widget.covered?.addListener(_updatePlayback);
   }
 
   static bool _isResumed(AppLifecycleState? state) =>
@@ -204,15 +197,6 @@ class _WorkoutCanvasState extends State<WorkoutCanvas>
     _route = ModalRoute.of(context);
     _ticking = TickerMode.valuesOf(context).enabled;
     _reduced = Motion.of(context, Motion.base) == Duration.zero;
-    _updatePlayback();
-  }
-
-  @override
-  void didUpdateWidget(WorkoutCanvas oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (identical(oldWidget.covered, widget.covered)) return;
-    oldWidget.covered?.removeListener(_updatePlayback);
-    widget.covered?.addListener(_updatePlayback);
     _updatePlayback();
   }
 
@@ -239,8 +223,7 @@ class _WorkoutCanvasState extends State<WorkoutCanvas>
         !_reduced &&
         _resumed &&
         _ticking &&
-        current &&
-        !(widget.covered?.value ?? false)) {
+        current) {
       _timer ??= Timer.periodic(step, _advance);
     } else {
       _timer?.cancel();
@@ -275,7 +258,6 @@ class _WorkoutCanvasState extends State<WorkoutCanvas>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _conditions.removeListener(_updatePlayback);
-    widget.covered?.removeListener(_updatePlayback);
     _timer?.cancel();
     _waves.dispose();
     super.dispose();
@@ -284,7 +266,7 @@ class _WorkoutCanvasState extends State<WorkoutCanvas>
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    Widget material = RepaintBoundary(
+    final material = RepaintBoundary(
       child: CustomPaint(
         painter: _WavesPainter(_waves, (
           level: widget.level,
@@ -294,17 +276,6 @@ class _WorkoutCanvasState extends State<WorkoutCanvas>
         )),
       ),
     );
-    final covered = widget.covered;
-    if (covered != null) {
-      // Offstage keeps the layer (and its recorded picture) for when the
-      // canvas shows again; it only stops painting it.
-      material = ValueListenableBuilder<bool>(
-        valueListenable: covered,
-        builder: (context, covered, child) =>
-            Offstage(offstage: covered, child: child),
-        child: material,
-      );
-    }
     return ColoredBox(
       color: tokens.bg,
       child: Stack(

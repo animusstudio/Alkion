@@ -57,17 +57,9 @@ class _AppShellState extends State<AppShell>
     for (var i = 0; i < 5; i++) _TabVisible(_tab, i),
   ];
   bool _profileOpened = false;
-  bool _planEditorOpen = false;
 
   /// How strong the waves behind the tabs are: Today and Plan have the most.
   final _waves = ValueNotifier<WaveLevel>(WaveLevel.home);
-
-  /// Whether the shown tab covers the whole canvas with its opaque fill, so
-  /// the canvas is neither painted nor stepped: Plan while its day view or an
-  /// editor is open (its header and body are then both opaque), at rest.
-  /// While a change settles the content is shifted and the canvas shows at
-  /// one edge; with a workout away the room above the content shows it too.
-  final _canvasCovered = ValueNotifier<bool>(false);
 
   SessionManager? _manager;
 
@@ -99,18 +91,8 @@ class _AppShellState extends State<AppShell>
     final away = _away = CoveredValue<bool>(
       manager,
       (m) => m.active != null && m.routeState.value != WorkoutRouteState.open,
-    )..addListener(_syncCanvasCovered);
+    );
     _inset = Listenable.merge([_tab, away]);
-    _syncCanvasCovered();
-  }
-
-  void _syncCanvasCovered() {
-    final index = _tab.value;
-    _canvasCovered.value =
-        index == 3 &&
-        _planEditorOpen &&
-        !_settle.moving &&
-        !(_away?.value ?? true);
   }
 
   void _routeChanged() {
@@ -126,10 +108,6 @@ class _AppShellState extends State<AppShell>
   void initState() {
     super.initState();
     _tab.addListener(_syncWaves);
-    _tab.addListener(_syncCanvasCovered);
-    // The clock notifies in every frame of a settle; the value changes only
-    // as it starts and as it comes to rest.
-    _settle.addListener(_syncCanvasCovered);
     // After Today's first frame the catalog's search index for the language
     // in use is built when nothing animates, so the exercise picker's first
     // frame finds it ready. Reading the scope without depending on it keeps
@@ -170,12 +148,9 @@ class _AppShellState extends State<AppShell>
       visible.dispose();
     }
     _tab.removeListener(_syncWaves);
-    _tab.removeListener(_syncCanvasCovered);
     _tab.dispose();
-    _settle.removeListener(_syncCanvasCovered);
     _settle.dispose();
     _waves.dispose();
-    _canvasCovered.dispose();
     _manager?.routeState.removeListener(_routeChanged);
     _away?.dispose();
     _starting.dispose();
@@ -200,11 +175,7 @@ class _AppShellState extends State<AppShell>
       clock: AppShell.clock,
     ),
     HistoryScreen(visibility: _visible[2], clock: AppShell.clock),
-    PlanScreen(
-      key: _planKey,
-      onStartDay: _start,
-      onEditorChanged: _planEditorChanged,
-    ),
+    PlanScreen(key: _planKey, onStartDay: _start),
     if (_profileOpened)
       ProfileScreen(
         onClose: _openToday,
@@ -241,11 +212,6 @@ class _AppShellState extends State<AppShell>
   void _resume() {
     final m = context.read<SessionManager>();
     launcher.openActiveSession(context, m);
-  }
-
-  void _planEditorChanged(bool open) {
-    _planEditorOpen = open;
-    _syncCanvasCovered();
   }
 
   /// Switches to the Progress tab with the given exercise or bodyweight target.
@@ -344,7 +310,6 @@ class _AppShellState extends State<AppShell>
           valueListenable: _waves,
           builder: (context, level, child) => WorkoutCanvas(
             level: level,
-            covered: _canvasCovered,
             moving: () => _settle.moving,
             child: child!,
           ),

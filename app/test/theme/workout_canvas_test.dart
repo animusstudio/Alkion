@@ -5,7 +5,6 @@ import 'package:alkion/theme/motion.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/theme/workout_canvas.dart';
 import 'package:alkion/util/power_save.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -17,7 +16,6 @@ Widget canvas({
   Brightness brightness = Brightness.dark,
   double dpr = 1,
   WaveLevel level = WaveLevel.home,
-  ValueListenable<bool>? covered,
   bool Function()? moving,
   Widget child = const SizedBox(width: 90, height: 90),
 }) => MediaQuery(
@@ -29,12 +27,7 @@ Widget canvas({
       child: Directionality(
         textDirection: TextDirection.ltr,
         child: Center(
-          child: WorkoutCanvas(
-            level: level,
-            covered: covered,
-            moving: moving,
-            child: child,
-          ),
+          child: WorkoutCanvas(level: level, moving: moving, child: child),
         ),
       ),
     ),
@@ -231,14 +224,12 @@ void main() {
     }
   });
 
-  testWidgets('no frame while the app, the tab or the canvas is hidden or '
-      'battery saver is on; then it goes on from there', (tester) async {
+  testWidgets('no frame while the app or the tab is hidden or battery '
+      'saver is on; then it goes on from there', (tester) async {
     await installWaves(tester);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     addTearDown(() => PowerSave.on.value = false);
-    final covered = ValueNotifier(false);
-    addTearDown(covered.dispose);
-    await tester.pumpWidget(canvas(covered: covered));
+    await tester.pumpWidget(canvas());
     expect(await _asksForFrame(tester), isTrue);
 
     Future<void> still(
@@ -272,13 +263,8 @@ void main() {
     }
     await still(
       'hidden tab',
-      () => tester.pumpWidget(canvas(covered: covered, ticking: false)),
-      () => tester.pumpWidget(canvas(covered: covered)),
-    );
-    await still(
-      'covered',
-      () async => covered.value = true,
-      () async => covered.value = false,
+      () => tester.pumpWidget(canvas(ticking: false)),
+      () => tester.pumpWidget(canvas()),
     );
     await still(
       'battery saver',
