@@ -219,6 +219,7 @@ class _WorkoutCanvasState extends State<WorkoutCanvas>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _resumed = _isResumed(state);
+    if (_resumed) _waves.renew();
     _updatePlayback();
   }
 
@@ -227,6 +228,9 @@ class _WorkoutCanvasState extends State<WorkoutCanvas>
     final current = _route?.isCurrent ?? true;
     if (current && !_current && step != null) {
       _wait = (Motion.slow.inMicroseconds / step.inMicroseconds).ceil();
+      // The canvas above moved the field on: take its place now, under the
+      // moving page, not as a jump on the next step.
+      _waves.step();
     }
     _current = current;
     if (step != null &&
@@ -345,6 +349,15 @@ class _Waves extends ChangeNotifier {
   /// The field has moved: the canvas draws it in the next frame.
   void step() => notifyListeners();
 
+  /// The image may have lost its contents while the app was away: the canvas
+  /// makes it again.
+  void renew() {
+    _image?.dispose();
+    _image = null;
+    _imageOf = null;
+    notifyListeners();
+  }
+
   void paint(Canvas canvas, Size size, _Look look) {
     final program = WaveField._program;
     if (program == null || size.isEmpty || !size.isFinite) return;
@@ -424,7 +437,7 @@ class _Waves extends ChangeNotifier {
   }
 
   ui.Vertices _lines(int columns, int rows, int pitch, int dot) {
-    final of = (columns, rows, pitch);
+    final of = (columns, rows, pitch, dot);
     final held = _gaps;
     if (held != null && of == _gapsOf) return held;
     final width = (columns * pitch).toDouble();

@@ -73,34 +73,34 @@ double _dot(int column, int row, int rows, double cell, WaveLevel level) {
 
 void main() {
   const size = Size(207, 303);
-  for (final (level, brightness, dpr) in [
-    (WaveLevel.home, Brightness.dark, 1.0),
-    (WaveLevel.home, Brightness.light, 2.625),
-    (WaveLevel.live, Brightness.dark, 2.625),
-    (WaveLevel.page, Brightness.dark, 3.0),
+  for (final (level, brightness, dpr, before) in [
+    (WaveLevel.home, Brightness.dark, 1.0, null),
+    (WaveLevel.home, Brightness.light, 2.625, null),
+    (WaveLevel.live, Brightness.dark, 2.625, null),
+    (WaveLevel.page, Brightness.dark, 3.0, null),
+    // From a pixel ratio with as many dots, as far apart, but smaller.
+    (WaveLevel.home, Brightness.dark, 1.25, 1.249),
   ]) {
     testWidgets('${level.name} ${brightness.name} @$dpr draws the field', (
       tester,
     ) async {
       await installWaves(tester);
       final tokens = tokensOf(brightness);
-      await tester.pumpWidget(
-        MediaQuery(
-          data: MediaQueryData(devicePixelRatio: dpr),
-          child: Theme(
-            data: ThemeData(extensions: [tokens]),
-            child: Directionality(
-              textDirection: TextDirection.ltr,
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: RepaintBoundary(
-                  key: _subject,
-                  child: SizedBox.fromSize(
-                    size: size,
-                    child: WorkoutCanvas(
-                      level: level,
-                      child: const SizedBox.expand(),
-                    ),
+      Widget subject(double dpr) => MediaQuery(
+        data: MediaQueryData(devicePixelRatio: dpr),
+        child: Theme(
+          data: ThemeData(extensions: [tokens]),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: RepaintBoundary(
+                key: _subject,
+                child: SizedBox.fromSize(
+                  size: size,
+                  child: WorkoutCanvas(
+                    level: level,
+                    child: const SizedBox.expand(),
                   ),
                 ),
               ),
@@ -108,6 +108,8 @@ void main() {
           ),
         ),
       );
+      if (before != null) await tester.pumpWidget(subject(before));
+      await tester.pumpWidget(subject(dpr));
       final bytes = await boundaryBytes(tester, find.byKey(_subject), dpr);
       final stride = (size.width * dpr).ceil();
       Color at(int x, int y) {

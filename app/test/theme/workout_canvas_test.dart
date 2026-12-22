@@ -14,14 +14,16 @@ import '../support/wave_canvas.dart';
 Widget canvas({
   bool reducedMotion = false,
   bool ticking = true,
+  Brightness brightness = Brightness.dark,
+  double dpr = 1,
   WaveLevel level = WaveLevel.home,
   ValueListenable<bool>? covered,
   bool Function()? moving,
   Widget child = const SizedBox(width: 90, height: 90),
 }) => MediaQuery(
-  data: MediaQueryData(disableAnimations: reducedMotion),
+  data: MediaQueryData(disableAnimations: reducedMotion, devicePixelRatio: dpr),
   child: Theme(
-    data: ThemeData(extensions: [tokensOf(Brightness.dark)]),
+    data: ThemeData(extensions: [tokensOf(brightness)]),
     child: TickerMode(
       enabled: ticking,
       child: Directionality(
@@ -169,6 +171,66 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a new theme, size or pixel ratio draws the field again', (
+    tester,
+  ) async {
+    await installWaves(tester);
+    Future<int> drawn({
+      Brightness brightness = Brightness.light,
+      double size = 120,
+      double dpr = 2,
+    }) => imagesDuring(
+      () => tester.pumpWidget(
+        canvas(
+          reducedMotion: true,
+          brightness: brightness,
+          dpr: dpr,
+          child: SizedBox.square(dimension: size),
+        ),
+      ),
+    );
+    expect(await drawn(brightness: Brightness.dark, size: 90, dpr: 1), 1);
+    expect(await drawn(size: 90, dpr: 1), 1, reason: 'theme');
+    expect(await drawn(dpr: 1), 1, reason: 'size');
+    expect(await drawn(), 1, reason: 'pixel ratio');
+    expect(await drawn(), 0, reason: 'nothing new');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('back in front, the app makes the image again even when the '
+      'field is still', (tester) async {
+    await installWaves(tester);
+    addTearDown(() => PowerSave.on.value = false);
+    void go(AppLifecycleState state) =>
+        tester.binding.handleAppLifecycleStateChanged(state);
+    go(AppLifecycleState.resumed);
+    for (final reduced in [true, false]) {
+      PowerSave.on.value = !reduced;
+      await tester.pumpWidget(canvas(reducedMotion: reduced));
+      final at = WaveField.position;
+      expect(
+        await imagesDuring(() async {
+          go(AppLifecycleState.inactive);
+          go(AppLifecycleState.hidden);
+          go(AppLifecycleState.inactive);
+          await tester.pump();
+        }),
+        0,
+      );
+      expect(
+        await imagesDuring(() async {
+          go(AppLifecycleState.resumed);
+          await tester.pump();
+          await pumpSteps(tester, _second);
+        }),
+        1,
+        reason: reduced ? 'reduced motion' : 'battery saver',
+      );
+      expect(WaveField.position, at);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('no frame while the app, the tab or the canvas is hidden or '
       'battery saver is on; then it goes on from there', (tester) async {
     await installWaves(tester);
@@ -311,6 +373,40 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a canvas shown again draws the position the one above reached, '
+      'before its page has moved away', (tester) async {
+    await installWaves(tester);
+    final navigator = GlobalKey<NavigatorState>();
+    const page = WorkoutCanvas(child: SizedBox.expand());
+    await tester.pumpWidget(MaterialApp(navigatorKey: navigator, home: page));
+    navigator.currentState!.push(
+      PageRouteBuilder<void>(
+        reverseTransitionDuration: Motion.slow,
+        pageBuilder: (_, _, _) => page,
+      ),
+    );
+    await tester.pump();
+    final from = WaveField.position;
+    await pumpSteps(tester, _second * 5);
+    final reached = WaveField.position;
+    expect(reached - from, greaterThan(.15));
+
+    navigator.currentState!.pop();
+    expect(await imagesDuring(tester.pump), 1, reason: 'the first frame');
+    // Then nothing until its first step, which is one step on.
+    var frames = 0;
+    while (WaveField.position == reached && frames < 20) {
+      final made = await imagesDuring(
+        () => tester.pump(const Duration(milliseconds: 50)),
+      );
+      expect(made, WaveField.position == reached ? 0 : 1);
+      frames++;
+    }
+    expect(frames, greaterThan(Motion.slow.inMilliseconds ~/ 50));
+    expect(WaveField.position - reached, closeTo(.0048, 1e-9));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('every image is disposed', (tester) async {
     await installWaves(tester);
     var held = 0, most = 0;
@@ -323,6 +419,10 @@ void main() {
     await tester.pumpWidget(canvas());
     await pumpSteps(tester, _second * 3);
     await tester.pumpWidget(canvas(level: WaveLevel.live));
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
     await tester.pumpWidget(const SizedBox());
     expect(held, 0);
     expect(most, lessThanOrEqualTo(2));
