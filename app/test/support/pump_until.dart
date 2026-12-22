@@ -138,12 +138,22 @@ Future<void> tapWhenReady(
   Duration timeout = waitDeadline,
 }) async {
   final ready = finder.hitTestable();
-  await pumpUntil(
-    tester,
-    () => ready.evaluate().isNotEmpty,
-    reason: reason ?? 'to take a tap: $finder',
-    timeout: timeout,
-  );
+  try {
+    await pumpUntil(
+      tester,
+      () => ready.evaluate().isNotEmpty,
+      reason: reason ?? 'to take a tap: $finder',
+      timeout: timeout,
+    );
+  } on TestFailure catch (failure) {
+    final built = finder.evaluate().length;
+    throw TestFailure(
+      '${failure.message}\n'
+      '${built == 0 ? 'The finder matched nothing.' : 'The finder matched $built, but none takes a tap at its centre: '
+                'off-screen (scroll it into view first), covered, or behind a '
+                'pointer gate.'}',
+    );
+  }
   await tester.tap(ready);
 }
 

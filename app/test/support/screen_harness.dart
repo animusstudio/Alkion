@@ -504,9 +504,14 @@ Future<void> settleUntilFound(
   required String where,
   Duration timeout = waitDeadline,
 }) async {
+  // At least the 150 ticks this wait had before it got a deadline: on a slow
+  // machine the deadline alone would allow fewer ticks, so less fake time.
   final clock = Stopwatch()..start();
-  while (marker.evaluate().isEmpty && clock.elapsed < timeout) {
+  var ticks = 0;
+  while (marker.evaluate().isEmpty &&
+      (ticks < 150 || clock.elapsed < timeout)) {
     await settleTick(tester);
+    ticks++;
   }
   expect(
     marker,
@@ -578,7 +583,9 @@ Future<void> scrollIntoView(
   var rounds = 0;
   for (
     ;
-    target.evaluate().isEmpty && (rounds == 0 || clock.elapsed < timeout);
+    // At least the 25 rounds this scan had before it got a deadline: one
+    // round can take seconds on a slow machine.
+    target.evaluate().isEmpty && (rounds < 25 || clock.elapsed < timeout);
     rounds++
   ) {
     if (rounds > 0) {
