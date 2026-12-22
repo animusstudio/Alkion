@@ -14,6 +14,7 @@ import 'package:alkion/util/dates.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/pump_until.dart';
 import '../support/screen_harness.dart';
 
 // An open History workout (A3): one row per exercise with its artwork, its
@@ -291,14 +292,12 @@ void main() {
       final open = find.byKey(const ValueKey('history-expand-open-today'));
       await settleUntilFound(tester, open, where: 'History');
       await tester.ensureVisible(open);
-      // The row is built before the reveal lets a tap through; on a slow
-      // machine a fixed wait ends too early.
-      await settleUntilFound(
+      // The row is built before the reveal lets a tap through.
+      await tapWhenReady(
         tester,
-        open.hitTestable(),
-        where: 'the History row under the reveal',
+        open,
+        reason: 'the History row to take a tap under the reveal',
       );
-      await tester.tap(open);
       await settleUntilFound(
         tester,
         find.byType(SessionCardBody),
