@@ -387,6 +387,40 @@ void main() {
     });
   });
 
+  group('a first meeting', () {
+    test('E-A21 the same content on both sides is recorded as held by the '
+        'server; a later download keeps that, an epoch change forgets '
+        'it', () async {
+      final server = await serve();
+      final a = await phone(server);
+      final chest = await a.target('chest', 10);
+      await a.synced();
+      final b = await phone(server);
+      final mine = await b.target('chest', 10);
+      final own = await b.storage.read(
+        (sync) =>
+            sync.revisionsOf(SyncLocalRecord(SyncLocalKind.muscleTarget, mine)),
+      );
+      await b.synced();
+      expect(b.api.pushes, isEmpty);
+      expect((await b.state(ex, wire('chest')))!.matched, own);
+      // What this phone sent itself is in its answered change instead.
+      expect((await a.state(ex, wire('chest')))!.matched, isNull);
+
+      await later();
+      await a.editTarget(chest, {'target_sets': 12});
+      await a.synced();
+      expect((await b.synced()).downloaded, 1);
+      final state = (await b.state(ex, wire('chest')))!;
+      expect(state.matched, own);
+      expect(state.settled, isNot(own));
+
+      server.reset();
+      expect((await b.sync()).ok, isTrue);
+      expect((await b.state(ex, wire('chest')))!.matched, isNull);
+    });
+  });
+
   group('an account used before', () {
     test('E-A22 what another server wrote meanwhile is this phone\'s data '
         'for the first one: its records are sent there with their edit '

@@ -156,6 +156,9 @@ class _Reader implements SyncStorageReader {
         ? null
         : _decodeRevisions(row['settled_revisions']),
     settledAt: _parse(row['settled_at']),
+    matched: row['matched_revisions'] == null
+        ? null
+        : _decodeRevisions(row['matched_revisions']),
     rejection: row['rejected_reason'] == null
         ? null
         : SyncRejection(
@@ -623,7 +626,7 @@ final class _Writer extends _Reader implements SyncStorageWriter {
     final ref = await _requireRef(key);
     final rejection = state.rejection;
     await _tx.execute(
-      'INSERT OR REPLACE INTO sync_records VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      'INSERT OR REPLACE INTO sync_records VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [
         profileId,
         ref,
@@ -635,6 +638,7 @@ final class _Writer extends _Reader implements SyncStorageWriter {
         state.serverDeleted == null ? null : (state.serverDeleted! ? 1 : 0),
         state.settled == null ? null : _encodeRevisions(state.settled!),
         state.settledAt == null ? null : _time(state.settledAt!),
+        state.matched == null ? null : _encodeRevisions(state.matched!),
         rejection?.changeId,
         rejection?.reason,
         rejection?.detail,

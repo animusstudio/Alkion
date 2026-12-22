@@ -207,6 +207,7 @@ final class SyncRecordState {
     this.serverDeleted,
     this.settled,
     this.settledAt,
+    this.matched,
     this.rejection,
     this.missingSince,
   });
@@ -227,6 +228,14 @@ final class SyncRecordState {
   /// ([SyncStorageReader.revisionsOf] at that time), and when.
   final List<LocalRevision>? settled;
   final DateTime? settledAt;
+
+  /// The phone's own revisions the server was found to hold as they were
+  /// without a change: the record had the same content on both sides when
+  /// they first met (protocol 15). Kept when a later server record replaces
+  /// them, so a reader can tell that nothing of the phone's own was lost
+  /// then; no answered change says it. Null when there was no such match in
+  /// this epoch.
+  final List<LocalRevision>? matched;
   final SyncRejection? rejection;
 
   /// When the record was found missing on the server (plan E10).
@@ -238,6 +247,7 @@ final class SyncRecordState {
     Object? serverDeleted = _keep,
     Object? settled = _keep,
     Object? settledAt = _keep,
+    Object? matched = _keep,
     Object? rejection = _keep,
     Object? missingSince = _keep,
   }) => SyncRecordState(
@@ -256,6 +266,9 @@ final class SyncRecordState {
     settledAt: identical(settledAt, _keep)
         ? this.settledAt
         : settledAt as DateTime?,
+    matched: identical(matched, _keep)
+        ? this.matched
+        : matched as List<LocalRevision>?,
     rejection: identical(rejection, _keep)
         ? this.rejection
         : rejection as SyncRejection?,

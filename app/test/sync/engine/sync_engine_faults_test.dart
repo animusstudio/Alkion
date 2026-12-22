@@ -711,9 +711,9 @@ void main() {
       expect(await a.drift(), isEmpty);
     });
 
-    test('E-A10 Send everything again does nothing while a cycle runs: the '
-        'cycle would record its own first connection as done over '
-        'it', () async {
+    test('E-A10 Send everything again asked while a cycle runs is done when '
+        'the next one starts: the running cycle would record its own first '
+        'connection as done over it', () async {
       final server = await serve();
       final a = await phone(server);
       final log = await a.log('2026-12-01', a: '60');
@@ -728,11 +728,15 @@ void main() {
       expect(await a.marks(), ['missing workouts/$log null']);
       expect((await a.accountState())!.firstConnectionDone, isTrue);
 
-      expect(await a.engine.sendEverythingAgain(), isTrue);
-      expect((await a.accountState())!.firstConnectionDone, isFalse);
       final result = await a.synced();
       expect([result.firstConnection, result.applied], [true, 1]);
       expect(await a.drift(), isEmpty);
+
+      // With no cycle running it is done at once.
+      expect(await a.engine.sendEverythingAgain(), isTrue);
+      expect((await a.accountState())!.firstConnectionDone, isFalse);
+      expect((await a.synced()).firstConnection, isTrue);
+      expect((await a.synced()).firstConnection, isFalse);
     });
 
     test('E-A18 Use the server\'s version refreshes the sign-in after a 401 '

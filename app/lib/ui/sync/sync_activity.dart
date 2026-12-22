@@ -187,9 +187,10 @@ final class _Following extends ChangeNotifier
 /// a rejection, and the records whose shown version came from the server
 /// while a version of the phone's own was lost (E-A18): the newest revision
 /// is the server's, nothing was edited since, and the phone's own newest
-/// revision of a row differs and was never taken by the server as it was
-/// (no `applied` answer to a change built from it). That covers `merged`
-/// and `superseded` answers and Use the server's version. Setting keys this app does not know are left
+/// revision of a row differs and was never held by the server as it was
+/// (no `applied` answer to a change built from it, and no match of the
+/// same content when the two first met). That covers `merged` and
+/// `superseded` answers and Use the server's version. Setting keys this app does not know are left
 /// out, as are copies kept aside with no local record to show them on.
 Future<List<SyncRecordNotes>> syncRecordNotes<D>(
   SyncEngine<D> engine,
@@ -268,11 +269,15 @@ Future<List<SyncRecordNotes>> syncRecordNotes<D>(
     // never took as it was: a merged or superseded answer, or Use the
     // server's version over a rejected or unsent edit. Restore my version
     // brings it back.
+    // A version the server already held when the phone first met the
+    // record (the same content on both sides, so nothing was sent) was not
+    // lost either: no answer says so, the record's state does.
+    final held = {...accepted, ...?state.matched};
     var lost = false;
     for (final row in await sync.revisionsOf(local)) {
       final own = await sync.latestOwnRevision(row.kind, row.id);
       if (own == null || own == row.revision) continue;
-      if (!accepted.contains(LocalRevision(row.kind, row.id, own))) {
+      if (!held.contains(LocalRevision(row.kind, row.id, own))) {
         lost = true;
         break;
       }

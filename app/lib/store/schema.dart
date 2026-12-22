@@ -845,7 +845,7 @@ final syncEngineMigrationStatements = <String>[
     collection TEXT NOT NULL $_syncCollections, wire_id TEXT NOT NULL,
     local_kind TEXT CHECK(local_kind IN ('exercise','trainingDay','workout','bodyweight','muscleTarget','setting')),
     local_id TEXT, server_version TEXT, server_deleted INTEGER CHECK(server_deleted IN (0,1)),
-    settled_revisions BLOB, settled_at TEXT,
+    settled_revisions BLOB, settled_at TEXT, matched_revisions BLOB,
     rejected_change_id TEXT, rejected_reason TEXT, rejected_detail BLOB, rejected_at TEXT,
     missing_since TEXT, updated_at TEXT NOT NULL,
     CHECK((local_kind IS NULL)=(local_id IS NULL)),

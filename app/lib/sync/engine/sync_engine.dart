@@ -408,6 +408,9 @@ final class SyncEngine<D> {
   bool _firstCycle = true;
   _Listing? _listing;
 
+  /// Send everything again was asked while a cycle ran.
+  bool _sendAgain = false;
+
   /// What a format could not apply or read without an error. Such a record
   /// is kept aside (or not sent) for the life of this engine, so one bad
   /// record never stops a page. A new engine reads a local record again;
@@ -473,6 +476,7 @@ final class SyncEngine<D> {
     _reauthorized = false;
     final run = _Run();
     try {
+      if (_sendAgain) await _resetForSendingAgain();
       await _cycle(run, fullCheck);
       _firstCycle = false;
       return await _result(run, SyncCycleOutcome.completed);
@@ -870,6 +874,7 @@ final class SyncEngine<D> {
     for (final state in await sync.records(account)) {
       if (state.serverVersion == null &&
           state.settled == null &&
+          state.matched == null &&
           state.rejection == null &&
           state.missingSince == null) {
         continue;
@@ -881,6 +886,7 @@ final class SyncEngine<D> {
           serverDeleted: null,
           settled: null,
           settledAt: null,
+          matched: null,
           rejection: null,
           missingSince: null,
         ),
@@ -1731,6 +1737,7 @@ final class SyncEngine<D> {
                   serverDeleted: record.deleted,
                   settled: current,
                   settledAt: _now(),
+                  matched: current,
                   rejection: null,
                   missingSince: null,
                 ),
@@ -2357,42 +2364,52 @@ final class SyncEngine<D> {
   /// Send everything again (E10): the next cycle is a first connection,
   /// which compares by ID and sends what the server lacks or holds
   /// differently; records marked missing go out as new. It runs like a
-  /// cycle ([useServerVersion]): while one runs it does nothing and
-  /// returns false, since that cycle would end by recording its own first
-  /// connection as done.
+  /// cycle ([useServerVersion]). While one runs nothing is written, since
+  /// that cycle would end by recording its own first connection as done
+  /// over it: the request is kept by this engine and done when its next
+  /// cycle starts. Returns whether it was done at once.
   Future<bool> sendEverythingAgain() async {
-    if (_running) return false;
+    if (_running) {
+      _sendAgain = true;
+      return false;
+    }
     // Taken before the first await, so no cycle can start in between.
     _running = true;
     try {
-      await storage.transaction((sync, _) async {
-        final own = await sync.account(account);
-        if (own == null) return;
-        for (final state in await sync.records(account)) {
-          if (state.missingSince == null) continue;
-          // A change that is out names its base and carries the record; its
-          // answer settles it.
-          if (await sync.openChange(account, state.collection, state.wireId) !=
-              null) {
-            continue;
-          }
-          await sync.putRecord(
-            account,
-            state.copyWith(
-              serverVersion: null,
-              serverDeleted: null,
-              settled: null,
-              settledAt: null,
-              missingSince: null,
-            ),
-          );
-        }
-        await sync.putAccount(own.copyWith(firstConnectionDone: false));
-      });
+      await _resetForSendingAgain();
       return true;
     } finally {
       _running = false;
     }
+  }
+
+  Future<void> _resetForSendingAgain() async {
+    await storage.transaction((sync, _) async {
+      final own = await sync.account(account);
+      if (own == null) return;
+      for (final state in await sync.records(account)) {
+        if (state.missingSince == null) continue;
+        // A change that is out names its base and carries the record; its
+        // answer settles it.
+        if (await sync.openChange(account, state.collection, state.wireId) !=
+            null) {
+          continue;
+        }
+        await sync.putRecord(
+          account,
+          state.copyWith(
+            serverVersion: null,
+            serverDeleted: null,
+            settled: null,
+            settledAt: null,
+            matched: null,
+            missingSince: null,
+          ),
+        );
+      }
+      await sync.putAccount(own.copyWith(firstConnectionDone: false));
+    });
+    _sendAgain = false;
   }
 
   /// Use the server's version: replaces the local record with the server's

@@ -170,6 +170,43 @@ void main() {
     expect(await described(a), isEmpty);
   });
 
+  test('E-A18 E-A21 a record equal on both sides when they first met, then '
+      'changed elsewhere and downloaded, is not noted: the server already '
+      'held the phone\'s version, also after a restored backup', () async {
+    final server = await serve();
+    final a = await phone(server);
+    final chest = await a.target('chest', 10, note: 'bar');
+    await a.synced();
+    // The same content under the same ID: nothing is sent or written.
+    final b = await phone(server);
+    final mine = await b.target('chest', 10, note: 'bar');
+    final first = await b.synced();
+    expect([first.sent, first.downloaded], [0, 0]);
+    await later();
+    await a.editTarget(chest, {'target_sets': 15});
+    await a.synced();
+    expect((await b.synced()).downloaded, 1);
+    expect((await b.row('muscle_targets', mine))!['target_sets'], 15);
+    expect(await described(b), isEmpty);
+
+    // A record this phone made and sent, met again after a restore: the
+    // answers that said the server took it are gone with the sync state.
+    final back = await a.target('back', 8);
+    await a.synced();
+    await a.forgetSyncState();
+    final again = await a.synced();
+    expect([again.sent, again.downloaded], [0, 0]);
+    await b.synced();
+    await later();
+    await b.editTarget((await b.targetOf('back'))!['id'] as String, {
+      'target_sets': 9,
+    });
+    await b.synced();
+    expect((await a.synced()).downloaded, 1);
+    expect((await a.row('muscle_targets', back))!['target_sets'], 9);
+    expect(await described(a), isEmpty);
+  });
+
   test('E-A7 a rejection carries the server\'s own text', () async {
     final a = await phone(await serve());
     final chest = await a.target('chest', 10);
