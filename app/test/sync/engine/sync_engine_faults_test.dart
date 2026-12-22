@@ -711,6 +711,126 @@ void main() {
       expect(await a.drift(), isEmpty);
     });
 
+    test('E-A10 Send everything again does nothing while a cycle runs: the '
+        'cycle would record its own first connection as done over '
+        'it', () async {
+      final server = await serve();
+      final a = await phone(server);
+      final log = await a.log('2026-12-01', a: '60');
+      await a.synced();
+      server.forget('workouts', log);
+      await a.synced(fullCheck: true);
+      expect(await a.marks(), ['missing workouts/$log null']);
+
+      final cycle = a.engine.runCycle();
+      expect(await a.engine.sendEverythingAgain(), isFalse);
+      expect((await cycle).ok, isTrue);
+      expect(await a.marks(), ['missing workouts/$log null']);
+      expect((await a.accountState())!.firstConnectionDone, isTrue);
+
+      expect(await a.engine.sendEverythingAgain(), isTrue);
+      expect((await a.accountState())!.firstConnectionDone, isFalse);
+      final result = await a.synced();
+      expect([result.firstConnection, result.applied], [true, 1]);
+      expect(await a.drift(), isEmpty);
+    });
+
+    test('E-A18 Use the server\'s version refreshes the sign-in after a 401 '
+        'like a cycle', () async {
+      final server = await serve();
+      final a = await phone(server);
+      final chest = await a.target('chest', 10);
+      await a.synced();
+      await a.serverPut(ex, wire('chest'), targetBody('chest', 12));
+      await later();
+      await a.editTarget(chest, {'target_sets': 11});
+      var refused = false;
+      a.api
+        ..refreshes = true
+        ..before = (call) async {
+          if (call == 'fetch' && !refused) {
+            refused = true;
+            throw const SyncApiFailure(SyncApiFailureKind.unauthorized);
+          }
+        };
+
+      expect(
+        await a.engine.useServerVersion(ex, wire('chest')),
+        SyncRecordActionOutcome.done,
+      );
+      expect(a.api.reauthorizations, 1);
+      expect((await a.row('muscle_targets', chest))!['target_sets'], 12);
+    });
+
+    test('E-A18 Use the server\'s version applies no earlier copy when the '
+        'server no longer holds the record, or refuses to say', () async {
+      final server = await serve();
+      final a = await phone(server);
+      final chest = await a.target('chest', 10);
+      await a.synced();
+      // A newer server copy waits aside behind an unsent edit.
+      await a.serverPut(ex, wire('chest'), targetBody('chest', 12));
+      await later();
+      await a.editTarget(chest, {'target_sets': 11});
+      a.api.reject[wire('chest')] = {'reason': 'not_allowed'};
+      final rejected = await a.synced();
+      expect([rejected.rejected, rejected.keptAside], [1, 1]);
+      final marks = await a.marks();
+
+      server.forget('exercises', wire('chest'));
+      expect(
+        await a.engine.useServerVersion(ex, wire('chest')),
+        SyncRecordActionOutcome.noServerRecord,
+      );
+      a.api.before = (call) async {
+        if (call == 'fetch') {
+          throw const SyncApiFailure(SyncApiFailureKind.forbidden);
+        }
+      };
+      expect(
+        await a.engine.useServerVersion(ex, wire('chest')),
+        SyncRecordActionOutcome.failed,
+      );
+      expect((await a.row('muscle_targets', chest))!['target_sets'], 11);
+      expect(await a.marks(), marks);
+      expect(await a.keptAside(), hasLength(1));
+
+      // A server that cannot be reached leaves the copy kept aside to use.
+      a.api.before = (call) async {
+        if (call == 'fetch') {
+          throw const SyncApiFailure(SyncApiFailureKind.unreachable);
+        }
+      };
+      expect(
+        await a.engine.useServerVersion(ex, wire('chest')),
+        SyncRecordActionOutcome.done,
+      );
+      expect((await a.row('muscle_targets', chest))!['target_sets'], 12);
+    });
+
+    test('E-A18 Restore my version leaves a record in use alone', () async {
+      final p = await phone(await serve());
+      final chest = await p.target('chest', 10);
+      await p.synced();
+      await later();
+      await p.serverPut(ex, wire('chest'), targetBody('chest', 12));
+      await p.synced();
+      expect((await p.row('muscle_targets', chest))!['target_sets'], 12);
+
+      p.busy = (local) => local.id == chest;
+      expect(
+        await p.engine.restoreMyVersion(ex, wire('chest')),
+        SyncRecordActionOutcome.pendingChange,
+      );
+      expect((await p.row('muscle_targets', chest))!['target_sets'], 12);
+      p.busy = null;
+      expect(
+        await p.engine.restoreMyVersion(ex, wire('chest')),
+        SyncRecordActionOutcome.done,
+      );
+      expect((await p.row('muscle_targets', chest))!['target_sets'], 10);
+    });
+
     test('E-A10 Send everything again leaves a record whose change is out to '
         'that change; an answer that is not adopted keeps its base '
         'whole', () async {

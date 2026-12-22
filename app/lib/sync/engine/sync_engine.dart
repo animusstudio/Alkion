@@ -230,7 +230,9 @@ enum SyncRecordActionOutcome {
   /// The engine holds no such record.
   unknownRecord,
 
-  /// The record has a change without an answer: run a cycle first.
+  /// Not now: the record has a change without an answer (run a cycle
+  /// first), a cycle is running, or the record is in use (open in an
+  /// editor, or part of a workout in progress). Nothing changed.
   pendingChange,
 
   /// Use the server's version: the server holds no such record.
@@ -2354,37 +2356,52 @@ final class SyncEngine<D> {
 
   /// Send everything again (E10): the next cycle is a first connection,
   /// which compares by ID and sends what the server lacks or holds
-  /// differently; records marked missing go out as new.
-  Future<void> sendEverythingAgain() => storage.transaction((sync, _) async {
-    final own = await sync.account(account);
-    if (own == null) return;
-    for (final state in await sync.records(account)) {
-      if (state.missingSince == null) continue;
-      // A change that is out names its base and carries the record; its
-      // answer settles it.
-      if (await sync.openChange(account, state.collection, state.wireId) !=
-          null) {
-        continue;
-      }
-      await sync.putRecord(
-        account,
-        state.copyWith(
-          serverVersion: null,
-          serverDeleted: null,
-          settled: null,
-          settledAt: null,
-          missingSince: null,
-        ),
-      );
+  /// differently; records marked missing go out as new. It runs like a
+  /// cycle ([useServerVersion]): while one runs it does nothing and
+  /// returns false, since that cycle would end by recording its own first
+  /// connection as done.
+  Future<bool> sendEverythingAgain() async {
+    if (_running) return false;
+    // Taken before the first await, so no cycle can start in between.
+    _running = true;
+    try {
+      await storage.transaction((sync, _) async {
+        final own = await sync.account(account);
+        if (own == null) return;
+        for (final state in await sync.records(account)) {
+          if (state.missingSince == null) continue;
+          // A change that is out names its base and carries the record; its
+          // answer settles it.
+          if (await sync.openChange(account, state.collection, state.wireId) !=
+              null) {
+            continue;
+          }
+          await sync.putRecord(
+            account,
+            state.copyWith(
+              serverVersion: null,
+              serverDeleted: null,
+              settled: null,
+              settledAt: null,
+              missingSince: null,
+            ),
+          );
+        }
+        await sync.putAccount(own.copyWith(firstConnectionDone: false));
+      });
+      return true;
+    } finally {
+      _running = false;
     }
-    await sync.putAccount(own.copyWith(firstConnectionDone: false));
-  });
+  }
 
   /// Use the server's version: replaces the local record with the server's
   /// current one (fetched now; the copy kept aside when the server cannot
-  /// be asked), clears its rejection and keeps the replaced revision in the
-  /// history, where [restoreMyVersion] finds it. It runs like a cycle: none
-  /// starts while it runs, and it does nothing while one runs.
+  /// be reached), clears its rejection and keeps the replaced revision in
+  /// the history, where [restoreMyVersion] finds it. When the server no
+  /// longer holds the record, or refuses to say, nothing is applied: an
+  /// earlier copy is not the server's version now. It runs like a cycle:
+  /// none starts while it runs, and it does nothing while one runs.
   Future<SyncRecordActionOutcome> useServerVersion(
     SyncCollection collection,
     String wireId,
@@ -2392,6 +2409,7 @@ final class SyncEngine<D> {
     if (_running) return SyncRecordActionOutcome.pendingChange;
     // Taken before the first await, so no cycle can start in between.
     _running = true;
+    _reauthorized = false;
     try {
       return await _useServerVersion(collection, wireId);
     } catch (_) {
@@ -2418,19 +2436,27 @@ final class SyncEngine<D> {
     }
     if (before.open != null) return SyncRecordActionOutcome.pendingChange;
     SyncWireRecord? fetched;
-    var asked = false;
     final epoch = before.own!.epoch;
     if (epoch != null) {
       try {
-        final records = await api.fetch(epoch, [
-          SyncRecordRef(collection, wireId),
-        ]);
-        asked = true;
+        // Like a cycle's requests: after a 401 the sign-in is refreshed
+        // once and the request sent again.
+        final records = await _call(
+          () => api.fetch(epoch, [SyncRecordRef(collection, wireId)]),
+        );
         fetched = records
             .where((r) => r.collection == collection.name && r.id == wireId)
             .firstOrNull;
-      } on SyncApiFailure {
-        // The copy kept aside is used below.
+        // The server holds no such record now: the copy kept aside is of
+        // an earlier time and is not applied in its place.
+        if (fetched == null) return SyncRecordActionOutcome.noServerRecord;
+      } on SyncApiFailure catch (failure) {
+        // Only a server that cannot be reached leaves the copy kept aside
+        // to use; any other answer is the server's refusal.
+        if (failure.kind != SyncApiFailureKind.unreachable &&
+            failure.kind != SyncApiFailureKind.retryLater) {
+          return SyncRecordActionOutcome.failed;
+        }
       }
     }
     final run = _Run()..usable = {collection: true};
@@ -2495,15 +2521,15 @@ final class SyncEngine<D> {
       (sync) => sync.keptAsideCopy(account, collection, wireId),
     );
     if (kept != null) return SyncRecordActionOutcome.refused;
-    return asked
-        ? SyncRecordActionOutcome.noServerRecord
-        : SyncRecordActionOutcome.failed;
+    return SyncRecordActionOutcome.failed;
   }
 
   /// Restore my version: brings back the state the record had at this
   /// phone's own last revisions, as a new local edit. The next cycle sends
   /// it as a new change (as `restore` when the server holds the record
-  /// deleted), and the server decides again.
+  /// deleted), and the server decides again. A record in use (open in an
+  /// editor, part of a workout in progress) is left alone: writing under
+  /// it would make its own save fail.
   Future<SyncRecordActionOutcome> restoreMyVersion(
     SyncCollection collection,
     String wireId,
@@ -2525,6 +2551,7 @@ final class SyncEngine<D> {
       return (local: local, rows: rows);
     });
     if (plan == null) return SyncRecordActionOutcome.unknownRecord;
+    if (_isBusy(plan.local)) return SyncRecordActionOutcome.pendingChange;
     final replaced = plan.rows.any(
       (row) => row.row.kind == 'setting' || row.own != row.row.revision,
     );
