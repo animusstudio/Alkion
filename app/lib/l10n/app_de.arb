@@ -1012,18 +1012,24 @@
   "syncActionRefused": "Die Version des Servers kann noch nicht gezeigt werden. Sie bleibt auf diesem Handy.",
   "syncActionNothingToRestore": "Es gibt keine frühere Version von dir zum Zurückholen.",
   "syncActionFailed": "Das hat nicht geklappt. Nichts wurde geändert. Versuch es später noch einmal.",
-  "syncLastSynced": "Zuletzt synchronisiert",
-  "syncLastSyncedNever": "Noch nicht",
-  "syncWaitingTitle": "Wartet auf Senden",
-  "syncWaitingCount": "{count, plural, =1{1\u00a0Änderung} other{{count}\u00a0Änderungen}}",
-  "@syncWaitingCount": {
+  "syncLastSyncedAt": "Zuletzt synchronisiert {time}",
+  "@syncLastSyncedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "syncNotSyncedYet": "Noch nicht synchronisiert",
+  "syncChangesToSend": "{count, plural, =1{1\u00a0Änderung zu senden} other{{count}\u00a0Änderungen zu senden}}",
+  "@syncChangesToSend": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "syncStateSyncing": "Wird synchronisiert …",
+  "syncStateSyncing": "Wird synchronisiert\u00a0…",
   "syncStateRetryAt": "Sync hat nicht geklappt. Neuer Versuch um {time}.",
   "@syncStateRetryAt": {
     "placeholders": {
