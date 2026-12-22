@@ -7,6 +7,7 @@ import '../theme/motion.dart';
 import '../theme/typography.dart';
 import '../theme/tokens.dart';
 import '../util/error_message.dart';
+import 'fit_label.dart';
 
 /// One action button in a [showWDialog]. [destructive] renders in the danger
 /// color; otherwise the LAST action renders strong text and earlier ones dim.
@@ -186,8 +187,11 @@ class _WDialogBody<T> extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  FitLabel(
                     title,
+                    maxLines: 6,
+                    minScale: .5,
+                    ellipsisLines: 6,
                     style: WorkoutType.display(size: 22, color: tokens.text),
                   ),
                   // An empty message leaves no blank body line.
