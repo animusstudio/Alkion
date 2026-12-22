@@ -18,7 +18,10 @@ and the relevant approved plan before changing behavior; app rules are in
   definitions ([contract](docs/alkion/animus-workout-upload.md)). No automatic/background/bulk sending, replica download or OTA
   transport is enabled. An opt-in build flag, `ALKION_SYNC=1`, off by default,
   adds the [sync connection](docs/plans/2026-12-21-sync-connection.md): a server
-  address the user types and that server's own sign-in, with no records moved. Final release identity/signing remain open.
+  address the user types and that server's own sign-in. In such a build a
+  signed-in profile also syncs its records with that server while the app is
+  open ([sync engine](docs/plans/2026-12-21-sync-engine.md)); without the flag,
+  or with no signed-in connection, nothing is sent or fetched. Final release identity/signing remain open.
 - Use explicit disposable storage and synthetic fixtures for qualification.
   Never discover/read owner profiles, keys, credentials, queues or real exports.
 - Preserve originals, corrections, derived results and provenance separately.

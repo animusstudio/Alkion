@@ -243,7 +243,8 @@ inheritance. Native backup includes the snapshot with all other local state.
 Added 2026-12-21 by the [sync engine plan](../plans/2026-12-21-sync-engine.md)
 (C1). Migration 10 only creates tables, indexes and triggers, fills the three
 history tables from rows already stored, and rewrites no existing row (checked
-by per-table digests inside its transaction). No code path moves records yet.
+by per-table digests inside its transaction). Records move only in a build
+made with `ALKION_SYNC`, for a profile with a signed-in connection.
 
 | Table | Holds | Key |
 | --- | --- | --- |
