@@ -222,8 +222,9 @@ class CatalogRuntimeState extends ChangeNotifier {
   }) {
     final variant = bundle.variants[selection.variantId];
     if (variant != null &&
-        selection.bundleDigest == bundle.digest &&
-        variant.revision == selection.variantRevision) {
+        variant.revision == selection.variantRevision &&
+        (selection.bundleDigest == bundle.digest ||
+            _sameExecution(selection, variant))) {
       return CatalogChoice.variant(
         variant.id,
         setupId: repository.isDefaultContext(selection)
@@ -243,6 +244,30 @@ class CatalogRuntimeState extends ChangeNotifier {
       personalGroups: exercise?.executionDefinition?.personalGroups ?? const {},
     );
   }
+
+  /// Whether [selection], saved with another bundle, is the execution this
+  /// bundle calls [variant]: the rule an upgrade of the selection checks. A
+  /// selection without a recorded execution never is.
+  bool _sameExecution(
+    CatalogSelectionEvidence selection,
+    CatalogVariant variant,
+  ) =>
+      selection.executionSha256 != null &&
+      selection.executionSha256 ==
+          bundle.muscleProfileFor(variant.id)?.executionSha256 &&
+      catalogCanonicalJson(selection.profile.toJson()) ==
+          catalogCanonicalJson(
+            CatalogMeasurementProfileEvidence.fromCatalog(
+              bundle.measurementFor(variant),
+            ).toJson(),
+          );
+
+  /// The name of a saved [selection]: the catalog's in [locale], or the name
+  /// it was saved with when it was saved with another bundle.
+  String selectionLabel(CatalogSelectionEvidence selection, String locale) =>
+      selection.bundleDigest == bundle.digest
+      ? identifyingLabel(choiceForSelection(selection), locale)
+      : selection.displayLabel;
 
   CatalogSelectionEvidence? selectionFor(CatalogChoice choice) =>
       _results[choice.key]?.selection;
@@ -362,7 +387,11 @@ class CatalogRuntimeState extends ChangeNotifier {
     required String locale,
   }) async {
     _requireActive();
-    if (_results[choice.key] case final result?) {
+    final saved = _results[choice.key];
+    // One saved with another bundle is upgraded before new use.
+    if (saved case final result?
+        when choice.variantId == null ||
+            result.selection.bundleDigest == bundle.digest) {
       remember(choice, locale: locale);
       return result.exercise;
     }
@@ -379,7 +408,7 @@ class CatalogRuntimeState extends ChangeNotifier {
           .firstOrNull;
       final prepared =
           _prepared[choice.key] ??
-          (previous != null && choice.setupId != 'default'
+          (previous != null && saved == null && choice.setupId != 'default'
               ? repository.prepareNewContext(
                   previous.selection,
                   contextId: choice.setupId,

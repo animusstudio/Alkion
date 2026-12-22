@@ -581,7 +581,12 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
       context,
       title: contextChoice == null
           ? typedSelection?.displayLabel ?? b.exercise.name
-          : _contextLabel(catalog!, contextChoice, locale),
+          : _contextLabel(
+              catalog!,
+              contextChoice,
+              locale,
+              saved: typedSelection,
+            ),
       actions: [
         WSheetAction(
           label: l.sessionAddSet,
@@ -690,26 +695,24 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
   String _contextLabel(
     CatalogRuntimeState state,
     CatalogChoice choice,
-    String locale,
-  ) => [
-    state.identifyingLabel(choice, locale),
+    String locale, {
+    CatalogSelectionEvidence? saved,
+  }) => [
+    saved == null
+        ? state.identifyingLabel(choice, locale)
+        : state.selectionLabel(saved, locale),
     if (choice.setupId != 'default') state.distinction(choice, locale),
   ].where((part) => part.isNotEmpty).join(' · ');
 
   String _typedSetLabel(
     CatalogRuntimeState? state,
     CatalogSelectionEvidence selection,
-  ) {
-    if (state != null &&
-        selection.bundleDigest == state.bundle.digest &&
-        state.bundle.variants.containsKey(selection.variantId)) {
-      return state.identifyingLabel(
-        state.choiceForSelection(selection),
+  ) =>
+      state?.selectionLabel(
+        selection,
         Localizations.localeOf(context).languageCode,
-      );
-    }
-    return selection.displayLabel;
-  }
+      ) ??
+      selection.displayLabel;
 
   /// "Next · …" for the rest row ([restNextLabel]), classic and catalog. A
   /// catalog-backed workout leaves the final rest without a Finish target.
@@ -744,7 +747,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     final choice = await showWActionSheet<String>(
       context,
       title:
-          '${l.catalogCurrentSetup(_contextLabel(catalog, current, locale))}\n${l.catalogNewSetNotice}',
+          '${l.catalogCurrentSetup(_contextLabel(catalog, current, locale, saved: b.catalogSelection))}\n${l.catalogNewSetNotice}',
       scrollableTitle: true,
       actions: [
         WSheetAction(label: l.catalogChooseExecution, value: 'execution'),

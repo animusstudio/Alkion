@@ -706,18 +706,14 @@ class _ExerciseRow extends StatelessWidget {
     );
   }
 
-  /// The catalog's identifying label for the slot's choice, as the editor
-  /// shows it; else the exercise's own name.
+  /// The name of the slot's selection, as the catalog state gives it
+  /// ([CatalogRuntimeState.selectionLabel]); else the exercise's own name.
   String _displayName(BuildContext context, Exercise exercise) {
-    final CatalogRuntimeState? scope = CatalogScope.maybeOf(context);
-    if (scope == null) return exercise.name;
-    final choice = _choice(scope);
-    if (choice == null ||
-        (choice.customName == null && choice.variantId == null)) {
-      return exercise.name;
-    }
-    return scope.identifyingLabel(
-      choice,
+    final scope = CatalogScope.maybeOf(context);
+    final selection = slot.catalog;
+    if (scope == null || selection == null) return exercise.name;
+    return scope.selectionLabel(
+      selection,
       Localizations.localeOf(context).languageCode,
     );
   }
