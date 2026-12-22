@@ -28,7 +28,7 @@
   "todayBodyweight": "Bodyweight",
   "todayWeeklyVolume": "Weekly volume",
   "todayNoSetsLogged": "No sets logged this week",
-  "todayActiveNow": "ACTIVE NOW",
+  "todayActiveNow": "Active now",
   "todayCustomSession": "Custom",
   "todayRestTimer": "Rest {time}",
   "@todayRestTimer": {
@@ -77,8 +77,8 @@
   },
   "todayNoPrsShort": "none yet",
   "weekStripCustom": "Custom",
-  "splitNextInRotation": "UP NEXT",
-  "splitSwitchTo": "SWITCH TO · {target}",
+  "splitNextInRotation": "Up next",
+  "splitSwitchTo": "Switch to · {target}",
   "@splitSwitchTo": {
     "placeholders": {
       "target": {
@@ -87,16 +87,6 @@
     }
   },
   "splitExercises": "Exercises",
-  "splitEstTime": "Est. time",
-  "splitEstTimeValue": "~{minutes}m",
-  "@splitEstTimeValue": {
-    "placeholders": {
-      "minutes": {
-        "type": "int"
-      }
-    }
-  },
-  "splitLast": "Last",
   "splitStartEmpty": "Start empty",
   "splitStartWorkout": "Start workout",
   "weekStripNext": "NEXT",
