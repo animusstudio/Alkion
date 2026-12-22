@@ -28,14 +28,14 @@ abstract final class WaveSwitches {
 /// and what is left of it further down.
 enum WaveLevel {
   /// Today and Plan.
-  home(peak: .14, length: .88 / 1.5, floor: .12),
+  home(peak: .11, length: .88 / 1.5, floor: .12),
 
   /// Every other screen.
-  page(peak: .08, length: .88 / 1.5, floor: .12),
+  page(peak: .06, length: .88 / 1.5, floor: .12),
 
-  /// The live workout: strongest behind its header, easing to 3 % behind the
+  /// The live workout: strongest behind its header, easing to 2 % behind the
   /// exercises.
-  live(peak: .08, start: .1, length: .36, floor: .4, eased: true);
+  live(peak: .06, start: .1, length: .36, floor: .4, eased: true);
 
   const WaveLevel({
     required this.peak,
@@ -57,7 +57,7 @@ enum WaveLevel {
 
   /// No place goes over this in the light theme, where dots cost text more
   /// contrast.
-  static const double lightCeiling = .09;
+  static const double lightCeiling = .07;
 
   /// The brightest dot's opacity on [background].
   double peakOn(Color background) =>

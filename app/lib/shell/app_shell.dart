@@ -7,7 +7,6 @@ import 'package:provider/provider.dart';
 
 import '../catalog_ui/catalog_scope.dart';
 import '../data/models.dart';
-import '../theme/app_theme.dart';
 import '../ui/history_screen.dart';
 import '../ui/plan_screen.dart';
 import '../ui/profile_screen.dart';
@@ -63,10 +62,6 @@ class _AppShellState extends State<AppShell>
   /// How strong the waves behind the tabs are: Today and Plan have the most.
   final _waves = ValueNotifier<WaveLevel>(WaveLevel.home);
 
-  /// The tabs whose page scrolls from the top of the screen and has left its
-  /// resting place, so its content runs under the status bar.
-  final _scrolledTabs = ValueNotifier<Set<int>>(const {});
-
   /// Whether the shown tab covers the whole canvas with its opaque fill, so
   /// the canvas is neither painted nor stepped: Plan while its day view or an
   /// editor is open (its header and body are then both opaque), at rest.
@@ -84,9 +79,6 @@ class _AppShellState extends State<AppShell>
 
   /// What the tab content's top inset follows.
   Listenable? _inset;
-
-  /// What the status bar's strip follows.
-  Listenable? _strip;
 
   /// From a Start tap until the workout's screen has opened, or the start
   /// has ended without one: Today's Start control shows it is busy and a
@@ -109,7 +101,6 @@ class _AppShellState extends State<AppShell>
       (m) => m.active != null && m.routeState.value != WorkoutRouteState.open,
     )..addListener(_syncCanvasCovered);
     _inset = Listenable.merge([_tab, away]);
-    _strip = Listenable.merge([_tab, away, _scrolledTabs]);
     _syncCanvasCovered();
   }
 
@@ -157,40 +148,6 @@ class _AppShellState extends State<AppShell>
     _ => WaveLevel.page,
   };
 
-  /// Follows whether [tab]'s page is scrolled away from its top. A list
-  /// below a fixed header never reaches the status bar and does not count.
-  bool _onPageMetrics(int tab, ScrollMetrics metrics, BuildContext? page) {
-    if (metrics.axis != Axis.vertical) return false;
-    final box = page?.findRenderObject();
-    final frame = _tabContent.currentContext?.findRenderObject();
-    if (box is! RenderBox || !box.attached || frame == null) return false;
-    if (box.localToGlobal(Offset.zero, ancestor: frame).dy >=
-        MediaQuery.paddingOf(context).top) {
-      return false;
-    }
-    final scrolled = metrics.extentBefore > 0;
-    final tabs = _scrolledTabs.value;
-    if (tabs.contains(tab) != scrolled) {
-      _scrolledTabs.value = {
-        for (final other in tabs)
-          if (other != tab) other,
-        if (scrolled) tab,
-      };
-    }
-    return false;
-  }
-
-  Widget _tabPage(int tab, Widget child) =>
-      NotificationListener<ScrollMetricsNotification>(
-        onNotification: (n) => _onPageMetrics(tab, n.metrics, n.context),
-        child: NotificationListener<ScrollUpdateNotification>(
-          onNotification: (n) => _onPageMetrics(tab, n.metrics, n.context),
-          child: child,
-        ),
-      );
-
-  final _tabContent = GlobalKey();
-
   final _planKey = GlobalKey<PlanScreenState>();
   final _progressKey = GlobalKey<ProgressScreenState>();
 
@@ -218,7 +175,6 @@ class _AppShellState extends State<AppShell>
     _settle.removeListener(_syncCanvasCovered);
     _settle.dispose();
     _waves.dispose();
-    _scrolledTabs.dispose();
     _canvasCovered.dispose();
     _manager?.routeState.removeListener(_routeChanged);
     _away?.dispose();
@@ -227,10 +183,6 @@ class _AppShellState extends State<AppShell>
   }
 
   List<Widget> _buildTabs() => [
-    for (final (tab, page) in _tabPages().indexed) _tabPage(tab, page),
-  ];
-
-  List<Widget> _tabPages() => [
     TodayScreen(
       visibility: _visible[0],
       clock: AppShell.clock,
@@ -398,7 +350,12 @@ class _AppShellState extends State<AppShell>
           ),
           child: Stack(
             children: [
-              ListenableBuilder(
+              // A scrolled page ends below the status bar, so nothing runs
+              // behind the clock and icons and the waves always show there.
+              ClipRect(
+                key: const Key('tab-content-clip'),
+                clipper: _BelowStatusBar(MediaQuery.paddingOf(context).top),
+                child: ListenableBuilder(
                 listenable: _inset!,
                 builder: (context, _) {
                   final index = _tab.value;
@@ -413,7 +370,6 @@ class _AppShellState extends State<AppShell>
                           top: away.value && index != 0 ? 60 : 0,
                         ),
                         child: IndexedStack(
-                          key: _tabContent,
                           index: index,
                           children: tabs,
                         ),
@@ -422,32 +378,6 @@ class _AppShellState extends State<AppShell>
                   );
                 },
               ),
-              // A strip under the status bar, so scrolled content doesn't run
-              // behind the clock and icons. At the top of a page nothing is
-              // under it and the waves reach the screen's edge; a workout
-              // away moves every page but Today's below it.
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: MediaQuery.paddingOf(context).top,
-                child: ListenableBuilder(
-                  listenable: _strip!,
-                  builder: (context, _) {
-                    final tab = _tab.value;
-                    return Visibility(
-                      visible:
-                          _scrolledTabs.value.contains(tab) &&
-                          !(away.value && tab != 0),
-                      child: IgnorePointer(
-                        child: ColoredBox(
-                          key: const Key('status-bar-scrim'),
-                          color: context.tokens.bg,
-                        ),
-                      ),
-                    );
-                  },
-                ),
               ),
               // Workout-in-progress indicator: compact, top-right, on every
               // tab EXCEPT Today (index 0), where the resume hero covers it.
@@ -523,4 +453,17 @@ class _TabVisible extends ChangeNotifier implements ValueListenable<bool> {
     _tab.removeListener(_changed);
     super.dispose();
   }
+}
+
+/// Everything below the first [top] of the height.
+class _BelowStatusBar extends CustomClipper<Rect> {
+  const _BelowStatusBar(this.top);
+
+  final double top;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(0, top, size.width, size.height);
+
+  @override
+  bool shouldReclip(_BelowStatusBar oldClipper) => oldClipper.top != top;
 }

@@ -21,8 +21,8 @@ import '../support/settle_trace.dart';
 // content is shifted and the canvas shows at one edge), from the first frame
 // of a change out of it, and while a workout is away (the room above the
 // content shows it). The content's own layer is opaque in every pixel
-// exactly where the canvas is skipped. The strip under the status bar is
-// there only while content runs under it.
+// exactly where the canvas is skipped. A scrolled page ends below the status
+// bar, where the canvas always shows.
 
 final _material = find.descendant(
   of: find.byType(WorkoutCanvas),
@@ -30,7 +30,6 @@ final _material = find.descendant(
     (w) => w is Offstage && w.child is RepaintBoundary,
   ),
 );
-final _strip = find.byKey(const Key('status-bar-scrim'));
 final _content = find
     .descendant(
       of: find.byType(SettleTransform),
@@ -160,38 +159,50 @@ void main() {
     await harness.unmount(tester);
   });
 
-  testWidgets('the status bar has a strip only while a page runs under it', (
+  testWidgets('a scrolled page never shows under the status bar', (
     tester,
   ) async {
     await open(tester);
     // Short enough that every page scrolls.
     setPhone(tester, width: 412, height: 560);
     await _rest(tester);
-    Future<void> scroll(double dy) async {
-      await tester.dragFrom(const Offset(206, 300), Offset(0, dy));
-      await _rest(tester);
+    final clip = find.byKey(const Key('tab-content-clip'));
+    // The clip's own picture: the pages without the canvas behind them.
+    Future<List<bool>> painted() async {
+      final layer = OffsetLayer();
+      final context = PaintingContext(layer, const Rect.fromLTWH(0, 0, 412, 560));
+      context.paintChild(tester.renderObject(clip), Offset.zero);
+      // ignore: invalid_use_of_protected_member
+      context.stopRecordingIfNeeded();
+      final bytes = (await tester.runAsync(() async {
+        final image = await layer.toImage(const Rect.fromLTWH(0, 0, 412, 64));
+        final bytes = await imageBytes(image);
+        image.dispose();
+        return bytes;
+      }))!;
+      bool any(int from, int to) {
+        for (var i = from * 412 * 4 + 3; i < to * 412 * 4; i += 4) {
+          if (bytes[i] != 0) return true;
+        }
+        return false;
+      }
+
+      return [any(0, 32), any(32, 64)];
     }
 
-    for (final index in [2, 0, 4]) {
+    for (final index in [0, 2, 4]) {
       await _tap(tester, index);
       await _rest(tester);
-      expect(_strip, findsNothing, reason: 'tab $index at the top');
-      await scroll(-60);
-      expect(_strip, findsOneWidget, reason: 'tab $index scrolled');
-      // Each tab keeps its own place.
-      await _tap(tester, 1);
-      await _rest(tester);
-      expect(_strip, findsNothing, reason: 'Progress has a fixed header');
-      await _tap(tester, index);
-      await _rest(tester);
-      expect(_strip, findsOneWidget, reason: 'back on tab $index');
-      await scroll(300);
-      expect(_strip, findsNothing, reason: 'tab $index back at the top');
+      var below = false;
+      for (var i = 0; i < 6; i++) {
+        await tester.dragFrom(const Offset(206, 300), const Offset(0, -23));
+        await _rest(tester);
+        final [bar, under] = await painted();
+        expect(bar, isFalse, reason: 'tab $index, drag $i');
+        below |= under;
+      }
+      expect(below, isTrue, reason: 'tab $index scrolls up to the status bar');
     }
-    await _tap(tester, 3);
-    await _rest(tester);
-    await scroll(-60);
-    expect(_strip, findsNothing, reason: 'Plan has a fixed header');
     await harness.unmount(tester);
   });
 

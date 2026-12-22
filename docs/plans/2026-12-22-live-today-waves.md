@@ -20,15 +20,15 @@ Parent: [Today in the shared look](2026-12-17-today-ui.md) (this plan replaces t
 
   | Where | Peak opacity, dark | Shape |
   | --- | --- | --- |
-  | Today, Plan | 14 % | full at the top, fading to a trace by two thirds of the screen |
-  | Live workout | 8 % | strongest behind the fixed header, easing to 3 % behind the exercises, with no step at the header's edge |
-  | History, Progress, Profile, start and sign-in screens | 8 % | as Today |
+  | Today, Plan | 11 % | full at the top, fading to a trace by two thirds of the screen |
+  | Live workout | 6 % | strongest behind the fixed header, easing to 2 % behind the exercises, with no step at the header's edge |
+  | History, Progress, Profile, start and sign-in screens | 6 % | as Today |
 
-  In the light theme no place goes over 9 %. The owner lowered every value by about a fifth after seeing the build on the phone (they were 18, 10, 4 and 12 %).
+  In the light theme no place goes over 7 %. The owner lowered every value twice after seeing the builds on the phone (they began at 18, 10, 4 and 12 %).
 - **D6 Steps, not frames.** The field advances ten times a second, in line with the app's stepped motion, as one low-resolution image drawn scaled up; a frame between two steps only draws that image. It holds still while a page scrolls or a tab or route moves, and stops when the screen is covered, the app is in the background or battery saver is on. Reduced motion shows one still field.
 - **D7 Fallback.** T5 measures on the owner's phone. If A9 fails, the step rate goes down (5, then 2 a second), then the field stays still on the screens with the body figure. The look does not change; the choice is reported.
 - **D8 The figure on the waves.** The body view already draws on a transparent surface, so T4 first tries it without a fill, with the waves behind it. If that shows seams or costs frames, the waves fade out around the figure, as in the mockup.
-- **D9 The status bar strip** stays opaque over scrolled content, but at the top of the page the waves reach the screen's edge.
+- **D9 The status bar** always shows the waves: a scrolled page is cut off below it. (Until the owner's word on the phone build, an opaque strip covered it while a page was scrolled.)
 - **D10 The ruler** keeps today's layout, size and gestures, with these changes:
   - **The number changes smoothly.** Today a label jumps from about 85 % of full size to neighbour size in one frame, halfway between two values. Instead size and brightness follow the finger continuously: the leaving value shrinks into a neighbour while the arriving one grows, both at half way at the crossing. Values never touch; the lesser one fades first. With reduced motion the tape still follows the finger and lands without a glide.
   - **The unit shows once**, under the value; the caption's right side shows the change since last time ("+2.5 vs last time", accent when higher, dim when lower, "same as last time"). Nothing is shown there without a last time or when its unit does not compare. No band, trail or notch on the scale.

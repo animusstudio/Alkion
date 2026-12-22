@@ -57,9 +57,9 @@ void main() {
       for (final level in WaveLevel.values) {
         final peak = level.peakOn(tokens.bg);
         if (brightness == Brightness.light) {
-          expect(peak, lessThanOrEqualTo(.09));
+          expect(peak, lessThanOrEqualTo(.07));
         } else {
-          expect(peak, level == WaveLevel.home ? .14 : .08);
+          expect(peak, level == WaveLevel.home ? .11 : .06);
         }
         final dot = Color.alphaBlend(
           tokens.text.withValues(alpha: peak),
@@ -81,7 +81,7 @@ void main() {
   });
 
   test('the strength falls to a trace by two thirds of the screen, and in '
-      'the live workout eases to 3 % without a step', () {
+      'the live workout eases to 2 % without a step', () {
     for (final level in [WaveLevel.home, WaveLevel.page]) {
       expect(level.strengthAt(0), 1);
       expect(level.strengthAt(.3), closeTo(.55, 1e-9));
@@ -89,7 +89,7 @@ void main() {
     }
     const live = WaveLevel.live;
     expect(live.strengthAt(.1), 1);
-    expect(live.peak * live.strengthAt(.5), closeTo(.032, 1e-9));
+    expect(live.peak * live.strengthAt(.5), closeTo(.024, 1e-9));
     for (var y = 0.0; y < 1; y += .01) {
       final fall = live.strengthAt(y) - live.strengthAt(y + .01);
       expect(fall, inInclusiveRange(0, .03));
