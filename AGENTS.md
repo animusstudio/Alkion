@@ -9,19 +9,17 @@ and the relevant approved plan before changing behavior; app rules are in
 
 ## Boundaries
 
-- Local use remains account-free and offline. First use offers optional sign-in
-  or Go fully offline → Start new/Restore backup; existing profiles open directly.
-  Startup performs no connection I/O before an explicit action. The explicitly
-  configured [Animus connection](docs/alkion/animus-connection.md) permits
-  foreground in-app sign-in (browser fallback for unsupported steps), a confirmed read-access check and a separate
-  manual send of one finished catalog History workout with its exercise
-  definitions ([contract](docs/alkion/animus-workout-upload.md)). No automatic/background/bulk sending, replica download or OTA
-  transport is enabled. An opt-in build flag, `ALKION_SYNC=1`, off by default,
-  adds the [sync connection](docs/plans/2026-12-21-sync-connection.md): a server
-  address the user types and that server's own sign-in. In such a build a
-  signed-in profile also syncs its records with that server while the app is
-  open, from start and resume on ([sync engine](docs/plans/2026-12-21-sync-engine.md)); without the flag,
-  or with no signed-in connection, nothing is sent or fetched. Final release identity/signing remain open.
+- Local use remains account-free and offline. First use offers Start on this
+  phone, Sign in or Restore a backup; existing profiles open directly. A profile
+  with no server makes no request. The [sync connection](docs/plans/2026-12-21-sync-connection.md)
+  is in every build: a server address the user types and that server's own
+  sign-in (in-app, browser fallback for steps the app cannot show). A profile
+  signed in to a server exchanges its records with it through the
+  [sync engine](docs/plans/2026-12-21-sync-engine.md) at app start and resume
+  and while the app is open; there is no sync while the app is closed. Sync is
+  not a backup. The manual send of one finished workout to the Animus
+  connection is retired ([disposition](docs/alkion/legacy-retirement.md)); no
+  OTA transport is enabled. Final release identity/signing remain open.
 - Use explicit disposable storage and synthetic fixtures for qualification.
   Never discover/read owner profiles, keys, credentials, queues or real exports.
 - Preserve originals, corrections, derived results and provenance separately.
@@ -70,8 +68,8 @@ an explicit disposable Android user directory; never read inherited signing
 configuration. The sole release-mode exception is the opt-in private dev APK
 test route documented in `app/README.md`, using that disposable debug certificate.
 Other release tasks and implicit run/device/scaffold/clean routes fail closed.
-No backend is required for local use or ordinary tests; the opt-in live Animus
-check needs a separate disposable synthetic provider/API fixture. `app-ci.yml`
+No backend is required for local use or ordinary tests; the sync tests use the
+in-repo reference server and loopback fixtures only. `app-ci.yml`
 keeps app analysis and tests; no
 legacy signing/image publication workflow remains.
 

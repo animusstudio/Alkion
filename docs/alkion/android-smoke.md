@@ -43,10 +43,13 @@ neither. Record the source revision, APK, Android version and observed results.
 - Save a synthetic backup through the system picker; cancel once without a change.
   Open/restore that backup into a disposable profile and check the visible result.
 - Relaunch and confirm the selected profile and saved workout remain available.
+- With no server connected, Profile offers Sign in and nothing else contacts a
+  network. To check sync, sign in to a disposable test server (for example the
+  repository's reference server) and confirm a finished workout arrives there.
 
 Record failures and unrun steps as such. This smoke check does not qualify
 power-loss durability, every provider, owner-device behavior, release signing,
-live legacy migration or an Animus connection. Ordinary analysis, tests, format
+live legacy migration or a sync server. Ordinary analysis, tests, format
 and normal Linux/APK builds remain the automated development gates.
 
 ## Legacy store removal device check

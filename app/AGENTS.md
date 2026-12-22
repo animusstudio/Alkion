@@ -3,14 +3,15 @@
 This is the standalone pre-1.0 Alkion app (see root AGENTS.md). Android is the
 product target; Linux supports development and synthetic qualification. Normal
 startup opens existing selected profiles/store generations directly. Fresh
-startup offers optional sign-in or Go fully offline → Start new/Restore backup;
-entering those offline choices alone creates no profile. Local use stays
-account-free and offline; no connection I/O precedes an explicit action.
-Explicit configuration enables the [optional Animus connection](../docs/alkion/animus-connection.md):
-in-app sign-in with a browser fallback, scoped session storage and a confirmed foreground
-read-access check. A separate confirmed History action may manually send one
-finished catalog workout and its exercise definitions. No automatic/background
-sending, bulk history attachment, replica download or OTA update transport is
+startup offers Start on this phone, Sign in or Restore a backup; entering the
+backup or start choices alone creates no profile. Local use stays account-free
+and offline; a profile with no server makes no request. The sync connection
+(a server address the user types and that server's own sign-in) is in every
+build: a signed-in profile exchanges its records with that server at start and
+resume and while the app is open, never while the app is closed, and sync is
+not a backup (`lib/sync/`, the [sync engine plan](../docs/plans/2026-12-21-sync-engine.md)).
+The manual send of one workout and the old Animus connection are retired
+([disposition](../docs/alkion/legacy-retirement.md)). OTA update transport is not
 enabled. Final release identity/signing remain separate work.
 
 ## Commands and boundaries
@@ -47,8 +48,9 @@ workflow, licensing/notices and publication boundaries apply.
   replacement drains owners and watches first. `lib/export/`: the history export.
 - `lib/session/`: draft/finished-session workflows, rest timers and notifications.
   `SessionManager` is owned above MaterialApp; minimize is distinct from finish.
-- `lib/animus/`: optional auth, scoped OS secrets and bounded foreground reads;
-  normal local startup performs no connection I/O.
+- `lib/sync/`: the sync connection (sign-in, tokens in the OS secret store), the
+  engine, scheduler and record formats; `lib/ui/sync/` its screens. A profile
+  with no signed-in server makes no request.
 - `lib/ui/`, `lib/shell/`, `lib/widgets/`, `lib/theme/`: integrated Flutter UI.
 
 The retired backend and legacy release instructions are removed. Historical
@@ -63,11 +65,11 @@ visual contract is `docs/superpowers/specs/2026-09-24-live-set-focus-design.md`.
 
 **Data:**
 - Imported numeric text may be empty, invalid or unknown: parse display values with `double.tryParse`, preserve exact source evidence, and never replace unknown data with zero. Compatibility booleans are 0/1. Calendar days and timestamps have separate validation/timezone contracts; never normalize an invalid calendar rollover.
-- Domain writes use the local revision/action contracts and commit an immutable outbox entry atomically. Only an explicit send of one selected catalog workout is enabled; source writer authority stays closed. From schema 5 the data layer refuses an exercise, plan slot or set row without catalog bytes (`catalog_bytes_required`, `requireCatalogBytes` in `data/exercise_repository.dart`). Preserve exact imported evidence; do not invent a server base or normalize unknown values.
+- Domain writes use the local revision/action contracts and commit an immutable outbox entry atomically. Sync reads and writes records only through the sync engine's server-record path (no local action, no journal row); source writer authority stays closed. From schema 5 the data layer refuses an exercise, plan slot or set row without catalog bytes (`catalog_bytes_required`, `requireCatalogBytes` in `data/exercise_repository.dart`). Preserve exact imported evidence; do not invent a server base or normalize unknown values.
 - `is_template=1` rows stay out of owned catalog/day views. Keep deterministic template IDs.
 - **Legacy rows (schema 8):** no `lib/` code references `reps_compat1_` or `legacy_local_` outside the schema migrations. A profile holding legacy rows is refused (`legacy_profile_preserved`), never converted, rewritten or deleted; Start new moves the whole root aside. The `muscle_group`, `base_weight_kg` and `plate_step_kg` columns stay, but no model field reads or writes them since 2026-12-05. Values that migrated rows still hold stay byte-exact; only the export still reads `muscle_group`. No app path builds, edits or shows as editable an exercise, plan slot or set without catalog data; such rows are only displayed read-only (History, the export). A source guard keeps the deleted names out of `lib/`.
 - **In-app restore needs a backup at schema 8 or newer** (`restorableUserVersion`); older ones fail as `restore_backup_too_old` before staging. A backup at 8 or newer that the open-time legacy gate would refuse fails as `restore_backup_legacy_profile` in backup verification, before anything is staged or moved (`LocalStore.legacyMarkerPresent`, the gate's one rule; never copy it). The host verifier (`tool/alkion_verify_backup.dart`) also runs the app's verification and reports that refusal in `in_app_restore`. `alkion-verify-backup` verifies schema versions 1 to 10 in backup containers 1 to 3. See `docs/alkion/{storage,backup,recovery}.md`.
-- Import `package:uuid/uuid.dart` directly for UUIDs; `sqlite_async` backs the local store; `crypto` and `uuid` have active store, catalog, backup and Animus callers.
+- Import `package:uuid/uuid.dart` directly for UUIDs; `sqlite_async` backs the local store; `crypto` and `uuid` have active store, catalog, backup and sync callers.
 - Custom-exercise slugs: `uniqueSlug(name, id)` = slugify + `-id8` suffix (local dedup can't see other users' slugs).
 - **Resumed workouts:** preserve their session ID, original date, exact untouched evidence and set order. Prepare the domain action before awaiting, reconcile uncertain outcomes with the same intent, and adopt the finished snapshot only after the durable workflow commits (`shell/session_launcher.dart`).
 - **`sets.set_number` runs across the whole session, not per exercise** — it is the only persisted record of exercise order (there is no position column). `finish()` numbers sets 1…N in on-screen order; `setsForSession` (History, summary, resume) and the export order exercises by their lowest `set_number` via `workoutOrderSelect`; a set added in History (the History edit's `add` mode) takes the session-wide `MAX(set_number)+1`. Sessions from builds before v0.14.1 restart at 1 per exercise, so their ties fall back to `exercise_id`. Never reintroduce per-exercise numbering.

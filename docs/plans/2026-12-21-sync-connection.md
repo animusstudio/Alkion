@@ -12,7 +12,7 @@ The app keeps working with no server exactly as before.
 ## Decisions
 
 - **D1 New code under `app/lib/sync/`.** A Flutter-free core (`lib/sync/core/`) holds discovery, session, server identity, the HTTP transport and the secret store interface. Screens live in `lib/ui/`.
-- **D2 Behind a build flag until the engine lands.** `--dart-define=ALKION_SYNC=1` turns the new connection on. With the flag off, which is the default, the app is unchanged: today's Animus connection and manual send stay as they are until the sync engine plan retires them. Tests run with the flag on.
+- **D2 Behind a build flag until the engine lands.** `--dart-define=ALKION_SYNC=1` turns the new connection on. With the flag off, which is the default, the app is unchanged: today's Animus connection and manual send stay as they are until the sync engine plan retires them. Tests run with the flag on. Superseded 2026-12-22 (sync engine plan E13, C7): the flag, the Animus connection and the manual send are removed and the connection is in every build; `ALKION_SYNC_DEFAULT_SERVER` (D8) stays.
 - **D3 Server identity** is the normalized address together with the server ID from discovery. A different ID at a known address, or a known ID at another address, is a new server.
 - **D4 Secrets** go to the operating system's secret store under a new namespace, keyed by server identity and account. Nothing is read from or written to the existing connection's keys. A password or token is sent only to the address it was obtained for; an OIDC refresh token only to the issuer that server named. No redirect to another origin is followed with credentials.
 - **D5 Sign-in methods,** as the server lists them:

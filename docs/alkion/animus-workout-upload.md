@@ -1,5 +1,12 @@
 # Catalog workout send contract
 
+> **Retired 2026-12-22.** The manual send of one finished workout is removed
+> from the app, with its translation, repository, sender, History panel and the
+> synthetic capture fixtures (`app/test/fixtures/animus_catalog_workout_upload/`
+> and their checker). The page stays as the record of the contract. Records now
+> move through the [sync protocol](sync-protocol.md)
+> ([disposition](legacy-retirement.md#animus-connection-and-manual-send-retirement-2026-12-22)).
+
 Alkion sends one finished catalog workout to Animus, by hand, after one
 confirmation. The translation contract is `alkion-catalog-workout-send/1`
 ([plan](../plans/2026-11-23-catalog-workout-send.md)). It sends v2 definition
