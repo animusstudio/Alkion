@@ -3,8 +3,11 @@ import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/active_session_screen.dart';
 import 'package:alkion/session/catalog_set_values_editor.dart';
 import 'package:alkion/session/live_set_card.dart';
+import 'package:alkion/session/log_set_bar.dart';
+import 'package:alkion/session/session_header.dart';
 import 'package:alkion/widgets/rir_picker.dart';
 import 'package:alkion/session/set_line.dart';
+import 'package:alkion/theme/alkion_icon.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/widgets/card.dart';
@@ -47,6 +50,34 @@ List<Widget> _boxesAround(Finder target, WorkoutTokens tokens) => [
       element.widget,
 ];
 
+/// The colours painted behind [target] by the header or the list alone, the
+/// page's own colour included: none where the background shows through. What
+/// holds both of them is the page itself.
+List<Color> _fillsBehind(Finder target) {
+  Set<Element> around(Finder of) => find
+      .ancestor(
+        of: of,
+        matching: find.byWidgetPredicate(
+          (w) => w is ColoredBox || w is DecoratedBox || w is Material,
+          skipOffstage: false,
+        ),
+      )
+      .evaluate()
+      .toSet();
+  final page = around(
+    find.byType(SessionHeader),
+  ).intersection(around(find.byType(ListView).first));
+  return [
+    for (final element in around(target).difference(page))
+      switch (element.widget) {
+        ColoredBox(:final color) => color,
+        DecoratedBox(decoration: BoxDecoration(:final color?)) => color,
+        Material(:final color?) => color,
+        _ => const Color(0x00000000),
+      },
+  ].where((color) => color.a > 0).toList();
+}
+
 void main() {
   final harness = ScreenHarness();
   tearDown(harness.close);
@@ -83,12 +114,46 @@ void main() {
         isEmpty,
         reason: 'exercise $id sits in a filled or bordered box',
       );
-      // Each section closes on its hairline.
       expect(
-        find.byKey(ValueKey('block-rule-$id'), skipOffstage: false),
-        findsOneWidget,
+        _fillsBehind(title),
+        isEmpty,
+        reason: 'exercise $id covers the background',
+      );
+      // Each section closes on its hairline, the one that can be seen.
+      final rule = find.byKey(ValueKey('block-rule-$id'), skipOffstage: false);
+      expect(rule, findsOneWidget);
+      expect(
+        tester
+            .widget<ColoredBox>(
+              find.descendant(
+                of: rule,
+                matching: find.byType(ColoredBox, skipOffstage: false),
+                skipOffstage: false,
+              ),
+            )
+            .color,
+        tokens.lineSection,
       );
     }
+    // The hairline closes the open exercise, not its last set.
+    final open = controller.draft.blocks.first;
+    expect(open.expanded, isTrue);
+    expect(
+      tester
+              .getRect(
+                find.byKey(
+                  ValueKey('block-rule-${open.exercise.id}'),
+                  skipOffstage: false,
+                ),
+              )
+              .top -
+          tester
+              .getRect(
+                find.byKey(ValueKey(open.allSets.last.id), skipOffstage: false),
+              )
+              .bottom,
+      18,
+    );
     final lines = find.byType(SetLine, skipOffstage: false);
     expect(lines, findsWidgets);
     for (var i = 0; i < lines.evaluate().length; i++) {
@@ -184,6 +249,67 @@ void main() {
           .height,
       greaterThanOrEqualTo(48),
     );
+    await harness.unmount(tester);
+  });
+
+  testWidgets('the header shows the background and no exercise scrolls '
+      'behind it', (tester) async {
+    await harness.open(tester);
+    setPhone(tester, width: 412);
+    final controller = ActiveSessionController()..seedForTest(longDraft());
+    controller.startRest(90);
+    await tester.pumpWidget(
+      harness.wrap(
+        const ActiveSessionScreen(),
+        extra: [
+          ChangeNotifierProvider<ActiveSessionController>.value(
+            value: controller,
+          ),
+        ],
+      ),
+    );
+    await settleReal(tester, ticks: 12);
+    for (final part in [
+      find.byKey(const Key('session-title')),
+      find.byKey(const Key('rest-clock')),
+      find.descendant(
+        of: find.byKey(const Key('session-minimize')),
+        matching: find.byType(AlkionIcon),
+      ),
+      find.descendant(
+        of: find.byKey(const Key('session-menu')),
+        matching: find.byType(AlkionIcon),
+      ),
+      find.text('+30s', findRichText: true),
+      find.text('Skip', findRichText: true),
+    ]) {
+      expect(part, findsOneWidget);
+      expect(_fillsBehind(part), isEmpty, reason: '$part has a fill');
+    }
+    // The log bar stays opaque.
+    final tokens = tester.element(find.byType(ActiveSessionScreen)).tokens;
+    expect(
+      find.descendant(
+        of: find.byType(LogSetBar),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is DecoratedBox &&
+              w.decoration is BoxDecoration &&
+              (w.decoration as BoxDecoration).color == tokens.bg,
+        ),
+      ),
+      findsWidgets,
+    );
+    // The list starts under the header's hairline and clips there, also
+    // once it has scrolled.
+    final list = find.byType(ListView).first;
+    await tester.drag(list, const Offset(0, -240));
+    await settleReal(tester, ticks: 4);
+    expect(
+      tester.getRect(list).top,
+      tester.getRect(find.byType(SessionHeader)).bottom,
+    );
+    expect(tester.widget<ListView>(list).clipBehavior, Clip.hardEdge);
     await harness.unmount(tester);
   });
 }

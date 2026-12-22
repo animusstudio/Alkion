@@ -78,6 +78,7 @@ class WorkoutTokens extends ThemeExtension<WorkoutTokens> {
     required this.surface3,
     required this.sunken,
     required this.line,
+    required this.lineSection,
     required this.lineStrong,
     required this.grid,
     required this.text,
@@ -102,6 +103,12 @@ class WorkoutTokens extends ThemeExtension<WorkoutTokens> {
   final Color surface3;
   final Color sunken;
   final Color line;
+
+  /// The hairline between sections that share the page with no fill of their
+  /// own (the live workout's exercises): it is all that parts them, so it
+  /// reads at about 1.8:1, where [line] is a trace and [lineStrong] an
+  /// outline.
+  final Color lineSection;
   final Color lineStrong;
   final Color grid;
   final Color text;
@@ -128,6 +135,7 @@ class WorkoutTokens extends ThemeExtension<WorkoutTokens> {
     surface3: const Color(0xFF15151D),
     sunken: const Color(0xFF000000),
     line: const Color(0xFF15151D),
+    lineSection: const Color(0xFF383842),
     lineStrong: const Color(0xFF767682),
     grid: const Color(0xFF202027),
     text: const Color(0xFFF0F0F5),
@@ -162,6 +170,7 @@ class WorkoutTokens extends ThemeExtension<WorkoutTokens> {
       surface3: const Color(0xFFECEEF2),
       sunken: const Color(0xFFECEEF2),
       line: const Color(0xFFDEE1E7),
+      lineSection: const Color(0xFFB4B8C1),
       lineStrong: const Color(0xFF7C828D),
       grid: const Color(0xFFE1E4E9),
       text: const Color(0xFF111217),
@@ -189,6 +198,7 @@ class WorkoutTokens extends ThemeExtension<WorkoutTokens> {
     Color? surface3,
     Color? sunken,
     Color? line,
+    Color? lineSection,
     Color? lineStrong,
     Color? grid,
     Color? text,
@@ -212,6 +222,7 @@ class WorkoutTokens extends ThemeExtension<WorkoutTokens> {
     surface3: surface3 ?? this.surface3,
     sunken: sunken ?? this.sunken,
     line: line ?? this.line,
+    lineSection: lineSection ?? this.lineSection,
     lineStrong: lineStrong ?? this.lineStrong,
     grid: grid ?? this.grid,
     text: text ?? this.text,
@@ -240,6 +251,7 @@ class WorkoutTokens extends ThemeExtension<WorkoutTokens> {
       surface3: Color.lerp(surface3, other.surface3, t)!,
       sunken: Color.lerp(sunken, other.sunken, t)!,
       line: Color.lerp(line, other.line, t)!,
+      lineSection: Color.lerp(lineSection, other.lineSection, t)!,
       lineStrong: Color.lerp(lineStrong, other.lineStrong, t)!,
       grid: Color.lerp(grid, other.grid, t)!,
       text: Color.lerp(text, other.text, t)!,

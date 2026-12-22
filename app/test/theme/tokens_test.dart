@@ -90,6 +90,9 @@ void main() {
       ]) {
         expect(contrastRatio(pair.$1, pair.$2), greaterThanOrEqualTo(4.5));
       }
+      // The section hairline is seen on the page; it stays a hairline, well
+      // under the outlines.
+      expect(contrastRatio(t.lineSection, t.bg), inInclusiveRange(1.7, 2));
       expect(t.action, isNot(t.accentText));
       // No blue: focus and info are the accent text, one colour family.
       expect(t.focus, t.accentText);
