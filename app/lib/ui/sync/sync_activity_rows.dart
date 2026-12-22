@@ -32,12 +32,19 @@ class SyncGroupLabel extends StatefulWidget {
 
 class _SyncGroupLabelState extends State<SyncGroupLabel> {
   bool _syncing = false;
+  bool _shown = false;
 
   @override
-  void initState() {
-    super.initState();
-    // Profile opened: edits made since the last cycle count at once.
-    unawaited(context.read<SyncActivity?>()?.refresh());
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The shell keeps a hidden Profile mounted, so each time the group comes
+    // into view, not only at its first, edits made since the last cycle count
+    // at once.
+    final shown = Visibility.of(context);
+    if (shown && !_shown) {
+      unawaited(context.read<SyncActivity?>()?.refresh());
+    }
+    _shown = shown;
   }
 
   Future<void> _syncNow(SyncActivity activity) async {
@@ -96,7 +103,7 @@ class _SyncGroupLabelState extends State<SyncGroupLabel> {
 }
 
 /// The refresh icon; while a sync runs it turns one step per [Motion.tick],
-/// or stands still under reduced motion.
+/// or stands still under reduced motion and in a hidden tab.
 class _RefreshIcon extends StatefulWidget {
   const _RefreshIcon({required this.turning});
 
@@ -118,7 +125,11 @@ class _RefreshIconState extends State<_RefreshIcon>
   }
 
   void _follow() {
-    if (widget.turning && !MediaQuery.disableAnimationsOf(context)) {
+    // A hidden tab (IndexedStack) keeps its tickers running: a sync nobody
+    // sees must not ask for frames.
+    if (widget.turning &&
+        Visibility.of(context) &&
+        !MediaQuery.disableAnimationsOf(context)) {
       if (!_turn.isAnimating) _turn.repeat();
     } else {
       _turn.reset();

@@ -336,6 +336,55 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    /// The group as one of the shell's kept-mounted tabs.
+    Widget tab({required bool shown}) => host(
+      IndexedStack(index: shown ? 0 : 1, children: [server(), const Text('x')]),
+    );
+
+    testWidgets('A6 in a hidden tab the icon asks for no frames', (
+      tester,
+    ) async {
+      await tester.pumpWidget(tab(shown: false));
+      await settle(tester);
+      source.emit(const SyncSchedulerState(phase: SyncSchedulerPhase.running));
+      // The button's own change to disabled ends; the turn would not.
+      await settle(tester);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+
+      // Shown while the sync still runs, it turns; hidden again, it stops.
+      await tester.pumpWidget(tab(shown: true));
+      await settle(tester);
+      expect(tester.binding.hasScheduledFrame, isTrue);
+      await tester.pumpWidget(tab(shown: false));
+      await settle(tester);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('A5 a tab shown again reads the changes waiting again, once', (
+      tester,
+    ) async {
+      await tester.pumpWidget(tab(shown: true));
+      await settle(tester);
+      expect(statusText(tester), l.syncNotSyncedYet);
+
+      await tester.pumpWidget(tab(shown: false));
+      await settle(tester);
+      final reads = source.reads;
+      synced(waiting: 2);
+      await tester.pumpWidget(tab(shown: true));
+      await settle(tester);
+      expect(statusText(tester), startsWith(l.syncChangesToSend(2)));
+      expect(source.reads, reads + 1);
+
+      // Another dependency changing is not a visit.
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await settle(tester);
+      expect(source.reads, reads + 1);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     for (final code in ['en', 'de', 'es', 'it']) {
       testWidgets('A5 the label line holds at 320 and 412 dp, 1x and 2x, '
           'in $code', (tester) async {
@@ -632,6 +681,16 @@ void main() {
       await tester.tap(find.text(l.syncSendEverythingAgain).last);
       await settle(tester);
       expect(find.text(l.syncSendEverythingAgainBody), findsOneWidget);
+      expect(source.calls, isEmpty, reason: 'not before the confirm');
+      await tester.tap(find.text(l.commonCancel));
+      await settle(tester);
+      expect(find.text(l.syncSendEverythingAgainBody), findsNothing);
+      expect(source.calls, isEmpty);
+
+      await open(tester, RecordKind.exercise);
+      await tester.tap(find.text(l.syncSendEverythingAgain).last);
+      await settle(tester);
+      expect(source.calls, isEmpty);
       await tester.tap(find.text(l.syncSendEverythingAgainConfirm));
       await settle(tester);
       expect(source.calls, ['sendEverythingAgain']);
