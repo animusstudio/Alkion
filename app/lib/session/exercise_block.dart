@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
-import '../domain/catalog_execution.dart' show sameCatalogCompatibilityKey;
 import '../domain/evidence.dart';
 import '../theme/app_theme.dart';
 import '../theme/alkion_icon.dart';
@@ -31,10 +30,7 @@ import 'set_line.dart';
     final candidateSelection = candidate.catalog?.selection;
     if (!candidate.done ||
         candidateSelection == null ||
-        !sameCatalogCompatibilityKey(
-          candidateSelection.compatibilityKey,
-          selection.compatibilityKey,
-        )) {
+        candidateSelection.setupKey != selection.setupKey) {
       continue;
     }
     final value = candidate.catalog?.metrics['reported_load']?.loadKg;

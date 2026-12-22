@@ -2446,7 +2446,7 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// Number of exercise contexts that have beaten their best in this
   /// session, using the current local best evidence: per block, each
-  /// selection context of its done working sets counts once. As for the set
+  /// setup (`setupKey`) of its done working sets counts once. As for the set
   /// badge (`catalogTopForSet`), a context with no previous best has no PR,
   /// and a block without a selection has none (catalog send follow-ups D3).
   int get prCount {
@@ -2457,16 +2457,20 @@ class ActiveSessionController extends ChangeNotifier {
       for (final set in block.workingSets.where((s) => s.done)) {
         final selection = set.catalog?.selection;
         if (selection?.supportsLoadProgression == true) {
-          (contexts[selection!.compatibilityKey] ??= []).add(set);
+          (contexts[selection!.setupKey] ??= []).add(set);
         }
       }
-      for (final entry in contexts.entries) {
-        final best = block.catalogBaselines[entry.key]?.loadKg;
-        if (best != null &&
-            entry.value.any((s) {
-              final load = s.catalog!.metrics['reported_load']?.loadKg;
-              return load != null && load.compareTo(best) > 0;
-            })) {
+      for (final sets in contexts.values) {
+        // The baselines are kept per exact context, so each set looks up its
+        // own.
+        if (sets.any((s) {
+          final evidence = s.catalog!;
+          final best = block
+              .catalogBaselines[evidence.selection.compatibilityKey]
+              ?.loadKg;
+          final load = evidence.metrics['reported_load']?.loadKg;
+          return best != null && load != null && load.compareTo(best) > 0;
+        })) {
           count++;
         }
       }
@@ -2513,9 +2517,9 @@ class ActiveSessionController extends ChangeNotifier {
   /// Appends one new occurrence and preserves all prior pending/logged sets,
   /// their measurements and the running timer.
   ///
-  /// The new set prefills from the last session in [selection]'s exact
-  /// context (rules 2-4 of [catalogSetDefaults]: the same-numbered set among
-  /// this block's sets of that kind and context, then the top set for a
+  /// The new set prefills from the last session in [selection]'s setup
+  /// (rules 2-4 of [catalogSetDefaults]: the same-numbered set among this
+  /// block's sets of that kind and setup, then the top set for a
   /// working set). A metric that gives nothing takes what this workout's
   /// last log of that kind and context left ([CatalogCarry]), else the seed
   /// ([catalogSetSeed]), each marked. It stays untouched. When the new set
@@ -2531,14 +2535,7 @@ class ActiveSessionController extends ChangeNotifier {
     final before = liveSet?.block;
     final key = selection.compatibilityKey;
     final index = (isWarmup ? block.warmupSets : block.workingSets)
-        .where(
-          (set) =>
-              set.catalog != null &&
-              sameCatalogCompatibilityKey(
-                set.catalog!.selection.compatibilityKey,
-                key,
-              ),
-        )
+        .where((set) => set.catalog?.selection.setupKey == selection.setupKey)
         .length;
     final opening = catalogSetOpening(
       selection: selection,
@@ -2815,12 +2812,7 @@ class ActiveSessionController extends ChangeNotifier {
     if (!identical(draftOrNull, current) || finishPending) return;
     if (!allowRepeat &&
         current.blocks.any(
-          (b) =>
-              b.catalogSelection != null &&
-              sameCatalogCompatibilityKey(
-                b.catalogSelection!.compatibilityKey,
-                selection.compatibilityKey,
-              ),
+          (b) => b.catalogSelection?.setupKey == selection.setupKey,
         )) {
       return;
     }

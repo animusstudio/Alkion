@@ -10,15 +10,18 @@ import 'package:alkion/data/catalog_execution_repository.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
+import 'package:alkion/data/progress_repository.dart';
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/main.dart';
 import 'package:alkion/session/active_session_controller.dart';
+import 'package:alkion/session/exercise_block.dart' show catalogTopForSet;
 import 'package:alkion/shell/session_launcher.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../catalog/public_catalog_fixture.dart';
+import '../support/sync_engine_fixtures.dart' as fixtures;
 
 const _savedName = 'Neutral dumbbell curl';
 const _newName = 'Hammer curl';
@@ -226,6 +229,153 @@ void main() {
     }
     expect((await rows())['sets'], before['sets']);
     expect((await rows())['day_template_items'], before['day_template_items']);
+    await close();
+  });
+
+  /// What the load reference, its last sets and the Progress line of
+  /// [selection] show.
+  Future<Map<String, Object?>> shown(CatalogSelectionEvidence selection) async {
+    final store = runtime!.store;
+    final reference = await SessionRepository.local(
+      store,
+    ).catalogLoadReference(selection, includeLastSets: true);
+    final points = await ProgressRepository.local(
+      store,
+    ).watchCatalogSeriesFor(selection).first;
+    return {
+      'best': reference.bestKg,
+      'last': '${reference.last}',
+      'lastSets': [
+        for (final set in reference.lastSets)
+          {for (final e in set.metrics.entries) e.key: e.value.raw},
+      ],
+      'line': [
+        for (final p in points) [p.date, p.topWeightKg, p.topReps, p.isPr],
+      ],
+    };
+  }
+
+  Future<int> storedPrs(String sessionId) async =>
+      (await SessionRepository.local(runtime!.store).watchSessionStats().first)
+          .singleWhere((s) => s.id == sessionId)
+          .prCount;
+
+  Future<List<Map<String, Object?>>> derived() => runtime!.store.getAll(
+    'SELECT result_id,result_bytes,coverage_bytes FROM derived_results '
+    'ORDER BY result_id',
+  );
+
+  test('last values, the best load and the progress line continue after an '
+      'exercise has moved to the next bundle', () async {
+    var state = await open(_earlier());
+    final choice = CatalogChoice.variant(_earlier().variantId('neutral_curl'));
+    Future<Exercise> use(CatalogChoice choice) => state.materialize(
+      choice,
+      ExerciseRepository.local(runtime!.store),
+      locale: 'en',
+    );
+    final exercise = await use(choice);
+    final other = state.newSetup(choice, 'Synthetic setup');
+    await use(other);
+    final old = state.selectionFor(choice)!;
+    await fixtures.finishWorkout(
+      runtime!.store,
+      'one',
+      '2026-10-01',
+      old,
+      load: '40',
+    );
+    await fixtures.finishWorkout(
+      runtime!.store,
+      'two',
+      '2026-10-08',
+      old,
+      load: '50',
+    );
+    await fixtures.finishWorkout(
+      runtime!.store,
+      'three',
+      '2026-10-15',
+      old,
+      load: '45',
+    );
+    final before = await shown(old), marks = await derived();
+    expect(before['best'], 50);
+    expect((before['line'] as List), hasLength(3));
+    await close();
+
+    state = await open(_next());
+    expect(await shown(old), before);
+    await use(choice);
+    final now = state.selectionFor(choice)!;
+    expect(now.bundleDigest, isNot(old.bundleDigest));
+    expect(now.compatibilityKey, isNot(old.compatibilityKey));
+    expect(now.setupKey, old.setupKey);
+    expect(await shown(now), before);
+    expect(await derived(), marks);
+    // The other setup of the same exercise stays on its own.
+    await use(other);
+    final unused = await shown(state.selectionFor(other)!);
+    expect(unused['best'], isNull);
+    expect(unused['line'], isEmpty);
+
+    // A live workout holding both selections: one setup, one count of sets,
+    // one top set and one PR.
+    final sessions = SessionRepository.local(runtime!.store);
+    final live = ActiveSessionController(
+      draftStore: runtime!.sessions.draftStore,
+    )..seedEmpty(name: 'Synthetic workout', focus: '');
+    runtime!.sessions.register(live);
+    await live.addCatalogBlock(exercise, old, sessionRepo: sessions);
+    await live.addCatalogBlock(exercise, now, sessionRepo: sessions);
+    final block = live.draft.blocks.single;
+    final first = block.workingSets.single;
+    expect(first.catalog!.metrics['reported_load']!.raw, '45');
+    final reference = await sessions.catalogLoadReference(now);
+    attachCatalogReference(block, now, reference);
+    final second = live.appendCatalogSet(block, now);
+    for (final (set, kg) in [(first, '52.5'), (second, '55')]) {
+      live.updateCatalogMetric(set, 'reported_load', kg);
+      live.updateCatalogMetric(set, 'repetitions', '8');
+      live.focusSet(set);
+      live.logLiveSet(showRir: false);
+    }
+    expect(first.catalog!.selection.digest, old.digest);
+    expect(second.catalog!.selection.digest, now.digest);
+    expect(live.prCount, 1);
+    expect(catalogTopForSet(block, first).id, second.id);
+    expect(catalogTopForSet(block, second), (id: second.id, isPr: true));
+    final mixed = await finishWorkout(
+      live,
+      runtime!.sessions,
+      repository: WorkoutRepository.local(runtime!.store),
+    );
+    expect(await storedPrs(mixed), 1);
+    // Each result names the exact context its set was made in.
+    final keys = {
+      for (final row in await derived())
+        if ((row['result_id'] as String).contains(mixed))
+          decodeCatalogBytes(row['coverage_bytes']!)['compatibilityKey'],
+    };
+    expect(keys, {
+      catalogCompatibilityDigest(old.compatibilityKey),
+      catalogCompatibilityDigest(now.compatibilityKey),
+    });
+    // A lower load than the best of the earlier bundle is no PR.
+    await fixtures.finishWorkout(
+      runtime!.store,
+      'lower',
+      '2027-01-05',
+      now,
+      load: '54',
+    );
+    expect(await storedPrs('lower'), 0);
+    expect((await shown(now))['best'], 55);
+    expect((await shown(old))['best'], 55);
+    final after = await derived();
+    for (final row in marks) {
+      expect(after, contains(equals(row)));
+    }
     await close();
   });
 
