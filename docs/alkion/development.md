@@ -245,10 +245,14 @@ Profile close waits for the running cycle before the store closes.
     delete is frozen. A deleted record the server does not hold goes
     out as `delete` without a base (protocol 8.2), and a delete with a base
     deletes as always.
-  - The same content found on both sides is recorded with the record
-    (`sync_records.matched_revisions`): the server held the phone's own
-    version without any change being sent. The screens read it so that a later
-    download over such a record is not shown as "Updated from the server".
+  - The phone's own revisions the server holds as they were are recorded with
+    the record (`sync_records.matched_revisions`): those of a change answered
+    `applied`, and those found with the same content on both sides, where no
+    change was sent. An epoch change forgets them. The screens read them: a
+    server copy over a version the server held is a plain download, and one
+    over a version it does not hold is shown as "Updated from the server" with
+    Restore my version, for a setting too, until another server version
+    replaces that copy.
   - An epoch change also drops the copies kept aside and forgets which records
     a format failed on: their versions belong to the old epoch. The first
     connection fetches what the server holds now.
@@ -264,22 +268,27 @@ Profile close waits for the running cycle before the store closes.
   inside an apply counts as the record's (kept aside as a malformed body): the
   same values would be refused in every cycle. The step rolls back and runs
   again without the record, after the store reopened its connections.
-- A copy kept aside as malformed is not tried again by a later engine: each
-  refusal by the store costs a reopening of its connections. It applies when
-  the server sends another version of the record, when the user asks for the
-  server's version of a record the phone holds, or when the host builds the
-  engine with `retryMalformed` (meant for the first engine after an app update;
-  no host sets it yet). The first cycle of an engine still tries the copies
-  kept aside as not readable in full (`unknownBody`).
+- A copy kept aside as malformed is not tried again by an ordinary cycle or by
+  a new engine's first cycle: each refusal by the store costs a reopening of
+  its connections. A cycle that ran the full check (the daily one, Sync now, a
+  first connection) tries it again, and it applies when the server sends
+  another version of the record. The screens offer no action for such a copy.
+  A host may also build the engine with `retryMalformed` (none does). The first
+  cycle of an engine still tries the copies kept aside as not readable in full
+  (`unknownBody`).
 - A change over the session's limits that never went out is marked `too_large`
   and not sent. One that went out before goes again with the same bytes, since
   the server may hold it. The same holds for a lone change the server answers
   with 413 after the session was read again: marked only when it never went out
-  before this cycle; otherwise it stays sent and the cycle ends as `failed`.
-- Only HTTP 400 says something about a change (alone in its request it is
-  marked `invalid_body`). A request the transport refused before any I/O, and
-  any other 4xx the protocol gives no meaning, end the cycle as `failed` and
-  mark nothing (`SyncApiFailureKind.refused`).
+  before this cycle; otherwise it stays sent and is held as below.
+- Only HTTP 400 rejects a change (alone in its request it is marked
+  `invalid_body`). Any other 4xx the protocol gives no meaning
+  (`SyncApiFailureKind.refused`) rejects nothing: the changes of that request go
+  one request each, and the one refused alone is held for the rest of the cycle
+  with whatever references its record. It counts as held back and waiting,
+  shows as waiting more than a day later on, and goes again in the next cycle;
+  the other changes and the feed go on. A request the transport refused before
+  any I/O (`notSent`) ends the cycle as `failed` and marks nothing.
 - One cycle reads at most `feedPagesPerCycle` feed pages and
   `listingPagesPerCycle` listing pages (200 each). The feed's cursor is stored
   with each page, and the listings read so far stay with the engine, so the
@@ -289,7 +298,8 @@ Profile close waits for the running cycle before the store closes.
   connection's listing has not
   ended nothing is sent. A listing kept for longer than the time between two
   checks, or from another epoch, starts again; so does one after the app was
-  closed.
+  closed. A record settled after a listing began is not marked missing by that
+  check: it may not be in what was listed before.
 - Use the server's version asks the server like a cycle does (one sign-in
   refresh after a 401). When the server no longer holds the record the answer
   is `noServerRecord`, and when it refuses, `failed`: the copy kept aside is
@@ -329,6 +339,9 @@ Profile close waits for the running cycle before the store closes.
     read. When another phone made the same record meanwhile (a derived ID, such
     as a goal for the same muscle), the delete goes out without a base and the
     server decides.
+  - A record deleted on the phone whose live server copy cannot be applied (a
+    body this app cannot read in full, or a malformed one) stays deleted on the
+    phone and live on the server, and no list shows its mark.
   - A new goal for a muscle with no stored row cannot be held while its first
     save runs, so a server copy for the same muscle that arrives in that moment
     can make the save fail with a conflict.
