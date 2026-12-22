@@ -107,8 +107,10 @@ build-apk-supported:
 # the notification trace and ALKION_TIMING=1 the startup and frame timing log.
 # ALKION_WAVE_STEPS (0, 2, 5 or 10) sets the background's steps a second and
 # ALKION_FIGURE_FADE=1 fades it out at the body figure, for the phone record of
-# docs/plans/2026-12-22-live-today-waves.md.
-LOCAL_TEST_DEFINES = $(if $(filter 1,$(ALKION_NOTIFICATION_TRACE)), --dart-define=ALKION_NOTIFICATION_TRACE=true)$(if $(filter 1,$(ALKION_TIMING)), --dart-define=ALKION_TIMING=true)$(if $(filter 0 2 5 10,$(ALKION_WAVE_STEPS)), --dart-define=ALKION_WAVE_STEPS=$(firstword $(filter 0 2 5 10,$(ALKION_WAVE_STEPS))))$(if $(filter 1,$(ALKION_FIGURE_FADE)), --dart-define=ALKION_FIGURE_FADE=true)
+# docs/plans/2026-12-22-live-today-waves.md. Any other value of these two stops
+# the route.
+one_of = $(if $(strip $($1)),$(if $(filter-out $2,$($1))$(word 2,$($1)),$(error Set $1 to one of: $2)))
+LOCAL_TEST_DEFINES = $(call one_of,ALKION_WAVE_STEPS,0 2 5 10)$(call one_of,ALKION_FIGURE_FADE,0 1)$(if $(filter 1,$(ALKION_NOTIFICATION_TRACE)), --dart-define=ALKION_NOTIFICATION_TRACE=true)$(if $(filter 1,$(ALKION_TIMING)), --dart-define=ALKION_TIMING=true)$(if $(filter 0 2 5 10,$(ALKION_WAVE_STEPS)), --dart-define=ALKION_WAVE_STEPS=$(strip $(ALKION_WAVE_STEPS)))$(if $(filter 1,$(ALKION_FIGURE_FADE)), --dart-define=ALKION_FIGURE_FADE=true)
 # Release-mode ARM64 Dev APK signed with the disposable debug certificate only.
 # ALKION_PRIVATE_BODY_ASSETS=1 adds the verified staged body models.
 # ANDROID_NDK_DIR is the Flutter-pinned NDK the APK verifier strips with.

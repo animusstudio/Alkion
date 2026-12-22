@@ -134,5 +134,30 @@ void main() {
         expect(File(marker).existsSync(), isFalse, reason: hostile);
       }
     });
+
+    test('a background setting outside its values stops the local test '
+        'routes', () {
+      const values = {
+        'ALKION_WAVE_STEPS': ('0 2 5 10', ['3', '2 5', '10'], 2),
+        'ALKION_FIGURE_FADE': ('0 1', ['yes', '2', '0'], 2),
+      };
+      for (final MapEntry(key: name, value: (allowed, tried, wrong))
+          in values.entries) {
+        for (final (i, value) in tried.indexed) {
+          for (final route in ['release', 'profile']) {
+            // An allowed value goes on to the route's own first guard.
+            final r = _make('build-apk-local-test-$route', {name: value});
+            expect(r.exitCode, 2, reason: '$name=$value');
+            expect(
+              r.stderr,
+              i < wrong
+                  ? contains('Set $name to one of: $allowed.')
+                  : contains('Set ALKION_LOCAL_${route.toUpperCase()}_TEST=1'),
+              reason: '$name=$value',
+            );
+          }
+        }
+      }
+    });
   });
 }
