@@ -131,3 +131,5 @@ D2 does not see: a watch's later emissions after a write (the store re-runs the 
 **A4 as met.** The proof of A4 is the 300 ms of work, which fails in every run. A 300 ms wall-clock spin under the quota does about 70 ms of work and passes; a stall in which the isolate only waits is not counted. The owner decides whether that limit stands.
 
 **A5 at `43253fe1`:** `make -C app analyze` clean, `make -C app format` clean, `make -C app test` 5951 passed, 3 skipped, 0 failed (7:24, unconstrained, one run). A6 waits for the runs of D7.
+
+**After merging main (`2f97afdd`) in, at `7d5933e3`:** `make -C app analyze` clean, `make -C app format` clean, `make -C app test` 5984 passed, 4 skipped, 0 failed (7:45, one run). The range review passed with no blocking finding.
