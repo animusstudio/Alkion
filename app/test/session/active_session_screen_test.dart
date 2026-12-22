@@ -1588,6 +1588,48 @@ void main() {
     );
   }
 
+  testWidgets('a warm-up is not compared with the last working set', (
+    tester,
+  ) async {
+    real.setPhone(tester, width: 412);
+    final controller = ActiveSessionController();
+    addTearDown(controller.dispose);
+    final warm = _typedSet(
+      'typed-warm',
+      _typedEvidence(load: '40', unit: 'kg'),
+      warmup: true,
+    );
+    final work = _typedSet(
+      'typed-work',
+      _typedEvidence(load: '60', unit: 'kg'),
+    );
+    final block = _block(warm: [warm], work: [work])
+      ..catalogSelection = work.catalog!.selection;
+    block.catalogLastMetrics[work.catalog!.selection.compatibilityKey] =
+        _typedEvidence(load: '57.5', unit: 'kg').metrics;
+    controller.seedForTest(_draftWith([block]));
+    controller.focusSet(warm);
+    await tester.pumpWidget(_harness(controller));
+    await tester.pump(const Duration(milliseconds: 400));
+    final change = find.byKey(const Key('set-field-change'));
+    final reference = find.byKey(const Key('catalog-last-reference'));
+    // The ruler stands in the same place for both kinds of set.
+    double rulerTop() =>
+        tester.getTopLeft(find.byType(RulerPicker).first).dy -
+        tester.getTopLeft(find.byType(LiveSetCard)).dy;
+    expect(reference, findsOneWidget);
+    expect(change, findsNothing);
+    final top = rulerTop();
+    controller.focusSet(work);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('+2.5 vs last time'), findsOneWidget);
+    expect(find.text('same as last time'), findsOneWidget);
+    expect(reference, findsOneWidget);
+    expect(rulerTop(), closeTo(top, .5));
+    await _teardown(tester);
+  });
+
   // Plan 2026-12-18 D3, A5.
   testWidgets('a catalog set without history has no last line: the '
       'first-time line stands where it would be', (tester) async {

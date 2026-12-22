@@ -1373,7 +1373,8 @@ class _LiveCatalogEditor extends StatefulWidget {
     required this.unit,
   });
 
-  /// Holds the last session's values, the ones the "last" line names.
+  /// Holds the last session's values, the ones the "last" line names: always
+  /// a working set's, so a warm-up is not compared with them.
   final BlockState block;
 
   final SetState set;
@@ -1405,9 +1406,12 @@ class _LiveCatalogEditorState extends State<_LiveCatalogEditor>
     return CatalogSetValuesEditor(
       evidence: set.catalog!,
       unit: widget.unit,
-      last: widget
-          .block
-          .catalogLastMetrics[set.catalog!.selection.compatibilityKey],
+      last: set.isWarmup
+          ? null
+          : widget.block.catalogLastMetrics[set
+                .catalog!
+                .selection
+                .compatibilityKey],
       enabled: _enabled,
       onMetricChanged: (metric, text, quantityUnit) =>
           controller.updateCatalogMetric(

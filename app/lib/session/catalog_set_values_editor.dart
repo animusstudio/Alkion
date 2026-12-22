@@ -34,7 +34,7 @@ class CatalogSetValuesEditor extends StatefulWidget {
   final void Function(String metric, String text, String unit) onMetricChanged;
 
   /// The metrics the set's "last" line names, which each value is compared
-  /// with. Null: no last time, or a set that shows no such line.
+  /// with. Null: no last time, a warm-up, or a set that shows no such line.
   final Map<String, CatalogMetricEvidence>? last;
   final bool enabled;
 
