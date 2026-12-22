@@ -380,12 +380,13 @@ List<String> restoreViolations({
     for (final table in {...backup.tables.keys, ...previous.tables.keys}) {
       if (table == 'profile_state' || table == 'schema_migrations') continue;
       if (syncStateTables.contains(table)) continue;
-      // What migration 10 derives again when a backup from before it opens.
+      // What migration 10 derives again when a backup from before it opens:
+      // not a finish time a server record brought, which names no operation.
       final derived = !backup.tables.containsKey(table);
       bool notWork(Map<String, Object?> row) =>
           _connectionRecord(table, row) ||
           derived &&
-              (table == 'sync_finish_times' ||
+              (table == 'sync_finish_times' && row['operation_id'] != null ||
                   table == 'sync_setting_revisions' &&
                       row['origin'] == 'migration');
       final before = {

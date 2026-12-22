@@ -1602,14 +1602,16 @@ _Plan _reconcile(
 /// Rows that are not work, so never compared (sync engine E11): the sync
 /// connection record, which a restore drops with the sync state, and when
 /// the backup predates migration 10, what that migration derives again when
-/// the restored generation opens (the finish times, from the journal the
-/// backup holds, and the settings it seeds from their stored values).
+/// the restored generation opens (the finish times of this phone's own
+/// finishes, from the journal the backup holds, and the settings it seeds
+/// from their stored values). A finish time a server record brought names
+/// no operation and cannot be derived again: it is compared like any row.
 bool _notWork(String table, Map<String, Object?> row, bool backupHasTable) =>
     (table == 'local_state' &&
         row['state_kind'] == 'semanticSetting' &&
         row['state_key'] == syncConnectionStateKey) ||
     (!backupHasTable &&
-        (table == 'sync_finish_times' ||
+        ((table == 'sync_finish_times' && row['operation_id'] != null) ||
             (table == 'sync_setting_revisions' &&
                 row['origin'] == 'migration')));
 

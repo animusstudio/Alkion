@@ -252,6 +252,62 @@ void main() {
     );
   });
 
+  test('a schema-9 backup restored over the same profile keeps for review '
+      'a finish time a server record brought since: no operation of the '
+      'backup derives it again', () async {
+    final source = await Directory(p.join(temp.path, 'brought')).create();
+    var store = await openAt(source, 9);
+    final BackupReceipt receipt;
+    try {
+      await seedSyncProfile(store);
+      receipt = await backup(store, 'brought');
+    } finally {
+      await store.close();
+    }
+    store = await proof.openStore(source);
+    final CoveredState previous;
+    try {
+      await StoreSyncStorage(store).transaction(
+        (sync, _) => sync.recordFinishTime(
+          const FinishTimeEvidence('server-w1', {
+            'finished_at': '2026-12-01T10:00:00.000Z',
+          }),
+        ),
+      );
+      expect(
+        (await _rows(
+          store,
+          'sync_finish_times',
+        )).map((r) => [r['workout_id'], r['operation_id'] == null]),
+        [
+          ['timed-w1', false],
+          ['timed-w2', false],
+          ['server-w1', true],
+        ],
+      );
+      previous = await proof.coveredOf(store);
+    } finally {
+      await store.close();
+    }
+    final outcome = await RestoreService(
+      proof.supportRootOf(source),
+      workDirectory: temp,
+    ).restore(File(receipt.path));
+    expect(outcome.reconciliation['newer_work'], 'retained_for_review');
+    expect(outcome.reconciliation['counts'], {
+      'sync_finish_times.newer_than_backup': 1,
+    });
+    expect(
+      proof.restoreViolations(
+        backup: receipt.verified.facts.state,
+        previous: previous,
+        restored: await restoredState(source, outcome),
+        intent: outcome.intent,
+      ),
+      isEmpty,
+    );
+  });
+
   test('E11: a backup at 10 of a connected profile carries no sync state '
       'and no connection record; restored fresh or over the profile, it '
       'starts unconnected with the user\'s data, settings history, origins '
