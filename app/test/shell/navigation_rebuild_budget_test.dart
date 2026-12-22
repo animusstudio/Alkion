@@ -16,6 +16,7 @@ import 'package:alkion/shell/session_indicator.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/shell/w_tab_bar.dart';
 import 'package:alkion/ui/progress_screen.dart';
+import 'package:alkion/ui/character_body.dart';
 import 'package:alkion/ui/today_screen.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/util/dates.dart';
@@ -674,6 +675,52 @@ void main() {
     );
     await settleReal(tester, ticks: 10);
     expect(targets.evaluate().isNotEmpty, !shown);
+    await app.close(tester);
+  });
+
+  testWidgets('no body view lives under the live workout; Today makes one '
+      'when it shows again', (tester) async {
+    final app = _App();
+    await app.open(tester);
+    setPhone(tester, width: 420, height: 2600);
+    final bodies = find.byType(CharacterBody, skipOffstage: false);
+    Finder resume() => find.text('Resume workout', skipOffstage: false);
+    final start = find.byKey(const Key('today-start'));
+    await settleUntilFound(tester, start, where: 'Today');
+    await settleReal(tester, ticks: 10);
+    expect(bodies, findsOneWidget);
+    await tester.ensureVisible(start);
+    await settleReal(tester, ticks: 2);
+    await tester.tap(start);
+    for (
+      var i = 0;
+      i < 200 && find.byType(ActiveSessionScreen).evaluate().isEmpty;
+      i++
+    ) {
+      await settleReal(tester, ticks: 1);
+    }
+    await settleReal(tester, ticks: 10);
+    // The hero is there under the route, without its figure.
+    expect(resume(), findsOneWidget);
+    expect(bodies, findsNothing);
+
+    // Twice: the first time the hero was never on screen before.
+    for (var i = 0; i < 2; i++) {
+      appNavigatorKey.currentState!.pop();
+      await settleReal(tester, ticks: 10);
+      expect(bodies, findsOneWidget);
+      final top = tester.getTopLeft(resume()).dy;
+      await tester.tap(resume());
+      await settleReal(tester, ticks: 10);
+      expect(find.byType(ActiveSessionScreen), findsOneWidget);
+      expect(bodies, findsNothing);
+      expect(tester.getTopLeft(resume()).dy, top);
+    }
+    appNavigatorKey.currentState!.pop();
+    await settleReal(tester, ticks: 10);
+    // Another tab hides Today: its body goes too.
+    await app.tab(tester, 4);
+    expect(bodies, findsNothing);
     await app.close(tester);
   });
 

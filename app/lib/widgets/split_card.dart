@@ -31,7 +31,7 @@ const _heroFigureWidth = 240.0;
 /// The muscles the hero lists.
 const _heroMuscles = 4;
 
-const _titleLines = 4, _stateLines = 3, _messageLines = 5;
+const _titleLines = 4, _stateLines = 4, _messageLines = 5;
 
 /// A long word in the title shrinks this far before it is cut.
 const _titleMinScale = .6;
@@ -45,14 +45,19 @@ TextStyle _stateStyle([Color? color]) =>
 TextStyle _lineStyle([Color? color]) =>
     WorkoutType.body(size: 14, color: color);
 
-bool _heroStacked(BuildContext context, double width) =>
-    splitOverviewStacked(context, width - 2 * AppSpacing.pad);
+/// Whether the hero on a screen [width] wide stacks the figure under its
+/// text: from about 1.33 times the normal text size, earlier than the other
+/// overviews ([splitOverviewStacked]), because its larger figure leaves too
+/// little room for a long word beside it.
+bool heroStacked(BuildContext context, double width) =>
+    width - 2 * AppSpacing.pad < 240 ||
+    MediaQuery.textScalerOf(context).scale(12) > 16;
 
 /// The hero figure's width on a screen [width] wide. Beside the info it takes
 /// what the info column leaves, up to the screen's end edge; stacked under
 /// the info it is the size every other screen shows.
 double heroFigureWidth(BuildContext context, double width) {
-  if (_heroStacked(context, width)) {
+  if (heroStacked(context, width)) {
     return max(1, min(BodyFigure.largeWidth, width - 2 * AppSpacing.pad));
   }
   return (width - AppSpacing.pad - _figureGap - _heroInfoWidth).clamp(
@@ -63,7 +68,12 @@ double heroFigureWidth(BuildContext context, double width) {
 
 /// The lines above the muscles, for measuring: the same texts the layout
 /// draws. [lineLines] is how many lines [line] may take.
-typedef HeroText = ({String title, String? state, String line, int lineLines});
+typedef HeroText = ({
+  String title,
+  String? state,
+  InlineSpan line,
+  int lineLines,
+});
 
 /// The height a [HeroLayout] on a screen [width] wide needs for [text]. It
 /// always leaves room for four muscles, so a workload that arrives, or has
@@ -74,7 +84,7 @@ double heroHeight(
   HeroText text, {
   bool muscles = true,
 }) {
-  final stacked = _heroStacked(context, width);
+  final stacked = heroStacked(context, width);
   final figureWidth = heroFigureWidth(context, width);
   final figureHeight = BodyFigure.artHeightFor(figureWidth);
   final space =
@@ -90,7 +100,13 @@ double heroHeight(
       (text.state == null
           ? 0
           : height(text.state!, _stateStyle(), _stateLines) + _stateGap) +
-      height(text.line, _lineStyle(), text.lineLines) +
+      spanHeight(
+        context,
+        text.line,
+        _lineStyle(),
+        lines: text.lineLines,
+        space: space,
+      ) +
       (muscles
           ? _musclesGap +
                 [
@@ -163,7 +179,7 @@ class _HeroLayoutState extends State<HeroLayout> {
         widget.workload ?? WorkoutWorkload.loading(WorkoutWorkloadMode.planned);
     return LayoutBuilder(
       builder: (context, box) {
-        final stacked = _heroStacked(context, box.maxWidth);
+        final stacked = heroStacked(context, box.maxWidth);
         final width = heroFigureWidth(context, box.maxWidth);
         Widget figureFor(bool shown) => shown
             ? BodyFigure(
@@ -172,6 +188,8 @@ class _HeroLayoutState extends State<HeroLayout> {
                 width: width,
                 workload: workload,
                 controller: _figure,
+                // Drags beside the body swipe the day pages.
+                turnFraction: .5,
                 // The figure sits on the page: its box takes `bg`.
                 background: t.bg,
               )
@@ -431,7 +449,7 @@ double splitPagerHeight(
   var tallest = heroHeight(context, width, (
     title: l.todayCustomSession,
     state: null,
-    line: l.plainTodayEmptyWorkout,
+    line: TextSpan(text: l.plainTodayEmptyWorkout),
     lineLines: _messageLines,
   ), muscles: false);
   for (final entry in days) {
@@ -442,7 +460,7 @@ double splitPagerHeight(
         heroHeight(context, width, (
           title: entry.day.name,
           state: _dayState(context, entry.day, next: next),
-          line: l.todayExerciseCount(entry.exerciseCount),
+          line: TextSpan(text: l.todayExerciseCount(entry.exerciseCount)),
           lineLines: 1,
         )),
       );

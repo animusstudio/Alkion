@@ -104,13 +104,19 @@ class BodyFigure extends StatefulWidget {
     this.background,
     this.introKey,
     this.controller,
-  });
+    this.turnFraction = 1,
+  }) : assert(turnFraction > 0 && turnFraction <= 1);
   final WorkoutWorkload workload;
   final bool visible;
 
   /// When given, the host draws the workload entry and opens it here: the
   /// figure is the artwork alone, [artHeightFor] tall, with no pill below.
   final BodyFigureController? controller;
+
+  /// The centred share of the width where a horizontal drag turns the figure.
+  /// A host inside a pager narrows it, so that a drag beside the body still
+  /// swipes the page. A tap opens the sheet anywhere on the artwork.
+  final double turnFraction;
 
   /// The artwork turns once, slowly, when it first appears, then holds still.
   /// Figures sharing this key in one route share that one turn: a host that
@@ -246,6 +252,7 @@ class _BodyFigureState extends State<BodyFigure> {
                         intro: _claimIntro(),
                         onIntroStarted: _recordIntro,
                         compact: true,
+                        turnFraction: widget.turnFraction,
                         size: Size(width, artHeight),
                         background: widget.background ?? context.tokens.surface,
                       ),
@@ -542,6 +549,7 @@ class _BodyArtwork extends StatefulWidget {
     required this.background,
     required this.intro,
     this.onIntroStarted,
+    this.turnFraction = 1,
   });
   final WorkoutWorkload workload;
   final bool visible;
@@ -554,6 +562,9 @@ class _BodyArtwork extends StatefulWidget {
   final VoidCallback? onIntroStarted;
   final Size size;
   final Color background;
+
+  /// See [BodyFigure.turnFraction].
+  final double turnFraction;
 
   @override
   State<_BodyArtwork> createState() => _BodyArtworkState();
@@ -707,13 +718,30 @@ class _BodyArtworkState extends State<_BodyArtwork> {
     // A horizontal-only recognizer wins the enclosing split pager when the
     // gesture starts on artwork, while leaving vertical scrolling to the list.
     // Both sizes use the same native controller; rotateBy also ends the intro turn.
-    final interactiveArt = GestureDetector(
+    Widget turnArea({Widget? child}) => GestureDetector(
       behavior: HitTestBehavior.opaque,
       onHorizontalDragStart: (_) => _controller.pause(),
       onHorizontalDragUpdate: (details) =>
           _controller.rotateBy(details.delta.dx * .009),
-      child: art,
+      child: child,
     );
+    final interactiveArt = widget.turnFraction == 1
+        ? turnArea(child: art)
+        : Stack(
+            children: [
+              art,
+              Positioned.fill(
+                child: Center(
+                  child: FractionallySizedBox(
+                    key: const Key('body-turn-area'),
+                    widthFactor: widget.turnFraction,
+                    heightFactor: 1,
+                    child: turnArea(),
+                  ),
+                ),
+              ),
+            ],
+          );
     if (widget.compact) return interactiveArt;
     // Drag turns the close-up; the only control is Reload after a failure.
     return Column(

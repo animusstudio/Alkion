@@ -12,11 +12,26 @@ double labelHeight(
   TextStyle style, {
   int lines = 1,
   required double space,
+}) => spanHeight(
+  context,
+  TextSpan(text: text),
+  style,
+  lines: lines,
+  space: space,
+);
+
+/// [labelHeight] of a label of several styled runs over [style].
+double spanHeight(
+  BuildContext context,
+  InlineSpan span,
+  TextStyle style, {
+  int lines = 1,
+  required double space,
 }) {
   final painter = TextPainter(
     text: TextSpan(
-      text: text,
       style: DefaultTextStyle.of(context).style.merge(style),
+      children: [span],
     ),
     textDirection: Directionality.of(context),
     textScaler: MediaQuery.textScalerOf(context),

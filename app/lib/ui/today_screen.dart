@@ -1201,7 +1201,7 @@ class _SplitCardSkeleton extends StatelessWidget {
     builder: (context, box) {
       const pad = AppSpacing.pad;
       final figureWidth = heroFigureWidth(context, box.maxWidth);
-      final stacked = splitOverviewStacked(context, box.maxWidth - 2 * pad);
+      final stacked = heroStacked(context, box.maxWidth);
       final text = GlyphSkeleton.blocks(const [
         GlyphBlock(26, widthFactor: .85),
         GlyphBlock(12, widthFactor: .4, gap: 12),
@@ -1279,6 +1279,9 @@ class _ResumeHeroState extends State<_ResumeHero> {
   /// otherwise recompute it.
   ActiveWorkloadProjection? _done;
   WorkoutWorkload? _doneWorkload;
+
+  /// Whether this route is on screen: false while another one, such as the
+  /// live workout, covers it. The figure, a native view, exists only then.
   bool _shown = true;
 
   @override
@@ -1343,8 +1346,8 @@ class _ResumeHeroState extends State<_ResumeHero> {
               minHeight: heroHeight(context, box.maxWidth, (
                 title: widget.title,
                 state: l.todayActiveNow,
-                line: '0',
-                lineLines: 1,
+                line: _ResumeClock.longest(context, widget.controller),
+                lineLines: _ResumeClock.maxLines,
               )),
             ),
             child: HeroLayout(
@@ -1352,7 +1355,7 @@ class _ResumeHeroState extends State<_ResumeHero> {
               state: l.todayActiveNow,
               line: _ResumeClock(controller: widget.controller),
               workload: widget.planned ?? _doneWorkload,
-              bodyVisible: widget.visible,
+              bodyVisible: widget.visible && _shown,
               bodyVisibility: widget.visibility,
             ),
           ),
@@ -1373,11 +1376,66 @@ class _ResumeHeroState extends State<_ResumeHero> {
 }
 
 /// The running workout's line: how long it has run, or the rest left, and
-/// the sets done. Its own 1 s ticker rebuilds only this line.
+/// the sets done. Its own 1 s ticker rebuilds only this line. It keeps the
+/// height of [longest], so a rest starting or ending moves nothing below.
 class _ResumeClock extends StatefulWidget {
   const _ResumeClock({required this.controller});
 
   final ActiveSessionController controller;
+
+  static const maxLines = 2;
+  static TextStyle _style([Color? color]) =>
+      WorkoutType.body(size: 14, color: color);
+
+  /// The line with its longest rest, as the live workout would start one:
+  /// the words around the time, its digits (minutes take two from ten on) and
+  /// every set done.
+  static InlineSpan longest(
+    BuildContext context,
+    ActiveSessionController controller,
+  ) {
+    final settings = Provider.of<SettingsService?>(context, listen: false);
+    var rest = controller.restTotal;
+    for (final block in controller.draft.blocks) {
+      rest = max(
+        rest,
+        block.exercise.defaultRestSeconds ??
+            (block.exercise.compound
+                ? settings?.restCompoundSeconds
+                : settings?.restIsolationSeconds) ??
+            0,
+      );
+    }
+    final l = AppLocalizations.of(context);
+    return _span(
+      l,
+      time: l.todayRestTimer(rest < 600 ? '0:00' : '00:00'),
+      done: controller.totalWork,
+      total: controller.totalWork,
+    );
+  }
+
+  /// [time], then the sets; no sets are counted while there are none. Only
+  /// the gap between the two breaks onto a second line.
+  static InlineSpan _span(
+    AppLocalizations l, {
+    required String time,
+    Color? timeColor,
+    required int done,
+    required int total,
+  }) => TextSpan(
+    children: [
+      TextSpan(
+        text: time.replaceAll(' ', '\u00a0'),
+        style: WorkoutType.mono(size: 14, color: timeColor),
+      ),
+      if (total > 0)
+        TextSpan(
+          text:
+              ' · ${l.sessionSetsProgress(done, total).replaceAll(' ', '\u00a0')}',
+        ),
+    ],
+  );
 
   @override
   State<_ResumeClock> createState() => _ResumeClockState();
@@ -1447,33 +1505,31 @@ class _ResumeClockState extends State<_ResumeClock> {
         ? 0
         : controller.restTotal - now.difference(restStart).inSeconds;
     final resting = restRemaining > 0;
-    final total = controller.totalWork;
-    return FitLabel.rich(
-      TextSpan(
-        children: [
-          TextSpan(
-            text: resting
-                ? l
-                      .todayRestTimer(
-                        fmtClock(Duration(seconds: restRemaining)),
-                      )
-                      .replaceAll(' ', '\u00a0')
-                : fmtClock(now.difference(draft.startedAt)),
-            style: WorkoutType.mono(
-              size: 14,
-              color: resting ? tokens.accentText : tokens.text,
-            ),
+    return LayoutBuilder(
+      builder: (context, box) => ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: spanHeight(
+            context,
+            _ResumeClock.longest(context, controller),
+            _ResumeClock._style(),
+            lines: _ResumeClock.maxLines,
+            space: box.maxWidth,
           ),
-          // An empty workout has no sets to count yet.
-          if (total > 0)
-            TextSpan(
-              text:
-                  ' · ${l.sessionSetsProgress(controller.doneWork, total).replaceAll(' ', '\u00a0')}',
-            ),
-        ],
+        ),
+        child: FitLabel.rich(
+          _ResumeClock._span(
+            l,
+            time: resting
+                ? l.todayRestTimer(fmtClock(Duration(seconds: restRemaining)))
+                : fmtClock(now.difference(draft.startedAt)),
+            timeColor: resting ? tokens.accentText : tokens.text,
+            done: controller.doneWork,
+            total: controller.totalWork,
+          ),
+          maxLines: _ResumeClock.maxLines,
+          style: _ResumeClock._style(tokens.dim),
+        ),
       ),
-      maxLines: 2,
-      style: WorkoutType.body(size: 14, color: tokens.dim),
     );
   }
 }

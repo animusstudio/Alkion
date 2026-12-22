@@ -12,6 +12,7 @@ import 'package:alkion/util/dates.dart';
 import 'package:alkion/widgets/card.dart';
 import 'package:alkion/widgets/dot_chart.dart';
 import 'package:alkion/widgets/fit_label.dart';
+import 'package:alkion/widgets/plan_form.dart';
 import 'package:alkion/widgets/split_card.dart';
 import 'package:alkion/widgets/volume_bars.dart';
 import 'package:flutter/material.dart';
@@ -419,6 +420,45 @@ void main() {
         'Today running 320dp 2.0x $code',
       );
       controller.setRestRaw(null, 0);
+      harness.manager.clear();
+      await settleReal(tester, ticks: 4);
+      await harness.unmount(tester);
+    });
+  }
+
+  for (final code in ['en', 'it', 'de', 'es']) {
+    testWidgets('a rest starting or ending moves nothing in the running hero '
+        '($code)', (tester) async {
+      setPhone(tester, width: 320, height: 2000);
+      await harness.open(tester, catalog: _mapped, seed: _seedMapped);
+      await _openToday(tester, harness, locale: Locale(code));
+      final controller = await _run(tester, harness, dayId: 'd1');
+      final l = lookupAppLocalizations(Locale(code));
+      for (final (width, scale) in [
+        (320.0, 1.0),
+        (360.0, 1.0),
+        (412.0, 1.0),
+        (320.0, 1.3),
+        (412.0, 1.3),
+        (320.0, 2.0),
+      ]) {
+        setPhone(tester, width: width, height: 2000, textScale: scale);
+        await tester.pump();
+        (double, double) tops() => (
+          tester.getTopLeft(find.byKey(const Key('body-workload-entry'))).dy,
+          tester
+              .getTopLeft(find.widgetWithText(PrimaryBtn, l.todayResumeWorkout))
+              .dy,
+        );
+        final running = tops();
+        controller.setRestRaw(DateTime.now(), 90);
+        await tester.pump(const Duration(seconds: 1));
+        expect(_clockLine(tester), contains('1:'));
+        expect(tops(), running, reason: '$width ${scale}x');
+        controller.setRestRaw(null, 0);
+        await tester.pump(const Duration(seconds: 1));
+        expect(tops(), running, reason: '$width ${scale}x');
+      }
       harness.manager.clear();
       await settleReal(tester, ticks: 4);
       await harness.unmount(tester);

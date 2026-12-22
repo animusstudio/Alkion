@@ -124,8 +124,102 @@ void _expectFigureClear(WidgetTester tester) {
   expect(checked, greaterThan(0));
 }
 
+/// No label of the shown page is cut.
+void _expectNothingCut(WidgetTester tester, String where) {
+  final screen = tester.view.physicalSize.width;
+  var checked = 0;
+  for (final element
+      in find
+          .descendant(
+            of: find.byType(HeroLayout),
+            matching: find.byType(FitLabel),
+          )
+          .evaluate()) {
+    final label = tester.renderObject<RenderFitLabel>(
+      find.descendant(
+        of: find.byElementPredicate((e) => e == element),
+        matching: find.byWidgetPredicate(
+          (w) => w.runtimeType.toString() == '_FitScope',
+        ),
+      ),
+    );
+    if (label.localToGlobal(Offset.zero).dx >= screen) continue;
+    final text = (element.widget as FitLabel).text;
+    expect(label.ellipsized, isFalse, reason: '"$text" at $where');
+    checked++;
+  }
+  expect(checked, greaterThan(0));
+}
+
 void main() {
   setUpAll(preloadAppFonts);
+
+  testWidgets('a fling beside the body changes the day and a drag on it turns '
+      'the figure', (tester) async {
+    await _pump(tester, page: 0, width: 412);
+    double? page() =>
+        tester.widget<PageView>(find.byType(PageView)).controller!.page;
+    final figure = tester.getRect(find.byType(BodyFigure));
+    final body = tester
+        .widget<CharacterBody>(find.byType(CharacterBody))
+        .controller;
+    final strip = tester.getRect(find.byKey(const Key('body-turn-area')));
+    expect(strip.width, figure.width / 2);
+    expect(strip.center, figure.center);
+
+    await tester.dragFrom(figure.center, const Offset(-90, 0));
+    await tester.pumpAndSettle();
+    expect(page(), 0);
+    expect(body.yaw, isNot(0));
+
+    await tester.flingFrom(
+      Offset(figure.right - 10, figure.center.dy),
+      const Offset(-150, 0),
+      1000,
+    );
+    await tester.pumpAndSettle();
+    expect(page(), 1);
+    final next = tester.getRect(find.byType(BodyFigure));
+    await tester.flingFrom(
+      Offset(next.left + 10, next.center.dy),
+      const Offset(150, 0),
+      1000,
+    );
+    await tester.pumpAndSettle();
+    expect(page(), 0);
+
+    // A tap opens the workload anywhere on the artwork, beside the strip too.
+    await tester.tapAt(Offset(figure.left + 10, figure.center.dy));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+  });
+
+  for (final (scale, stacked) in [(1.3, false), (1.5, true), (2.0, true)]) {
+    for (final code in ['en', 'de', 'es', 'it']) {
+      testWidgets('no text is cut at ${scale}x in $code', (tester) async {
+        for (final width in [320.0, 360.0, 412.0]) {
+          for (final page in [0, 1, 2]) {
+            await tester.pumpWidget(const SizedBox());
+            await _pump(
+              tester,
+              page: page,
+              width: width,
+              scale: scale,
+              locale: Locale(code),
+            );
+            final where = '${width.round()}dp page $page';
+            expect(tester.takeException(), isNull, reason: where);
+            expect(
+              heroStacked(tester.element(find.byType(HeroLayout)), width),
+              stacked,
+            );
+            _expectNothingCut(tester, where);
+            _expectFigureClear(tester);
+          }
+        }
+      });
+    }
+  }
 
   testWidgets('the German Custom-only slide fits at 320dp', (tester) async {
     await _pump(
@@ -269,7 +363,7 @@ void main() {
         expect(tester.takeException(), isNull);
         final context = tester.element(find.byType(SplitCard));
         final card = tester.getSize(find.byType(SplitCard));
-        expect(splitOverviewStacked(context, card.width - 32), stacked);
+        expect(heroStacked(context, card.width), stacked);
         // The shared measure matches the hero, long name included.
         expect(splitCardHeight(context, card.width, days), card.height);
         if (identical(days, typical)) {
