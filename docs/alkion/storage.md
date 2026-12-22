@@ -346,8 +346,10 @@ and stay readable, and the immutability triggers are unchanged.
   (lowercase hex) in the same `compatibilityKey` field. A session revision's
   derivations are written together, so one session never mixes forms. Older
   rows keep the raw key. Any Dart comparison of a stored key goes through
-  `sameCatalogCompatibilityKey`, which accepts either form; in-memory grouping
-  of selections keeps the raw key. SQL keeps counting distinct values per
+  `sameCatalogCompatibilityKey`, which accepts either form. The key names the
+  exact context a set was made in, bundle included; sets are compared by the
+  selection's `setupKey`, which is never stored, so a PR can be decided over
+  several exact contexts of one setup. SQL keeps counting distinct values per
   session.
 - **Compact finish recovery.** A finish's `recovery` snapshot carries its
   draft in the recovery form (`SessionDraft.toRecoveryJson`): each block's

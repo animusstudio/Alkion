@@ -86,11 +86,33 @@ export digest, refuses extra files, symlinks and any key outside the public
 schemas, screens the free text, and replaces `app/assets/catalog/` by a swap that
 rolls back on failure. It copies the export byte for byte and edits nothing.
 `verify-catalog-bundle` re-checks the committed folder against the approved pair.
-Importing a different pair also means changing the three constants above in the
-same change, then updating the counts in this page, the notices and the
-acceptance record. A new export file needs a loader change, because the reader
-accepts only the listed public file layout. `pubspec.yaml` declares
-`assets/catalog/` and `assets/catalog/schemas/`.
+Importing a different pair also means changing the three constants above first
+(the import reads them from the Makefile), then in the same change:
+
+- the counts in this page and in `test/catalog/real_public_bundle_test.dart`;
+- the two rows `test/catalog/catalog_load_record.dart` names in its header;
+- the artwork review page, `python3 app/tool/prepare_artwork_library.py --write`
+  ([exercise media](exercise-media.md#numbered-local-review-library)); and
+- the names it replaces, added to `test/fixtures/catalog_earlier_names.txt` when a
+  published bundle showed them.
+
+An exercise whose execution or measurement definition changes in any way (load
+policy, conventions, metrics) needs a new variant revision in the export: sets are
+compared across bundles by what a selection records, and it does not record the
+definition. Check the pair before committing, with a copy of the published
+`app/assets/catalog/`:
+
+```sh
+EARLIER_CATALOG_BUNDLE=/absolute/path/to/earlier/catalog \
+  make -C app test TEST=tool/catalog_bundle_change_test.dart
+```
+
+It fails on a change without a new revision, and on a synthetic history of four
+years that does not continue in the new bundle.
+
+A new export file needs a loader change, because the reader accepts only the
+listed public file layout. `pubspec.yaml` declares `assets/catalog/` and
+`assets/catalog/schemas/`.
 
 ## What the loader checks
 
@@ -148,7 +170,10 @@ spelling; then direct, canonical and current-language matches). Between equal
 matches the order is: exercises that lead for that query, the general priority
 list, fewer execution details, then the name. The lead and priority lists are
 editorial app code (`app/lib/catalog/catalog_priority.dart`) keyed by variant
-key; they only order matches and never add one. A query that is a browse group's
+key; they only order matches and never add one. For a query with leads, the name
+of another exercise in another language is an ordinary match: `shoulder press`
+leads with the free weights in English and with the machine in Italian, where it
+is the machine's name. A query that is a browse group's
 name or synonym in the interface language, singular or plural, also finds that
 group's target exercises and lists them before exercises that only carry the
 word in their name.
@@ -158,7 +183,8 @@ among equal matches. Recents are read when the query changes, so a pick does not
 move the rows. Where families and collections are offered, up to five exercises
 come first and the families and collections follow. Without a query, lists stay
 alphabetical. `app/test/catalog/catalog_search_order_test.dart` pins the order
-of common English and Italian queries on the bundled catalog.
+of common English and Italian queries on the bundled catalog, and that every name
+an earlier bundle showed still leads to its exercise.
 
 Browse groups come from `browse.json`: 13 muscle groups (chest, back,
 shoulders, biceps, triceps, forearms, quads, hamstrings, glutes, calves, core,
@@ -167,6 +193,48 @@ whole body). Each variant has one classification row with a target, secondary an
 activity group list and a `reviewed` or `unresolved` status; unresolved rows have
 no memberships. This status marks the classification pass, not human review. The
 names are editorial labels and do not translate exercise names.
+
+## Saved data and a new bundle
+
+A saved exercise, plan slot, draft or set holds the selection it was made with:
+the bundle digest, the variant and its revision, the execution digest, the muscle
+pin and the name shown then. A new bundle rewrites none of them.
+
+- A selection from another bundle stays the same catalog exercise while the
+  variant's revision, execution digest and measurement are unchanged: it keeps
+  its picture, setups and muscle groups. Otherwise it shows as a custom exercise
+  with its saved name.
+- It keeps the name it was saved with. The picker shows the new name, and both
+  names find the exercise.
+- Recorded muscles come from the stored pin. New use of the exercise (a workout
+  start, a new plan slot) moves its setup to the new bundle, with a new pin. The
+  current bundle's muscles are shown in Plan and Today, never as recorded ones.
+- Last values, the best load, PRs and the Progress line compare the setup, not the
+  bundle (`CatalogSelectionEvidence.setupKey`): exercise, setup, variant and its
+  revision, execution digest, measurement profile, resistance source and load
+  convention. Stored keys stay the exact `compatibilityKey`
+  ([storage](storage.md)).
+- Favourites and recents are stored per bundle digest. Until the new bundle has
+  its own row it reads the latest earlier one, without the exercises it no longer
+  has. The first change writes the new row; the earlier one is never touched.
+- An exercise that came by sync may name a pin or a revision this phone never
+  received. It still moves on new use when the variant revision, the execution
+  digest and the profile it records are this bundle's. Saved sets and plan slots
+  that name it can be edited and saved, and their muscles stay unknown.
+
+Limits:
+
+- Pins of an earlier bundle cannot be rebuilt. After a reinstall followed by a
+  sync, muscles of sets saved with that bundle stay unknown. A backup keeps them.
+- A phone on an earlier build refuses an exercise another phone has moved, and
+  cannot finish a workout with it, until it is updated: update every phone before
+  the first workout.
+- Two phones on different bundles can move a setup back and forth, once per new
+  use. Such a move can win over a rename made offline on the other phone.
+- A version 1 selection (no execution digest: a development build with an
+  unassessed catalog, or a sync record written that way) compares only within its
+  bundle, so a setup that moves from it starts its last values and best again.
+- Favourites changed in an earlier build after a downgrade stay in its row.
 
 ## Tests
 
