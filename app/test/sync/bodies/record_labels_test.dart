@@ -427,8 +427,12 @@ void main() {
     Future<List<LoggedSet>> setsOf(LocalStore store, String id) =>
         SessionRepository.local(store).setsForSession(id);
 
-    /// Saves [dayId] again as the day editor does, renamed.
-    Future<void> saveDayAgain(LocalStore store, String dayId) async {
+    /// Saves [dayId] again as the day editor does, renamed, or a [copy] of it.
+    Future<void> saveDayAgain(
+      LocalStore store,
+      String dayId, {
+      bool copy = false,
+    }) async {
       final days = DayTemplateRepository.local(store);
       final day = (await days.byId(dayId))!;
       await days.commitPrepared(
@@ -436,7 +440,7 @@ void main() {
           DayDraft(
             name: '${day.name} again',
             weekday: day.scheduledWeekday,
-            localRevision: day.localRevision,
+            localRevision: copy ? null : day.localRevision,
             slots: [
               for (final slot in day.slots)
                 SlotDraft(
@@ -452,7 +456,9 @@ void main() {
                 ),
             ],
           ),
-          id: dayId,
+          id: copy ? null : dayId,
+          cloneId: copy ? dayId : null,
+          cloneRevision: copy ? day.localRevision : null,
         ),
       );
     }
@@ -699,8 +705,7 @@ void main() {
         refusal('catalog_context_mismatch'),
       );
 
-      // Both workouts edited and a set added, both days saved again, also as
-      // a copy.
+      // Both workouts edited and a set added, both days saved again.
       for (final (i, id) in work.workouts.indexed) {
         await editInHistory(b.store, id, '${50 + i}');
         final history = SessionRepository.local(b.store);
@@ -970,6 +975,26 @@ void main() {
       await save(live);
       await corruptPin(b.store, live);
       await expectLater(save(live), refusal('catalog_corrupt_pin'));
+    });
+
+    test('a day can be copied whose slot quotes a setup revision this phone '
+        'never received', () async {
+      final (:a, :b, :day, live: _) = await joinedLate();
+      final days = DayTemplateRepository.local(b.store);
+      final slot = (await days.byId(day))!.slots.single.catalog!;
+      await expectLater(
+        validate(b.store, slot),
+        refusal('catalog_context_mismatch'),
+      );
+      await saveDayAgain(b.store, day, copy: true);
+      final copy = (await days.allDays()).singleWhere(
+        (d) => d.name.endsWith(' again'),
+      );
+      expect(copy.id, isNot(day));
+      expect(copy.slots.single.catalog!.digest, slot.digest);
+      await b.synced();
+      await a.synced();
+      await agree(a, b);
     });
 
     test('a setup that may not move leaves the workout on what its slot '
