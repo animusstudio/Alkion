@@ -226,6 +226,10 @@ class RulerPickerState extends State<RulerPicker>
   final _paints = _TapePaints();
   final List<RulerLabel> _drawn = [];
 
+  /// Where the last paint drew the unit; null without one.
+  @visibleForTesting
+  Rect? unitBounds;
+
   /// The value labels the last paint drew.
   @visibleForTesting
   List<RulerLabel> get drawnLabels => List.unmodifiable(_drawn);
@@ -741,6 +745,7 @@ class RulerPickerState extends State<RulerPicker>
             labels: _labels,
             paints: _paints,
             drawn: _drawn,
+            onUnit: (bounds) => unitBounds = bounds,
             unitLabel: widget.unitLabel,
           ),
         ),
@@ -990,6 +995,7 @@ class _TapePainter extends CustomPainter {
     required this.labels,
     required this.paints,
     required this.drawn,
+    required this.onUnit,
     required this.unitLabel,
   }) : generation = labels.generation,
        // A new closure arrives with every parent build; what matters is
@@ -1013,6 +1019,7 @@ class _TapePainter extends CustomPainter {
 
   /// Filled on each paint with the labels drawn, for tests.
   final List<RulerLabel> drawn;
+  final ValueSetter<Rect> onUnit;
 
   double _x(double v, Size size) =>
       size.width / 2 + (v - position) * pxPerValue;
@@ -1081,10 +1088,10 @@ class _TapePainter extends CustomPainter {
     for (var i = f0; i <= f1; i++) {
       final v = fine.valueAt(i);
       if (_isOn(v, coarse)) continue;
-      final half =
-          divides &&
-          marks.isEven &&
-          ((v - coarse.base) / fine.step).round() % marks == marks ~/ 2;
+      // From where it stands in the step, not from its index: a tape anchored
+      // off the grid has no mark there.
+      final part = ((v - coarse.base) / step) % 1;
+      final half = divides && (part - 0.5).abs() < 1e-6;
       final length = half ? _halfTick : _minorTick;
       mark(v, length + (_fineTick - length) * zoom, minor);
     }
@@ -1247,15 +1254,12 @@ class _TapePainter extends CustomPainter {
     // values pass over it.
     // Laid out at the full size too, it knows how far that value reaches.
     if (unit != null) {
-      _paintScaled(
-        canvas,
-        unit,
-        Offset(
-          (size.width - unit.width * _unitSize) / 2,
-          y + unit.height / 2 + 2,
-        ),
-        _unitSize,
+      final at = Offset(
+        (size.width - unit.width * _unitSize) / 2,
+        y + unit.height / 2 + 2,
       );
+      onUnit(at & (Size(unit.width, unit.height) * _unitSize));
+      _paintScaled(canvas, unit, at, _unitSize);
     }
   }
 

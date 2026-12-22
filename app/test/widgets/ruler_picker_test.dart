@@ -194,7 +194,13 @@ void main() {
       final now = {for (final l in state.drawnLabels) l.text: l};
       expect(now, hasLength(state.drawnLabels.length));
       final labels = state.drawnLabels;
+      final unit = state.unitBounds!;
       for (var i = 0; i < labels.length; i++) {
+        expect(
+          labels[i].bounds.overlaps(unit),
+          isFalse,
+          reason: '${labels[i]} touches the unit at $unit',
+        );
         for (var j = i + 1; j < labels.length; j++) {
           expect(
             labels[i].bounds.inflate(1).overlaps(labels[j].bounds),
@@ -237,6 +243,7 @@ void main() {
       ('fine', 59.25, 1.0, .25, 1.0),
       ('fine, long values', 142.25, 1.0, .25, 1.0),
       ('fine, long values and large text', 1000.25, 1.0, .25, 2.0),
+      ('fine, off the grid', 101.3, 1.0, .25, 1.0),
     ]) {
       testWidgets('size and brightness follow the finger without a jump: '
           '$name', (tester) async {
@@ -323,6 +330,52 @@ void main() {
         await tester.pumpAndSettle();
       });
     }
+
+    testWidgets('a tape off the grid zooms out without a touch and with no '
+        'mark passed off as a half', (tester) async {
+      for (final scale in [1.0, 2.0]) {
+        await tester.pumpWidget(const SizedBox());
+        final state = await mount(tester, value: 101.3, scale: scale);
+        expect(state.zoom, 1);
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byType(RulerPicker)),
+        );
+        // A quick swipe, then a still finger while the tape zooms out.
+        timeDilation = 3;
+        addTearDown(() => timeDilation = 1);
+        for (var i = 1; i <= 4; i++) {
+          await gesture.moveBy(
+            const Offset(-kTouchSlop - 1, 0),
+            timeStamp: Duration(milliseconds: 16 * i),
+          );
+        }
+        var steps = 0;
+        do {
+          await tester.pump(const Duration(milliseconds: 1));
+          check(state, null, scale);
+          if (state.zoom case final zoom when zoom > .1 && zoom < .9) {
+            const coarse = RulerPicker.defaultItemExtent;
+            final found = marks(
+              tester,
+              pxPerValue: coarse + (kFineExtent / .25 - coarse) * zoom,
+            );
+            final between = found.entries.where(
+              (mark) => (mark.key - mark.key.round()).abs() > .01,
+            );
+            expect(between, isNotEmpty);
+            for (final mark in between) {
+              expect(mark.value, closeTo(5 + 4 * zoom, 1e-6), reason: '$mark');
+            }
+            steps++;
+          }
+        } while (state.zoom > 0);
+        expect(steps, greaterThan(50));
+        timeDilation = 1;
+        await gesture.up(timeStamp: const Duration(milliseconds: 900));
+        await tester.pumpAndSettle();
+        check(state, null, scale);
+      }
+    });
 
     testWidgets('a label costs no more than its steps of brightness', (
       tester,
