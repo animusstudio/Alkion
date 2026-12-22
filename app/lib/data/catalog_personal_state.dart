@@ -26,6 +26,39 @@ final class CatalogPersonalState {
   final bool carried;
 }
 
+/// Throws unless [choice] is an entry of [CatalogPersonalState.recents] this
+/// build can read.
+void checkSavedCatalogChoice(Map<String, Object?> choice) {
+  catalogEvidenceKeys(Map<String, dynamic>.from(choice), {
+    'version',
+    'recent',
+    'variantId',
+    'customId',
+    'customName',
+    'customProfile',
+    'ownedExerciseId',
+    'setupId',
+    'nickname',
+    'personalGroups',
+  });
+  final custom = choice['variantId'] == null;
+  // An older build's owned-exercise choice names nothing else.
+  final owned = custom && choice['ownedExerciseId'] != null;
+  if (choice['version'] != 1 ||
+      choice['variantId'] is! String? ||
+      choice['nickname'] is! String? ||
+      (!owned && choice['setupId'] is! String) ||
+      (custom &&
+          !owned &&
+          (choice['customId'] is! String ||
+              choice['customName'] is! String ||
+              choice['customProfile'] is! String ||
+              choice['personalGroups'] is! List ||
+              (choice['personalGroups'] as List).any((g) => g is! String)))) {
+    throw const FormatException('Unreadable personal choice');
+  }
+}
+
 final class PreparedCatalogPersonalState {
   PreparedCatalogPersonalState(
     this.token,
@@ -87,6 +120,7 @@ final class CatalogPersonalStateStore {
     for (final (:row, :key, at: _) in rows) {
       try {
         final saved = _decode(row, key.split(':')[1]);
+        saved.recents.forEach(checkSavedCatalogChoice);
         return CatalogPersonalState(
           revision: 0,
           favorites: saved.favorites,

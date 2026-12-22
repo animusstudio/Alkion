@@ -7,6 +7,7 @@ import 'package:alkion/catalog_ui/catalog_runtime_state.dart';
 import 'package:alkion/catalog_ui/catalog_scope.dart';
 import 'package:alkion/data/active_session_draft.dart';
 import 'package:alkion/data/catalog_execution_repository.dart';
+import 'package:alkion/data/catalog_personal_state.dart';
 import 'package:alkion/data/day_template_repository.dart';
 import 'package:alkion/data/exercise_repository.dart';
 import 'package:alkion/data/models.dart';
@@ -475,6 +476,63 @@ void main() {
       'favorites': [custom.key],
     });
     await close();
+  });
+
+  test('a later favourites row with a choice this build cannot read is skipped '
+      'and kept', () async {
+    var state = await open(_earlier());
+    final curl = CatalogChoice.variant(_earlier().variantId('neutral_curl'));
+    state.toggleFavorite(curl);
+    await state.flushPersistence();
+    await close();
+    const readable = {
+      'version': 1,
+      'recent': true,
+      'variantId': null,
+      'customId': 'synthetic-later',
+      'customName': 'Synthetic later',
+      'customProfile': 'load_reps',
+      'ownedExerciseId': null,
+      'setupId': 'default',
+      'nickname': null,
+      'personalGroups': <String>[],
+    };
+    for (final (i, choice) in <Map<String, Object?>>[
+      {...readable, 'version': 2},
+      {...readable}..remove('version'),
+      {...readable}..remove('setupId'),
+      {...readable}..remove('customName'),
+      {...readable}..remove('personalGroups'),
+      {
+        ...readable,
+        'personalGroups': [1],
+      },
+      {...readable, 'nickname': 1},
+      {...readable, 'variantId': 1},
+      {...readable, 'synthetic': null},
+    ].indexed) {
+      runtime = await AlkionRuntime.open(root);
+      final personal = CatalogPersonalStateStore.local(runtime!.store);
+      await personal.commitPrepared(
+        personal.prepare(
+          bundleDigest: 'later-$i',
+          expectedRevision: 0,
+          favorites: const {},
+          recents: [readable, choice],
+        ),
+      );
+      Future<List<Map<String, Object?>>> rows() => runtime!.store.getAll(
+        "SELECT * FROM local_state WHERE state_kind='catalogSelection' "
+        'ORDER BY state_key',
+      );
+      final before = await rows();
+      expect(before, hasLength(i + 2));
+      await close();
+      state = await open(_next());
+      expect(state.favorites, {curl.key}, reason: '$choice');
+      expect(await rows(), before);
+      await close();
+    }
   });
 
   test('an earlier backup with favourites, setups, a plan and an open workout '

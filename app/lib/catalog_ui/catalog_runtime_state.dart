@@ -334,21 +334,7 @@ class CatalogRuntimeState extends ChangeNotifier {
   /// The persisted choice, or null for an older build's owned-exercise
   /// choice, which no longer exists.
   CatalogChoice? _decodeChoice(Map<String, Object?> json) {
-    catalogEvidenceKeys(Map<String, dynamic>.from(json), {
-      'version',
-      'recent',
-      'variantId',
-      'customId',
-      'customName',
-      'customProfile',
-      'ownedExerciseId',
-      'setupId',
-      'nickname',
-      'personalGroups',
-    });
-    if (json['version'] != 1) {
-      throw const FormatException('Newer personal choice');
-    }
+    checkSavedCatalogChoice(json);
     if (json['variantId'] case final String id) {
       if (!bundle.variants.containsKey(id)) {
         throw const FormatException('Foreign catalog choice');

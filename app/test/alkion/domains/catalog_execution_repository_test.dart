@@ -1650,7 +1650,7 @@ void main() {
         expectedRevision: 0,
         favorites: {'variant:synthetic@default'},
         recents: [
-          {'variantId': 'synthetic', 'setupId': 'default'},
+          {'version': 1, 'variantId': 'synthetic', 'setupId': 'default'},
         ],
       );
       expect(await personal.commitPrepared(prepared), 1);
