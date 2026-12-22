@@ -2,8 +2,8 @@
 ///
 /// Search uses this only between exercises that match the words equally well.
 /// The order is editorial, from public strength-training popularity lists. A
-/// key the bundled catalog does not hold is ignored, so the list can name
-/// exercises a later catalog brings.
+/// key the bundled catalog does not hold is ignored; a test keeps the list to
+/// keys it holds.
 const _mostWanted = <String>[
   'barbell_bench_press',
   'back_squat',
@@ -175,7 +175,9 @@ final Map<String, int> catalogPriority = Map.unmodifiable({
 
 /// Queries whose common meaning is not the most popular match, with the
 /// exercises that lead for them, first one first. Like the list above, a lead
-/// only orders exercises that match equally well; it never adds a result.
+/// only orders exercises that match equally well; it never adds a result. For
+/// these queries another exercise's name in another language is an ordinary
+/// match ("Shoulder press" is the Italian name of the machine).
 /// Plural and joined or split spellings of a query are covered by its entry.
 const catalogQueryLeads = <String, List<String>>{
   'chest': [
@@ -188,10 +190,8 @@ const catalogQueryLeads = <String, List<String>>{
     'machine_flat_press',
     'dumbbell_bench_press',
   ],
-  'chest press': ['machine_flat_press'],
-  'incline bench press': ['incline_barbell_press'],
+  'shoulder press': ['standing_barbell_press', 'seated_dumbbell_press'],
   'incline bench': ['incline_barbell_press'],
-  'floor press': ['barbell_floor_press'],
   'dumbbell lunge': ['dumbbell_forward_lunge'],
   'glutes': ['barbell_hip_thrust'],
   'glutei': ['barbell_hip_thrust'],
@@ -202,7 +202,7 @@ const catalogQueryLeads = <String, List<String>>{
   'tricipiti': ['rope_pushdown', 'straight_bar_pushdown'],
   'croci': ['flat_dumbbell_fly', 'cable_fly_mid'],
   'alzate posteriori': ['bent_over_dumbbell_reverse_fly'],
+  'alzate a 90': ['bent_over_dumbbell_reverse_fly'],
+  'alzate 90': ['bent_over_dumbbell_reverse_fly'],
   'corda': ['jump_rope'],
-  'rowing machine': ['rowing_ergometer'],
-  'v up': ['dynamic_v_up'],
 };

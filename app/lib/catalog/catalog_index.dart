@@ -959,10 +959,19 @@ class CatalogIndex {
             filter.facets.isEmpty &&
             filter.excludedFacets.isEmpty;
         if (unscopedModel || label.ids.intersection(allowed).isNotEmpty) {
+          // For a query with leads, another language's name for some other
+          // exercise is an ordinary match.
+          final otherName =
+              lead.isNotEmpty &&
+              t.source == 'canonical' &&
+              t.locale != locale &&
+              t.kind == 'variant' &&
+              !lead.contains(bundle.variants[t.targetId]!.key);
           // A scoped term's target is an editorial vocabulary carrier, not
           // permission to navigate to every execution in that family.
-          if (t.kind == 'variant' ||
-              (!t.qualifier && t.source != 'scoped_terms')) {
+          if (!otherName &&
+              (t.kind == 'variant' ||
+                  (!t.qualifier && t.source != 'scoped_terms'))) {
             add(
               t.kind,
               t.targetId,

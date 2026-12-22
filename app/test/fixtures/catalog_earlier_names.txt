@@ -1,0 +1,341 @@
+# Names an earlier published bundle showed and a later one replaced. Saved
+# exercises keep them, so each must keep finding its exercise.
+# variant key|English|Italian
+alternating_arm_ski_ergometer|Alternating-arm ski ergometer|Ergometro da sci a braccia alternate
+alternating_battle_rope_wave|Alternating anchored-rope waves|Onde alternate con corde pesanti ancorate
+alternating_dumbbell_hammer_curl|Standing alternating dumbbell hammer curl|Curl alternato in piedi con manubri a martello
+alternating_heel_touch|Supine alternating lateral heel reach|Tocchi laterali alternati ai talloni da supini
+assisted_machine_dip|Assisted dip|Dip assistite alla macchina
+assisted_pistol_squat|Hand-supported pistol squat|Pistol squat con appoggio delle mani
+assisted_pull_up|Machine-assisted pull-up|Trazioni assistite alla macchina
+atlas_stone_to_platform|Atlas stone load|Caricamento della pietra Atlas
+back_lever_hold|Straight-body bar back lever hold|Tenuta in back lever alla sbarra a corpo teso
+back_squat|Barbell back squat|Squat con bilanciere sulla schiena
+ball_knee_tuck|Stability-ball plank knee tuck|Raccolta delle ginocchia in plank con palla
+ball_leg_curl|Supine stability-ball heel curl|Leg curl da supini con talloni su palla di stabilità
+ball_pike|Stability-ball straight-leg pike|Sollevamento del bacino a gambe tese sulla palla
+ball_reverse_hyperextension|Ball-supported reverse hip extension|Estensioni inverse delle anche su palla
+ball_supported_trunk_rotation|Supine ball-supported trunk rotation|Rotazioni del tronco da supini con appoggio sulla palla
+band_assisted_pull_up|Band-assisted pull-up|Trazioni assistite con elastico
+band_external_rotation|Band shoulder external rotation|Rotazioni esterne della spalla con elastico
+band_face_pull|Band face pull|Tirate al viso con elastico
+band_glute_bridge|Band-resisted glute bridge|Ponte glutei con resistenza elastica
+band_hip_abduction|Band hip abduction|Abduzioni dell'anca con elastico
+band_internal_rotation|Band shoulder internal rotation|Rotazioni interne della spalla con elastico
+band_leg_curl|Prone band leg curl|Flessioni delle gambe da proni con elastico
+band_pull_through|Band hip pull-through|Estensioni delle anche con elastico tra le gambe
+band_push_up|Band-resisted push-up|Piegamenti sulle braccia con resistenza elastica
+band_pushdown|Band triceps pushdown|Pushdown tricipiti con elastico
+band_squat|Band-resisted squat|Squat con resistenza elastica
+band_y_raise|Standing band Y raise|Sollevamenti a Y in piedi con elastico
+bar_muscle_up|Strict bar muscle-up|Muscle-up rigoroso alla sbarra
+barbell_cuban_rotation|Standing pronated-grip barbell Cuban rotation|Rotazione cubana in piedi con bilanciere a presa prona
+barbell_deficit_deadlift|Deficit barbell deadlift|Stacco con bilanciere da rialzo
+barbell_floor_press|Barbell floor press|Distensioni a terra con bilanciere
+barbell_glute_bridge|Barbell glute bridge|Ponte per i glutei con bilanciere
+barbell_lunge|Barbell forward lunge|Affondi in avanti con bilanciere
+barbell_power_clean|Barbell power clean|Girata in potenza con bilanciere
+barbell_power_snatch|Barbell power snatch|Strappo in potenza con bilanciere
+barbell_push_jerk|Barbell push jerk|Slancio in spinta con bilanciere
+barbell_push_press|Standing barbell push press|Push press in piedi con bilanciere
+barbell_rdl|Barbell Romanian deadlift|Stacco rumeno con bilanciere
+barbell_rollout|Kneeling barbell rollout|Rollout con bilanciere in ginocchio
+barbell_row|Bent-over barbell row|Rematore con bilanciere a busto flesso
+barbell_skull_crusher|Barbell lying triceps extension|Estensioni dei tricipiti da sdraiati con bilanciere dritto
+barbell_stiff_leg_deadlift|Barbell stiff-legged deadlift from floor|Stacco a gambe tese da terra con bilanciere
+barbell_upright_row|Barbell upright row|Tirate al mento con bilanciere
+barbell_wrist_curl|Barbell wrist curl|Flessioni del polso con bilanciere
+battle_rope_power_slam|Simultaneous anchored-rope power slam|Slanci simultanei a terra con corde pesanti ancorate
+bayesian_cable_curl|Behind-body single-arm cable curl|Curl unilaterale al cavo dietro il corpo
+bench_reverse_hyperextension|Prone bench reverse hip extension|Estensioni inverse delle anche da proni su panca
+bent_over_dumbbell_reverse_fly|Bent-over dumbbell reverse fly|Croci inverse con manubri a busto flesso
+bodyweight_back_extension|Back extension|Estensioni del dorso
+bodyweight_calf_raise|Standing bodyweight calf raise|Sollevamenti dei talloni in piedi a corpo libero
+bodyweight_forward_lunge|Bodyweight forward lunge|Affondi in avanti a corpo libero
+bodyweight_glute_bridge|Bodyweight glute bridge|Ponte per i glutei a corpo libero
+bodyweight_lateral_lunge|Bodyweight lateral lunge|Affondi laterali a corpo libero
+bodyweight_reverse_lunge|Bodyweight reverse lunge|Affondi indietro a corpo libero
+bodyweight_split_squat|Bodyweight split squat|Squat in posizione divaricata a corpo libero
+bodyweight_step_up|Bodyweight step-up|Salite sul rialzo a corpo libero
+bodyweight_tibialis_raise|Bodyweight tibialis raise|Sollevamenti delle punte dei piedi a corpo libero
+box_jump|Box jump|Salto sul box
+broad_jump|Standing broad jump|Salto in lungo da fermo
+burpee_step_back|Step-back burpee without jump|Burpee con passo indietro senza salto
+burpee_with_push_up|Burpee with push-up and jump|Burpee con piegamento e salto
+cable_bar_preacher_curl|Cable preacher curl with straight bar|Curl alla panca Scott al cavo con barra dritta
+cable_chest_press|Standing cable chest press|Distensioni per il petto in piedi ai cavi
+cable_crunch|Kneeling cable crunch|Crunch al cavo in ginocchio
+cable_external_rotation|Cable shoulder external rotation|Rotazioni esterne della spalla al cavo
+cable_fly_high_low|High-to-low cable fly|Croci ai cavi dall'alto verso il basso
+cable_fly_low_high|Low-to-high cable fly|Croci ai cavi dal basso verso l'alto
+cable_fly_mid|Cable chest fly|Croci per il petto ai cavi ad altezza intermedia
+cable_hip_abduction|Standing cable hip abduction|Abduzioni dell'anca al cavo in piedi
+cable_hip_adduction|Standing cable hip adduction|Adduzioni dell'anca al cavo in piedi
+cable_hip_kickback|Cable hip kickback|Estensioni posteriori dell'anca al cavo
+cable_internal_rotation|Cable shoulder internal rotation|Rotazioni interne della spalla al cavo
+cable_kickback|Cable triceps kickback|Estensioni posteriori dei tricipiti al cavo
+cable_lateral_raise_cuff|Cuff cable lateral raise|Alzate laterali al cavo con polsiera
+cable_lateral_raise_handle|Single-arm cable lateral raise|Alzate laterali al cavo a un braccio con maniglia
+cable_leg_curl|Cable leg curl|Flessioni delle gambe al cavo
+cable_leg_extension|Cable leg extension|Estensioni delle gambe al cavo
+cable_lying_extension|Cable lying triceps extension|Estensioni dei tricipiti al cavo da sdraiati
+cable_pull_through|Rope cable hip pull-through|Estensioni delle anche con corda al cavo tra le gambe
+cable_reverse_fly|Cable reverse fly|Croci inverse ai cavi
+cable_row_triangle|Seated cable row with triangle handle|Rematore al cavo da seduti con triangolo
+cable_row_wide|Wide-grip seated cable row|Rematore al cavo da seduti a presa larga
+cable_side_bend|Standing cable side bend|Flessioni laterali del tronco al cavo
+cable_straight_arm_pulldown|Straight-arm cable pulldown|Trazioni al cavo a braccia tese con barra
+cable_straight_bar_curl|Cable straight-bar curl|Curl al cavo con barra dritta
+cable_wrist_curl|Cable wrist curl|Flessioni del polso al cavo
+cable_y_raise|Cable Y raise with paired handles|Sollevamenti a Y ai cavi con maniglie
+captains_chair_knee_raise|Captain’s chair knee raise|Sollevamenti delle ginocchia alla sedia del capitano
+chest_supported_barbell_row|Chest-supported barbell row|Rematore con bilanciere e petto in appoggio
+chest_supported_dumbbell_row|Chest-supported dumbbell row|Rematore con manubri e petto appoggiato
+chest_supported_reverse_fly|Chest-supported dumbbell reverse fly|Croci inverse con manubri e petto appoggiato
+chin_up|Chin-up|Trazioni alla sbarra a presa supina
+close_grip_bench_press|Close-grip barbell bench press|Distensioni su panca con bilanciere a presa stretta
+conventional_deadlift|Conventional barbell deadlift|Stacco da terra convenzionale con bilanciere
+decline_barbell_press|Decline barbell bench press|Distensioni su panca declinata con bilanciere
+decline_dumbbell_press|Decline dumbbell bench press|Distensioni su panca declinata con manubri
+decline_push_up|Decline push-up|Piegamenti sulle braccia con piedi rialzati
+decline_sit_up|Decline bench sit-up|Sit-up su panca declinata
+double_under_jump_rope|Double-pass jump-rope skipping|Salti con due passaggi di corda per salto
+dowel_shoulder_pass_through|Dowel shoulder pass-through|Passaggi delle braccia sopra la testa con bastone
+dumbbell_calf_raise|Standing dumbbell calf raise|Sollevamenti dei talloni con manubri in piedi
+dumbbell_cuban_press|Dumbbell three-phase Cuban press|Sequenza cubana a tre fasi con manubri
+dumbbell_farmer_carry|Dumbbell farmer carry|Camminata del contadino con manubri
+dumbbell_floor_press|Dumbbell floor press|Distensioni a terra con manubri
+dumbbell_forward_lunge|Dumbbell forward lunge|Affondi in avanti con manubri
+dumbbell_front_squat|Dumbbell front squat|Squat frontale con manubri alle spalle
+dumbbell_kickback|Dumbbell triceps kickback|Estensioni posteriori dei tricipiti con manubrio
+dumbbell_lying_extension|Dumbbell lying triceps extension|Estensioni dei tricipiti con manubri da sdraiati
+dumbbell_overhead_extension|Two-hand dumbbell overhead triceps extension|Estensioni dei tricipiti sopra la testa con manubrio a due mani
+dumbbell_push_press|Standing dumbbell push press|Push press in piedi con manubri
+dumbbell_row|One-arm dumbbell row|Rematore con manubrio a un braccio
+dumbbell_side_bend|Standing dumbbell side bend|Flessioni laterali del tronco con manubrio
+dumbbell_split_squat|Dumbbell split squat|Squat in posizione divaricata con manubri
+dumbbell_step_up|Dumbbell step-up|Salite sul rialzo con manubri
+dumbbell_stiff_leg_deadlift|Dumbbell stiff-legged deadlift from floor|Stacco a gambe tese da terra con manubri
+dumbbell_suitcase_carry|Dumbbell suitcase carry|Camminata con manubrio a valigia
+dumbbell_tate_press|Supine bench dumbbell Tate press|Tate press con manubri da supini su panca
+dumbbell_wrist_curl|Dumbbell wrist curl|Flessioni del polso con manubrio
+dynamic_v_up|Simultaneous trunk-and-straight-leg floor fold|Chiusure simultanee del busto e delle gambe tese a terra
+elliptical|Elliptical trainer|Ellittica
+ez_overhead_extension|EZ-bar overhead triceps extension|Estensione dei tricipiti sopra la testa con bilanciere EZ
+ez_skull_crusher|EZ-bar lying triceps extension|Estensioni dei tricipiti con bilanciere EZ da sdraiati
+ez_upright_row|EZ-bar upright row|Tirate al mento con bilanciere EZ
+flat_dumbbell_fly|Flat dumbbell fly|Croci con manubri su panca piana
+floor_bear_crawl|Alternating floor bear crawl|Avanzamento alternato in quadrupedia a terra
+floor_crunch|Floor crunch|Crunch a terra
+floor_dead_bug|Alternating floor dead bug|Dead bug alternato a terra
+floor_downward_dog|Floor inverted-V stretch|Allungamento a V rovesciata a terra
+floor_hollow_hold|Floor hollow-body hold|Tenuta hollow body a terra
+floor_mountain_climber|Alternating mountain climber|Mountain climber alternato
+floor_sit_up|Floor sit-up|Sit-up a terra
+front_crawl_swimming|Front crawl swimming|Nuoto crawl
+front_lever_hold|Straight-body bar front lever hold|Tenuta in front lever alla sbarra a corpo teso
+front_squat|Barbell front squat|Squat con bilanciere frontale
+ghd_raise|GHD knee-flexion raise|Flessioni sulle ginocchia alla panca GHD
+goblet_squat|Dumbbell goblet squat|Goblet squat con manubrio
+half_kneeling_ankle_rock|Half-kneeling ankle rock|Mobilità della caviglia in mezzo inginocchio
+half_kneeling_hip_flexor_stretch|Half-kneeling hip flexor stretch|Allungamento dei flessori dell’anca in mezzo inginocchio
+hammer_preacher_curl|Dumbbell preacher hammer curl|Curl a martello alla panca Scott con manubri
+hand_gripper_close|Resistance hand-gripper closing|Chiusure della mano con pinza di resistenza
+hand_suspension_chest_press|Hand-suspended bodyweight chest press|Spinte del corpo con mani su maniglie sospese
+hand_suspension_split_squat|Hand-assisted suspension split squat, both feet grounded|Squat in divaricata con piedi a terra, assistito alle maniglie sospese
+hang_clean_power_catch|Hang power clean|Girata in potenza dalla sospensione
+hang_power_snatch|Hang power snatch|Strappo in potenza dalla sospensione
+hanging_knee_raise|Hanging knee raise|Sollevamenti delle ginocchia in sospensione
+hanging_l_sit|Hanging-bar L hold|Tenuta a L in sospensione alla barra
+hanging_leg_raise|Hanging leg raise|Sollevamenti delle gambe in sospensione
+hanging_scapular_pull_up|Hanging scapular pull-up|Trazioni scapolari alla sbarra
+hanging_toes_to_bar|Hanging toes-to-bar|Toes-to-bar in sospensione
+hanging_windshield_wiper|Hanging windshield wiper|Tergicristallo in sospensione
+heel_elevated_goblet_squat|Heel-elevated dumbbell goblet squat|Goblet squat con manubrio e talloni rialzati
+high_plank_scapular_push_up|High-plank scapular push-up|Piegamenti scapolari in plank alto
+hip_airplane|Hand-supported hip airplane|Hip airplane monopodalico con appoggio delle mani
+horizontal_leg_press|Horizontal leg press|Pressa orizzontale per le gambe
+incline_barbell_press|Incline barbell bench press|Distensioni su panca inclinata con bilanciere
+incline_cable_fly|Incline bench cable fly|Croci su panca inclinata ai cavi
+incline_cable_press|Incline bench cable chest press|Distensioni su panca inclinata ai cavi
+incline_dumbbell_curl|Incline dumbbell curl|Curl su panca inclinata con manubri
+incline_dumbbell_fly|Incline dumbbell fly|Croci con manubri su panca inclinata
+incline_dumbbell_press|Incline dumbbell bench press|Distensioni su panca inclinata con manubri
+incline_dumbbell_y_raise|Prone incline dumbbell Y raise|Sollevamento a Y da proni su panca inclinata con manubri
+incline_push_up|Incline push-up|Piegamenti sulle braccia con mani rialzate
+jump_assisted_pull_up|Jump-assisted pull-up|Trazioni con salto
+kettlebell_bent_press|Kettlebell press by bending the body under the load|Spinta con kettlebell piegando il corpo sotto il carico
+kettlebell_deadlift|Kettlebell deadlift|Stacco da terra con kettlebell
+kettlebell_farmer_carry|Kettlebell farmer carry|Camminata del contadino con kettlebell
+kettlebell_figure_eight|Alternating kettlebell hand transfer around the legs|Passaggi alternati del kettlebell intorno alle gambe
+kettlebell_rack_carry|Kettlebell rack carry|Camminata con kettlebell in posizione rack
+kettlebell_reverse_lunge|Front-rack kettlebell reverse lunge|Affondi indietro con kettlebell in rack
+kettlebell_turkish_get_up|Single-arm kettlebell lying-to-standing get-up|Risalita da terra con kettlebell a un braccio
+kettlebell_windmill|Single-arm overhead kettlebell windmill|Windmill con kettlebell sopra la testa a un braccio
+kipping_chest_to_bar|Kipping chest-to-bar pull-up|Trazioni al petto alla barra con slancio
+kneeling_ab_wheel|Kneeling ab-wheel rollout|Rollout con ruota addominale in ginocchio
+kneeling_bench_lat_stretch|Bench-supported kneeling overhead reach|Allungamento in ginocchio con braccia su panca
+kneeling_child_pose|Kneeling backward fold and reach|Allungamento indietro in ginocchio con braccia avanti
+kneeling_push_up|Kneeling push-up|Piegamenti sulle braccia in ginocchio
+kneeling_reverse_nordic|Kneeling straight-hip backward lean|Inclinazioni indietro in ginocchio con anche distese
+landmine_press|Single-arm landmine press|Distensioni landmine a un braccio
+lateral_lunge|Dumbbell lateral lunge|Affondi laterali con manubri
+leg_press_calf_raise|Leg-press calf raise|Sollevamenti dei talloni alla pressa
+loaded_wrist_roller|Suspended-load wrist roller winding|Avvolgimenti con rullo per polsi e carico sospeso
+lying_leg_curl|Lying leg curl|Flessioni delle gambe da proni
+lying_leg_raise|Lying leg raise|Sollevamenti delle gambe da sdraiati
+machine_back_extension|Machine back extension|Estensioni del dorso alla macchina
+machine_flat_press|Machine chest press|Chest press alla macchina
+machine_fly|Machine chest fly|Croci per il petto alla macchina
+machine_hip_abduction|Seated hip abduction|Abduzioni dell'anca da seduti
+machine_hip_adduction|Seated hip adduction|Adduzioni dell'anca da seduti
+machine_hip_kickback|Machine hip kickback|Estensioni posteriori dell'anca alla macchina
+machine_incline_press|Machine incline chest press|Chest press inclinata alla macchina
+machine_leg_extension|Machine leg extension|Estensioni delle gambe alla macchina
+machine_overhead_extension|Machine overhead triceps extension|Estensioni dei tricipiti sopra la testa alla macchina
+machine_preacher_curl|Machine preacher curl|Curl alla macchina con appoggio Scott
+machine_preacher_curl_unilateral|Single-arm machine preacher curl|Curl unilaterale alla macchina Scott
+machine_pulldown|Machine pulldown|Trazioni alla macchina
+machine_reverse_fly|Reverse fly machine|Croci inverse alla macchina
+machine_reverse_hyperextension|Machine reverse hip extension|Estensioni inverse delle anche alla macchina
+machine_rotation|Machine trunk rotation|Rotazioni del tronco alla macchina
+machine_shoulder_press|Machine shoulder press|Distensioni per le spalle alla macchina
+machine_supported_row|Chest-supported machine row|Rematore alla macchina con petto appoggiato
+machine_tibialis_raise|Machine tibialis raise|Sollevamenti delle punte dei piedi alla macchina
+marble_pickup|Seated toe object pickup|Raccolta di oggetti con le dita del piede da seduti
+negative_pull_up|Eccentric-only pull-up|Trazioni solo in discesa
+neutral_bar_curl|Neutral-grip bar curl|Curl con barra a presa neutra
+neutral_dumbbell_press|Neutral-grip seated dumbbell press|Distensioni con manubri da seduti a presa neutra
+neutral_pull_up|Neutral-grip pull-up|Trazioni alla sbarra a presa neutra
+neutral_pulldown|Neutral-grip lat pulldown|Trazioni alla lat machine a presa neutra
+neutral_seated_machine_chest_press|Back-supported seated neutral-grip machine chest press|Chest press seduta con schienale alla macchina, presa neutra
+parallel_bar_l_sit|Parallel-bar L hold|Tenuta a L alle parallele
+pendulum_squat|Pendulum squat machine|Squat alla macchina a pendolo
+pike_push_up|Pike push-up|Piegamenti a V
+plate_squeeze_press|Paired-plate squeeze and forward press|Compressione di due dischi e spinta delle braccia avanti
+pogo_hop|Pogo hop|Pogo hop (rimbalzi rapidi sulle caviglie)
+prone_superman|Prone superman raise|Sollevamenti superman da proni
+pull_up|Pull-up|Trazioni alla sbarra a presa prona
+quadruped_bird_dog|Quadruped bird dog|Bird dog in quadrupedia
+quadruped_thoracic_rotation|Quadruped thoracic rotation|Rotazioni toraciche in quadrupedia
+rack_pull|Barbell rack pull|Stacco dai supporti con bilanciere
+rear_foot_elevated_split_squat|Dumbbell rear-foot-elevated split squat|Squat con manubri e piede posteriore rialzato
+reverse_dumbbell_wrist_curl|Dumbbell reverse wrist curl|Estensioni del polso con manubrio
+reverse_pushdown|Underhand triceps pushdown|Pushdown tricipiti a presa supinata
+ring_l_sit|Ring-supported L hold|Tenuta a L agli anelli
+ring_support_hold|Straight-arm ring support hold|Tenuta in appoggio agli anelli a braccia tese
+rope_face_pull|Rope face pull|Tirate al viso con corda
+rope_hammer_curl|Cable rope hammer curl|Curl a martello al cavo con corda
+rope_overhead_extension|Rope cable overhead triceps extension|Estensione dei tricipiti sopra la testa al cavo con corda
+rope_pushdown|Rope triceps pushdown|Pushdown tricipiti con corda
+rope_straight_arm_pulldown|Rope straight-arm pulldown|Trazioni al cavo a braccia tese con corda
+rowing_ergometer|Rowing ergometer|Vogatore
+sandbag_bear_hug_carry|Bear-hug sandbag carry|Camminata con sacco in presa bear hug
+sandbag_bear_hug_hold|Sandbag bear-hug hold|Tenuta del sacco in presa bear hug
+seated_90_90_switch|Seated 90/90 hip switch|Rotazioni delle anche da seduti 90/90
+seated_ankle_pump|Seated raised-foot ankle pump|Flessione ed estensione della caviglia con piede sollevato da seduti
+seated_band_ankle_plantarflexion|Floor-seated band ankle plantarflexion|Flessione plantare con elastico da seduti a terra
+seated_barbell_good_morning|Seated barbell good morning|Good morning seduti con bilanciere
+seated_barbell_press|Seated barbell shoulder press|Distensioni per le spalle con bilanciere da seduti
+seated_butterfly_stretch|Seated soles-together butterfly stretch|Allungamento a farfalla da seduti con piante unite
+seated_cable_chest_press|Seated back-supported cable chest press|Spinte al petto seduti ai cavi con schienale
+seated_dumbbell_calf_raise|Seated dumbbell calf raise|Sollevamenti dei talloni da seduti con manubri
+seated_dumbbell_lateral_raise|Seated dumbbell lateral raise|Alzate laterali con manubri da seduti
+seated_dumbbell_press|Seated dumbbell shoulder press|Distensioni per le spalle con manubri da seduti
+seated_hammer_curl|Seated dumbbell hammer curl|Curl a martello seduto con manubri
+seated_hamstring_stretch|Seated hamstring stretch|Allungamento posteriore della coscia da seduti
+seated_hand_cycle|Seated bidirectional upper-body ergometer|Ergometro per braccia bidirezionale da seduti
+seated_knee_extension_unloaded|Seated unloaded knee extension|Estensione del ginocchio da seduti senza carico
+seated_leg_curl|Seated leg curl|Flessioni delle gambe da seduti
+seated_machine_calf_raise|Seated machine calf raise|Sollevamenti dei talloni alla macchina da seduti
+seated_marching|Seated alternating hip march|Marcia alternata da seduti
+seated_side_reach|Seated lateral arm reach|Estensione laterale del braccio da seduti
+seated_ski_ergometer|Seated ski ergometer|Ergometro da sci da seduti
+side_lying_external_rotation|Side-lying dumbbell external rotation|Rotazioni esterne con manubrio sul fianco
+side_lying_open_book|Side-lying open-book rotation|Rotazioni a libro da sdraiati sul fianco
+side_lying_quadriceps_stretch|Side-lying held knee-flexion thigh stretch|Allungamento della coscia sul fianco a ginocchio flesso
+single_arm_cable_fly|Standing single-arm cable fly|Croci in piedi al cavo a un braccio
+single_arm_dumbbell_bench_press|Single-arm dumbbell bench press|Distensioni su panca piana con un manubrio a un braccio
+single_arm_kettlebell_bottoms_up_press|Single-arm bottoms-up kettlebell press|Distensione con kettlebell capovolto a un braccio
+single_arm_kettlebell_press|Standing single-arm kettlebell press|Distensioni sopra la testa in piedi con kettlebell a un braccio
+single_arm_kettlebell_push_press|Single-arm kettlebell leg-driven overhead press|Spinta con kettlebell monolaterale e slancio delle gambe
+single_arm_kettlebell_row|Single-arm kettlebell row|Rematore unilaterale con kettlebell
+single_arm_kettlebell_swing|Single-arm kettlebell swing|Swing con kettlebell a un braccio
+single_arm_machine_row|Single-arm machine row|Rematore unilaterale alla macchina
+single_arm_overhead_extension|Single-arm dumbbell overhead extension|Estensioni sopra la testa con manubrio a un braccio
+single_arm_pulldown|Single-arm cable pulldown|Trazioni al cavo a un braccio
+single_arm_rope_pushdown|Single-arm rope pushdown|Pushdown unilaterale con corda
+single_handle_pushdown|Single-arm triceps pushdown|Pushdown tricipiti unilaterale
+single_kettlebell_clean_and_jerk|Single-kettlebell clean and jerk|Girata e slancio con kettlebell a un braccio
+single_leg_calf_raise|Single-leg bodyweight calf raise|Sollevamenti del tallone a una gamba a corpo libero
+single_leg_extension|Single-leg machine leg extension|Estensioni alla macchina a una gamba
+single_leg_glute_bridge|Single-leg glute bridge|Ponte per i glutei a una gamba
+single_leg_hip_thrust|Single-leg bodyweight hip thrust|Hip thrust a corpo libero a una gamba
+single_leg_press|Single-leg press|Pressa per le gambe a una gamba
+single_leg_rdl|Single-leg dumbbell Romanian deadlift|Stacco rumeno con manubri a una gamba
+ski_ergometer|Double-pole ski ergometer pull|Trazioni simultanee all’ergometro da sci
+sled_leg_press|Sled leg press|Pressa per le gambe a slitta
+slider_leg_curl|Slider leg curl|Flessioni delle gambe con dischi scorrevoli
+smith_bulgarian_split_squat|Smith machine Bulgarian split squat|Affondi bulgari al multipower
+smith_calf_raise|Standing Smith machine calf raise|Sollevamenti dei talloni in piedi al multipower
+smith_decline_press|Smith machine decline bench press|Distensioni su panca declinata al multipower
+smith_flat_press|Smith machine bench press|Distensioni su panca piana alla Smith machine
+smith_incline_press|Smith machine incline press|Distensioni su panca inclinata alla Smith machine
+smith_rdl|Smith machine Romanian deadlift|Stacco rumeno al multipower
+smith_reverse_lunge|Smith machine reverse lunge|Affondi indietro al multipower
+smith_row|Smith machine bent-over row|Rematore al multipower a busto flesso
+smith_shoulder_press|Smith machine shoulder press|Distensioni per le spalle al multipower
+smith_split_squat|Smith machine split squat|Squat in posizione divaricata al multipower
+squat_bottom_clean_press|Squat-bottom front-rack barbell press|Spinta con bilanciere dal front rack in squat profondo
+squat_bottom_snatch_press|Squat-bottom behind-neck snatch-grip barbell press|Spinte con bilanciere dal basso in squat a presa da strappo
+stair_machine|Stair-climbing machine|Macchina per la salita delle scale
+standing_band_chest_press|Standing band chest press|Distensioni per il petto in piedi con elastico
+standing_barbell_press|Standing barbell overhead press|Distensioni sopra la testa con bilanciere in piedi
+standing_chest_stretch|Standing chest-opening stretch|Allungamento del petto in piedi
+standing_dumbbell_lateral_raise|Standing dumbbell lateral raise|Alzate laterali con manubri in piedi
+standing_dumbbell_press|Standing dumbbell shoulder press|Distensioni per le spalle con manubri in piedi
+standing_elephant_walk|Standing alternating elephant walk|Elephant walk alternato in piedi
+standing_eye_level_rope_face_pull|Standing eye-level rope cable face pull|Tirate al viso con corda in piedi al livello degli occhi
+standing_hip_extension_supported|Chair-supported standing unloaded hip extension|Estensione dell’anca in piedi con appoggio alla sedia senza carico
+standing_inchworm|Standing-to-plank hand walkout|Camminata delle mani da in piedi alla plank
+standing_jumping_jack|Standing jumping jack|Jumping jack in piedi
+standing_leg_curl|Standing leg curl|Flessioni delle gambe in piedi
+standing_machine_calf_raise|Standing machine calf raise|Sollevamenti dei talloni alla macchina in piedi
+standing_single_arm_cable_row|Standing single-arm cable row|Rematore unilaterale in piedi al cavo
+standing_triceps_stretch|Standing overhead bent-elbow stretch|Allungamento in piedi sopra la testa a gomito flesso
+standing_wall_ankle_rock|Standing knee-to-wall ankle mobility|Mobilità della caviglia in piedi al muro
+standing_wall_calf_stretch|Standing wall calf stretch|Allungamento del polpaccio in piedi al muro
+straight_bar_pushdown|Straight-bar triceps pushdown|Pushdown tricipiti con barra dritta
+strict_chest_to_bar|Strict chest-to-bar pull-up|Trazioni senza slancio con petto alla barra
+sumo_deadlift|Sumo barbell deadlift|Stacco da terra sumo con bilanciere
+supinated_barbell_row|Underhand barbell row|Rematore con bilanciere a presa supina
+supinated_pulldown|Underhand lat pulldown|Trazioni alla lat machine a presa supina
+supine_floor_leg_raise|Supine straight-leg floor raise|Sollevamenti delle gambe tese da sdraiati a terra
+supine_strap_hamstring_stretch|Supine strap hamstring stretch|Allungamento dei posteriori della coscia da supini con cinghia
+supine_windshield_wiper|Supine straight-leg side-to-side sweep|Rotazioni laterali delle gambe tese da supini
+supported_single_leg_stand|Wall-supported single-leg stand|Equilibrio monopodalico con appoggio alla parete
+suspension_fallout|Standing suspended straight-arm fall-out|Estensioni del corpo da in piedi con braccia tese su sospensioni
+suspension_inverted_row|Suspension trainer row|Rematore con cinghie in sospensione
+suspension_knee_tuck|Suspended plank knee tuck|Raccolta delle ginocchia in plank in sospensione
+suspension_pike|Suspended straight-leg pike|Sollevamento del bacino a gambe tese in sospensione
+suspension_power_pull|Suspension power pull|Tirata rotazionale a un braccio in sospensione
+suspension_split_squat|Rear-foot-suspended bodyweight split squat|Squat in divaricata con piede posteriore sospeso
+tire_flip|Ground-to-overturn tire flip|Ribaltamento del pneumatico da terra
+towel_curls|Seated toe towel curl|Arricciamento dell’asciugamano con le dita del piede da seduti
+trap_bar_deadlift|Trap-bar deadlift|Stacco da terra con trap bar
+triangle_handle_t_bar_row|Triangle-handle landmine T-bar row|Rematore T-bar con landmine e triangolo
+triangle_pushdown|Triangle-handle triceps pushdown|Pushdown tricipiti con triangolo
+two_hand_kettlebell_swing|Two-hand kettlebell swing|Swing con kettlebell a due mani
+v_bar_pushdown|V-bar triceps pushdown|Pushdown tricipiti con barra a V
+vertical_leg_press|Vertical leg press|Pressa verticale per le gambe
+wall_handstand_push_up|Wall-supported handstand push-up|Piegamenti in verticale al muro
+wall_push_up|Standing wall push-up|Piegamenti in piedi al muro
+wall_sit|Wall-supported squat hold|Tenuta in squat con schiena al muro
+wall_walk|Floor-to-wall handstand walk|Camminata da terra verso la verticale al muro
+weighted_back_extension|Weighted back extension|Estensioni del dorso con sovraccarico
+weighted_dip|Weighted dip|Dip alle parallele con sovraccarico
+weighted_pull_up|Weighted pull-up|Trazioni alla sbarra con sovraccarico
+weighted_push_up|Weighted push-up|Piegamenti sulle braccia con sovraccarico
+weighted_side_plank|Weighted side plank|Plank laterale con sovraccarico
+wide_grip_pulldown|Wide-grip lat pulldown|Trazioni alla lat machine a presa larga
+zottman_curl|Phase-rotating dumbbell curl|Curl con manubri con rotazione tra le fasi
