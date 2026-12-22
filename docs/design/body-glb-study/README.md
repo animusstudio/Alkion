@@ -2,7 +2,7 @@
 
 A separate study of the owner-supplied female anatomy under the [female source plan](../../plans/2026-10-24-source-female-character-body.md). It reuses the approved source-GLB conversion, character material, lighting, density and workload pipeline. The supplied female mesh provides the complete anatomy and proportions; the earlier male study and rejected derived-female experiment remain preserved separately.
 
-The public checkout contains only generic conversion, rendering and verification code, approved fonts with their notices, and the unchanged synthetic workload contract. The original GLB, its texture, region recipe, derived binary/mask and preview stay in explicitly selected private directories outside this checkout. Supplying the file does not establish publication or licensing rights.
+The public checkout contains only generic conversion, rendering and verification code, approved fonts with their notices, and the unchanged synthetic workload contract. The original GLB, its texture, region recipe, derived binary/mask and preview stay in explicitly selected private directories outside this checkout. The body models are the owner's own work. They are not published here because the owner has not released them under a public licence.
 
 ## Prepare a private preview
 

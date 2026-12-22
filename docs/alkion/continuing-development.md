@@ -47,9 +47,9 @@ separate owner decisions.
 
 The source bodies, source-specific recipes, textures, derived binaries and masks
 are not bundled. A normal source build shows the existing unavailable-artwork
-fallback. Fonts, their notices and approved brand assets are included. Private
-artwork remains subject to its source terms; local staging grants no rights to
-publish models, derivatives or APKs containing them.
+fallback. Fonts, their notices and approved brand assets are included. The body
+models are the owner's own work and have no public licence yet; local staging
+grants no rights to publish models, derivatives or APKs containing them.
 
 If you have the separately supplied approved assets, retain them outside the
 checkout. Each style directory must contain `body.mesh.json`, `body.mesh.bin`
