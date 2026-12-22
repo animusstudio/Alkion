@@ -62,7 +62,5 @@ visual confirmation and independent source/visual review PASS at `7de81cf`, with
 no findings. All approved 2D files and the first rotating checkpoint are preserved.
 Owner visual acceptance, native qualification and publication remain pending.
 
-Owner subsequently rejects this candidate's appearance and supplies the Sketchfab
-muscle-anatomy model `d32f5724fc294048888d03d215b9a1ff` as a new form reference.
-Preserve this exploration; native integration stays gated. No model download or
-reuse permission is verified, and no mesh has been acquired.
+Owner subsequently rejects this candidate's appearance. Preserve this exploration;
+native integration stays gated.
