@@ -1,0 +1,412 @@
+# set|query|exercises accepted as the first result (variant keys)
+english|bench|barbell_bench_press
+english|bench press|barbell_bench_press
+english|flat bench|barbell_bench_press
+english|flat bench press|barbell_bench_press
+english|bp|barbell_bench_press
+english|incline bench|incline_barbell_press,incline_dumbbell_press
+english|incline press|incline_barbell_press,incline_dumbbell_press
+english|incline db|incline_dumbbell_press
+english|db bench|dumbbell_bench_press
+english|dumbbell bench|dumbbell_bench_press
+english|dumbbell press|dumbbell_bench_press,seated_dumbbell_press
+english|dumbbell bench press|dumbbell_bench_press
+english|barbell bench|barbell_bench_press
+english|close grip bench|close_grip_bench_press
+english|cgbp|close_grip_bench_press
+english|chest|barbell_bench_press,machine_flat_press,dumbbell_bench_press
+english|chest press|machine_flat_press,barbell_bench_press
+english|machine chest press|machine_flat_press
+english|press|barbell_bench_press,standing_barbell_press
+english|squat|back_squat
+english|squats|back_squat
+english|back squat|back_squat
+english|barbell squat|back_squat
+english|front squat|front_squat
+english|goblet squat|goblet_squat
+english|hack squat|hack_squat
+english|sq|back_squat
+english|smith squat|smith_squat
+english|deadlift|conventional_deadlift
+english|dead lift|conventional_deadlift
+english|dl|conventional_deadlift
+english|barbell deadlift|conventional_deadlift
+english|rdl|barbell_rdl
+english|rdls|barbell_rdl
+english|romanian|barbell_rdl
+english|db rdl|dumbbell_rdl
+english|sldl|barbell_stiff_leg_deadlift
+english|sumo|sumo_deadlift
+english|curl|barbell_curl,standing_dumbbell_curl
+english|curls|barbell_curl,standing_dumbbell_curl
+english|bicep curl|barbell_curl,standing_dumbbell_curl
+english|biceps curl|barbell_curl,standing_dumbbell_curl
+english|biceps|barbell_curl,standing_dumbbell_curl
+english|bicep|barbell_curl,standing_dumbbell_curl
+english|barbell curl|barbell_curl
+english|dumbbell curl|standing_dumbbell_curl
+english|hammer curl|dumbbell_hammer_curl
+english|hammer|dumbbell_hammer_curl
+english|preacher curl|ez_preacher_curl,barbell_preacher_curl,dumbbell_preacher_curl,machine_preacher_curl
+english|concentration curl|concentration_curl
+english|cable curl|cable_straight_bar_curl
+english|row|barbell_row,dumbbell_row
+english|rows|barbell_row,dumbbell_row
+english|barbell row|barbell_row
+english|bent over row|barbell_row
+english|pendlay row|barbell_pendlay_row
+english|dumbbell row|dumbbell_row
+english|db row|dumbbell_row
+english|seated row|cable_row_triangle
+english|seated cable row|cable_row_triangle
+english|cable row|cable_row_triangle
+english|t bar row|t_bar_row
+english|back|wide_grip_pulldown,pull_up,barbell_row,conventional_deadlift
+english|lat|wide_grip_pulldown
+english|lats|wide_grip_pulldown
+english|lat pulldown|wide_grip_pulldown
+english|pulldown|wide_grip_pulldown
+english|lat pull|wide_grip_pulldown
+english|pull up|pull_up
+english|pullup|pull_up
+english|pullups|pull_up
+english|pull ups|pull_up
+english|chin up|chin_up
+english|chinup|chin_up
+english|shoulder press|seated_dumbbell_press,standing_barbell_press
+english|overhead press|standing_barbell_press
+english|ohp|standing_barbell_press
+english|military press|standing_barbell_press
+english|db shoulder press|seated_dumbbell_press
+english|shoulders|seated_dumbbell_press,standing_barbell_press,standing_dumbbell_lateral_raise
+english|arnold|arnold_press
+english|lateral raise|standing_dumbbell_lateral_raise
+english|lat raise|standing_dumbbell_lateral_raise
+english|side raise|standing_dumbbell_lateral_raise
+english|lateral|standing_dumbbell_lateral_raise
+english|raise|standing_dumbbell_lateral_raise
+english|front raise|dumbbell_front_raise
+english|rear delt|machine_reverse_fly,bent_over_dumbbell_reverse_fly
+english|rear delt fly|machine_reverse_fly,bent_over_dumbbell_reverse_fly
+english|face pull|rope_face_pull
+english|shrug|dumbbell_shrug,barbell_shrug
+english|upright row|barbell_upright_row
+english|triceps|rope_pushdown,straight_bar_pushdown
+english|tricep|rope_pushdown,straight_bar_pushdown
+english|tricep extension|rope_overhead_extension,dumbbell_overhead_extension,ez_skull_crusher
+english|triceps extension|rope_overhead_extension,dumbbell_overhead_extension,ez_skull_crusher
+english|skull crusher|ez_skull_crusher
+english|skullcrusher|ez_skull_crusher
+english|skull crushers|ez_skull_crusher
+english|pushdown|rope_pushdown,straight_bar_pushdown
+english|tricep pushdown|rope_pushdown,straight_bar_pushdown
+english|rope pushdown|rope_pushdown
+english|dip|parallel_bar_dip
+english|dips|parallel_bar_dip
+english|chest dip|parallel_bar_dip
+english|tricep dips|parallel_bar_dip,bench_dip
+english|bench dip|bench_dip
+english|push up|push_up
+english|pushup|push_up
+english|pushups|push_up
+english|push ups|push_up
+english|diamond push up|close_grip_push_up
+english|fly|flat_dumbbell_fly,cable_fly_mid,machine_fly
+english|chest fly|flat_dumbbell_fly,cable_fly_mid,machine_fly
+english|cable fly|cable_fly_mid
+english|cable crossover|cable_fly_mid,cable_fly_high_low
+english|pec deck|machine_fly
+english|pec dec|machine_fly
+english|pec fly|machine_fly
+english|leg press|sled_leg_press,horizontal_leg_press
+english|leg extension|machine_leg_extension
+english|leg ext|machine_leg_extension
+english|leg curl|seated_leg_curl,lying_leg_curl
+english|hamstring curl|seated_leg_curl,lying_leg_curl
+english|ham curl|seated_leg_curl,lying_leg_curl
+english|hamstrings|barbell_rdl,seated_leg_curl,lying_leg_curl
+english|quads|back_squat,sled_leg_press,machine_leg_extension
+english|legs|back_squat,sled_leg_press
+english|lunge|dumbbell_forward_lunge,walking_lunge
+english|lunges|dumbbell_forward_lunge,walking_lunge
+english|walking lunge|walking_lunge
+english|bulgarian|rear_foot_elevated_split_squat
+english|bulgarian split squat|rear_foot_elevated_split_squat
+english|split squat|rear_foot_elevated_split_squat,dumbbell_split_squat
+english|hip thrust|barbell_hip_thrust
+english|glute bridge|barbell_glute_bridge,bodyweight_glute_bridge
+english|glutes|barbell_hip_thrust
+english|kickback|dumbbell_kickback,cable_hip_kickback
+english|hip abduction|machine_hip_abduction
+english|abductor|machine_hip_abduction
+english|adductor|machine_hip_adduction
+english|calf raise|standing_machine_calf_raise,seated_machine_calf_raise
+english|calf raises|standing_machine_calf_raise,seated_machine_calf_raise
+english|calves|standing_machine_calf_raise,seated_machine_calf_raise
+english|seated calf raise|seated_machine_calf_raise
+english|crunch|floor_crunch,cable_crunch
+english|crunches|floor_crunch,cable_crunch
+english|cable crunch|cable_crunch
+english|bicycle crunch|floor_bicycle_crunch
+english|sit up|floor_sit_up
+english|situp|floor_sit_up
+english|sit ups|floor_sit_up
+english|abs|floor_crunch,cable_crunch,forearm_plank,hanging_leg_raise
+english|leg raise|hanging_leg_raise,lying_leg_raise
+english|hanging leg raise|hanging_leg_raise
+english|plank|forearm_plank
+english|russian twist|plate_russian_twist
+english|ab wheel|kneeling_ab_wheel
+english|mountain climbers|floor_mountain_climber
+english|back extension|bodyweight_back_extension
+english|hyperextension|bodyweight_back_extension
+english|farmers walk|dumbbell_farmer_carry
+english|kettlebell swing|two_hand_kettlebell_swing
+english|burpees|burpee_with_push_up
+english|jump squat|bodyweight_jump_squat
+english|running|outdoor_running,treadmill_running
+english|run|outdoor_running,treadmill_running
+english|treadmill|treadmill_running
+english|bike|stationary_cycling,outdoor_cycling
+english|rowing machine|rowing_ergometer
+english|rower|rowing_ergometer
+english|stairmaster|stair_machine
+english|jump rope|jump_rope
+english|childs pose|kneeling_child_pose
+english|turkish get up|kettlebell_turkish_get_up
+english|clean|barbell_power_clean,barbell_clean
+english|wall sit|wall_sit
+english|dead hang|bar_hang
+english|v up|dynamic_v_up
+english|becnh press|barbell_bench_press
+english|sqaut|back_squat
+english|deadlfit|conventional_deadlift
+english|dumbell curl|standing_dumbbell_curl
+english|latteral raise|standing_dumbbell_lateral_raise
+italian|panca|barbell_bench_press
+italian|panca piana|barbell_bench_press
+italian|panca piana bilanciere|barbell_bench_press
+italian|panca bilanciere|barbell_bench_press
+italian|panca manubri|dumbbell_bench_press
+italian|panca piana manubri|dumbbell_bench_press
+italian|spinte manubri|dumbbell_bench_press
+italian|distensioni manubri|dumbbell_bench_press,seated_dumbbell_press
+italian|panca inclinata|incline_barbell_press,incline_dumbbell_press
+italian|inclinata manubri|incline_dumbbell_press
+italian|petto|barbell_bench_press,machine_flat_press
+italian|chest press|machine_flat_press
+italian|croci|flat_dumbbell_fly,cable_fly_mid
+italian|croci ai cavi|cable_fly_mid
+italian|croci cavi|cable_fly_mid
+italian|croci manubri|flat_dumbbell_fly
+italian|pectoral machine|machine_fly
+italian|pectoral|machine_fly
+italian|squat|back_squat
+italian|squat bilanciere|back_squat
+italian|squat multipower|smith_squat
+italian|hack squat|hack_squat
+italian|stacco|conventional_deadlift
+italian|stacchi|conventional_deadlift
+italian|stacco da terra|conventional_deadlift
+italian|stacco rumeno|barbell_rdl
+italian|stacchi rumeni|barbell_rdl
+italian|stacco sumo|sumo_deadlift
+italian|affondi|dumbbell_forward_lunge,walking_lunge
+italian|affondi manubri|dumbbell_forward_lunge,walking_lunge
+italian|affondi bulgari|rear_foot_elevated_split_squat
+italian|squat bulgaro|rear_foot_elevated_split_squat
+italian|bulgari|rear_foot_elevated_split_squat
+italian|leg press|sled_leg_press,horizontal_leg_press
+italian|pressa|sled_leg_press,horizontal_leg_press
+italian|pressa 45|sled_leg_press
+italian|leg press 45|sled_leg_press
+italian|leg extension|machine_leg_extension
+italian|leg curl|seated_leg_curl,lying_leg_curl
+italian|leg curl sdraiato|lying_leg_curl
+italian|leg curl seduto|seated_leg_curl
+italian|calf|standing_machine_calf_raise,seated_machine_calf_raise
+italian|calf in piedi|standing_machine_calf_raise
+italian|calf seduto|seated_machine_calf_raise
+italian|polpacci|standing_machine_calf_raise,seated_machine_calf_raise
+italian|hip thrust|barbell_hip_thrust
+italian|glutei|barbell_hip_thrust
+italian|gambe|back_squat,sled_leg_press
+italian|quadricipiti|back_squat,sled_leg_press,machine_leg_extension
+italian|femorali|barbell_rdl,seated_leg_curl,lying_leg_curl
+italian|lat machine|wide_grip_pulldown
+italian|lat|wide_grip_pulldown
+italian|lat machine avanti|wide_grip_pulldown
+italian|lat machine presa larga|wide_grip_pulldown
+italian|trazioni|pull_up
+italian|trazioni alla sbarra|pull_up
+italian|trazioni presa supina|chin_up
+italian|schiena|wide_grip_pulldown,pull_up,barbell_row
+italian|dorsali|wide_grip_pulldown,pull_up,barbell_row
+italian|pulley|cable_row_triangle
+italian|pulley basso|cable_row_triangle
+italian|rematore|barbell_row,dumbbell_row
+italian|rematore bilanciere|barbell_row
+italian|rematore manubrio|dumbbell_row
+italian|rematore con manubrio|dumbbell_row
+italian|t bar|t_bar_row
+italian|lento avanti|standing_barbell_press,seated_barbell_press
+italian|lento manubri|seated_dumbbell_press
+italian|lento avanti manubri|seated_dumbbell_press
+italian|military press|standing_barbell_press
+italian|shoulder press|seated_dumbbell_press,machine_shoulder_press,standing_barbell_press
+italian|spalle|seated_dumbbell_press,standing_barbell_press,standing_dumbbell_lateral_raise
+italian|alzate laterali|standing_dumbbell_lateral_raise
+italian|alzate laterali manubri|standing_dumbbell_lateral_raise
+italian|alzate laterali cavo|cable_lateral_raise_handle
+italian|alzate|standing_dumbbell_lateral_raise
+italian|alzate frontali|dumbbell_front_raise
+italian|alzate posteriori|bent_over_dumbbell_reverse_fly
+italian|alzate 90|bent_over_dumbbell_reverse_fly
+italian|alzate a 90|bent_over_dumbbell_reverse_fly
+italian|tirate al mento|barbell_upright_row
+italian|tirate al viso|rope_face_pull
+italian|face pull|rope_face_pull
+italian|scrollate|dumbbell_shrug,barbell_shrug
+italian|curl|barbell_curl,standing_dumbbell_curl
+italian|curl bilanciere|barbell_curl
+italian|curl manubri|standing_dumbbell_curl
+italian|curl martello|dumbbell_hammer_curl
+italian|hammer curl|dumbbell_hammer_curl
+italian|curl panca scott|ez_preacher_curl,barbell_preacher_curl,machine_preacher_curl
+italian|panca scott|ez_preacher_curl,barbell_preacher_curl,machine_preacher_curl
+italian|curl concentrato|concentration_curl
+italian|curl cavo|cable_straight_bar_curl
+italian|curl ai cavi|cable_straight_bar_curl
+italian|bicipiti|barbell_curl,standing_dumbbell_curl
+italian|french press|ez_skull_crusher
+italian|push down|rope_pushdown,straight_bar_pushdown
+italian|pushdown|rope_pushdown,straight_bar_pushdown
+italian|pushdown corda|rope_pushdown
+italian|tricipiti|rope_pushdown,straight_bar_pushdown
+italian|tricipiti cavo|rope_pushdown,straight_bar_pushdown
+italian|dip|parallel_bar_dip
+italian|parallele|parallel_bar_dip
+italian|piegamenti|push_up
+italian|flessioni|push_up
+italian|push up|push_up
+italian|addominali|floor_crunch,cable_crunch,forearm_plank
+italian|addome|floor_crunch,cable_crunch,forearm_plank
+italian|crunch|floor_crunch,cable_crunch
+italian|crunch inverso|reverse_crunch
+italian|plank|forearm_plank
+italian|plank laterale|side_plank
+italian|sit up|floor_sit_up
+italian|leg raise|hanging_leg_raise,lying_leg_raise
+italian|iperestensioni|bodyweight_back_extension
+italian|hyperextension|bodyweight_back_extension
+italian|corsa|outdoor_running,treadmill_running
+italian|tapis roulant|treadmill_running
+italian|cyclette|stationary_cycling
+italian|bici|stationary_cycling,outdoor_cycling
+italian|vogatore|rowing_ergometer
+italian|corda|jump_rope
+italian|abductor machine|machine_hip_abduction
+italian|adductor machine|machine_hip_adduction
+italian|adduttori|machine_hip_adduction
+italian|abduttori|machine_hip_abduction
+italian|goblet squat|goblet_squat
+common|Bench Press|barbell_bench_press
+common|Squat|back_squat
+common|Deadlift|conventional_deadlift
+common|Shoulder Press|standing_barbell_press,seated_dumbbell_press
+common|Pull Ups|pull_up
+common|Dumbbell Bench Press|dumbbell_bench_press
+common|Dumbbell Curl|standing_dumbbell_curl
+common|Push Ups|push_up
+common|Sled Leg Press|sled_leg_press
+common|Barbell Curl|barbell_curl
+common|Incline Dumbbell Bench Press|incline_dumbbell_press
+common|Incline Bench Press|incline_barbell_press
+common|Dips|parallel_bar_dip
+common|Bent Over Row|barbell_row
+common|Dumbbell Shoulder Press|standing_dumbbell_press,seated_dumbbell_press
+common|Lat Pulldown|wide_grip_pulldown
+common|Front Squat|front_squat
+common|Hex Bar Deadlift|trap_bar_deadlift
+common|Chin Ups|chin_up
+common|Hip Thrust|barbell_hip_thrust
+common|Dumbbell Lateral Raise|standing_dumbbell_lateral_raise
+common|Leg Extension|machine_leg_extension
+common|Romanian Deadlift|barbell_rdl
+common|Power Clean|barbell_power_clean
+common|Horizontal Leg Press|horizontal_leg_press
+common|Dumbbell Row|dumbbell_row
+common|Military Press|standing_barbell_press
+common|Sumo Deadlift|sumo_deadlift
+common|Chest Press|machine_flat_press
+common|Tricep Pushdown|straight_bar_pushdown,rope_pushdown
+common|Hammer Curl|dumbbell_hammer_curl
+common|Seated Cable Row|cable_row_triangle
+common|Crunches|floor_crunch
+common|Sit Ups|floor_sit_up
+common|Seated Dumbbell Shoulder Press|seated_dumbbell_press
+common|Muscle Ups|bar_muscle_up
+common|Hack Squat|hack_squat
+common|Bodyweight Squat|bodyweight_squat
+common|Machine Shoulder Press|machine_shoulder_press
+common|Machine Chest Fly|machine_fly
+common|Dumbbell Bulgarian Split Squat|rear_foot_elevated_split_squat
+common|Clean and Jerk|barbell_clean_jerk
+common|Seated Leg Curl|seated_leg_curl
+common|EZ Bar Curl|ez_bar_curl
+common|Lying Tricep Extension|ez_skull_crusher
+common|Close Grip Bench Press|close_grip_bench_press
+common|Snatch|barbell_snatch
+common|Preacher Curl|ez_preacher_curl,barbell_preacher_curl,dumbbell_preacher_curl
+common|Goblet Squat|goblet_squat
+common|Barbell Shrug|barbell_shrug
+common|T Bar Row|t_bar_row
+common|Clean|barbell_clean,barbell_power_clean
+common|Lying Leg Curl|lying_leg_curl
+common|Neutral Grip Pull Ups|neutral_pull_up
+common|Machine Calf Raise|standing_machine_calf_raise
+common|Dumbbell Fly|flat_dumbbell_fly
+common|Push Press|barbell_push_press
+common|Hip Adduction|machine_hip_adduction
+common|Diamond Push Ups|close_grip_push_up
+common|Smith Machine Bench Press|smith_flat_press
+common|Dumbbell Shrug|dumbbell_shrug
+common|Decline Bench Press|decline_barbell_press
+common|Dumbbell Lunge|dumbbell_forward_lunge
+common|Pistol Squat|pistol_squat
+common|Hanging Leg Raise|hanging_leg_raise
+common|Machine Row|machine_supported_row
+common|Tricep Rope Pushdown|rope_pushdown
+common|Chest Supported Dumbbell Row|chest_supported_dumbbell_row
+common|Dumbbell Romanian Deadlift|dumbbell_rdl
+common|Bulgarian Split Squat|rear_foot_elevated_split_squat
+common|Smith Machine Squat|smith_squat
+common|Rack Pull|rack_pull
+common|Dumbbell Tricep Extension|dumbbell_overhead_extension
+common|Box Squat|box_squat
+common|Pendlay Row|barbell_pendlay_row
+common|Incline Dumbbell Curl|incline_dumbbell_curl
+common|Cable Bicep Curl|cable_straight_bar_curl
+common|Seated Calf Raise|seated_machine_calf_raise
+common|Upright Row|barbell_upright_row
+common|Vertical Leg Press|vertical_leg_press
+common|Zercher Squat|zercher_squat
+common|Cable Fly|cable_fly_mid
+common|Seated Dip Machine|machine_seated_dip
+common|Machine Seated Crunch|machine_crunch
+common|Cable Lateral Raise|cable_lateral_raise_handle
+common|Stiff Leg Deadlift|barbell_stiff_leg_deadlift
+common|Jumping Jack|standing_jumping_jack
+common|Arnold Press|arnold_press
+common|Dumbbell Reverse Fly|bent_over_dumbbell_reverse_fly
+common|Dumbbell Concentration Curl|concentration_curl
+common|Incline Dumbbell Fly|incline_dumbbell_fly
+common|Decline Push Up|decline_push_up
+common|Back Extension|bodyweight_back_extension
+common|Cable Crunch|cable_crunch
+common|Dumbbell Front Raise|dumbbell_front_raise
+common|Tricep Extension|dumbbell_overhead_extension,ez_skull_crusher,rope_overhead_extension
+common|Good Morning|barbell_good_morning
+common|Floor Press|barbell_floor_press
+common|Hip Abduction|machine_hip_abduction
+common|Dumbbell Pullover|dumbbell_pullover
