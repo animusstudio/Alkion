@@ -134,18 +134,22 @@ class _CatalogSetValuesEditorState extends State<CatalogSetValuesEditor> {
     };
   }
 
-  /// The change from the last time to [display], between the numbers the user
-  /// reads: both are rounded as [format] shows them first.
-  SetValueChange? _change(
-    String metric,
-    double display,
-    String shownUnit,
-    String Function(double) format,
-  ) {
+  /// The last time's [metric] in the displayed unit; null when there is none
+  /// or it does not compare.
+  double? _before(String metric, String shownUnit) {
     final last = widget.last?[metric];
     if (last == null || last.state != ValueState.valid) return null;
     final before = _displayed(metric, last.raw as String, last.unit, shownUnit);
-    if (before == null || !before.isFinite || before > 1e9) return null;
+    return before == null || !before.isFinite || before > 1e9 ? null : before;
+  }
+
+  /// The change from [before] to [display], between the numbers the user
+  /// reads: both are rounded as [format] shows them first.
+  SetValueChange? _change(
+    double before,
+    double display,
+    String Function(double) format,
+  ) {
     final now = double.tryParse(format(display));
     final then = double.tryParse(format(before));
     if (now == null || then == null) return null;
@@ -207,6 +211,7 @@ class _CatalogSetValuesEditorState extends State<CatalogSetValuesEditor> {
       return metricDisplay(value);
     }
 
+    final before = _before(metric, quantityUnit);
     final inputUnit = valid && !representable ? quantity!.unit : quantityUnit;
     final label = catalogMetricLabel(l, metric, unit: inputUnit);
     // The ruler shows the unit under the value, so the caption's name drops
@@ -250,11 +255,11 @@ class _CatalogSetValuesEditorState extends State<CatalogSetValuesEditor> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: SetFieldGuide(
               label: '$name${optional ? ' · ${l.catalogOptional}' : ''}',
-              change: representable
+              keepRoom: before != null,
+              change: representable && before != null
                   ? _change(
-                      metric,
+                      before,
                       display,
-                      quantityUnit,
                       load
                           ? (value) => UnitService.fmtDisplay(value, unit.unit)
                           : metricDisplay,

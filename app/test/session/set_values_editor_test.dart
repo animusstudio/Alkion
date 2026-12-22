@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:alkion/domain/catalog_execution.dart';
+import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/session/catalog_set_values_editor.dart';
 import 'package:alkion/session/set_values_editor.dart';
 import 'package:alkion/theme/app_theme.dart';
@@ -213,6 +214,31 @@ void main() {
         final height = await show('60', '12');
         expect(await show('242.25', '8'), height);
         expect(await show('57.5', '100'), height);
+        // Neither does the first value of a set that had none: the change's
+        // room is there before it, unseen and silent.
+        final semantics = tester.ensureSemantics();
+        await tester.pumpWidget(
+          wrapL10n(
+            SingleChildScrollView(
+              child: editor(load: '', reps: '12', last: ('60', 'kg', '12')),
+            ),
+            locale: Locale(code),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        expect(changeText(tester, 0), isNull);
+        expect(changeText(tester, 1), isNotNull);
+        final l = lookupAppLocalizations(Locale(code));
+        expect(
+          find.bySemanticsLabel(RegExp(RegExp.escape(l.sessionSameAsLastTime))),
+          findsOneWidget,
+          reason: 'only the repetitions have a change to announce',
+        );
+        expect(
+          tester.getSize(find.byType(CatalogSetValuesEditor)).height,
+          height,
+        );
+        semantics.dispose();
       }
     });
   }
