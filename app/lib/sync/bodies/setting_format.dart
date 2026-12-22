@@ -25,9 +25,20 @@ import 'measure_support.dart';
 /// record is kept and never sent over (protocol 7.6). A deleted setting
 /// record changes nothing: the setting keeps its local value, and its next
 /// edit is sent as a restore.
+///
+/// Restore my version puts the user's own value back through [restorer]
+/// when one is given: the app's preference services, so what they show,
+/// the base of their next save and the stored row agree. Without one (no
+/// service holds the row) it writes the row itself.
+/// Writes the user's own [value] of the synced setting [settingKey], held in
+/// the preference row [stateKey], back as a local change.
+typedef SettingRestorer =
+    Future<void> Function(String stateKey, String settingKey, Object? value);
+
 final class SettingFormat implements SyncBodyFormat<LocalTransaction> {
-  SettingFormat(this.store);
+  SettingFormat(this.store, {this.restorer});
   final LocalDatabase store;
+  final SettingRestorer? restorer;
 
   static const _format = 'alkion-setting';
   static const _members = {'format', 'version', 'key', 'value'};
@@ -190,26 +201,18 @@ final class SettingFormat implements SyncBodyFormat<LocalTransaction> {
     if (!_known(localId) || rows.length != 1) return false;
     final entry = rows.single;
     final stateKey = syncedSettingKeys[localId]!;
+    final restorer = this.restorer;
+    if (restorer != null) {
+      final own = await store.readTransaction(
+        (tx) => _ownValue(tx, localId, entry),
+      );
+      if (own == null) return false;
+      await restorer(stateKey, localId, jsonDecode(own));
+      return true;
+    }
     return store.writeTransaction((tx) async {
-      final history = await tx.getAll(
-        'SELECT position,value_json,origin FROM sync_setting_revisions WHERE profile_id=? AND setting_key=? ORDER BY position',
-        [tx.profileId, localId],
-      );
-      // The setting changed meanwhile, or the server's value is not the
-      // latest: nothing is written.
-      if (history.isEmpty ||
-          history.last['position'] != entry.row.revision ||
-          history.last['origin'] != 'server') {
-        return false;
-      }
-      final own = history.lastWhere(
-        (h) => h['origin'] != 'server',
-        orElse: () => const {},
-      );
-      final valueJson = own['value_json'];
-      if (valueJson is! String || valueJson == history.last['value_json']) {
-        return false;
-      }
+      final valueJson = await _ownValue(tx, localId, entry);
+      if (valueJson == null) return false;
       final row = await tx.localState(LocalStateKind.semanticSetting, stateKey);
       final stored = <String, Object?>{};
       if (row != null) {
@@ -230,5 +233,33 @@ final class SettingFormat implements SyncBodyFormat<LocalTransaction> {
       await recordSettingRevisions(tx, stateKey, bytes);
       return true;
     });
+  }
+
+  /// The user's own last value of [key] as JSON, when the server's value
+  /// [entry] names is still the latest and differs from it; else null (the
+  /// setting changed meanwhile, or there is nothing to restore).
+  static Future<String?> _ownValue(
+    LocalRead tx,
+    String key,
+    SyncOwnRevision entry,
+  ) async {
+    final history = await tx.getAll(
+      'SELECT position,value_json,origin FROM sync_setting_revisions WHERE profile_id=? AND setting_key=? ORDER BY position',
+      [tx.profileId, key],
+    );
+    if (history.isEmpty ||
+        history.last['position'] != entry.row.revision ||
+        history.last['origin'] != 'server') {
+      return null;
+    }
+    final own = history.lastWhere(
+      (h) => h['origin'] != 'server',
+      orElse: () => const {},
+    );
+    final valueJson = own['value_json'];
+    if (valueJson is! String || valueJson == history.last['value_json']) {
+      return null;
+    }
+    return valueJson;
   }
 }

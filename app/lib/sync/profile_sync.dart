@@ -95,9 +95,7 @@ final class ProfileSyncHost {
     SyncScheduler Function(SyncCycleRunner runner)? scheduler,
   }) : _enabled = enabled,
        _catalog = catalog,
-       _formats =
-           formats ??
-           ((database) => syncBodyFormats(database, catalog: catalog)),
+       _formats = formats,
        _transportFor = transportFor ?? SyncTransport.new,
        _scheduler = scheduler ?? ((runner) => SyncScheduler(runner: runner));
 
@@ -108,7 +106,7 @@ final class ProfileSyncHost {
   final RecordsInUse inUse;
   final bool _enabled;
   final SyncCatalog? _catalog;
-  final Iterable<SyncBodyFormat<LocalTransaction>> Function(LocalDatabase)
+  final Iterable<SyncBodyFormat<LocalTransaction>> Function(LocalDatabase)?
   _formats;
   final SyncTransport Function(ServerAddress) _transportFor;
   final SyncScheduler Function(SyncCycleRunner) _scheduler;
@@ -117,7 +115,6 @@ final class ProfileSyncHost {
   bool _attached = false, _closed = false, _foreground = true;
   SyncConnectionPhase? _lastPhase;
   Future<void> _ending = Future.value();
-  Future<void>? _pins;
 
   /// The running engine and scheduler, or null.
   ValueListenable<ProfileSync?> get current => _current;
@@ -192,13 +189,28 @@ final class ProfileSyncHost {
       database: database,
       connection: record,
       authorization: controller.syncAuthorization(record),
-      formats: _formats(database),
+      formats:
+          _formats?.call(database) ??
+          syncBodyFormats(
+            database,
+            catalog: _catalog,
+            restorer: _restoreSetting,
+          ),
       enabled: _enabled,
       transportFor: _transportFor,
       isBusy: _isBusy,
     );
     if (binding == null) return;
-    final scheduler = _scheduler(_BindingRunner(binding));
+    // The first cycle waits until the engine this one replaces has ended
+    // (Disconnect, then a quick sign-in), then rebuilds missing pins.
+    final token = database.token;
+    final scheduler = _scheduler(
+      _BindingRunner(
+        binding,
+        previous: _ending,
+        first: _catalog == null ? null : () => _rebuildMissingPins(token),
+      ),
+    );
     final sync = ProfileSync._(binding, scheduler, record);
     sync._appliedSettings = scheduler.applied.listen(
       (records) => _reloadSettings(sync, records),
@@ -231,46 +243,45 @@ final class ProfileSyncHost {
           },
         );
     _current.value = sync;
-    _pins ??= _rebuildMissingPins();
     scheduler.start();
     if (!_foreground) scheduler.background();
   }
 
-  /// Once per host, when an engine is first made: the muscle pins that the
-  /// exercise setups of this profile quote and this store lacks, rebuilt
-  /// from [_catalog] where it rebuilds them exactly. A setup downloaded in
-  /// an earlier run, without a catalog or with one that could not rebuild
-  /// its pin, becomes usable once a catalog that can is there; a download
-  /// is not applied again for it. Plan slots and sets quoting a pin that no
-  /// setup quotes are not covered. Failures leave the pins as they were.
-  Future<void> _rebuildMissingPins() async {
+  /// Before an engine's first cycle: the muscle pins that the exercise
+  /// setups of this profile quote and this store lacks, rebuilt from
+  /// [_catalog] where it rebuilds them exactly. A setup downloaded in an
+  /// earlier run, without a catalog or with one that could not rebuild its
+  /// pin, becomes usable once a catalog that can is there; a download is not
+  /// applied again for it. Plan slots and sets quoting a pin that no setup
+  /// quotes are not covered. A setup this build cannot read is passed over;
+  /// a store fault ends that cycle as failed, and the next cycle tries again.
+  Future<void> _rebuildMissingPins(StoreToken token) async {
     final catalog = _catalog;
     if (catalog == null) return;
-    try {
+    await database.writeTransaction((tx) async {
       final selections = <CatalogSelectionEvidence>[];
-      for (final row in await database.getAll(
+      for (final row in await tx.getAll(
         'SELECT execution_bytes FROM exercise_tracking_contexts '
         'WHERE profile_id=? AND deleted=0',
-        [database.profileId],
+        [tx.profileId],
       )) {
+        final bytes = row['execution_bytes'];
+        if (bytes is! List) continue;
         try {
           selections.add(
-            CatalogSelectionEvidence.fromJson(
-              decodeCatalogBytes(row['execution_bytes'] as Object),
-            ),
+            CatalogSelectionEvidence.fromJson(decodeCatalogBytes(bytes)),
           );
-        } on Object {
-          // A setup this build cannot read keeps its bytes and its pins.
+        } on FormatException {
+          // Unreadable here: the setup keeps its bytes and its pins.
+        } on TypeError {
+          // Not the shape of a selection: as above.
+        } on ArgumentError {
+          // A selection this build refuses: as above.
         }
       }
       if (selections.isEmpty) return;
-      await database.writeTransaction(
-        (tx) async =>
-            writePinRows(tx, await rebuiltPins(tx, selections, catalog)),
-      );
-    } on Object {
-      // A store in recovery or closing: the next host tries again.
-    }
+      await writePinRows(tx, await rebuiltPins(tx, selections, catalog));
+    }, expected: token);
   }
 
   void _end() {
@@ -296,6 +307,16 @@ final class ProfileSyncHost {
     }
     return inUse.inUse(RecordKind.values.byName(local.kind.name), local.id);
   }
+
+  /// Restore my version of a setting goes through the preference service
+  /// that holds its row, so the value shown, the base of its next save and
+  /// the stored row agree.
+  Future<void> _restoreSetting(String stateKey, String name, Object? value) =>
+      switch (stateKey) {
+        'settings' => settings.restoreSynced(name, value),
+        'units' => units.restoreSynced(name, value),
+        _ => throw StateError('No preference service holds $stateKey'),
+      };
 
   /// A cycle wrote a setting: the preferences read their row again, so
   /// the next save is built on it.
@@ -326,18 +347,49 @@ final class ProfileSyncHost {
     if (_attached) controller.removeListener(_follow);
     _end();
     await _ending;
-    await _pins;
     _current.dispose();
   }
 }
 
 final class _BindingRunner implements SyncCycleRunner {
-  _BindingRunner(this.binding);
+  _BindingRunner(
+    this.binding, {
+    required Future<void> previous,
+    Future<void> Function()? first,
+  }) : _previous = previous,
+       _first = first;
   final SyncEngineBinding binding;
 
+  /// The end of the engine this one replaced; the first cycle waits for it.
+  Future<void>? _previous;
+
+  /// Work before the first cycle, run again before each cycle until it
+  /// succeeds.
+  Future<void> Function()? _first;
+
   @override
-  Future<SyncRunReport> runCycle({bool fullCheck = false}) async =>
-      SyncRunReport.of(await binding.engine.runCycle(fullCheck: fullCheck));
+  Future<SyncRunReport> runCycle({bool fullCheck = false}) async {
+    if (_previous case final previous?) {
+      try {
+        await previous;
+      } on Object {
+        // How the old engine ended is not this one's to report.
+      }
+      _previous = null;
+    }
+    if (_first case final first?) {
+      try {
+        await first();
+      } on Object {
+        // A store fault: this cycle fails, as one inside the engine does.
+        return const SyncRunReport(SyncCycleOutcome.failed);
+      }
+      _first = null;
+    }
+    return SyncRunReport.of(
+      await binding.engine.runCycle(fullCheck: fullCheck),
+    );
+  }
 
   @override
   Stream<List<SyncAppliedRecord>> get applied => binding.engine.applied;

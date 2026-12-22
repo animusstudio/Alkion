@@ -22,6 +22,7 @@ import 'package:alkion/sync/core/server_identity.dart';
 import 'package:alkion/sync/core/tokens.dart';
 import 'package:alkion/sync/engine/body_format.dart';
 import 'package:alkion/sync/engine/sync_api.dart';
+import 'package:alkion/sync/engine/sync_engine.dart';
 import 'package:alkion/sync/engine/sync_storage.dart';
 import 'package:alkion/sync/profile_sync.dart';
 import 'package:alkion/sync/scheduler.dart';
@@ -83,6 +84,7 @@ void main() {
     ReferenceServer server,
     SettingsService settings, {
     SyncCatalog? catalog,
+    UnitService? units,
   }) async {
     await LocalSyncConnectionRecords(store).save(
       SyncConnectionRecord(
@@ -105,9 +107,12 @@ void main() {
     closers.add(controller.close);
     await controller.restore();
     expect(controller.phase, SyncConnectionPhase.connected);
-    final units = UnitService.local(store);
-    await units.load();
-    closers.add(() async => units.dispose());
+    if (units == null) {
+      units = UnitService.local(store);
+      await units.load();
+      final owned = units;
+      closers.add(() async => owned.dispose());
+    }
     final h = ProfileSyncHost(
       controller: controller,
       database: store,
@@ -296,6 +301,65 @@ void main() {
     expect(await stored(b.store, 'mode'), 'light');
     expect(await a.drift(), isEmpty);
     expect(await b.drift(), isEmpty);
+  });
+
+  test('Restore my version of a setting goes through the preference '
+      'services: the value shows at once, it is stored and sent, and the '
+      'next save of each service succeeds', () async {
+    final server = await serve();
+    final a = await phone(server);
+    final settings = await settingsOf(a.store);
+    final units = UnitService.local(a.store);
+    closers.add(() async => units.dispose());
+    await units.load();
+    await settings.setMode('light');
+    await units.setUnit(Unit.lb);
+    final h = await host(a.store, server, settings, units: units)
+      ..attach();
+    await idle(h);
+
+    final b = await phone(server);
+    await b.synced();
+    await later();
+    await save(b.store, 'mode', 'dark');
+    await save(b.store, 'unit', 'kg');
+    expect((await b.synced()).sent, 2);
+    await schedulerOf(h).syncNow();
+    await idle(h);
+    await until(
+      () => settings.mode == 'dark' && units.unit == Unit.kg,
+      reason: 'the services reload the server values',
+    );
+
+    final engine = h.current.value!.engine;
+    expect(
+      await engine.restoreMyVersion(SyncCollection.settings, 'mode'),
+      SyncRecordActionOutcome.done,
+    );
+    expect(
+      await engine.restoreMyVersion(SyncCollection.settings, 'unit'),
+      SyncRecordActionOutcome.done,
+    );
+    expect([settings.mode, units.unit], ['light', Unit.lb]);
+    expect(
+      [await stored(a.store, 'mode'), await stored(a.store, 'unit')],
+      ['light', 'lb'],
+    );
+    // The next save of each service is built on the restored row.
+    await settings.setProfileName('Synthetic After');
+    await units.setUnit(Unit.kg);
+    await settings.flushPersistence();
+    await units.flushPersistence();
+    expect([settings.saveOwed, units.saveOwed], [false, false]);
+    expect(await stored(a.store, 'profile_name'), 'Synthetic After');
+    expect(await stored(a.store, 'mode'), 'light');
+
+    await schedulerOf(h).syncNow();
+    await idle(h);
+    await b.synced();
+    expect(await stored(b.store, 'mode'), 'light');
+    expect(await stored(b.store, 'unit'), 'kg');
+    expect(await stored(b.store, 'profile_name'), 'Synthetic After');
   });
 
   group('muscle pins through the host', () {

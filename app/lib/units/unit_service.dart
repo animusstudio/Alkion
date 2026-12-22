@@ -52,7 +52,17 @@ class UnitService extends ChangeNotifier {
   /// Switches the display unit at once and persists it. The returned write
   /// may fail (the store needs recovery); a caller that does not await it
   /// still leaves it owed, so the next change or flush retries it.
-  Future<void> setUnit(Unit u) {
+  Future<void> setUnit(Unit u) => _write(u, u.name);
+
+  /// Puts the user's own value of the synced setting [name] back after a
+  /// server value replaced it (sync's Restore my version), exactly as it
+  /// was saved: shown at once and saved as a local change, like [setUnit].
+  Future<void> restoreSynced(String name, Object? value) {
+    if (name != 'unit') return Future.value();
+    return _write(value == 'lb' ? Unit.lb : Unit.kg, value);
+  }
+
+  Future<void> _write(Unit u, Object? stored) {
     _unit = u;
     final p = _preferences;
     final Future<void> write;
@@ -60,7 +70,7 @@ class UnitService extends ChangeNotifier {
       _unboundOwed = true;
       write = Future<void>.error(const StoreException('unbound_preferences'));
     } else {
-      write = p.save({'unit': u.name});
+      write = p.save({'unit': stored});
     }
     // Handled here so a caller that ignores it raises no unhandled error;
     // callers that listen still receive the failure.

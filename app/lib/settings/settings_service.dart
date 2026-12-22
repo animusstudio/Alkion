@@ -398,6 +398,15 @@ class SettingsService extends ChangeNotifier {
     await _preferences?.flushPersistence();
   }
 
+  /// Puts the user's own value of the synced setting [name] back after a
+  /// server value replaced it (sync's Restore my version): shown at once
+  /// and saved as a local change, like any setter, so what is shown, the
+  /// next save's base and the stored row agree.
+  Future<void> restoreSynced(String name, Object? value) {
+    _adopt({..._snapshot(), name: value});
+    return _save();
+  }
+
   Future<void> setMuscleTargetsEnabled(bool value) {
     _muscleTargetsEnabled = value;
     return _save();
