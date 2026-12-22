@@ -15,19 +15,24 @@ final class SyncRunReport {
     this.message,
     this.retryAfter,
     this.result,
+    this.more = false,
   });
 
   SyncRunReport.of(SyncCycleResult this.result)
     : outcome = result.outcome,
       pause = result.pause,
       message = result.message,
-      retryAfter = result.retryAfter;
+      retryAfter = result.retryAfter,
+      more = result.more;
 
   final SyncCycleOutcome outcome;
   final SyncPauseReason? pause;
   final String? message;
   final Duration? retryAfter;
   final SyncCycleResult? result;
+
+  /// The cycle left pages of the feed or of a listing unread.
+  final bool more;
 }
 
 /// The one engine of the open profile, as the scheduler drives it.
@@ -156,6 +161,13 @@ final class SyncScheduler {
   bool _again = false, _againFull = false, _againExplicit = false;
   int _failures = 0;
   bool _lastEpochChanged = false;
+
+  /// Cycles in a row that followed one that left pages unread.
+  int _readingOn = 0;
+
+  /// How many cycles in a row may follow at once to read on. A server that
+  /// never ends its pages then waits for the ordinary triggers.
+  static const maxReadingOn = 10;
 
   /// Callers of [syncNow] waiting for the cycle that serves them.
   final _waiting = <Completer<SyncSchedulerState>>[];
@@ -360,6 +372,17 @@ final class SyncScheduler {
           ),
         );
         if (_externalPause == null) _plan(interval, SyncTrigger.periodic);
+        // Pages left unread: the next cycle reads on at once, a bounded
+        // number of times in a row.
+        if (report.more &&
+            _externalPause == null &&
+            _readingOn < maxReadingOn) {
+          _readingOn++;
+          _again = true;
+          _pendingTrigger ??= SyncTrigger.retry;
+        } else {
+          _readingOn = 0;
+        }
       case SyncCycleOutcome.paused:
         _failures = 0;
         _again = false;

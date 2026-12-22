@@ -351,6 +351,29 @@ void main() {
         expect(time.nextDelay, const Duration(seconds: 30));
       },
     );
+
+    test('a cycle that left pages unread is followed at once, a bounded '
+        'number of times in a row', () async {
+      const unread = SyncRunReport(SyncCycleOutcome.completed, more: true);
+      runner.script.addAll(const [unread, unread]);
+      scheduler.start();
+      await settle();
+      // Two cycles read on, the third ended the pages.
+      expect(scheduler.started, [
+        SyncTrigger.start,
+        SyncTrigger.retry,
+        SyncTrigger.retry,
+      ]);
+      expect(scheduler.state.phase, SyncSchedulerPhase.idle);
+
+      // A server that never ends its pages: the scheduler stops reading on
+      // and waits for its ordinary triggers.
+      runner.script.addAll(List.filled(SyncScheduler.maxReadingOn + 5, unread));
+      await scheduler.syncNow();
+      await settle();
+      expect(runner.cycles, hasLength(3 + 1 + SyncScheduler.maxReadingOn));
+      expect(scheduler.state.phase, SyncSchedulerPhase.idle);
+    });
   });
 
   group('E-A5 pause', () {
