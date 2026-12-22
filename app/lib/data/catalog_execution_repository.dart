@@ -743,6 +743,29 @@ final class PreparedCatalogSelection {
   final StoreToken token;
 }
 
+/// The context part of [_catalogSelectionHistoryFailure]: null when [context]
+/// holds the whole [selection].
+String? _contextHistoryFailure(
+  CatalogSelectionEvidence selection,
+  Map<String, dynamic>? context,
+) {
+  if (context == null || context['deleted'] == 1) {
+    return 'catalog_context_unavailable';
+  }
+  try {
+    final fields = decodeCatalogBytes(context['payload_bytes']!);
+    final pinned = CatalogSelectionEvidence.fromJson(
+      decodeCatalogBytes(fields['execution_bytes']!),
+    );
+    return catalogCanonicalJson(pinned.toJson()) ==
+            catalogCanonicalJson(selection.toJson())
+        ? null
+        : 'catalog_context_mismatch';
+  } on Object {
+    return 'catalog_context_corrupt';
+  }
+}
+
 /// Checks historical payloads only. Mutable projection tombstones do not erase
 /// the exact revisions retained by an active or recorded selection.
 String? _catalogSelectionHistoryFailure(
@@ -750,25 +773,13 @@ String? _catalogSelectionHistoryFailure(
   Map<String, dynamic>? context,
   Map<String, dynamic>? binding,
 ) {
-  if (context == null || context['deleted'] == 1) {
-    return 'catalog_context_unavailable';
-  }
+  final contextFailure = _contextHistoryFailure(selection, context);
+  if (contextFailure == 'catalog_context_unavailable') return contextFailure;
   if (selection.bindingId != null &&
       (binding == null || binding['deleted'] == 1)) {
     return 'catalog_binding_unavailable';
   }
-  try {
-    final fields = decodeCatalogBytes(context['payload_bytes']!);
-    final pinned = CatalogSelectionEvidence.fromJson(
-      decodeCatalogBytes(fields['execution_bytes']!),
-    );
-    if (catalogCanonicalJson(pinned.toJson()) !=
-        catalogCanonicalJson(selection.toJson())) {
-      return 'catalog_context_mismatch';
-    }
-  } on Object {
-    return 'catalog_context_corrupt';
-  }
+  if (contextFailure != null) return contextFailure;
   if (selection.bindingId != null) {
     try {
       final fields = decodeCatalogBytes(binding!['payload_bytes']!);
@@ -814,6 +825,10 @@ typedef _SelectionHistory = ({
   Map<String, dynamic>? context,
   Map<String, dynamic>? binding,
   String? failure,
+
+  /// Whether a candidate context revision holds the whole selection, whatever
+  /// became of its binding.
+  bool contextHeld,
 });
 
 /// The first pair of candidate revisions [selection] matches, else the
@@ -834,7 +849,12 @@ _SelectionHistory _firstHistory(
         context,
         binding,
       );
-      final found = (context: context, binding: binding, failure: failure);
+      final found = (
+        context: context,
+        binding: binding,
+        failure: failure,
+        contextHeld: failure == null,
+      );
       if (failure == null) return found;
       first ??= found;
       if (context != null && (binding != null || selection.bindingId == null)) {
@@ -842,7 +862,15 @@ _SelectionHistory _firstHistory(
       }
     }
   }
-  return held ?? first!;
+  final (:context, :binding, :failure, contextHeld: _) = held ?? first!;
+  return (
+    context: context,
+    binding: binding,
+    failure: failure,
+    contextHeld: contexts.any(
+      (context) => _contextHistoryFailure(selection, context) == null,
+    ),
+  );
 }
 
 /// The context and binding revisions [selection] names.
@@ -944,20 +972,22 @@ Future<void> validateCatalogSelection(
 
 /// Verifies [selection] for saving work that already names it (saved data
 /// across catalogs D7): as [validateCatalogSelection], except that a missing
-/// muscle pin passes, and that a selection identical to one of [stored], the
-/// selections this store already holds for that work, passes when its
-/// revisions were never received here. A phone that joined by sync holds
-/// only each setup's current revision.
+/// muscle pin passes, and that one whose revisions were never received here
+/// passes in two cases: it is identical to one of [stored], the selections
+/// this store already holds for that work, or a revision of its setup holds
+/// it whole and only its binding revision is missing, while the live binding
+/// is the same exercise. The setup may have moved on since the work took it.
+/// A phone that joined by sync holds only each setup's current revision.
 Future<void> validateSavedCatalogSelection(
   LocalRead tx,
   CatalogSelectionEvidence selection, {
   Iterable<CatalogSelectionEvidence?> stored = const [],
 }) async {
-  final failure = (await _selectionHistory(tx, selection)).failure;
-  if (failure != null &&
-      !(_notReceived.contains(failure) &&
+  final history = await _selectionHistory(tx, selection);
+  if (history.failure case final failure?
+      when !(_notReceived.contains(failure) &&
           (stored.any((held) => held?.digest == selection.digest) ||
-              await _liveSelection(tx, selection)))) {
+              (history.contextHeld && await _liveBinding(tx, selection))))) {
     throw StoreException(failure);
   }
   await _validateMusclePin(tx, selection, unpinned: true);
@@ -972,9 +1002,7 @@ const _notReceived = {
   'catalog_binding_mismatch',
 };
 
-/// Whether [selection] is its setup's live selection and the live binding
-/// still is its exercise: the same variant, variant revision, family,
-/// namespace and profile, whatever bundle the binding was last written with.
+/// Whether [selection] is its setup's live selection and [_liveBinding].
 Future<bool> _liveSelection(
   LocalRead tx,
   CatalogSelectionEvidence selection,
@@ -982,10 +1010,24 @@ Future<bool> _liveSelection(
   final context = await tx.record(
     LocalRef(tx.profileId, RecordKind.trackingContext, selection.contextId),
   );
+  return context != null &&
+      context['deleted'] == 0 &&
+      CatalogSelectionEvidence.fromJson(
+            decodeCatalogBytes(context['execution_bytes']!),
+          ).digest ==
+          selection.digest &&
+      await _liveBinding(tx, selection);
+}
+
+/// Whether the live binding of [selection] still is its exercise: the same
+/// variant, variant revision, family, namespace and profile, whatever bundle
+/// the binding was last written with.
+Future<bool> _liveBinding(
+  LocalRead tx,
+  CatalogSelectionEvidence selection,
+) async {
   final bindingId = selection.bindingId;
-  if (context == null || context['deleted'] == 1 || bindingId == null) {
-    return false;
-  }
+  if (bindingId == null) return false;
   final binding = await tx.record(
     LocalRef(tx.profileId, RecordKind.catalogBinding, bindingId),
   );
@@ -999,11 +1041,7 @@ Future<bool> _liveSelection(
       base64Encode(
             (binding['measurement_profile_bytes'] as List).cast<int>(),
           ) ==
-          base64Encode(localBytes(selection.profile.toJson())) &&
-      CatalogSelectionEvidence.fromJson(
-            decodeCatalogBytes(context['execution_bytes']!),
-          ).digest ==
-          selection.digest;
+          base64Encode(localBytes(selection.profile.toJson()));
 }
 
 Future<void> _validateMusclePin(

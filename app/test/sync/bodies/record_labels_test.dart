@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:alkion/catalog/catalog.dart';
 import 'package:alkion/data/active_session_draft.dart';
 import 'package:alkion/data/catalog_execution_repository.dart';
@@ -10,6 +12,7 @@ import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart' show localBytes;
 import 'package:alkion/session/active_session_controller.dart';
+import 'package:alkion/session/session_manager.dart';
 import 'package:alkion/shell/session_launcher.dart' as launcher;
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/sync/bodies/record_body_support.dart';
@@ -19,6 +22,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../../tool/sync_reference/reference_server.dart';
 import '../../catalog/muscle_fixture.dart';
+import '../../catalog/public_catalog_fixture.dart';
 import '../../support/sync_engine_fixtures.dart';
 import '../engine/engine_support.dart';
 import 'record_support.dart';
@@ -368,7 +372,30 @@ void main() {
   // Saved data across catalogs C5 to C7: phones whose apps bundle different
   // catalogs. The later bundle describes the same exercise.
   group('phones with different catalog bundles', () {
-    final next = SyntheticMuscleCatalog(previous: fixture).load();
+    final nextFixture = SyntheticMuscleCatalog(previous: fixture);
+    final next = nextFixture.load();
+    final third = SyntheticMuscleCatalog(previous: nextFixture).load();
+
+    /// Holds a pin row for [selection] that is not its pin.
+    Future<void> corruptPin(
+      LocalStore store,
+      CatalogSelectionEvidence selection,
+    ) => store.writeTransaction(
+      (tx) => tx.execute('INSERT INTO catalog_pins VALUES(?,?,?,?,?,?,?,?)', [
+        store.profileId,
+        selection.musclePinNamespace,
+        selection.musclePinDigest,
+        selection.musclePinDigest,
+        'alkion-muscle-pin/3',
+        localBytes({'synthetic': 'corrupt'}),
+        localBytes({}),
+        '2026-07-03T10:00:00.000Z',
+      ]),
+    );
+
+    Matcher refusal(Object category) => throwsA(
+      isA<StoreException>().having((e) => e.category, 'category', category),
+    );
 
     Future<CatalogOwnedSelection> use(
       LocalStore store,
@@ -435,12 +462,13 @@ void main() {
     Future<ActiveSessionController> start(
       LocalStore store,
       String dayId,
-      CatalogBundle? bundle,
-    ) async {
+      CatalogBundle? bundle, {
+      bool disposeLater = true,
+    }) async {
       final drafts = DraftStore.local(store);
       await drafts.load();
       final controller = ActiveSessionController(draftStore: drafts);
-      addTearDown(controller.dispose);
+      if (disposeLater) addTearDown(controller.dispose);
       await controller.buildFromTemplate(
         (await DayTemplateRepository.local(store).byId(dayId))!,
         exerciseRepo: ExerciseRepository.local(store),
@@ -655,23 +683,21 @@ void main() {
       final b = await phone(server, catalog: next);
       expect((await b.synced()).keptAside, 0);
 
-      Future<void> refused(CatalogSelectionEvidence s, String category) =>
-          expectLater(
-            validate(b.store, s),
-            throwsA(
-              isA<StoreException>().having(
-                (e) => e.category,
-                'category',
-                category,
-              ),
-            ),
-          );
+      Future<void> refused(CatalogSelectionEvidence s, String category) async {
+        await expectLater(validate(b.store, s), refusal(category));
+      }
+
       final old = [
         for (final id in work.workouts)
           (await setsOf(b.store, id)).single.catalog!.selection,
       ];
       await refused(old[0], 'catalog_context_mismatch');
       await refused(old[1], 'catalog_binding_mismatch');
+      // Only the setup's live selection may lack its binding revision.
+      await expectLater(
+        owned(b.store, old[0]),
+        refusal('catalog_context_mismatch'),
+      );
 
       // Both workouts edited and a set added, both days saved again, also as
       // a copy.
@@ -781,25 +807,8 @@ void main() {
       await b.synced();
       final set = (await setsOf(b.store, work.workouts[0])).single;
       final selection = set.catalog!.selection;
-      await b.store.writeTransaction(
-        (tx) => tx.execute('INSERT INTO catalog_pins VALUES(?,?,?,?,?,?,?,?)', [
-          b.store.profileId,
-          selection.musclePinNamespace,
-          selection.musclePinDigest,
-          selection.musclePinDigest,
-          'alkion-muscle-pin/3',
-          localBytes({'synthetic': 'corrupt'}),
-          localBytes({}),
-          '2026-07-03T10:00:00.000Z',
-        ]),
-      );
-      final corrupt = throwsA(
-        isA<StoreException>().having(
-          (e) => e.category,
-          'category',
-          'catalog_corrupt_pin',
-        ),
-      );
+      await corruptPin(b.store, selection);
+      final corrupt = refusal('catalog_corrupt_pin');
       await expectLater(
         editInHistory(b.store, work.workouts[0], '61'),
         corrupt,
@@ -810,6 +819,254 @@ void main() {
         corrupt,
       );
       await expectLater(use(b.store, next), corrupt);
+    });
+
+    /// The second phone joins with the third bundle after the first one has
+    /// moved both setups to the next bundle and only the default one to the
+    /// third: the second setup's plan slot quotes a context revision it never
+    /// received, and its live selection a binding revision it never received.
+    Future<({Phone a, Phone b, String day, CatalogSelectionEvidence live})>
+    joinedLate() async {
+      final server = await serve();
+      final work = await first(server, current);
+      await use(work.a.store, next);
+      await use(work.a.store, next, setupId: work.second);
+      await use(work.a.store, third);
+      await work.a.synced();
+      final b = await phone(server, catalog: third);
+      expect((await b.synced()).keptAside, 0);
+      final slot = (await DayTemplateRepository.local(
+        b.store,
+      ).byId(work.days[1]))!.slots.single.catalog!;
+      final live = await contextSelection(b.store, slot.contextId);
+      expect(
+        (slot.bundleDigest, live.bundleDigest),
+        (current.digest, next.digest),
+      );
+      return (a: work.a, b: b, day: work.days[1], live: live);
+    }
+
+    for (final (name, killed) in [
+      ('changed before its setup moves', false),
+      ('killed after its setup has moved, before the draft is saved', true),
+    ]) {
+      test('a workout on a setup whose binding revision never came can be '
+          'finished when it was $name', () async {
+        final (:a, :b, :day, :live) = await joinedLate();
+        var controller = await start(b.store, day, third);
+        expect(
+          controller.draft.blocks.single.catalogSelection!.digest,
+          live.digest,
+        );
+        final history = SessionRepository.local(b.store);
+        if (killed) {
+          // A disposed workout commits the move and changes nothing else.
+          final ended = await start(b.store, day, third, disposeLater: false);
+          ended.dispose();
+          await ended.upgradeSelections(history);
+          final manager = SessionManager(draftStore: DraftStore.local(b.store));
+          expect(await manager.resumeFromDraft(), isTrue);
+          controller = manager.active!;
+        } else {
+          controller.updateCatalogMetric(
+            controller.draft.blocks.single.workingSets.first,
+            'repetitions',
+            '7',
+          );
+          await controller.upgradeSelections(history);
+        }
+        expect(
+          (await contextSelection(b.store, live.contextId)).bundleDigest,
+          third.digest,
+        );
+        expect(
+          controller.draft.blocks.single.catalogSelection!.digest,
+          live.digest,
+        );
+        final id = await finish(b.store, controller, '45');
+        for (final set in await setsOf(b.store, id)) {
+          expect(set.catalog!.selection.digest, live.digest);
+        }
+        await editInHistory(b.store, id, '46');
+        await b.synced();
+        await a.synced();
+        await agree(a, b);
+      });
+    }
+
+    test('saved work with a selection this phone neither received nor stored '
+        'is refused', () async {
+      final (a: _, :b, :day, :live) = await joinedLate();
+      final slot = (await DayTemplateRepository.local(
+        b.store,
+      ).byId(day))!.slots.single.catalog!;
+      final repo = CatalogExecutionRepository.local(b.store);
+      Future<CatalogSelectionEvidence> held(CatalogSelectionEvidence s) =>
+          b.store.readTransaction((tx) => repo.heldSelectionIn(tx, s));
+      CatalogSelectionEvidence change(
+        CatalogSelectionEvidence s,
+        Map<String, Object?> fields,
+      ) => CatalogSelectionEvidence.fromJson({...s.toJson(), ...fields});
+      Future<void> save(CatalogSelectionEvidence s) =>
+          finishWorkout(b.store, newId(), '2026-07-04', s);
+
+      expect((await held(slot)).digest, live.digest);
+      final moved = (await use(b.store, third, setupId: live.contextId));
+      expect(moved.selection.bundleDigest, third.digest);
+      expect((await held(live)).digest, moved.selection.digest);
+      final unknown = isIn([
+        'catalog_context_unavailable',
+        'catalog_context_mismatch',
+        'catalog_binding_unavailable',
+        'catalog_binding_mismatch',
+      ]);
+      for (final (name, fields) in <(String, Map<String, Object?>)>[
+        ('revision', {'contextRevision': 9}),
+        ('setup', {'contextId': repo.defaultContextIdFor(live.exerciseId)}),
+        ('unknown setup', {'contextId': newId()}),
+        ('execution', {'executionSha256': 'e' * 64}),
+        ('pin', {'musclePinDigest': 'e' * 64}),
+        ('load convention', {'loadConvention': 'unknown'}),
+        ('resistance source', {'resistanceSource': 'assistance'}),
+      ]) {
+        final other = change(live, fields);
+        await expectLater(save(other), refusal(unknown), reason: name);
+        // Nor does new work take the live selection of a setup that differs.
+        if (other.contextId == live.contextId &&
+            other.setupKey != live.setupKey) {
+          expect((await held(other)).digest, other.digest, reason: name);
+        }
+      }
+
+      // The live binding must still be the exercise the revision names.
+      for (final (column, value) in [
+        ('deleted', 1),
+        ('variant_revision', 2),
+        ('variant_id', 'synthetic-other'),
+        ('family_id', 'synthetic-other'),
+        ('exercise_id', 'synthetic-other'),
+        ('catalog_namespace', 'synthetic-other'),
+        ('measurement_profile_bytes', localBytes({'key': 'other'})),
+      ]) {
+        await b.store.writeTransaction((tx) async {
+          Future<void> put(Object? value) => tx.execute(
+            'UPDATE exercise_catalog_bindings SET $column=? WHERE id=?',
+            [value, live.bindingId],
+          );
+          final before = (await tx.getOptional(
+            'SELECT $column AS value FROM exercise_catalog_bindings WHERE id=?',
+            [live.bindingId],
+          ))!['value'];
+          await put(value);
+          await expectLater(
+            validateSavedCatalogSelection(tx, live),
+            refusal(unknown),
+            reason: column,
+          );
+          await put(before);
+        });
+      }
+
+      await save(live);
+      await corruptPin(b.store, live);
+      await expectLater(save(live), refusal('catalog_corrupt_pin'));
+    });
+
+    test('a setup that may not move leaves the workout on what its slot '
+        'recorded', () async {
+      final (a: _, :b, :day, :live) = await joinedLate();
+      await corruptPin(b.store, live);
+      final slot = (await DayTemplateRepository.local(
+        b.store,
+      ).byId(day))!.slots.single.catalog!;
+      final controller = await start(b.store, day, third);
+      await controller.upgradeSelections(SessionRepository.local(b.store));
+      expect(
+        controller.draft.blocks.single.catalogSelection!.digest,
+        slot.digest,
+      );
+      await finish(b.store, controller, '45');
+    });
+
+    test('a setup of an unassessed catalog does not move with a binding that '
+        'has', () async {
+      final server = await serve();
+      final a = await phone(server);
+      final second = newId();
+      await use(a.store, v1);
+      await use(a.store, v1, setupId: second);
+      await use(a.store, current);
+      await a.synced();
+      final b = await phone(server, catalog: next);
+      await b.synced();
+      final setup =
+          (await b.store.getAll('SELECT id FROM exercise_tracking_contexts'))
+              .map((r) => r['id'] as String)
+              .singleWhere(
+                (id) =>
+                    id !=
+                    CatalogExecutionRepository.local(
+                      b.store,
+                    ).defaultContextIdFor(exerciseOn(b)),
+              );
+      await expectLater(
+        use(b.store, next, setupId: setup),
+        refusal('incompatible_catalog_revision'),
+      );
+      expect((await use(b.store, next)).selection.bundleDigest, next.digest);
+    });
+
+    /// The next bundle with a [change] under the same variant revision.
+    CatalogBundle changed(void Function(SyntheticMuscleCatalog) change) {
+      final catalog = SyntheticMuscleCatalog(previous: fixture);
+      change(catalog);
+      catalog.rebind();
+      return catalog.load();
+    }
+
+    test('another execution or measurement definition under the same variant '
+        'revision never moves, with or without the pin', () async {
+      final execution = changed((catalog) {
+        final variant =
+            (catalog.catalog['variants'] as List).single
+                as Map<String, dynamic>;
+        final before = publicExecutionSha256(variant);
+        variant['facets'] = {'grip': 'supinated'};
+        final after = publicExecutionSha256(variant);
+        Map<String, dynamic> renamed(Object value) =>
+            jsonDecode(jsonEncode(value).replaceAll(before, after))
+                as Map<String, dynamic>;
+        catalog
+          ..bundle = renamed(catalog.bundle)
+          ..scopes = renamed(catalog.scopes);
+      });
+      final definition = changed(
+        (catalog) =>
+            (catalog.catalog['measurement_profiles'] as List).single['notes'] =
+                'Synthetic: the load is now counted for one side.',
+      );
+      final server = await serve();
+      final work = await first(server, current);
+      await work.a.synced();
+      final b = await phone(server, catalog: execution);
+      await b.synced();
+      for (final (store, bundle) in [
+        (work.a.store, execution),
+        (work.a.store, definition),
+        (b.store, execution),
+      ]) {
+        await expectLater(
+          use(store, bundle),
+          refusal('incompatible_catalog_revision'),
+        );
+        final controller = await start(store, work.days[0], bundle);
+        await controller.upgradeSelections(SessionRepository.local(store));
+        expect(
+          controller.draft.blocks.single.catalogSelection!.bundleDigest,
+          current.digest,
+        );
+        await finish(store, controller, '45');
+      }
     });
   });
 }

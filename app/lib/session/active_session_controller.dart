@@ -1844,6 +1844,7 @@ class ActiveSessionController extends ChangeNotifier {
         for (var i = 0; i < selections.length; i++) {
           final resolution = resolutions[selections[i].muscleResolutionKey];
           if (resolution?.profile == null) continue;
+          final recorded = selections[i];
           // Something this phone never received: the slot may quote a
           // revision it does not hold.
           if (resolution!.recordedProfile == null) {
@@ -1871,6 +1872,7 @@ class ActiveSessionController extends ChangeNotifier {
             } on StoreException catch (error) {
               // A setup that may not move keeps what the slot recorded.
               if (!_keepsRecordedSelection(error.category)) rethrow;
+              selections[i] = recorded;
               continue;
             }
             if (prepared.intent != null) {
