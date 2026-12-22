@@ -8,7 +8,7 @@ import '../domain/evidence.dart';
 import '../recovery/backup.dart';
 import '../store/local_store.dart';
 import '../store/schema.dart' show attachmentReleaseTables;
-import 'strict_json.dart';
+import '../sync/core/strict_json.dart';
 import 'recovery_stage_models.dart';
 
 const unknownOperationGeneration = '00000000-0000-0000-0000-000000000000';

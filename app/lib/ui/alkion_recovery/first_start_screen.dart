@@ -23,7 +23,7 @@ import '../../widgets/alkion_brand.dart';
 import '../../widgets/alkion_entry_opening.dart';
 import '../../widgets/busy_row.dart';
 import '../../widgets/w_dialog.dart';
-import '../animus_sign_in.dart';
+import '../sync/animus_sign_in.dart';
 import '../export_failure.dart';
 import '../sync/sync_entry.dart';
 import '../sync/sync_sign_in_screen.dart';

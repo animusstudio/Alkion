@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:alkion/animus/adapters/browser_port.dart';
-import 'package:alkion/animus/adapters/native_sign_in.dart';
-import 'package:alkion/animus/adapters/sign_in_presenter.dart';
-import 'package:alkion/animus/adapters/sign_in_window.dart';
+import 'package:alkion/sync/signin/browser_port.dart';
+import 'package:alkion/sync/signin/native_sign_in.dart';
+import 'package:alkion/sync/signin/sign_in_presenter.dart';
+import 'package:alkion/sync/signin/sign_in_window.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 
@@ -145,7 +145,7 @@ void main() {
       final file =
           jsonDecode(
                 File(
-                  'test/animus/fixtures/native_signin/happy.trace.json',
+                  'test/sync/signin/fixtures/native_signin/happy.trace.json',
                 ).readAsStringSync(),
               )
               as List;

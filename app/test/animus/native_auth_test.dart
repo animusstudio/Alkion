@@ -3,10 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:alkion/animus/adapters/auth.dart';
-import 'package:alkion/animus/adapters/browser_port.dart';
-import 'package:alkion/animus/adapters/composite_browser.dart';
-import 'package:alkion/animus/adapters/native_sign_in.dart';
-import 'package:alkion/animus/adapters/sign_in_presenter.dart';
+import 'package:alkion/sync/signin/browser_port.dart';
+import 'package:alkion/sync/signin/composite_browser.dart';
+import 'package:alkion/sync/signin/native_sign_in.dart';
+import 'package:alkion/sync/signin/sign_in_presenter.dart';
 import 'package:alkion/animus/config.dart';
 import 'package:alkion/animus/contracts.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,7 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:oidc/oidc.dart' show OidcAuthorizeRequest;
 
 import 'auth_fixture.dart';
-import 'native_sign_in_support.dart';
+import '../sync/signin/native_sign_in_support.dart';
 import 'support.dart';
 
 /// The fixture profile: private HTTP on Android, as the LAN build uses it,

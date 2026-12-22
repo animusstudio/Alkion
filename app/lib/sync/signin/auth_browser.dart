@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:oidc_platform_interface/oidc_platform_interface.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../config.dart';
+import 'platform.dart';
 import 'browser_port.dart';
 import 'sign_in_window.dart';
 

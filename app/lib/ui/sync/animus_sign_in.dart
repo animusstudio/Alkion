@@ -4,9 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../animus/adapters/sign_in_presenter.dart';
-import '../animus/connection.dart';
-import '../animus/contracts.dart';
+import '../../sync/signin/sign_in_presenter.dart';
+import '../../animus/connection.dart';
+import '../../animus/contracts.dart';
 import 'animus_sign_in_screen.dart';
 
 /// Turns screenshots and the recent-apps snapshot off while the sign-in route

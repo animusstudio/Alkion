@@ -19,7 +19,6 @@ void main() {
         expect(
           target.startsWith('dart:') && target != 'dart:ui' ||
               target.startsWith('package:crypto/') ||
-              target == '../../animus/strict_json.dart' ||
               !target.contains('/') && !target.contains(':'),
           isTrue,
           reason: '${file.path}: $target',

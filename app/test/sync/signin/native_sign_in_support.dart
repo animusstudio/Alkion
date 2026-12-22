@@ -5,8 +5,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:alkion/animus/adapters/native_sign_in.dart';
-import 'package:alkion/animus/adapters/sign_in_presenter.dart';
+import 'package:alkion/sync/signin/native_sign_in.dart';
+import 'package:alkion/sync/signin/sign_in_presenter.dart';
 
 const fixtureIssuer = 'http://identity.example.test/application/o/test-client/';
 const fixtureOrigin = 'http://identity.example.test';
@@ -114,7 +114,7 @@ List<CapturedExchange> loadCapture(String name) {
   final json =
       jsonDecode(
             File(
-              'test/animus/fixtures/native_signin/$name.json',
+              'test/sync/signin/fixtures/native_signin/$name.json',
             ).readAsStringSync(),
           )
           as Map<String, dynamic>;

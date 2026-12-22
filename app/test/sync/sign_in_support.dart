@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:alkion/animus/adapters/browser_port.dart';
+import 'package:alkion/sync/signin/browser_port.dart';
 import 'package:alkion/sync/core/secret_store.dart';
 import 'package:alkion/sync/core/sign_in_steps.dart';
 import 'package:crypto/crypto.dart';

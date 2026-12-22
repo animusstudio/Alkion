@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:dbus/dbus.dart';
 
-import '../ports.dart';
+import '../../animus/ports.dart';
 
 /// Refuses libsecret's file/portal selection before calling its storage API.
 /// This checks service presence only; it never opens or reads keyring items.

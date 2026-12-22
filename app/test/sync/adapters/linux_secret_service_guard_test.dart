@@ -1,12 +1,12 @@
 import 'dart:io';
 
-import 'package:alkion/animus/adapters/linux_secret_service_guard.dart';
+import 'package:alkion/sync/adapters/linux_secret_service_guard.dart';
 import 'package:alkion/animus/adapters/secure_storage.dart';
 import 'package:alkion/animus/ports.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'support.dart';
+import '../../animus/support.dart';
 
 void main() {
   test(

@@ -1,4 +1,4 @@
-import 'package:alkion/animus/adapters/linux_secret_service_guard.dart';
+import 'package:alkion/sync/adapters/linux_secret_service_guard.dart';
 import 'package:alkion/animus/adapters/secure_storage.dart';
 import 'package:alkion/sync/adapters/os_secret_store.dart';
 import 'package:alkion/sync/core/secret_store.dart';

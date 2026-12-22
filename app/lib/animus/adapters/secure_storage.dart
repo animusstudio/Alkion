@@ -6,7 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../contracts.dart';
 import '../ports.dart';
-import 'linux_secret_service_guard.dart';
+import '../../sync/adapters/linux_secret_service_guard.dart';
 
 /// Android Keystore-backed AES-GCM / Linux libsecret, with no alternate store.
 /// Creation is inert; only explicit operations touch the OS secret service.

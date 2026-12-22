@@ -1,5 +1,5 @@
 import 'package:alkion/animus/adapters/oidc_manager_factory.dart';
-import 'package:alkion/animus/adapters/linux_secret_service_guard.dart';
+import 'package:alkion/sync/adapters/linux_secret_service_guard.dart';
 import 'package:alkion/animus/adapters/secure_storage.dart';
 import 'package:alkion/animus/contracts.dart';
 import 'package:alkion/animus/ports.dart';

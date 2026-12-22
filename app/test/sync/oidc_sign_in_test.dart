@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:alkion/animus/adapters/browser_port.dart';
+import 'package:alkion/sync/signin/browser_port.dart';
 import 'package:alkion/sync/core/discovery.dart';
 import 'package:alkion/sync/core/tokens.dart';
 import 'package:alkion/sync/oidc_sign_in.dart';

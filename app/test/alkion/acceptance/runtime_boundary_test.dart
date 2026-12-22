@@ -27,12 +27,12 @@ void main() {
     );
     const approvedAdapters = {
       'lib/animus/adapters/auth.dart',
-      'lib/animus/adapters/auth_browser.dart',
+      'lib/sync/signin/auth_browser.dart',
       // In-app sign-in: its own per-ceremony HttpClient to the issuer origin.
-      'lib/animus/adapters/native_sign_in.dart',
+      'lib/sync/signin/native_sign_in.dart',
       'lib/animus/adapters/http.dart',
       'lib/animus/adapters/secure_storage.dart',
-      'lib/animus/adapters/linux_secret_service_guard.dart',
+      'lib/sync/adapters/linux_secret_service_guard.dart',
       'lib/animus/adapters/oidc_manager_factory.dart',
       // The sync connection's one HTTP client (same-origin rule, no redirect).
       'lib/sync/core/transport.dart',

@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:alkion/animus/adapters/auth_browser.dart';
-import 'package:alkion/animus/adapters/browser_port.dart';
-import 'package:alkion/animus/config.dart';
+import 'package:alkion/sync/signin/auth_browser.dart';
+import 'package:alkion/sync/signin/browser_port.dart';
+import 'package:alkion/sync/signin/platform.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oidc_platform_interface/oidc_platform_interface.dart';

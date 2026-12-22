@@ -7,7 +7,7 @@ import '../store/local_store.dart';
 import 'config.dart';
 import 'contracts.dart';
 import 'ports.dart';
-import 'strict_json.dart';
+import '../sync/core/strict_json.dart';
 import 'recovery_protocol.dart';
 import 'remote_recovery_repository.dart';
 import 'workout_translation.dart' show animusDefinitionV2;

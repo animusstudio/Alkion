@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:alkion/animus/ports.dart';
-import 'package:alkion/animus/strict_json.dart';
+import 'package:alkion/sync/core/strict_json.dart';
 import 'package:alkion/recovery/backup.dart';
 import 'package:alkion/recovery/restore.dart';
 import 'package:alkion/animus/probe.dart';

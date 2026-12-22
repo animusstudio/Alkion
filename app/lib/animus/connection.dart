@@ -4,7 +4,7 @@ import 'dart:io' show HttpException, SocketException;
 import 'package:flutter/foundation.dart';
 
 import 'adapters/auth.dart';
-import 'adapters/sign_in_presenter.dart';
+import '../sync/signin/sign_in_presenter.dart';
 import 'config.dart';
 import 'contracts.dart';
 import 'ports.dart';

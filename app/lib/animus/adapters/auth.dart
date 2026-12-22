@@ -9,12 +9,12 @@ import 'package:oidc/oidc.dart';
 import '../config.dart';
 import '../contracts.dart';
 import '../ports.dart';
-import 'auth_browser.dart';
-import 'browser_port.dart';
-import 'composite_browser.dart';
-import 'native_sign_in.dart';
+import '../../sync/signin/auth_browser.dart';
+import '../../sync/signin/browser_port.dart';
+import '../../sync/signin/composite_browser.dart';
+import '../../sync/signin/native_sign_in.dart';
 import 'oidc_manager_factory.dart';
-import 'sign_in_presenter.dart';
+import '../../sync/signin/sign_in_presenter.dart';
 
 enum AnimusAuthFailureKind {
   unavailable,

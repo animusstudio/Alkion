@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:alkion/animus/adapters/auth.dart';
-import 'package:alkion/animus/adapters/auth_browser.dart';
-import 'package:alkion/animus/adapters/browser_port.dart';
+import 'package:alkion/sync/signin/auth_browser.dart';
+import 'package:alkion/sync/signin/browser_port.dart';
 import 'package:alkion/animus/connection.dart';
 import 'package:alkion/animus/config.dart';
 import 'package:alkion/animus/contracts.dart';

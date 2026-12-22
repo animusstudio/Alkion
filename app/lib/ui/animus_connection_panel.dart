@@ -10,7 +10,7 @@ import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import '../widgets/w_dialog.dart';
-import 'animus_sign_in.dart';
+import 'sync/animus_sign_in.dart';
 import 'profile_rows.dart';
 
 /// Optional, foreground-only connection controls. Absent providers keep legacy

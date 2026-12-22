@@ -1,7 +1,7 @@
 # Native sign-in replay fixtures
 
 These files replay real provider replies to the in-app sign-in
-(`lib/animus/adapters/native_sign_in.dart`). Nothing in them is invented.
+(`lib/sync/signin/native_sign_in.dart`). Nothing in them is invented.
 
 ## Source
 

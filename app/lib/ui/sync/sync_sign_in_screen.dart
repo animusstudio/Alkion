@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../animus/adapters/sign_in_presenter.dart';
+import '../../sync/signin/sign_in_presenter.dart';
 import '../../l10n/app_localizations.dart';
 import '../../sync/adapters/browser_launcher.dart';
 import '../../sync/connection.dart';
@@ -17,7 +17,7 @@ import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
 import '../../theme/workout_canvas.dart';
 import '../../widgets/busy_row.dart';
-import '../animus_sign_in.dart';
+import 'animus_sign_in.dart';
 import '../profile_rows.dart';
 import 'sync_copy.dart';
 

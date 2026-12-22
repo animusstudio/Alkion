@@ -3,7 +3,7 @@ import 'dart:convert';
 import '../store/local_store.dart';
 import 'ports.dart';
 import 'remote_recovery_repository.dart';
-import 'strict_json.dart';
+import '../sync/core/strict_json.dart';
 
 final class AnimusRecoveryFailure implements Exception {
   const AnimusRecoveryFailure();

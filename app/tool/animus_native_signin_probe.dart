@@ -33,9 +33,9 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:alkion/animus/adapters/browser_port.dart';
-import 'package:alkion/animus/adapters/native_sign_in.dart';
-import 'package:alkion/animus/adapters/sign_in_presenter.dart';
+import 'package:alkion/sync/signin/browser_port.dart';
+import 'package:alkion/sync/signin/native_sign_in.dart';
+import 'package:alkion/sync/signin/sign_in_presenter.dart';
 import 'package:crypto/crypto.dart';
 
 Future<void> main() async {

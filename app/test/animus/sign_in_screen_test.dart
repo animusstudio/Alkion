@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io' show SocketException;
 
 import 'package:alkion/animus/adapters/auth.dart';
-import 'package:alkion/animus/adapters/sign_in_presenter.dart';
+import 'package:alkion/sync/signin/sign_in_presenter.dart';
 import 'package:alkion/animus/connection.dart';
 import 'package:alkion/animus/contracts.dart';
 import 'package:alkion/animus/ports.dart';
@@ -13,7 +13,7 @@ import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/ui/alkion_recovery/first_start_screen.dart'
     show animusEntryStatus;
 import 'package:alkion/ui/animus_connection_panel.dart';
-import 'package:alkion/ui/animus_sign_in.dart';
+import 'package:alkion/ui/sync/animus_sign_in.dart';
 import 'package:alkion/widgets/busy_row.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';

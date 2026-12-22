@@ -4,15 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
-import '../animus/adapters/sign_in_presenter.dart';
-import '../l10n/app_localizations.dart';
-import '../theme/alkion_icon.dart';
-import '../theme/app_theme.dart';
-import '../theme/tokens.dart';
-import '../theme/typography.dart';
-import '../theme/workout_canvas.dart';
-import '../widgets/busy_row.dart';
-import '../widgets/pending_input.dart';
+import '../../sync/signin/sign_in_presenter.dart';
+import '../../l10n/app_localizations.dart';
+import '../../theme/alkion_icon.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/tokens.dart';
+import '../../theme/typography.dart';
+import '../../theme/workout_canvas.dart';
+import '../../widgets/busy_row.dart';
+import '../../widgets/pending_input.dart';
 import 'animus_sign_in.dart';
 
 /// The code screen submits on its own at this many digits.

@@ -14,7 +14,7 @@ import 'contracts.dart';
 import 'ports.dart';
 import 'recovery_protocol.dart';
 import 'remote_recovery_repository.dart';
-import 'strict_json.dart';
+import '../sync/core/strict_json.dart';
 import 'workout_send_models.dart';
 import 'workout_translation.dart';
 import 'workout_upload_repository.dart';

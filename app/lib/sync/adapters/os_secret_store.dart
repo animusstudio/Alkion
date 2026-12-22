@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-import '../../animus/adapters/linux_secret_service_guard.dart';
+import 'linux_secret_service_guard.dart';
 import '../core/secret_store.dart';
 
 /// Android Keystore-backed AES-GCM / Linux libsecret, with no alternate store,

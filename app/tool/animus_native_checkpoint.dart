@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:alkion/animus/adapters/auth_browser.dart';
+import 'package:alkion/sync/signin/auth_browser.dart';
 import 'package:alkion/animus/adapters/secure_storage.dart';
 import 'package:alkion/animus/config.dart';
 import 'package:alkion/animus/contracts.dart';

@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:alkion/animus/adapters/sign_in_presenter.dart';
+import 'package:alkion/sync/signin/sign_in_presenter.dart';
 import 'package:alkion/l10n/app_localizations.dart';
-import 'package:alkion/ui/animus_sign_in.dart' show AnimusSecureWindow;
+import 'package:alkion/ui/sync/animus_sign_in.dart' show AnimusSecureWindow;
 import 'package:alkion/ui/sync/sync_sign_in_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

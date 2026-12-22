@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 
-enum AnimusPlatform { android, linux }
+import '../sync/signin/platform.dart';
+
+export '../sync/signin/platform.dart';
 
 const _debugBuild =
     !bool.fromEnvironment('dart.vm.product') &&
