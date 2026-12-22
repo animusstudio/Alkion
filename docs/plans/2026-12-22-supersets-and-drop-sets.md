@@ -1,7 +1,7 @@
 # Supersets and drop sets
 
-Status: **Proposed** 2026-12-22, Full lane (store migration, stored training data, sync bodies).
-Nothing is implemented. Spec: [supersets and drop sets](../specs/2026-12-22-supersets-and-drop-sets.md).
+Status: **Approved** by the owner 2026-12-23 with the recommended answer to each of O1 to O6.
+Full lane (store migration, stored training data, sync bodies). Spec: [supersets and drop sets](../specs/2026-12-22-supersets-and-drop-sets.md).
 Branch `feat/supersets-drop-sets-20261222`, from `390fd3f8`; it takes in current `main` before T1.
 
 ## Outcome
@@ -13,6 +13,8 @@ day or workout without either behaves, and is sent and exported, exactly as toda
 Decisions (S1 to S17), boundaries and acceptance (A1 to A20) are in the spec.
 
 ## Owner decisions
+
+The owner took the recommended column on 2026-12-23.
 
 | | Question | Recommended | Instead |
 | --- | --- | --- | --- |
@@ -86,6 +88,9 @@ ARB files.
 - **T7 Records and the phone.** `app/AGENTS.md` (the exercise menu, the live part, the
   numbering at Finish, the verifier's range), [acceptance](../alkion/acceptance.md), this
   plan. Then, at the owner's word, a build on the phone. Work class: docs.
+
+Models: T1, T2, T3 and T6 Opus `high`; T4 and T5 Opus `medium`; T7 Sonnet `medium`. Reviews:
+Sonnet `xhigh` for T1, T2, T6 and the final one, Sonnet `high` for the others.
 
 Integrated checks before the final review: `make -C app analyze`, `make -C app format`, the
 full `make -C app test`, `make -C app alkion-store-recovery`, the protocol's `validate.cjs`.
@@ -164,4 +169,4 @@ superset past that section does the same harm. Third look, at the changes of `24
 | T6 Sync | Not started | | |
 | T7 Records and the phone | Not started | | |
 
-Next: the owner's answers to O1 to O6 and the approval.
+Next: T1.

@@ -1,6 +1,6 @@
 # Supersets and drop sets
 
-2026-12-22 · Full lane (store migration, stored training data, sync bodies) · **Proposed**.
+2026-12-22 · Full lane (store migration, stored training data, sync bodies) · **Approved** 2026-12-23.
 Plan: [supersets and drop sets](../plans/2026-12-22-supersets-and-drop-sets.md).
 Baseline: `390fd3f8`, schema version 10. An interactive mockup and a comparison with other
 workout apps, both of 2026-12-22, are kept outside this tree.
@@ -48,8 +48,8 @@ workout apps, both of 2026-12-22, are kept outside this tree.
 
 ## Decisions
 
-Those marked "owner" change what a person sees or what a number means. Each states the
-recommendation; the owner answers before any implementation.
+Those marked "owner" change what a person sees or what a number means. The owner approved
+them as written on 2026-12-23.
 
 ### Stored data
 
