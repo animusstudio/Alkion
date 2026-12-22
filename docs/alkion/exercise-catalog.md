@@ -137,6 +137,28 @@ personal names stay verbatim. Execution qualifiers remain part of the identity
 and matching contract. Search/index caches retain bundle, locale and profile
 identity.
 
+Words are compared by one search key, for names and queries alike: English
+plurals count as their singular (`sit ups`), two words the vocabulary also
+writes as one are joined (`dead lift`), and an unknown word made of two
+neighbouring vocabulary words is split (`situp`). Shown names never change.
+
+Results are ordered by how well the words match (exact, composed, prefix,
+spelling; then direct, canonical and current-language matches). Between equal
+matches the order is: exercises that lead for that query, the general priority
+list, fewer execution details, then the name. The lead and priority lists are
+editorial app code (`app/lib/catalog/catalog_priority.dart`) keyed by variant
+key; they only order matches and never add one. A query that is a browse group's
+name or synonym in the interface language, singular or plural, also finds that
+group's target exercises and lists them before exercises that only carry the
+word in their name.
+
+The picker keeps this order in every mode, with recently used exercises first
+among equal matches. Recents are read when the query changes, so a pick does not
+move the rows. Where families and collections are offered, up to five exercises
+come first and the families and collections follow. Without a query, lists stay
+alphabetical. `app/test/catalog/catalog_search_order_test.dart` pins the order
+of common English and Italian queries on the bundled catalog.
+
 Browse groups come from `browse.json`: 13 muscle groups (chest, back,
 shoulders, biceps, triceps, forearms, quads, hamstrings, glutes, calves, core,
 adductors, abductors) and three activity groups (mobility, conditioning,
