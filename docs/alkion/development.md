@@ -1,5 +1,7 @@
 # Alkion development and qualified driver handoff
 
+2026-12-22 · [Supersets and drop sets](../plans/2026-12-22-supersets-and-drop-sets.md) · Proposed.
+2026-12-22 · [Supersets and drop sets specification](../specs/2026-12-22-supersets-and-drop-sets.md) · Proposed.
 2026-12-22 · [A centred first page and sign-in, and a one-row Server group](../plans/2026-12-22-sign-in-and-server-look.md) · Done.
 2026-12-22 · [Saved data across catalog bundles](../plans/2026-12-22-saved-data-across-catalogs.md) · Implemented; ships with the merge of the branch below.
 2026-12-22 · [Common exercises and shorter names in the bundled catalog](../plans/2026-12-22-catalog-basics-names.md) · Implemented; export pair approved 2026-12-22, ships with the merge of its branch.
