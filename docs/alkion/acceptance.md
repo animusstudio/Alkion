@@ -25,8 +25,10 @@ observed: 2026-11-11
   shared dialog title, Plan's editor header and the Workload title; all are fixed.
 - With main merged in (`212d429e`): `make -C app test` (5,973 passed, 4 skipped), analyze and
   format PASS. The owner used that release-mode build on their phone and accepted it.
-- Limits: the first page shows only on a new install, so it was not seen on the phone. No
-  password manager or screen reader was tried.
+- Limits: the first page shows only on a new install, so it was not seen on the phone, and
+  the username and code pages were not recorded as checked there. No password manager or
+  screen reader was tried.
+
 ## Common exercises, shorter names and saved data across bundles: host checks, 2026-12-22
 
 Plans: [common exercises and shorter names](../plans/2026-12-22-catalog-basics-names.md) and
