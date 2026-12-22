@@ -352,10 +352,14 @@ class RulerPickerState extends State<RulerPicker>
   }
 
   /// Halts a glide and any zoom on the value last reported; see
-  /// [RulerPicker.settleAll]. Synchronous, and reports nothing.
+  /// [RulerPicker.settleAll]. Synchronous. Reports nothing, except the value
+  /// a finger still holds on a zoomed tape, which may not be reported yet.
   void settle() {
     if (!mounted) return;
     _cancelHold();
+    if (_dragging && _wantFine && !_zoom.isAnimating) {
+      _reportRest(_modeGrid.snap(_pos));
+    }
     _restOnCurrent();
   }
 

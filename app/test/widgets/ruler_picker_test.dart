@@ -1244,6 +1244,21 @@ void main() {
       expect(state(tester).centreLabels, ['101']);
     });
 
+    testWidgets('settleAll under a held finger keeps the value on show', (
+      tester,
+    ) async {
+      await tester.pumpWidget(ruler());
+      final gesture = await holdShortOf(tester, 42.45);
+      expect(state(tester).centreLabels, ['100.75']);
+      RulerPicker.settleAll();
+      await tester.pump();
+      expect(changes, [101, 100.75]);
+      expect(state(tester).position, 100.75);
+      await gesture.up(timeStamp: const Duration(milliseconds: 900));
+      await tester.pumpAndSettle();
+      expect(changes, [101, 100.75], reason: 'reported once');
+    });
+
     testWidgets('an outside value is not echoed by a touch that rests on it', (
       tester,
     ) async {
