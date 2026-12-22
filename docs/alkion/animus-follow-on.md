@@ -5,6 +5,8 @@ the local store already holds for a future Animus attachment, and what R3 must
 still prove. Alkion has no sender, endpoint, OAuth, binding, grant, operation
 status, acknowledgement or replica download in this phase, and nothing below
 should be read as one.
+The open, server-neutral wire that later sync work follows is the
+[Alkion sync protocol](sync-protocol.md).
 
 ## What exists locally (evidence)
 

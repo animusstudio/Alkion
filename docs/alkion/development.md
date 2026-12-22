@@ -1,5 +1,7 @@
 # Alkion development and qualified driver handoff
 
+2026-12-21 · [Sync connection: any server, the server's own sign-in](../plans/2026-12-21-sync-connection.md) · Done, behind the `ALKION_SYNC` build flag. Contract: [Alkion sync protocol](sync-protocol.md).
+2026-12-21 · [Sync reference server](../plans/2026-12-21-sync-reference-server.md) · Done. Use: [reference server](sync-reference-server.md).
 2026-12-18 · [Live workout fixes from the first real workout](../plans/2026-12-18-live-workout-usability.md) · Approved.
 2026-12-17 · [Today in the shared look](../plans/2026-12-17-today-ui.md) · Done.
 2026-12-17 · [Catalog send follow-ups](../plans/2026-12-17-catalog-send-follow-ups.md) · Done.

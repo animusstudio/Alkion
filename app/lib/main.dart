@@ -40,10 +40,15 @@ import 'shell/app_shell.dart';
 import 'store/generation_selection.dart';
 import 'store/local_store.dart';
 import 'store/schema.dart';
+import 'sync/adapters/os_secret_store.dart';
+import 'sync/connection.dart';
+import 'sync/connection_record.dart';
+import 'sync/flag.dart';
 import 'theme/app_theme.dart';
 import 'ui/alkion_recovery/recovery_app.dart';
 import 'ui/alkion_recovery/first_start_screen.dart';
 import 'ui/alkion_recovery/legacy_profile_screen.dart';
+import 'ui/sync/sync_entry.dart';
 import 'ui/launch_failure_app.dart';
 import 'util/error_surface.dart';
 import 'util/motion_frame_rate.dart';
@@ -86,8 +91,9 @@ class AlkionRuntime with WidgetsBindingObserver {
     this.identity,
     this.sessions,
     this.animus,
-    this.catalog,
-  ) {
+    this.catalog, [
+    this.sync,
+  ]) {
     workoutSender = AnimusWorkoutSender(
       database: store,
       installationId: store.profile.installationId,
@@ -107,6 +113,9 @@ class AlkionRuntime with WidgetsBindingObserver {
   final IdentityService identity;
   final SessionManager sessions;
   final AnimusConnectionController animus;
+
+  /// The sync connection of this profile; null unless the build turns it on.
+  final SyncConnectionController? sync;
   late final AnimusWorkoutSender workoutSender;
   late final AnimusRecoveryReview recoveryReview;
   final CatalogRuntimeState? catalog;
@@ -120,6 +129,9 @@ class AlkionRuntime with WidgetsBindingObserver {
     void Function(SettingsService settings)? onCatalogLoading,
     @visibleForTesting Future<void> Function(String phase)? openCheckpoint,
     @visibleForTesting void Function(SessionManager sessions)? onSessions,
+    SyncConnectionRecord? syncRecord,
+    @visibleForTesting
+    SyncConnectionController Function(LocalStore store)? syncFactory,
   }) async {
     GoogleFonts.config.allowRuntimeFetching = false;
     final timing = OpenPhases.startIfEnabled()?..begin();
@@ -144,6 +156,7 @@ class AlkionRuntime with WidgetsBindingObserver {
     final store = preparedStore ?? await openAlkionStore(profile);
     timing?.end(OpenPhase.store);
     SessionManager? opening;
+    SyncConnectionController? syncController;
     try {
       // Before anything reads or writes local state: a generation kept by
       // Keep current after a fence adopts its rows' stamps (spec D1), so
@@ -215,6 +228,7 @@ class AlkionRuntime with WidgetsBindingObserver {
               database: () => store,
             ))(profile, store.token.generation),
         catalog,
+        syncController = await _openSync(store, syncRecord, syncFactory),
       );
       sessions
         ..onPersistenceError = runtime._reportPersistenceFailure
@@ -252,11 +266,47 @@ class AlkionRuntime with WidgetsBindingObserver {
       // rendering provisionally behind the launch failure screen.
       // It drains nothing more and stops observing the lifecycle, so it never
       // reaches the closed store; the OS mirror stays posted.
+      syncController?.dispose();
       opening?.unregisterNotificationPort();
       opening?.abandonAfterFailedOpen();
       await store.close();
       rethrow;
     }
+  }
+
+  /// The sync connection of the open profile, only with the build flag on:
+  /// the connection made on the first page is attached first, then the saved
+  /// one is read. The read is local (the record, the secret store); nothing
+  /// touches the network before an explicit action.
+  static Future<SyncConnectionController?> _openSync(
+    LocalStore store,
+    SyncConnectionRecord? pending,
+    SyncConnectionController Function(LocalStore store)? factory,
+  ) async {
+    if (!alkionSyncEnabled && factory == null) return null;
+    final records = LocalSyncConnectionRecords(store);
+    if (pending != null) {
+      try {
+        await records.save(pending);
+      } on Object {
+        // No profile holds this connection: its tokens go, and the start
+        // fails where the first page shows it, instead of a silent half.
+        try {
+          await OsSyncSecretStore().delete(pending.secretKey);
+        } on Object {
+          // Nothing more to do; the next sign-in to it overwrites them.
+        }
+        throw const StoreException('sync_connection_not_saved');
+      }
+    }
+    final controller =
+        factory?.call(store) ??
+        SyncConnectionController(
+          secrets: OsSyncSecretStore(),
+          records: records,
+        );
+    unawaited(controller.restore());
+    return controller;
   }
 
   final persistenceFailure = ValueNotifier<Object?>(null);
@@ -425,6 +475,7 @@ class AlkionRuntime with WidgetsBindingObserver {
     final senderClose = workoutSender.close();
     final reviewClose = recoveryReview.close();
     unawaited(animus.close());
+    unawaited(sync?.close());
     final apiDrain = animus.drainApi();
     if (!_ownersDisposed) await flushPersistence();
     _teardownBegan = true;
@@ -451,6 +502,7 @@ class AlkionRuntime with WidgetsBindingObserver {
     workoutSender.dispose();
     recoveryReview.dispose();
     animus.dispose();
+    sync?.dispose();
     _closed = true;
   }
 }
@@ -566,6 +618,9 @@ Future<void> launchAlkion(
     await entry.recover();
     final fresh = await service.freshState();
     if (fresh != null) {
+      // With the sync connection on, the first page can sign in before any
+      // profile exists; the connection waits in memory for its profile.
+      final pendingSync = alkionSyncEnabled ? PendingSyncRecords() : null;
       AnimusConfig? entryConfig;
       var entryMisconfigured = false;
       try {
@@ -573,6 +628,22 @@ Future<void> launchAlkion(
       } on Object {
         entryMisconfigured = true;
       }
+      Future<void> startLocal({SyncConnectionRecord? syncRecord}) async {
+        await entry.abandonAuthentication();
+        final current = await service.freshState();
+        if (current == null || !current.canStartLocal) {
+          throw const StoreException('fresh_restore_interrupted');
+        }
+        await _launchAlkionRuntime(
+          root,
+          present: present,
+          relaunch: relaunch,
+          catalogLoader: catalogLoader,
+          startedCatalog: startedCatalog,
+          syncRecord: syncRecord,
+        );
+      }
+
       present(
         AlkionFirstStartApp(
           service: service,
@@ -607,20 +678,16 @@ Future<void> launchAlkion(
               );
             }
           },
-          startLocal: () async {
-            await entry.abandonAuthentication();
-            final current = await service.freshState();
-            if (current == null || !current.canStartLocal) {
-              throw const StoreException('fresh_restore_interrupted');
-            }
-            await _launchAlkionRuntime(
-              root,
-              present: present,
-              relaunch: relaunch,
-              catalogLoader: catalogLoader,
-              startedCatalog: startedCatalog,
-            );
-          },
+          startLocal: () => startLocal(),
+          syncEntry: pendingSync == null
+              ? null
+              : SyncEntry(
+                  controller: SyncConnectionController(
+                    secrets: OsSyncSecretStore(),
+                    records: pendingSync,
+                  ),
+                  start: () => startLocal(syncRecord: pendingSync.record),
+                ),
           relaunch: relaunch,
         ),
       );
@@ -717,6 +784,7 @@ Future<void> _launchAlkionRuntime(
   LocalStore? preparedStore,
   Future<CatalogInput> Function()? catalogLoader,
   StartedCatalogLoad? startedCatalog,
+  SyncConnectionRecord? syncRecord,
 }) async {
   var displayedCatalogLoad = false;
   // Taken by this open whether or not it reaches the catalog, so no later
@@ -739,6 +807,7 @@ Future<void> _launchAlkionRuntime(
       connectionFactory: connection == null ? null : (_, _) => connection,
       preparedStore: preparedStore,
       catalogLoader: loader,
+      syncRecord: syncRecord,
     );
   } catch (error) {
     // Once loading replaces first-start, its action handler is disposed and
@@ -950,6 +1019,9 @@ class AlkionApp extends StatelessWidget {
         ),
         ChangeNotifierProvider<AnimusConnectionController?>.value(
           value: runtime.animus,
+        ),
+        ListenableProvider<SyncConnectionController?>.value(
+          value: runtime.sync,
         ),
         Provider<DomainRecovery>.value(
           value: DomainRecovery(runtime.store.recover),

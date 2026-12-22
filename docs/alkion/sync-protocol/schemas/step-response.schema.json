@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "step-response.schema.json",
+  "title": "Alkion sync protocol: sign-in step response",
+  "description": "The JSON answer of the authorization challenge endpoint: a code (200), the next step (403 insufficient_authorization), a move to the browser (403 redirect_to_web), a final refusal (403 access_denied) or a lost session (400 invalid_session).",
+  "oneOf": [
+    {
+      "title": "Success",
+      "type": "object",
+      "required": ["authorization_code"],
+      "properties": {
+        "authorization_code": { "type": "string", "minLength": 1 },
+        "auth_session": { "type": "string", "minLength": 1 }
+      },
+      "not": { "required": ["error"] }
+    },
+    {
+      "title": "Next step",
+      "type": "object",
+      "required": ["error", "auth_session", "step"],
+      "properties": {
+        "error": { "const": "insufficient_authorization" },
+        "error_description": { "type": "string" },
+        "auth_session": { "type": "string", "minLength": 1 },
+        "step": { "$ref": "#/$defs/step" }
+      }
+    },
+    {
+      "title": "Continue in the browser",
+      "type": "object",
+      "required": ["error"],
+      "properties": {
+        "error": { "const": "redirect_to_web" },
+        "error_description": { "type": "string" },
+        "request_uri": { "type": "string", "minLength": 1 },
+        "expires_in": { "type": "integer", "minimum": 1 },
+        "auth_session": { "type": "string", "minLength": 1 }
+      }
+    },
+    {
+      "title": "Refused",
+      "type": "object",
+      "required": ["error", "step"],
+      "properties": {
+        "error": { "const": "access_denied" },
+        "error_description": { "type": "string" },
+        "step": {
+          "type": "object",
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "refused" },
+            "message": { "type": "string", "maxLength": 1000 }
+          }
+        }
+      }
+    },
+    {
+      "title": "Session lost: start again",
+      "type": "object",
+      "required": ["error"],
+      "properties": {
+        "error": { "const": "invalid_session" },
+        "error_description": { "type": "string" }
+      }
+    }
+  ],
+  "$defs": {
+    "step": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "minLength": 1 },
+        "message": { "type": "string", "maxLength": 1000 },
+        "label": { "type": "string", "maxLength": 200 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "choose" } } },
+          "then": {
+            "required": ["options"],
+            "properties": {
+              "options": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": ["id", "label"],
+                  "properties": {
+                    "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+                    "label": { "type": "string", "minLength": 1, "maxLength": 200 }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "browser" } } },
+          "then": {
+            "required": ["url"],
+            "properties": { "url": { "type": "string", "pattern": "^https?://" } }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "refused" } } },
+          "then": false
+        }
+      ]
+    }
+  }
+}

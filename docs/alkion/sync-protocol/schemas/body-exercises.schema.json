@@ -1,0 +1,221 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "body-exercises.schema.json",
+  "title": "Alkion body: exercise (alkion-exercise v1)",
+  "description": "A custom or catalog-bound exercise with its catalog binding and its tracking contexts. Parts: fields, binding, contexts/<id>. A catalog-bound exercise's record ID is derived from its catalog namespace and variant ID; its binding is the single part `binding`; its default tracking context has the part ID `default`.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "name",
+    "definition",
+    "binding",
+    "contexts"
+  ],
+  "properties": {
+    "format": {
+      "const": "alkion-exercise"
+    },
+    "version": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024
+    },
+    "slug": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 1200
+    },
+    "equipment": {
+      "$ref": "common.schema.json#/$defs/text"
+    },
+    "compound": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "defaults": {
+      "type": "object",
+      "properties": {
+        "rep_low": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rep_high": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "warmup_sets": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "working_sets": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rir_low": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rir_high": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rest_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/recordedTime"
+    },
+    "definition": {
+      "description": "The app's execution definition (alkion-execution-definition): measurement profile, display label and personal groups. Opaque to servers.",
+      "$ref": "common.schema.json#/$defs/opaqueObject"
+    },
+    "binding": {
+      "description": "The catalog binding, or null for a custom exercise. Its ID is its own.",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "revision",
+            "catalog_namespace",
+            "family_id",
+            "variant_id",
+            "variant_revision",
+            "bundle_digest",
+            "label_policy",
+            "stable_label",
+            "measurement_profile"
+          ],
+          "properties": {
+            "id": {
+              "const": "binding"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "An opaque label of the binding's revision, as the sending app numbered it."
+            },
+            "catalog_namespace": {
+              "type": "string",
+              "minLength": 1
+            },
+            "family_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "variant_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "variant_revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "bundle_digest": {
+              "type": "string",
+              "minLength": 1
+            },
+            "label_policy": {
+              "type": "string",
+              "minLength": 1
+            },
+            "stable_label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "measurement_profile": {
+              "$ref": "common.schema.json#/$defs/opaqueObject"
+            }
+          }
+        }
+      ]
+    },
+    "contexts": {
+      "description": "The live tracking contexts. The default context of a catalog-bound exercise has the ID `default`; contexts the user made keep their own IDs.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "binding_id",
+          "binding_revision",
+          "label",
+          "resistance_source",
+          "load_convention",
+          "selection"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "common.schema.json#/$defs/id"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "An opaque label of the context's revision, as the sending app numbered it."
+          },
+          "binding_id": {
+            "enum": [
+              "binding",
+              null
+            ]
+          },
+          "binding_revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "An opaque label: the binding revision this context was made against."
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "resistance_source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "load_convention": {
+            "type": "string",
+            "minLength": 1
+          },
+          "selection": {
+            "$ref": "common.schema.json#/$defs/opaqueObject"
+          }
+        }
+      }
+    },
+    "legacy": {
+      "$ref": "common.schema.json#/$defs/legacy"
+    }
+  }
+}

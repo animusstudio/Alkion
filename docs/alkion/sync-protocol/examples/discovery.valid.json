@@ -1,0 +1,19 @@
+{
+  "protocol": "alkion-sync",
+  "versions": [1],
+  "api": { "1": "alkion-sync/v1" },
+  "server": { "id": "example-server-0001", "name": "Example home server" },
+  "sign_in": {
+    "methods": ["steps", "oidc"],
+    "steps": {
+      "challenge_endpoint": "alkion-sync/sign-in/challenge",
+      "token_endpoint": "alkion-sync/sign-in/token",
+      "client_id": "alkion"
+    },
+    "oidc": {
+      "issuer": "https://id.example.org",
+      "client_id": "alkion",
+      "scopes": ["openid", "offline_access"]
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "response_type": "code",
+  "auth_session": "as-9b1e0c",
+  "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+  "code_challenge_method": "S256",
+  "code": "123456"
+}

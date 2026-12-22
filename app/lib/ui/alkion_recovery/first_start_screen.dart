@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -24,6 +25,8 @@ import '../../widgets/busy_row.dart';
 import '../../widgets/w_dialog.dart';
 import '../animus_sign_in.dart';
 import '../export_failure.dart';
+import '../sync/sync_entry.dart';
+import '../sync/sync_sign_in_screen.dart';
 import 'recovery_app.dart' show RecoveryErrorDetails;
 
 /// Optional sign-in or account-free setup before a writable runtime exists.
@@ -42,6 +45,7 @@ class AlkionFirstStartApp extends StatelessWidget {
     this.continueOffline,
     this.entryConfig,
     this.entryMisconfigured = false,
+    this.syncEntry,
   });
   final RestoreService service;
   final FreshRestoreState state;
@@ -55,6 +59,10 @@ class AlkionFirstStartApp extends StatelessWidget {
   final Future<void> Function()? continueOffline;
   final AnimusConfig? entryConfig;
   final bool entryMisconfigured;
+
+  /// Only with the sync connection on: First page offers Start on this phone,
+  /// Sign in and Restore a backup.
+  final SyncEntry? syncEntry;
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: AlkionIdentity.displayName,
@@ -81,6 +89,7 @@ class AlkionFirstStartApp extends StatelessWidget {
       continueOffline: continueOffline,
       entryConfig: entryConfig,
       entryMisconfigured: entryMisconfigured,
+      syncEntry: syncEntry,
     ),
   );
 }
@@ -100,6 +109,7 @@ class FirstStartScreen extends StatefulWidget {
     this.continueOffline,
     this.entryConfig,
     this.entryMisconfigured = false,
+    this.syncEntry,
   });
   final RestoreService service;
   final FreshRestoreState state;
@@ -113,6 +123,7 @@ class FirstStartScreen extends StatefulWidget {
   final Future<void> Function()? continueOffline;
   final AnimusConfig? entryConfig;
   final bool entryMisconfigured;
+  final SyncEntry? syncEntry;
   @override
   State<FirstStartScreen> createState() => _FirstStartScreenState();
 }
@@ -137,6 +148,7 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
   Object? _failure;
   @override
   void dispose() {
+    widget.syncEntry?.controller.dispose();
     _connection?.removeListener(_connectionChanged);
     _path.dispose();
     super.dispose();
@@ -198,6 +210,7 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
     );
     if (confirmed != true || !mounted) return;
     setState(() => _progress = l.alkionRestoreRunning);
+    await _dropPendingConnection();
     await widget.service.restore(File(path));
     _done = true;
     await widget.relaunch();
@@ -264,6 +277,47 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
     }
   }
 
+  /// Sign in on the first page: the connection is made first, with nothing
+  /// stored in a profile; Done then starts the profile with it.
+  Future<void> _signInToServer() async {
+    final entry = widget.syncEntry;
+    if (entry == null || _busy || _done) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SyncSignInScreen(
+          controller: entry.controller,
+          onDone: () {
+            Navigator.of(context).pop();
+            unawaited(
+              _run(() async {
+                try {
+                  await entry.start();
+                } catch (_) {
+                  // No profile took the connection: its tokens go.
+                  await _dropPendingConnection();
+                  rethrow;
+                }
+                _done = true;
+              }),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// A connection made on this page belongs to no profile yet. Whatever else
+  /// is chosen, or when the profile could not start, its tokens are removed;
+  /// a failure to remove them is shown, not swallowed.
+  Future<void> _dropPendingConnection() async {
+    final controller = widget.syncEntry?.controller;
+    if (controller == null || controller.connection?.signedIn != true) return;
+    await controller.disconnect();
+    if (controller.connection?.signedIn == true) {
+      throw const StoreException('entry_abandon_failed');
+    }
+  }
+
   Future<void> _confirm() async {
     if (_busy || _done || widget.confirmConnection == null) return;
     setState(() {
@@ -284,7 +338,11 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
     final l = AppLocalizations.of(context);
     final pending = _state.pending;
     final tokens = context.tokens;
-    final offline = _offline || !_state.canStartLocal;
+    // With the sync connection on, the first page is the three choices, laid
+    // out like the offline step; Start new and Restore keep their actions.
+    final syncFirst = widget.syncEntry != null && _state.canStartLocal;
+    final offlineChoice = _offline && _state.canStartLocal;
+    final offline = _offline || !_state.canStartLocal || syncFirst;
     final failure = _failure == null
         ? null
         : recoveryErrorMessage(l, _failure!);
@@ -300,7 +358,7 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
     final signUpAvailable =
         signInAvailable && widget.entryConfig!.supportsAccountCreation;
     return PopScope(
-      canPop: !busy && (!offline || !_state.canStartLocal),
+      canPop: !busy && !offlineChoice,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !busy) setState(() => _offline = false);
       },
@@ -337,11 +395,12 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                               children: [
                                 // The in-app sign-in screens; registered
                                 // before the first Connect.
-                                AnimusSignInHost(
-                                  connection: () => _connection,
-                                  child: const SizedBox.shrink(),
-                                ),
-                                if (offline && _state.canStartLocal) ...[
+                                if (widget.syncEntry == null)
+                                  AnimusSignInHost(
+                                    connection: () => _connection,
+                                    child: const SizedBox.shrink(),
+                                  ),
+                                if (offlineChoice) ...[
                                   Align(
                                     alignment: Alignment.centerLeft,
                                     child: TextButton.icon(
@@ -368,13 +427,15 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 40),
-                                if (offline && _state.canStartLocal)
+                                if (offlineChoice || syncFirst)
                                   const Spacer(flex: 2),
                                 Semantics(
                                   header: true,
                                   child: Text(
                                     !_state.canStartLocal
                                         ? l.alkionRestoreInterruptedTitle
+                                        : syncFirst
+                                        ? l.alkionEntryTitle
                                         : offline
                                         ? l.alkionOfflineTitle
                                         : l.alkionEntryTitle,
@@ -391,6 +452,8 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                                       ? _state.canComplete
                                             ? l.alkionFirstResumeBody
                                             : l.alkionFirstReselectBody
+                                      : syncFirst
+                                      ? l.syncFirstBody
                                       // Without sign-in the entry step
                                       // does not mention it.
                                       : offline || !signInAvailable
@@ -599,6 +662,7 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                                       onPressed: busy
                                           ? null
                                           : () => _run(() async {
+                                              await _dropPendingConnection();
                                               final current = await widget
                                                   .service
                                                   .freshState();
@@ -613,8 +677,23 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                                               await widget.startLocal();
                                               _done = true;
                                             }),
-                                      child: Text(l.alkionFirstStartLocal),
+                                      child: Text(
+                                        syncFirst
+                                            ? l.syncStartOnPhone
+                                            : l.alkionFirstStartLocal,
+                                      ),
                                     ),
+                                  if (syncFirst) ...[
+                                    const SizedBox(height: 12),
+                                    OutlinedButton(
+                                      key: const Key('first-sync-sign-in'),
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size(48, 56),
+                                      ),
+                                      onPressed: busy ? null : _signInToServer,
+                                      child: Text(l.syncSignIn),
+                                    ),
+                                  ],
                                   if (_state.canComplete)
                                     FilledButton(
                                       key: const Key('first-restore-complete'),
@@ -663,7 +742,11 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                                         minimumSize: const Size(48, 56),
                                       ),
                                       onPressed: busy ? null : _restore,
-                                      child: Text(l.alkionFirstRestoreTitle),
+                                      child: Text(
+                                        syncFirst
+                                            ? l.syncRestoreBackup
+                                            : l.alkionFirstRestoreTitle,
+                                      ),
                                     ),
                                   ],
                                   if (_state.canStartLocal) ...[

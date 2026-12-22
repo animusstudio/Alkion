@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "listing-page.schema.json",
+  "title": "Alkion sync protocol v1: listing page",
+  "description": "200 answer to GET <api base>/listing?collection=<name>&page=<token>&limit=<n>, with the Alkion-Epoch header. Deleted records are listed with deleted true.",
+  "type": "object",
+  "required": ["collection", "entries", "next_page"],
+  "properties": {
+    "collection": { "$ref": "common.schema.json#/$defs/collection" },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "version", "deleted"],
+        "properties": {
+          "id": { "$ref": "common.schema.json#/$defs/id" },
+          "version": { "$ref": "common.schema.json#/$defs/version" },
+          "deleted": { "type": "boolean" }
+        }
+      }
+    },
+    "next_page": {
+      "description": "The token of the next page, or null on the last page.",
+      "anyOf": [{ "$ref": "common.schema.json#/$defs/token" }, { "type": "null" }]
+    }
+  }
+}

@@ -1004,5 +1004,92 @@
   "plainWorkoutWarmupTag": "Aufwärmen",
   "@plainWorkoutWarmupTag": {
     "description": "Tag for a warm-up set in a set row."
-  }
+  },
+  "syncFirstBody": "Deine Workouts bleiben auf diesem Handy. Melde dich bei einem Server an, wenn du es verbinden möchtest.",
+  "syncStartOnPhone": "Auf diesem Handy starten",
+  "syncSignIn": "Anmelden",
+  "syncRestoreBackup": "Backup wiederherstellen",
+  "syncSignInIntro": "Melde dich bei einem Server an, um dieses Handy damit zu verbinden. Deine Workouts bleiben in jedem Fall auf diesem Handy.",
+  "syncAdvanced": "Erweitert",
+  "syncServerAddress": "Serveradresse",
+  "syncContinue": "Weiter",
+  "syncReadingServer": "Server wird gelesen…",
+  "syncChooseMethod": "Wie möchtest du dich bei {server} anmelden?",
+  "@syncChooseMethod": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "syncMethodNone": "Ohne Anmeldung fortfahren",
+  "syncMethodSteps": "Mit deinem Konto anmelden",
+  "syncMethodOidc": "Im Browser anmelden",
+  "syncHttpTitle": "Dieser Server ist nicht sicher",
+  "syncHttpBody": "Diese Adresse nutzt einfaches HTTP. Jeder im selben Netzwerk kann mitlesen und verändern, was zwischen diesem Handy und dem Server gesendet wird, auch dein Passwort.",
+  "syncHttpContinue": "Trotzdem fortfahren",
+  "syncUsername": "Benutzername",
+  "syncPassword": "Passwort",
+  "syncCode": "Code",
+  "syncSigningIn": "Anmeldung läuft…",
+  "syncBrowserOpen": "Im Browser fortfahren",
+  "syncBrowserBack": "Ich bin zurück",
+  "syncBrowserBody": "Schließe die Anmeldung in deinem Browser ab und komm dann hierher zurück.",
+  "syncBrowserWaiting": "Warte auf den Browser…",
+  "syncBrowserOffered": "Dieser Server verlangt einen Anmeldeschritt, den diese Version von Alkion nicht zeigen kann. Du kannst dich stattdessen im Browser anmelden.",
+  "syncConnectedTitle": "Verbunden",
+  "syncConnectedBody": "Dieses Handy ist mit {server} verbunden. Deine Workouts bleiben auf diesem Handy.",
+  "@syncConnectedBody": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "syncAccount": "Konto",
+  "syncTryAgain": "Erneut versuchen",
+  "syncErrorEmpty": "Gib die Adresse deines Servers ein.",
+  "syncErrorMalformed": "Das sieht nicht wie eine Serveradresse aus.",
+  "syncErrorScheme": "Nutze eine Adresse, die mit https:// oder http:// beginnt.",
+  "syncErrorUserInfo": "Lass Benutzername und Passwort in der Adresse weg.",
+  "syncErrorQuery": "Lass alles nach ? oder # in der Adresse weg.",
+  "syncErrorPath": "Diese Adresse enthält einen Pfad, den Alkion nicht nutzen kann.",
+  "syncErrorNotAlkion": "Unter dieser Adresse läuft kein Alkion-Server. Prüfe sie und versuche es erneut. Es wurde nichts geändert.",
+  "syncErrorUnreachable": "Der Server ist nicht erreichbar. Prüfe die Adresse und deine Verbindung.",
+  "syncErrorUnavailable": "Der Server ist überlastet oder nicht verfügbar. Versuche es später erneut.",
+  "syncErrorNewerAlkion": "Dieser Server braucht eine neuere Version von Alkion.",
+  "syncErrorBrowserOnly": "Dieser Server verlangt eine Anmeldung im Web, was diese Version von Alkion nicht kann.",
+  "syncErrorRefused": "Der Server hat die Anmeldung nicht zugelassen.",
+  "syncErrorTimedOut": "Die Anmeldung hat zu lange gedauert. Versuche es erneut.",
+  "syncErrorSessionLost": "Der Server hat diese Anmeldung verloren. Beginne neu.",
+  "syncErrorForbidden": "Dieses Konto ist auf diesem Server nicht erlaubt.",
+  "syncErrorAccountUnavailable": "Dieses Konto kann gerade nicht genutzt werden. Frag die Person, die den Server betreibt.",
+  "syncErrorServerChanged": "Der Server unter dieser Adresse ist nicht der, mit dem du verbunden warst. Es wurde nichts gesendet.",
+  "syncErrorSecureStorage": "Der sichere Speicher dieses Handys ist nicht verfügbar, daher kann Alkion die Anmeldung nicht behalten.",
+  "syncErrorLocalStore": "Die Verbindung konnte nicht auf diesem Handy gespeichert werden.",
+  "syncErrorInvalidResponse": "Der Server hat eine Antwort gesendet, die Alkion nicht lesen kann.",
+  "syncSignInAgainTitle": "Erneut anmelden",
+  "syncSignInAgainBody": "Deine Anmeldung bei {server} ist abgelaufen. Melde dich erneut an, um sie weiter zu nutzen. Alles auf diesem Handy bleibt erhalten.",
+  "@syncSignInAgainBody": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "syncGroup": "Server",
+  "syncRowNone": "Kein Server",
+  "syncRowNoneSub": "Melde dich an, um dieses Handy mit einem Server zu verbinden. Deine Workouts bleiben in jedem Fall hier.",
+  "syncStateConnected": "Verbunden",
+  "syncStateNotConnected": "Nicht verbunden",
+  "syncDisconnect": "Trennen",
+  "syncDisconnectBody": "Von {server} trennen? Deine Workouts, Entwürfe und Backups bleiben auf diesem Handy.",
+  "@syncDisconnectBody": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "syncChangeServer": "Server wechseln"
 }

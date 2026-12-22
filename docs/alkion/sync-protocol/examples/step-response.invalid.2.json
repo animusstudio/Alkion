@@ -1,0 +1,4 @@
+{
+  "error": "insufficient_authorization",
+  "step": { "kind": "credentials" }
+}

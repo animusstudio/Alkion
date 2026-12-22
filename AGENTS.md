@@ -16,7 +16,9 @@ and the relevant approved plan before changing behavior; app rules are in
   foreground in-app sign-in (browser fallback for unsupported steps), a confirmed read-access check and a separate
   manual send of one finished catalog History workout with its exercise
   definitions ([contract](docs/alkion/animus-workout-upload.md)). No automatic/background/bulk sending, replica download or OTA
-  transport is enabled. Final release identity/signing remain open.
+  transport is enabled. An opt-in build flag, `ALKION_SYNC=1`, off by default,
+  adds the [sync connection](docs/plans/2026-12-21-sync-connection.md): a server
+  address the user types and that server's own sign-in, with no records moved. Final release identity/signing remain open.
 - Use explicit disposable storage and synthetic fixtures for qualification.
   Never discover/read owner profiles, keys, credentials, queues or real exports.
 - Preserve originals, corrections, derived results and provenance separately.

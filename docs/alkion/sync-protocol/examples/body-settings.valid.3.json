@@ -1,0 +1,8 @@
+{
+  "format": "alkion-setting",
+  "version": 1,
+  "key": "future_setting_example",
+  "value": {
+    "any": "shape"
+  }
+}

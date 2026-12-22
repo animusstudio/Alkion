@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "body-bodyweight.schema.json",
+  "title": "Alkion body: weigh-in (alkion-bodyweight v1)",
+  "description": "One weigh-in per local calendar day. The record ID equals date. Part: fields.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "date",
+    "weight_kg"
+  ],
+  "properties": {
+    "format": {
+      "const": "alkion-bodyweight"
+    },
+    "version": {
+      "const": 1
+    },
+    "date": {
+      "$ref": "common.schema.json#/$defs/calendarDay"
+    },
+    "weight_kg": {
+      "description": "The weight in kilograms as exact decimal text, or null when no valid weight is held.",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/decimalText"
+        }
+      ]
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/recordedTime"
+    },
+    "legacy": {
+      "$ref": "common.schema.json#/$defs/legacy"
+    }
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "session.schema.json",
+  "title": "Alkion sync protocol v1: session document",
+  "description": "GET <api base>/session. Authenticated (none for a `none` server).",
+  "type": "object",
+  "required": [
+    "account",
+    "collections",
+    "limits",
+    "epoch"
+  ],
+  "properties": {
+    "account": {
+      "type": "object",
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        }
+      }
+    },
+    "collections": {
+      "description": "Only the collections this account may use. A collection left out stays local. A name this app version does not know is ignored.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "writable"
+        ],
+        "properties": {
+          "writable": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "required": [
+        "max_request_bytes",
+        "max_changes",
+        "max_change_bytes",
+        "max_fetch"
+      ],
+      "properties": {
+        "max_request_bytes": {
+          "type": "integer",
+          "minimum": 65536
+        },
+        "max_changes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_change_bytes": {
+          "type": "integer",
+          "minimum": 16384
+        },
+        "max_fetch": {
+          "description": "The most records one fetch may ask for.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "epoch": {
+      "$ref": "common.schema.json#/$defs/epoch"
+    }
+  }
+}

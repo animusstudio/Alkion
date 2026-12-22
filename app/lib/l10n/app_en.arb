@@ -2077,5 +2077,92 @@
   "plainWorkoutWarmupTag": "Warm-up",
   "@plainWorkoutWarmupTag": {
     "description": "Tag for a warm-up set in a set row."
-  }
+  },
+  "syncFirstBody": "Your workouts stay on this phone. Sign in to a server if you want to connect it.",
+  "syncStartOnPhone": "Start on this phone",
+  "syncSignIn": "Sign in",
+  "syncRestoreBackup": "Restore a backup",
+  "syncSignInIntro": "Sign in to a server to connect this phone to it. Your workouts stay on this phone either way.",
+  "syncAdvanced": "Advanced",
+  "syncServerAddress": "Server address",
+  "syncContinue": "Continue",
+  "syncReadingServer": "Reading the server…",
+  "syncChooseMethod": "How do you want to sign in to {server}?",
+  "@syncChooseMethod": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "syncMethodNone": "Continue without signing in",
+  "syncMethodSteps": "Sign in with your account",
+  "syncMethodOidc": "Sign in with the browser",
+  "syncHttpTitle": "This server is not secure",
+  "syncHttpBody": "This address uses plain HTTP. Anyone on the same network can read and change what is sent between this phone and the server, including your password.",
+  "syncHttpContinue": "Continue anyway",
+  "syncUsername": "Username",
+  "syncPassword": "Password",
+  "syncCode": "Code",
+  "syncSigningIn": "Signing in…",
+  "syncBrowserOpen": "Continue in the browser",
+  "syncBrowserBack": "I’m back",
+  "syncBrowserBody": "Finish signing in in your browser, then come back here.",
+  "syncBrowserWaiting": "Waiting for the browser…",
+  "syncBrowserOffered": "This server asks for a sign-in step this version of Alkion can’t show. You can sign in with the browser instead.",
+  "syncConnectedTitle": "Connected",
+  "syncConnectedBody": "This phone is connected to {server}. Your workouts stay on this phone.",
+  "@syncConnectedBody": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "syncAccount": "Account",
+  "syncTryAgain": "Try again",
+  "syncErrorEmpty": "Type the address of your server.",
+  "syncErrorMalformed": "That doesn’t look like a server address.",
+  "syncErrorScheme": "Use an address that starts with https:// or http://.",
+  "syncErrorUserInfo": "Leave the user name and password out of the address.",
+  "syncErrorQuery": "Leave everything after ? or # out of the address.",
+  "syncErrorPath": "That address has a path Alkion can’t use.",
+  "syncErrorNotAlkion": "That address isn’t an Alkion server. Check it and try again. Nothing was changed.",
+  "syncErrorUnreachable": "Couldn’t reach the server. Check the address and your connection.",
+  "syncErrorUnavailable": "The server is busy or down. Try again later.",
+  "syncErrorNewerAlkion": "This server needs a newer version of Alkion.",
+  "syncErrorBrowserOnly": "This server asks you to sign in on the web, which this version of Alkion can’t do.",
+  "syncErrorRefused": "The server didn’t let you sign in.",
+  "syncErrorTimedOut": "Signing in took too long. Try again.",
+  "syncErrorSessionLost": "The server lost this sign-in. Start again.",
+  "syncErrorForbidden": "This account isn’t allowed on this server.",
+  "syncErrorAccountUnavailable": "This account can’t be used right now. Ask whoever runs the server.",
+  "syncErrorServerChanged": "The server at this address isn’t the one you connected to. Nothing was sent.",
+  "syncErrorSecureStorage": "This phone’s secure storage isn’t available, so Alkion can’t keep the sign-in.",
+  "syncErrorLocalStore": "Couldn’t save the connection on this phone.",
+  "syncErrorInvalidResponse": "The server sent an answer Alkion can’t read.",
+  "syncSignInAgainTitle": "Sign in again",
+  "syncSignInAgainBody": "Your sign-in on {server} has ended. Sign in again to keep using it. Everything on this phone is kept.",
+  "@syncSignInAgainBody": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "syncGroup": "Server",
+  "syncRowNone": "No server",
+  "syncRowNoneSub": "Sign in to connect this phone to a server. Your workouts stay here either way.",
+  "syncStateConnected": "Connected",
+  "syncStateNotConnected": "Not connected",
+  "syncDisconnect": "Disconnect",
+  "syncDisconnectBody": "Disconnect from {server}? Your workouts, drafts and backups stay on this phone.",
+  "@syncDisconnectBody": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "syncChangeServer": "Change server"
 }

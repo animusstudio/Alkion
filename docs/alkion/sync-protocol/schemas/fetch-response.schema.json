@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "fetch-response.schema.json",
+  "title": "Alkion sync protocol v1: fetch response",
+  "description": "200 answer to a fetch: each record the server holds (deleted ones included), and the ones it does not hold.",
+  "type": "object",
+  "required": [
+    "records",
+    "missing"
+  ],
+  "properties": {
+    "records": {
+      "type": "array",
+      "items": {
+        "$ref": "record.schema.json"
+      }
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "$ref": "fetch-request.schema.json#/$defs/key"
+      }
+    }
+  }
+}

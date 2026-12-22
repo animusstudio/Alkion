@@ -1,0 +1,5 @@
+{
+  "error": "insufficient_authorization",
+  "auth_session": "as-9b1e0c",
+  "step": { "kind": "browser", "url": "https://id.example.org/confirm?session=as-9b1e0c", "message": "Confirm the new device on the web page." }
+}

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "feed-page.schema.json",
+  "title": "Alkion sync protocol v1: feed page",
+  "description": "200 answer to GET <api base>/feed?cursor=<cursor>&limit=<n>, with the Alkion-Epoch header.",
+  "type": "object",
+  "required": ["records", "cursor", "more"],
+  "properties": {
+    "records": {
+      "type": "array",
+      "items": { "$ref": "record.schema.json" }
+    },
+    "cursor": { "$ref": "common.schema.json#/$defs/token" },
+    "more": { "type": "boolean" }
+  }
+}

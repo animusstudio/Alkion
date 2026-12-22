@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "body-splits.schema.json",
+  "title": "Alkion body: split day (alkion-split v1)",
+  "description": "A training day with its items. Parts: fields, items/<id>, order (the item sequence).",
+  "type": "object",
+  "required": ["format", "version", "name", "active", "items"],
+  "properties": {
+    "format": { "const": "alkion-split" },
+    "version": { "const": 1 },
+    "name": { "type": ["string", "null"], "maxLength": 1024 },
+    "slug": { "type": ["string", "null"], "maxLength": 1200 },
+    "notes": { "$ref": "common.schema.json#/$defs/text" },
+    "focus": { "$ref": "common.schema.json#/$defs/text" },
+    "weekday": {
+      "description": "The planned ISO weekday, 1 (Monday) to 7 (Sunday), or null.",
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "maximum": 7
+    },
+    "position": {
+      "description": "The day's place among the account's days, lowest first.",
+      "type": ["integer", "null"]
+    },
+    "active": { "type": "boolean" },
+    "created_at": { "$ref": "common.schema.json#/$defs/recordedTime" },
+    "cloned_from": {
+      "description": "The day this one was copied from, as the app recorded it.",
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["id"],
+          "properties": {
+            "id": { "$ref": "common.schema.json#/$defs/id" },
+            "revision": { "type": "integer", "minimum": 1 }
+          }
+        }
+      ]
+    },
+    "items": {
+      "description": "The live items in their order.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "exercise_id", "tracking_context_id", "position", "selection"],
+        "properties": {
+          "id": { "$ref": "common.schema.json#/$defs/id" },
+          "exercise_id": { "$ref": "common.schema.json#/$defs/id" },
+          "tracking_context_id": { "$ref": "common.schema.json#/$defs/id" },
+          "position": { "type": "integer" },
+          "targets": {
+            "type": "object",
+            "properties": {
+              "warmup_sets": { "type": ["integer", "null"] },
+              "working_sets": { "type": ["integer", "null"] },
+              "rep_low": { "type": ["integer", "null"] },
+              "rep_high": { "type": ["integer", "null"] },
+              "rir_low": { "type": ["integer", "null"] },
+              "rir_high": { "type": ["integer", "null"] }
+            }
+          },
+          "rir_policy": { "type": ["string", "null"], "maxLength": 64 },
+          "selection": { "$ref": "common.schema.json#/$defs/opaqueObject" },
+          "metric_targets": {
+            "description": "The item's catalog targets (alkion-catalog-targets), or null.",
+            "anyOf": [{ "type": "null" }, { "$ref": "common.schema.json#/$defs/opaqueObject" }]
+          },
+          "created_at": { "$ref": "common.schema.json#/$defs/recordedTime" },
+          "cloned_from": {
+            "anyOf": [
+              { "type": "null" },
+              {
+                "type": "object",
+                "required": ["id"],
+                "properties": {
+                  "id": { "$ref": "common.schema.json#/$defs/id" },
+                  "revision": { "type": "integer", "minimum": 1 }
+                }
+              }
+            ]
+          },
+          "legacy": { "$ref": "common.schema.json#/$defs/legacy" }
+        }
+      }
+    },
+    "legacy": { "$ref": "common.schema.json#/$defs/legacy" }
+  }
+}
