@@ -67,9 +67,6 @@ void main() {
     expect(find.text(l.syncSignIn), findsOneWidget);
     expect(find.text(l.syncRestoreBackup), findsOneWidget);
     expect(find.text(l.syncFirstBody), findsOneWidget);
-    // The old offline step and its back button are not part of this page.
-    expect(find.byKey(const Key('first-go-offline')), findsNothing);
-    expect(find.byKey(const Key('first-offline-back')), findsNothing);
 
     await tapKey(tester, 'first-sync-sign-in');
     await tester.pump(const Duration(seconds: 1));

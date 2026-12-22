@@ -102,8 +102,9 @@ connection uses `alkion_sync_v1`). Such a profile opens directly and is offered
 Sign in from Profile like any other
 (`app/test/alkion/acceptance/old_connection_profile_test.dart`). A first-start
 sign-in journal left by a crash during the old first-use sign-in is no longer
-resumed; Start new on a legacy profile still refuses while one exists
-(`entry_profile_conflict`).
+resumed and nothing writes one now. Start new on a legacy profile no longer
+refuses because of one: the pending reservation is renamed to `retained-<id>`
+inside its own journal directory, its bytes unchanged, and the move goes on.
 
 ## Runtime and delivery removal
 

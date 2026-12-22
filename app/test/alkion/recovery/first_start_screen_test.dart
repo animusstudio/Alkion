@@ -92,7 +92,6 @@ void main() {
         expect(find.text(l.syncFirstBody), findsNothing);
         expect(find.byKey(const Key('first-start-local')), findsOneWidget);
         expect(find.byKey(const Key('first-restore')), findsOneWidget);
-        expect(find.byKey(const Key('first-go-offline')), findsNothing);
         expect(
           find.descendant(
             of: find.byKey(const Key('first-start-local')),
@@ -251,7 +250,6 @@ void main() {
             if (state.canStartLocal) {
               // No sync entry here: Sign in is not offered.
               expect(find.byKey(const Key('first-sync-sign-in')), findsNothing);
-              expect(find.byKey(const Key('first-go-offline')), findsNothing);
               _completeParagraphs(tester);
               await openFirstChoices(tester);
             }

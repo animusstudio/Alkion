@@ -70,8 +70,9 @@ When the store refuses with `legacy_profile_preserved`
   new empty root. A durable intent file (`.<appId>-preserved-intent`) is
   written first and resumed at launch if the app is killed mid-way. Nothing is
   deleted. The sibling journals (`.<appId>-notification-intents`,
-  `.<appId>-first-entry`) stay put. It is refused while a sign-in reservation
-  is pending. A server must be connected again: the old connection's rows stay
+  `.<appId>-first-entry`) stay put; a leftover pending sign-in reservation of an
+  older build is renamed to `retained-<id>` inside its own journal directory,
+  bytes unchanged. A server must be connected again: the old connection's rows stay
   with the old profile.
 - **Restore backup** is Start new followed by the first-start fresh restore. A
   restore never replaces a legacy-refused profile in place. The backup is

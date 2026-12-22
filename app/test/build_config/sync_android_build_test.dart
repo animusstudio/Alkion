@@ -86,6 +86,10 @@ void main() {
         ),
       );
       expect(previewManifest, contains('xmlns:tools='));
+      expect(
+        previewManifest,
+        contains('android:name="com.bdayadev.oidc.OidcRedirectActivity"'),
+      );
     });
 
     test('every APK route passes the same defines', () {

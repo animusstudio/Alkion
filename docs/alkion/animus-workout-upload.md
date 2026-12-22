@@ -283,7 +283,7 @@ and [qualification](acceptance.md) for the tested scope and remaining boundaries
 
 ## Fixtures and check
 
-The [synthetic fixtures](../../app/test/fixtures/animus_catalog_workout_upload/manifest.json)
+The synthetic fixtures (`app/test/fixtures/animus_catalog_workout_upload/manifest.json`, removed 2026-12-22)
 (`alkion-catalog-workout-send-capture/1`) hold 86 cases captured over HTTP
 from a disposable Animus server loaded with a synthetic catalog manifest of
 two synthetic bundles: 84 on 2026-12-06, and cases 57 and 58 on 2026-12-17. Body bytes are unchanged; the manifest

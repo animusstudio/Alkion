@@ -1748,7 +1748,7 @@ analyzer: 0 issues. These counts overlap. Bounded synthetic large-text visual ch
 C-T4 paired host qualification PASS at API
 `7d83a1b39ee7bcd5a37de0e63ab99cfdc2cd13a1` and client
 `3c6086d375598b696c973248a81329802c7892b6`. The
-[paired recovery tests](../../app/test/animus/paired_recovery_integration_test.dart)
+paired recovery tests (`app/test/animus/paired_recovery_integration_test.dart`, removed 2026-12-22)
 pass **2 tests, 0 skips**, including **27 acceptance checks**. The campaign uses
 actual loopback HTTP, PostgreSQL dump/restore and disposable SQLite with
 `native-workout-v1` and `workout_finish_definition_bases_v1` (the native send's

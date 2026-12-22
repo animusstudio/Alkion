@@ -370,7 +370,7 @@ one `definition` member. Match `definition.ref.kind: exercise` and the exact
 configured `definition.ref.id`, and validate shared revision/attribution
 metadata. `definition.id` is a typed captured value and is not the canonical
 record identity. The synthetic
-[fixture](../../app/test/animus/fixtures/definition_read.json) deliberately
+fixture (`app/test/animus/fixtures/definition_read.json`, removed 2026-12-22) deliberately
 demonstrates that distinction. The validated response remains byte-exact recovery
 evidence in SQLite; it is not installed as a local exercise or replica.
 
