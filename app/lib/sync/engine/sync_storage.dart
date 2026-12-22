@@ -397,7 +397,8 @@ final class ServerWrittenCopy {
 
   /// The server's epoch when the copy was applied (protocol 11). Within one
   /// epoch a server never goes back, so what it holds now of that record
-  /// replaces this copy. Null for a setting and when none was recorded.
+  /// replaces this copy, except that a delete never replaces a live copy
+  /// (protocol 15). Null for a setting and when none was recorded.
   final String? epoch;
 }
 

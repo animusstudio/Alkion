@@ -176,8 +176,8 @@ void main() {
     });
 
     for (final policy in SyncPolicy.values) {
-      test('E-A21 takes a delete the server made in the same epoch: the '
-          'backup holds no work of the user in that record, and no restore '
+      test('E-A21 E11 never takes a delete the server made in the same '
+          'epoch over a live record: the copy is kept aside and a restore '
           'is sent (${policy.name})', () async {
         final server = await serve(policy: policy);
         final a = await phone(server);
@@ -191,15 +191,56 @@ void main() {
 
         await b.forgetSyncState();
         final result = await b.synced();
-        expect([result.sent, result.downloaded], [0, 1]);
-        expect(b.api.pushes, isEmpty);
-        expect((await b.targetOf('chest'))!['deleted'], 1);
+        final sent = b.api.pushes.single.single;
+        expect([sent['kind'], sent['base_version']], ['restore', null]);
+        expect([result.applied, result.downloaded], [1, 0]);
+        expect((await b.targetOf('chest'))!['deleted'], 0);
         await a.synced();
-        expect((await a.targetOf('chest'))!['deleted'], 1);
+        expect((await a.targetOf('chest'))!['deleted'], 0);
         for (final p in [a, b]) {
           expect(await p.marks(), isEmpty);
           expect(await p.drift(), isEmpty);
         }
+      });
+
+      test('E-A21 E11 a live record the server deleted in the same epoch '
+          'stays on the phone when the server refuses the restore '
+          '(${policy.name})', () async {
+        final server = await serve(policy: policy);
+        final a = await phone(server);
+        final chest = await a.target('chest', 10);
+        await a.synced();
+        final b = await phone(server);
+        await b.synced();
+        await later();
+        await a.deleteTarget(chest);
+        await a.synced();
+
+        await b.forgetSyncState();
+        b.api.reject[wire('chest')] = {'reason': 'not_allowed'};
+        final result = await b.synced();
+        final sent = b.api.pushes.single.single;
+        expect([sent['kind'], sent['base_version']], ['restore', null]);
+        expect([result.rejected, result.downloaded], [1, 0]);
+        final marks = [
+          'rejected exercises/${wire('chest')} not_allowed',
+          'keptAside exercises/${wire('chest')} localWork',
+        ];
+        expect(await b.marks(), marks);
+        expect((await b.targetOf('chest'))!['deleted'], 0);
+        expect((await b.targetOf('chest'))!['target_sets'], 10);
+
+        // Nothing moves on later cycles: the record stays live on the phone
+        // and deleted on the server until the user decides.
+        final pushes = b.api.pushes.length;
+        await b.synced();
+        expect(b.api.pushes, hasLength(pushes));
+        expect((await b.targetOf('chest'))!['deleted'], 0);
+        expect(await b.drift(marks: marks), isEmpty);
+        expect(
+          (await b.serverRecords())['exercises/${wire('chest')}']!.deleted,
+          isTrue,
+        );
       });
     }
 

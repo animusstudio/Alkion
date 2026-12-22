@@ -1721,23 +1721,25 @@ final class SyncEngine<D> {
   /// user since, which [record] replaces like any download: what a restored
   /// backup holds of a record the server changed meanwhile.
   ///
-  /// A copy this same server and account wrote under the same ID in the
-  /// epoch of this cycle is always replaced, by a delete too: within one
-  /// epoch a server never goes back (protocol 11), so what it holds now is
-  /// later than what it gave before, whatever the edit times say (a server
-  /// may store the edit time of a change that arrived late). The phone
-  /// holds no work of the user in that record, and this is what the feed
-  /// does to any settled record.
+  /// A record the server holds deleted never replaces a live copy here, in
+  /// any epoch: no delete comes out of a first connection (protocol 15).
+  /// The live copy stays the phone's data and is sent as `restore` for the
+  /// server to decide.
   ///
-  /// Otherwise (another epoch, or a copy applied before the epoch was
-  /// recorded) the server may have gone back, so its record replaces the
-  /// copy only when its edit time is not earlier, and never deletes a live
-  /// record (no delete comes out of such a first connection); a copy from
-  /// another server or account is never replaced so. In those cases the
-  /// phone's copy stays the phone's data and is sent for the server to
-  /// decide. A setting's history names no server and no epoch: its last
-  /// server-written value counts as this server's and follows the edit
-  /// times.
+  /// Otherwise a copy this same server and account wrote under the same ID
+  /// in the epoch of this cycle is always replaced: within one epoch a
+  /// server never goes back (protocol 11), so what it holds now is later
+  /// than what it gave before, whatever the edit times say (a server may
+  /// store the edit time of a change that arrived late). The phone holds no
+  /// work of the user in that record.
+  ///
+  /// In another epoch, or for a copy applied before the epoch was recorded,
+  /// the server may have gone back, so its record replaces the copy only
+  /// when its edit time is not earlier; a copy from another server or
+  /// account is never replaced so. In those cases the phone's copy stays
+  /// the phone's data and is sent for the server to decide. A setting's
+  /// history names no server and no epoch: its last server-written value
+  /// counts as this server's and follows the edit times.
   Future<bool> _earlierCopy(
     SyncStorageReader sync,
     SyncLocalRecord local,
@@ -1747,6 +1749,7 @@ final class SyncEngine<D> {
     String epoch,
   ) async {
     if (built == null) return false;
+    if (record.deleted && !built.deleted) return false;
     final copy = await sync.serverCopyOf(local);
     if (copy == null) return false;
     final sameRecord =
@@ -1754,7 +1757,6 @@ final class SyncEngine<D> {
         copy.collection == collection &&
         copy.wireId == record.id;
     if (sameRecord && copy.epoch == epoch) return true;
-    if (record.deleted && !built.deleted) return false;
     if (!sameRecord && local.kind != SyncLocalKind.setting) return false;
     final mine = copy.editedAt;
     final theirs = DateTime.tryParse(record.editedAt);

@@ -75,8 +75,9 @@ final class ServerRecordSource {
   final DateTime? editedAt;
 
   /// The server's epoch the record was read under (sync protocol 11): a
-  /// later copy of the same record from the same epoch replaces this one,
-  /// since a server never goes back within an epoch. Null like [editedAt].
+  /// later live copy of the same record from the same epoch replaces this
+  /// one, since a server never goes back within an epoch. Null like
+  /// [editedAt].
   final String? epoch;
 }
 
