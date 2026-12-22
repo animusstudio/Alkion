@@ -178,6 +178,10 @@ typedef _CatalogResults = ({
   List<CatalogVariant> secondaryVariants,
   List<CatalogVariant> primarySuggestions,
   List<CatalogVariant> secondarySuggestions,
+  List<CatalogHit> primaryRows,
+  List<CatalogHit> suggestedRows,
+  List<CatalogHit> secondaryRows,
+  List<CatalogHit> secondarySuggestedRows,
   List<CatalogVariant> visibleSiblings,
   bool browseUnavailable,
   bool activeView,
@@ -202,6 +206,11 @@ class _CatalogPickerState extends State<CatalogPicker> {
   _CatalogResults? _cachedResults;
   Object? _derivedKey;
   int _personalRevision = 0;
+
+  // The recents that lead equal matches, as they were when the query was
+  // typed: a pick must not reorder the list under the finger.
+  String? _recentQuery;
+  List<String> _recentOrder = const [];
   String? _group, _equipment;
   CatalogHit? _navigation;
   late _CatalogView _view;
@@ -229,6 +238,7 @@ class _CatalogPickerState extends State<CatalogPicker> {
     final locale = _locale;
     if (_loadedLocale != locale) {
       _loadedLocale = locale;
+      _recentQuery = null;
       final saved = widget.controller;
       saved?._scope(widget.state, locale);
       if (saved != null) {
@@ -960,26 +970,27 @@ class _CatalogPickerState extends State<CatalogPicker> {
         widget.immediateSelection ||
         _navigation != null ||
         widget.familyId != null;
-    List<CatalogVariant> variants(Set<String> ids) {
-      final values = ids
-          .where(withinNavigation)
-          .map((id) => state.bundle.variants[id]!)
-          .toList();
-      values.sort((a, b) => index.compareVariants(a.id, b.id));
-      return values;
+    if (_recentQuery != _search.text) {
+      _recentQuery = _search.text;
+      _recentOrder = {for (final c in state.recents) ?c.variantId}.toList();
     }
+    final used = _recentOrder;
+    List<CatalogVariant> variants(List<CatalogHit> hits) => [
+      for (final id in index.variantOrder(hits, recent: used))
+        if (withinNavigation(id)) state.bundle.variants[id]!,
+    ];
 
-    final primaryVariants = variants(result.variantIds);
-    final secondaryVariants = variants(result.secondaryVariantIds);
-    List<CatalogVariant> suggestedVariants(List<CatalogHit> hits) => variants({
-      for (final hit in hits)
-        if (hit.variantId != null)
-          hit.variantId!
-        else
-          ...?hit.admittedVariantIds,
-    });
-    final primarySuggestions = suggestedVariants(result.suggested);
-    final secondarySuggestions = suggestedVariants(result.secondarySuggested);
+    final primaryVariants = variants(result.strict);
+    final secondaryVariants = variants(result.secondaryStrict);
+    final primarySuggestions = variants(result.suggested);
+    final secondarySuggestions = variants(result.secondarySuggested);
+    final primaryRows = result.rowsWith(used);
+    final secondaryRows = result.secondaryRowsWith(used);
+    final suggestedRows = catalogRecentFirst(result.suggested, used);
+    final secondarySuggestedRows = catalogRecentFirst(
+      result.secondarySuggested,
+      used,
+    );
     final visibleSiblings = <String, CatalogVariant>{
       for (final v in [
         ...primaryVariants,
@@ -1020,10 +1031,10 @@ class _CatalogPickerState extends State<CatalogPicker> {
         : direct
         ? visibleSiblings
         : [
-                ...result.rows,
-                ...result.suggested,
-                ...result.secondaryRows,
-                ...result.secondarySuggested,
+                ...primaryRows,
+                ...suggestedRows,
+                ...secondaryRows,
+                ...secondarySuggestedRows,
               ]
               .map((h) => state.bundle.variants[h.variantId])
               .whereType<CatalogVariant>()
@@ -1043,6 +1054,10 @@ class _CatalogPickerState extends State<CatalogPicker> {
       secondaryVariants: secondaryVariants,
       primarySuggestions: primarySuggestions,
       secondarySuggestions: secondarySuggestions,
+      primaryRows: primaryRows,
+      suggestedRows: suggestedRows,
+      secondaryRows: secondaryRows,
+      secondarySuggestedRows: secondarySuggestedRows,
       visibleSiblings: visibleSiblings,
       browseUnavailable: browseUnavailable,
       activeView: activeView,
@@ -1278,14 +1293,14 @@ class _CatalogPickerState extends State<CatalogPicker> {
       if (direct) {
         variants(primaryVariants);
       } else {
-        hits(result.rows);
+        hits(_results.primaryRows);
       }
       if (result.suggested.isNotEmpty) {
         heading(l.catalogSuggested);
         if (direct) {
           variants(primarySuggestions);
         } else {
-          hits(result.suggested);
+          hits(_results.suggestedRows);
         }
       }
       if (custom.isNotEmpty) {
@@ -1298,14 +1313,14 @@ class _CatalogPickerState extends State<CatalogPicker> {
         if (direct) {
           variants(secondaryVariants);
         } else {
-          hits(result.secondaryRows);
+          hits(_results.secondaryRows);
         }
         if (result.secondarySuggested.isNotEmpty) {
           heading(l.catalogSuggested);
           if (direct) {
             variants(secondarySuggestions);
           } else {
-            hits(result.secondarySuggested);
+            hits(_results.secondarySuggestedRows);
           }
         }
       }

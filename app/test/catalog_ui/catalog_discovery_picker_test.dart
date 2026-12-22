@@ -25,8 +25,15 @@ String fixtureId(int n) =>
 CatalogRuntimeState discoveryState({
   bool browse = true,
   bool sharedFamiliar = false,
+  int? popular,
 }) {
   final source = syntheticCatalog();
+  if (popular != null) {
+    // A key from the search priority list; the browse targets do not know it.
+    (source['variants'] as List).firstWhere(
+      (v) => v['id'] == fixtureId(popular),
+    )['key'] = 'back_squat';
+  }
   if (sharedFamiliar) {
     (source['aliases'] as List).add({
       'id': 'synthetic-seated-familiar-ui',
@@ -487,6 +494,82 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  /// The rows of the list from the top, as variant or navigation keys.
+  Future<List<Object>> listed(WidgetTester tester, String query) async {
+    await revealTop(tester);
+    await tester.enterText(find.byKey(const Key('catalog-search')), query);
+    await tester.pumpAndSettle();
+    return [
+      for (final row in tester.widgetList<CatalogPickerRow>(
+        find.byType(CatalogPickerRow, skipOffstage: false),
+      ))
+        (row.key! as ValueKey).value,
+    ];
+  }
+
+  String row(int n) => 'variant:${fixtureId(n)}@default';
+
+  testWidgets(
+    'a search keeps its order in the live picker; recents lead equal matches',
+    (tester) async {
+      final state = discoveryState(browse: false, popular: 12);
+      addTearDown(state.dispose);
+      tester.view.physicalSize = const Size(1200, 4000);
+      addTearDown(tester.view.reset);
+      Widget picker({String? familyId}) => discoveryApp(
+        CatalogPicker(
+          key: ValueKey(familyId),
+          state: state,
+          immediateSelection: familyId == null,
+          multiple: familyId != null,
+          familyId: familyId,
+        ),
+      );
+      final byName = [row(13), row(10), row(12), row(11)];
+      final searched = [row(12), row(13), row(10), row(11)];
+      await tester.pumpWidget(picker(familyId: fixtureId(1)));
+      await tester.pumpAndSettle();
+      expect(await listed(tester, ''), byName);
+      expect(await listed(tester, 'curl'), searched);
+      // A pick does not move the rows of the query on screen.
+      await tapVisible(tester, choice(fixtureId(11)));
+      expect(await listed(tester, 'curl'), searched);
+      await tester.pumpWidget(picker());
+      await tester.pumpAndSettle();
+      expect(await listed(tester, 'curl'), [
+        row(11),
+        ...searched.where((key) => key != row(11)),
+      ]);
+      // A recent exercise stays below a better match and out of other queries.
+      expect((await listed(tester, 'Machine curl')).first, row(13));
+      expect(await listed(tester, 'shoulder press'), isNot(contains(row(11))));
+    },
+  );
+
+  testWidgets('the Plan picker lists the top exercises, then the family', (
+    tester,
+  ) async {
+    final state = discoveryState();
+    addTearDown(state.dispose);
+    tester.view.physicalSize = const Size(1200, 4000);
+    addTearDown(tester.view.reset);
+    state.remember(CatalogChoice.variant(fixtureId(12)));
+    await tester.pumpWidget(
+      discoveryApp(CatalogPicker(state: state, multiple: true)),
+    );
+    await tester.pumpAndSettle();
+    expect(await listed(tester, 'curl'), [
+      row(12),
+      row(13),
+      row(10),
+      row(11),
+      'catalog-navigation-family-${fixtureId(1)}',
+    ]);
+    await tester.tap(choice(fixtureId(12)));
+    await tester.pumpAndSettle();
+    expect(find.text('Add selected · 1'), findsOneWidget);
+  });
 
   testWidgets('collection typo suggestions cannot escape its selector', (
     tester,

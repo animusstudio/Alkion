@@ -1,6 +1,7 @@
 # Alkion development and qualified driver handoff
 
-2026-12-22 · [Clear live exercises, a new ruler, a flat Today hero and the dither background](../plans/2026-12-22-live-today-waves.md) · Approved.
+2026-12-22 · [Clear live exercises, a new ruler, a flat Today hero and the dither background](../plans/2026-12-22-live-today-waves.md) · Done.
+2026-12-22 · [Common exercises first in catalog search](../plans/2026-12-22-catalog-search-order.md) · Approved.
 2026-12-21 · [Sync engine: two-way sync with any server](../plans/2026-12-21-sync-engine.md) · Approved.
 2026-12-21 · [Sync connection: any server, the server's own sign-in](../plans/2026-12-21-sync-connection.md) · Done; its build flag is removed (sync engine plan E13), so it is in every build. Contract: [Alkion sync protocol](sync-protocol.md).
 2026-12-21 · [Sync reference server](../plans/2026-12-21-sync-reference-server.md) · Done. Use: [reference server](sync-reference-server.md).

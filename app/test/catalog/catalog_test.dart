@@ -25,14 +25,114 @@ void main() {
       expect(i.search('curl magical').strict, isEmpty);
       expect(i.search('curl magical').suggested, isEmpty);
       expect(i.search('curl unknown words overflow').strict, isEmpty);
-      expect(i.search('curl').rows.single.kind, 'family');
-      expect(i.search('Hammer curl').rows.single.kind, 'collection');
+      // The best few exercises first, then the family or collection.
+      expect(i.search('curl').rows.map((h) => h.kind), [
+        for (var n = 0; n < 4; n++) 'variant',
+        'family',
+      ]);
+      expect(i.search('Hammer curl').rows.map((h) => h.kind), [
+        'variant',
+        'variant',
+        'collection',
+      ]);
       expect(
         i.search('hammer curl preacher DB').rows.single.variantId,
         isNotNull,
       );
     },
   );
+  test('plural, joined and split spellings find the same exercises', () {
+    final source = syntheticCatalog();
+    for (final (n, text) in ['Push up', 'Pulldown', 'Bench presses'].indexed) {
+      source['aliases'].add({
+        'id': 'spelling-$n',
+        'text': text,
+        'locale': 'en',
+        'target': {'kind': 'variant', 'id': source['variants'][n]['id']},
+      });
+    }
+    final i = CatalogIndex(CatalogBundle.fromJsonString(jsonEncode(source)));
+    for (final (query, key) in [
+      ('push ups', 'neutral_curl'),
+      ('pushup', 'neutral_curl'),
+      ('PushUps', 'neutral_curl'),
+      ('pull down', 'preacher_neutral_curl'),
+      ('pull-downs', 'preacher_neutral_curl'),
+      ('bench press', 'preacher_cable_curl'),
+    ]) {
+      expect(variants(i.search(query)), {key}, reason: query);
+      expect(i.search(query).strict.first.key, key, reason: query);
+    }
+    // A plural still being typed, and words that only happen to be adjacent.
+    expect(variants(i.search('bench pres')), {'preacher_cable_curl'});
+    expect(i.search('pressup').strict, isEmpty);
+    expect(i.search('down pull').strict, isEmpty);
+    expect(catalogNormalize('Push-ups'), 'push ups');
+  });
+
+  test('equal matches follow the lead, the priority, then the name', () {
+    final source = syntheticCatalog();
+    // Ids and facets would order these the other way round.
+    for (final (n, key) in {
+      13: 'jump_rope',
+      14: 'rope_pushdown',
+      15: 'back_squat',
+    }.entries.map((e) => (e.key - 10, e.value))) {
+      final row = source['variants'][n];
+      source['muscle_profiles'][n]['id'] = 'muscle-$key';
+      row['key'] = key;
+    }
+    for (final v in source['variants']) {
+      source['scoped_terms'].addAll([
+        for (final word in ['corda', 'attrezzo'])
+          {
+            'id': 'order-$word-${v['id']}',
+            'text': '$word esercizio',
+            'locale': 'it',
+            'target': {'kind': 'variant', 'id': v['id']},
+          },
+      ]);
+    }
+    final i = CatalogIndex(CatalogBundle.fromJsonString(jsonEncode(source)));
+    List<String> keys(String query) => [
+      for (final id in i.variantOrder(i.search(query).strict))
+        i.bundle.variants[id]!.key,
+    ];
+    expect(keys('attrezzo').take(3), [
+      'back_squat',
+      'rope_pushdown',
+      'jump_rope',
+    ]);
+    expect(keys('corda').take(3), ['jump_rope', 'back_squat', 'rope_pushdown']);
+    // The rest by facet count, then by name.
+    expect(keys('corda').skip(3).take(3), [
+      'neutral_curl',
+      'preacher_cable_curl',
+      'preacher_neutral_curl',
+    ]);
+    // A lead adds nothing to a query it does not match.
+    expect(keys('hold'), isNot(contains('jump_rope')));
+  });
+
+  test('recent exercises lead equal matches only and add none', () {
+    CatalogHit hit(String id, int match) => CatalogHit(
+      kind: 'variant',
+      id: id,
+      key: id,
+      tier: 1,
+      label: id,
+      recognizedQuery: '',
+      match: match,
+    );
+    final hits = [hit('exact', 0), hit('a', 15), hit('b', 15), hit('c', 15)];
+    expect(catalogRecentFirst(hits, ['c', 'b', 'elsewhere']).map((h) => h.id), [
+      'exact',
+      'c',
+      'b',
+      'a',
+    ]);
+  });
+
   test('qualifiers and scoped vocabulary never expose a carrier family', () {
     final source = syntheticCatalog();
     source['scoped_terms'].add({
@@ -95,7 +195,7 @@ void main() {
     });
     final i = CatalogIndex(CatalogBundle.fromJsonString(jsonEncode(source)));
     final result = i.search('My neutral corner');
-    final navigation = result.rows.single;
+    final navigation = result.rows.singleWhere((h) => h.isNavigation);
     expect(navigation.kind, 'family');
     expect(i.variantsFor(navigation).map((v) => v.key), ['neutral_curl']);
     expect(
@@ -128,7 +228,7 @@ void main() {
         i.search('Curl', filter: filter),
         i.search('', filter: filter),
       ]) {
-        final navigation = result.rows.single;
+        final navigation = result.rows.singleWhere((h) => h.isNavigation);
         final children = i.variantsFor(navigation);
         expect(children.map((v) => v.key).toSet(), {
           'neutral_curl',
@@ -136,12 +236,12 @@ void main() {
         });
         expect(children.every((v) => v.facets['grip'] == 'neutral'), isTrue);
       }
-      final hammer = i.search('Hammer curl').rows.single;
+      final hammer = i.search('Hammer curl').rows.last;
       expect(i.variantsFor(hammer).map((v) => v.key).toSet(), {
         'neutral_curl',
         'preacher_neutral_curl',
       });
-      final preacher = i.search('Preacher curl').rows.single;
+      final preacher = i.search('Preacher curl').rows.last;
       expect(i.variantsFor(preacher).map((v) => v.key).toSet(), {
         'preacher_neutral_curl',
         'preacher_cable_curl',
@@ -200,7 +300,7 @@ void main() {
       it.search('Lento avanti').variantIds,
     );
     expect(
-      it.search('Lento avanti').rows.first.label,
+      it.search('Lento avanti').rows.last.label,
       'Distensioni sopra la testa',
     );
     expect(
@@ -213,7 +313,7 @@ void main() {
         i.search('Lento avanti').variantIds,
         en.search('Lento avanti').variantIds,
       );
-      expect(i.search('Shoulder press').rows.single.label, 'Shoulder press');
+      expect(i.search('Shoulder press').rows.last.label, 'Shoulder press');
       expect(
         i.variantLabel(b.variants.values.first.id),
         'Neutral dumbbell curl',

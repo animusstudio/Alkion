@@ -39,8 +39,8 @@ void main() {
         expect(hit.label, index.variantLabel(hit.id));
       }
     }
-    expect(index.search('Hammer curl').rows.single.kind, 'collection');
-    expect(index.search('Curl café').rows.single.label, 'Curl');
+    expect(index.search('Hammer curl').rows.last.kind, 'collection');
+    expect(index.search('Curl café').rows.last.label, 'Curl');
     expect(index.variantLabel(v.id), 'Neutral dumbbell curl');
   });
 
