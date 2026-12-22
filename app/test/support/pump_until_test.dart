@@ -13,13 +13,14 @@ void main() {
   group('pumpUntil', () {
     testWidgets('returns at once when the condition holds', (tester) async {
       var checks = 0;
-      final clock = Stopwatch()..start();
+      final start = tester.binding.clock.now();
       await pumpUntil(tester, () {
         checks++;
         return true;
       }, reason: 'nothing');
       expect(checks, 1);
-      expect(clock.elapsed, lessThan(const Duration(milliseconds: 30)));
+      // No tick ran: fake time did not move.
+      expect(tester.binding.clock.now(), start);
     });
 
     testWidgets('pumps until the condition holds', (tester) async {
@@ -124,19 +125,18 @@ void main() {
 
     testWidgets('stops waiting for a held call after its patience, and a '
         'timed-out wait names it', (tester) async {
-      StoreCalls.patience = const Duration(milliseconds: 300);
+      // Long enough that a second tick, which no longer waits for the call,
+      // stays far under it on a loaded machine.
+      StoreCalls.patience = const Duration(seconds: 1);
       final before = StoreCalls.inFlight;
       final release = StoreCalls.begin('a gated apply');
       addTearDown(release);
       final first = Stopwatch()..start();
       await settleTick(tester);
-      expect(
-        first.elapsed,
-        greaterThanOrEqualTo(const Duration(milliseconds: 250)),
-      );
+      expect(first.elapsed, greaterThanOrEqualTo(StoreCalls.patience));
       final second = Stopwatch()..start();
       await settleTick(tester);
-      expect(second.elapsed, lessThan(const Duration(milliseconds: 250)));
+      expect(second.elapsed, lessThan(StoreCalls.patience));
       await expectLater(
         pumpUntil(
           tester,
