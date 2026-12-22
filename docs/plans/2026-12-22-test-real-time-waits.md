@@ -36,7 +36,7 @@ Most P1 sites (103 of the 113 files that call `settleReal`) mount through `Scree
 - **D2 Store-aware ticks.** `RealZoneDatabase` counts its calls in flight; in each `settleReal` tick, the real-time step lasts until that count is zero (within the deadline), and the fake-time step stays 50 ms. Timer-driven behaviour sees the same fake time as today; only the real wait grows on a slow machine. This covers P1 and P3 in the harness files without editing them. T1 measures it; T2 converts what it does not cover.
 - **D3** `settleUntilFound`, `settleUntil` and `scrollIntoView` keep their contracts with a wall-clock deadline in place of a count (P5). The `38cc3f37` site becomes a `tapWhenReady`.
 - **D4** `settleReal` stays for proofs that something does not happen and for letting fake-time motion run after a condition holds. A changed file has no fixed wait directly before a positive check or a tap.
-- **D5 Stall tests** keep the 100 ms budget for the stall the work causes. Scheduler noise on a loaded machine is told apart from the work (for example by an idle control window of the same length on the same isolate); a regression to stalls of several hundred ms still fails. No rerun, no larger budget alone.
+- **D5 Stall tests** (T3 measured the control window and replaced it: see Task state) keep the 100 ms budget for the stall the work causes. Scheduler noise on a loaded machine is told apart from the work (for example by an idle control window of the same length on the same isolate); a regression to stalls of several hundred ms still fails. No rerun, no larger budget alone.
 - **D6 Keep the four-job layout of `d005fa58`.** Four jobs of three bundles side by side end in about 6.5 to 7 minutes, as the three jobs of four did, and leave each job a spare core. T4 rewords its comment.
 - **D7 The rerun goes last.** T4 removes the rerun step of `d91aefd0` only after 10 consecutive green CI runs (main and pull requests) whose test logs show no failed attempt of any test. At the failure rate seen (7 of about 16 runs), 10 clean runs by chance are unlikely (under 1 %).
 
@@ -72,7 +72,7 @@ T1: 2 to 3 files, about 150 lines. T2: 5 files and the tap helpers. T3: 1 file. 
 
 ## Task state
 
-Proposed and approved on 2026-12-22 (first cut, D8). T1 done on 2026-12-22; T2 and T3 next.
+Proposed and approved on 2026-12-22 (first cut, D8). T1, T2 and T3 done on 2026-12-22, and T4's rule and record; the rerun step stays until the runs of D7.
 
 **Stress load (A1), fixed before any change.** Two copies of the file side by side in one scope, under a 50 % CPU quota of one core:
 
@@ -123,3 +123,11 @@ D2 does not see: a watch's later emissions after a write (the store re-runs the 
 - `history_sets_retry_test.dart`: the taps after `settleReal` (lines 186 to 636) and the checks after `tap(find.text('Save'))`. Before T1, failures came from the checks at lines 372, 455, 468, 541, 646, 766, 770, 840 and 905.
 - `history_open_workout_test.dart`: `scrollIntoView` and the checks after it (line 442).
 - The tester helpers `openTab` and `dismissDialog` still tap and then wait a fixed number of ticks.
+
+**Review of T1 (independent, 2026-12-22): passed with findings, all closed.** A tracked call's future lost its error for a caller that does not await it, so a failed store call nobody listens to no longer failed its test: `track` now returns `whenComplete`, which keeps the error (`9c4a7c7c`; one helper test had relied on the lost error and now listens at once). The deadlines of D3 gave a slow machine fewer rounds and ticks than the old counts: `settleUntilFound` (150), `settleUntil` (120) and `scrollIntoView` (25 rounds) keep the old count as a floor under the deadline, and a `tapWhenReady` that times out says whether the finder matched (`e99ae468`). Not changed: the list of held calls in a failure message can name calls left by an earlier file of the same bundle (message only; a held call costs a later tick at most its remaining patience once), and a store call slower than the 2 s patience falls back to the old behaviour.
+
+**One more file, by D8.** `test/alkion/domains/prepared_ui_retry_test.dart` failed once in an unconstrained run on a loaded machine. Under the stress load it failed 2 of 10 runs at `d797fdeb` and 4 of 10 at `e99ae468`, each time at the same check: the test reads the stored row until it holds the new value and then checks the screen at once, before the watch has re-emitted. Ten runs do not show whether store-aware ticks made it more frequent. The check now waits for the row to show the value (`43253fe1`): 10 of 10 under the stress load. Other files may hold the same pattern (the stored row first, then the screen at once); D8 leaves them until a run shows one.
+
+**A4 as met.** The proof of A4 is the 300 ms of work, which fails in every run. A 300 ms wall-clock spin under the quota does about 70 ms of work and passes; a stall in which the isolate only waits is not counted. The owner decides whether that limit stands.
+
+**A5 at `43253fe1`:** `make -C app analyze` clean, `make -C app format` clean, `make -C app test` 5951 passed, 3 skipped, 0 failed (7:24, unconstrained, one run). A6 waits for the runs of D7.
