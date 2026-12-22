@@ -857,6 +857,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
       },
       child: Scaffold(
         body: WorkoutCanvas(
+          level: WaveLevel.live,
           child: Column(
             children: [
               _LiveHeader(host: this, finishing: _finishing),
