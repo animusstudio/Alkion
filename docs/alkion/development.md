@@ -238,6 +238,17 @@ Profile close waits for the running cycle before the store closes.
     live record the server holds deleted stays live, the server's copy is kept
     aside, and the record is sent as `restore` for the server to decide. Only a
     change without a base does this.
+  - The other way round is the union too: a record deleted on the phone that
+    the server holds live, never met under this server and account, sends
+    nothing and takes the server's live copy; the deleted state stays in the
+    phone's history. While that copy cannot apply it waits aside and still no
+    delete is frozen. A deleted record the server does not hold goes
+    out as `delete` without a base (protocol 8.2), and a delete with a base
+    deletes as always.
+  - The same content found on both sides is recorded with the record
+    (`sync_records.matched_revisions`): the server held the phone's own
+    version without any change being sent. The screens read it so that a later
+    download over such a record is not shown as "Updated from the server".
   - An epoch change also drops the copies kept aside and forgets which records
     a format failed on: their versions belong to the old epoch. The first
     connection fetches what the server holds now.
@@ -253,15 +264,57 @@ Profile close waits for the running cycle before the store closes.
   inside an apply counts as the record's (kept aside as a malformed body): the
   same values would be refused in every cycle. The step rolls back and runs
   again without the record, after the store reopened its connections.
+- A copy kept aside as malformed is not tried again by a later engine: each
+  refusal by the store costs a reopening of its connections. It applies when
+  the server sends another version of the record, when the user asks for the
+  server's version of a record the phone holds, or when the host builds the
+  engine with `retryMalformed` (meant for the first engine after an app update;
+  no host sets it yet). The first cycle of an engine still tries the copies
+  kept aside as not readable in full (`unknownBody`).
 - A change over the session's limits that never went out is marked `too_large`
   and not sent. One that went out before goes again with the same bytes, since
-  the server may hold it.
+  the server may hold it. The same holds for a lone change the server answers
+  with 413 after the session was read again: marked only when it never went out
+  before this cycle; otherwise it stays sent and the cycle ends as `failed`.
+- Only HTTP 400 says something about a change (alone in its request it is
+  marked `invalid_body`). A request the transport refused before any I/O, and
+  any other 4xx the protocol gives no meaning, end the cycle as `failed` and
+  mark nothing (`SyncApiFailureKind.refused`).
+- One cycle reads at most `feedPagesPerCycle` feed pages and
+  `listingPagesPerCycle` listing pages (200 each). The feed's cursor is stored
+  with each page, and the listings read so far stay with the engine, so the
+  next cycle reads on; the result says so (`SyncCycleResult.more`) and a host
+  may run the next cycle at once. While a first connection's listing has not
+  ended nothing is sent. A listing kept for longer than the time between two
+  checks, or from another epoch, starts again; so does one after the app was
+  closed.
+- Use the server's version asks the server like a cycle does (one sign-in
+  refresh after a 401). When the server no longer holds the record the answer
+  is `noServerRecord`, and when it refuses, `failed`: the copy kept aside is
+  used only when the server cannot be reached. Restore my version leaves a
+  record in use alone (`pendingChange`). Send everything again asked while a
+  cycle runs is done when that engine's next cycle starts.
 - When the session read again after a 413 names fewer collections, the narrower
   set is recorded, so a collection that comes back is listed and compared like
   a new one.
 - After a `duplicate` answer the local copy is hidden once the record the server
   named is on the phone and live, not before.
 - Known limits:
+  - A record this phone wrote itself has no `sync_revision_origins` row. After a
+    backup restore it is sent without a base and with its old edit time when the
+    server holds other content: a server that decides by edit time lets a later
+    edit made elsewhere win, and a last-arrival server lets the restored copy
+    replace it.
+  - Frozen changes and their answers are never removed while the account
+    exists. They are read by state, so the answered ones cost storage, not
+    time in a cycle.
+  - A delete of a record this phone never synced is frozen before the feed is
+    read. When another phone made the same record meanwhile (a derived ID, such
+    as a goal for the same muscle), the delete goes out without a base and the
+    server decides.
+  - A new goal for a muscle with no stored row cannot be held while its first
+    save runs, so a server copy for the same muscle that arrives in that moment
+    can make the save fail with a conflict.
   - A setting restored from a backup can go out over a later value on a server
     whose edit times are not monotonic (one that stores the edit time of a
     change that arrived late): a setting's history names no epoch, so only the
@@ -303,7 +356,9 @@ Profile close waits for the running cycle before the store closes.
   in the same transaction. Migration 10 gained two additive parts for this:
   `sync_accounts.collections` (the collections the last session named) and a
   `sync_finish_times` row without an operation (the finish time of a workout a
-  server record brought).
+  server record brought). A restore of a backup older than migration 10 over a
+  profile at 10 compares such a row like any other and keeps it for review: no
+  operation in the backup derives it again.
 - Tests use a stand-in format over real stores in temporary directories against
   the in-process [reference server](sync-reference-server.md) with both policies:
   `test/sync/engine/sync_engine_test.dart` (scenarios named by acceptance ID),

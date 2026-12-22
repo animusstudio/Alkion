@@ -248,7 +248,7 @@ by per-table digests inside its transaction). No code path moves records yet.
 | Table | Holds | Key |
 | --- | --- | --- |
 | `sync_accounts` | One row per server and account: epoch, feed cursor, last success, last full check, first connection done, revision-history position (`record_position`, `setting_position`), merge answer, the collections the last session named (`collections`) | `(profile_id, account_ref)`; unique server address, server ID, account ID |
-| `sync_records` | Per record: local kind and ID, the server version the local copy is built on (the base of its next change) and its deletion, settled local revisions, rejected (change, reason, detail, time) and missing-on-server marks | `(profile_id, account_ref, collection, wire_id)` |
+| `sync_records` | Per record: local kind and ID, the server version the local copy is built on (the base of its next change) and its deletion, settled local revisions, the own revisions the server was found to hold when the two first met with the same content (`matched_revisions`; kept when a later server record replaces them, forgotten with the epoch), rejected (change, reason, detail, time) and missing-on-server marks | `(profile_id, account_ref, collection, wire_id)` |
 | `sync_changes` | Frozen changes: exact canonical bytes, base version and whether the server held it deleted (`base_deleted`), local revisions, frozen time. Never updated | `(profile_id, change_id)` |
 | `sync_change_answers` | The server's answer to a change, as a canonical re-encoding of what was parsed (not the bytes as received). Never updated | `(profile_id, change_id)` |
 | `sync_change_states` | The one mutable part of a change: waiting, sent, answered, retired, forward only | `(profile_id, change_id)` |
