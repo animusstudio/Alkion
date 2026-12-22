@@ -109,4 +109,5 @@ The owner's phone at 120 Hz, charging, thermal status normal; release-mode build
 
 - The owner saw the builds on the phone and asked for quieter waves (D5, twice) and for the waves behind the status bar at all times (D9). `b0ad1317` clips the tabs below the status bar in place of the strip; `e622267c` drops the switch that stopped the waves behind Plan's day view and editors. Review: PASS. The owner accepted the build of `e622267c` ("now it's perfect").
 - Ten steps a second and the see-through figure stay: the two build switches are gone, and so is the unused `WCard`.
+- Final code `73a3246c`, with main merged in: `make -C app test` 5,911 passed, 3 skipped, 0 failed; analyze and format clean.
 - The record's figures at rest were taken before these changes; the waves now also step behind Plan's day view and editors.

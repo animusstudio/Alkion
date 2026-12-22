@@ -9,11 +9,12 @@ observed: 2026-11-11
 ## Clear live exercises, a new ruler, a flat Today hero and the waves: host checks, 2026-12-22
 
 [Plan](../plans/2026-12-22-live-today-waves.md) T1 to T4, branch
-`feat/live-today-waves-20261222` (baseline `a8ee89a4`), code at `be44306f`. Commits and
+`feat/live-today-waves-20261222` (baseline `a8ee89a4`), code at `73a3246c`. Commits and
 reviews per task are in the plan's task state.
 
-- PASS on the host at `be44306f`: `make -C app test` (5,904 passed, 3 skipped),
-  `make -C app analyze`, `make -C app format`.
+- PASS on the host at `73a3246c`, the final code with main merged in: `make -C app test`
+  (5,911 passed, 3 skipped), `make -C app analyze`, `make -C app format`. Before the owner's
+  last changes, at `be44306f`: 5,904 passed, 3 skipped.
 - What was checked: live exercises are told apart by a hairline of at least 1.7:1 with no
   fill, and the header is see-through with nothing scrolling behind it (A1 to A3); Today
   shows no card, "Est. time" or "Last", and up to four muscles as dot bars (A4, A5); no

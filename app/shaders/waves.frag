@@ -24,6 +24,7 @@ vec2 wrap(vec2 v) {
   return v - floor(v / 289.0) * 289.0;
 }
 
+// The permutation polynomial of webgl-noise (Gustavson and Ashima Arts, MIT).
 float hash(vec2 cell) {
   vec2 c = wrap(cell);
   float h = (34.0 * c.x + 10.0) * c.x;
