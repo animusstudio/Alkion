@@ -13,7 +13,6 @@ import 'package:alkion/identity/entry_journal.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/main.dart';
 import 'package:alkion/recovery/backup.dart';
-import 'package:alkion/recovery/profile_move_aside.dart';
 import 'package:alkion/recovery/restore.dart';
 import 'package:alkion/store/generation_selection.dart';
 import 'package:alkion/store/local_store.dart';
@@ -562,7 +561,7 @@ void main() {
     test('a legacy profile with a leftover sign-in journal still opens the '
         'refusal screen, and nothing changes on disk', () async {
       final root = await legacyProfile(caseRoot('sign-in-launch'));
-      await EntryJournal(root).reserve();
+      plantPendingEntry(root);
       final before = fileTree(root.path);
       final journals = journalTrees(root);
       final names = siblingNames(root);
@@ -633,13 +632,14 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('S16: Start new with a pending sign-in is refused plainly and '
-        'changes nothing', (tester) async {
+    testWidgets('S16: a leftover sign-in reservation does not stop Start new: '
+        'the profile moves aside, the reservation is kept inside its '
+        'journal and the screen relaunches', (tester) async {
       _useDevice(tester, 'en');
-      final (root, before, journals) = (await tester.runAsync(() async {
+      final (root, before) = (await tester.runAsync(() async {
         final root = await legacyProfile(caseRoot('sign-in'));
-        await EntryJournal(root).reserve();
-        return (root, fileTree(root.path), journalTrees(root));
+        plantPendingEntry(root);
+        return (root, fileTree(root.path));
       }))!;
       var relaunches = 0;
       await tester.pumpWidget(
@@ -655,15 +655,24 @@ void main() {
         find.text(_en.alkionLegacyProfileStartConfirmTitle),
       );
       await _tapDialogAction(tester, _en.alkionLegacyProfileStartNew);
-      await settleUntil(tester, find.text(_en.alkionLegacyProfileSignInOpen));
-      expect(relaunches, 0);
+      await _settleWhile(tester, () => relaunches == 0);
       await tester.runAsync(() async {
-        expect(fileTree(root.path), before);
-        expect(journalTrees(root), journals);
+        final preserved = siblingNames(root).singleWhere(
+          (n) => n.startsWith('.${AlkionIdentity.applicationId}-preserved-2'),
+        );
+        expect(fileTree(p.join(root.parent.path, preserved)), before);
+        expect(root.listSync(), isEmpty);
+        expect(await EntryJournal(root).read(), isNull);
         expect(
-          File(preservedIntentPath(root.path)).existsSync(),
-          isFalse,
-          reason: 'no intent was written',
+          File(
+            p.join(
+              EntryJournal(root).directory,
+              'retained-$plantedEntryId',
+              'reservation.json',
+            ),
+          ).existsSync(),
+          isTrue,
+          reason: 'its bytes are kept',
         );
       });
       await tester.pumpWidget(const SizedBox());
@@ -1039,9 +1048,9 @@ void main() {
     _narrowLargeText(tester);
     final (root, current, older, staging, provider) = (await tester.runAsync(
       () async {
-        // A pending sign-in makes Start new refuse, so nothing ever moves.
+        // Nothing taps Start new through its dialog's action, so nothing
+        // ever moves.
         final root = await legacyProfile(caseRoot('sweep'));
-        await EntryJournal(root).reserve();
         return (
           root,
           await currentBackup(temp, 'sweep-v8'),
@@ -1082,10 +1091,8 @@ void main() {
         find.text(l.alkionLegacyProfileStartConfirmTitle),
       );
       fits('$locale start confirmation');
-      await _tapDialogAction(tester, l.alkionLegacyProfileStartNew);
-      await settleUntil(tester, find.text(l.alkionLegacyProfileSignInOpen));
+      await _tapDialogAction(tester, l.commonCancel);
       await settleReal(tester, ticks: 5);
-      fits('$locale sign-in line');
 
       await tester.enterText(
         find.byKey(const Key('legacy-backup-path')),

@@ -69,7 +69,9 @@ final class MovedAside {
 /// Spec D3 Start new: the whole support root, and any leftover fresh-restore
 /// preparation, move aside under one durable intent, and a new empty root
 /// takes their place. Nothing is ever deleted; the sibling journals
-/// (`.<appId>-notification-intents`, `.<appId>-first-entry`) do not move.
+/// (`.<appId>-notification-intents`, `.<appId>-first-entry`) do not move; a
+/// leftover pending first-entry reservation is only renamed inside its own
+/// journal directory.
 ///
 /// 1. Write `.<appId>-preserved-intent` beside the root, naming the target
 ///    `.<appId>-preserved-<stamp>`; fsync the file and the parent.
@@ -89,9 +91,9 @@ final class ProfileMoveAside {
   /// Test seam for the stamp; the wall clock in production.
   final DateTime Function()? clock;
 
-  /// Start new. Refused, changing nothing, while a pending sign-in
-  /// reservation exists (`entry_profile_conflict`, spec S16) or while
-  /// anything holds the profile (`profile_in_use`). An interrupted earlier
+  /// Start new. Refused, changing nothing, while anything holds the profile
+  /// (`profile_in_use`). A leftover first-start sign-in reservation is moved
+  /// aside, never deleted. An interrupted earlier
   /// move is finished instead of starting a second one. Null when there was
   /// nothing to move: an ordinary first start follows.
   Future<MovedAside?> moveAside() async {
@@ -100,9 +102,11 @@ final class ProfileMoveAside {
     )).path;
     final intentPath = preservedIntentPath(root);
     if (_present(intentPath)) return resume();
-    if (await EntryJournal(Directory(root)).read() != null) {
-      throw const StoreException('entry_profile_conflict');
-    }
+    // A first-start sign-in reservation left by an older build is kept: its
+    // journal moves aside inside its own directory, bytes unchanged.
+    final journal = EntryJournal(Directory(root));
+    final leftover = await journal.read();
+    if (leftover != null) await journal.preserve(leftover);
     final preparation = freshPreparationDirectory(
       root,
       AlkionIdentity.applicationId,

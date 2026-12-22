@@ -545,16 +545,10 @@ class _LegacyProfileBodyState extends State<_LegacyProfileBody> {
       );
 }
 
-/// This screen's words for [error]: a pending sign-in and an older backup
-/// get their own sentence; everything else reads as on the other recovery
+/// This screen's words for [error]: an older backup gets its own sentence; everything else reads as on the other recovery
 /// screens. Never the exception text.
 UserMessage _message(AppLocalizations l, Object error) =>
     switch (errorCategory(error)) {
-      'entry_profile_conflict' => UserMessage(
-        ErrorBucket.busy,
-        l.alkionLegacyProfileSignInOpen,
-        details: 'entry_profile_conflict',
-      ),
       backupTooOld => UserMessage(
         ErrorBucket.foreignBackup,
         l.alkionLegacyProfileBackupTooOld,
