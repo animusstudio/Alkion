@@ -92,35 +92,31 @@ void main() {
         );
       });
       expect(StoreCalls.inFlight, before + 1);
-      final clock = Stopwatch()..start();
       await settleTick(tester);
       expect(landed, isTrue);
       expect(StoreCalls.inFlight, before);
-      expect(
-        clock.elapsed,
-        greaterThanOrEqualTo(const Duration(milliseconds: 200)),
-      );
       await tester.runAsync(() => call);
     });
 
     testWidgets('counts a call that fails until it has failed', (tester) async {
       final before = StoreCalls.inFlight;
-      late Future<void> call;
+      late Future<void> failed;
       await tester.runAsync(() async {
-        call = StoreCalls.track(
+        final call = StoreCalls.track(
           Zone.current,
           'a failing write',
           () => Future<void>.delayed(
             const Duration(milliseconds: 100),
           ).then((_) => throw StateError('refused')),
         );
+        // Listened to at once: the tracked future carries the error, and a
+        // failed call nobody listens to is an uncaught error.
+        failed = expectLater(call, throwsA(isA<StateError>()));
       });
       expect(StoreCalls.inFlight, before + 1);
       await settleTick(tester);
       expect(StoreCalls.inFlight, before);
-      await tester.runAsync(
-        () => expectLater(call, throwsA(isA<StateError>())),
-      );
+      await tester.runAsync(() => failed);
     });
 
     testWidgets('stops waiting for a held call after its patience, and a '

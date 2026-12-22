@@ -41,10 +41,11 @@ abstract final class StoreCalls {
     String what,
     Future<T> Function() call,
   ) => zone.run(() {
-    final future = call();
     final done = begin(what);
-    future.then<void>((_) => done(), onError: (Object _) => done());
-    return future;
+    // whenComplete, not a then with an error handler on the same future: the
+    // caller's future must still carry the error, so a failed call nobody
+    // awaits stays an uncaught error and fails its test.
+    return call().whenComplete(done);
   });
 
   /// Counts one piece of work, such as a watch's first rows, until the
