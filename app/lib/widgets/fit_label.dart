@@ -3,6 +3,30 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+/// The height [text] takes in [style] on up to [lines] lines in [space], as
+/// the ambient text style, direction and text size draw it. A [FitLabel] with
+/// the same style and lines may fit smaller, but never needs more height.
+double labelHeight(
+  BuildContext context,
+  String text,
+  TextStyle style, {
+  int lines = 1,
+  required double space,
+}) {
+  final painter = TextPainter(
+    text: TextSpan(
+      text: text,
+      style: DefaultTextStyle.of(context).style.merge(style),
+    ),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: lines,
+  )..layout(maxWidth: math.max(1, space));
+  final height = painter.height;
+  painter.dispose();
+  return height;
+}
+
 /// A label that shrinks a little, then ellipsizes — and never splits a word
 /// across lines.
 ///

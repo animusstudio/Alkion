@@ -113,7 +113,7 @@ void main() {
         reason:
             'full saved order after last-trained B must pick C, not active-list A',
       );
-      expect(card.workload!.coverage!.eligibleSets, 3);
+      expect(card.days[card.nextIndex].workload.coverage!.eligibleSets, 3);
       await scrollIntoView(
         tester,
         find.byType(TodayScreen),
@@ -565,7 +565,6 @@ void main() {
                   DaySlide(
                     day: day,
                     exerciseCount: 0,
-                    lastAgo: '',
                     index: 1,
                     nextIndex: 0,
                     bodyVisible: false,
@@ -578,7 +577,7 @@ void main() {
       );
       await settleReal(tester);
       expect(find.text('Wed'), findsNothing);
-      expect(find.textContaining('SWITCH TO WED'), findsNothing);
+      expect(find.textContaining('· Wed'), findsNothing);
       expect(day.scheduledWeekday, 9);
       expectNoSplitWords(tester);
       expect(tester.takeException(), isNull);

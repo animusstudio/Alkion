@@ -406,7 +406,8 @@ String _textsOf(WidgetTester tester, String type) {
       .first;
   final texts = find.descendant(of: first, matching: find.byType(Text));
   return [
-    for (final element in texts.evaluate()) (element.widget as Text).data ?? '',
+    for (final text in tester.widgetList<Text>(texts))
+      text.data ?? text.textSpan!.toPlainText(),
   ].join(' | ');
 }
 

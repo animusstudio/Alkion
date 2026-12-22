@@ -26,13 +26,6 @@ String todayDateLabel(AppLocalizations l, String iso, String localeName) =>
     ? l.plainTodayNoDate
     : fmtDate(iso, localeName);
 
-/// How long ago [iso] was ("today", "3d ago"), or "No date" when [iso] is not
-/// a calendar day.
-String todayDaysAgoLabel(AppLocalizations l, String iso) =>
-    qualifiedCalendarDate(iso) == null
-    ? l.plainTodayNoDate
-    : localizedDaysAgo(l, iso);
-
 /// The sets tile's comparison with last week: "+5 vs last wk", "−8 vs last
 /// wk" (U+2212), or "same as last wk".
 String setsVsLastWeek(AppLocalizations l, int thisWeek, int lastWeek) {
