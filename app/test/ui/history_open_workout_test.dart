@@ -291,7 +291,13 @@ void main() {
       final open = find.byKey(const ValueKey('history-expand-open-today'));
       await settleUntilFound(tester, open, where: 'History');
       await tester.ensureVisible(open);
-      await settleReal(tester, ticks: 3);
+      // The row is built before the reveal lets a tap through; on a slow
+      // machine a fixed wait ends too early.
+      await settleUntilFound(
+        tester,
+        open.hitTestable(),
+        where: 'the History row under the reveal',
+      );
       await tester.tap(open);
       await settleUntilFound(
         tester,

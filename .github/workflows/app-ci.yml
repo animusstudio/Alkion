@@ -40,16 +40,15 @@ jobs:
         run: make -C app test-bundles-check FLUTTER=flutter DART=dart
 
   # The suite runs as 24 bundles, one compile each (app/tool/test_bundles.dart),
-  # eight to a job, side by side; shard 1 also runs the isolated files. The
-  # tests take about 3 minutes per job on a 4-core machine; allow for setup and
-  # the first compile on top.
+  # six to a job, three side by side on a 4-core machine; shard 1 also runs the
+  # isolated files. Allow for setup and the first compile on top of the tests.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     name: test (bundle ${{ matrix.shard }})
     steps:
       - uses: actions/checkout@v5
@@ -62,6 +61,16 @@ jobs:
       - name: Install dependencies
         working-directory: app
         run: flutter pub get
+
+      # Many screen tests wait a fixed number of real-time ticks for store
+      # work. On this slow shared machine one of them now and then runs out
+      # of ticks, a different one each run, and public main fails the same
+      # way under a CPU limit. Here only, a failed test is run again, twice
+      # at most; its first failure stays in the log. Local runs do not retry.
+      - name: Retry a failed test on the shared runner
+        working-directory: app
+        run: |
+          printf 'retry: 2\n' > dart_test.yaml
 
       - name: Test
         env:
