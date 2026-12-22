@@ -1,6 +1,6 @@
 # Clear live exercises, a new ruler, a flat Today hero and the dither background
 
-2026-12-22 · Standard lane · **Proposed**. The owner chose the look on 2026-12-22 from a moving mockup. Branch `feat/live-today-waves-20261222` from main `a8ee89a4`. `lib/`, `test/` and `shaders/` paths are relative to `app/`.
+2026-12-22 · Standard lane · **Approved** (owner, 2026-12-22, from a moving mockup: "I like the new ruler and also smooth tape, everything right now"). Branch `feat/live-today-waves-20261222` from main `a8ee89a4`. `lib/`, `test/` and `shaders/` paths are relative to `app/`.
 Parent: [Today in the shared look](2026-12-17-today-ui.md) (this plan replaces the hero part of its D4) and [Live workout fixes](2026-12-18-live-workout-usability.md) (its flat open set stays).
 
 ## Outcome and why
@@ -73,4 +73,4 @@ T1 and T3 run side by side (disjoint files), T2 follows T1; T4 comes after them,
 
 ## Task state
 
-Proposed on 2026-12-22; the ruler (D10) and the stronger live header added the same day at the owner's word. Later that day the owner turned down the open gap, the opaque sections and the ruler's band, and asked for quieter live waves: D1, D5 and D10 follow. Nothing started. Next: owner approval.
+Proposed on 2026-12-22; the ruler (D10) and the stronger live header added the same day at the owner's word. Later that day the owner turned down the open gap, the opaque sections and the ruler's band, and asked for quieter live waves: D1, D5 and D10 follow. Approved the same day. Next: T1 and T3 side by side.
