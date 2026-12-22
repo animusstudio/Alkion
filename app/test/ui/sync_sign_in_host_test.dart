@@ -1,18 +1,9 @@
 import 'dart:async';
-import 'dart:io' show SocketException;
 
-import 'package:alkion/animus/adapters/auth.dart';
 import 'package:alkion/sync/signin/sign_in_presenter.dart';
-import 'package:alkion/animus/connection.dart';
-import 'package:alkion/animus/contracts.dart';
-import 'package:alkion/animus/ports.dart';
-import 'package:alkion/animus/probe.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
-import 'package:alkion/ui/alkion_recovery/first_start_screen.dart'
-    show animusEntryStatus;
-import 'package:alkion/ui/animus_connection_panel.dart';
 import 'package:alkion/ui/sync/animus_sign_in.dart';
 import 'package:alkion/widgets/busy_row.dart';
 import 'package:flutter/foundation.dart';
@@ -20,11 +11,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
 
 import '../support/lifecycle_runtime.dart';
 import '../support/screen_harness.dart' show setPhone;
-import 'support.dart';
 
 // Synthetic values only; none is a real account.
 const _user = 'synthetic-user';
@@ -39,18 +28,14 @@ const _codeField = Key('animus-sign-in-code');
 const _continue = Key('animus-sign-in-continue');
 const _submit = Key('animus-sign-in-submit');
 const _back = Key('animus-sign-in-back');
-const _tryAgain = Key('animus-sign-in-try-again');
-const _browser = Key('animus-sign-in-browser');
-const _close = Key('animus-sign-in-close');
 const _route = Key('animus-sign-in');
 
-/// One app with one host, driven the way the native port and the connection
-/// controller drive it.
+/// One app with one host, driven the way the native port and the sign-in drive
+/// it.
 final class _Host {
   _Host(this.tester);
 
   final WidgetTester tester;
-  AnimusConnectionController? connection;
   final registry = AnimusSignInPresenters();
   final events = <String>[];
   DateTime clock = _start;
@@ -76,7 +61,6 @@ final class _Host {
         home: Scaffold(
           body: AnimusSignInHost(
             key: ObjectKey(this),
-            connection: () => connection,
             presenters: registry,
             secureWindow: _SecureRecorder(events),
             finishAutofillContext: recordAutofill
@@ -461,13 +445,8 @@ void main() {
     await host.unmount();
   });
 
-  for (final end in [
-    AnimusSignInEnd.refused,
-    AnimusSignInEnd.timedOut,
-    AnimusSignInEnd.unavailable,
-    AnimusSignInEnd.unsupported,
-  ]) {
-    testWidgets('${end.name} never offers to save and shows its end screen', (
+  for (final end in AnimusSignInEnd.values) {
+    testWidgets('${end.name} never offers to save and closes the route', (
       tester,
     ) async {
       final host = _Host(tester);
@@ -480,54 +459,20 @@ void main() {
       (await host.typeCredentials(credentials)).take();
       host.events.clear();
       host.presenter.finish(end);
-      // The controller's own report of the same ending is ignored.
+      // A second report of the same ending is ignored.
       host.presenter.finish(end);
-      expect(host.events, ['autofill:no-save:$_user|$_password|']);
+      expect(host.events, [
+        'autofill:no-save:$_user|$_password|',
+        'secure:false',
+      ]);
       expect(host.fields(), '||');
       await host.settle();
-      final message = switch (end) {
-        AnimusSignInEnd.refused => "Sign-in couldn't be completed.",
-        AnimusSignInEnd.timedOut =>
-          'Sign-in timed out before it was finished. Try again.',
-        AnimusSignInEnd.unavailable =>
-          "Can't reach the sign-in server. Check your connection and try again.",
-        _ => 'This sign-in needs your browser.',
-      };
-      expect(find.text(message), findsOneWidget);
-      // The message sits on the page: no bordered panel around it.
-      expect(
-        find.ancestor(
-          of: find.byKey(const Key('animus-sign-in-end')),
-          matching: find.byWidgetPredicate(
-            (w) =>
-                w is DecoratedBox &&
-                w.decoration is BoxDecoration &&
-                (w.decoration as BoxDecoration).border != null,
-          ),
-        ),
-        findsNothing,
-      );
-      expect(find.text('Close'), findsOneWidget);
-      if (end == AnimusSignInEnd.unsupported) {
-        expect(find.text('Continue in browser'), findsOneWidget);
-        expect(find.byKey(_tryAgain), findsNothing);
-      } else {
-        expect(find.text('Try again'), findsOneWidget);
-        expect(find.byKey(_browser), findsNothing);
-      }
-      expect(find.byType(BusyRow), findsNothing);
-      expect(find.byKey(const Key('animus-sign-in-countdown')), findsNothing);
-      // FLAG_SECURE stays while the route shows; Close drops both.
-      expect(host.events.where((e) => e.startsWith('secure')), isEmpty);
-      await tester.tap(find.byKey(_close));
-      await host.settle();
       expect(find.byKey(_route), findsNothing);
-      expect(host.events.last, 'secure:false');
       await host.unmount();
     });
   }
 
-  testWidgets('an ending before the first screen still shows its end screen', (
+  testWidgets('an ending before the first screen opens no route', (
     tester,
   ) async {
     final host = _Host(tester);
@@ -535,8 +480,8 @@ void main() {
     host.progress();
     host.presenter.finish(AnimusSignInEnd.unsupported);
     await host.settle();
-    expect(find.text('This sign-in needs your browser.'), findsOneWidget);
-    expect(host.events, ['secure:true']);
+    expect(find.byKey(_route), findsNothing);
+    expect(host.events, isEmpty);
     await host.unmount();
   });
 
@@ -617,15 +562,12 @@ void main() {
     }
     expect(find.text('0:05 left'), findsOneWidget);
     expect(heard, ['0:30 left', '0:10 left']);
-    // The port ends the idle screen near 0:05: the end screen takes over.
+    // The port ends the idle screen near 0:05: the route closes.
     host.presenter.finish(AnimusSignInEnd.timedOut);
     await host.settle();
     expect(find.textContaining(' left'), findsNothing);
     expect(find.textContaining(RegExp(r'-\d')), findsNothing);
-    expect(
-      find.text('Sign-in timed out before it was finished. Try again.'),
-      findsOneWidget,
-    );
+    expect(find.byKey(_route), findsNothing);
     expect(await answer, isA<AnimusSignInCancel>());
     // A window that already passed never shows a negative time.
     final late = _Host(tester);
@@ -634,50 +576,6 @@ void main() {
     await late.ask(AnimusSignInScreen.code, left: const Duration(seconds: -3));
     expect(find.text('0:00 left'), findsOneWidget);
     await late.unmount();
-  });
-
-  testWidgets('Try again starts a fresh sign-in; Continue in browser opens a '
-      'new browser sign-in', (tester) async {
-    final auth = _Auth();
-    final host = _Host(tester);
-    final connection = host.connection = AnimusConnectionController(
-      config: syntheticAnimusConfig(),
-      auth: auth,
-      probe: _Probe(),
-      signInPresenters: host.registry,
-    );
-    addTearDown(connection.dispose);
-    await host.mount();
-    host.progress();
-    host.presenter.finish(AnimusSignInEnd.refused);
-    await host.settle();
-    auth.pending = Completer<AnimusAuthSession?>();
-    await tester.tap(find.byKey(_tryAgain));
-    await tester.pump();
-    expect(auth.intents, [AnimusAuthIntent.signIn]);
-    // Progress shows until the next screen, so the route doesn't flash.
-    expect(find.byKey(_route), findsOneWidget);
-    expect(find.byType(BusyRow), findsOneWidget);
-    host.progress();
-    host.presenter.finish(AnimusSignInEnd.unsupported);
-    auth.pending!.completeError(
-      const AnimusAuthFailure(AnimusAuthFailureKind.unsupported),
-    );
-    await host.settle();
-    expect(find.text('This sign-in needs your browser.'), findsOneWidget);
-    expect(connection.issue, AnimusConnectionIssue.signInUnsupported);
-    auth.pending = Completer<AnimusAuthSession?>();
-    await tester.tap(find.byKey(_browser));
-    await host.settle();
-    expect(auth.intents, [
-      AnimusAuthIntent.signIn,
-      AnimusAuthIntent.signInBrowser,
-    ]);
-    expect(find.byKey(_route), findsNothing);
-    expect(connection.browserSignIn, isTrue);
-    auth.pending!.complete(null);
-    await tester.pump();
-    await host.unmount();
   });
 
   testWidgets('the platform window flag goes over the runtime channel', (
@@ -1060,11 +958,9 @@ void main() {
       await host.unmount();
     });
 
-    testWidgets('a failure and Close never save', (tester) async {
+    testWidgets('a failure never saves', (tester) async {
       final host = await toCode(tester);
       host.presenter.finish(AnimusSignInEnd.refused);
-      await host.settle();
-      await tester.tap(find.byKey(_close));
       await host.settle();
       expect(find.byKey(_route), findsNothing);
       expect(autofillEndings(tester), isNotEmpty);
@@ -1072,384 +968,4 @@ void main() {
       await host.unmount();
     });
   });
-
-  testWidgets('follow-ups wait until the ended Connect has finished', (
-    tester,
-  ) async {
-    final auth = _Auth()..pending = Completer<AnimusAuthSession?>();
-    final host = _Host(tester);
-    final connection = host.connection = AnimusConnectionController(
-      config: syntheticAnimusConfig(),
-      auth: auth,
-      probe: _Probe(),
-      signInPresenters: host.registry,
-    );
-    addTearDown(connection.dispose);
-    await host.mount();
-    final run = connection.connect();
-    await tester.pump();
-    // The port has ended; the controller's run has not yet.
-    host.presenter.finish(AnimusSignInEnd.refused);
-    await host.settle();
-    expect(connection.busy, isTrue);
-    await tester.tap(find.byKey(_tryAgain));
-    await tester.pump();
-    expect(auth.intents, [AnimusAuthIntent.signIn]);
-    expect(find.text("Sign-in couldn't be completed."), findsOneWidget);
-    auth.pending!.completeError(
-      const AnimusAuthFailure(AnimusAuthFailureKind.refused),
-    );
-    await run;
-    await tester.pump();
-    expect(connection.busy, isFalse);
-
-    // The same gap before Continue in browser.
-    auth.pending = Completer<AnimusAuthSession?>();
-    await tester.tap(find.byKey(_tryAgain));
-    await tester.pump();
-    expect(auth.intents, [AnimusAuthIntent.signIn, AnimusAuthIntent.signIn]);
-    host.progress();
-    host.presenter.finish(AnimusSignInEnd.unsupported);
-    await host.settle();
-    expect(connection.busy, isTrue);
-    await tester.tap(find.byKey(_browser));
-    await tester.pump();
-    expect(find.byKey(_route), findsOneWidget);
-    expect(auth.intents, hasLength(2));
-    auth.pending!.completeError(
-      const AnimusAuthFailure(AnimusAuthFailureKind.unsupported),
-    );
-    await tester.pump();
-    await tester.pump();
-    auth.pending = Completer<AnimusAuthSession?>();
-    await tester.tap(find.byKey(_browser));
-    await host.settle();
-    expect(auth.intents.last, AnimusAuthIntent.signInBrowser);
-    expect(find.byKey(_route), findsNothing);
-    auth.pending!.complete(null);
-    await tester.pump();
-    await host.unmount();
-  });
-
-  group('Profile wording', () {
-    Widget panel(AnimusConnectionController connection) =>
-        ChangeNotifierProvider<AnimusConnectionController?>.value(
-          value: connection,
-          child: MaterialApp(
-            theme: buildTheme(Brightness.dark, accents[0]),
-            supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            home: const Scaffold(
-              body: SingleChildScrollView(child: AnimusConnectionPanel()),
-            ),
-          ),
-        );
-
-    testWidgets('browser wording only while a browser sign-in runs', (
-      tester,
-    ) async {
-      final auth = _Auth()..pending = Completer<AnimusAuthSession?>();
-      final connection = AnimusConnectionController(
-        config: syntheticAnimusConfig(),
-        auth: auth,
-        probe: _Probe(),
-      );
-      addTearDown(connection.dispose);
-      await tester.pumpWidget(panel(connection));
-      await tester.pump();
-      // The panel registers the in-app screens: Connect signs in natively.
-      await tester.tap(find.text('Connect to Animus'));
-      await tester.pump();
-      expect(find.text('Signing in…'), findsOneWidget);
-      expect(find.text('Opening sign-in in your browser…'), findsNothing);
-      await connection.cancel();
-      auth.pending!.complete(null);
-      await tester.pumpAndSettle();
-      for (final intent in [
-        AnimusAuthIntent.signInBrowser,
-        AnimusAuthIntent.createAccount,
-      ]) {
-        auth.pending = Completer<AnimusAuthSession?>();
-        final run = connection.connect(intent: intent);
-        await tester.pump();
-        expect(
-          find.text('Opening sign-in in your browser…'),
-          findsOneWidget,
-          reason: '$intent',
-        );
-        expect(find.text('Signing in…'), findsNothing);
-        auth.pending!.complete(null);
-        await run;
-        await tester.pump();
-      }
-      await tester.pumpWidget(const SizedBox());
-      // With no in-app screen registered, Connect uses the browser.
-      auth.pending = Completer<AnimusAuthSession?>();
-      final run = connection.connect();
-      await tester.pumpWidget(_bare(connection));
-      expect(find.text('Opening sign-in in your browser…'), findsOneWidget);
-      auth.pending!.complete(null);
-      await run;
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('refused and unsupported have their own status', (
-      tester,
-    ) async {
-      for (final (kind, text) in [
-        (
-          AnimusAuthFailureKind.refused,
-          "Sign-in couldn't be completed. Try again.",
-        ),
-        (
-          AnimusAuthFailureKind.unsupported,
-          'This sign-in needs your browser. Connect again and choose '
-              'Continue in browser.',
-        ),
-      ]) {
-        final connection = AnimusConnectionController(
-          config: syntheticAnimusConfig(),
-          auth: _Auth()..failure = AnimusAuthFailure(kind),
-          probe: _Probe(),
-          signInPresenters: AnimusSignInPresenters(),
-        );
-        await connection.connect();
-        await tester.pumpWidget(_bare(connection));
-        expect(find.text(text), findsOneWidget);
-        await tester.pumpWidget(const SizedBox());
-        connection.dispose();
-      }
-    });
-
-    testWidgets('Disconnect no longer mentions the browser', (tester) async {
-      final connection = AnimusConnectionController(
-        config: syntheticAnimusConfig(),
-        auth: _Auth(),
-        probe: _Probe(),
-        signInPresenters: AnimusSignInPresenters(),
-      );
-      addTearDown(connection.dispose);
-      await connection.connect();
-      await connection.confirm();
-      await tester.pumpWidget(panel(connection));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Disconnect'));
-      await tester.tap(find.text('Disconnect'));
-      await tester.pumpAndSettle();
-      expect(
-        find.text(
-          'Disconnect on this device? Local workouts, drafts, pending changes '
-          'and backups are kept.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.textContaining('browser'), findsNothing);
-      await tester.pumpWidget(const SizedBox());
-    });
-  });
-
-  group('connection controller endings', () {
-    late _Recording presenter;
-    late AnimusSignInPresenters registry;
-    setUp(() {
-      presenter = _Recording();
-      registry = AnimusSignInPresenters()..register(presenter);
-    });
-
-    AnimusConnectionController controller(_Auth auth) =>
-        AnimusConnectionController(
-          config: syntheticAnimusConfig(),
-          auth: auth,
-          probe: _Probe(),
-          signInPresenters: registry,
-        );
-
-    test('a returned session is reported once, after the exchange', () async {
-      final auth = _Auth()..pending = Completer<AnimusAuthSession?>();
-      final connection = controller(auth);
-      addTearDown(connection.dispose);
-      final run = connection.connect();
-      await Future<void>.delayed(Duration.zero);
-      expect(presenter.calls, ['progress']);
-      expect(connection.browserSignIn, isFalse);
-      auth.pending!.complete(_session());
-      await run;
-      expect(presenter.calls, ['progress', 'succeeded']);
-      expect(connection.state, AnimusConnectionState.awaitingConfirmation);
-    });
-
-    for (final (failure, end) in [
-      (AnimusAuthFailureKind.unavailable, AnimusSignInEnd.unavailable),
-      (AnimusAuthFailureKind.invalidResponse, AnimusSignInEnd.refused),
-      (AnimusAuthFailureKind.refused, AnimusSignInEnd.refused),
-      (AnimusAuthFailureKind.unsupported, AnimusSignInEnd.unsupported),
-      (AnimusAuthFailureKind.timedOut, AnimusSignInEnd.timedOut),
-      (AnimusAuthFailureKind.cancelled, AnimusSignInEnd.cancelled),
-    ]) {
-      test(
-        'a ${failure.name} failure after the callback ends ${end.name}',
-        () async {
-          final connection = controller(
-            _Auth()..failure = AnimusAuthFailure(failure),
-          );
-          addTearDown(connection.dispose);
-          await connection.connect();
-          expect(presenter.calls, ['progress', 'finish:${end.name}']);
-        },
-      );
-    }
-
-    for (final (error, end) in [
-      (StateError('synthetic'), AnimusSignInEnd.refused),
-      (const FormatException('synthetic'), AnimusSignInEnd.refused),
-      (const SocketException('synthetic'), AnimusSignInEnd.unavailable),
-      (TimeoutException('synthetic'), AnimusSignInEnd.unavailable),
-    ]) {
-      test('an unexpected ${error.runtimeType} ends ${end.name}', () async {
-        final connection = controller(_Auth()..failure = error);
-        addTearDown(connection.dispose);
-        await connection.connect();
-        expect(presenter.calls, ['progress', 'finish:${end.name}']);
-      });
-    }
-
-    test(
-      'cancel during the exchange ends once; a late session is dropped',
-      () async {
-        final auth = _Auth()..pending = Completer<AnimusAuthSession?>();
-        final connection = controller(auth);
-        addTearDown(connection.dispose);
-        final run = connection.connect();
-        await Future<void>.delayed(Duration.zero);
-        await connection.cancel();
-        auth.pending!.complete(_session());
-        await run;
-        await connection.disconnect();
-        expect(presenter.calls, ['progress', 'finish:cancelled']);
-      },
-    );
-
-    test('Back before the first request cancels Connect', () async {
-      final auth = _Auth()..pending = Completer<AnimusAuthSession?>();
-      final connection = controller(auth);
-      addTearDown(connection.dispose);
-      final run = connection.connect();
-      await Future<void>.delayed(Duration.zero);
-      presenter.abort!();
-      await Future<void>.delayed(Duration.zero);
-      expect(connection.state, AnimusConnectionState.cancelled);
-      expect(presenter.calls, ['progress', 'finish:cancelled']);
-      auth.pending!.complete(null);
-      await run;
-      // A stale abort never cancels a newer Connect.
-      auth.pending = Completer<AnimusAuthSession?>();
-      final next = connection.connect();
-      await Future<void>.delayed(Duration.zero);
-      final stale = presenter.aborts.first;
-      stale();
-      await Future<void>.delayed(Duration.zero);
-      expect(connection.state, AnimusConnectionState.authenticating);
-      auth.pending!.complete(_session());
-      await next;
-      expect(presenter.calls.last, 'succeeded');
-    });
-
-    test('browser intents never touch the in-app screens', () async {
-      final connection = controller(_Auth());
-      addTearDown(connection.dispose);
-      await connection.connect(intent: AnimusAuthIntent.signInBrowser);
-      await connection.connect(intent: AnimusAuthIntent.createAccount);
-      expect(presenter.calls, isEmpty);
-    });
-  });
-}
-
-Widget _bare(AnimusConnectionController connection) =>
-    ChangeNotifierProvider<AnimusConnectionController?>.value(
-      value: connection,
-      child: MaterialApp(
-        theme: buildTheme(Brightness.dark, accents[0]),
-        supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        home: Scaffold(
-          body: ListenableBuilder(
-            listenable: connection,
-            builder: (context, _) => Text(
-              animusEntryStatus(AppLocalizations.of(context), connection),
-            ),
-          ),
-        ),
-      ),
-    );
-
-final class _Recording implements AnimusSignInPresenter {
-  final calls = <String>[];
-  final aborts = <void Function()>[];
-  void Function()? abort;
-
-  @override
-  Future<AnimusSignInAnswer> ask(AnimusSignInStep step) async =>
-      const AnimusSignInCancel();
-
-  @override
-  void progress(void Function() abort) {
-    calls.add('progress');
-    aborts.add(abort);
-    this.abort = abort;
-  }
-
-  @override
-  void finish(AnimusSignInEnd end) => calls.add('finish:${end.name}');
-
-  @override
-  void succeeded() => calls.add('succeeded');
-}
-
-AnimusAuthSession _session() => AnimusAuthSession(
-  identity: AnimusIdentity(
-    issuer: syntheticAnimusConfig().issuer,
-    subject: 'synthetic-subject',
-  ),
-  accessToken: 'synthetic-never-displayed',
-  expiresAt: DateTime.utc(2100),
-);
-
-class _Auth implements AnimusAuthPort {
-  final intents = <AnimusAuthIntent>[];
-  Completer<AnimusAuthSession?>? pending;
-  Object? failure;
-
-  @override
-  Future<AnimusAuthSession?> authorize({
-    AnimusAuthIntent intent = AnimusAuthIntent.signIn,
-  }) async {
-    intents.add(intent);
-    if (failure != null) throw failure!;
-    return pending == null ? _session() : pending!.future;
-  }
-
-  @override
-  Future<AnimusAuthSession?> restore() async => null;
-  @override
-  Future<AnimusAuthSession?> refresh() async => _session();
-  @override
-  Future<void> retain(AnimusAuthSession session) async {}
-  @override
-  Future<bool> signOut() async => true;
-  @override
-  Future<void> clearForConnect() async {}
-  @override
-  Future<void> cancel() async {}
-  @override
-  Future<void> close() async {}
-}
-
-class _Probe implements AnimusProbePort {
-  @override
-  Future<AnimusProbeResult> verify(AnimusAuthSession session) async =>
-      AnimusProbeResult.verified;
-  @override
-  Future<void> cancel() async {}
-  @override
-  Future<void> close() async {}
 }

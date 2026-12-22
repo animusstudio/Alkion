@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:dbus/dbus.dart';
 
-import '../../animus/ports.dart';
+import '../core/secret_store.dart';
 
 /// Refuses libsecret's file/portal selection before calling its storage API.
 /// This checks service presence only; it never opens or reads keyring items.
@@ -25,7 +25,7 @@ final class LinuxSecretServiceGuard {
       final environment = _environment();
       final backend = environment['SECRET_BACKEND'];
       if (backend != null && backend.isNotEmpty && backend != 'service') {
-        throw const AnimusSecretStoreUnavailable();
+        throw const SyncSecretStoreUnavailable();
       }
       // libsecret 0.21 selects the portal-backed file backend in Flatpak/Snap
       // before consulting SECRET_BACKEND, even if it was set to "service".
@@ -33,11 +33,11 @@ final class LinuxSecretServiceGuard {
           environment.containsKey('FLATPAK_ID') ||
           await _isSandboxed().timeout(timeout) ||
           !await _hasService().timeout(timeout)) {
-        throw const AnimusSecretStoreUnavailable();
+        throw const SyncSecretStoreUnavailable();
       }
     } catch (_) {
       // Never expose D-Bus addresses, environment values or platform messages.
-      throw const AnimusSecretStoreUnavailable();
+      throw const SyncSecretStoreUnavailable();
     }
   }
 }

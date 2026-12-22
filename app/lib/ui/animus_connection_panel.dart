@@ -80,10 +80,7 @@ class _AnimusConnectionPanelState extends State<AnimusConnectionPanel> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // The in-app sign-in screens, registered next to Connect.
-            AnimusSignInHost(
-              connection: () => connection,
-              child: const SizedBox.shrink(),
-            ),
+            AnimusSignInHost(child: const SizedBox.shrink()),
             const ProfileGroupLabel('Animus'),
             Padding(
               padding: const EdgeInsets.fromLTRB(

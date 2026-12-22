@@ -397,7 +397,6 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                                 // before the first Connect.
                                 if (widget.syncEntry == null)
                                   AnimusSignInHost(
-                                    connection: () => _connection,
                                     child: const SizedBox.shrink(),
                                   ),
                                 if (offlineChoice) ...[

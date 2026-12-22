@@ -5,8 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../sync/signin/sign_in_presenter.dart';
-import '../../animus/connection.dart';
-import '../../animus/contracts.dart';
 import 'animus_sign_in_screen.dart';
 
 /// Turns screenshots and the recent-apps snapshot off while the sign-in route
@@ -61,9 +59,6 @@ final class AnimusSignInSession extends ChangeNotifier {
   AnimusSignInRetry? retry;
   DateTime? windowEndsAt;
 
-  /// Set while an end screen shows.
-  AnimusSignInEnd? end;
-
   /// A request runs: every control is disabled.
   bool busy = false;
   bool passwordVisible = false;
@@ -73,7 +68,6 @@ final class AnimusSignInSession extends ChangeNotifier {
   bool _disposed = false;
 
   void _showStep(AnimusSignInStep next) {
-    end = null;
     busy = false;
     screen = next.screen;
     retry = next.retry;
@@ -98,23 +92,8 @@ final class AnimusSignInSession extends ChangeNotifier {
     _changed();
   }
 
-  void _showStarting() {
-    end = null;
-    retry = null;
-    windowEndsAt = null;
-    screen = AnimusSignInScreen.credentials;
-    busy = true;
-    _changed();
-  }
-
-  void _showEnd(AnimusSignInEnd value) {
-    end = value;
-    busy = false;
-    _changed();
-  }
-
   void togglePassword() {
-    if (busy || end != null) return;
+    if (busy) return;
     passwordVisible = !passwordVisible;
     _changed();
   }
@@ -147,21 +126,20 @@ abstract interface class AnimusSignInActions {
   void submitCredentials();
   void submitCode();
 
-  /// Back or the system back gesture: cancels the step, aborts a request in
-  /// flight, or closes an end screen.
+  /// Back or the system back gesture: cancels the step or aborts a request in
+  /// flight.
   void back();
-  void tryAgain();
-  void continueInBrowser();
 }
 
 /// The app's in-app sign-in screens. While mounted it is the registered
 /// [AnimusSignInPresenter]: the native port asks it for each screen and the
-/// connection controller reports the outcome of the code exchange. It owns the
-/// one route it pushes on the root navigator and every value typed there.
+/// sign-in reports the outcome of the code exchange. It owns the one route it
+/// pushes on the root navigator and every value typed there. A ceremony that
+/// ends without a callback closes the route; the screen that started it shows
+/// how it ended.
 class AnimusSignInHost extends StatefulWidget {
   const AnimusSignInHost({
     super.key,
-    required this.connection,
     required this.child,
     this.presenters,
     this.secureWindow = const AnimusPlatformSecureWindow(),
@@ -169,8 +147,6 @@ class AnimusSignInHost extends StatefulWidget {
     @visibleForTesting this.now,
   });
 
-  /// The controller Try again and Continue in browser start a new Connect on.
-  final AnimusConnectionController? Function() connection;
   final Widget child;
   final AnimusSignInPresenters? presenters;
   final AnimusSecureWindow secureWindow;
@@ -194,8 +170,6 @@ class _AnimusSignInHostState extends State<AnimusSignInHost>
   /// A sign-in runs: from Connect (or Try again) until its ending.
   bool _open = false;
 
-  /// Try again was tapped and Connect has not reached this screen yet.
-  bool _starting = false;
   bool _secure = false;
   bool _disposed = false;
 
@@ -218,7 +192,6 @@ class _AnimusSignInHostState extends State<AnimusSignInHost>
     final abort = _abort;
     _abort = null;
     _open = false;
-    _starting = false;
     if (_session != null) _finishAutofill(shouldSave: false);
     // The route is still mounted: its fields are cleared after this frame,
     // when they may rebuild, and the route then leaves.
@@ -265,11 +238,7 @@ class _AnimusSignInHostState extends State<AnimusSignInHost>
       _finishAutofill(shouldSave: false);
       session._clear();
     }
-    if (end == AnimusSignInEnd.cancelled) {
-      _closeRoute();
-      return;
-    }
-    _ensureRoute()?._showEnd(end);
+    _closeRoute();
   }
 
   @override
@@ -295,7 +264,6 @@ class _AnimusSignInHostState extends State<AnimusSignInHost>
     if (session == null ||
         pending == null ||
         session.busy ||
-        session.end != null ||
         session.screen != AnimusSignInScreen.credentials) {
       return;
     }
@@ -315,7 +283,6 @@ class _AnimusSignInHostState extends State<AnimusSignInHost>
     if (session == null ||
         pending == null ||
         session.busy ||
-        session.end != null ||
         session.screen != AnimusSignInScreen.code) {
       return;
     }
@@ -334,10 +301,6 @@ class _AnimusSignInHostState extends State<AnimusSignInHost>
   void back() {
     final session = _session;
     if (session == null) return;
-    if (session.end != null) {
-      _closeRoute();
-      return;
-    }
     final pending = _pending;
     if (pending != null) {
       // The port cancels the ceremony and reports it.
@@ -349,49 +312,11 @@ class _AnimusSignInHostState extends State<AnimusSignInHost>
     final abort = _abort;
     _abort = null;
     abort?.call();
-    if (_open) unawaited(widget.connection()?.cancel());
-  }
-
-  @override
-  Future<void> tryAgain() async {
-    final session = _session, connection = widget.connection();
-    // In the gap between the port's ending and the end of its Connect, a tap
-    // would only rejoin the old run.
-    if (session == null ||
-        session.end == null ||
-        connection == null ||
-        connection.busy) {
-      return;
-    }
-    _open = true;
-    _starting = true;
-    session._showStarting();
-    await connection.connect();
-    // Connect never reached this screen (nothing could start): close.
-    if (!_disposed && _starting && identical(_session, session)) {
-      _end();
-      _closeRoute();
-    }
-  }
-
-  @override
-  void continueInBrowser() {
-    final session = _session, connection = widget.connection();
-    if (session == null ||
-        session.end != AnimusSignInEnd.unsupported ||
-        connection == null ||
-        connection.busy) {
-      return;
-    }
-    _closeRoute();
-    // A new SDK-built request in the system browser, never a server URL.
-    unawaited(connection.connect(intent: AnimusAuthIntent.signInBrowser));
   }
 
   // ── Internals ────────────────────────────────────────────────────────────
 
   void _begin() {
-    _starting = false;
     if (!_open) {
       _open = true;
       updateKeepAlive();
@@ -400,7 +325,6 @@ class _AnimusSignInHostState extends State<AnimusSignInHost>
 
   void _end() {
     _open = false;
-    _starting = false;
     _abort = null;
     _resolvePending();
     if (!_disposed) updateKeepAlive();

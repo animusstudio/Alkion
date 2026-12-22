@@ -1,5 +1,4 @@
 import 'package:alkion/sync/adapters/linux_secret_service_guard.dart';
-import 'package:alkion/animus/adapters/secure_storage.dart';
 import 'package:alkion/sync/adapters/os_secret_store.dart';
 import 'package:alkion/sync/core/secret_store.dart';
 import 'package:alkion/sync/core/server_address.dart';
@@ -83,13 +82,10 @@ void main() {
     },
   );
 
-  test('Android namespace differs from the Animus connection', () {
+  test('Android namespace differs from the old Animus connection', () {
     final options = OsSyncSecretStore.androidOptions.toMap();
     expect(options['storageNamespace'], 'alkion_sync_v1');
-    expect(
-      options['storageNamespace'],
-      isNot(OsAnimusSecretStore.androidOptions.toMap()['storageNamespace']),
-    );
+    expect(options['storageNamespace'], isNot('alkion_animus_v1'));
     expect(options['resetOnError'], 'false');
     expect(options['migrateOnAlgorithmChange'], 'false');
   });

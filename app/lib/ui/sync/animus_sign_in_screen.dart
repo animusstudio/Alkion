@@ -24,9 +24,8 @@ const animusSignInCountdownFrom = 60;
 /// Screen readers hear the time left only at these seconds.
 const animusSignInCountdownAnnounced = [60, 30, 10];
 
-/// The full-screen sign-in route: username and password, then the code, then
-/// an end screen when sign-in could not finish. One [AutofillGroup] spans the
-/// route; screen 1 stays mounted off stage while the code shows, so a password
+/// The full-screen sign-in route: username and password, then the code. One
+/// [AutofillGroup] spans the route; screen 1 stays mounted off stage while the code shows, so a password
 /// manager can save both fields after the code exchange.
 class AnimusSignInScreenRoute extends StatefulWidget {
   const AnimusSignInScreenRoute({
@@ -73,12 +72,12 @@ class _AnimusSignInScreenRouteState extends State<AnimusSignInScreenRoute> {
 
   void _changed() {
     final session = _session;
-    if (session.busy || session.end != null || session.step == _focusedStep) {
+    if (session.busy || session.step == _focusedStep) {
       return;
     }
     _focusedStep = session.step;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || session.busy || session.end != null) return;
+      if (!mounted || session.busy) return;
       final node = switch (session.screen) {
         AnimusSignInScreen.credentials =>
           session.username.text.isEmpty ? _usernameFocus : _passwordFocus,
@@ -112,13 +111,9 @@ class _AnimusSignInScreenRouteState extends State<AnimusSignInScreenRoute> {
                   listenable: _session,
                   builder: (context, _) {
                     final session = _session;
-                    final end = session.end;
                     final credentials =
-                        end == null &&
                         session.screen == AnimusSignInScreen.credentials;
-                    final code =
-                        end == null &&
-                        session.screen == AnimusSignInScreen.code;
+                    final code = session.screen == AnimusSignInScreen.code;
                     return SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(
                         AppSpacing.lg,
@@ -162,21 +157,17 @@ class _AnimusSignInScreenRouteState extends State<AnimusSignInScreenRoute> {
                                   actions: widget.actions,
                                   focus: _codeFocus,
                                 ),
-                              if (end != null)
-                                _EndStep(end: end, actions: widget.actions),
-                              if (end == null) ...[
-                                if (session.busy)
-                                  BusyRow(
-                                    l.animusSignInRunning,
-                                    key: const Key('animus-sign-in-progress'),
-                                  ),
-                                if (session.windowEndsAt case final endsAt?)
-                                  AnimusSignInCountdown(
-                                    key: const Key('animus-sign-in-countdown'),
-                                    endsAt: endsAt,
-                                    now: widget.now,
-                                  ),
-                              ],
+                              if (session.busy)
+                                BusyRow(
+                                  l.animusSignInRunning,
+                                  key: const Key('animus-sign-in-progress'),
+                                ),
+                              if (session.windowEndsAt case final endsAt?)
+                                AnimusSignInCountdown(
+                                  key: const Key('animus-sign-in-countdown'),
+                                  endsAt: endsAt,
+                                  now: widget.now,
+                                ),
                             ],
                           ),
                         ),
@@ -475,62 +466,6 @@ class _CheckingCode extends StatelessWidget {
     key: const Key('animus-sign-in-code-checking'),
     style: WorkoutType.mono(size: 20, color: context.tokens.dim),
   );
-}
-
-class _EndStep extends StatelessWidget {
-  const _EndStep({required this.end, required this.actions});
-  final AnimusSignInEnd end;
-  final AnimusSignInActions actions;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final tokens = context.tokens;
-    final message = switch (end) {
-      AnimusSignInEnd.refused => l.animusSignInRefused,
-      AnimusSignInEnd.timedOut => l.animusSignInTimedOut,
-      AnimusSignInEnd.unavailable => l.animusSignInUnreachable,
-      AnimusSignInEnd.unsupported => l.animusSignInNeedsBrowser,
-      // Cancel closes the route; it never shows an end screen.
-      AnimusSignInEnd.cancelled => l.animusCancelled,
-    };
-    final browser = end == AnimusSignInEnd.unsupported;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _Heading(l.animusSignInTitle),
-        // A message, not an input: it sits on the page without a box.
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            message,
-            key: const Key('animus-sign-in-end'),
-            style: WorkoutType.body(size: 16, color: tokens.text),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        if (browser)
-          _PrimaryButton(
-            buttonKey: const Key('animus-sign-in-browser'),
-            label: l.animusSignInContinueInBrowser,
-            onPressed: actions.continueInBrowser,
-          )
-        else
-          _PrimaryButton(
-            buttonKey: const Key('animus-sign-in-try-again'),
-            label: l.animusSignInTryAgain,
-            onPressed: actions.tryAgain,
-          ),
-        const SizedBox(height: AppSpacing.sm),
-        TextButton(
-          key: const Key('animus-sign-in-close'),
-          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          onPressed: actions.back,
-          child: Text(l.animusSignInClose),
-        ),
-      ],
-    );
-  }
 }
 
 /// Nothing until the last minute of the window, then a live "0:59 left".

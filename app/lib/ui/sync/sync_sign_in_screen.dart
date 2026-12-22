@@ -73,8 +73,7 @@ class SyncSignInScreen extends StatefulWidget {
 
 /// Registered in the app-wide registry the `oidc` sign-in reads. It hands the
 /// in-app screens to the one host of this screen, and closes them quietly
-/// whenever a ceremony ends: this screen shows how it ended, and the host's
-/// own end screens offer buttons that belong to the Animus connection.
+/// whenever a ceremony ends: this screen shows how it ended.
 final class _PresenterBridge implements AnimusSignInPresenter {
   _PresenterBridge(this._hosts);
   final AnimusSignInPresenters _hosts;
@@ -301,7 +300,6 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
                     // The in-app screens of an `oidc` server; they register
                     // here, behind the bridge.
                     presenters: _hosts,
-                    connection: () => null,
                     child: _body(context, l, tokens),
                   ),
                 ),

@@ -1,12 +1,20 @@
 import 'dart:io';
 
 import 'package:alkion/sync/adapters/linux_secret_service_guard.dart';
-import 'package:alkion/animus/adapters/secure_storage.dart';
-import 'package:alkion/animus/ports.dart';
+import 'package:alkion/sync/adapters/os_secret_store.dart';
+import 'package:alkion/sync/core/secret_store.dart';
+import 'package:alkion/sync/core/server_address.dart';
+import 'package:alkion/sync/core/server_identity.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../animus/support.dart';
+SyncSecretKey _key() => SyncSecretKey(
+  ServerIdentity(
+    ServerAddress.parse('https://sync.example.org'),
+    'example-server-0001',
+  ),
+  'default',
+);
 
 void main() {
   test(
@@ -61,7 +69,7 @@ void main() {
       );
       await expectLater(
         guard.check(),
-        throwsA(isA<AnimusSecretStoreUnavailable>()),
+        throwsA(isA<SyncSecretStoreUnavailable>()),
       );
       expect(serviceChecks, 0, reason: backend);
     }
@@ -81,7 +89,7 @@ void main() {
         );
         await expectLater(
           guard.check(),
-          throwsA(isA<AnimusSecretStoreUnavailable>()),
+          throwsA(isA<SyncSecretStoreUnavailable>()),
         );
       }
       await expectLater(
@@ -90,7 +98,7 @@ void main() {
           isSandboxed: () async => true,
           hasService: () async => true,
         ).check(),
-        throwsA(isA<AnimusSecretStoreUnavailable>()),
+        throwsA(isA<SyncSecretStoreUnavailable>()),
       );
     },
   );
@@ -107,8 +115,8 @@ void main() {
           hasService: probe,
         ).check();
         fail('Unavailable service was accepted');
-      } on AnimusSecretStoreUnavailable catch (error) {
-        expect(error.toString(), 'Animus secure storage unavailable');
+      } on SyncSecretStoreUnavailable catch (error) {
+        expect(error.toString(), 'Sync secure storage unavailable');
       }
     }
     await expectLater(
@@ -117,7 +125,7 @@ void main() {
         isSandboxed: () async => false,
         hasService: () async => true,
       ).check(),
-      throwsA(isA<AnimusSecretStoreUnavailable>()),
+      throwsA(isA<SyncSecretStoreUnavailable>()),
     );
   });
 
@@ -126,7 +134,7 @@ void main() {
     () async {
       for (final backend in ['', 'file', 'portal']) {
         final native = _CountingStorage();
-        final store = OsAnimusSecretStore(
+        final store = OsSyncSecretStore(
           storage: native,
           linuxGuard: LinuxSecretServiceGuard(
             environment: () => {'SECRET_BACKEND': backend},
@@ -134,16 +142,15 @@ void main() {
             hasService: () async => backend.isNotEmpty,
           ),
         );
-        final scope = syntheticAnimusScope();
+        final key = _key();
         for (final operation in <Future<Object?> Function()>[
-          () => store.checkAvailability(scope),
-          () => store.read(scope),
-          () => store.write(scope, 'synthetic-envelope'),
-          () => store.delete(scope),
+          () => store.read(key),
+          () => store.write(key, 'synthetic-envelope'),
+          () => store.delete(key),
         ]) {
           await expectLater(
             operation(),
-            throwsA(isA<AnimusSecretStoreUnavailable>()),
+            throwsA(isA<SyncSecretStoreUnavailable>()),
           );
         }
         expect(native.calls, 0, reason: backend);
@@ -152,39 +159,34 @@ void main() {
     skip: !Platform.isLinux,
   );
 
-  test(
-    'each native read/write/delete rechecks service, including probe cleanup',
-    () async {
-      var serviceChecks = 0;
-      final native = _CountingStorage();
-      final store = OsAnimusSecretStore(
-        storage: native,
-        linuxGuard: LinuxSecretServiceGuard(
-          environment: () => {},
-          isSandboxed: () async => false,
-          hasService: () async {
-            serviceChecks++;
-            return true;
-          },
-        ),
-      );
-      final scope = syntheticAnimusScope();
-      await store.checkAvailability(scope);
-      await store.write(scope, 'synthetic-envelope');
-      await store.read(scope);
-      await store.delete(scope);
-      expect(native.calls, 7);
-      expect(serviceChecks, native.calls);
-    },
-    skip: !Platform.isLinux,
-  );
+  test('each native read/write/delete rechecks service', () async {
+    var serviceChecks = 0;
+    final native = _CountingStorage();
+    final store = OsSyncSecretStore(
+      storage: native,
+      linuxGuard: LinuxSecretServiceGuard(
+        environment: () => {},
+        isSandboxed: () async => false,
+        hasService: () async {
+          serviceChecks++;
+          return true;
+        },
+      ),
+    );
+    final key = _key();
+    await store.write(key, 'synthetic-envelope');
+    await store.read(key);
+    await store.delete(key);
+    expect(native.calls, 4);
+    expect(serviceChecks, native.calls);
+  }, skip: !Platform.isLinux);
 
   test(
     'service loss after a write refuses the subsequent native read',
     () async {
       var serviceChecks = 0;
       final native = _CountingStorage();
-      final store = OsAnimusSecretStore(
+      final store = OsSyncSecretStore(
         storage: native,
         linuxGuard: LinuxSecretServiceGuard(
           environment: () => {},
@@ -193,8 +195,8 @@ void main() {
         ),
       );
       await expectLater(
-        store.write(syntheticAnimusScope(), 'synthetic-envelope'),
-        throwsA(isA<AnimusSecretStoreUnavailable>()),
+        store.write(_key(), 'synthetic-envelope'),
+        throwsA(isA<SyncSecretStoreUnavailable>()),
       );
       expect(native.calls, 1);
       expect(serviceChecks, 2);
