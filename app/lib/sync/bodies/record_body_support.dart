@@ -306,6 +306,59 @@ Map<String, CatalogMetricEvidence> bodyMetrics(Object? value) {
   };
 }
 
+/// The `drops` of a workout set, each its values by metric; none when the
+/// member is missing, null or empty. An entry with a member this app does
+/// not know refuses the body, as anywhere in it.
+List<Map<String, CatalogMetricEvidence>> bodyDrops(Object? value) {
+  if (value == null) return const [];
+  final drops = bodyList(value);
+  if (drops.length > maxCatalogDrops) malformedBody();
+  return [
+    for (final drop in drops)
+      bodyMetrics(
+        bodyObject(
+          drop,
+          const {'measurements'},
+          required: const {'measurements'},
+        )['measurements'],
+      ),
+  ];
+}
+
+/// The `superset_id` of a split item or a workout set; null when it is
+/// missing, null or empty. Any other text is kept, whether or not it forms a
+/// superset.
+String? bodySupersetId(Object? value) {
+  final id = bodyText(value, max: 64);
+  return id == null || id.isEmpty ? null : id;
+}
+
+/// The stored superset ID as `superset_id`, or null when the body leaves the
+/// member out.
+String? sendableSupersetId(Object? value) {
+  final id = sendableText(value, 'superset_id', max: 64);
+  return id == null || id.isEmpty ? null : id;
+}
+
+/// [values] of the columns [supersetsColumns] for a row a body writes over
+/// [stored]. A null is named only to clear a value the row holds, so a row
+/// that uses none of them is written as before they existed.
+Map<String, Object?> supersetsFields(
+  Map<String, dynamic>? stored,
+  Map<String, Object?> values,
+) => {
+  for (final MapEntry(key: column, :value) in values.entries)
+    if (value != null || stored?[column] != null) column: value,
+};
+
+/// [entry], an item or a set of a body, for comparing: without a
+/// `superset_id` that holds nothing, which means the same as none.
+Map<String, Object?> comparableEntry(Map<Object?, Object?> entry) => {
+  for (final MapEntry(:key, :value) in entry.entries)
+    if (key != 'superset_id' || (value != null && value != ''))
+      key as String: value,
+};
+
 /// Catalog targets (`alkion-catalog-targets`), checked against [selection].
 Map<String, Object?> bodyCatalogTargets(
   Object? value,
@@ -322,6 +375,11 @@ Map<String, Object?> bodyCatalogTargets(
   }
   return object;
 }
+
+/// Whether [evidence] can travel as `measurements` and `drops`.
+bool setExpressible(CatalogSetEvidence evidence) =>
+    metricsExpressible(evidence.metrics) &&
+    evidence.drops.every(metricsExpressible);
 
 /// Whether [metrics] can travel as `measurements`: every name and unit the
 /// protocol lists, and a raw value that is text or null.

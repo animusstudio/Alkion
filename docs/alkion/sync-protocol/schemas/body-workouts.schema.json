@@ -178,7 +178,7 @@
             ]
           },
           "selection_id": {
-            "description": "The ID of this set's entry in selections, or null when the app cannot resolve the set's selection; the set then carries stored_evidence.",
+            "description": "The ID of this set's entry in selections, or null when the set carries stored_evidence instead.",
             "anyOf": [
               {
                 "type": "null"
@@ -203,6 +203,33 @@
             "additionalProperties": {
               "$ref": "common.schema.json#/$defs/metric"
             }
+          },
+          "drops": {
+            "description": "The lighter parts done right after the set, in order. Sent only when the set has any and travels with measurements; missing, null and empty mean none.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "required": [
+                "measurements"
+              ],
+              "properties": {
+                "measurements": {
+                  "$ref": "#/properties/sets/items/properties/measurements"
+                }
+              }
+            }
+          },
+          "superset_id": {
+            "description": "Shared by the sets of neighbouring exercises done as a superset. Sent only when the set has one; missing, null and empty mean none.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64
           },
           "origin_split_item_id": {
             "anyOf": [
@@ -231,7 +258,7 @@
             "$ref": "common.schema.json#/$defs/legacy"
           },
           "stored_evidence": {
-            "description": "The set's catalog evidence exactly as the app stores it, sent only when its selection cannot be resolved.",
+            "description": "The set's catalog evidence exactly as the app stores it, its drops included, sent only when its selection cannot be resolved or its values cannot be expressed as measurements and drops.",
             "$ref": "common.schema.json#/$defs/opaqueObject"
           }
         },
@@ -257,7 +284,12 @@
             "else": {
               "required": [
                 "stored_evidence"
-              ]
+              ],
+              "properties": {
+                "drops": {
+                  "maxItems": 0
+                }
+              }
             }
           }
         ]

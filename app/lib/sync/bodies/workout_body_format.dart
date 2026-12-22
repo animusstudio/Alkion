@@ -57,6 +57,8 @@ const _setMembers = {
   'rir',
   'selection_id',
   'measurements',
+  'drops',
+  'superset_id',
   'origin_split_item_id',
   'origin_split_item_revision',
   'created_at',
@@ -85,8 +87,8 @@ final _selectionId = RegExp(r'^[A-Za-z0-9_-]{1,128}$');
 /// a workout travels under its local ID, which the app made.
 ///
 /// A set whose catalog evidence this store resolves travels with its
-/// selection (protocol 7.7: wire IDs, labels as stored) and its
-/// measurements; any other set travels with its stored evidence, unchanged,
+/// selection (protocol 7.7: wire IDs, labels as stored), its measurements
+/// and its drops; any other set travels with its stored evidence, unchanged,
 /// and is stored the same way where it arrives (E-A30).
 ///
 /// `finish_time` is the evidence the workout's first finish on this phone
@@ -128,7 +130,8 @@ final class WorkoutBodyFormat
   /// (protocol 7.3). Each selection is named here by the digest of its own
   /// content, the sets follow, and the list is put in the order of those
   /// names, so the same selections under other IDs or in another sequence
-  /// compare equal. `sets` has an `order` part and keeps its sequence.
+  /// compare equal. `sets` has an `order` part and keeps its sequence. A
+  /// set's `superset_id` and `drops` that hold nothing mean the same as none.
   @override
   Map<String, Object?> comparable(Map<String, Object?> body) {
     final selections = body['selections'];
@@ -153,17 +156,17 @@ final class WorkoutBodyFormat
       final renamed = <Object?>[];
       for (final set in sets) {
         if (set is! Map) return body;
-        final id = set['selection_id'];
-        if (id == null) {
-          renamed.add(set);
-          continue;
+        final entry = comparableEntry(set);
+        final drops = entry['drops'];
+        if (drops == null || (drops is List && drops.isEmpty)) {
+          entry.remove('drops');
         }
+        renamed.add(entry);
+        final id = entry['selection_id'];
+        if (id == null) continue;
         final content = named[id];
         if (content == null) return body;
-        renamed.add(<String, Object?>{
-          for (final MapEntry(:key, :value) in set.entries)
-            key as String: key == 'selection_id' ? content : value,
-        });
+        entry['selection_id'] = content;
       }
       return {
         ...body,
@@ -247,9 +250,7 @@ final class WorkoutBodyFormat
           context != null &&
           evidence.selection.exerciseId == exercise &&
           evidence.selection.contextId == context &&
-          // `measurements` cannot say drops: such a set travels whole.
-          evidence.drops.isEmpty &&
-          metricsExpressible(evidence.metrics)) {
+          setExpressible(evidence)) {
         wireSelection = names.selectionToWire(evidence.selection);
         if (wireSelection['exerciseId'] != wire) wireSelection = null;
       }
@@ -260,6 +261,7 @@ final class WorkoutBodyFormat
       } else {
         selectionId = null;
       }
+      final superset = sendableSupersetId(row['superset_id']);
       final legacy = legacyOf(row, _setLegacy, 'a set');
       sets.add({
         'id': sendableWireId(row['id'], 'a set ID'),
@@ -282,6 +284,17 @@ final class WorkoutBodyFormat
             for (final MapEntry(:key, :value) in evidence!.metrics.entries)
               key: value.toJson(),
           },
+        if (selectionId != null && evidence!.drops.isNotEmpty)
+          'drops': [
+            for (final drop in evidence.drops)
+              {
+                'measurements': {
+                  for (final MapEntry(:key, :value) in drop.entries)
+                    key: value.toJson(),
+                },
+              },
+          ],
+        'superset_id': ?superset,
         'origin_split_item_id': row['origin_slot_id'] == null
             ? null
             : sendableWireId(row['origin_slot_id'], 'a set origin'),
@@ -450,6 +463,7 @@ final class WorkoutBodyFormat
       final selectionId = set['selection_id'];
       CatalogSelectionEvidence? selection;
       Map<String, CatalogMetricEvidence>? metrics;
+      final drops = bodyDrops(set['drops']);
       Map<String, Object?>? stored;
       if (selectionId != null) {
         if (selectionId is! String) malformedBody();
@@ -464,12 +478,18 @@ final class WorkoutBodyFormat
         }
         metrics = bodyMetrics(set['measurements']);
         try {
-          CatalogSetEvidence(selection: selection, metrics: metrics);
+          CatalogSetEvidence(
+            selection: selection,
+            metrics: metrics,
+            drops: drops,
+          );
         } on Object {
           malformedBody();
         }
       } else {
+        // Stored evidence holds its own drops.
         if (set.containsKey('measurements') ||
+            drops.isNotEmpty ||
             !set.containsKey('stored_evidence')) {
           malformedBody();
         }
@@ -482,6 +502,8 @@ final class WorkoutBodyFormat
           context: context,
           selection: selection,
           metrics: metrics,
+          drops: drops,
+          supersetId: bodySupersetId(set['superset_id']),
           stored: stored,
           fields: {
             'block_id': bodyWireId(set['block_id']),
@@ -610,6 +632,7 @@ final class WorkoutBodyFormat
         final evidence = CatalogSetEvidence(
           selection: selection,
           metrics: set.metrics!,
+          drops: set.drops,
         );
         pins[selection.digest] = selection.toJson();
         selections.add(selection);
@@ -627,6 +650,7 @@ final class WorkoutBodyFormat
           'exercise_id': exercise,
           'tracking_context_id': names.contextToLocal(exercise, set.context),
           'catalog_set_bytes': bytes,
+          ...supersetsFields(stored, {'superset_id': set.supersetId}),
           ...set.fields,
         },
         deleted: false,
@@ -779,6 +803,8 @@ final class _SetBody {
     required this.context,
     required this.selection,
     required this.metrics,
+    required this.drops,
+    required this.supersetId,
     required this.stored,
     required this.fields,
   });
@@ -786,6 +812,8 @@ final class _SetBody {
   final String? context;
   final CatalogSelectionEvidence? selection;
   final Map<String, CatalogMetricEvidence>? metrics;
+  final List<Map<String, CatalogMetricEvidence>> drops;
+  final String? supersetId;
   final Map<String, Object?>? stored;
   final Map<String, Object?> fields;
 }
