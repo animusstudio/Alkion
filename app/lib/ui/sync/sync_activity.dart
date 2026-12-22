@@ -186,11 +186,11 @@ final class _Following extends ChangeNotifier
 /// The notes of every record [status] marks, with the server's own text of
 /// a rejection, and the records whose shown version came from the server
 /// while a version of the phone's own was lost (E-A18): the newest revision
-/// is the server's, nothing was edited since, and the phone's own newest
-/// revision of a row differs and was never held by the server as it was
-/// (no `applied` answer to a change built from it, and no match of the
-/// same content when the two first met). That covers `merged` and
-/// `superseded` answers and Use the server's version. Setting keys this app does not know are left
+/// is the server's, nothing was edited since, the phone's own newest
+/// revision of a row (or value of a setting) differs and is not one the
+/// server holds as it was in this epoch (`SyncRecordState.matched`), and
+/// the server's version that replaced it is still the current one. That
+/// covers `merged` and `superseded` answers and Use the server's version. Setting keys this app does not know are left
 /// out, as are copies kept aside with no local record to show them on.
 Future<List<SyncRecordNotes>> syncRecordNotes<D>(
   SyncEngine<D> engine,
@@ -224,18 +224,6 @@ Future<List<SyncRecordNotes>> syncRecordNotes<D>(
     found.putIfAbsent((mark.collection, mark.wireId), () => (local, []));
     found[(mark.collection, mark.wireId)]!.$2.add(note);
   }
-  // The phone's own revisions the server took as they were.
-  final accepted = <LocalRevision>{};
-  final last = <(SyncCollection, String), FrozenChange>{};
-  for (final change in await sync.changes(
-    account,
-    states: const {SyncChangeState.answered},
-  )) {
-    last[(change.collection, change.wireId)] = change;
-    if (_json(change.answer)?['result'] == 'applied') {
-      accepted.addAll(change.localRevisions);
-    }
-  }
   void updated(
     (SyncCollection, String) ref,
     SyncLocalRecord local,
@@ -245,6 +233,15 @@ Future<List<SyncRecordNotes>> syncRecordNotes<D>(
     found[ref]!.$2.add(SyncNote(SyncNoteKind.updatedFromServer, since: since));
   }
 
+  // A server copy replaced a version of the phone's own that the server
+  // does not hold as it was: a merged or superseded answer, Use the
+  // server's version over a rejected or unsent edit, a first connection
+  // after the server went back. Restore my version brings it back. What
+  // the server holds of the phone's own is with the record's state
+  // (`matched`: an applied answer, or the same content when the two first
+  // met, in this epoch). The note goes once the server's version has moved
+  // past the one that replaced the user's: restoring then would undo a
+  // later edit made elsewhere.
   for (final state in await sync.records(account)) {
     final local = state.local;
     final ref = (state.collection, state.wireId);
@@ -252,34 +249,33 @@ Future<List<SyncRecordNotes>> syncRecordNotes<D>(
     if (await sync.openChange(account, ref.$1, ref.$2) != null) continue;
     final copy = await sync.serverCopyOf(local);
     if (copy == null) continue;
-    if (local.kind == SyncLocalKind.setting) {
-      // A setting's history names its own origins: noted only after its
-      // change came back merged or superseded.
-      final answer = _json(last[ref]?.answer);
-      final record = answer?['record'];
-      if ((answer?['result'] == 'merged' ||
-              answer?['result'] == 'superseded') &&
-          record is Map &&
-          record['version'] == state.serverVersion) {
-        updated(ref, local, last[ref]?.answeredAt);
-      }
-      continue;
-    }
-    // A server copy replaced a version of the phone's own that the server
-    // never took as it was: a merged or superseded answer, or Use the
-    // server's version over a rejected or unsent edit. Restore my version
-    // brings it back.
-    // A version the server already held when the phone first met the
-    // record (the same content on both sides, so nothing was sent) was not
-    // lost either: no answer says so, the record's state does.
-    final held = {...accepted, ...?state.matched};
+    final held = {...?state.matched};
     var lost = false;
-    for (final row in await sync.revisionsOf(local)) {
-      final own = await sync.latestOwnRevision(row.kind, row.id);
-      if (own == null || own == row.revision) continue;
-      if (!held.contains(LocalRevision(row.kind, row.id, own))) {
-        lost = true;
-        break;
+    if (local.kind == SyncLocalKind.setting) {
+      // A setting's history names its own origins: the value before the
+      // server's current one is the user's.
+      final history = await sync.settingHistory(local.id);
+      if (history.length >= 2) {
+        final now = history.last, before = history[history.length - 2];
+        lost =
+            now.serverVersion != null &&
+            now.serverVersion == state.serverVersion &&
+            before.serverVersion == null &&
+            !held.contains(LocalRevision('setting', local.id, before.position));
+      }
+    } else {
+      for (final row in await sync.revisionsOf(local)) {
+        final own = await sync.latestOwnRevision(row.kind, row.id);
+        if (own == null || own == row.revision) continue;
+        if (held.contains(LocalRevision(row.kind, row.id, own))) continue;
+        // The server record that replaced it is the next revision.
+        final replacedBy = await sync.originOf(
+          LocalRevision(row.kind, row.id, own + 1),
+        );
+        if (replacedBy?.serverVersion == state.serverVersion) {
+          lost = true;
+          break;
+        }
       }
     }
     if (lost) updated(ref, local, state.settledAt);

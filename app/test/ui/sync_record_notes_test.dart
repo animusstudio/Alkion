@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../tool/sync_reference/reference_server.dart';
 import '../sync/bodies/measure_support.dart';
 import '../sync/engine/engine_support.dart' hide SettingFormat;
+import '../sync/engine/engine_support.dart' as stand_in show SettingFormat;
 
 // Sync engine plan C6: which records the screens mark, read from a real
 // engine over real stores against the in-process reference server.
@@ -204,6 +205,125 @@ void main() {
     await b.synced();
     expect((await a.synced()).downloaded, 1);
     expect((await a.row('muscle_targets', back))!['target_sets'], 9);
+    expect(await described(a), isEmpty);
+  });
+
+  test('E-A18 E-A23 a version the server took in an earlier epoch is not '
+      'held now: when the server went back and its copy replaces the '
+      'phone\'s, the record is noted and Restore my version brings it '
+      'back', () async {
+    final server = await serve();
+    final a = await phone(server);
+    final chest = await a.target('chest', 10);
+    await a.synced();
+    await later();
+    await a.editTarget(chest, {'target_sets': 12});
+    expect((await a.synced()).applied, 1);
+    expect(await described(a), isEmpty);
+
+    // The server starts a new epoch from an older state, edited since.
+    server.reset();
+    await a.serverPut(
+      SyncCollection.exercises,
+      wire('chest'),
+      targetBody('chest', 14),
+      editedAt: DateTime.now().add(const Duration(minutes: 1)),
+    );
+    final result = await a.synced();
+    expect(
+      [result.firstConnection, result.merged + result.superseded],
+      [true, 1],
+    );
+    expect((await a.row('muscle_targets', chest))!['target_sets'], 14);
+    expect(await described(a), ['updatedFromServer $chest null null']);
+    expect(
+      await a.engine.restoreMyVersion(SyncCollection.exercises, wire('chest')),
+      SyncRecordActionOutcome.done,
+    );
+    expect((await a.row('muscle_targets', chest))!['target_sets'], 12);
+    expect(await described(a), isEmpty);
+  });
+
+  test('E-A18 E-A23 a delete the server took in an earlier epoch is noted '
+      'when the server went back and its live copy replaces it', () async {
+    final server = await serve();
+    final a = await phone(server);
+    final chest = await a.target('chest', 10);
+    await a.synced();
+    await later();
+    await a.deleteTarget(chest);
+    expect((await a.synced()).applied, 1);
+
+    server.reset();
+    await a.serverPut(
+      SyncCollection.exercises,
+      wire('chest'),
+      targetBody('chest', 10),
+    );
+    final result = await a.synced();
+    expect([result.firstConnection, result.downloaded], [true, 1]);
+    expect(a.api.pushes.last.single['kind'], 'delete');
+    expect((await a.row('muscle_targets', chest))!['deleted'], 0);
+    expect(await described(a), ['updatedFromServer $chest null null']);
+  });
+
+  test('E-A18 the note goes once another server version replaced the one '
+      'that replaced the phone\'s: restoring would undo a later edit made '
+      'elsewhere', () async {
+    final (a, b, chest) = await pair();
+    final theirs = (await b.targetOf('chest'))!['id'] as String;
+    await a.editTarget(chest, {'target_sets': 12});
+    await later();
+    await b.editTarget(theirs, {'target_sets': 14});
+    await b.synced();
+    expect((await a.synced()).superseded, 1);
+    expect(await described(a), ['updatedFromServer $chest null null']);
+
+    await later();
+    await b.editTarget(theirs, {'target_sets': 15});
+    await b.synced();
+    expect((await a.synced()).downloaded, 1);
+    expect((await a.row('muscle_targets', chest))!['target_sets'], 15);
+    expect(await described(a), isEmpty);
+  });
+
+  test('E-A7 E-A18 a setting is noted like a record after Use the server\'s '
+      'version over a rejected value, and not after a plain '
+      'download', () async {
+    final server = await serve();
+    Future<Phone> settings() =>
+        phone(server, formats: (store) => [stand_in.SettingFormat(store)]);
+    final a = await settings();
+    await a.setting('mode', 'dark');
+    await a.synced();
+    final b = await settings();
+    await b.synced();
+    await later();
+    await b.setting('mode', 'light');
+    await b.synced();
+    expect((await a.synced()).downloaded, 1);
+    expect(await described(a), isEmpty, reason: 'the server held dark');
+
+    await later();
+    await b.setting('mode', 'system');
+    await b.synced();
+    await a.setting('mode', 'dark');
+    a.api.reject['mode'] = {'reason': 'not_allowed'};
+    await a.synced();
+    expect((await described(a)).first, startsWith('rejected mode'));
+    expect(
+      await a.engine.useServerVersion(SyncCollection.settings, 'mode'),
+      SyncRecordActionOutcome.done,
+    );
+    expect(await a.settingValue('mode'), 'system');
+    expect(await described(a), ['updatedFromServer mode null null']);
+
+    // Another value from elsewhere: the user's own is further back now.
+    a.api.reject.clear();
+    await later();
+    await b.setting('mode', 'light');
+    await b.synced();
+    expect((await a.synced()).downloaded, 1);
     expect(await described(a), isEmpty);
   });
 
