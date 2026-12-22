@@ -409,7 +409,8 @@ class RulerPickerState extends State<RulerPicker>
   /// one reported — and every value in between, in order, when one frame
   /// carried the tape past several. [dir] is the way the tape is moving
   /// (+1 up, -1 down, 0 unknown): a value behind it, which only a switch to
-  /// the other zoom's grid can put under the centre, is not reported.
+  /// the other zoom's grid can put under the centre, is not reported until
+  /// the tape rests on it ([_reportRest]).
   void _reportCentre(int dir) {
     final grid = _reportGrid;
     // Spring overshoot is visual only. It cannot cross a value beyond the
@@ -439,6 +440,17 @@ class RulerPickerState extends State<RulerPicker>
       widget.onChanged(_current);
       if (i == to) break;
     }
+  }
+
+  /// Reports [v], the value the tape rests on, when it is not the one last
+  /// reported: a zoom may have put a value behind the way the tape moved
+  /// under the centre, which [_reportCentre] leaves out while it moves. The
+  /// value shown at rest is always the value the parent holds.
+  void _reportRest(double v) {
+    if (_showsAs(v, _current)) return;
+    HapticFeedback.selectionClick();
+    setState(() => _current = v);
+    widget.onChanged(v);
   }
 
   void _moveTo(double p, {int? dir}) {
@@ -475,7 +487,9 @@ class RulerPickerState extends State<RulerPicker>
 
   /// The tape came to rest: settle the zoom by the value it rests on.
   void _onRest() {
+    final grid = _reportGrid;
     _glideGrid = null;
+    _reportRest(grid.snap(_pos));
     _refitFine(_pos);
     _zoomTo(_restsFine(_pos));
   }

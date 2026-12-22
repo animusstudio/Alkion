@@ -1114,6 +1114,96 @@ void main() {
       },
     );
 
+    /// Drags from 100 until [dx] past the slop, which reports the next step
+    /// up, then holds until the tape has zoomed.
+    Future<TestGesture> holdShortOf(WidgetTester tester, double dx) async {
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(RulerPicker)),
+      );
+      await gesture.moveBy(
+        const Offset(-kTouchSlop - 1, 0),
+        timeStamp: const Duration(milliseconds: 16),
+      );
+      await gesture.moveBy(
+        Offset(-dx, 0),
+        timeStamp: const Duration(milliseconds: 32),
+      );
+      await tester.pump();
+      await tester.pump(kHoldDwell + const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(state(tester).zoom, 1);
+      return gesture;
+    }
+
+    for (final (unit, step, fine, dx, reported, rest) in [
+      ('kg', 1.0, .25, 42.45, 101.0, 100.75),
+      ('lb', 5.0, 1.0, 33.0, 105.0, 103.0),
+    ]) {
+      for (final reduced in [false, true]) {
+        testWidgets('a hold short of the reported value rests on what it '
+            'reports: $unit${reduced ? ', reduced motion' : ''}', (
+          tester,
+        ) async {
+          if (reduced) {
+            tester.platformDispatcher.accessibilityFeaturesTestValue =
+                FakeAccessibilityFeatures.allOn;
+            addTearDown(
+              tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+            );
+          }
+          final semantics = tester.ensureSemantics();
+          await tester.pumpWidget(ruler(step: step, fineStep: fine));
+          final gesture = await holdShortOf(tester, dx);
+          expect(changes, [reported], reason: 'the step it had crossed to');
+          await gesture.up(timeStamp: const Duration(milliseconds: 900));
+          await tester.pumpAndSettle();
+          expect(state(tester).position, closeTo(rest, 1e-6));
+          expect(state(tester).centreLabels, [fmt(rest)]);
+          expect(changes, [reported, rest], reason: 'reported once at rest');
+          expect(
+            tester.getSemantics(find.bySemanticsLabel('Weight')).value,
+            fmt(rest),
+          );
+          // The parent's echo and a tap change nothing more.
+          await tester.pumpWidget(
+            ruler(value: rest, step: step, fineStep: fine),
+          );
+          await tester.tap(find.byType(RulerPicker));
+          await tester.pumpAndSettle();
+          expect(changes, [reported, rest]);
+          expect(state(tester).position, closeTo(rest, 1e-6));
+          semantics.dispose();
+        });
+      }
+    }
+
+    testWidgets('settleAll on the way to that rest stops on the value last '
+        'reported', (tester) async {
+      await tester.pumpWidget(ruler());
+      final gesture = await holdShortOf(tester, 40);
+      await gesture.up(timeStamp: const Duration(milliseconds: 900));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      RulerPicker.settleAll();
+      await tester.pumpAndSettle();
+      expect(changes, [101]);
+      expect(state(tester).position, 101);
+      expect(state(tester).centreLabels, ['101']);
+    });
+
+    testWidgets('an outside value is not echoed by a touch that rests on it', (
+      tester,
+    ) async {
+      for (final v in [101.3, 80.5, 60.0]) {
+        await tester.pumpWidget(ruler(value: v));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(RulerPicker));
+        await tester.pumpAndSettle();
+        expect(state(tester).position, v);
+      }
+      expect(changes, isEmpty);
+    });
+
     testWidgets('a handed-in value mid-drag takes over the tape', (
       tester,
     ) async {
