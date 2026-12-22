@@ -72,7 +72,7 @@ Tested against the in-process reference server, with both of its policies, on re
 - **E-A30** A workout with a set whose selection cannot be resolved reaches the server and is rebuilt on a second profile with that set's stored evidence.
 
 **What the user sees**
-- **E-A31** Profile shows the server, the account, the last successful sync and the number of changes waiting, and never says everything is synced. A record is marked only when its change was rejected, a copy is kept aside, it is missing on the server, or its change has waited more than a day.
+- **E-A31** Profile shows the server, the account, the last successful sync and the number of changes waiting, and never says everything is synced. A record is marked only when its change was rejected, a copy is kept aside, it is missing on the server, or its change has waited more than a day. (Since 2026-12-22 Profile draws this on the Server group's label line, with changes waiting named only when there are any, and Send everything again is offered only on a record missing on the server: [Sign-in and Server look](2026-12-22-sign-in-and-server-look.md).)
 
 **No drift**
 - **E-A32** After the scenarios above, a full comparison of app and server records (IDs, versions, bodies) shows no difference for the usable collections, except records the app marks.

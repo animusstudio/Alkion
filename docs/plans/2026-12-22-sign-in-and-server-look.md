@@ -1,6 +1,6 @@
 # A centred first page and sign-in, and a one-row Server group
 
-2026-12-22 · Standard lane · **Approved** (by the owner, 2026-12-22, from a mockup). Branch `feat/sign-in-look-20261222` from main `fc855e4d`. `lib/` and `test/` paths are relative to `app/`.
+2026-12-22 · Standard lane · **Done** on the host (approved by the owner, 2026-12-22, from a mockup); the phone check is open. Branch `feat/sign-in-look-20261222` from main `fc855e4d`. `lib/` and `test/` paths are relative to `app/`.
 Parent: [Sync connection](2026-12-21-sync-connection.md) (its screens) and [Sync engine](2026-12-21-sync-engine.md) (this plan replaces how E-A31 is drawn in Profile, not what it promises).
 
 ## Outcome and why
@@ -42,3 +42,12 @@ No change to sign-in steps, addresses, tokens, autofill, screenshot protection, 
 | T3 Docs | acceptance, the engine plan's E-A31 note, this plan | | none |
 
 T1 and T2 run side by side on their own branches; T2 merges into this one (only the string files overlap). One review per task. The full suite runs once, before publishing. A phone build and publishing wait for the owner's word.
+
+## Task state
+
+| Task | State |
+| --- | --- |
+| T1 | Done `378b1a42`, icons `711232e4`. Review found split titles at large text, a check that missed them and a form that moved under the countdown; fixed in `454d7409` and `05304798`, re-check PASS. The countdown and progress sit under the block, outside the centring. |
+| T2 | Done `8908c3bc`. Review PASS with three minor findings, fixed in `3c48495c`. |
+| Added | `d48f0b57`: the dialog, Plan editor and Workload titles no longer split at large text; review PASS. |
+| T3 | Done: [acceptance](../alkion/acceptance.md), the E-A31 note. |
