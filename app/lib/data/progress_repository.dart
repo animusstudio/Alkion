@@ -36,6 +36,17 @@ class ProgressRepository {
             }
             (groups[row['session_id'] as String] ??= []).add(row);
           }
+          // A working set that cannot be read may hold the real best: then
+          // no point is a PR, as a finish stores none (catalogLoadReference).
+          var unreadable = false;
+          for (final rows in groups.values) {
+            catalogLoadObservations(
+              rows,
+              selection,
+              catalog: catalog,
+              onUnreadable: () => unreadable = true,
+            );
+          }
           final points = <ProgressPoint>[];
           ExactDecimal? previousBest;
           for (final rows in groups.values) {
@@ -57,7 +68,9 @@ class ProgressRepository {
               (sum, value) => sum + value.load.displayDouble! * value.reps,
             );
             final isPr =
-                previousBest != null && top.load.compareTo(previousBest) > 0;
+                !unreadable &&
+                previousBest != null &&
+                top.load.compareTo(previousBest) > 0;
             if (previousBest == null || top.load.compareTo(previousBest) > 0) {
               previousBest = top.load;
             }

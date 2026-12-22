@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:alkion/data/progress_repository.dart';
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/identity/alkion_profile.dart';
@@ -101,5 +102,49 @@ void main() {
     ).catalogLoadReference(curl);
     expect(reference.bestKg, 95);
     expect(reference.bestMetrics?['reported_load']?.raw, '95');
+  });
+
+  test('Progress marks no point a PR while a set of the setup cannot be read: '
+      'an unreadable 100 kg set, then 90 and 95 kg', () async {
+    final curl = (await seedCatalogExercise(
+      store,
+      bundle,
+      SyntheticVariant.curl,
+    )).selection;
+    final lost = await finish(curl, '2026-05-01', '100');
+    await finish(curl, '2026-05-02', '90');
+    await finish(curl, '2026-05-03', '95');
+    final progress = ProgressRepository.local(store);
+    Future<List<(String, bool)>> series() async => [
+      for (final p in await progress.watchCatalogSeriesFor(curl).first)
+        (p.date, p.isPr),
+    ];
+    // All readable: 90 and 95 are below 100, so no PR either way.
+    expect(await series(), [
+      ('2026-05-01', false),
+      ('2026-05-02', false),
+      ('2026-05-03', false),
+    ]);
+    await unreadable(lost);
+    expect(await series(), [('2026-05-02', false), ('2026-05-03', false)]);
+  });
+
+  test('Progress in a setup with no unreadable set is unchanged', () async {
+    final curl = (await seedCatalogExercise(
+      store,
+      bundle,
+      SyntheticVariant.curl,
+    )).selection;
+    await finish(curl, '2026-05-02', '90');
+    await finish(curl, '2026-05-03', '95');
+    expect(
+      [
+        for (final p in await ProgressRepository.local(
+          store,
+        ).watchCatalogSeriesFor(curl).first)
+          p.isPr,
+      ],
+      [false, true],
+    );
   });
 }
