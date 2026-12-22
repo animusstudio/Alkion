@@ -12,6 +12,7 @@ import '../units/unit_service.dart';
 import 'bodies/all_formats.dart';
 import 'bodies/record_body_support.dart' show rebuiltPins, writePinRows;
 import 'bodies/record_formats.dart' show SyncCatalog;
+import 'adapters/store_sync_storage.dart' show StoreSyncStorage;
 import 'connection.dart';
 import 'connection_record.dart';
 import 'core/server_address.dart';
@@ -258,29 +259,30 @@ final class ProfileSyncHost {
   Future<void> _rebuildMissingPins(StoreToken token) async {
     final catalog = _catalog;
     if (catalog == null) return;
+    // The engine's own split: a failure of the store ends the cycle; any
+    // other error of one setup (reading or rebuilding it) skips that setup,
+    // which keeps its bytes and its pins.
+    final storage = StoreSyncStorage(database);
     await database.writeTransaction((tx) async {
-      final selections = <CatalogSelectionEvidence>[];
+      final rows = <List<Object?>>[];
+      final digests = <String>{};
       for (final row in await tx.getAll(
         'SELECT execution_bytes FROM exercise_tracking_contexts '
         'WHERE profile_id=? AND deleted=0',
         [tx.profileId],
       )) {
-        final bytes = row['execution_bytes'];
-        if (bytes is! List) continue;
         try {
-          selections.add(
-            CatalogSelectionEvidence.fromJson(decodeCatalogBytes(bytes)),
+          final selection = CatalogSelectionEvidence.fromJson(
+            decodeCatalogBytes(row['execution_bytes'] as Object),
           );
-        } on FormatException {
-          // Unreadable here: the setup keeps its bytes and its pins.
-        } on TypeError {
-          // Not the shape of a selection: as above.
-        } on ArgumentError {
-          // A selection this build refuses: as above.
+          final digest = selection.musclePinDigest;
+          if (digest == null || !digests.add(digest)) continue;
+          rows.addAll(await rebuiltPins(tx, [selection], catalog));
+        } catch (error) {
+          if (storage.isStoreFailure(error)) rethrow;
         }
       }
-      if (selections.isEmpty) return;
-      await writePinRows(tx, await rebuiltPins(tx, selections, catalog));
+      if (rows.isNotEmpty) await writePinRows(tx, rows);
     }, expected: token);
   }
 
