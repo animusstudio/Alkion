@@ -417,12 +417,20 @@ Future<void> openTab(WidgetTester tester, AlkionGlyph icon) async {
     AlkionGlyph.profile: 4,
   }[icon];
   if (index == null) throw ArgumentError.value(icon, 'icon');
-  await tester.tap(
+  await tapWhenReady(
+    tester,
     find.descendant(
       of: find.byType(WTabBar),
       matching: find.byKey(ValueKey('destination-$index')),
     ),
   );
+  await pumpUntil(
+    tester,
+    () => tester.widget<WTabBar>(find.byType(WTabBar)).currentIndex == index,
+    reason: 'the tab bar to select destination $index',
+  );
+  // What the tab shows is the caller's to wait for; these ticks let its
+  // motion and first loads run.
   await settleReal(tester, ticks: 10);
 }
 
@@ -672,15 +680,13 @@ Future<void> dismissDialog(WidgetTester tester, Finder content) async {
   await settleUntil(tester, find.text('OK'));
   await tester.ensureVisible(find.text('OK').last);
   await tester.pump();
-  await tester.tap(find.text('OK').last);
+  await tapWhenReady(tester, find.text('OK').last);
   // Wait for the dialog route (and its barrier) to finish leaving.
-  for (
-    var i = 0;
-    i < 60 && find.byType(ModalBarrier).evaluate().length > 1;
-    i++
-  ) {
-    await settleReal(tester, ticks: 1);
-  }
+  await pumpUntil(
+    tester,
+    () => find.byType(ModalBarrier).evaluate().length <= 1,
+    reason: 'the dialog barrier to leave',
+  );
   await settleReal(tester, ticks: 3);
 }
 

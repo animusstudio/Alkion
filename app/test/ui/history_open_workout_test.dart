@@ -303,7 +303,18 @@ void main() {
         find.byType(SessionCardBody),
         where: 'the open workout',
       );
-      await settleReal(tester, ticks: 10);
+      // The body is open once its actions are built and its size stops
+      // changing from one tick to the next.
+      final body = find.byType(SessionCardBody);
+      final actions = find.byKey(const ValueKey('history-add-exercise'));
+      Rect? last;
+      await pumpUntil(tester, () {
+        if (actions.evaluate().isEmpty) return false;
+        final now = tester.getRect(body);
+        final stable = now == last;
+        last = now;
+        return stable;
+      }, reason: 'the open workout to be built and to stop growing');
     }
 
     testWidgets('opens in place under its row, expanded in semantics', (

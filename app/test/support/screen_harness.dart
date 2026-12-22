@@ -527,12 +527,20 @@ Future<void> openTab(WidgetTester tester, AlkionGlyph icon) async {
     AlkionGlyph.profile: 4,
   }[icon];
   if (index == null) throw ArgumentError.value(icon, 'icon');
-  await tester.tap(
+  await tapWhenReady(
+    tester,
     find.descendant(
       of: find.byType(WTabBar),
       matching: find.byKey(ValueKey('destination-$index')),
     ),
   );
+  await pumpUntil(
+    tester,
+    () => tester.widget<WTabBar>(find.byType(WTabBar)).currentIndex == index,
+    reason: 'the tab bar to select destination $index',
+  );
+  // What the tab shows is the caller's to wait for; these ticks let its
+  // motion and first loads run.
   await settleReal(tester, ticks: 10);
 }
 
