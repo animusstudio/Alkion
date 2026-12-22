@@ -4,6 +4,8 @@ import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/store/sync_tables.dart';
 import 'package:alkion/sync/bodies/measure_formats.dart';
+import 'package:alkion/sync/bodies/record_body_support.dart'
+    show UnsendableRecord;
 import 'package:alkion/sync/engine/body_format.dart';
 import 'package:alkion/sync/engine/canonical_json.dart';
 import 'package:alkion/sync/engine/sync_storage.dart';
@@ -244,48 +246,37 @@ void main() {
       }
     });
 
-    test('a weight the store cannot read as a decimal travels as null and '
-        'the stored text stays', () async {
+    test('a weight the store cannot read as a decimal makes the weigh-in '
+        'unsendable and the stored text stays; a missing weight travels as '
+        'null', () async {
       final p = await phone();
-      final day = await weigh(p.store, '2026-03-01', '70');
       final odd = <String, String?>{
         '2026-03-02': '',
         '2026-03-03': 'heavy',
         '2026-03-04': '72,4',
-        '2026-03-05': null,
         '2026-03-06': ' 72.4',
       };
-      final ids = <String, String>{};
       for (final MapEntry(:key, :value) in odd.entries) {
         final id = newId();
-        ids[key] = id;
         await localWrite(p.store, RecordKind.bodyweight, id, {
           'date': key,
           'weight_kg': value,
         });
+        await expectLater(
+          p.built(SyncLocalKind.bodyweight, id),
+          throwsA(isA<UnsendableRecord>()),
+          reason: key,
+        );
+        expect((await weighRow(p.store, id))['weight_kg'], value);
       }
-      for (final MapEntry(:key, :value) in ids.entries) {
-        final built = (await p.built(SyncLocalKind.bodyweight, value))!;
-        expect(built.body['weight_kg'], isNull, reason: key);
-        expect(schemaProblems('bodyweight', built.body), isEmpty);
-      }
-      // A server body that says the same (null) leaves the stored text.
-      final id = ids['2026-03-03']!;
-      final before = await weighRow(p.store, id);
-      final result =
-          await incoming(p, p.format<BodyweightFormat>(), '2026-03-03', {
-            'format': 'alkion-bodyweight',
-            'version': 1,
-            'date': '2026-03-03',
-            'weight_kg': null,
-          }, localId: id);
-      expect((result as SyncApplied).localId, id);
-      final after = await weighRow(p.store, id);
-      expect(
-        [after['weight_kg'], after['revision']],
-        ['heavy', before['revision']],
-      );
-      expect(day, isNotEmpty);
+      final missing = newId();
+      await localWrite(p.store, RecordKind.bodyweight, missing, {
+        'date': '2026-03-05',
+        'weight_kg': null,
+      });
+      final built = (await p.built(SyncLocalKind.bodyweight, missing))!;
+      expect(built.body['weight_kg'], isNull);
+      expect(schemaProblems('bodyweight', built.body), isEmpty);
     });
 
     test('E-A28 one local row speaks for a day: the live one, else the most '

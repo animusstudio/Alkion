@@ -8,14 +8,16 @@ import '../engine/body_format.dart';
 import '../engine/sync_api.dart';
 import '../engine/sync_storage.dart';
 import 'measure_support.dart';
+import 'record_body_support.dart' show UnsendableRecord;
 
 /// The weigh-ins (`bodyweight`, `alkion-bodyweight` version 1, protocol 7.4).
 ///
 /// The wire ID is the local calendar day. The store holds each weight as
 /// exact decimal text in kilograms (the display unit only changes how the
 /// add-weight sheet reads and shows it), so the body carries that text
-/// verbatim: no number, no conversion, no rounding anywhere. A weight the
-/// store holds as empty, missing or not a decimal travels as null.
+/// verbatim: no number, no conversion, no rounding anywhere. A missing
+/// weight travels as null; text that is not a decimal (also empty text)
+/// makes the record unsendable, so it is never sent as something else.
 ///
 /// The store may hold several rows for one day (a weigh-in logged, deleted
 /// and logged again, or old imports). The row that speaks for the day is the
@@ -59,9 +61,11 @@ final class BodyweightFormat implements SyncBodyFormat<LocalTransaction> {
   /// The weight as the body carries it.
   static String? _weightOf(Map<String, dynamic> row) {
     final weight = row['weight_kg'];
-    return weight is String && ExactDecimal.tryParse(weight) != null
-        ? weight
-        : null;
+    if (weight == null) return null;
+    if (weight is String && ExactDecimal.tryParse(weight) != null) {
+      return weight;
+    }
+    throw const UnsendableRecord('the weight');
   }
 
   static Map<String, Object?> _bodyOf(String date, Map<String, dynamic> row) {
@@ -175,9 +179,8 @@ final class BodyweightFormat implements SyncBodyFormat<LocalTransaction> {
       if (oldDate != null &&
           oldDate == date &&
           (old['deleted'] == 1) == record.deleted &&
-          sameBody(_bodyOf(oldDate, old), body)) {
-        // The row already says this (an echo, or a weight it holds as
-        // invalid text that travels as null): its stored text stays.
+          echoes(() => _bodyOf(oldDate, old), body)) {
+        // The row already says this (an echo): its stored text stays.
         return SyncApplied(localId!);
       }
     }

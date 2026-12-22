@@ -10,6 +10,7 @@ import '../../domain/local_action.dart';
 import '../../store/local_store.dart';
 import '../engine/body_format.dart';
 import '../engine/canonical_json.dart';
+import 'record_body_support.dart' show UnsendableRecord;
 
 // What the three measure formats (weigh-ins, goals, settings) share: the
 // strict checks of a body's envelope and times, the choice of the one local
@@ -49,16 +50,37 @@ bool isRecordedTime(Map<String, Object?> body) {
   return value == null || (value is String && characters(value) <= 64);
 }
 
-/// The stored creation time of a row as a body may carry it, or null when
-/// the row has none or it is longer than the protocol allows.
+/// The stored creation time of a row as a body carries it, or null when the
+/// row has none. Text the protocol cannot carry (not text, or longer than 64
+/// characters) makes the record unsendable rather than dropping it.
 String? recordedTimeOf(Map<String, dynamic> row) {
   final value = row['created_at'];
-  return value is String && characters(value) <= 64 ? value : null;
+  if (value == null) return null;
+  if (value is String && characters(value) <= 64) return value;
+  throw const UnsendableRecord('created_at');
 }
 
 /// Whether two bodies are the same JSON value.
 bool sameBody(Map<String, Object?> a, Map<String, Object?> b) =>
     canonicalJson(a, strict: false) == canonicalJson(b, strict: false);
+
+/// Whether the body a stored row reads as ([stored]) already says what a
+/// server [body] says: the same JSON value, where an explicit null
+/// `created_at` says the same as none. A row that cannot be read as a body
+/// says nothing.
+bool echoes(Map<String, Object?> Function() stored, Map<String, Object?> body) {
+  final Map<String, Object?> mine;
+  try {
+    mine = stored();
+  } on UnsendableRecord {
+    return false;
+  }
+  Map<String, Object?> plain(Map<String, Object?> b) =>
+      b.containsKey('created_at') && b['created_at'] == null
+      ? ({...b}..remove('created_at'))
+      : b;
+  return sameBody(plain(mine), plain(body));
+}
 
 final _epoch = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
 

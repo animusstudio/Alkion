@@ -178,7 +178,7 @@ final class GoalFormat implements SyncBodyFormat<LocalTransaction> {
         old['muscle'] == muscle &&
         (old['deleted'] == 1) == record.deleted &&
         _wireOf(old) != null &&
-        sameBody(_bodyOf(old), body)) {
+        echoes(() => _bodyOf(old), body)) {
       return SyncApplied(localId!);
     }
     final id = old == null ? newLocalId() : localId!;
