@@ -8,6 +8,7 @@ import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/l10n/app_localizations.dart';
+import 'package:alkion/session/catalog_set_values_editor.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:alkion/ui/catalog_history_editor.dart';
 import 'package:alkion/units/unit_service.dart';
@@ -40,7 +41,7 @@ CatalogSetEvidence _evidence({bool valid = true}) => CatalogSetEvidence(
       : const {},
 );
 
-LoggedSet _row(String id) => LoggedSet(
+LoggedSet _row(String id, {CatalogSetEvidence? evidence}) => LoggedSet(
   id: id,
   localRevision: 1,
   workoutRevision: 4,
@@ -52,13 +53,14 @@ LoggedSet _row(String id) => LoggedSet(
   isTopSet: false,
   isPr: false,
   blockId: 'block',
-  catalog: _evidence(),
+  catalog: evidence ?? _evidence(),
 );
 
 /// Records prepared inputs; commits fail while [failure] is set.
 class _Repository implements SessionRepository {
   final prepared = <Map<String, Object?>>[];
   final committed = <String>[];
+  final edited = <CatalogSetEvidence>[];
   Object? failure;
 
   PreparedDomainAction _prepare(int base, Map<String, Object?> input) {
@@ -93,10 +95,13 @@ class _Repository implements SessionRepository {
     required CatalogSetEvidence evidence,
     String? operationId,
     List<OperationDependency> dependencies = const [],
-  }) => _prepare(workoutRevision, {
-    'mode': 'edit',
-    'set': {'id': setId, 'base': setRevision},
-  });
+  }) {
+    edited.add(evidence);
+    return _prepare(workoutRevision, {
+      'mode': 'edit',
+      'set': {'id': setId, 'base': setRevision},
+    });
+  }
 
   @override
   Future<LocalActionResult> commitPrepared(PreparedDomainAction intent) async {
@@ -257,6 +262,24 @@ void main() {
       expect(find.text(l.historyNotSavedWillRetry), findsOneWidget);
     });
   }
+
+  testWidgets('supersets and drop sets A2: a changed value keeps the drops of '
+      'the set', (tester) async {
+    final repository = _Repository();
+    final set = _evidence();
+    await open(tester, repository, [
+      _row('a', evidence: set.withDrops([set.metrics])),
+    ]);
+    tester
+        .widget<CatalogSetValuesEditor>(find.byType(CatalogSetValuesEditor))
+        .onMetricChanged('repetitions', '6', 'count');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    final saved = repository.edited.single;
+    expect(saved.metrics['repetitions']!.raw, '6');
+    expect(saved.drops.single['repetitions']!.raw, '8');
+  });
 
   testWidgets('rows are numbered among the sets that stay', (tester) async {
     setPhone(tester, width: 412, height: 2400);

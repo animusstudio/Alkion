@@ -229,6 +229,12 @@ final class CatalogSelectionEvidence {
       resistanceSource == 'external' &&
       loadConvention == 'reported_mass';
 
+  /// Whether a set of this selection can have drops: it records a load and
+  /// repetitions (supersets and drop sets S9).
+  bool get offersDrops =>
+      profile.metrics.contains('reported_load') &&
+      profile.metrics.contains('repetitions');
+
   /// What sets are compared by: last values, best loads, PRs and progress
   /// lines (saved data across catalogs D1). Two selections of one setup share
   /// it while the exercise itself is unchanged, whichever catalog bundle each
@@ -454,35 +460,86 @@ final class CatalogMetricEvidence {
   }
 }
 
+/// The most drops one set holds (supersets and drop sets S1).
+const maxCatalogDrops = 20;
+
 final class CatalogSetEvidence {
+  /// Evidence of a new set. To change the values of a set that exists, use
+  /// [withMetrics], which keeps its [drops].
   CatalogSetEvidence({
     required this.selection,
     required Map<String, CatalogMetricEvidence> metrics,
-  }) : metrics = Map.unmodifiable(metrics) {
-    if (metrics.keys.any((key) => !selection.profile.metrics.contains(key))) {
-      throw const FormatException('Metric outside measurement policy');
+    List<Map<String, CatalogMetricEvidence>> drops = const [],
+  }) : metrics = Map.unmodifiable(metrics),
+       drops = List.unmodifiable([
+         for (final drop in drops)
+           Map<String, CatalogMetricEvidence>.unmodifiable(drop),
+       ]) {
+    if (drops.length > maxCatalogDrops) {
+      throw const FormatException('Too many drops');
     }
-    for (final entry in metrics.entries) {
-      entry.value.validate(entry.key);
+    for (final part in [metrics, ...drops]) {
+      if (part.keys.any((key) => !selection.profile.metrics.contains(key))) {
+        throw const FormatException('Metric outside measurement policy');
+      }
+      for (final entry in part.entries) {
+        entry.value.validate(entry.key);
+      }
     }
   }
   final CatalogSelectionEvidence selection;
+
+  /// The set's own values, without its [drops].
   final Map<String, CatalogMetricEvidence> metrics;
-  bool get validForLogging =>
-      selection.profile.requiredMetrics.every(
-        (key) => metrics[key]?.state == ValueState.valid,
-      ) &&
-      selection.profile.optionalMetrics.every(
-        (key) =>
-            metrics[key] == null ||
-            const {
-              ValueState.valid,
-              ValueState.missing,
-              ValueState.empty,
-            }.contains(metrics[key]!.state),
-      );
-  Map<String, Object?> get _metricsJson => {
-    for (final entry in metrics.entries) entry.key: entry.value.toJson(),
+
+  /// The lighter parts done right after the set, in order, each its values
+  /// by metric as [metrics] holds the set's. They count for lifted weight
+  /// only ([catalogLiftedParts]); sets, top sets, records and last values
+  /// read [metrics].
+  final List<Map<String, CatalogMetricEvidence>> drops;
+
+  /// This set with [metrics] as its own values. It keeps its drops.
+  CatalogSetEvidence withMetrics(Map<String, CatalogMetricEvidence> metrics) =>
+      CatalogSetEvidence(selection: selection, metrics: metrics, drops: drops);
+
+  /// This set with [drops] in place of its drops.
+  CatalogSetEvidence withDrops(
+    List<Map<String, CatalogMetricEvidence>> drops,
+  ) => CatalogSetEvidence(selection: selection, metrics: metrics, drops: drops);
+
+  /// Whether the set's own values can be logged. Each drop is its own part:
+  /// see [validPart].
+  bool get validForLogging => validPart(metrics);
+
+  /// Whether [part], this set's [metrics] or one of its [drops], can be
+  /// logged: every required metric is valid and no optional one is invalid.
+  bool validPart(Map<String, CatalogMetricEvidence> part) =>
+      selection.profile.metrics.every((key) => _loggable(part, key));
+
+  bool _loggable(Map<String, CatalogMetricEvidence> part, String key) {
+    final metric = part[key];
+    return selection.profile.requiredMetrics.contains(key)
+        ? metric?.state == ValueState.valid
+        : metric == null ||
+              const {
+                ValueState.valid,
+                ValueState.missing,
+                ValueState.empty,
+              }.contains(metric.state);
+  }
+
+  static Map<String, Object?> _partJson(
+    Map<String, CatalogMetricEvidence> part,
+  ) => {for (final entry in part.entries) entry.key: entry.value.toJson()};
+
+  /// `metrics`, and `drops` only when the set has any, so every other set
+  /// keeps its bytes.
+  Map<String, Object?> get _partsJson => {
+    'metrics': _partJson(metrics),
+    if (drops.isNotEmpty)
+      'drops': [
+        for (final drop in drops) {'metrics': _partJson(drop)},
+      ],
   };
 
   /// The self-contained form, `alkion-catalog-set` version 1, which embeds
@@ -493,11 +550,11 @@ final class CatalogSetEvidence {
     'format': 'alkion-catalog-set',
     'version': 1,
     'selection': selection.toJson(),
-    'metrics': _metricsJson,
+    ..._partsJson,
   };
 
   /// The stored form, `alkion-catalog-set` version 2 (storage footprint D2):
-  /// the metrics exactly as version 1 holds them, and the selection by its
+  /// the metrics and drops exactly as version 1 holds them, and the selection by its
   /// [CatalogSelectionEvidence.digest], whose selection pin holds it once
   /// per profile (D1). Intents carry this object (D3) beside the selections
   /// it names (D4); `sets.catalog_set_bytes` keeps its [storedBytes].
@@ -505,7 +562,7 @@ final class CatalogSetEvidence {
     'format': 'alkion-catalog-set',
     'version': 2,
     'selectionDigest': selection.digest,
-    'metrics': _metricsJson,
+    ..._partsJson,
   };
 
   /// The canonical bytes of [toStoredJson].
@@ -519,14 +576,35 @@ final class CatalogSetEvidence {
         ),
       );
 
+  /// The `drops` of [json], none when it has no such member. Anything but a
+  /// list of objects that hold `metrics` alone is malformed.
+  static List<Map<String, CatalogMetricEvidence>> _dropsFrom(
+    Map<String, dynamic> json,
+  ) {
+    if (!json.containsKey('drops')) return const [];
+    final drops = json['drops'];
+    if (drops is! List || drops.length > maxCatalogDrops) {
+      throw const FormatException('Malformed drops');
+    }
+    return [
+      for (final value in drops)
+        () {
+          final drop = catalogEvidenceObject(value);
+          catalogEvidenceKeys(drop, {'metrics'});
+          return _metricsFrom(drop['metrics']);
+        }(),
+    ];
+  }
+
   /// Version 1 evidence, which embeds its selection.
   factory CatalogSetEvidence.fromJson(Map<String, dynamic> json) {
-    _envelope(json, 'alkion-catalog-set', {'selection', 'metrics'});
+    _envelope(json, 'alkion-catalog-set', {'selection', 'metrics', 'drops'});
     return CatalogSetEvidence(
       selection: CatalogSelectionEvidence.fromJson(
         catalogEvidenceObject(json['selection']),
       ),
       metrics: _metricsFrom(json['metrics']),
+      drops: _dropsFrom(json),
     );
   }
 
@@ -543,6 +621,7 @@ final class CatalogSetEvidence {
       'version',
       'selectionDigest',
       'metrics',
+      'drops',
     });
     final digest = json['selectionDigest'];
     if (json['format'] != 'alkion-catalog-set' ||
@@ -558,6 +637,7 @@ final class CatalogSetEvidence {
     return CatalogSetEvidence(
       selection: resolved,
       metrics: _metricsFrom(json['metrics']),
+      drops: _dropsFrom(json),
     );
   }
 }
@@ -744,28 +824,29 @@ bool sameCatalogCompatibilityKey(String a, String b) {
 
 /// An edit may retain unavailable evidence, but cannot author a new invalid
 /// quantity by passing a display fallback through a correction/replace action.
+/// A drop retains what any drop of [previous] held, because deleting one moves
+/// those after it.
 bool catalogLoggingChangeAllowed(
   CatalogSetEvidence next, {
   CatalogSetEvidence? previous,
 }) {
-  for (final key in next.selection.profile.metrics) {
-    final metric = next.metrics[key];
-    final accepted = next.selection.profile.requiredMetrics.contains(key)
-        ? metric?.state == ValueState.valid
-        : metric == null ||
-              const {
-                ValueState.valid,
-                ValueState.missing,
-                ValueState.empty,
-              }.contains(metric.state);
-    if (accepted) continue;
-    if (previous == null ||
-        jsonEncode(metric?.toJson()) !=
-            jsonEncode(previous.metrics[key]?.toJson())) {
-      return false;
-    }
+  bool retained(
+    Map<String, CatalogMetricEvidence> part,
+    Map<String, CatalogMetricEvidence> before,
+  ) => next.selection.profile.metrics.every(
+    (key) =>
+        next._loggable(part, key) ||
+        jsonEncode(part[key]?.toJson()) == jsonEncode(before[key]?.toJson()),
+  );
+  if (!next.validForLogging &&
+      (previous == null || !retained(next.metrics, previous.metrics))) {
+    return false;
   }
-  return true;
+  return next.drops.every(
+    (drop) =>
+        next.validPart(drop) ||
+        (previous?.drops.any((before) => retained(drop, before)) ?? false),
+  );
 }
 
 Map<String, Object?> catalogTargetsJson(

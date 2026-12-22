@@ -409,18 +409,15 @@ class _CatalogHistoryEditorState extends State<CatalogHistoryEditor>
                                           text,
                                           quantityUnit,
                                         ) => _edit(row, () {
-                                          row.evidence = CatalogSetEvidence(
-                                            selection: row.evidence.selection,
-                                            metrics: {
-                                              ...row.evidence.metrics,
-                                              metric:
-                                                  CatalogMetricEvidence.fromInput(
-                                                    text,
-                                                    metric: metric,
-                                                    unit: quantityUnit,
-                                                  ),
-                                            },
-                                          );
+                                          row.evidence = row.evidence.withMetrics({
+                                            ...row.evidence.metrics,
+                                            metric:
+                                                CatalogMetricEvidence.fromInput(
+                                                  text,
+                                                  metric: metric,
+                                                  unit: quantityUnit,
+                                                ),
+                                          });
                                           row.changed = true;
                                           row.touched.add(metric);
                                         }),

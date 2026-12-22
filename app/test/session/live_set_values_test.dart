@@ -406,6 +406,60 @@ void main() {
     });
   });
 
+  test(
+    'supersets and drop sets A2: every change of a set keeps its drops: a '
+    'typed value, a carried log, a unit change and a reopened draft',
+    () async {
+      final b = _built('dropped', work: 3, warm: 0);
+      final c = _seeded([b]);
+      final drops = [
+        {
+          'reported_load': _v('reported_load', '30'),
+          'repetitions': _v('repetitions', '7'),
+        },
+      ];
+      // The sets as they opened, marks included, each with a drop.
+      for (final (index, set) in b.workingSets.indexed) {
+        b.workingSets[index] = SetState(
+          id: set.id,
+          weightKg: 0,
+          reps: 0,
+          rir: null,
+          isWarmup: false,
+          done: false,
+          catalog: set.catalog!.withDrops(drops),
+          catalogOrigins: set.catalogOrigins,
+        );
+      }
+      void expectKept() {
+        for (final set in b.workingSets) {
+          expect(
+            jsonEncode([
+              for (final d in set.catalog!.drops) d['reported_load'],
+            ]),
+            jsonEncode([drops.single['reported_load']]),
+          );
+        }
+      }
+
+      c.loadUnit = 'lb';
+      expect(_raw(b.workingSets.last)['reported_load'], '0 lb');
+      expectKept();
+      _logTyped(c, b.workingSets.first, '40', '10');
+      expect(_raw(b.workingSets.first)['reported_load'], '40 kg');
+      expect(_raw(b.workingSets.last)['reported_load'], '40 kg');
+      expectKept();
+      final reread = SetState.fromJson(
+        jsonDecode(jsonEncode(b.workingSets.last.toJson()))
+            as Map<String, dynamic>,
+      );
+      expect(
+        reread.catalog!.storedBytes,
+        b.workingSets.last.catalog!.storedBytes,
+      );
+    },
+  );
+
   group('A2 carry forward', () {
     test('a logged set carries its values to the untouched pending sets of '
         'its kind and to a set added later; a touched set keeps its own', () {

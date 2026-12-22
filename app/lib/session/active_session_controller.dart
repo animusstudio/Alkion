@@ -1232,7 +1232,7 @@ class ActiveSessionController extends ChangeNotifier {
           for (final metric in absent)
             if (opening.metrics[metric] case final value?) metric: value,
         };
-        set._open(CatalogSetEvidence(selection: selection, metrics: metrics), {
+        set._open(evidence.withMetrics(metrics), {
           ...set._origins,
           for (final metric in absent)
             if (opening.origins[metric] case final origin?) metric: origin,
@@ -1295,17 +1295,14 @@ class ActiveSessionController extends ChangeNotifier {
           continue;
         }
         set._open(
-          CatalogSetEvidence(
-            selection: evidence.selection,
-            metrics: {
-              ...evidence.metrics,
-              'reported_load': CatalogMetricEvidence.fromInput(
-                '0',
-                metric: 'reported_load',
-                unit: unit,
-              ),
-            },
-          ),
+          evidence.withMetrics({
+            ...evidence.metrics,
+            'reported_load': CatalogMetricEvidence.fromInput(
+              '0',
+              metric: 'reported_load',
+              unit: unit,
+            ),
+          }),
           Map.of(set._origins),
         );
         changed = true;
@@ -2513,20 +2510,17 @@ class ActiveSessionController extends ChangeNotifier {
   }) {
     final evidence = set.catalog;
     if (evidence == null) throw const StoreException('catalog_set_required');
-    set.catalog = CatalogSetEvidence(
-      selection: evidence.selection,
-      metrics: {
-        ...evidence.metrics,
-        metric: CatalogMetricEvidence.fromInput(
-          text,
-          metric: metric,
-          unit:
-              unit ??
-              evidence.metrics[metric]?.unit ??
-              CatalogMetricEvidence.defaultUnit(metric),
-        ),
-      },
-    );
+    set.catalog = evidence.withMetrics({
+      ...evidence.metrics,
+      metric: CatalogMetricEvidence.fromInput(
+        text,
+        metric: metric,
+        unit:
+            unit ??
+            evidence.metrics[metric]?.unit ??
+            CatalogMetricEvidence.defaultUnit(metric),
+      ),
+    });
     set.catalogTouched = true;
     if (asValueChange) {
       valueChanged(set);
@@ -2688,10 +2682,7 @@ class ActiveSessionController extends ChangeNotifier {
         changed = true;
       }
       if (changed) {
-        set._open(
-          CatalogSetEvidence(selection: current.selection, metrics: metrics),
-          origins,
-        );
+        set._open(current.withMetrics(metrics), origins);
       }
     }
   }

@@ -247,6 +247,8 @@ final class WorkoutBodyFormat
           context != null &&
           evidence.selection.exerciseId == exercise &&
           evidence.selection.contextId == context &&
+          // `measurements` cannot say drops: such a set travels whole.
+          evidence.drops.isEmpty &&
           metricsExpressible(evidence.metrics)) {
         wireSelection = names.selectionToWire(evidence.selection);
         if (wireSelection['exerciseId'] != wire) wireSelection = null;
