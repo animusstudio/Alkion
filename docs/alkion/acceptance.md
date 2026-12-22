@@ -6,6 +6,25 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Clear live exercises, a new ruler, a flat Today hero and the waves: host checks, 2026-12-22
+
+[Plan](../plans/2026-12-22-live-today-waves.md) T1 to T4, branch
+`feat/live-today-waves-20261222` (baseline `a8ee89a4`), code at `be44306f`. Commits and
+reviews per task are in the plan's task state.
+
+- PASS on the host at `be44306f`: `make -C app test` (5,904 passed, 3 skipped),
+  `make -C app analyze`, `make -C app format`.
+- What was checked: live exercises are told apart by a hairline of at least 1.7:1 with no
+  fill, and the header is see-through with nothing scrolling behind it (A1 to A3); Today
+  shows no card, "Est. time" or "Last", and up to four muscles as dot bars (A4, A5); no
+  overflow at 320 dp and 2.0 text in English, Italian, German and Spanish (A6); one
+  background on every screen of A7; the default accent, normal and dim text keep 4.5:1 over
+  the brightest dot, and reduced motion holds the waves still (A8); the ruler's labels change
+  without a jump, its marks are real values, the unit shows once, and the change since last
+  time is shown for working sets only (A10, A11).
+- Limits: host only. The phone record (A9), the native body figure on the waves and the
+  recovery of a lost image on resume are not checked yet.
+
 ## Live workout fixes from the first real workout: host checks, 2026-12-21
 
 [Plan](../plans/2026-12-18-live-workout-usability.md) T1 to T3, branch

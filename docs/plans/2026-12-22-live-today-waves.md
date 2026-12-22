@@ -73,4 +73,19 @@ T1 and T3 run side by side (disjoint files), T2 follows T1; T4 comes after them,
 
 ## Task state
 
-Proposed on 2026-12-22; the ruler (D10) and the stronger live header added the same day at the owner's word. Later that day the owner turned down the open gap, the opaque sections and the ruler's band, and asked for quieter live waves: D1, D5 and D10 follow. Approved the same day. Next: T1 and T3 side by side.
+Proposed on 2026-12-22; the ruler (D10) and the stronger live header added the same day at the owner's word. Later that day the owner turned down the open gap, the opaque sections and the ruler's band, and asked for quieter live waves: D1, D5 and D10 follow. Approved the same day.
+
+| Task | State | Commits | Review |
+| --- | --- | --- | --- |
+| T1 Live sections and header | Done | `f7c4eb97`, `646c70fd` to `6b5dc51c` | PASS with findings, fixed |
+| T2 Ruler | Done | `bba7f1d1`, the same fixes, `0a296e76`, `e138e5f9` | PASS with findings, fixed |
+| T3 Today hero | Done | `8c28a418`, `70d4716a`, `e152de21`, `20eec975` | PASS with findings, fixed |
+| T4 Waves | Done | `3caa90ae`, `95031fb5`, `9b69dbea`, `28b3ebe9` | PASS with findings, fixed |
+| T5 Phone record | Open | | |
+| T6 Docs | Done but for the T5 record | | docs only |
+
+- `make -C app test` at `be44306f`: 5,904 passed, 3 skipped, 0 failed. `make -C app analyze`: no issues. `make -C app format`: no change. The re-check of the last fixes (`e35139a3..be44306f`): PASS.
+- Beyond the plan: the ruler could show one value and log its neighbour when it was stopped in mid-move (`646c70fd`, `0a296e76`); and a warm-up is not compared with the last working set.
+- Accepted: at 320 x 568 dp and text scale 2.0, +30s and Skip start partly below the live header; accent text in a light theme with a non-default accent reads at 3.8:1 to 4.2:1 over the brightest dot (A8 covers the default accent); battery saver switched on while the app is open counts from the next resume.
+
+Next: T5 on the owner's phone (the see-through figure or `ALKION_FIGURE_FADE=1`, and 10, 5 or 2 steps a second), then the two build switches become plain values and the unused `WCard` goes.
