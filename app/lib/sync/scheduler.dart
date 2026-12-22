@@ -368,7 +368,9 @@ final class SyncScheduler {
                 : SyncSchedulerPhase.idle,
             pause: _externalPause,
             last: last,
-            lastSuccessAt: now,
+            // A cycle that left pages unread has not synced yet: the time
+            // of the last success stays as it was.
+            lastSuccessAt: report.more ? _state.lastSuccessAt : now,
           ),
         );
         if (_externalPause == null) _plan(interval, SyncTrigger.periodic);

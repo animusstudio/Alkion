@@ -374,6 +374,21 @@ void main() {
       expect(runner.cycles, hasLength(3 + 1 + SyncScheduler.maxReadingOn));
       expect(scheduler.state.phase, SyncSchedulerPhase.idle);
     });
+
+    test('a cycle that left pages unread is not a success time', () async {
+      runner.script.addAll(
+        List.filled(
+          SyncScheduler.maxReadingOn + 1,
+          const SyncRunReport(SyncCycleOutcome.completed, more: true),
+        ),
+      );
+      scheduler.start();
+      await settle();
+      expect(scheduler.state.phase, SyncSchedulerPhase.idle);
+      expect(scheduler.state.lastSuccessAt, isNull);
+      await scheduler.syncNow();
+      expect(scheduler.state.lastSuccessAt, isNotNull);
+    });
   });
 
   group('E-A5 pause', () {
