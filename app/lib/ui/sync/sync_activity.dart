@@ -185,9 +185,11 @@ final class _Following extends ChangeNotifier
 
 /// The notes of every record [status] marks, with the server's own text of
 /// a rejection, and the records whose shown version came from the server
-/// after both sides changed them (E-A18): the last answer to this phone's
-/// change was `merged` or `superseded`, the phone adopted that version, and
-/// nothing was edited since. Setting keys this app does not know are left
+/// while a version of the phone's own was lost (E-A18): the newest revision
+/// is the server's, nothing was edited since, and the phone's own newest
+/// revision of a row differs and was never taken by the server as it was
+/// (no `applied` answer to a change built from it). That covers `merged`
+/// and `superseded` answers and Use the server's version. Setting keys this app does not know are left
 /// out, as are copies kept aside with no local record to show them on.
 Future<List<SyncRecordNotes>> syncRecordNotes<D>(
   SyncEngine<D> engine,
@@ -221,28 +223,61 @@ Future<List<SyncRecordNotes>> syncRecordNotes<D>(
     found.putIfAbsent((mark.collection, mark.wireId), () => (local, []));
     found[(mark.collection, mark.wireId)]!.$2.add(note);
   }
+  // The phone's own revisions the server took as they were.
+  final accepted = <LocalRevision>{};
   final last = <(SyncCollection, String), FrozenChange>{};
   for (final change in await sync.changes(
     account,
     states: const {SyncChangeState.answered},
   )) {
     last[(change.collection, change.wireId)] = change;
+    if (_json(change.answer)?['result'] == 'applied') {
+      accepted.addAll(change.localRevisions);
+    }
   }
-  for (final MapEntry(key: ref, value: change) in last.entries) {
-    final answer = _json(change.answer);
-    final result = answer?['result'];
-    if (result != 'merged' && result != 'superseded') continue;
-    final state = await sync.record(account, ref.$1, ref.$2);
-    final local = state?.local;
-    if (state == null || local == null || !shown(local)) continue;
-    final record = answer!['record'];
-    if (record is! Map || record['version'] != state.serverVersion) continue;
-    if (await sync.openChange(account, ref.$1, ref.$2) != null) continue;
-    if (await sync.serverCopyOf(local) == null) continue;
+  void updated(
+    (SyncCollection, String) ref,
+    SyncLocalRecord local,
+    DateTime? since,
+  ) {
     found.putIfAbsent(ref, () => (local, []));
-    found[ref]!.$2.add(
-      SyncNote(SyncNoteKind.updatedFromServer, since: change.answeredAt),
-    );
+    found[ref]!.$2.add(SyncNote(SyncNoteKind.updatedFromServer, since: since));
+  }
+
+  for (final state in await sync.records(account)) {
+    final local = state.local;
+    final ref = (state.collection, state.wireId);
+    if (local == null || !shown(local)) continue;
+    if (await sync.openChange(account, ref.$1, ref.$2) != null) continue;
+    final copy = await sync.serverCopyOf(local);
+    if (copy == null) continue;
+    if (local.kind == SyncLocalKind.setting) {
+      // A setting's history names its own origins: noted only after its
+      // change came back merged or superseded.
+      final answer = _json(last[ref]?.answer);
+      final record = answer?['record'];
+      if ((answer?['result'] == 'merged' ||
+              answer?['result'] == 'superseded') &&
+          record is Map &&
+          record['version'] == state.serverVersion) {
+        updated(ref, local, last[ref]?.answeredAt);
+      }
+      continue;
+    }
+    // A server copy replaced a version of the phone's own that the server
+    // never took as it was: a merged or superseded answer, or Use the
+    // server's version over a rejected or unsent edit. Restore my version
+    // brings it back.
+    var lost = false;
+    for (final row in await sync.revisionsOf(local)) {
+      final own = await sync.latestOwnRevision(row.kind, row.id);
+      if (own == null || own == row.revision) continue;
+      if (!accepted.contains(LocalRevision(row.kind, row.id, own))) {
+        lost = true;
+        break;
+      }
+    }
+    if (lost) updated(ref, local, state.settledAt);
   }
   return [
     for (final MapEntry(key: ref, value: (local, notes)) in found.entries)

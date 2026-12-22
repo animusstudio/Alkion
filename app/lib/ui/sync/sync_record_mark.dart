@@ -195,6 +195,16 @@ Future<void> showSyncRecordSheet(
     await confirmSendEverythingAgain(context, activity);
     return;
   }
+  if (choice == _Action.useServer) {
+    // The phone's version is replaced: ask first, and say it comes back.
+    final confirmed = await showWConfirm(
+      context,
+      title: l.syncUseServerVersionTitle,
+      message: l.syncUseServerVersionBody,
+      confirmLabel: l.syncUseServerVersion,
+    );
+    if (confirmed != true || !context.mounted) return;
+  }
   final outcome = choice == _Action.useServer
       ? await activity.useServerVersion(notes)
       : await activity.restoreMyVersion(notes);
@@ -205,12 +215,14 @@ void _outcome(BuildContext context, SyncRecordActionOutcome outcome) {
   final l = AppLocalizations.of(context);
   final text = switch (outcome) {
     SyncRecordActionOutcome.done => null,
-    SyncRecordActionOutcome.pendingChange => l.syncActionBusy,
     SyncRecordActionOutcome.noServerRecord => l.syncActionNoServerRecord,
     SyncRecordActionOutcome.refused => l.syncActionRefused,
     SyncRecordActionOutcome.nothingToRestore => l.syncActionNothingToRestore,
     SyncRecordActionOutcome.unknownRecord ||
     SyncRecordActionOutcome.failed => l.syncActionFailed,
+    // A change without an answer, a cycle running, or the record open in
+    // an editor or a workout: it can be done a little later.
+    _ => l.syncActionBusy,
   };
   if (text != null) showWToast(context, text, error: true);
 }

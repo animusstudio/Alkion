@@ -103,6 +103,73 @@ void main() {
     );
   });
 
+  test('E-A7 E-A18 after a rejection, Use the server\'s version shows '
+      'Updated from the server, and Restore my version brings the phone\'s '
+      'version back', () async {
+    final (a, b, chest) = await pair();
+    await b.editTarget((await b.targetOf('chest'))!['id'] as String, {
+      'target_sets': 12,
+    });
+    await b.synced();
+    await a.editTarget(chest, {'target_sets': 11});
+    a.api.reject[wire('chest')] = {'reason': 'not_allowed'};
+    await a.synced();
+    expect((await described(a)).first, startsWith('rejected $chest'));
+
+    expect(
+      await a.engine.useServerVersion(SyncCollection.exercises, wire('chest')),
+      SyncRecordActionOutcome.done,
+    );
+    expect((await a.row('muscle_targets', chest))!['target_sets'], 12);
+    expect(await described(a), ['updatedFromServer $chest null null']);
+
+    expect(
+      await a.engine.restoreMyVersion(SyncCollection.exercises, wire('chest')),
+      SyncRecordActionOutcome.done,
+    );
+    expect((await a.row('muscle_targets', chest))!['target_sets'], 11);
+    expect(await described(a), isEmpty);
+  });
+
+  test('E-A18 after a copy kept aside, Use the server\'s version over an '
+      'unsent edit shows Updated from the server until restored', () async {
+    final (a, b, chest) = await pair();
+    await b.editTarget((await b.targetOf('chest'))!['id'] as String, {
+      'target_sets': 14,
+    });
+    await b.synced();
+    a.busy = (local) => local.id == chest;
+    expect((await a.synced()).keptAside, 1);
+    a.busy = null;
+    // Edited on the phone; the next cycle has not read it yet.
+    await a.editTarget(chest, {'target_sets': 13});
+    expect(
+      await a.engine.useServerVersion(SyncCollection.exercises, wire('chest')),
+      SyncRecordActionOutcome.done,
+    );
+    expect((await a.row('muscle_targets', chest))!['target_sets'], 14);
+    expect(await described(a), ['updatedFromServer $chest null null']);
+
+    expect(
+      await a.engine.restoreMyVersion(SyncCollection.exercises, wire('chest')),
+      SyncRecordActionOutcome.done,
+    );
+    expect((await a.row('muscle_targets', chest))!['target_sets'], 13);
+    expect(await described(a), isEmpty);
+  });
+
+  test('a server copy over a version the server already took is not '
+      'noted', () async {
+    final (a, b, chest) = await pair();
+    await b.editTarget((await b.targetOf('chest'))!['id'] as String, {
+      'target_sets': 15,
+    });
+    await b.synced();
+    expect((await a.synced()).downloaded, 1);
+    expect((await a.row('muscle_targets', chest))!['target_sets'], 15);
+    expect(await described(a), isEmpty);
+  });
+
   test('E-A7 a rejection carries the server\'s own text', () async {
     final a = await phone(await serve());
     final chest = await a.target('chest', 10);

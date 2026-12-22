@@ -359,6 +359,14 @@ void main() {
       await settle(tester);
     }
 
+    /// Use the server's version from the open sheet, confirmed.
+    Future<void> useServer(WidgetTester tester) async {
+      await tester.tap(find.text(l.syncUseServerVersion));
+      await settle(tester);
+      await tester.tap(find.text(l.syncUseServerVersion).last);
+      await settle(tester);
+    }
+
     Future<void> open(WidgetTester tester, RecordKind kind) async {
       await tester.tap(find.byKey(ValueKey('sync-mark-${kind.name}-r1')));
       await settle(tester);
@@ -387,9 +395,27 @@ void main() {
         findsOneWidget,
       );
       expect(find.text(l.syncRestoreMyVersion), findsNothing);
+      await useServer(tester);
+      expect(source.calls, ['useServerVersion workouts/wire-r1']);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('E-A7 E-A18 Use the server\'s version asks first and says '
+        'the phone\'s version comes back; declined, nothing changes', (
+      tester,
+    ) async {
+      await mark(tester, const [
+        SyncNote(SyncNoteKind.rejected, reason: 'not_allowed'),
+      ]);
+      await open(tester, RecordKind.workout);
       await tester.tap(find.text(l.syncUseServerVersion));
       await settle(tester);
-      expect(source.calls, ['useServerVersion workouts/wire-r1']);
+      expect(find.text(l.syncUseServerVersionTitle), findsOneWidget);
+      expect(find.text(l.syncUseServerVersionBody), findsOneWidget);
+      await tester.tap(find.text(l.commonCancel));
+      await settle(tester);
+      expect(find.text(l.syncUseServerVersionTitle), findsNothing);
+      expect(source.calls, isEmpty);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -400,8 +426,7 @@ void main() {
       ]);
       await open(tester, RecordKind.workout);
       expect(find.text(l.syncNoteRejected), findsOneWidget);
-      await tester.tap(find.text(l.syncUseServerVersion));
-      await settle(tester);
+      await useServer(tester);
       expect(find.text(l.syncActionBusy), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });

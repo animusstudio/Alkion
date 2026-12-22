@@ -1162,5 +1162,7 @@
   "syncMergeTitle": "¿Añadir los datos de este teléfono?",
   "syncMergeBody": "Este teléfono estaba sincronizado con otra cuenta u otro servidor. ¿Añadir sus entrenamientos, su plan y otros datos a esta cuenta? Con Ahora no, no se envía nada y este teléfono se desconecta.",
   "syncMergeConfirm": "Añadir mis datos",
-  "syncMergeDecline": "Ahora no"
+  "syncMergeDecline": "Ahora no",
+  "syncUseServerVersionTitle": "¿Usar la versión del servidor?",
+  "syncUseServerVersionBody": "La versión del servidor sustituye a la tuya en este teléfono. Mientras no la edites, Recuperar mi versión trae la tuya de vuelta."
 }

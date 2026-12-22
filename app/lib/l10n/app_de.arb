@@ -1162,5 +1162,7 @@
   "syncMergeTitle": "Daten dieses Handys hinzufügen?",
   "syncMergeBody": "Dieses Handy war mit einem anderen Konto oder Server synchronisiert. Seine Workouts, seinen Plan und weitere Daten zu diesem Konto hinzufügen? Mit „Nicht jetzt“ wird nichts gesendet und dieses Handy trennt die Verbindung.",
   "syncMergeConfirm": "Meine Daten hinzufügen",
-  "syncMergeDecline": "Nicht jetzt"
+  "syncMergeDecline": "Nicht jetzt",
+  "syncUseServerVersionTitle": "Version des Servers verwenden?",
+  "syncUseServerVersionBody": "Die Version des Servers ersetzt deine auf diesem Handy. Solange du sie nicht bearbeitest, holt „Meine Version zurückholen“ deine zurück."
 }

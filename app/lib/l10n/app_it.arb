@@ -1162,5 +1162,7 @@
   "syncMergeTitle": "Aggiungere i dati di questo telefono?",
   "syncMergeBody": "Questo telefono era sincronizzato con un altro account o server. Aggiungere i suoi allenamenti, il piano e gli altri dati a questo account? Con Non ora non viene inviato nulla e questo telefono si disconnette.",
   "syncMergeConfirm": "Aggiungi i miei dati",
-  "syncMergeDecline": "Non ora"
+  "syncMergeDecline": "Non ora",
+  "syncUseServerVersionTitle": "Usare la versione del server?",
+  "syncUseServerVersionBody": "La versione del server sostituisce la tua su questo telefono. Finché non la modifichi, Ripristina la mia versione riporta la tua."
 }

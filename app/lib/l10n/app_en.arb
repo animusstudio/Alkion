@@ -2235,5 +2235,7 @@
   "syncMergeTitle": "Add this phone's data?",
   "syncMergeBody": "This phone was synced with another account or server. Add its workouts, plan and other data to this account? With Not now, nothing is sent and this phone disconnects.",
   "syncMergeConfirm": "Add my data",
-  "syncMergeDecline": "Not now"
+  "syncMergeDecline": "Not now",
+  "syncUseServerVersionTitle": "Use the server's version?",
+  "syncUseServerVersionBody": "The server's version replaces yours on this phone. Until you edit it, Restore my version brings yours back."
 }
