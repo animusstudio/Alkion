@@ -230,7 +230,11 @@ Limits:
   cannot finish a workout with it, until it is updated: update every phone before
   the first workout.
 - Two phones on different bundles can move a setup back and forth, once per new
-  use. Such a move can win over a rename made offline on the other phone.
+  use. A move changes the exercise's record, as any change does. With a server
+  that keeps whatever arrives last instead of merging, a move on one phone can
+  remove a setup made offline on the other; the sets of that setup, and its best,
+  stay. It could also win over a rename, but the app has none today: a setup gets
+  its nickname only when it is created.
 - A version 1 selection (no execution digest: a development build with an
   unassessed catalog, or a sync record written that way) compares only within its
   bundle, so a setup that moves from it starts its last values and best again.

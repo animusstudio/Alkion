@@ -1,6 +1,6 @@
 # Common exercises and shorter names in the bundled catalog
 
-2026-12-22 · Standard lane · Implemented on `feat/catalog-basics-names-final-20261222` from `e2a9e113`. **The owner has not yet approved the export pair** (its rights review passed): nothing here is published before that approval. `lib/` and `test/` paths are relative to `app/`.
+2026-12-22 · Standard lane · Implemented on `feat/catalog-basics-names-final-20261222` from `e2a9e113`. The owner approved the export pair on 2026-12-22, after its rights review passed; it is not yet published. `lib/` and `test/` paths are relative to `app/`.
 Parent: [common exercises first in catalog search](2026-12-22-catalog-search-order.md). Contract: [bundled public exercise catalog](../alkion/exercise-catalog.md).
 
 ## Outcome

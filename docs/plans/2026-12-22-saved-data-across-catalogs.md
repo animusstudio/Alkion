@@ -1,6 +1,6 @@
 # Saved data across catalog bundles
 
-2026-12-22 · Full lane · **Implemented**, final review open. The design review of 2026-12-22 passed with fixes, which are in this text. `lib/`, `test/` and `tool/` paths are relative to `app/`; line numbers are those before this plan's first code change.
+2026-12-22 · Full lane · **Implemented.** The design and code reviews of 2026-12-22 passed with fixes, which are in this text. `lib/`, `test/` and `tool/` paths are relative to `app/`; line numbers are those before this plan's first code change.
 Parent: [common exercises and shorter names](2026-12-22-catalog-basics-names.md), whose limits this plan removes before that bundle ships. Contracts: [exercise catalog](../alkion/exercise-catalog.md#saved-data-and-a-new-bundle), [storage](../alkion/storage.md), [sync protocol](../alkion/sync-protocol.md).
 
 ## Outcome
@@ -47,7 +47,7 @@ Sync bodies carry whole selections, never a key or a derived result; a downloade
 - One row, not a merge. Rows written before this change started empty, so an older one may hold more, but a favourite missing from the latest row can also be one the user removed there. The latest row is the last state the user saw.
 - The read writes nothing. The first change writes the current digest's row; older rows are never touched. So the carry is idempotent, and an earlier build finds its own row.
 - A choice whose variant the bundle lacks is left out, in this path only. Custom exercises and setups stay. A favourite marks an exercise, not evidence, so a changed variant revision keeps it.
-- The saved `labels` map has no reader and is not carried. An unreadable or newer older row is skipped and kept.
+- The saved `labels` map has no reader and is not carried. An older row that is unreadable or newer, also in a single choice, is skipped and kept, and the next older one is taken.
 - The rows are never synced (protocol 6.6) and are in backups, so an older backup restored into this build carries them too. Changes made in an earlier build after a downgrade stay in that build's row.
 
 **D5 · What may move without its pin.** Only a version 2 selection, only when the failure is `missing_pin` (never corrupt, conflicting, foreign or another namespace), and only when the variant revision, the selection's own `executionSha256` and its profile equal the current bundle's. `prepareSelectionIn` then writes what every upgrade writes: a new binding and context revision with the current bundle's pin. The old pin is not rebuilt. One shared function holds this rule and replaces `_sameExecution` (`catalog_runtime_state.dart:251`). With a pin present, today's stricter check stays.
@@ -59,9 +59,9 @@ Sync bodies carry whole selections, never a key or a derived result; a downloade
 **D6 · Plan slots and the workout start.** `resolveMusclesIn` gets an explicit mode for new use, taken by the workout start, Plan and Today: a selection that passes D5 gives the current assessment, with no recorded profile. History and Progress do not take it, so past sets show stored muscles or unknown.
 
 - A phone that joined late may hold a slot quoting a context revision it never received. At workout start such a slot uses its setup's current selection when both have the same `setupKey`, then upgrades as usual.
-- The slot itself is not rewritten. A refusal at any step keeps the recorded selection and never stops the start.
+- The slot itself is not rewritten. A refusal at any step keeps the selection the slot recorded and never stops the start.
 
-**D7 · Saved work is never refused for what this phone did not receive.** Finish, History edit and day save accept a selection when its revisions match and its pin is only missing, or when it is identical to one already stored on that set, on another set of the same workout, or on the slot it came from. Setup rename accepts a live setup without its pin. A corrupt revision, or a corrupt, conflicting or foreign pin, is refused as today. The selection is stored as it is and its muscles stay unknown. This also covers a block edited before the deferred upgrade lands (`active_session_controller.dart:1942`), a failed upgrade and drafts that already exist. Sync already stores such rows.
+**D7 · Saved work is never refused for what this phone did not receive.** Finish, History edit and day save accept a selection when its revisions match and its pin is only missing, or when it is identical to one already stored on that set, on another set of the same workout, or on the slot it came from. It also accepts a selection of which only the binding revision was never received: a revision of its setup must hold the whole selection, and the live binding must be the same exercise. The setup may have moved on since the workout took it. Setup rename accepts a live setup without its pin. A corrupt revision, or a corrupt, conflicting or foreign pin, is refused as today. The selection is stored as it is and its muscles stay unknown. This also covers a block edited before the deferred upgrade lands (`active_session_controller.dart:1942`), a failed upgrade and drafts that already exist. Sync already stores such rows.
 
 ## Acceptance
 
@@ -117,5 +117,5 @@ Rewriting or recomputing stored records, syncing favourites, rebuilding other bu
 - **Two phones on different bundles, both with this change,** can move a setup back and forth. Each move happens only on new use and adds one revision; comparison is unaffected.
 - **Existing PR marks** made while an exercise was split stay as stored, so an old mark can be lower than an earlier best.
 - **A reinstall followed by a sync** brings no pins, and the current bundle cannot rebuild earlier ones, so muscles of sets made with the earlier bundle stay unknown there. A backup restore keeps them.
-- **An automatic move can win over a rename** of the same setup made offline on another phone, as any two changes of one record can.
+- **An automatic move changes the exercise's record,** as any other change does. With a server that keeps whatever arrives last instead of merging, a move on one phone can remove a setup made offline on the other; its sets and their best stay. It could win over a rename in the same way, but the app cannot rename a setup today: a nickname is set only when the setup is created.
 - **A version 1 setup that moves to version 2** starts its last values and best again, as today; History keeps every set. Joining the two needs proof that both ran the same execution, and no bundle writes both versions, so no pinned version 2 selection of the same bundle can give it.
