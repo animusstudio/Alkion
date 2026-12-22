@@ -324,6 +324,13 @@ entries carries no meaning: a server MAY return them in any sequence, for
 example after merging parts, and an app compares two such lists by the entries'
 IDs, never by position.
 
+In `splits` and `workouts` each item also holds its `position` and each set its
+`set_number`, and an app sends them in agreement with the sequence. After a
+server merged parts they can disagree, for example a reorder on one device
+against an edit of a moved item on another. The app then shows items by
+`position` and sets by `set_number`, ties by ID, and sends the sequence in
+agreement again with its next change of the record.
+
 ### 6.3 References
 
 A split item and a workout set reference an exercise and one of its tracking
