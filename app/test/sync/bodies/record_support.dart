@@ -393,6 +393,7 @@ Future<String> catalogDay(
   String? cloneId,
   int? cloneRevision,
   String? itemId,
+  int? weekday = 2,
 }) async {
   final repo = DayTemplateRepository.local(store);
   final before = {
@@ -404,7 +405,7 @@ Future<String> catalogDay(
       DayDraft(
         name: name,
         focus: 'Synthetic focus',
-        weekday: 2,
+        weekday: weekday,
         slots: [
           SlotDraft(
             itemId: itemId,
