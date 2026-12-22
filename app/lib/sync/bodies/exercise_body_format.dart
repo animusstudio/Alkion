@@ -21,7 +21,7 @@ const _exerciseLegacy = {
   'base_weight_kg': LegacyColumn.text(),
   'plate_step_kg': LegacyColumn.text(),
   'created_by': LegacyColumn.text(),
-  'is_template': LegacyColumn.integer(absent: 0),
+  'is_template': LegacyColumn.unsetFlag(),
 };
 
 const _defaults = {
@@ -535,6 +535,11 @@ final class ExerciseBodyFormat
         selection = names.selectionToLocal(context.selection);
       } on BodyRefusal catch (refusal) {
         return refusal.refusal;
+      }
+      // A context's selection names this exercise, as the split and workout
+      // formats require of theirs.
+      if (selection.exerciseId != exercise) {
+        return const SyncApplyRefused.malformed();
       }
       rows.add((
         ref: ref,

@@ -472,10 +472,17 @@ String sendableWireId(Object? value, String what) {
 /// The kind of value a legacy column holds, and the value a body without
 /// it stands for.
 final class LegacyColumn {
-  const LegacyColumn.text() : integer = false, absent = null;
-  const LegacyColumn.integer({this.absent}) : integer = true;
+  const LegacyColumn.text() : integer = false, absent = null, onlyNull = false;
+  const LegacyColumn.integer({this.absent}) : integer = true, onlyNull = false;
+
+  /// A column whose only value besides [absent] is null: `is_template`,
+  /// which is set only on built-in template rows. Any other value is
+  /// unsendable, and a body carrying one is kept aside, so a record never
+  /// becomes a template (leaving Library and Plan and no longer syncing).
+  const LegacyColumn.unsetFlag() : integer = true, absent = 0, onlyNull = true;
   final bool integer;
   final Object? absent;
+  final bool onlyNull;
 }
 
 /// The `legacy` member of [row]: each column of [columns] whose value is
@@ -490,7 +497,8 @@ Map<String, Object?> legacyOf(
   for (final MapEntry(key: column, value: kind) in columns.entries) {
     final value = row[column];
     if (value == kind.absent) continue;
-    if (value != null && (kind.integer ? value is! int : value is! String)) {
+    if (value != null &&
+        (kind.onlyNull || (kind.integer ? value is! int : value is! String))) {
       throw UnsendableRecord('$what $column');
     }
     legacy[column] = value;
@@ -509,7 +517,11 @@ Map<String, Object?> legacyColumns(
   return {
     for (final MapEntry(key: column, value: kind) in columns.entries)
       column: legacy.containsKey(column)
-          ? (kind.integer ? bodyInt(legacy[column]) : bodyText(legacy[column]))
+          ? (kind.onlyNull && legacy[column] != null
+                ? malformedBody()
+                : kind.integer
+                ? bodyInt(legacy[column])
+                : bodyText(legacy[column]))
           : kind.absent,
   };
 }

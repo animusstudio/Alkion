@@ -15,7 +15,7 @@ import 'record_body_support.dart';
 /// stands for (`is_template` is 0 on every user's row).
 const _legacy = {
   'created_by': LegacyColumn.text(),
-  'is_template': LegacyColumn.integer(absent: 0),
+  'is_template': LegacyColumn.unsetFlag(),
 };
 
 const _targets = {
@@ -194,7 +194,12 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
       'slug': sendableText(day['slug'], 'the slug', max: 1200),
       'notes': sendableText(day['notes'], 'the notes', max: 4096),
       'focus': sendableText(day['focus'], 'the focus', max: 4096),
-      'weekday': sendableInt(weekday, 'the weekday', min: 1, max: 7),
+      // Stored 0 = Monday … 6 = Sunday; the body's weekday is ISO, 1 = Monday
+      // … 7 = Sunday (protocol 7.2). A stored value outside 0..6 is unsendable.
+      'weekday': switch (sendableInt(weekday, 'the weekday', min: 0, max: 6)) {
+        final int day => day + 1,
+        null => null,
+      },
       'position': sendableInt(day['position'], 'the position'),
       'active': sendableBool(day['is_active'], 'is_active'),
       'created_at': sendableText(day['created_at'], 'created_at', max: 64),
@@ -346,7 +351,14 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
         'slug': bodyText(object['slug'], max: 1200),
         'notes': bodyText(object['notes'], max: 4096),
         'focus': bodyText(object['focus'], max: 4096),
-        'scheduled_weekday': bodyInt(object['weekday'], min: 1, max: 7),
+        'scheduled_weekday': switch (bodyInt(
+          object['weekday'],
+          min: 1,
+          max: 7,
+        )) {
+          final int day => day - 1,
+          null => null,
+        },
         'position': bodyInt(object['position']),
         'is_active': bodyBool(object['active'])! ? 1 : 0,
         'created_at': bodyRecordedTime(object['created_at']),
