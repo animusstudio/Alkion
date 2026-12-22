@@ -1,6 +1,6 @@
 # Tests wait on what they check, not on the clock
 
-2026-12-22 · Standard lane · **Proposed, awaiting owner approval.** Branch `chore/test-real-time-waits-20261222` from main `1233df9f`. `test/` and `lib/` paths are relative to `app/`.
+2026-12-22 · Standard lane · **Approved by the owner on 2026-12-22, as the first cut of D8.** Branch `chore/test-real-time-waits-20261222` from main `1233df9f`. `test/` and `lib/` paths are relative to `app/`.
 Parent: the CI layout and rerun added on 2026-12-22 (`d005fa58`, `38cc3f37`, `d91aefd0`).
 
 ## Outcome and the observed problem
@@ -40,6 +40,8 @@ Most P1 sites (103 of the 113 files that call `settleReal`) mount through `Scree
 - **D6 Keep the four-job layout of `d005fa58`.** Four jobs of three bundles side by side end in about 6.5 to 7 minutes, as the three jobs of four did, and leave each job a spare core. T4 rewords its comment.
 - **D7 The rerun goes last.** T4 removes the rerun step of `d91aefd0` only after 10 consecutive green CI runs (main and pull requests) whose test logs show no failed attempt of any test. At the failure rate seen (7 of about 16 runs), 10 clean runs by chance are unlikely (under 1 %).
 
+- **D8 First cut (owner, 2026-12-22).** This plan converts the shared helpers and only the files seen failing, then lets CI say whether more is needed. T2 takes the five files seen failing and the shared tap helpers; T3 takes `off_ui_isolate_test.dart`. The other P1 to P3 and P6 sites and the other three stall files stay as they are. During the runs of D7, a file that shows a failed attempt is converted then, in the same way, and the count of clean runs starts again.
+
 ## Non-goals
 
 No app code change. No change to the bundle count, the isolation list or the timeouts of the test jobs. No conversion of P7 sites, no `fake_async` rewrite of store tests, no new retry.
@@ -47,9 +49,9 @@ No app code change. No change to the bundle count, the isolation list or the tim
 ## Acceptance
 
 1. The **stress load** is fixed in T1 before any change: a file under a 50 % CPU quota, alone or with copies side by side in the same scope, as needed to make the four screen files seen failing (`history_sets_retry`, `catalog_normal_app_journey`, `history_open_workout` before `38cc3f37`, `history_new_exercise`) fail at least once in 10 runs at `1233df9f`. After the change each passes 10 of 10 under it.
-2. Every other file a task changes passes 5 of 5 runs under the stress load, and its run time unconstrained is not more than 10 % above today.
-3. In a changed file no positive check and no tap follows a fixed real-time wait directly; every wait on a condition fails at its deadline with a reason that names what it waited for.
-4. The four stall files pass 10 of 10 under the stress load, and still fail when the work blocks their isolate for 300 ms (shown once with a temporary change, not committed).
+2. Every other file a task changes passes 5 of 5 runs under the stress load. The unconstrained run time of `make -C app test TEST='test/ui test/alkion/domains'` is not more than 10 % above today (store-aware ticks touch every harness file).
+3. In the five files seen failing no positive check and no tap follows a fixed real-time wait directly; every wait on a condition fails at its deadline with a reason that names what it waited for.
+4. `off_ui_isolate_test.dart` passes 10 of 10 under the stress load, and still fails when the work blocks its isolate for 300 ms (shown once with a temporary change, not committed).
 5. `make -C app analyze`, `make -C app format` and the full `make -C app test` pass once at the end.
 6. CI has no rerun step and no `dart_test.yaml` sets `retry`; the median wall time of the 10 runs of D7 is not above 7.5 minutes (about 7 today).
 
@@ -58,16 +60,16 @@ No app code change. No change to the bundle count, the isolation list or the tim
 | Task | Model | Owns | Acceptance | Focused check |
 | --- | --- | --- | --- | --- |
 | T1 Shared waits and store-aware ticks | Opus | `test/support/pump_until.dart`, the tester helpers and `RealZoneDatabase` in `test/alkion/domains/local_screen_harness.dart`, `test/support/screen_harness.dart` if needed, the `38cc3f37` site | 1 (for the store-bound files), 2, 3 | `make -C app test TEST='test/support test/alkion/domains'`; the stress load of A1 fixed and recorded here, then the four files of A1 before and after |
-| T2 Taps and checks the ticks do not cover | Sonnet | P2 sites (taps), P1/P3 sites in the 10 files outside `ScreenHarness`, P6 sites, and any file still failing after T1; two workers may split it by directory (`test/ui`, `test/layout` / the rest) | 1, 2, 3 | each changed file 5 of 5 under the stress load |
-| T3 Stall budgets | Opus | the four P4 files and a shared probe under `test/support/` if they share one | 4 | the four files 10 of 10 under the stress load, and the 300 ms check |
+| T2 The files seen failing | Sonnet | the five files seen failing (their taps, and the checks the ticks of T1 do not cover), and the shared tap helpers of the harness if taps go through one | 1, 2, 3 | each changed file 5 of 5 under the stress load |
+| T3 Stall budget | Opus | `test/alkion/recovery/off_ui_isolate_test.dart`, and a shared probe under `test/support/` if the other three stall files can take it without their own edits | 4 | the file 10 of 10 under the stress load, and the 300 ms check |
 | T4 CI, rules and record | Sonnet | `.github/workflows/app-ci.yml`, the screen-test rule in `app/AGENTS.md` (`pumpUntil*` and `tapWhenReady`, not fixed ticks, before a check or a tap), this plan, its line in `docs/alkion/development.md` | 5, 6 | the full suite once; the CI runs of D7 |
 
 T1 first; T2 and T3 then run side by side (disjoint files). T4 lands the rule and the record with T1 to T3, and removes the rerun in a later commit after the runs of D7. One review of the T1 helpers (Opus); T2 and T3 by the focused checks and one diff read.
 
 ## Size
 
-T1: 2 to 3 files, about 150 lines. T2: about 35 to 45 files of mechanical edits, fewer if T1 covers more. T3: 4 files. T4: 3 files. About one working day of agent time, then the calendar time of 10 CI runs.
+T1: 2 to 3 files, about 150 lines. T2: 5 files and the tap helpers. T3: 1 file. T4: 3 files. About a third of the full conversion, then the calendar time of 10 CI runs.
 
 ## Task state
 
-Proposed on 2026-12-22.
+Proposed and approved on 2026-12-22 (first cut, D8). T1 next.
