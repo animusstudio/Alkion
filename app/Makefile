@@ -35,7 +35,7 @@ $(L10N_OUTPUT): l10n.yaml $(wildcard lib/l10n/*.arb)
 # none) runs the whole suite as TEST_BUNDLES bundles, one compile each
 # (tool/test_bundles.dart); those flags pass through.
 TEST_BUNDLES := 24
-TEST_SHARDS := 3
+TEST_SHARDS := 4
 TEST_BUNDLE_DIR := .dart_tool/test_bundles
 TEST_BUNDLES_WRITE = $(DART) run tool/test_bundles.dart --bundles $(TEST_BUNDLES) --shards $(TEST_SHARDS)
 TEST_PATHS = $(filter test %.dart,$(TEST)) $(foreach w,$(filter-out -%,$(TEST)),$(if $(findstring /,$(w)),$(w)))
@@ -46,10 +46,11 @@ ifeq ($(strip $(TEST_PATHS)),)
 else
 	$(FLUTTER) test --no-pub $(TEST)
 endif
-# One CI job: the bundles of shard SHARD (1 to TEST_SHARDS), as many side by
-# side as the runner has cores (more starves the wall-clock responsiveness
-# tests); shard 1 also runs the isolated files.
-TEST_SHARD_CONCURRENCY := 4
+# One CI job: the bundles of shard SHARD (1 to TEST_SHARDS), one fewer side by
+# side than the runner has cores: the next bundle compiles while tests run, and
+# a full machine starves the wall-clock responsiveness tests. Shard 1 also runs
+# the isolated files.
+TEST_SHARD_CONCURRENCY := 3
 .PHONY: test-shard test-bundles-check
 test-shard: $(L10N_OUTPUT)
 	@case "$(SHARD)" in [1-9]) test "$(SHARD)" -le $(TEST_SHARDS) ;; *) false ;; esac || (echo 'Set SHARD to a shard number from 1 to $(TEST_SHARDS).' >&2; exit 2)
