@@ -47,6 +47,9 @@ final class CatalogLoadReference {
     this.lastSets = const [],
   });
   final ({double weightKg, int reps, String date})? last;
+
+  /// The best load; both null while a working set of the context cannot be
+  /// read, as it may hold the real best (so a finish stores no PR then).
   final double? bestKg;
   final Map<String, CatalogMetricEvidence>? lastMetrics, bestMetrics;
 
@@ -110,11 +113,13 @@ final class CatalogLoadObservation {
 /// cannot be read here (unreadable bytes, or a selection this store does
 /// not hold, as in a set another phone's sync brought) is skipped, as
 /// [catalogLastSets] skips it: it never fails the rest of its context. The
-/// row itself is not touched.
+/// row itself is not touched. [onUnreadable] is told of each working set so
+/// skipped, whose load may be higher than any counted.
 List<CatalogLoadObservation> catalogLoadObservations(
   List<Map<String, dynamic>> rows,
   CatalogSelectionEvidence selection, {
   CatalogSetResolver? catalog,
+  void Function()? onUnreadable,
 }) {
   if (!selection.supportsLoadProgression) return [];
   final reads = catalog ?? CatalogSetResolver.preResolved();
@@ -126,6 +131,7 @@ List<CatalogLoadObservation> catalogLoadObservations(
     try {
       evidence = reads.decode(bytes);
     } catch (_) {
+      onUnreadable?.call();
       continue;
     }
     if (!sameCatalogCompatibilityKey(
@@ -190,7 +196,15 @@ Future<CatalogLoadReference> readCatalogLoadReference(
   final lastSets = includeLastSets
       ? catalogLastSets(qualified, selection, catalog: reads)
       : const <CatalogLastSet>[];
-  final values = catalogLoadObservations(qualified, selection, catalog: reads);
+  // A working set skipped as unreadable may hold the real best: then there
+  // is no best, so no finish can store a lower load as a PR.
+  var unreadable = false;
+  final values = catalogLoadObservations(
+    qualified,
+    selection,
+    catalog: reads,
+    onUnreadable: () => unreadable = true,
+  );
   if (values.isEmpty) return CatalogLoadReference(lastSets: lastSets);
   final best = values.reduce((a, b) => compareCatalogLoad(a, b) >= 0 ? a : b);
   final lastSession = values.first.row['session_id'];
@@ -206,11 +220,11 @@ Future<CatalogLoadReference> readCatalogLoadReference(
             reps: last.reps,
             date: last.row['date']?.toString() ?? '',
           ),
-    bestKg: best.load.displayDouble?.isFinite == true
+    bestKg: !unreadable && best.load.displayDouble?.isFinite == true
         ? best.load.displayDouble
         : null,
     lastMetrics: last.evidence.metrics,
-    bestMetrics: best.evidence.metrics,
+    bestMetrics: unreadable ? null : best.evidence.metrics,
     lastSets: lastSets,
   );
 }
