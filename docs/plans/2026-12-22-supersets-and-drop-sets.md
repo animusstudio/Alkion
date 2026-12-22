@@ -144,6 +144,13 @@ and all of them held. The storage and sync model stayed. What changed:
 Not taken: leaving out "Take this exercise out", and leaving out last time's drop as an opening
 value, which is the owner's question O4.
 
+Second look, at the changes of `945317c6`: 1 blocking and 3 minor, all in the wording of four
+rules, and all of them held. Fixed: when a waiting round goes on and when it ends, also with
+three exercises (S8); the order of an exercise's sets after an Undo (S7); last time's drop
+counts whole or not at all (S10); a set added in History, then Resume (S14). For the last one
+Finish gives the section its own ID, instead of a move as proposed, because moving the
+superset past that section does the same harm.
+
 ## Task state
 
 | Task | State | Commits | Review |

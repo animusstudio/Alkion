@@ -99,17 +99,19 @@ recommendation; the owner answers before any implementation.
   summary and the export start a new exercise wherever the block changes.
 - **S7 A set keeps its round.** Each working set of a superset holds a round number, in the
   draft and in the snapshot of a finish that Resume reads. An exercise has at most one set in
-  a round.
+  a round, and its sets stand in the order of their rounds.
   - A planned set takes its position. "Add round" puts one new set of every exercise into one
     new round at the end.
   - A set added to one exercise alone, as "Change variation or equipment" does, goes into the
     first round after that exercise's last set.
   - When an exercise joins during a workout, its next open set goes into the current round,
-    which is the first with an open set, else a new one. Its earlier sets go into the rounds
-    before that; when those are too few, the superset's own rounds move later to make room.
-  - Deleting a set changes no other set's round. Undo puts it back into its round, or into a
-    new one at the end if its exercise has a set there by then. The screen numbers the rounds
-    that exist, so a deleted round leaves no gap.
+    which is the first with an open set, else a new one. The sets after it follow round by
+    round, and its earlier sets go into the rounds before; when those are too few, the
+    superset's own rounds move later to make room.
+  - Deleting a set changes no other set's round. Undo puts it back where it was. If its
+    exercise has a set in that round by then, it becomes that exercise's last set, in a new
+    round at the end. The screen numbers the rounds that exist, so a deleted round leaves no
+    gap.
 
   *Why:* with "the third set is round 3", a partner that joins in round 2 would send the
   person back to round 1 and start the rest in the wrong place.
@@ -118,9 +120,11 @@ recommendation; the owner answers before any implementation.
   that round.
   - When something is still open, a running rest ends and the round *waits*: the rest row
     says "No rest" with one action, "Rest now", which starts that rest early.
-  - A round waits until a rest starts, that log is undone, or a part of another round is
-    logged. If its last open part goes away before that, because it is deleted or its
-    exercise is removed or leaves the superset, the rest starts then.
+  - It waits until a rest starts or a part of another round is logged, and only while one of
+    its logged parts has an open one in its round. That can end without a log: a part is
+    deleted or marked as not done, or an exercise is removed or leaves the superset. Then the
+    rest starts for the round that now holds the last of its logged parts; when none of them
+    is left, nothing starts.
   - Undo of a log or of a delete stops the rest it started and brings back what the rest row
     said before, but no rest that had been running, as today.
   - Warm-ups start and end no rest, as today. Waiting is not kept when the app is killed.
@@ -134,13 +138,14 @@ recommendation; the owner answers before any implementation.
   A logged drop carries no value to other sets. The RIR strip of a set stays open while its
   drops are logged; a drop has none. Finish stores the logged drops of logged sets, and its
   question about sets not logged counts a set with an open drop as one.
-- **S10 A drop opens with a value (owner: 20 %).** First come the values of the same drop of
-  the same set in the last workout of that setup; for an external load only when it is
-  lighter than the part before the drop. Else an external load above zero opens at 80 % of
-  the part before it in the displayed unit, rounded: to 2.5 kg or 5 lb when that is 20 kg or
-  40 lb or more, else to 1. If that is not lighter, it is one such step less, and never below
-  0. Any other load, and the repetitions, open as in the part before it. An open drop that
-  nobody touched is worked out again whenever the part before it changes.
+- **S10 A drop opens with a value (owner: 20 %).** First come load and repetitions of the same
+  drop of the same set in the last workout of that setup. When its external load is not
+  lighter than the part before the drop, neither is used. Then an external load above zero
+  opens at 80 % of the part before it in the displayed unit, rounded: to 2.5 kg or 5 lb when
+  that is 20 kg or 40 lb or more, else to 1. If that is not lighter, it is one such step
+  less, and never below 0. Any other load, and the repetitions, open as in the part before
+  it. An open drop that nobody touched is worked out again whenever the part before it
+  changes.
 - **S11 Making a superset while training (owner).** The exercise menu gets a sixth row,
   "Superset with…", which reads "Edit superset" inside one; this amends D5. "Add set" reads
   "Add round" there. The row opens a sheet with the workout's other exercises: a tap adds one
@@ -180,7 +185,9 @@ recommendation; the owner answers before any implementation.
   Resume brings back the supersets, the rounds and the drops. A logged set has the drops of
   its stored row, then those that were open at the finish, as planned sets come back today. A
   set added in History comes back as a section of its own at the end, as today, in no
-  superset on screen.
+  superset on screen. It still has its exercise's `block_id`. So in a workout with a superset
+  Finish gives the later of two sections with one `block_id` a new one; else moving that
+  section, or the superset past it, would end the superset by S3.
 - **S15 The history export stays version 2.** A set with drops gets `drops`, a list of
   measurements, and an exercise in a superset gets `superset`, its number in that workout. A
   workout without either exports as today.
@@ -245,15 +252,16 @@ and no query leaves the profile. Fixtures are synthetic. The store migration is 
 
 - **A6** The log order is right for: equal sets; unequal sets; drops in and outside a superset;
   warm-ups in a superset; a superset made after one logged set; a third exercise joining in
-  round 2; a partner that is two sets ahead; a deleted set and its Undo; a new round after
-  unequal sets; a set added to one exercise alone. After Finish, History, the summary and the
-  export show each case exercise by exercise.
+  round 2; a partner that is two sets ahead; a deleted set and its Undo, also when its round
+  is taken by then; a new round after unequal sets; a set added to one exercise alone. After
+  Finish, History, the summary and the export show each case exercise by exercise.
 - **A7** In each case of A6 the rest starts exactly after the last part of a round and lasts
   the longest setting among that round's exercises. A waiting round ends as S8 says: by a
   log, by Rest now, by deleting its last open part, by removing or taking out its exercise, by
-  a split. Undo brings back what the rest row said before. Deleting an open part of a round
-  that does not wait starts nothing. Skip and +30 s work as today, all of it also while a
-  notification action is being saved.
+  a split; and without a rest when the only exercise logged in it is removed. With three
+  exercises it goes on waiting while one of two logged ones leaves. Undo brings back what the
+  rest row said before. Deleting an open part of a round that does not wait starts nothing.
+  Skip and +30 s work as today, all of it also while a notification action is being saved.
 - **A8** Without supersets and drops, the order, the rest, the draft's keys, the number of
   saves and the notification are as before; the present tests for them pass unchanged.
 - **A9** After the app is killed in the middle of a round, the workout resumes with the same
@@ -287,7 +295,8 @@ and no query leaves the profile. Fixtures are synthetic. The store migration is 
 - **A16** A day with supersets and drops saves, reopens, shows and starts as planned, and a
   copy of it in the repository has both. Changing only one of them counts as an unsaved
   change.
-- **A17** History, the summary, the History editor and Resume show and keep both. The export
+- **A17** History, the summary, the History editor and Resume show and keep both, also when a
+  set was added in History and its section or the superset is moved after Resume. The export
   holds them as S15 says.
 - **A18** Two devices exchange such records through the reference server unchanged. Edits that
   two History editors make to different sets, a drop on one and a value on the other included,
