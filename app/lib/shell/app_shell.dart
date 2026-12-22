@@ -356,28 +356,25 @@ class _AppShellState extends State<AppShell>
                 key: const Key('tab-content-clip'),
                 clipper: _BelowStatusBar(MediaQuery.paddingOf(context).top),
                 child: ListenableBuilder(
-                listenable: _inset!,
-                builder: (context, _) {
-                  final index = _tab.value;
-                  // The tabs read the clock too: the character body holds
-                  // its native update while a change moves.
-                  return SettleScope(
-                    clock: _settle,
-                    child: SettleTransform(
+                  listenable: _inset!,
+                  builder: (context, _) {
+                    final index = _tab.value;
+                    // The tabs read the clock too: the character body holds
+                    // its native update while a change moves.
+                    return SettleScope(
                       clock: _settle,
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          top: away.value && index != 0 ? 60 : 0,
-                        ),
-                        child: IndexedStack(
-                          index: index,
-                          children: tabs,
+                      child: SettleTransform(
+                        clock: _settle,
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            top: away.value && index != 0 ? 60 : 0,
+                          ),
+                          child: IndexedStack(index: index, children: tabs),
                         ),
                       ),
-                    ),
-                  );
-                },
-              ),
+                    );
+                  },
+                ),
               ),
               // Workout-in-progress indicator: compact, top-right, on every
               // tab EXCEPT Today (index 0), where the resume hero covers it.

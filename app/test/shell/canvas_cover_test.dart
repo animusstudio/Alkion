@@ -170,7 +170,10 @@ void main() {
     // The clip's own picture: the pages without the canvas behind them.
     Future<List<bool>> painted() async {
       final layer = OffsetLayer();
-      final context = PaintingContext(layer, const Rect.fromLTWH(0, 0, 412, 560));
+      final context = PaintingContext(
+        layer,
+        const Rect.fromLTWH(0, 0, 412, 560),
+      );
       context.paintChild(tester.renderObject(clip), Offset.zero);
       // ignore: invalid_use_of_protected_member
       context.stopRecordingIfNeeded();
