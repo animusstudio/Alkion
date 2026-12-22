@@ -829,7 +829,9 @@ Schemas: [`fetch-request.schema.json`](sync-protocol/schemas/fetch-request.schem
   treats the next cycle as a first connection. Changes that were waiting or sent
   but unanswered are retired (the app keeps them in its history), and their
   records go out again as new changes, under new change IDs, with no
-  `base_version`. Nothing local is deleted.
+  `base_version`. Nothing local is deleted. As on every first connection
+  (section 15), a record the app holds deleted does not go out as a `delete`
+  when the server holds it live: the app takes the server's copy.
 
 ## 12. Errors
 
