@@ -2,8 +2,11 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:alkion/data/body_workload.dart';
+import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/motion.dart';
+import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/ui/character_body.dart';
+import 'package:alkion/widgets/glyph_loading.dart';
 import 'package:alkion/widgets/settle.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
@@ -507,6 +510,57 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     },
   );
+
+  testWidgets('the figure has no fill of its own on the page and the '
+      "surface's colour elsewhere", (tester) async {
+    CharacterBody.debugForceAndroid = true;
+    addTearDown(() => CharacterBody.debugForceAndroid = false);
+    final controller = CharacterBodyController();
+    addTearDown(controller.dispose);
+    final theme = buildTheme(Brightness.dark, accents[0]);
+    final tokens = theme.extension<WorkoutTokens>()!;
+    for (final (background, filled) in [
+      (tokens.bg, false),
+      (tokens.surface, true),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: SizedBox(
+            width: 128,
+            height: 224,
+            child: CharacterBody(
+              style: CharacterBodyStyle.male,
+              scores: const {},
+              neutral: tokens.text,
+              accent: tokens.accentText,
+              background: background,
+              brightness: Brightness.dark,
+              visible: true,
+              reducedMotion: true,
+              compact: true,
+              controller: controller,
+            ),
+          ),
+        ),
+      );
+      // Under the loading box too, so a load is no black box on the waves.
+      expect(
+        find.descendant(
+          of: find.byType(CharacterBody),
+          matching: find.byWidgetPredicate(
+            (w) => w is ColoredBox && w.color.a == 1,
+          ),
+        ),
+        filled ? findsOneWidget : findsNothing,
+      );
+      expect(
+        tester.widget<GlyphReveal>(find.byType(GlyphReveal)).cover,
+        isNull,
+      );
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets(
     'non-Android host preserves fallback regardless of theme target',
