@@ -519,6 +519,7 @@ class _TodayScreenState extends State<TodayScreen> {
                   planned: _runningWorkload(active),
                   visible: widget.visible,
                   visibility: widget.visibility,
+                  routeState: _activeOwner!.routeState,
                   onResume: widget.onResume,
                 )
               else
@@ -1248,6 +1249,7 @@ class _ResumeHero extends StatefulWidget {
     required this.planned,
     required this.visible,
     required this.visibility,
+    required this.routeState,
     required this.onResume,
   });
   final ActiveSessionController controller;
@@ -1258,6 +1260,9 @@ class _ResumeHero extends StatefulWidget {
   final WorkoutWorkload? planned;
   final bool visible;
   final ValueListenable<bool>? visibility;
+
+  /// Where the live workout's route is.
+  final ValueListenable<WorkoutRouteState> routeState;
   final VoidCallback onResume;
 
   @override
@@ -1341,13 +1346,21 @@ class _ResumeHeroState extends State<_ResumeHero> {
                 lineLines: _ResumeClock.maxLines,
               )),
             ),
-            child: HeroLayout(
-              title: widget.title,
-              state: l.todayActiveNow,
-              line: _ResumeClock(controller: widget.controller),
-              workload: widget.planned ?? _doneWorkload,
-              bodyVisible: widget.visible && _shown,
-              bodyVisibility: widget.visibility,
+            // Making the figure's native view costs frames: it waits until
+            // the live workout has closed.
+            child: ValueListenableBuilder<WorkoutRouteState>(
+              valueListenable: widget.routeState,
+              builder: (context, route, _) => HeroLayout(
+                title: widget.title,
+                state: l.todayActiveNow,
+                line: _ResumeClock(controller: widget.controller),
+                workload: widget.planned ?? _doneWorkload,
+                bodyVisible:
+                    widget.visible &&
+                    _shown &&
+                    route != WorkoutRouteState.closing,
+                bodyVisibility: widget.visibility,
+              ),
             ),
           ),
           const SizedBox(height: 16),

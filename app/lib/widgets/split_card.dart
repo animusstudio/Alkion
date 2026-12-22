@@ -181,19 +181,25 @@ class _HeroLayoutState extends State<HeroLayout> {
       builder: (context, box) {
         final stacked = heroStacked(context, box.maxWidth);
         final width = heroFigureWidth(context, box.maxWidth);
-        Widget figureFor(bool shown) => shown
-            ? BodyFigure(
-                // Every page shares Today's one intro turn.
-                introKey: SplitCard,
-                width: width,
-                workload: workload,
-                controller: _figure,
-                // Drags beside the body swipe the day pages.
-                turnFraction: .5,
-                // The figure sits on the page: its box takes `bg`.
-                background: t.bg,
-              )
-            : SizedBox(width: width, height: BodyFigure.artHeightFor(width));
+        // The figure's space is the same with and without it.
+        Widget figureFor(bool shown) => SizedBox(
+          key: const Key('hero-figure'),
+          width: width,
+          height: BodyFigure.artHeightFor(width),
+          child: shown
+              ? BodyFigure(
+                  // Every page shares Today's one intro turn.
+                  introKey: SplitCard,
+                  width: width,
+                  workload: workload,
+                  controller: _figure,
+                  // Drags beside the body swipe the day pages.
+                  turnFraction: .5,
+                  // The figure sits on the page: its box takes `bg`.
+                  background: t.bg,
+                )
+              : null,
+        );
         final visibility = widget.bodyVisibility;
         final figure = visibility == null
             ? figureFor(widget.bodyVisible)
