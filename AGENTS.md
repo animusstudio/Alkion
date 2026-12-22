@@ -55,7 +55,7 @@ command goes through `make -C app` and FVM 3.44.0:
 ```sh
 make -C app get
 make -C app analyze
-make -C app test TEST=--concurrency=2
+make -C app test   # full suite as bundles (tool/test_bundles.dart)
 make -C app format
 make -C app build
 make -C app build-apk

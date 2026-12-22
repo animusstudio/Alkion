@@ -32,7 +32,7 @@ Use the existing [FVM](https://fvm.app/) installation and the committed Flutter
 ```sh
 make -C app get
 make -C app analyze
-make -C app test TEST=--concurrency=2
+make -C app test   # full suite as bundles (tool/test_bundles.dart)
 make -C app format
 make -C app build
 make -C app build-apk
