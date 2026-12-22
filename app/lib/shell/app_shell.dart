@@ -60,12 +60,15 @@ class _AppShellState extends State<AppShell>
   bool _profileOpened = false;
   bool _planEditorOpen = false;
 
-  /// Whether the ambient canvas layer shows: on Today, and on Plan outside
-  /// its editors.
-  final _ambient = ValueNotifier<bool>(true);
+  /// How strong the waves behind the tabs are: Today and Plan have the most.
+  final _waves = ValueNotifier<WaveLevel>(WaveLevel.home);
+
+  /// The tabs whose page scrolls from the top of the screen and has left its
+  /// resting place, so its content runs under the status bar.
+  final _scrolledTabs = ValueNotifier<Set<int>>(const {});
 
   /// Whether the shown tab covers the whole canvas with its opaque fill, so
-  /// the canvas is not painted: Profile, and Plan while its day view or an
+  /// the canvas is neither painted nor stepped: Plan while its day view or an
   /// editor is open (its header and body are then both opaque), at rest.
   /// While a change settles the content is shifted and the canvas shows at
   /// one edge; with a workout away the room above the content shows it too.
@@ -81,6 +84,9 @@ class _AppShellState extends State<AppShell>
 
   /// What the tab content's top inset follows.
   Listenable? _inset;
+
+  /// What the status bar's strip follows.
+  Listenable? _strip;
 
   /// From a Start tap until the workout's screen has opened, or the start
   /// has ended without one: Today's Start control shows it is busy and a
@@ -103,13 +109,15 @@ class _AppShellState extends State<AppShell>
       (m) => m.active != null && m.routeState.value != WorkoutRouteState.open,
     )..addListener(_syncCanvasCovered);
     _inset = Listenable.merge([_tab, away]);
+    _strip = Listenable.merge([_tab, away, _scrolledTabs]);
     _syncCanvasCovered();
   }
 
   void _syncCanvasCovered() {
     final index = _tab.value;
     _canvasCovered.value =
-        (index == 4 || (index == 3 && _planEditorOpen)) &&
+        index == 3 &&
+        _planEditorOpen &&
         !_settle.moving &&
         !(_away?.value ?? true);
   }
@@ -126,7 +134,7 @@ class _AppShellState extends State<AppShell>
   @override
   void initState() {
     super.initState();
-    _tab.addListener(_syncAmbient);
+    _tab.addListener(_syncWaves);
     _tab.addListener(_syncCanvasCovered);
     // The clock notifies in every frame of a settle; the value changes only
     // as it starts and as it comes to rest.
@@ -144,10 +152,44 @@ class _AppShellState extends State<AppShell>
     });
   }
 
-  void _syncAmbient() {
-    final index = _tab.value;
-    _ambient.value = index == 0 || (index == 3 && !_planEditorOpen);
+  void _syncWaves() => _waves.value = switch (_tab.value) {
+    0 || 3 => WaveLevel.home,
+    _ => WaveLevel.page,
+  };
+
+  /// Follows whether [tab]'s page is scrolled away from its top. A list
+  /// below a fixed header never reaches the status bar and does not count.
+  bool _onPageMetrics(int tab, ScrollMetrics metrics, BuildContext? page) {
+    if (metrics.axis != Axis.vertical) return false;
+    final box = page?.findRenderObject();
+    final frame = _tabContent.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached || frame == null) return false;
+    if (box.localToGlobal(Offset.zero, ancestor: frame).dy >=
+        MediaQuery.paddingOf(context).top) {
+      return false;
+    }
+    final scrolled = metrics.extentBefore > 0;
+    final tabs = _scrolledTabs.value;
+    if (tabs.contains(tab) != scrolled) {
+      _scrolledTabs.value = {
+        for (final other in tabs)
+          if (other != tab) other,
+        if (scrolled) tab,
+      };
+    }
+    return false;
   }
+
+  Widget _tabPage(int tab, Widget child) =>
+      NotificationListener<ScrollMetricsNotification>(
+        onNotification: (n) => _onPageMetrics(tab, n.metrics, n.context),
+        child: NotificationListener<ScrollUpdateNotification>(
+          onNotification: (n) => _onPageMetrics(tab, n.metrics, n.context),
+          child: child,
+        ),
+      );
+
+  final _tabContent = GlobalKey();
 
   final _planKey = GlobalKey<PlanScreenState>();
   final _progressKey = GlobalKey<ProgressScreenState>();
@@ -170,12 +212,13 @@ class _AppShellState extends State<AppShell>
     for (final visible in _visible) {
       visible.dispose();
     }
-    _tab.removeListener(_syncAmbient);
+    _tab.removeListener(_syncWaves);
     _tab.removeListener(_syncCanvasCovered);
     _tab.dispose();
     _settle.removeListener(_syncCanvasCovered);
     _settle.dispose();
-    _ambient.dispose();
+    _waves.dispose();
+    _scrolledTabs.dispose();
     _canvasCovered.dispose();
     _manager?.routeState.removeListener(_routeChanged);
     _away?.dispose();
@@ -184,6 +227,10 @@ class _AppShellState extends State<AppShell>
   }
 
   List<Widget> _buildTabs() => [
+    for (final (tab, page) in _tabPages().indexed) _tabPage(tab, page),
+  ];
+
+  List<Widget> _tabPages() => [
     TodayScreen(
       visibility: _visible[0],
       clock: AppShell.clock,
@@ -246,7 +293,6 @@ class _AppShellState extends State<AppShell>
 
   void _planEditorChanged(bool open) {
     _planEditorOpen = open;
-    _syncAmbient();
     _syncCanvasCovered();
   }
 
@@ -342,11 +388,12 @@ class _AppShellState extends State<AppShell>
         extendBody: true,
         // Each part that shows the current tab listens to it on its own, so
         // a tab switch rebuilds only those parts.
-        body: ValueListenableBuilder<bool>(
-          valueListenable: _ambient,
-          builder: (context, ambient, child) => WorkoutCanvas(
-            ambient: ambient,
+        body: ValueListenableBuilder<WaveLevel>(
+          valueListenable: _waves,
+          builder: (context, level, child) => WorkoutCanvas(
+            level: level,
             covered: _canvasCovered,
+            moving: () => _settle.moving,
             child: child!,
           ),
           child: Stack(
@@ -365,24 +412,41 @@ class _AppShellState extends State<AppShell>
                         padding: EdgeInsets.only(
                           top: away.value && index != 0 ? 60 : 0,
                         ),
-                        child: IndexedStack(index: index, children: tabs),
+                        child: IndexedStack(
+                          key: _tabContent,
+                          index: index,
+                          children: tabs,
+                        ),
                       ),
                     ),
                   );
                 },
               ),
-              // An opaque strip under the status bar, so scrolled content
-              // doesn't run behind the clock and icons.
+              // A strip under the status bar, so scrolled content doesn't run
+              // behind the clock and icons. At the top of a page nothing is
+              // under it and the waves reach the screen's edge; a workout
+              // away moves every page but Today's below it.
               Positioned(
                 top: 0,
                 left: 0,
                 right: 0,
                 height: MediaQuery.paddingOf(context).top,
-                child: IgnorePointer(
-                  child: ColoredBox(
-                    key: const Key('status-bar-scrim'),
-                    color: context.tokens.bg,
-                  ),
+                child: ListenableBuilder(
+                  listenable: _strip!,
+                  builder: (context, _) {
+                    final tab = _tab.value;
+                    return Visibility(
+                      visible:
+                          _scrolledTabs.value.contains(tab) &&
+                          !(away.value && tab != 0),
+                      child: IgnorePointer(
+                        child: ColoredBox(
+                          key: const Key('status-bar-scrim'),
+                          color: context.tokens.bg,
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
               // Workout-in-progress indicator: compact, top-right, on every

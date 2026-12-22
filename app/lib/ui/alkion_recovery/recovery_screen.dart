@@ -369,8 +369,11 @@ class _AlkionRecoveryScreenState extends State<AlkionRecoveryScreen> {
     titleLayout.dispose();
     return Scaffold(
       backgroundColor: tokens.bg,
+      // The waves reach the screen's edge behind the title; the page scrolls
+      // below it.
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: tokens.bg,
+        forceMaterialTransparency: true,
         toolbarHeight: titleHeight < kToolbarHeight
             ? kToolbarHeight
             : titleHeight,
@@ -392,84 +395,78 @@ class _AlkionRecoveryScreenState extends State<AlkionRecoveryScreen> {
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),
-                child: ColoredBox(
-                  color: tokens.bg,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (_lastBackupKnown)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 16),
-                          child: Text(
-                            _lastBackup == null
-                                ? l.alkionBackupNone
-                                : l.alkionBackupLast(
-                                    fmtRecoveryDateTime(
-                                      _lastBackup!,
-                                      l.localeName,
-                                    ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_lastBackupKnown)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: Text(
+                          _lastBackup == null
+                              ? l.alkionBackupNone
+                              : l.alkionBackupLast(
+                                  fmtRecoveryDateTime(
+                                    _lastBackup!,
+                                    l.localeName,
                                   ),
-                            key: const Key('backup-last'),
-                            style: WorkoutType.body(
-                              size: 14,
-                              color: tokens.text,
-                            ),
-                          ),
+                                ),
+                          key: const Key('backup-last'),
+                          style: WorkoutType.body(size: 14, color: tokens.text),
                         ),
-                      header(l.alkionBackupSection),
-                      line(l.alkionBackupExplain),
+                      ),
+                    header(l.alkionBackupSection),
+                    line(l.alkionBackupExplain),
+                    const SizedBox(height: 16),
+                    actions([
+                      // One tap: on a phone this also saves the copy and
+                      // reads it back; on desktop the backup is the file.
+                      FilledButton(
+                        key: const Key('backup-create'),
+                        onPressed: enabled ? _create : null,
+                        child: Text(l.alkionBackupCreate),
+                      ),
+                    ]),
+                    busy(_Area.create),
+                    header(l.alkionRestoreAction),
+                    line(l.plainRecoveryRestoreExplain),
+                    if (_documents == null) ...[
                       const SizedBox(height: 16),
-                      actions([
-                        // One tap: on a phone this also saves the copy and
-                        // reads it back; on desktop the backup is the file.
-                        FilledButton(
-                          key: const Key('backup-create'),
-                          onPressed: enabled ? _create : null,
-                          child: Text(l.alkionBackupCreate),
+                      Text(
+                        l.alkionBackupPathLabel,
+                        style: WorkoutType.body(size: 14, color: tokens.dim),
+                      ),
+                      const SizedBox(height: 8),
+                      Semantics(
+                        label: l.alkionBackupPathLabel,
+                        child: TextField(
+                          key: const Key('backup-path'),
+                          controller: _path,
                         ),
-                      ]),
-                      busy(_Area.create),
-                      header(l.alkionRestoreAction),
-                      line(l.plainRecoveryRestoreExplain),
-                      if (_documents == null) ...[
-                        const SizedBox(height: 16),
-                        Text(
-                          l.alkionBackupPathLabel,
-                          style: WorkoutType.body(size: 14, color: tokens.dim),
-                        ),
-                        const SizedBox(height: 8),
-                        Semantics(
-                          label: l.alkionBackupPathLabel,
-                          child: TextField(
-                            key: const Key('backup-path'),
-                            controller: _path,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 16),
-                      actions([
-                        OutlinedButton(
-                          key: const Key('backup-restore'),
-                          onPressed: enabled ? _restore : null,
-                          child: Text(l.alkionRestoreAction),
-                        ),
-                      ]),
-                      busy(_Area.restore),
-                      const SizedBox(height: AppSpacing.lg),
-                      _detailsToggle(l, tokens),
-                      if (_details)
-                        ..._detailsContent(
-                          l,
-                          tokens,
-                          enabled: enabled,
-                          header: header,
-                          line: line,
-                          busy: busy,
-                          metadata: metadata,
-                          actions: actions,
-                        ),
+                      ),
                     ],
-                  ),
+                    const SizedBox(height: 16),
+                    actions([
+                      OutlinedButton(
+                        key: const Key('backup-restore'),
+                        onPressed: enabled ? _restore : null,
+                        child: Text(l.alkionRestoreAction),
+                      ),
+                    ]),
+                    busy(_Area.restore),
+                    const SizedBox(height: AppSpacing.lg),
+                    _detailsToggle(l, tokens),
+                    if (_details)
+                      ..._detailsContent(
+                        l,
+                        tokens,
+                        enabled: enabled,
+                        header: header,
+                        line: line,
+                        busy: busy,
+                        metadata: metadata,
+                        actions: actions,
+                      ),
+                  ],
                 ),
               ),
             ),

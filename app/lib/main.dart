@@ -41,6 +41,7 @@ import 'sync/connection.dart';
 import 'sync/connection_record.dart';
 import 'sync/profile_sync.dart';
 import 'theme/app_theme.dart';
+import 'theme/workout_canvas.dart';
 import 'ui/alkion_recovery/recovery_app.dart';
 import 'ui/alkion_recovery/first_start_screen.dart';
 import 'ui/alkion_recovery/legacy_profile_screen.dart';
@@ -50,6 +51,7 @@ import 'ui/sync/sync_entry.dart';
 import 'ui/launch_failure_app.dart';
 import 'util/error_surface.dart';
 import 'util/motion_frame_rate.dart';
+import 'util/power_save.dart';
 import 'util/timing_log.dart';
 import 'units/unit_service.dart';
 import 'widgets/kept_data_notice.dart';
@@ -578,6 +580,9 @@ Future<void> main() async {
   if (timingLogEnabled) installFrameTimingLog();
   // Android only: the display's highest rate while the app moves.
   MotionFrameRate.install();
+  PowerSave.install();
+  // After the first frame, so the shader never holds it back.
+  WidgetsBinding.instance.addPostFrameCallback((_) => WaveField.install());
   // Before anything renders, including the launch failure screen.
   GoogleFonts.config.allowRuntimeFetching = false;
   // The bundled catalog check needs only the assets, so it starts before the

@@ -609,204 +609,202 @@ class _ProfileScreenState extends State<ProfileScreen> {
     // highlight does; everything else, hairlines included, is inset 16 dp.
     // The title scrolls with the page, as History's does.
     return Scaffold(
-      body: ColoredBox(
-        color: tokens.bg,
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            0,
-            8 + MediaQuery.paddingOf(context).top,
-            0,
-            bottomNavInset(context),
-          ),
-          children: [
-            inset(
-              Text(
-                l.profileTitle,
-                key: const Key('profile-title'),
-                style: WorkoutType.display(size: 28, color: tokens.text),
-              ),
-            ),
-
-            // ── Name and training line ──────────────────────────────────────
-            inset(_buildProfileHeader(settings, tokens), top: 8),
-
-            // ── Quick stats ─────────────────────────────────────────────────
-            inset(
-              _QuickStats(
-                sessions: widget.statSessions,
-                bodyweight: widget.statBodyweight,
-              ),
-              top: 24,
-            ),
-
-            // ── Bodyweight ──────────────────────────────────────────────────
-            ProfileGroup(
-              label: l.profileGroupBodyweight,
-              children: [
-                ProfileRow(
-                  key: const Key('profile-goal'),
-                  title: l.profileGoal,
-                  value: _goalLabel(l, settings.bodyweightGoal),
-                  opens: true,
-                  onTap: () => _pickGoal(context, settings),
-                ),
-              ],
-            ),
-
-            // ── Appearance ──────────────────────────────────────────────────
-            ProfileGroup(
-              label: l.profileGroupAppearance,
-              children: [
-                ProfileTabsRow<Unit>(
-                  key: const Key('profile-weight-unit'),
-                  title: l.profileWeightUnit,
-                  tabs: TextTabs<Unit>(
-                    semanticsLabel: l.profileWeightUnit,
-                    options: [
-                      for (final u in Unit.values)
-                        TextTab(
-                          key: ValueKey('profile-unit-${u.name}'),
-                          value: u,
-                          label: u == Unit.kg ? 'kg' : 'lb',
-                        ),
-                    ],
-                    selected: unitService.unit,
-                    onSelected: (u) =>
-                        showWriteFailures(context, unitService.setUnit(u)),
-                    // The chosen unit again writes again: a retry after a
-                    // failed write.
-                    onReselected: (u) =>
-                        showWriteFailures(context, unitService.setUnit(u)),
-                  ),
-                ),
-                ProfileTabsRow<String>(
-                  key: const Key('profile-theme'),
-                  title: l.profileTheme,
-                  tabs: TextTabs<String>(
-                    semanticsLabel: l.profileTheme,
-                    style: TextTabStyle.word,
-                    options: [
-                      TextTab(
-                        key: const ValueKey('profile-theme-dark'),
-                        value: 'dark',
-                        label: l.profileThemeDark,
-                      ),
-                      TextTab(
-                        key: const ValueKey('profile-theme-light'),
-                        value: 'light',
-                        label: l.profileThemeLight,
-                      ),
-                    ],
-                    selected: settings.mode,
-                    onSelected: (m) =>
-                        showWriteFailures(context, settings.setMode(m)),
-                    onReselected: (m) =>
-                        showWriteFailures(context, settings.setMode(m)),
-                  ),
-                ),
-                _buildAccent(settings, tokens),
-                ProfileRow(
-                  key: const Key('profile-body-style'),
-                  title: l.bodyArtworkStyle,
-                  value: settings.bodyStyle == 'female'
-                      ? l.bodyFemaleArtwork
-                      : l.bodyMaleArtwork,
-                  opens: true,
-                  onTap: () => _pickBodyStyle(settings),
-                ),
-                ProfileRow(
-                  key: const Key('profile-language'),
-                  title: l.settingsLanguage,
-                  value: _languageLabel(context, settings.localeOverride),
-                  opens: true,
-                  onTap: () => _pickLanguage(context, settings),
-                ),
-              ],
-            ),
-
-            // ── Training ────────────────────────────────────────────────────
-            ProfileGroup(
-              label: l.profileGroupTraining,
-              children: [
-                ProfileRow(
-                  key: const Key('profile-training-preferences'),
-                  title: l.trainingPreferences,
-                  sub: l.plainProfileTrainingHint,
-                  opens: true,
-                  onTap: () => showTrainingPreferencesSheet(context, settings),
-                ),
-              ],
-            ),
-
-            const ProfileConnectionSection(),
-
-            // ── Data ────────────────────────────────────────────────────────
-            ProfileGroup(
-              key: const Key('profile-data-actions'),
-              label: l.profileGroupData,
-              children: [
-                ProfileRow(
-                  key: const Key('profile-backup'),
-                  title: l.alkionBackupRestore,
-                  sub: !_lastBackupKnown
-                      ? l.alkionBackupRestoreSub
-                      : _lastBackup == null
-                      ? l.alkionBackupNone
-                      : l.alkionBackupLast(
-                          fmtRecoveryDateTime(_lastBackup!, l.localeName),
-                        ),
-                  opens: true,
-                  onTap: () {
-                    if (timingLogEnabled) markTimingNavigation('page-backup');
-                    Navigator.of(context)
-                        .push(
-                          MaterialPageRoute<void>(
-                            builder: (_) =>
-                                AlkionRecoveryScreen(flush: _flushBoundary),
-                          ),
-                        )
-                        .then((_) => _loadLastBackup());
-                  },
-                ),
-                ProfileRow(
-                  key: const Key('profile-export'),
-                  title: l.exportHistory,
-                  sub: l.exportHistorySub,
-                  trailing: _exportingHistory ? const RowSpinner() : null,
-                  onTap: _exportingHistory ? null : _exportHistory,
-                ),
-              ],
-            ),
-
-            // ── Version footer ───────────────────────────────────────────────
-            inset(
-              Column(
-                children: [
-                  const AlkionBrandLockup(compact: true),
-                  const SizedBox(height: 8),
-                  // No version text while it loads: never a bare "Alkion v".
-                  if (_version.isNotEmpty)
-                    Text(
-                      l.plainProfileVersion(_version),
-                      key: const Key('profile-version'),
-                      textAlign: TextAlign.center,
-                      style: WorkoutType.body(size: 12, color: tokens.dim),
-                    ),
-                  // The build type is for support, not the front page.
-                  WDetailsDisclosure(
-                    alignment: CrossAxisAlignment.center,
-                    child: Text(
-                      l.plainProfileBuild(AlkionIdentity.displayName),
-                      key: const Key('profile-build'),
-                      style: WorkoutType.body(size: 12, color: tokens.dim),
-                    ),
-                  ),
-                ],
-              ),
-              top: 32,
-            ),
-          ],
+      backgroundColor: Colors.transparent,
+      body: ListView(
+        padding: EdgeInsets.fromLTRB(
+          0,
+          8 + MediaQuery.paddingOf(context).top,
+          0,
+          bottomNavInset(context),
         ),
+        children: [
+          inset(
+            Text(
+              l.profileTitle,
+              key: const Key('profile-title'),
+              style: WorkoutType.display(size: 28, color: tokens.text),
+            ),
+          ),
+
+          // ── Name and training line ──────────────────────────────────────
+          inset(_buildProfileHeader(settings, tokens), top: 8),
+
+          // ── Quick stats ─────────────────────────────────────────────────
+          inset(
+            _QuickStats(
+              sessions: widget.statSessions,
+              bodyweight: widget.statBodyweight,
+            ),
+            top: 24,
+          ),
+
+          // ── Bodyweight ──────────────────────────────────────────────────
+          ProfileGroup(
+            label: l.profileGroupBodyweight,
+            children: [
+              ProfileRow(
+                key: const Key('profile-goal'),
+                title: l.profileGoal,
+                value: _goalLabel(l, settings.bodyweightGoal),
+                opens: true,
+                onTap: () => _pickGoal(context, settings),
+              ),
+            ],
+          ),
+
+          // ── Appearance ──────────────────────────────────────────────────
+          ProfileGroup(
+            label: l.profileGroupAppearance,
+            children: [
+              ProfileTabsRow<Unit>(
+                key: const Key('profile-weight-unit'),
+                title: l.profileWeightUnit,
+                tabs: TextTabs<Unit>(
+                  semanticsLabel: l.profileWeightUnit,
+                  options: [
+                    for (final u in Unit.values)
+                      TextTab(
+                        key: ValueKey('profile-unit-${u.name}'),
+                        value: u,
+                        label: u == Unit.kg ? 'kg' : 'lb',
+                      ),
+                  ],
+                  selected: unitService.unit,
+                  onSelected: (u) =>
+                      showWriteFailures(context, unitService.setUnit(u)),
+                  // The chosen unit again writes again: a retry after a
+                  // failed write.
+                  onReselected: (u) =>
+                      showWriteFailures(context, unitService.setUnit(u)),
+                ),
+              ),
+              ProfileTabsRow<String>(
+                key: const Key('profile-theme'),
+                title: l.profileTheme,
+                tabs: TextTabs<String>(
+                  semanticsLabel: l.profileTheme,
+                  style: TextTabStyle.word,
+                  options: [
+                    TextTab(
+                      key: const ValueKey('profile-theme-dark'),
+                      value: 'dark',
+                      label: l.profileThemeDark,
+                    ),
+                    TextTab(
+                      key: const ValueKey('profile-theme-light'),
+                      value: 'light',
+                      label: l.profileThemeLight,
+                    ),
+                  ],
+                  selected: settings.mode,
+                  onSelected: (m) =>
+                      showWriteFailures(context, settings.setMode(m)),
+                  onReselected: (m) =>
+                      showWriteFailures(context, settings.setMode(m)),
+                ),
+              ),
+              _buildAccent(settings, tokens),
+              ProfileRow(
+                key: const Key('profile-body-style'),
+                title: l.bodyArtworkStyle,
+                value: settings.bodyStyle == 'female'
+                    ? l.bodyFemaleArtwork
+                    : l.bodyMaleArtwork,
+                opens: true,
+                onTap: () => _pickBodyStyle(settings),
+              ),
+              ProfileRow(
+                key: const Key('profile-language'),
+                title: l.settingsLanguage,
+                value: _languageLabel(context, settings.localeOverride),
+                opens: true,
+                onTap: () => _pickLanguage(context, settings),
+              ),
+            ],
+          ),
+
+          // ── Training ────────────────────────────────────────────────────
+          ProfileGroup(
+            label: l.profileGroupTraining,
+            children: [
+              ProfileRow(
+                key: const Key('profile-training-preferences'),
+                title: l.trainingPreferences,
+                sub: l.plainProfileTrainingHint,
+                opens: true,
+                onTap: () => showTrainingPreferencesSheet(context, settings),
+              ),
+            ],
+          ),
+
+          const ProfileConnectionSection(),
+
+          // ── Data ────────────────────────────────────────────────────────
+          ProfileGroup(
+            key: const Key('profile-data-actions'),
+            label: l.profileGroupData,
+            children: [
+              ProfileRow(
+                key: const Key('profile-backup'),
+                title: l.alkionBackupRestore,
+                sub: !_lastBackupKnown
+                    ? l.alkionBackupRestoreSub
+                    : _lastBackup == null
+                    ? l.alkionBackupNone
+                    : l.alkionBackupLast(
+                        fmtRecoveryDateTime(_lastBackup!, l.localeName),
+                      ),
+                opens: true,
+                onTap: () {
+                  if (timingLogEnabled) markTimingNavigation('page-backup');
+                  Navigator.of(context)
+                      .push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              AlkionRecoveryScreen(flush: _flushBoundary),
+                        ),
+                      )
+                      .then((_) => _loadLastBackup());
+                },
+              ),
+              ProfileRow(
+                key: const Key('profile-export'),
+                title: l.exportHistory,
+                sub: l.exportHistorySub,
+                trailing: _exportingHistory ? const RowSpinner() : null,
+                onTap: _exportingHistory ? null : _exportHistory,
+              ),
+            ],
+          ),
+
+          // ── Version footer ───────────────────────────────────────────────
+          inset(
+            Column(
+              children: [
+                const AlkionBrandLockup(compact: true),
+                const SizedBox(height: 8),
+                // No version text while it loads: never a bare "Alkion v".
+                if (_version.isNotEmpty)
+                  Text(
+                    l.plainProfileVersion(_version),
+                    key: const Key('profile-version'),
+                    textAlign: TextAlign.center,
+                    style: WorkoutType.body(size: 12, color: tokens.dim),
+                  ),
+                // The build type is for support, not the front page.
+                WDetailsDisclosure(
+                  alignment: CrossAxisAlignment.center,
+                  child: Text(
+                    l.plainProfileBuild(AlkionIdentity.displayName),
+                    key: const Key('profile-build'),
+                    style: WorkoutType.body(size: 12, color: tokens.dim),
+                  ),
+                ),
+              ],
+            ),
+            top: 32,
+          ),
+        ],
       ),
     );
   }

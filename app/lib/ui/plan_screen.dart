@@ -247,12 +247,17 @@ class PlanScreenState extends State<PlanScreen> {
 
   // ── Header ────────────────────────────────────────────────────────────────
 
+  /// The tab's own pages show the canvas; the day view and the editors cover
+  /// it (`AppShell` then stops painting it).
+  Color _pageFill(WorkoutTokens tokens) =>
+      _editor == null ? Colors.transparent : tokens.bg;
+
   Widget _buildHeader(BuildContext context, WorkoutTokens tokens) {
     final l = AppLocalizations.of(context);
     final topPad = MediaQuery.paddingOf(context).top;
 
-    return Container(
-      color: tokens.bg,
+    return ColoredBox(
+      color: _pageFill(tokens),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         // Stretch, or the min-width title block is centred instead of sitting
@@ -404,10 +409,7 @@ class PlanScreenState extends State<PlanScreen> {
       children: [
         _buildHeader(context, tokens),
         Expanded(
-          child: ColoredBox(
-            color: _editor == null ? Colors.transparent : tokens.bg,
-            child: _buildBody(),
-          ),
+          child: ColoredBox(color: _pageFill(tokens), child: _buildBody()),
         ),
       ],
     );

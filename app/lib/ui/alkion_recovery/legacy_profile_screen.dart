@@ -389,113 +389,107 @@ class _LegacyProfileBodyState extends State<_LegacyProfileBody> {
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),
-                child: ColoredBox(
-                  color: tokens.bg,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        key: const Key('legacy-title'),
+                        style: WorkoutType.display(
+                          size: 28,
+                          weight: FontWeight.w500,
+                          color: tokens.text,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      body,
+                      key: const Key('legacy-body'),
+                      style: WorkoutType.body(size: 16, color: tokens.dim),
+                    ),
+                    if (failure != null) ...[
+                      const SizedBox(height: 12),
                       Semantics(
-                        header: true,
+                        liveRegion: true,
                         child: Text(
-                          title,
-                          key: const Key('legacy-title'),
-                          style: WorkoutType.display(
-                            size: 28,
-                            weight: FontWeight.w500,
-                            color: tokens.text,
+                          failure.message,
+                          key: const Key('legacy-failure'),
+                          style: WorkoutType.body(
+                            size: 14,
+                            color: tokens.danger,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      Text(
-                        body,
-                        key: const Key('legacy-body'),
-                        style: WorkoutType.body(size: 16, color: tokens.dim),
-                      ),
-                      if (failure != null) ...[
-                        const SizedBox(height: 12),
-                        Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            failure.message,
-                            key: const Key('legacy-failure'),
-                            style: WorkoutType.body(
-                              size: 14,
-                              color: tokens.danger,
-                            ),
-                          ),
-                        ),
-                        if (failure.details case final details?)
-                          RecoveryErrorDetails(details),
-                      ],
-                      if (_progress case final progress?)
-                        BusyRow(progress, key: const Key('legacy-progress')),
-                      const SizedBox(height: 12),
-                      if (app.isSetAside)
+                      if (failure.details case final details?)
+                        RecoveryErrorDetails(details),
+                    ],
+                    if (_progress case final progress?)
+                      BusyRow(progress, key: const Key('legacy-progress')),
+                    const SizedBox(height: 12),
+                    if (app.isSetAside)
+                      action(
+                        l.alkionLegacyProfileContinue,
+                        const Key('legacy-continue'),
+                        _continue,
+                        primary: true,
+                      )
+                    else ...[
+                      if (app.pending != null && app.service != null)
                         action(
-                          l.alkionLegacyProfileContinue,
-                          const Key('legacy-continue'),
-                          _continue,
+                          l.alkionRestoreKeepCurrent,
+                          const Key('legacy-keep-current'),
+                          _keepCurrent,
                           primary: true,
-                        )
-                      else ...[
-                        if (app.pending != null && app.service != null)
-                          action(
-                            l.alkionRestoreKeepCurrent,
-                            const Key('legacy-keep-current'),
-                            _keepCurrent,
-                            primary: true,
-                          ),
-                        action(
-                          l.alkionLegacyProfileStartNew,
-                          const Key('legacy-start-new'),
-                          _startNew,
-                          primary: app.pending == null,
                         ),
-                        if (_documents == null) ...[
-                          // Linux development only: a phone picks the file.
-                          const SizedBox(height: 16),
-                          Text(
-                            l.alkionBackupPathLabel,
-                            style: WorkoutType.body(
-                              size: 14,
-                              color: tokens.dim,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Semantics(
-                            label: l.alkionBackupPathLabel,
-                            child: TextField(
-                              key: const Key('legacy-backup-path'),
-                              controller: _path,
-                              enabled: !_busy,
-                            ),
-                          ),
-                        ],
-                        action(
-                          l.alkionLegacyProfileRestore,
-                          const Key('legacy-restore'),
-                          _restore,
-                        ),
-                        action(
-                          l.alkionLegacyProfileSaveCopy,
-                          const Key('legacy-save-copy'),
-                          _saveCopy,
-                        ),
-                      ],
-                      const SizedBox(height: AppSpacing.lg),
-                      _detailsToggle(l, tokens),
-                      if (_details) ...[
+                      action(
+                        l.alkionLegacyProfileStartNew,
+                        const Key('legacy-start-new'),
+                        _startNew,
+                        primary: app.pending == null,
+                      ),
+                      if (_documents == null) ...[
+                        // Linux development only: a phone picks the file.
+                        const SizedBox(height: 16),
                         Text(
-                          technical,
-                          key: const Key('legacy-details-body'),
+                          l.alkionBackupPathLabel,
                           style: WorkoutType.body(size: 14, color: tokens.dim),
                         ),
-                        for (final id in ids) RecoveryErrorDetails(id),
-                        RecoveryErrorDetails(code),
+                        const SizedBox(height: 8),
+                        Semantics(
+                          label: l.alkionBackupPathLabel,
+                          child: TextField(
+                            key: const Key('legacy-backup-path'),
+                            controller: _path,
+                            enabled: !_busy,
+                          ),
+                        ),
                       ],
+                      action(
+                        l.alkionLegacyProfileRestore,
+                        const Key('legacy-restore'),
+                        _restore,
+                      ),
+                      action(
+                        l.alkionLegacyProfileSaveCopy,
+                        const Key('legacy-save-copy'),
+                        _saveCopy,
+                      ),
                     ],
-                  ),
+                    const SizedBox(height: AppSpacing.lg),
+                    _detailsToggle(l, tokens),
+                    if (_details) ...[
+                      Text(
+                        technical,
+                        key: const Key('legacy-details-body'),
+                        style: WorkoutType.body(size: 14, color: tokens.dim),
+                      ),
+                      for (final id in ids) RecoveryErrorDetails(id),
+                      RecoveryErrorDetails(code),
+                    ],
+                  ],
                 ),
               ),
             ),

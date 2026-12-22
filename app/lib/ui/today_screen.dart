@@ -493,14 +493,11 @@ class _TodayScreenState extends State<TodayScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ColoredBox(
-                color: tokens.bg,
-                child: _inset(
-                  _GreetingHeader(
-                    dateLabel: header,
-                    inProgress: hasActive,
-                    onTapProfile: widget.onOpenProfile,
-                  ),
+              _inset(
+                _GreetingHeader(
+                  dateLabel: header,
+                  inProgress: hasActive,
+                  onTapProfile: widget.onOpenProfile,
                 ),
               ),
               const SizedBox(height: 24),
@@ -546,10 +543,7 @@ class _TodayScreenState extends State<TodayScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ColoredBox(
-                  color: tokens.bg,
-                  child: _inset(SectionLabel(label: l.todayThisWeek)),
-                ),
+                _inset(SectionLabel(label: l.todayThisWeek)),
                 const SizedBox(height: 10),
                 _inset(_buildWeekStrip(_weekStart, hasActive)),
                 const SizedBox(height: 24),
@@ -564,7 +558,7 @@ class _TodayScreenState extends State<TodayScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ColoredBox(color: tokens.bg, child: _buildStatBand(units)),
+                _buildStatBand(units),
                 StreamBuilder<({int known, int total})>(
                   stream: _dateCoverageStream,
                   builder: (context, snapshot) {
@@ -589,10 +583,7 @@ class _TodayScreenState extends State<TodayScreen> {
         // ── 5. Weekly volume ───────────────────────────────────────────────────
         _TodaySection(
           index: 4,
-          child: ColoredBox(
-            color: tokens.bg,
-            child: _inset(_buildWeeklyVolume(tokens, active)),
-          ),
+          child: _inset(_buildWeeklyVolume(tokens, active)),
         ),
       ],
     );
