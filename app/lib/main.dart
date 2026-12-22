@@ -39,7 +39,6 @@ import 'store/schema.dart';
 import 'sync/adapters/os_secret_store.dart';
 import 'sync/connection.dart';
 import 'sync/connection_record.dart';
-import 'sync/flag.dart';
 import 'sync/profile_sync.dart';
 import 'theme/app_theme.dart';
 import 'ui/alkion_recovery/recovery_app.dart';
@@ -99,7 +98,8 @@ class AlkionRuntime with WidgetsBindingObserver {
   final IdentityService identity;
   final SessionManager sessions;
 
-  /// The sync connection of this profile; null unless the build turns it on.
+  /// The sync connection of this profile; always made by [open] (it holds no
+  /// connection until the user signs in).
   final SyncConnectionController? sync;
 
   /// The sync engine and scheduler that follow [sync] (sync engine plan
@@ -268,16 +268,14 @@ class AlkionRuntime with WidgetsBindingObserver {
     }
   }
 
-  /// The sync connection of the open profile, only with the build flag on:
-  /// the connection made on the first page is attached first, then the saved
+  /// The sync connection of the open profile: the connection made on the first page is attached first, then the saved
   /// one is read. The read is local (the record, the secret store); nothing
   /// touches the network before an explicit action.
-  static Future<SyncConnectionController?> _openSync(
+  static Future<SyncConnectionController> _openSync(
     LocalStore store,
     SyncConnectionRecord? pending,
     SyncConnectionController Function(LocalStore store)? factory,
   ) async {
-    if (!alkionSyncEnabled && factory == null) return null;
     final records = LocalSyncConnectionRecords(store);
     if (pending != null) {
       try {
@@ -318,8 +316,8 @@ class AlkionRuntime with WidgetsBindingObserver {
         : draft.blocks.any((block) => block.exercise.id == id);
   }
 
-  /// Follows the sync connection: with a signed-in connection (and the
-  /// build flag on) the engine runs from now on, starting with a cycle.
+  /// Follows the sync connection: with a signed-in connection
+  /// the engine runs from now on, starting with a cycle.
   void _attachSync(
     ProfileSyncHost Function(AlkionRuntime, SyncConnectionController)? factory,
   ) {
@@ -662,9 +660,9 @@ Future<void> launchAlkion(
     final service = RestoreService(root);
     final fresh = await service.freshState();
     if (fresh != null) {
-      // With the sync connection on, the first page can sign in before any
-      // profile exists; the connection waits in memory for its profile.
-      final pendingSync = alkionSyncEnabled ? PendingSyncRecords() : null;
+      // The first page can sign in before any profile exists; the connection
+      // waits in memory for its profile.
+      final pendingSync = PendingSyncRecords();
       Future<void> startLocal({SyncConnectionRecord? syncRecord}) async {
         final current = await service.freshState();
         if (current == null || !current.canStartLocal) {
@@ -685,15 +683,13 @@ Future<void> launchAlkion(
           service: service,
           state: fresh,
           startLocal: () => startLocal(),
-          syncEntry: pendingSync == null
-              ? null
-              : SyncEntry(
-                  controller: SyncConnectionController(
-                    secrets: OsSyncSecretStore(),
-                    records: pendingSync,
-                  ),
-                  start: () => startLocal(syncRecord: pendingSync.record),
-                ),
+          syncEntry: SyncEntry(
+            controller: SyncConnectionController(
+              secrets: OsSyncSecretStore(),
+              records: pendingSync,
+            ),
+            start: () => startLocal(syncRecord: pendingSync.record),
+          ),
           relaunch: relaunch,
         ),
       );

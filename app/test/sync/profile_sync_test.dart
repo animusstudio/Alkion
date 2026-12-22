@@ -144,7 +144,6 @@ void main() {
 
   ProfileSyncHost host(
     SyncConnectionController c, {
-    bool enabled = true,
     SyncTransport Function(ServerAddress)? transportFor,
   }) {
     final h = ProfileSyncHost(
@@ -153,7 +152,6 @@ void main() {
       settings: settings,
       units: units,
       inUse: inUse,
-      enabled: enabled,
       transportFor: transportFor,
       formats: (_) => [
         TargetFormat(store, collection: SyncCollection.exercises),
@@ -197,8 +195,8 @@ void main() {
   );
 
   group('E-A1 no server, no request', () {
-    test('with the build flag off, or without a signed-in connection, no '
-        'engine, no timer and no request', () async {
+    test('without a signed-in connection, no engine, no timer and no '
+        'request', () async {
       final loopback = Loopback();
       closers.add(loopback.close);
       final stub = await loopback.serve(answer(500, const []));
@@ -216,15 +214,6 @@ void main() {
       expect(unconnected.current.value, isNull);
 
       final connected = await connectedTo(stub.address.toString());
-      final off = host(connected, enabled: false, transportFor: counting)
-        ..attach();
-      off.lifecycle(foreground: false);
-      off.lifecycle(foreground: true);
-      off.workoutFinished();
-      await target('chest', 10);
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      expect(off.current.value, isNull);
-
       await connected.disconnect();
       final disconnected = host(connected, transportFor: counting)..attach();
       expect(disconnected.current.value, isNull);

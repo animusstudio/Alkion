@@ -9,7 +9,7 @@ import '../../sync/adapters/browser_launcher.dart';
 import '../../sync/connection.dart';
 import '../../sync/core/sign_in_steps.dart';
 import '../../sync/core/tokens.dart' show SyncSignInMethod;
-import '../../sync/flag.dart';
+import '../../sync/default_server.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/alkion_icon.dart';
 import '../../theme/motion.dart';

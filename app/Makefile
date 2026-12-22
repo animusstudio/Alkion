@@ -82,17 +82,14 @@ alkion-toolchain:
 # Local builds do not install or launch a device.
 build:
 	$(FLUTTER) build linux --no-pub
-# The new sync connection (ALKION_SYNC=1, optional ALKION_SYNC_DEFAULT_SERVER):
-# Gradle reads ALKION_SYNC from the environment (INTERNET, cleartext and its
-# network security config), Dart gets the same defines. Off by default.
-# The two values reach the shell only as environment variables, never as text
-# of a command: a hostile value cannot run inside the guard.
-export ALKION_SYNC ALKION_SYNC_DEFAULT_SERVER
-SYNC_DEFINES = $(if $(filter 1,$(ALKION_SYNC)), --dart-define=ALKION_SYNC=1$(if $(ALKION_SYNC_DEFAULT_SERVER), --dart-define=ALKION_SYNC_DEFAULT_SERVER="$${ALKION_SYNC_DEFAULT_SERVER}"))
+# The sync connection is in every build. ALKION_SYNC_DEFAULT_SERVER optionally
+# names the address the sign-in screen starts with (a Dart define). The value
+# reaches the shell only as an environment variable, never as text of a
+# command: a hostile value cannot run inside the guard.
+export ALKION_SYNC_DEFAULT_SERVER
+SYNC_DEFINES = $(if $(ALKION_SYNC_DEFAULT_SERVER), --dart-define=ALKION_SYNC_DEFAULT_SERVER="$${ALKION_SYNC_DEFAULT_SERVER}")
 define SYNC_CHECK
-@case "$${ALKION_SYNC}" in ''|0|1) ;; *) echo 'ALKION_SYNC must be 0 or 1.' >&2; exit 2 ;; esac
 @case "$${ALKION_SYNC_DEFAULT_SERVER}" in *[!A-Za-z0-9.:/_-]*) echo 'ALKION_SYNC_DEFAULT_SERVER holds characters outside an address.' >&2; exit 2 ;; esac
-@test -z "$${ALKION_SYNC_DEFAULT_SERVER}" -o "$${ALKION_SYNC}" = 1 || (echo 'ALKION_SYNC_DEFAULT_SERVER needs ALKION_SYNC=1.' >&2; exit 2)
 endef
 build-apk:
 	@case "$(ALKION_FLAVOR)" in dev|supported) ;; *) echo 'ALKION_FLAVOR must be dev or supported.' >&2; exit 2 ;; esac

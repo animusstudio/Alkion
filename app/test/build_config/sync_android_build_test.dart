@@ -1,5 +1,6 @@
-// Static checks of the Android network rules around the ALKION_SYNC=1 build
-// flag (plan 2026-12-21-sync-connection, D2/D7). No APK is built.
+// Static checks of the Android network rules of the default build: the sync
+// connection is in every build (sync engine plan E13), so INTERNET and
+// cleartext are in the main manifest. No APK is built.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -24,45 +25,45 @@ void main() {
   final mainConfig = _read(
     'android/app/src/main/res/xml/network_security_config.xml',
   );
-  final syncManifest = _read(
-    'android/app/src/syncConnection/AndroidManifest.xml',
+  final previewManifest = _read(
+    'android/app/src/bodyPreview/AndroidManifest.xml',
   );
-  final syncConfig = _read(
-    'android/app/src/syncConnection/res/xml/sync_network_security_config.xml',
-  );
+  final make = _read('Makefile');
 
-  group('flag off keeps today\'s network rules', () {
-    test('main manifest and default config stay closed', () {
-      expect(mainManifest, contains('android:usesCleartextTraffic="false"'));
-      expect(mainManifest, isNot(contains('android.permission.INTERNET')));
+  group('the default build reaches a server the user types', () {
+    test('main manifest holds INTERNET, cleartext and the config', () {
+      expect(mainManifest, contains('android.permission.INTERNET'));
+      expect(mainManifest, contains('android:usesCleartextTraffic="true"'));
       expect(
         mainManifest,
         contains(
-          'android:networkSecurityConfig="\${alkionNetworkSecurityConfig}"',
+          'android:networkSecurityConfig="@xml/network_security_config"',
         ),
       );
       expect(
         mainConfig,
-        contains('<base-config cleartextTrafficPermitted="false"/>'),
+        contains('<base-config cleartextTrafficPermitted="true"/>'),
       );
-      expect(mainConfig, isNot(contains('true')));
     });
 
-    test('the overlay is only a source set behind the sync switch', () {
-      expect(
-        'src/syncConnection/AndroidManifest.xml'.allMatches(gradle).length,
-        1,
-      );
-      expect('src/syncConnection/res'.allMatches(gradle).length, 1);
-      final block = RegExp(
-        r'if \(syncEnabled\) \{(.*?)\n    \}',
-        dotAll: true,
-      ).firstMatch(gradle)!.group(1)!;
-      expect(block, contains('src/syncConnection/AndroidManifest.xml'));
-      expect(block, contains('src/syncConnection/res'));
-      // The placeholder keeps its old default.
-      expect(gradle, contains('else -> "@xml/network_security_config"'));
-      // The release/profile guards are untouched.
+    test('the OIDC redirect activity is left enabled for the sign-in', () {
+      expect(mainManifest, isNot(contains('OidcRedirectActivity')));
+      expect(mainManifest, isNot(contains('alkionAnimusEnabled')));
+      expect(gradle, isNot(contains('alkionAnimusEnabled')));
+      expect(gradle, contains('manifestPlaceholders["oidcRedirectScheme"]'));
+    });
+
+    test('there is no flag, overlay or placeholder left', () {
+      expect(gradle, isNot(contains('syncEnabled')));
+      expect(gradle, isNot(contains('syncConnection')));
+      expect(gradle, isNot(contains('alkionNetworkSecurityConfig')));
+      expect(mainManifest, isNot(contains('alkionNetworkSecurityConfig')));
+      expect(Directory('android/app/src/syncConnection').existsSync(), isFalse);
+      expect(make, isNot(contains(r'$(ALKION_SYNC)')));
+      expect(make, isNot(contains('--dart-define=ALKION_SYNC=1')));
+    });
+
+    test('the release and profile guards are untouched', () {
       expect(
         gradle,
         contains('Release tasks require the opt-in local dev APK test route'),
@@ -76,56 +77,18 @@ void main() {
       expect(gradle, contains('"assembleDevDebug", ":app:assembleDevDebug"'));
     });
 
-    test('the sync switch is the one environment variable ALKION_SYNC=1', () {
+    test('the offline body preview removes INTERNET again', () {
       expect(
-        gradle,
-        contains('providers.environmentVariable("ALKION_SYNC").orNull == "1"'),
-      );
-    });
-
-    test('Makefile adds no define without the flag', () {
-      final make = _read('Makefile');
-      expect(
-        make,
-        contains(r'SYNC_DEFINES = $(if $(filter 1,$(ALKION_SYNC)),'),
-      );
-    });
-  });
-
-  group('flag on selects the overlay, release mode included', () {
-    test('overlay adds INTERNET and cleartext', () {
-      expect(syncManifest, contains('android.permission.INTERNET'));
-      expect(syncManifest, contains('android:usesCleartextTraffic="true"'));
-      expect(
-        syncManifest,
-        contains('tools:replace="android:usesCleartextTraffic"'),
-      );
-      expect(
-        syncConfig,
-        contains('<base-config cleartextTrafficPermitted="true"/>'),
-      );
-    });
-
-    test('the overlay is not build-type specific and covers both flavors', () {
-      expect(gradle, contains('for (flavor in listOf("dev", "supported"))'));
-      expect(gradle, isNot(contains('getByName("release").manifest')));
-      expect(
-        gradle,
-        contains('syncEnabled -> "@xml/sync_network_security_config"'),
-      );
-    });
-
-    test('the OIDC redirect activity is enabled for the flag', () {
-      expect(
-        gradle,
+        previewManifest,
         contains(
-          'manifestPlaceholders["alkionAnimusEnabled"] = syncEnabled.toString()',
+          '<uses-permission android:name="android.permission.INTERNET" '
+          'tools:node="remove"/>',
         ),
       );
+      expect(previewManifest, contains('xmlns:tools='));
     });
 
     test('every APK route passes the same defines', () {
-      final make = _read('Makefile');
       expect(
         RegExp(
           r'build apk --(debug|release|profile)[^\n]*\$\(SYNC_DEFINES\)',
@@ -133,19 +96,17 @@ void main() {
         {'debug', 'release', 'profile'},
       );
       expect(RegExp(r'build apk[^\n]*SYNC_DEFINES').allMatches(make).length, 3);
+      expect(
+        make,
+        contains(
+          r'SYNC_DEFINES = $(if $(ALKION_SYNC_DEFAULT_SERVER), '
+          r'--dart-define=ALKION_SYNC_DEFAULT_SERVER=',
+        ),
+      );
     });
   });
 
   group('the Makefile guards its inputs', () {
-    test('build-apk reports bad values clearly', () {
-      var r = _make('build-apk', {'ALKION_SYNC': '2'});
-      expect(r.exitCode, 2);
-      expect(r.stderr, contains('ALKION_SYNC must be 0 or 1'));
-      r = _make('build-apk', {'ALKION_SYNC_DEFAULT_SERVER': 'http://a'});
-      expect(r.exitCode, 2);
-      expect(r.stderr, contains('needs ALKION_SYNC=1'));
-    });
-
     test('a hostile ALKION_SYNC_DEFAULT_SERVER stops at the guard and runs '
         'nothing', () {
       final dir = Directory.systemTemp.createTempSync('alkion-sync-hostile');
@@ -157,7 +118,7 @@ void main() {
         'http://a`touch $marker`',
       ]) {
         final r = _make('build-apk', {
-          'ALKION_SYNC': '1',
+          'ALKION_FLAVOR': 'dev',
           'ALKION_SYNC_DEFAULT_SERVER': hostile,
         });
         expect(r.exitCode, 2, reason: hostile);

@@ -18,18 +18,9 @@ require(!(localReleaseTest && localProfileTest)) {
     "Choose one of the local release and local profile test routes"
 }
 
-// The sync connection (plan 2026-12-21-sync-connection, D2/D7): with
-// ALKION_SYNC=1 the build may reach a server address typed at run time, also
-// over plain HTTP, in every mode. Off, nothing below changes.
-val syncEnabled = providers.environmentVariable("ALKION_SYNC").orNull == "1"
-
 // A one-off synthetic device artifact, never a product flavor or release identity.
 val isolatedBodyPreview =
     providers.environmentVariable("ALKION_ISOLATED_BODY_PREVIEW").orNull == "1"
-require(!syncEnabled || (!isolatedBodyPreview &&
-    providers.environmentVariable("ALKION_BODY_PREVIEW_OFFLINE").orNull != "1")) {
-    "An offline preview cannot enable the sync connection"
-}
 if (isolatedBodyPreview) {
     val requestedTasks = gradle.startParameter.taskNames
     val onlyDebugApk = requestedTasks.size == 1 && requestedTasks.single() in
@@ -115,16 +106,11 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         manifestPlaceholders["oidcRedirectScheme"] = "dev.animusstudio.alkion"
-        manifestPlaceholders["alkionAnimusEnabled"] = syncEnabled.toString()
         // Aggregate body timing log (stage times, frame and message counts
         // only) in release mode: honored only for the opt-in local release
         // test APK, off by default. Debug builds always log it.
         buildConfigField("boolean", "BODY_TIMING", (localReleaseTest &&
             providers.environmentVariable("ALKION_BODY_TIMING").orNull == "1").toString())
-        manifestPlaceholders["alkionNetworkSecurityConfig"] = when {
-            syncEnabled -> "@xml/sync_network_security_config"
-            else -> "@xml/network_security_config"
-        }
         if (localReleaseTest || localProfileTest) {
             ndk.abiFilters.clear()
             ndk.abiFilters.add("arm64-v8a")
@@ -179,13 +165,6 @@ android {
         create("supported") {
             dimension = "installation"
             manifestPlaceholders["alkionLabel"] = "Alkion"
-        }
-    }
-    if (syncEnabled) {
-        // INTERNET, cleartext and its network security config; all build types.
-        for (flavor in listOf("dev", "supported")) {
-            sourceSets.getByName(flavor).manifest.srcFile("src/syncConnection/AndroidManifest.xml")
-            sourceSets.getByName(flavor).res.srcDir("src/syncConnection/res")
         }
     }
 }

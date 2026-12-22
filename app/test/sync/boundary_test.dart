@@ -75,8 +75,8 @@ void main() {
     expect(adapter.contains("'../core/transport.dart'"), isTrue);
   });
 
-  test('C2: the engine is built in one place, behind the flag and a '
-      'signed-in connection', () {
+  test('C2: the engine is built in one place, behind a signed-in '
+      'connection', () {
     final builders = [
       for (final file in dartFiles('lib'))
         if (RegExp(
@@ -91,19 +91,27 @@ void main() {
     final binding = File('lib/sync/engine_binding.dart').readAsStringSync();
     expect(
       binding.contains(
-        'if (!enabled || connection == null || !connection.signedIn) '
-        'return null;',
+        'if (connection == null || !connection.signedIn) return null;',
       ),
       isTrue,
     );
   });
 
-  test('C1: the flag is read in one place', () {
+  test('E13: there is no on/off build flag; the default server is read in '
+      'one place', () {
+    final flag = [
+      for (final file in dartFiles('lib'))
+        if (file.readAsStringSync().contains("'ALKION_SYNC'") ||
+            file.readAsStringSync().contains('alkionSyncEnabled'))
+          file.path,
+    ];
+    expect(flag, isEmpty);
     final readers = [
       for (final file in dartFiles('lib'))
-        if (file.readAsStringSync().contains("'ALKION_SYNC'")) file.path,
+        if (file.readAsStringSync().contains("'ALKION_SYNC_DEFAULT_SERVER'"))
+          file.path,
     ];
-    expect(readers, ['lib/sync/flag.dart']);
+    expect(readers, ['lib/sync/default_server.dart']);
   });
 
   test('C1: only main.dart and the sync screens reach the connection', () {
@@ -131,15 +139,5 @@ void main() {
         );
       }
     }
-  });
-
-  test('C1: only main.dart turns the connection on', () {
-    final readers = [
-      for (final file in dartFiles('lib'))
-        if (!file.path.startsWith('lib/sync/') &&
-            file.readAsStringSync().contains('alkionSyncEnabled'))
-          file.path,
-    ];
-    expect(readers, ['lib/main.dart']);
   });
 }

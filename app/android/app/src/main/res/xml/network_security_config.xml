@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Production/default builds use platform CA trust and HTTPS only. -->
-    <base-config cleartextTrafficPermitted="false"/>
+    <!-- The user types the sync server address at run time, so plain HTTP to
+         any host is permitted. The app warns before it uses one. -->
+    <base-config cleartextTrafficPermitted="true"/>
 </network-security-config>

@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The sync connection reaches a server address the user types; the
+         explicit offline body preview removes this again (src/bodyPreview). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
     <application
@@ -7,13 +10,11 @@
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:fullBackupContent="false"
-        android:networkSecurityConfig="${alkionNetworkSecurityConfig}"
-        android:usesCleartextTraffic="false">
-        <!-- Merge the plugin receiver, disabled unless the build opts in. The
-             Dart adapter still verifies the complete redirect URI and state. -->
-        <activity
-            android:name="com.bdayadev.oidc.OidcRedirectActivity"
-            android:enabled="${alkionAnimusEnabled}" />
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:usesCleartextTraffic="true">
+        <!-- The OIDC plugin's redirect activity stays enabled for the sync
+             sign-in; the Dart adapter verifies the complete redirect URI and
+             state. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
