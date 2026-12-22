@@ -16,7 +16,8 @@ export 'record_body_support.dart' show SyncCatalog;
 /// `workouts`, over [store]: what the engine composition adds to the
 /// measure collections' formats. [catalog] gives the bundled catalog, from
 /// which they rebuild the muscle pins a downloaded selection needs; without
-/// it such a selection stays unusable for new work (`catalog_missing_pin`).
+/// it such a selection stays unusable for new work (`catalog_missing_pin`)
+/// until its setup moves to the bundled catalog.
 List<SyncBodyFormat<LocalTransaction>> recordFormats(
   LocalDatabase store, {
   SyncCatalog? catalog,

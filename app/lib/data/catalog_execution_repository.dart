@@ -576,9 +576,9 @@ Future<void> writeCatalogSelectionPins(
 /// or when [bundle] cannot rebuild it exactly: its muscle profile for the
 /// variant does not hash to the pin's digest or does not pass the pin
 /// schema, or a shared part the store already holds is not intact. Then the
-/// selection's records still apply and show, but validating the selection
-/// for new work refuses it (`catalog_missing_pin`) until the store holds
-/// the pin.
+/// selection's records still apply and show, and work that already names it
+/// can be saved. New work moves its setup to the current bundle
+/// ([catalogSelectionMatches]) or refuses it (`catalog_missing_pin`).
 Future<List<List<Object?>>> catalogMusclePinRows(
   LocalRead tx,
   CatalogSelectionEvidence selection,
@@ -1610,12 +1610,6 @@ final class CatalogExecutionRepository {
       }
     }
     if (upgradingBinding || upgradingContext) {
-      final pins = _CatalogMusclePinRead(
-        await tx.getAll('SELECT * FROM catalog_pins WHERE profile_id=?', [
-          tx.profileId,
-        ]),
-      );
-      await pins.loadShared(tx);
       // A binding can have several contexts. Use its exact immutable selection,
       // never a label or a current definition as evidence of compatibility.
       CatalogSelectionEvidence? observed = previousSelection;
@@ -1631,6 +1625,22 @@ final class CatalogExecutionRepository {
           );
         }
       }
+      // Only the pins these selections name: a version 1 selection names
+      // its namespace, a later one its own pin.
+      final pins = _CatalogMusclePinRead([
+        for (final (namespace, id) in {
+          for (final named in {?previousSelection, ?observed})
+            named.musclePinDigest == null
+                ? ('${named.catalogNamespace}:execution', null)
+                : (named.musclePinNamespace, named.musclePinDigest),
+        })
+          ...await tx.getAll(
+            'SELECT * FROM catalog_pins WHERE profile_id=? AND namespace=?'
+            '${id == null ? '' : ' AND pin_id=?'}',
+            [tx.profileId, namespace, ?id],
+          ),
+      ]);
+      await pins.loadShared(tx);
       final current = bundle?.muscleProfileFor(variantId!);
       bool compatible(CatalogSelectionEvidence observed) {
         final old = _resolveRecordedMuscle(observed, pins);

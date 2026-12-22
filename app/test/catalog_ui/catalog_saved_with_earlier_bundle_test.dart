@@ -22,6 +22,7 @@ import 'package:alkion/session/exercise_block.dart' show catalogTopForSet;
 import 'package:alkion/shell/session_launcher.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../tool/catalog_bundle_change.dart';
 import '../catalog/public_catalog_fixture.dart';
 import '../support/sync_engine_fixtures.dart' as fixtures;
 
@@ -657,4 +658,28 @@ void main() {
       expect(state.choiceForSelection(other).customName, _savedName);
     },
   );
+
+  test('a next bundle that changes an exercise under its revision is refused '
+      'by the bundle change check', () {
+    final earlier = _earlier().load();
+    List<String> problems(void Function(PublicCatalogFixture) change) {
+      final next = _next();
+      change(next);
+      next.rebind();
+      return catalogBundleChangeProblems(earlier, next.load());
+    }
+
+    expect(problems((_) {}), isEmpty);
+    expect(
+      problems((next) {
+        final load = (next.catalog['measurement_profiles'] as List).singleWhere(
+          (m) => m['key'] == 'load_reps',
+        );
+        load['notes'] = 'Synthetic: the load is now counted for one side.';
+      }),
+      contains(
+        'neutral_curl: measurement definition changed, revision did not',
+      ),
+    );
+  });
 }

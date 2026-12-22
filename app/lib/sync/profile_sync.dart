@@ -78,7 +78,8 @@ final class ProfileSync {
 /// is made, never at construction, so nothing extra is loaded while there is no
 /// connection; a catalog that changes is seen by the next apply without
 /// rebuilding the engine. Without one, a downloaded selection whose muscle
-/// pin this store lacks stays unusable for new work (`catalog_missing_pin`).
+/// pin this store lacks stays unusable for new work (`catalog_missing_pin`)
+/// until its setup moves to the bundled catalog.
 final class ProfileSyncHost {
   ProfileSyncHost({
     required this.controller,
