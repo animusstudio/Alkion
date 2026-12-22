@@ -4,6 +4,7 @@ import 'package:alkion/sync/core/secret_store.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/ui/sync/sync_entry.dart';
+import 'package:alkion/widgets/alkion_brand.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +23,30 @@ Widget syncApp(Widget home, {String locale = 'en'}) => MaterialApp(
   supportedLocales: AppLocalizations.supportedLocales,
   home: home,
 );
+
+/// A view with a phone's status and navigation bars, reset after the test.
+void setView(WidgetTester tester, Size size, {double keyboard = 0}) {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  tester.view.viewPadding = const FakeViewPadding(top: 44, bottom: 24);
+  tester.view.padding = FakeViewPadding(top: 44, bottom: keyboard > 0 ? 0 : 24);
+  tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+  addTearDown(tester.view.reset);
+}
+
+/// The arm and everything down to [last] are one block in the middle of what
+/// the system bars leave, in both directions.
+void expectCentredBlock(WidgetTester tester, Finder last) {
+  final view = tester.view, size = view.physicalSize;
+  final arm = tester.getRect(find.byType(AlkionArm));
+  final end = tester.getRect(last);
+  expect(arm.center.dx, closeTo(size.width / 2, .5));
+  expect(end.center.dx, closeTo(size.width / 2, .5));
+  expect(
+    (arm.top + end.bottom) / 2,
+    closeTo((view.padding.top + size.height - view.padding.bottom) / 2, .5),
+  );
+}
 
 /// Pumps until [done], letting real socket I/O progress between frames.
 Future<void> waitUntil(

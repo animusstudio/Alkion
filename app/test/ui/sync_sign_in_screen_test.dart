@@ -5,11 +5,13 @@ import 'package:alkion/sync/signin/sign_in_presenter.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/ui/sync/animus_sign_in.dart' show AnimusSecureWindow;
 import 'package:alkion/ui/sync/sync_sign_in_screen.dart';
+import 'package:alkion/widgets/alkion_brand.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/sync_reference/reference_server.dart';
 import '../support/app_fonts.dart';
+import '../support/layout_expect.dart';
 import '../sync/sign_in_support.dart';
 import '../sync/support.dart';
 import 'sync_ui_support.dart';
@@ -67,6 +69,74 @@ void main() {
     await waitForKey(tester, 'sync-http-continue');
     await tapKey(tester, 'sync-http-continue');
   }
+
+  for (final size in const [Size(412, 892), Size(1280, 800)]) {
+    testWidgets('A1: every page is one centred block at '
+        '${size.width.round()} dp', (tester) async {
+      setView(tester, size);
+      final rig = SyncRig(tester);
+      final server = await fake(rig);
+      server.challenge = (form) {
+        if (form['auth_session'] == null) {
+          return (403, stepBody('as-1', {'kind': 'credentials'}));
+        }
+        if (form['username'] != null) {
+          return (403, stepBody('as-2', {'kind': 'code'}));
+        }
+        return (200, {'authorization_code': server.issueCode(form)});
+      };
+      void centred(String title, String last) {
+        final heading = find.text(title).first;
+        expect(heading, findsOneWidget);
+        expect(
+          tester.getCenter(heading).dx,
+          closeTo(size.width / 2, .5),
+          reason: title,
+        );
+        expectCentredBlock(tester, find.byKey(Key(last)));
+      }
+
+      await mount(tester, rig);
+      expect(find.text(l.syncSignInIntro), findsOneWidget);
+      centred(l.syncSignIn, 'sync-continue');
+      await typeAddress(tester, server.address);
+      await waitForKey(tester, 'sync-http-continue');
+      centred(l.syncHttpTitle, 'sync-cancel');
+      await tapKey(tester, 'sync-http-continue');
+      await waitForKey(tester, 'sync-username');
+      centred(l.syncSignIn, 'sync-cancel');
+      await tester.enterText(find.byKey(const Key('sync-username')), 'sam');
+      await tester.enterText(find.byKey(const Key('sync-password')), 'pw');
+      await tapKey(tester, 'sync-step-submit');
+      await waitForKey(tester, 'sync-code');
+      centred(l.animusSignInCodeTitle, 'sync-cancel');
+      await tester.enterText(find.byKey(const Key('sync-code')), '123456');
+      await tapKey(tester, 'sync-step-submit');
+      await waitForKey(tester, 'sync-done');
+      centred(l.syncConnectedTitle, 'sync-done');
+      expect(find.byKey(const Key('sync-back')), findsNothing);
+      await rig.close();
+    });
+  }
+
+  testWidgets('A2: on a narrow phone the form comes before the arm while the '
+      'keyboard is open', (tester) async {
+    setView(tester, const Size(320, 640), keyboard: 300);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final rig = SyncRig(tester);
+    await mount(tester, rig);
+    expect(tester.getSize(find.byType(AlkionArm)), Size.zero);
+    for (final key in ['sync-address', 'sync-continue']) {
+      await tester.ensureVisible(find.byKey(Key(key)));
+      await tester.pump();
+      final rect = tester.getRect(find.byKey(Key(key)));
+      expect(rect.top, greaterThanOrEqualTo(44 + 48), reason: key);
+      expect(rect.bottom, lessThanOrEqualTo(340), reason: key);
+    }
+    expect(tester.takeException(), isNull);
+    await rig.close();
+  });
 
   testWidgets('with no default server the address field shows directly', (
     tester,
@@ -171,11 +241,21 @@ void main() {
     expect(find.byKey(const Key('sync-method-steps')), findsNothing);
     await tester.enterText(find.byKey(const Key('sync-username')), 'sam');
     await tester.enterText(find.byKey(const Key('sync-password')), 'wrong');
+    await tapKey(tester, 'sync-show-password');
+    expect(find.byTooltip(l.animusSignInHidePassword), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('sync-password')))
+          .obscureText,
+      isFalse,
+    );
     await tapKey(tester, 'sync-step-submit');
     await waitForKey(tester, 'sync-step-message');
     expect(find.text('Wrong username or password.'), findsOneWidget);
     rig.expectNothingStored();
-    // The name stays, the password is gone, and both fields are usable.
+    // The name stays, the password is gone and hidden again, and both fields
+    // are usable.
+    expect(find.byTooltip(l.animusSignInShowPassword), findsOneWidget);
     expect(
       tester
           .widget<TextField>(find.byKey(const Key('sync-username')))
@@ -494,6 +574,7 @@ void main() {
         ),
       );
       expect(find.text(loc.syncAdvanced), findsOneWidget);
+      expectNoSplitWords(tester, where: locale);
       expect(tester.takeException(), isNull);
       await tapKey(tester, 'sync-continue');
       await waitForKey(tester, 'sync-http-continue');
@@ -501,6 +582,7 @@ void main() {
       await tapKey(tester, 'sync-http-continue');
       await waitForKey(tester, 'sync-method-steps');
       expect(find.text(loc.syncMethodOidc), findsOneWidget);
+      expectNoSplitWords(tester, where: locale);
       expect(tester.takeException(), isNull);
       await rig.close();
     });

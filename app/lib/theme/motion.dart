@@ -22,6 +22,14 @@ class Motion {
 
   static const curve = Cubic(0.23, 1, 0.32, 1);
 
+  /// The first page's choices over the whole opening, [entryIntro] and then
+  /// [base]: nothing while the material plays, then the fade.
+  static final entryRevealCurve = Interval(
+    entryIntro.inMicroseconds / (entryIntro + base).inMicroseconds,
+    1,
+    curve: curve,
+  );
+
   /// Exits: [curve] flipped, so a reversing animation leaves on the same
   /// ease-out it entered on and has no dead start. Use it as `reverseCurve`
   /// or `switchOutCurve`.

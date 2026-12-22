@@ -80,7 +80,7 @@ Future<void> firstActionReady(WidgetTester tester) async {
   for (var i = 0; i < 120; i++) {
     await settleReal(tester, ticks: 1);
     if (tester
-            .widget<OutlinedButton>(find.byKey(const Key('first-restore')))
+            .widget<ButtonStyleButton>(find.byKey(const Key('first-restore')))
             .onPressed !=
         null) {
       return;
@@ -425,7 +425,7 @@ void main() {
         await tester.pump();
         await openFirstChoices(tester);
         final choose = tester
-            .widget<OutlinedButton>(find.byKey(const Key('first-restore')))
+            .widget<ButtonStyleButton>(find.byKey(const Key('first-restore')))
             .onPressed!;
         await tester.runAsync(() async {
           choose();

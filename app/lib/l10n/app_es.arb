@@ -544,7 +544,6 @@
   "alkionDocumentCancelledMessage": "Tu original no cambió. No se guardó ninguna copia.",
   "alkionDocumentSelectExplain": "Elige un archivo en Archivos. Alkion revisa la copia y no cambia el original.",
   "alkionDocumentFailureMessage": "{reason}\nLa copia puede estar incompleta. Tu original no cambió.",
-  "alkionFirstStartBody": "Empieza de cero o recupera tus entrenamientos de una copia. Sin cuenta.",
   "alkionFirstRestoreTitle": "Restaurar respaldo",
   "alkionFirstRestoreConfirm": "¿Restaurar esta copia en este dispositivo? Sus entrenamientos y planes estarán disponibles aquí.",
   "alkionFirstResumeBody": "Termina la restauración para recuperar tus datos. No se perdió nada del intento anterior.",
@@ -888,11 +887,10 @@
   "@plainWorkoutWarmupTag": {
     "description": "Tag for a warm-up set in a set row."
   },
-  "syncFirstBody": "Tus entrenamientos se quedan en este teléfono. Inicia sesión en un servidor si quieres conectarlo.",
   "syncStartOnPhone": "Empezar en este teléfono",
   "syncSignIn": "Iniciar sesión",
   "syncRestoreBackup": "Restaurar un respaldo",
-  "syncSignInIntro": "Inicia sesión en un servidor para conectar este teléfono. Tus entrenamientos se quedan en este teléfono de todos modos.",
+  "syncSignInIntro": "Conecta este teléfono a tu servidor.",
   "syncAdvanced": "Avanzado",
   "syncServerAddress": "Dirección del servidor",
   "syncContinue": "Continuar",
@@ -921,7 +919,7 @@
   "syncBrowserWaiting": "Esperando al navegador…",
   "syncBrowserOffered": "Este servidor pide un paso de inicio de sesión que esta versión de Alkion no puede mostrar. Puedes iniciar sesión con el navegador.",
   "syncConnectedTitle": "Conectado",
-  "syncConnectedBody": "Este teléfono está conectado a {server}. Tus entrenamientos se quedan en este teléfono.",
+  "syncConnectedBody": "Este teléfono está conectado a {server}.",
   "@syncConnectedBody": {
     "placeholders": {
       "server": {
@@ -952,7 +950,7 @@
   "syncErrorLocalStore": "No se pudo guardar la conexión en este teléfono.",
   "syncErrorInvalidResponse": "El servidor envió una respuesta que Alkion no puede leer.",
   "syncSignInAgainTitle": "Inicia sesión de nuevo",
-  "syncSignInAgainBody": "Tu sesión en {server} terminó. Inicia sesión de nuevo para seguir usándolo. Todo lo de este teléfono se conserva.",
+  "syncSignInAgainBody": "Tu sesión en {server} terminó.",
   "@syncSignInAgainBody": {
     "placeholders": {
       "server": {

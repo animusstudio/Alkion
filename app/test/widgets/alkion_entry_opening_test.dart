@@ -13,7 +13,17 @@ Widget _app({bool enabled = true, Widget? child}) => MaterialApp(
   home: Scaffold(
     body: AlkionEntryOpening(
       enabled: enabled,
-      child: child ?? const Text('Functional choices', key: Key('choices')),
+      child:
+          child ??
+          const Column(
+            children: [
+              AlkionEntryArm(width: 120),
+              AlkionBrandName(),
+              AlkionEntryReveal(
+                child: Text('Functional choices', key: Key('choices')),
+              ),
+            ],
+          ),
     ),
   ),
 );
@@ -77,6 +87,18 @@ void main() {
     expect(tester.widget<AlkionArm>(find.byType(AlkionArm)).frame, 0);
     expect(find.bySemanticsLabel('Alkion, by Animus'), findsOneWidget);
     expect(find.bySemanticsLabel('Functional choices'), findsNothing);
+    double shown() => tester
+        .widget<FadeTransition>(
+          find.descendant(
+            of: find.byType(AlkionEntryReveal),
+            matching: find.byType(FadeTransition),
+          ),
+        )
+        .opacity
+        .value;
+    expect(shown(), 0);
+    final arm = tester.getRect(find.byType(AlkionArm));
+    final name = tester.getRect(find.byType(AlkionBrandName));
     await tester.pump(const Duration(milliseconds: 400));
     expect(tester.widget<AlkionArm>(find.byType(AlkionArm)).frame, 1);
     await tester.pump(const Duration(milliseconds: 400));
@@ -86,9 +108,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.byKey(const Key('first-entry-opening')), findsNothing);
     expect(find.bySemanticsLabel('Functional choices'), findsOneWidget);
+    // The opening ends where the page is: nothing jumps.
+    expect(shown(), 1);
+    expect(tester.getRect(find.byType(AlkionArm)), arm);
+    expect(tester.getRect(find.byType(AlkionBrandName)), name);
     await tester.pumpWidget(_app());
     await tester.pump(const Duration(seconds: 2));
-    expect(find.byType(AlkionOpeningBrand), findsNothing);
+    expect(find.byKey(const Key('first-entry-opening')), findsNothing);
     expect(tester.binding.transientCallbackCount, 0);
     await tester.pumpWidget(const SizedBox());
     semantics.dispose();
@@ -100,12 +126,12 @@ void main() {
       await tester.pumpWidget(_app());
       await tester.tap(find.byKey(const Key('first-entry-opening')));
       await tester.pump();
-      expect(find.byType(AlkionOpeningBrand), findsNothing);
+      expect(find.byKey(const Key('first-entry-opening')), findsNothing);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpWidget(_app());
       await tester.pumpAndSettle();
-      expect(find.byType(AlkionOpeningBrand), findsNothing);
+      expect(find.byKey(const Key('first-entry-opening')), findsNothing);
       expect(tester.binding.transientCallbackCount, 0);
       await tester.pumpWidget(const SizedBox());
     },
@@ -139,13 +165,13 @@ void main() {
         tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
       );
       await tester.pumpWidget(_app());
-      expect(find.byType(AlkionOpeningBrand), findsNothing);
+      expect(find.byKey(const Key('first-entry-opening')), findsNothing);
       expect(find.byKey(const Key('choices')), findsOneWidget);
       expect(tester.binding.transientCallbackCount, 0);
       await tester.pumpWidget(const SizedBox());
       tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
       await tester.pumpWidget(_app(enabled: false));
-      expect(find.byType(AlkionOpeningBrand), findsNothing);
+      expect(find.byKey(const Key('first-entry-opening')), findsNothing);
       expect(tester.binding.transientCallbackCount, 0);
       await tester.pumpWidget(const SizedBox());
     },

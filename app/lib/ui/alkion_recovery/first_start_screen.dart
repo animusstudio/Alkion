@@ -21,6 +21,7 @@ import '../../widgets/alkion_entry_opening.dart';
 import '../../widgets/busy_row.dart';
 import '../../widgets/w_dialog.dart';
 import '../export_failure.dart';
+import '../sync/sign_in_frame.dart';
 import '../sync/sync_entry.dart';
 import '../sync/sync_sign_in_screen.dart';
 import 'recovery_app.dart' show RecoveryErrorDetails;
@@ -216,16 +217,11 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final pending = _state.pending;
     final tokens = context.tokens;
     // The first page is the three choices: Start on this phone, Sign in and
     // Restore a backup. An interrupted restore shows its own step instead.
     final firstPage = _state.canStartLocal;
-    final failure = _failure == null
-        ? null
-        : recoveryErrorMessage(l, _failure!);
-    final busy = _busy;
+    final armWidth = firstPage ? 216.0 : CentredArmPage.formArm;
     return PopScope(
       canPop: !_busy,
       child: Scaffold(
@@ -233,205 +229,21 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
         body: WorkoutCanvas(
           child: SafeArea(
             child: AlkionEntryOpening(
-              enabled: _state.canStartLocal,
-              child: LayoutBuilder(
-                builder: (context, constraints) => SingleChildScrollView(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: 560,
-                            minHeight: (constraints.maxHeight - 56).clamp(
-                              0,
-                              double.infinity,
-                            ),
-                          ),
-                          child: IntrinsicHeight(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                const Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: AlkionBrandLockup(
-                                    compact: true,
-                                    entry: true,
-                                  ),
-                                ),
-                                const SizedBox(height: 40),
-                                if (firstPage) const Spacer(flex: 2),
-                                Semantics(
-                                  header: true,
-                                  child: Text(
-                                    !_state.canStartLocal
-                                        ? l.alkionRestoreInterruptedTitle
-                                        : l.alkionEntryTitle,
-                                    style: WorkoutType.display(
-                                      size: 32,
-                                      weight: FontWeight.w500,
-                                      color: tokens.text,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  !_state.canStartLocal
-                                      ? _state.canComplete
-                                            ? l.alkionFirstResumeBody
-                                            : l.alkionFirstReselectBody
-                                      : widget.syncEntry != null
-                                      ? l.syncFirstBody
-                                      // Without sign-in the page does not
-                                      // mention it.
-                                      : l.alkionFirstStartBody,
-                                  style: WorkoutType.body(
-                                    size: 16,
-                                    color: tokens.dim,
-                                  ),
-                                ),
-                                if (pending != null) ...[
-                                  const SizedBox(height: 12),
-                                  _detailsToggle(l, tokens),
-                                  if (_details)
-                                    Text(
-                                      'SHA-256 ${(pending.intent['backup'] as Map)['container_sha256']}',
-                                      key: const Key('first-restore-digest'),
-                                      style: WorkoutType.mono(
-                                        size: 12,
-                                        color: tokens.dim,
-                                      ),
-                                    ),
-                                ],
-                                if (failure != null) ...[
-                                  const SizedBox(height: 12),
-                                  Semantics(
-                                    liveRegion: true,
-                                    child: Text(
-                                      l.alkionRestoreFailedBody(
-                                        failure.message,
-                                      ),
-                                      style: WorkoutType.body(
-                                        size: 14,
-                                        color: tokens.danger,
-                                      ),
-                                    ),
-                                  ),
-                                  if (failure.details case final details?)
-                                    RecoveryErrorDetails(details),
-                                ],
-                                if (_progress != null)
-                                  BusyRow(
-                                    _progress!,
-                                    key: const Key('first-restore-progress'),
-                                  ),
-                                const SizedBox(height: 24),
-                                ...[
-                                  if (_state.canStartLocal)
-                                    FilledButton(
-                                      key: const Key('first-start-local'),
-                                      style: FilledButton.styleFrom(
-                                        minimumSize: const Size(48, 56),
-                                      ),
-                                      onPressed: busy
-                                          ? null
-                                          : () => _run(() async {
-                                              await _dropPendingConnection();
-                                              final current = await widget
-                                                  .service
-                                                  .freshState();
-                                              if (current == null ||
-                                                  !current.canStartLocal) {
-                                                // A stable category, so the
-                                                // mapped message keeps it.
-                                                throw const StoreException(
-                                                  'fresh_restore_interrupted',
-                                                );
-                                              }
-                                              await widget.startLocal();
-                                              _done = true;
-                                            }),
-                                      child: Text(l.syncStartOnPhone),
-                                    ),
-                                  if (firstPage &&
-                                      widget.syncEntry != null) ...[
-                                    const SizedBox(height: 12),
-                                    OutlinedButton(
-                                      key: const Key('first-sync-sign-in'),
-                                      style: OutlinedButton.styleFrom(
-                                        minimumSize: const Size(48, 56),
-                                      ),
-                                      onPressed: busy ? null : _signInToServer,
-                                      child: Text(l.syncSignIn),
-                                    ),
-                                  ],
-                                  if (_state.canComplete)
-                                    FilledButton(
-                                      key: const Key('first-restore-complete'),
-                                      style: FilledButton.styleFrom(
-                                        minimumSize: const Size(48, 56),
-                                      ),
-                                      onPressed: busy
-                                          ? null
-                                          : () => _run(() async {
-                                              setState(
-                                                () => _progress =
-                                                    l.alkionRestoreRunning,
-                                              );
-                                              await widget.service
-                                                  .completeFresh(
-                                                    pending!.restoreId,
-                                                  );
-                                              _done = true;
-                                              await widget.relaunch();
-                                            }),
-                                      child: Text(l.alkionRestoreComplete),
-                                    ),
-                                  if (!_state.canComplete) ...[
-                                    if (_documents == null) ...[
-                                      const SizedBox(height: 24),
-                                      Text(
-                                        l.alkionBackupPathLabel,
-                                        style: WorkoutType.body(
-                                          size: 14,
-                                          color: tokens.dim,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      TextField(
-                                        key: const Key('first-backup-path'),
-                                        controller: _path,
-                                        decoration: InputDecoration(
-                                          labelText: l.alkionBackupPathLabel,
-                                        ),
-                                      ),
-                                    ],
-                                    const SizedBox(height: 12),
-                                    OutlinedButton(
-                                      key: const Key('first-restore'),
-                                      style: OutlinedButton.styleFrom(
-                                        minimumSize: const Size(48, 56),
-                                      ),
-                                      onPressed: busy ? null : _restore,
-                                      child: Text(l.syncRestoreBackup),
-                                    ),
-                                  ],
-                                  if (_state.canStartLocal) ...[
-                                    const SizedBox(height: 32),
-                                    const Spacer(),
-                                  ],
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
+              enabled: firstPage,
+              child: CentredArmPage(
+                arm: AlkionEntryArm(width: armWidth),
+                armWidth: armWidth,
+                keyboard: MediaQuery.viewInsetsOf(context).bottom,
+                children: [
+                  SizedBox(height: firstPage ? 22 : AppSpacing.pad),
+                  AlkionBrandName(size: firstPage ? 40 : 24),
+                  AlkionEntryReveal(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: firstPage ? _choices() : _interrupted(),
                     ),
                   ),
-                ),
+                ],
               ),
             ),
           ),
@@ -439,6 +251,154 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
       ),
     );
   }
+
+  List<Widget> _choices() {
+    final l = AppLocalizations.of(context);
+    return [
+      const SizedBox(height: 20),
+      Semantics(
+        header: true,
+        child: Text(
+          l.alkionEntryTitle,
+          textAlign: TextAlign.center,
+          style: WorkoutType.body(size: 17, color: context.tokens.dim),
+        ),
+      ),
+      ..._outcome(l),
+      const SizedBox(height: 36),
+      SignInButton(
+        l.syncStartOnPhone,
+        buttonKey: const Key('first-start-local'),
+        onPressed: _busy ? null : _startLocal,
+      ),
+      if (widget.syncEntry != null) ...[
+        const SizedBox(height: AppSpacing.md),
+        SignInButton(
+          l.syncSignIn,
+          buttonKey: const Key('first-sync-sign-in'),
+          kind: SignInButtonKind.outlined,
+          onPressed: _busy ? null : _signInToServer,
+        ),
+      ],
+      ..._backupPath(l),
+      const SizedBox(height: AppSpacing.sm),
+      SignInButton(
+        l.syncRestoreBackup,
+        buttonKey: const Key('first-restore'),
+        kind: SignInButtonKind.text,
+        onPressed: _busy ? null : _restore,
+      ),
+    ];
+  }
+
+  List<Widget> _interrupted() {
+    final l = AppLocalizations.of(context);
+    final tokens = context.tokens;
+    final pending = _state.pending;
+    return [
+      const SizedBox(height: AppSpacing.lg),
+      Semantics(
+        header: true,
+        child: Text(
+          l.alkionRestoreInterruptedTitle,
+          textAlign: TextAlign.center,
+          style: WorkoutType.display(size: 28, color: tokens.text),
+        ),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      Text(
+        _state.canComplete
+            ? l.alkionFirstResumeBody
+            : l.alkionFirstReselectBody,
+        textAlign: TextAlign.center,
+        style: WorkoutType.body(color: tokens.dim),
+      ),
+      if (pending != null) ...[
+        const SizedBox(height: AppSpacing.sm),
+        _detailsToggle(l, tokens),
+        if (_details)
+          Text(
+            'SHA-256 ${(pending.intent['backup'] as Map)['container_sha256']}',
+            key: const Key('first-restore-digest'),
+            textAlign: TextAlign.center,
+            style: WorkoutType.mono(size: 12, color: tokens.dim),
+          ),
+      ],
+      ..._outcome(l),
+      if (_state.canComplete) ...[
+        const SizedBox(height: AppSpacing.lg),
+        SignInButton(
+          l.alkionRestoreComplete,
+          buttonKey: const Key('first-restore-complete'),
+          onPressed: _busy ? null : () => _complete(pending!),
+        ),
+      ] else ...[
+        ..._backupPath(l),
+        const SizedBox(height: AppSpacing.lg),
+        SignInButton(
+          l.syncRestoreBackup,
+          buttonKey: const Key('first-restore'),
+          kind: SignInButtonKind.outlined,
+          onPressed: _busy ? null : _restore,
+        ),
+      ],
+    ];
+  }
+
+  /// What the last action ended in, and the step that runs.
+  List<Widget> _outcome(AppLocalizations l) {
+    final failure = _failure == null
+        ? null
+        : recoveryErrorMessage(l, _failure!);
+    return [
+      if (failure != null) ...[
+        const SizedBox(height: AppSpacing.md),
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            l.alkionRestoreFailedBody(failure.message),
+            textAlign: TextAlign.center,
+            style: WorkoutType.body(size: 14, color: context.tokens.danger),
+          ),
+        ),
+        if (failure.details case final details?)
+          Center(child: RecoveryErrorDetails(details)),
+      ],
+      if (_progress != null)
+        BusyRow(_progress!, key: const Key('first-restore-progress')),
+    ];
+  }
+
+  /// Where the platform has no file picker, the backup's path is typed.
+  List<Widget> _backupPath(AppLocalizations l) => [
+    if (_documents == null) ...[
+      const SizedBox(height: AppSpacing.lg),
+      TextField(
+        key: const Key('first-backup-path'),
+        controller: _path,
+        decoration: InputDecoration(labelText: l.alkionBackupPathLabel),
+      ),
+    ],
+  ];
+
+  Future<void> _startLocal() => _run(() async {
+    await _dropPendingConnection();
+    final current = await widget.service.freshState();
+    if (current == null || !current.canStartLocal) {
+      // A stable category, so the mapped message keeps it.
+      throw const StoreException('fresh_restore_interrupted');
+    }
+    await widget.startLocal();
+    _done = true;
+  });
+
+  Future<void> _complete(PendingRestore pending) => _run(() async {
+    final l = AppLocalizations.of(context);
+    setState(() => _progress = l.alkionRestoreRunning);
+    await widget.service.completeFresh(pending.restoreId);
+    _done = true;
+    await widget.relaunch();
+  });
 
   /// The collapsed Details of an interrupted restore; closed on every visit.
   /// Merged, so the one focusable node is the button with its label and
@@ -452,13 +412,13 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
             style: TextButton.styleFrom(
               minimumSize: const Size(48, 48),
               foregroundColor: tokens.text,
-              alignment: AlignmentDirectional.centerStart,
               padding: EdgeInsets.zero,
             ),
             onPressed: () => setState(() => _details = !_details),
             child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Expanded(
+                Flexible(
                   child: Text(
                     l.plainRecoveryDetails,
                     style: WorkoutType.body(

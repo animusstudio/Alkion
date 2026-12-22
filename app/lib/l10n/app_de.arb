@@ -544,7 +544,6 @@
   "alkionDocumentCancelledMessage": "Dein Original ist unverändert. Es wurde keine Kopie gespeichert.",
   "alkionDocumentSelectExplain": "Wähle eine Datei in Dateien. Alkion prüft die Kopie und lässt das Original unverändert.",
   "alkionDocumentFailureMessage": "{reason}\nDie Kopie ist möglicherweise unvollständig. Dein Original ist unverändert.",
-  "alkionFirstStartBody": "Starte neu oder übernimm dein Training aus einem Backup. Ohne Konto.",
   "alkionFirstRestoreTitle": "Backup wiederherstellen",
   "alkionFirstRestoreConfirm": "Dieses Backup auf diesem Gerät wiederherstellen? Seine Trainings und Pläne sind danach hier verfügbar.",
   "alkionFirstResumeBody": "Schließe die Wiederherstellung ab, um deine Daten zurückzubekommen. Vom früheren Versuch ging nichts verloren.",
@@ -888,11 +887,10 @@
   "@plainWorkoutWarmupTag": {
     "description": "Tag for a warm-up set in a set row."
   },
-  "syncFirstBody": "Deine Workouts bleiben auf diesem Handy. Melde dich bei einem Server an, wenn du es verbinden möchtest.",
   "syncStartOnPhone": "Auf diesem Handy starten",
   "syncSignIn": "Anmelden",
   "syncRestoreBackup": "Backup wiederherstellen",
-  "syncSignInIntro": "Melde dich bei einem Server an, um dieses Handy damit zu verbinden. Deine Workouts bleiben in jedem Fall auf diesem Handy.",
+  "syncSignInIntro": "Verbinde dieses Handy mit deinem Server.",
   "syncAdvanced": "Erweitert",
   "syncServerAddress": "Serveradresse",
   "syncContinue": "Weiter",
@@ -921,7 +919,7 @@
   "syncBrowserWaiting": "Warte auf den Browser…",
   "syncBrowserOffered": "Dieser Server verlangt einen Anmeldeschritt, den diese Version von Alkion nicht zeigen kann. Du kannst dich stattdessen im Browser anmelden.",
   "syncConnectedTitle": "Verbunden",
-  "syncConnectedBody": "Dieses Handy ist mit {server} verbunden. Deine Workouts bleiben auf diesem Handy.",
+  "syncConnectedBody": "Dieses Handy ist mit {server} verbunden.",
   "@syncConnectedBody": {
     "placeholders": {
       "server": {
@@ -952,7 +950,7 @@
   "syncErrorLocalStore": "Die Verbindung konnte nicht auf diesem Handy gespeichert werden.",
   "syncErrorInvalidResponse": "Der Server hat eine Antwort gesendet, die Alkion nicht lesen kann.",
   "syncSignInAgainTitle": "Erneut anmelden",
-  "syncSignInAgainBody": "Deine Anmeldung bei {server} ist abgelaufen. Melde dich erneut an, um sie weiter zu nutzen. Alles auf diesem Handy bleibt erhalten.",
+  "syncSignInAgainBody": "Deine Anmeldung bei {server} ist abgelaufen.",
   "@syncSignInAgainBody": {
     "placeholders": {
       "server": {
