@@ -175,7 +175,8 @@ final class HttpSyncApi implements SyncApi {
         SyncHttpFailureKind.closed => SyncApiFailureKind.unreachable,
         SyncHttpFailureKind.responseTooLarge =>
           SyncApiFailureKind.responseTooLarge,
-        _ => SyncApiFailureKind.invalidRequest,
+        // Refused before any I/O: not the server's word on the request.
+        _ => SyncApiFailureKind.refused,
       });
     }
     final status = response.statusCode;
@@ -218,7 +219,8 @@ final class HttpSyncApi implements SyncApi {
         409 when code == 'epoch_mismatch' => SyncApiFailureKind.epochMismatch,
         410 => SyncApiFailureKind.cursorExpired,
         413 => SyncApiFailureKind.tooLarge,
-        >= 400 && < 500 => SyncApiFailureKind.invalidRequest,
+        400 => SyncApiFailureKind.invalidRequest,
+        >= 400 && < 500 => SyncApiFailureKind.refused,
         _ => SyncApiFailureKind.invalidResponse,
       },
       message: message,

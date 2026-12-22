@@ -1057,6 +1057,9 @@ final class Phone {
   DateTime Function() clock = DateTime.now;
   int feedLimit = 50;
   int batchSize = 50;
+  int listingLimit = 500;
+  int feedPages = 200;
+  int listingPages = 200;
 
   late StoreSyncStorage storage = StoreSyncStorage(store);
   late List<SyncBodyFormat<LocalTransaction>> formats;
@@ -1123,6 +1126,9 @@ final class Phone {
       now: () => clock(),
       feedLimit: feedLimit,
       batchSize: batchSize,
+      listingLimit: listingLimit,
+      feedPagesPerCycle: feedPages,
+      listingPagesPerCycle: listingPages,
       retryMalformed: retryMalformed,
       isBusy: (local) => busy?.call(local) ?? false,
     )..applied.listen(applied.addAll);

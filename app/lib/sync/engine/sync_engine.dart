@@ -10,7 +10,8 @@ import 'sync_api.dart';
 import 'sync_storage.dart';
 
 enum SyncCycleOutcome {
-  /// The whole cycle ran: session, push, feed and the checks that were due.
+  /// The cycle ran to its end: session, push, feed and the checks that
+  /// were due, or as far as one cycle reads ([SyncCycleResult.more]).
   completed,
 
   /// The server's epoch changed during the cycle (protocol 11). Nothing
@@ -88,6 +89,7 @@ final class SyncCycleResult {
     this.stackTrace,
     this.firstConnection = false,
     this.fullCheck = false,
+    this.more = false,
     this.sent = 0,
     this.applied = 0,
     this.merged = 0,
@@ -122,6 +124,12 @@ final class SyncCycleResult {
 
   /// The cycle listed every usable collection.
   final bool fullCheck;
+
+  /// The cycle left pages of the feed or of a listing unread, because one
+  /// cycle reads only so many: the next cycle reads on from there, and a
+  /// host may run it at once. While a first connection's listing is not
+  /// read to its end, nothing is sent.
+  final bool more;
 
   /// Changes sent, and how their answers came back. A change rejected
   /// without being sent (too large) counts as [rejected] only.
@@ -240,6 +248,35 @@ enum SyncRecordActionOutcome {
   failed,
 }
 
+/// A listing did not end within the pages one cycle reads.
+final class _Unfinished implements Exception {
+  const _Unfinished();
+}
+
+/// The listings a full check has read so far, kept between cycles while
+/// one cycle's pages do not reach their end.
+final class _Listing {
+  _Listing(this.epoch, this.startedAt);
+  final String epoch;
+  final DateTime startedAt;
+
+  /// The collections listed to their end.
+  final done = <SyncCollection, Map<String, SyncListingEntry>>{};
+
+  /// The collection being listed, what was read of it, and its next page.
+  SyncCollection? collection;
+  var entries = <String, SyncListingEntry>{};
+  var seen = <String>{};
+  String? page;
+
+  void start(SyncCollection? next) {
+    collection = next;
+    entries = {};
+    seen = {};
+    page = null;
+  }
+}
+
 final class _Paused implements Exception {
   const _Paused(this.reason);
   final SyncPauseReason reason;
@@ -256,6 +293,10 @@ final class _Run extends _Step {
   late SyncSessionInfo session;
   late Map<SyncCollection, bool> usable;
   bool firstConnection = false, fullCheck = false, limitsReread = false;
+
+  /// Pages were left for the next cycle.
+  bool more = false;
+  int listingPages = 0;
 
   /// A `duplicate` answer came in this cycle.
   bool duplicates = false;
@@ -303,6 +344,8 @@ final class SyncEngine<D> {
     this.batchSize = 50,
     this.fullCheckEvery = const Duration(days: 1),
     this.retryMalformed = false,
+    this.feedPagesPerCycle = 200,
+    this.listingPagesPerCycle = 200,
   }) : _now = now ?? DateTime.now,
        _isBusy = isBusy ?? ((_) => false),
        _newChangeId = newChangeId ?? _uuid4 {
@@ -331,6 +374,12 @@ final class SyncEngine<D> {
   /// How often the listing is compared while connected (protocol 10.1).
   final Duration fullCheckEvery;
 
+  /// The most pages one cycle reads from the feed, and from the listings of
+  /// a full check: a server with more leaves the rest to the next cycle
+  /// ([SyncCycleResult.more]), so no cycle runs without an end.
+  final int feedPagesPerCycle;
+  final int listingPagesPerCycle;
+
   /// Whether this engine's first cycle tries the server copies kept aside
   /// as malformed again. A host sets it for the first engine after an app
   /// update, whose formats may read what the earlier ones refused;
@@ -355,6 +404,7 @@ final class SyncEngine<D> {
   bool _running = false;
   bool _reauthorized = false;
   bool _firstCycle = true;
+  _Listing? _listing;
 
   /// What a format could not apply or read without an error. Such a record
   /// is kept aside (or not sent) for the life of this engine, so one bad
@@ -423,6 +473,10 @@ final class SyncEngine<D> {
     try {
       await _cycle(run, fullCheck);
       _firstCycle = false;
+      return await _result(run, SyncCycleOutcome.completed);
+    } on _Unfinished {
+      // A first connection's listing goes on in the next cycle.
+      run.more = true;
       return await _result(run, SyncCycleOutcome.completed);
     } on _Paused catch (paused) {
       return await _result(run, SyncCycleOutcome.paused, pause: paused.reason);
@@ -500,6 +554,7 @@ final class SyncEngine<D> {
           failure: 'response_too_large',
         );
       case SyncApiFailureKind.invalidRequest ||
+          SyncApiFailureKind.refused ||
           SyncApiFailureKind.tooLarge ||
           SyncApiFailureKind.cursorExpired:
         return _result(
@@ -565,6 +620,7 @@ final class SyncEngine<D> {
     stackTrace: stackTrace,
     firstConnection: run.firstConnection,
     fullCheck: run.fullCheck,
+    more: run.more,
     sent: run.sent,
     applied: run.applied,
     merged: run.merged,
@@ -705,15 +761,22 @@ final class SyncEngine<D> {
         (sync) => sync.account(account),
       ))!.lastFullCheckAt;
       final now = _now();
+      // A check whose listing an earlier cycle left unread goes on.
       if (askedFullCheck ||
+          _listing != null ||
           last == null ||
           !now.isBefore(last.add(fullCheckEvery))) {
-        await _fullCheck(run, run.usable.keys.toSet());
-        await storage.transaction((sync, _) async {
-          final stored = (await sync.account(account))!;
-          await sync.putAccount(stored.copyWith(lastFullCheckAt: now));
-        });
-        run.fullCheck = true;
+        try {
+          await _fullCheck(run, run.usable.keys.toSet());
+          await storage.transaction((sync, _) async {
+            final stored = (await sync.account(account))!;
+            await sync.putAccount(stored.copyWith(lastFullCheckAt: now));
+          });
+          run.fullCheck = true;
+        } on _Unfinished {
+          // The next cycle reads the listing on.
+          run.more = true;
+        }
       }
     }
 
@@ -1220,7 +1283,8 @@ final class SyncEngine<D> {
       final alone = live.length == 1;
       if (failure.kind == SyncApiFailureKind.invalidRequest) {
         // 400 for several changes: one request each; a change that gets
-        // 400 on its own is rejected `invalid_body` (protocol 8.5).
+        // 400 on its own is rejected `invalid_body` (protocol 8.5). Only a
+        // 400 says that of a change: any other refusal ends the cycle.
         if (alone) return _settleLocally(run, live.single, 'invalid_body');
         var sent = 0;
         for (final change in live) {
@@ -1888,6 +1952,7 @@ final class SyncEngine<D> {
       (sync) => sync.account(account),
     ))!.feedCursor;
     var limit = feedLimit;
+    var pages = 0;
     while (true) {
       final SyncFeedPage page;
       try {
@@ -1925,23 +1990,35 @@ final class SyncEngine<D> {
         throw const SyncApiFailure(SyncApiFailureKind.invalidResponse);
       }
       if (!page.more) return;
+      // The cursor is stored with each page: the next cycle reads on.
+      if (++pages >= feedPagesPerCycle) {
+        run.more = true;
+        return;
+      }
       cursor = page.cursor;
     }
   }
 
   // ------------------------------------------------------- the full check
 
+  /// Lists [collection] to its end, from where an earlier cycle stopped
+  /// ([progress]). One cycle reads [listingPagesPerCycle] pages of all its
+  /// listings together; past that the listing waits for the next cycle.
   Future<Map<String, SyncListingEntry>> _list(
     _Run run,
+    _Listing progress,
     SyncCollection collection,
   ) async {
+    if (progress.collection != collection) progress.start(collection);
     var restarted = false;
     while (true) {
-      final entries = <String, SyncListingEntry>{};
-      final seen = <String>{};
-      String? page;
       try {
         while (true) {
+          if (run.listingPages >= listingPagesPerCycle) {
+            throw const _Unfinished();
+          }
+          run.listingPages++;
+          final page = progress.page;
           final listing = await _call(
             () => api.listing(
               run.epoch,
@@ -1951,23 +2028,29 @@ final class SyncEngine<D> {
             ),
           );
           for (final entry in listing.entries) {
-            entries[entry.id] = entry;
+            progress.entries[entry.id] = entry;
           }
-          page = listing.nextPage;
-          if (page == null) return entries;
-          if (!seen.add(page)) {
+          final next = listing.nextPage;
+          if (next == null) {
+            final entries = progress.entries;
+            progress.start(null);
+            return entries;
+          }
+          if (!progress.seen.add(next)) {
             throw const SyncApiFailure(SyncApiFailureKind.invalidResponse);
           }
+          progress.page = next;
         }
       } on SyncApiFailure catch (failure) {
         // A page token the server no longer knows: list again from the
         // start (protocol 10.1).
         if (failure.kind != SyncApiFailureKind.invalidRequest ||
-            page == null ||
+            progress.page == null ||
             restarted) {
           rethrow;
         }
         restarted = true;
+        progress.start(collection);
       }
     }
   }
@@ -1978,12 +2061,33 @@ final class SyncEngine<D> {
   /// phone once synced and the listing no longer shows is kept and marked,
   /// never deleted (E10).
   Future<void> _fullCheck(_Run run, Set<SyncCollection> collections) async {
-    final listed = <SyncCollection, Map<String, SyncListingEntry>>{};
-    for (final collection in SyncCollection.values) {
-      if (collections.contains(collection)) {
-        listed[collection] = await _list(run, collection);
-      }
+    // What an earlier cycle listed is used while it is of this epoch and
+    // not older than the time between two checks.
+    var progress = _listing;
+    if (progress == null ||
+        progress.epoch != run.epoch ||
+        _now().difference(progress.startedAt).abs() > fullCheckEvery) {
+      progress = _listing = _Listing(run.epoch, _now());
     }
+    final listed = <SyncCollection, Map<String, SyncListingEntry>>{};
+    try {
+      for (final collection in SyncCollection.values) {
+        if (collections.contains(collection)) {
+          listed[collection] = progress.done[collection] ??= await _list(
+            run,
+            progress,
+            collection,
+          );
+        }
+      }
+    } on _Unfinished {
+      rethrow;
+    } catch (_) {
+      // A failed listing starts again.
+      _listing = null;
+      rethrow;
+    }
+    _listing = null;
     final plan = await storage.read((sync) async {
       final states = {
         for (final state in await sync.records(account))

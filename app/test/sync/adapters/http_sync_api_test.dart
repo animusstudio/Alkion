@@ -232,11 +232,19 @@ void main() {
       [epoch.kind, epoch.epoch],
       [SyncApiFailureKind.epochMismatch, 'e-2'],
     );
-    // A 409 that names no epoch is not an epoch change.
+    // A 409 that names no epoch is not an epoch change, and like any 4xx
+    // the protocol gives no meaning it is not the server's word on the
+    // request's content.
     expect(
       (await after(409, {'error': 'epoch_mismatch'})).kind,
-      SyncApiFailureKind.invalidRequest,
+      SyncApiFailureKind.refused,
     );
+    for (final status in [405, 415, 422]) {
+      expect(
+        (await after(status, {'error': 'no'})).kind,
+        SyncApiFailureKind.refused,
+      );
+    }
     expect(
       (await after(410, {'error': 'cursor_expired'})).kind,
       SyncApiFailureKind.cursorExpired,

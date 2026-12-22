@@ -153,8 +153,14 @@ enum SyncApiFailureKind {
   /// 413: the request was over the limits.
   tooLarge,
 
-  /// 400, 405 or another 4xx: final for that request.
+  /// 400: the server read the request and calls it invalid. Final for that
+  /// request; for a push of one change, for that change (protocol 8.5).
   invalidRequest,
+
+  /// The request was not sent (the transport refused it before any I/O),
+  /// or the server answered a 4xx the protocol gives no meaning. It says
+  /// nothing about any one change: the cycle ends and nothing is marked.
+  refused,
 
   /// The answer was larger than this app reads in one piece.
   responseTooLarge,

@@ -273,6 +273,35 @@ void main() {
       expect(await a.drift(marks: [mark]), isEmpty);
     });
 
+    test('E-A7 a push refused with anything but a 400 ends the cycle and '
+        'rejects no change', () async {
+      final a = await phone(await serve());
+      await a.synced();
+      for (final muscle in ['m0', 'm1']) {
+        await a.target(muscle, 1);
+      }
+      for (final alone in [false, true]) {
+        a.api.pushes.clear();
+        a.api.onPush = (changes) {
+          if (alone && changes.length > 1) {
+            throw const SyncApiFailure(SyncApiFailureKind.invalidRequest);
+          }
+          throw const SyncApiFailure(SyncApiFailureKind.refused);
+        };
+        final result = await a.sync();
+        expect(
+          [result.outcome, result.failure, result.rejected, result.waiting],
+          [SyncCycleOutcome.failed, 'invalid_request', 0, 2],
+        );
+        expect([for (final p in a.api.pushes) p.length], alone ? [2, 1] : [2]);
+        expect(await a.marks(), isEmpty);
+      }
+
+      a.api.onPush = null;
+      expect((await a.synced()).applied, 2);
+      expect(await a.drift(), isEmpty);
+    });
+
     test('E-A8 a fetch request stays within the request limit whatever '
         'number of records the session allows', () async {
       final server = await serve();
@@ -318,6 +347,118 @@ void main() {
       expect(b.api.feedLimits.take(4), [50, 12, 3, 3]);
       expect(result.downloaded, 7);
       expect(await b.drift(), isEmpty);
+    });
+  });
+
+  group('long answers', () {
+    test('E-A12 one cycle reads only so many feed pages; the next reads on '
+        'from the stored cursor', () async {
+      final server = await serve();
+      final b = await phone(server);
+      await b.synced();
+      for (var i = 0; i < 5; i++) {
+        await b.serverPut(ex, wire('m$i'), targetBody('m$i', i + 1));
+      }
+      b
+        ..feedLimit = 1
+        ..feedPages = 2
+        ..restart();
+
+      final reads = <List<Object>>[];
+      for (var cycle = 0; cycle < 3; cycle++) {
+        b.api.calls.clear();
+        final result = await b.synced();
+        reads.add([
+          b.api.calls.where((c) => c == 'feed').length,
+          result.downloaded,
+          result.more,
+        ]);
+      }
+      expect(reads, [
+        [2, 2, true],
+        [2, 2, true],
+        [1, 1, false],
+      ]);
+      expect(await b.drift(), isEmpty);
+    });
+
+    test('E-A12 E-A21 one cycle reads only so many listing pages: a first '
+        'connection sends nothing until the listing ended, reads each page '
+        'once, and then goes on as usual', () async {
+      final server = await serve();
+      final a = await phone(server);
+      for (var i = 0; i < 3; i++) {
+        await a.target('m$i', i + 1);
+      }
+      await a.log('2026-12-01', a: '80');
+      await a.synced();
+      final pages = <SyncCollection, int>{};
+      a
+        ..listingLimit = 1
+        ..restart();
+      a.api.listings.clear();
+      await a.synced(fullCheck: true);
+      for (final collection in a.api.listings) {
+        pages[collection] = (pages[collection] ?? 0) + 1;
+      }
+      expect(pages[ex], greaterThan(2));
+
+      // Another phone holds one of the records already, and one of its own.
+      final b = await phone(server);
+      await b.target('m1', 2);
+      await b.target('back', 8);
+      b
+        ..listingLimit = 1
+        ..listingPages = 2
+        ..restart();
+      var cycles = 0;
+      while (true) {
+        final before = b.api.listings.length;
+        final result = await b.synced();
+        cycles++;
+        expect(b.api.listings.length - before, lessThanOrEqualTo(2));
+        if (!result.more) {
+          expect([result.firstConnection, result.applied], [true, 1]);
+          break;
+        }
+        // Nothing goes out before the server's records are known.
+        expect([result.firstConnection, result.sent], [false, 0]);
+        expect(b.api.pushes, isEmpty);
+        expect(await b.changes(), isEmpty);
+        expect(cycles, lessThan(10));
+      }
+      expect(cycles, greaterThan(1));
+      // Every page was read once, over several cycles.
+      final read = <SyncCollection, int>{};
+      for (final collection in b.api.listings) {
+        read[collection] = (read[collection] ?? 0) + 1;
+      }
+      expect(read, pages);
+      expect(b.api.pushes.single.single['id'], wire('back'));
+      expect(await b.drift(), isEmpty);
+    });
+
+    test('E-A12 a daily check whose listing is longer than one cycle reads '
+        'ends the cycle as usual and goes on in the next', () async {
+      final server = await serve();
+      final a = await phone(server);
+      for (var i = 0; i < 4; i++) {
+        await a.target('m$i', i + 1);
+      }
+      await a.synced();
+      a
+        ..listingLimit = 1
+        ..listingPages = 2
+        ..restart();
+      final first = await a.synced(fullCheck: true);
+      expect([first.fullCheck, first.more], [false, true]);
+      expect((await a.accountState())!.lastSuccessAt, isNotNull);
+      var result = first;
+      for (var i = 0; i < 10 && result.more; i++) {
+        result = await a.synced();
+      }
+      expect([result.fullCheck, result.more], [true, false]);
+      expect(await a.drift(), isEmpty);
     });
   });
 
