@@ -590,4 +590,147 @@ void main() {
       expect(await b.drift(), isEmpty);
     });
   });
+
+  group('a record deleted on the phone', () {
+    for (final policy in SyncPolicy.values) {
+      test('E-A21 E11 a first connection sends no delete over a live server '
+          'record with a derived ID: the phone takes the server\'s, and a '
+          'delete made afterwards still deletes (${policy.name})', () async {
+        final server = await serve(policy: policy);
+        final a = await phone(server);
+        final chest = await a.target('chest', 10);
+        await a.synced();
+        // This phone once had the same goal and removed it.
+        final b = await phone(server);
+        final mine = await b.target('chest', 12);
+        await later();
+        await b.deleteTarget(mine);
+
+        final result = await b.synced();
+        expect(b.api.pushes, isEmpty);
+        expect(
+          [result.firstConnection, result.sent, result.downloaded],
+          [true, 0, 1],
+        );
+        final now = (await b.targetOf('chest'))!;
+        expect([now['deleted'], now['target_sets']], [0, 10]);
+        await a.synced();
+        expect((await a.row('muscle_targets', chest))!['deleted'], 0);
+        for (final p in [a, b]) {
+          expect(await p.marks(), isEmpty);
+          expect(await p.drift(), isEmpty);
+        }
+
+        // E-A19: a delete of the record now met names its base and deletes.
+        await later();
+        await b.deleteTarget(now['id'] as String);
+        await b.synced();
+        final sent = b.api.pushes.single.single;
+        expect(sent['kind'], 'delete');
+        expect(sent['base_version'], isNotNull);
+        await a.synced();
+        expect((await a.row('muscle_targets', chest))!['deleted'], 1);
+        for (final p in [a, b]) {
+          expect(await p.drift(), isEmpty);
+        }
+      });
+
+      test('E-A21 E11 a restored backup sends no delete over a live server '
+          'record with a random ID (${policy.name})', () async {
+        final server = await serve(policy: policy);
+        final a = await phone(server);
+        final log = await a.log('2026-12-01', a: '80');
+        await a.synced();
+        final b = await phone(server);
+        await b.synced();
+        await later();
+        await b.deleteLog(log);
+
+        await b.forgetSyncState();
+        final result = await b.synced();
+        expect(b.api.pushes, isEmpty);
+        expect([result.sent, result.downloaded], [0, 1]);
+        expect((await b.row('bodyweight_logs', log))!['deleted'], 0);
+        await a.synced();
+        expect((await a.row('bodyweight_logs', log))!['deleted'], 0);
+        for (final p in [a, b]) {
+          expect(await p.marks(), isEmpty);
+          expect(await p.drift(), isEmpty);
+        }
+      });
+
+      test('E-A23 after an epoch change a delete never sent does not go out '
+          'over the record another phone sent live (${policy.name})', () async {
+        final server = await serve(policy: policy);
+        final a = await phone(server);
+        final chest = await a.target('chest', 10);
+        await a.synced();
+        final b = await phone(server);
+        await b.synced();
+        await later();
+        await b.deleteTarget((await b.targetOf('chest'))!['id'] as String);
+
+        server.reset();
+        await a.synced();
+        final result = await b.synced();
+        expect(b.api.pushes, isEmpty);
+        expect([result.firstConnection, result.downloaded], [true, 1]);
+        expect((await b.targetOf('chest'))!['deleted'], 0);
+        await a.synced();
+        expect((await a.row('muscle_targets', chest))!['deleted'], 0);
+        for (final p in [a, b]) {
+          expect(await p.marks(), isEmpty);
+          expect(await p.drift(), isEmpty);
+        }
+      });
+    }
+
+    test('E-A21 E11 while the server\'s live copy cannot apply it waits '
+        'aside, and still no delete is frozen', () async {
+      final server = await serve();
+      final a = await phone(server);
+      final chest = await a.target('chest', 10);
+      await a.synced();
+      final b = await phone(server);
+      final mine = await b.target('chest', 12);
+      await later();
+      await b.deleteTarget(mine);
+      b.busy = (local) => local.kind == SyncLocalKind.muscleTarget;
+
+      final waiting = await b.synced();
+      expect([waiting.sent, waiting.keptAside], [0, 1]);
+      expect(await b.changes(), isEmpty);
+      expect((await b.targetOf('chest'))!['deleted'], 1);
+
+      b.busy = null;
+      final result = await b.synced();
+      expect(b.api.pushes, isEmpty);
+      expect(result.downloaded, 1);
+      expect((await b.targetOf('chest'))!['deleted'], 0);
+      await a.synced();
+      expect((await a.row('muscle_targets', chest))!['deleted'], 0);
+      for (final p in [a, b]) {
+        expect(await p.marks(), isEmpty);
+        expect(await p.drift(), isEmpty);
+      }
+    });
+
+    test('a deleted record the server does not hold still goes out as a '
+        'delete without a base (protocol 8.2)', () async {
+      final b = await phone(await serve());
+      final mine = await b.target('chest', 12);
+      await later();
+      await b.deleteTarget(mine);
+
+      final result = await b.synced();
+      final sent = b.api.pushes.single.single;
+      expect([sent['kind'], sent['base_version']], ['delete', null]);
+      expect(result.applied, 1);
+      expect(
+        (await b.serverRecords())['exercises/${wire('chest')}']!.deleted,
+        isTrue,
+      );
+      expect(await b.drift(), isEmpty);
+    });
+  });
 }

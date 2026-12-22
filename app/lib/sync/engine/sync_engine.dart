@@ -959,6 +959,13 @@ final class SyncEngine<D> {
         )) {
       return;
     }
+    // A record deleted here that the server holds live, never met under
+    // this server and account, sends nothing: no delete comes out of a
+    // first connection (protocol 15). The server's live copy applies when
+    // it can ([_incoming]); until then it waits aside.
+    if (base == null && built.deleted && waiting != null && !waiting.deleted) {
+      return;
+    }
     // A record the server holds deleted is revived with `restore`, never
     // `put` (protocol 8.1). Without a base that is a first connection, or
     // the one after an epoch change, which met the record deleted on the
@@ -1652,14 +1659,20 @@ final class SyncEngine<D> {
           }
           return;
         }
-        settled = await _earlierCopy(
-          sync,
-          local,
-          collection,
-          record,
-          built,
-          run.epoch,
-        );
+        // The result of a first meeting is the union (protocol 15): a
+        // record deleted here takes the server's live one, and the deleted
+        // state stays in the phone's history. Otherwise only an earlier
+        // copy of the server's own record is replaced.
+        settled =
+            (built != null && built.deleted && !record.deleted) ||
+            await _earlierCopy(
+              sync,
+              local,
+              collection,
+              record,
+              built,
+              run.epoch,
+            );
       }
       if (!settled) {
         await _keepAside(
