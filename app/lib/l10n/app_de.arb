@@ -950,7 +950,7 @@
   "syncErrorLocalStore": "Die Verbindung konnte nicht auf diesem Handy gespeichert werden.",
   "syncErrorInvalidResponse": "Der Server hat eine Antwort gesendet, die Alkion nicht lesen kann.",
   "syncSignInAgainTitle": "Erneut anmelden",
-  "syncSignInAgainBody": "Deine Anmeldung bei {server} ist abgelaufen.",
+  "syncSignInAgainBody": "Deine Anmeldung bei {server} ist abgelaufen. Alles auf diesem Handy bleibt erhalten.",
   "@syncSignInAgainBody": {
     "placeholders": {
       "server": {

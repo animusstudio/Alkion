@@ -950,7 +950,7 @@
   "syncErrorLocalStore": "Non è stato possibile salvare il collegamento su questo telefono.",
   "syncErrorInvalidResponse": "Il server ha inviato una risposta che Alkion non riesce a leggere.",
   "syncSignInAgainTitle": "Accedi di nuovo",
-  "syncSignInAgainBody": "Il tuo accesso a {server} è scaduto.",
+  "syncSignInAgainBody": "Il tuo accesso a {server} è scaduto. Tutto ciò che è su questo telefono resta.",
   "@syncSignInAgainBody": {
     "placeholders": {
       "server": {

@@ -19,6 +19,7 @@ import '../../theme/typography.dart';
 import '../../widgets/alkion_brand.dart';
 import '../../widgets/alkion_entry_opening.dart';
 import '../../widgets/busy_row.dart';
+import '../../widgets/fit_label.dart';
 import '../../widgets/w_dialog.dart';
 import '../export_failure.dart';
 import '../sync/sign_in_frame.dart';
@@ -297,19 +298,15 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
     final pending = _state.pending;
     return [
       const SizedBox(height: AppSpacing.lg),
-      Semantics(
-        header: true,
-        child: Text(
-          l.alkionRestoreInterruptedTitle,
-          textAlign: TextAlign.center,
-          style: WorkoutType.display(size: 28, color: tokens.text),
-        ),
-      ),
+      SignInTitle(l.alkionRestoreInterruptedTitle),
       const SizedBox(height: AppSpacing.sm),
-      Text(
+      // "Wiederherstellung" is wider than a narrow phone at the largest text.
+      FitLabel(
         _state.canComplete
             ? l.alkionFirstResumeBody
             : l.alkionFirstReselectBody,
+        maxLines: 12,
+        minScale: .5,
         textAlign: TextAlign.center,
         style: WorkoutType.body(color: tokens.dim),
       ),

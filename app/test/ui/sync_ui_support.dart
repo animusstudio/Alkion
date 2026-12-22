@@ -6,9 +6,11 @@ import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/ui/sync/sync_entry.dart';
 import 'package:alkion/widgets/alkion_brand.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/layout_expect.dart';
 import '../sync/sign_in_support.dart';
 
 Widget syncApp(Widget home, {String locale = 'en'}) => MaterialApp(
@@ -46,6 +48,19 @@ void expectCentredBlock(WidgetTester tester, Finder last) {
     (arm.top + end.bottom) / 2,
     closeTo((view.padding.top + size.height - view.padding.bottom) / 2, .5),
   );
+}
+
+/// No word is split, and no text is cut short by an ellipsis or a line limit.
+void expectWholeText(WidgetTester tester, {String? where}) {
+  expectNoSplitWords(tester, where: where);
+  for (final element in find.byType(RichText).evaluate()) {
+    final text = element.renderObject! as RenderParagraph;
+    expect(
+      text.didExceedMaxLines,
+      isFalse,
+      reason: '$where: ${text.text.toPlainText()}',
+    );
+  }
 }
 
 /// Pumps until [done], letting real socket I/O progress between frames.

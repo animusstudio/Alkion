@@ -62,6 +62,20 @@ Widget _firstPage() => FirstStartScreen(
   relaunch: () async => fail('Visuals must not relaunch'),
 );
 
+Widget _interrupted() => FirstStartScreen(
+  key: UniqueKey(),
+  service: RestoreService(Directory('/synthetic-unopened-target')),
+  state: FreshRestoreState(
+    canStartLocal: false,
+    pending: PendingRestore('rs-synthetic', {
+      'backup': {'container_sha256': List.filled(64, 'a').join()},
+      'staged': <String, Object?>{},
+    }),
+  ),
+  startLocal: () async {},
+  relaunch: () async {},
+);
+
 /// Opt-in native raster evidence, stored outside the public source tree.
 /// Run through Make with ALKION_ENTRY_CAPTURE_DIR set to an explicit directory.
 Future<void> _capture(WidgetTester tester, String name) async {
@@ -166,26 +180,18 @@ void main() {
       await settle();
       await _capture(tester, '$theme-412-first-page');
 
-      await tester.pumpWidget(
-        _themed(
-          brightness,
-          FirstStartScreen(
-            key: UniqueKey(),
-            service: RestoreService(Directory('/synthetic-unopened-target')),
-            state: FreshRestoreState(
-              canStartLocal: false,
-              pending: PendingRestore('rs-synthetic', {
-                'backup': {'container_sha256': List.filled(64, 'a').join()},
-                'staged': <String, Object?>{},
-              }),
-            ),
-            startLocal: () async {},
-            relaunch: () async {},
-          ),
-        ),
-      );
+      await tester.pumpWidget(_themed(brightness, _interrupted()));
       await settle();
       await _capture(tester, '$theme-412-interrupted');
+      setView(tester, const Size(320, 760));
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      await tester.pumpWidget(
+        _themed(brightness, locale: 'de', _interrupted()),
+      );
+      await settle();
+      await _capture(tester, '$theme-320-2x-de-interrupted');
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+      setView(tester, phone);
 
       final rig = SyncRig(tester);
       await tester.pumpWidget(

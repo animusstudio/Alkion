@@ -112,6 +112,26 @@ class _AnimusSignInScreenRouteState extends State<AnimusSignInScreenRoute> {
                 line: code ? l.animusSignInCodeBody : null,
                 backKey: const Key('animus-sign-in-back'),
                 onBack: widget.actions.back,
+                // Under the form, so the fields stay where they are.
+                foot: SignInInset(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (session.busy)
+                        BusyRow(
+                          l.animusSignInRunning,
+                          key: const Key('animus-sign-in-progress'),
+                        ),
+                      if (session.windowEndsAt case final endsAt?)
+                        AnimusSignInCountdown(
+                          key: const Key('animus-sign-in-countdown'),
+                          endsAt: endsAt,
+                          now: widget.now,
+                        ),
+                    ],
+                  ),
+                ),
                 children: [
                   SignInInset(
                     child: Column(
@@ -136,17 +156,6 @@ class _AnimusSignInScreenRouteState extends State<AnimusSignInScreenRoute> {
                             session: session,
                             actions: widget.actions,
                             focus: _codeFocus,
-                          ),
-                        if (session.busy)
-                          BusyRow(
-                            l.animusSignInRunning,
-                            key: const Key('animus-sign-in-progress'),
-                          ),
-                        if (session.windowEndsAt case final endsAt?)
-                          AnimusSignInCountdown(
-                            key: const Key('animus-sign-in-countdown'),
-                            endsAt: endsAt,
-                            now: widget.now,
                           ),
                       ],
                     ),
@@ -243,7 +252,7 @@ class _CredentialsStep extends StatelessWidget {
               smartDashesType: SmartDashesType.disabled,
               smartQuotesType: SmartQuotesType.disabled,
               decoration: InputDecoration(
-                labelText: l.animusSignInPassword,
+                label: SignInFieldLabel(l.animusSignInPassword),
                 suffixIcon: SignInPasswordEye(
                   key: const Key('animus-sign-in-show-password'),
                   visible: session.passwordVisible,
@@ -309,7 +318,7 @@ class _CodeStep extends StatelessWidget {
             textAlign: TextAlign.center,
             style: signInCodeStyle(context.tokens.text),
             decoration: InputDecoration(
-              labelText: l.animusSignInCode,
+              label: SignInFieldLabel(l.animusSignInCode),
               // The submitted digits, while they are checked.
               hint: checking ? _CheckingCode(session) : null,
               // Always on the border: the digits are in the middle.

@@ -17,7 +17,8 @@ import '../domains/local_screen_harness.dart' show settleReal;
 import '../files/fake_documents.dart';
 import 'first_start_restore_test.dart' show firstActionReady, openFirstChoices;
 import '../../support/app_fonts.dart';
-import '../../ui/sync_ui_support.dart' show expectCentredBlock, setView;
+import '../../ui/sync_ui_support.dart'
+    show expectCentredBlock, expectWholeText, setView;
 
 Widget _app(
   Widget home, {
@@ -246,6 +247,7 @@ void main() {
             expect(find.text('Alkion'), findsOneWidget);
             expect(find.text('by Animus'), findsOneWidget);
             expect(find.byType(AlkionArm), findsOneWidget);
+            expectWholeText(tester, where: '$locale $i');
             if (state.canStartLocal) {
               // No sync entry here: Sign in is not offered.
               expect(find.byKey(const Key('first-sync-sign-in')), findsNothing);

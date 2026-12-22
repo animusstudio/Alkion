@@ -15,7 +15,6 @@ import 'package:alkion/sync/core/tokens.dart';
 import '../alkion/files/fake_documents.dart';
 import '../sync/sign_in_support.dart';
 import '../support/app_fonts.dart';
-import '../support/layout_expect.dart';
 import 'sync_ui_support.dart';
 
 AppLocalizations _l(String locale) => lookupAppLocalizations(Locale(locale));
@@ -275,7 +274,7 @@ void main() {
       expect(find.text(l.syncStartOnPhone), findsOneWidget);
       expect(find.text(l.syncSignIn), findsOneWidget);
       expect(find.text(l.syncRestoreBackup), findsOneWidget);
-      expectNoSplitWords(tester, where: locale);
+      expectWholeText(tester, where: locale);
       expect(tester.takeException(), isNull);
       await rig.close(disposeController: false);
     });

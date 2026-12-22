@@ -11,7 +11,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/sync_reference/reference_server.dart';
 import '../support/app_fonts.dart';
-import '../support/layout_expect.dart';
 import '../sync/sign_in_support.dart';
 import '../sync/support.dart';
 import 'sync_ui_support.dart';
@@ -574,7 +573,7 @@ void main() {
         ),
       );
       expect(find.text(loc.syncAdvanced), findsOneWidget);
-      expectNoSplitWords(tester, where: locale);
+      expectWholeText(tester, where: locale);
       expect(tester.takeException(), isNull);
       await tapKey(tester, 'sync-continue');
       await waitForKey(tester, 'sync-http-continue');
@@ -582,8 +581,76 @@ void main() {
       await tapKey(tester, 'sync-http-continue');
       await waitForKey(tester, 'sync-method-steps');
       expect(find.text(loc.syncMethodOidc), findsOneWidget);
-      expectNoSplitWords(tester, where: locale);
+      expectWholeText(tester, where: locale);
       expect(tester.takeException(), isNull);
+      await rig.close();
+    });
+  }
+
+  for (final locale in ['en', 'de', 'es', 'it']) {
+    testWidgets('A2: the password, code, connected, sign-in-again and failure '
+        'pages keep their words whole at 320 dp and twice the text ($locale)', (
+      tester,
+    ) async {
+      setView(tester, const Size(320, 760));
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final loc = lookupAppLocalizations(Locale(locale));
+      final rig = SyncRig(tester);
+      final server = await fake(rig);
+      server.challenge = (form) {
+        if (form['auth_session'] == null) {
+          return (403, stepBody('as-1', {'kind': 'credentials'}));
+        }
+        if (form['username'] != null) {
+          return (403, stepBody('as-2', {'kind': 'code'}));
+        }
+        return (200, {'authorization_code': server.issueCode(form)});
+      };
+      final split = <String>[];
+      void whole(String title) {
+        expect(find.text(title), findsWidgets);
+        expect(tester.takeException(), isNull, reason: '$locale: $title');
+        try {
+          expectWholeText(tester, where: '$locale: $title');
+        } on TestFailure catch (failure) {
+          split.add('${failure.message}');
+        }
+      }
+
+      await tester.pumpWidget(
+        syncApp(
+          SyncSignInScreen(controller: rig.controller, defaultServer: ''),
+          locale: locale,
+        ),
+      );
+      await typeAddress(tester, server.address);
+      await acceptWarning(tester);
+      await waitForKey(tester, 'sync-username');
+      whole(loc.syncSignIn);
+      await tester.enterText(find.byKey(const Key('sync-username')), 'sam');
+      await tester.enterText(find.byKey(const Key('sync-password')), 'pw');
+      await tapKey(tester, 'sync-step-submit');
+      await waitForKey(tester, 'sync-code');
+      whole(loc.animusSignInCodeTitle);
+      await tester.enterText(find.byKey(const Key('sync-code')), '123456');
+      await tapKey(tester, 'sync-step-submit');
+      await waitForKey(tester, 'sync-done');
+      whole(loc.syncConnectedTitle);
+      server.revokeAll();
+      await rig.real(rig.controller.checkSession);
+      await waitForKey(tester, 'sync-sign-in-again');
+      whole(loc.syncSignInAgainTitle);
+      // Refused by the server: the failure page, with the server's own text.
+      server.challenge = (form) =>
+          (200, {'authorization_code': server.issueCode(form)});
+      server.session = (_) =>
+          (403, {'error': 'forbidden', 'message': 'Not on the list.'});
+      await tapKey(tester, 'sync-sign-in-again');
+      await waitForKey(tester, 'sync-try-again');
+      expect(find.text(loc.syncErrorForbidden), findsOneWidget);
+      whole(loc.syncSignIn);
+      expect(split, isEmpty);
       await rig.close();
     });
   }

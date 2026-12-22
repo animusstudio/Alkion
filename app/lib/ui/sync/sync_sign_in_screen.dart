@@ -406,7 +406,9 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
         textInputAction: TextInputAction.go,
         autocorrect: false,
         enableSuggestions: false,
-        decoration: InputDecoration(labelText: l.syncServerAddress),
+        decoration: InputDecoration(
+          label: SignInFieldLabel(l.syncServerAddress),
+        ),
         onSubmitted: (_) => unawaited(_connect()),
       ),
     );
@@ -653,7 +655,7 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
       textAlign: code ? TextAlign.center : TextAlign.start,
       style: code ? signInCodeStyle(context.tokens.text) : null,
       decoration: InputDecoration(
-        labelText: label,
+        label: SignInFieldLabel(label),
         floatingLabelBehavior: code ? FloatingLabelBehavior.always : null,
         suffixIcon: password
             ? SignInPasswordEye(

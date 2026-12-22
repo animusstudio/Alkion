@@ -950,7 +950,7 @@
   "syncErrorLocalStore": "No se pudo guardar la conexión en este teléfono.",
   "syncErrorInvalidResponse": "El servidor envió una respuesta que Alkion no puede leer.",
   "syncSignInAgainTitle": "Inicia sesión de nuevo",
-  "syncSignInAgainBody": "Tu sesión en {server} terminó.",
+  "syncSignInAgainBody": "Tu sesión en {server} terminó. Todo lo de este teléfono se conserva.",
   "@syncSignInAgainBody": {
     "placeholders": {
       "server": {

@@ -29,6 +29,7 @@ class SignInFrame extends StatelessWidget {
     this.lineKey,
     this.backKey,
     this.onBack,
+    this.foot,
     required this.children,
   });
 
@@ -39,6 +40,9 @@ class SignInFrame extends StatelessWidget {
 
   /// Null on a page that is only left by its own action.
   final VoidCallback? onBack;
+
+  /// What comes and goes under the block, as [CentredArmPage.foot].
+  final Widget? foot;
   final List<Widget> children;
 
   @override
@@ -82,21 +86,10 @@ class SignInFrame extends StatelessWidget {
                   // The view's own insets: the scaffold's body has none.
                   keyboard: MediaQuery.viewInsetsOf(context).bottom,
                   padding: AppSpacing.lg - profileInset,
+                  foot: foot,
                   children: [
                     const SizedBox(height: AppSpacing.lg),
-                    SignInInset(
-                      child: Semantics(
-                        header: true,
-                        child: Text(
-                          title,
-                          textAlign: TextAlign.center,
-                          style: WorkoutType.display(
-                            size: 28,
-                            color: tokens.text,
-                          ),
-                        ),
-                      ),
-                    ),
+                    SignInInset(child: SignInTitle(title)),
                     if (line != null)
                       SignInInset(
                         top: AppSpacing.sm,
@@ -128,6 +121,37 @@ class SignInFrame extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A page's heading, centred. A word too long for a narrow phone at the
+/// largest text shrinks the whole title, as far as its size at normal text,
+/// rather than split.
+class SignInTitle extends StatelessWidget {
+  const SignInTitle(this.title, {super.key});
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    child: FitLabel(
+      title,
+      maxLines: 4,
+      minScale: .5,
+      textAlign: TextAlign.center,
+      style: WorkoutType.display(size: 28, color: context.tokens.text),
+    ),
+  );
+}
+
+/// A field's label. In an empty field it stands at the text's full size, so a
+/// long one shrinks rather than be cut.
+class SignInFieldLabel extends StatelessWidget {
+  const SignInFieldLabel(this.label, {super.key});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) =>
+      FitLabel(label, minScale: .5, style: const TextStyle());
 }
 
 /// A part of a page with the text's side insets.
@@ -253,6 +277,7 @@ class CentredArmPage extends StatelessWidget {
     this.above = 0,
     required this.keyboard,
     this.padding = AppSpacing.lg,
+    this.foot,
     required this.children,
   });
 
@@ -278,6 +303,10 @@ class CentredArmPage extends StatelessWidget {
 
   /// The space at the block's sides.
   final double padding;
+
+  /// A status that comes and goes under the block. It has no part in the
+  /// centring, so the block never moves for it.
+  final Widget? foot;
   final List<Widget> children;
 
   @override
@@ -311,6 +340,7 @@ class CentredArmPage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: children,
                 ),
+                foot: foot ?? const SizedBox.shrink(),
               ),
             ),
           ),
@@ -320,7 +350,7 @@ class CentredArmPage extends StatelessWidget {
   );
 }
 
-enum _ArmBlockSlot { arm, body }
+enum _ArmBlockSlot { arm, body, foot }
 
 class _ArmBlock
     extends SlottedMultiChildRenderObjectWidget<_ArmBlockSlot, RenderBox> {
@@ -330,11 +360,12 @@ class _ArmBlock
     required this.mayDrop,
     required this.arm,
     required this.body,
+    required this.foot,
   });
 
   final double above, maxArm;
   final bool mayDrop;
-  final Widget arm, body;
+  final Widget arm, body, foot;
 
   @override
   Iterable<_ArmBlockSlot> get slots => _ArmBlockSlot.values;
@@ -343,6 +374,7 @@ class _ArmBlock
   Widget childForSlot(_ArmBlockSlot slot) => switch (slot) {
     _ArmBlockSlot.arm => arm,
     _ArmBlockSlot.body => body,
+    _ArmBlockSlot.foot => foot,
   };
 
   @override
@@ -355,7 +387,7 @@ class _ArmBlock
 }
 
 /// Lays the body out first, gives the arm what is left of the page's height,
-/// and centres both.
+/// and centres both. The foot goes under them.
 class _RenderArmBlock extends RenderBox
     with SlottedContainerRenderObjectMixin<_ArmBlockSlot, RenderBox> {
   _RenderArmBlock(this._above, this._maxArm, this._mayDrop);
@@ -378,6 +410,11 @@ class _RenderArmBlock extends RenderBox
 
   RenderBox get _arm => childForSlot(_ArmBlockSlot.arm)!;
   RenderBox get _body => childForSlot(_ArmBlockSlot.body)!;
+  RenderBox get _foot => childForSlot(_ArmBlockSlot.foot)!;
+
+  /// The place kept for the foot: its tallest so far at this width. Without
+  /// it a page scrolled to its end would move when the foot goes.
+  double _footPlace = 0, _footWidth = 0;
 
   @override
   void setupParentData(RenderBox child) {
@@ -403,12 +440,20 @@ class _RenderArmBlock extends RenderBox
       top,
     );
     (body.parentData! as BoxParentData).offset = Offset(0, top + armHeight);
-    size = constraints.constrain(Size(width, top + block + _under));
+    final foot = _foot;
+    foot.layout(BoxConstraints.tightFor(width: width), parentUsesSize: true);
+    (foot.parentData! as BoxParentData).offset = Offset(0, top + block);
+    if (width != _footWidth) _footPlace = 0;
+    _footWidth = width;
+    _footPlace = math.max(_footPlace, foot.size.height);
+    size = constraints.constrain(
+      Size(width, top + block + math.max(_under, _footPlace + _over)),
+    );
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    for (final child in [_arm, _body]) {
+    for (final child in [_arm, _body, _foot]) {
       if (child.size.isEmpty) continue;
       context.paintChild(
         child,
@@ -418,11 +463,16 @@ class _RenderArmBlock extends RenderBox
   }
 
   @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
-      result.addWithPaintOffset(
-        offset: (_body.parentData! as BoxParentData).offset,
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    for (final child in [_foot, _body]) {
+      final hit = result.addWithPaintOffset(
+        offset: (child.parentData! as BoxParentData).offset,
         position: position,
         hitTest: (result, position) =>
-            _body.hitTest(result, position: position),
+            child.hitTest(result, position: position),
       );
+      if (hit) return true;
+    }
+    return false;
+  }
 }

@@ -15,9 +15,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/lifecycle_runtime.dart';
 import '../support/app_fonts.dart';
-import '../support/layout_expect.dart';
 import '../support/screen_harness.dart' show setPhone;
-import 'sync_ui_support.dart' show expectCentredBlock, setView;
+import 'sync_ui_support.dart' show expectCentredBlock, expectWholeText, setView;
 
 // Synthetic values only; none is a real account.
 const _user = 'synthetic-user';
@@ -770,7 +769,7 @@ void main() {
       for (final key in [_username, _passwordField, _continue]) {
         await reach(key);
       }
-      expectNoSplitWords(tester, where: locale);
+      expectWholeText(tester, where: locale);
       await tester.enterText(find.byKey(_username), _user);
       await tester.enterText(find.byKey(_passwordField), _password);
       await tester.pump();
@@ -782,11 +781,93 @@ void main() {
       for (final key in [_codeField, _submit]) {
         await reach(key);
       }
-      expectNoSplitWords(tester, where: locale);
+      expectWholeText(tester, where: locale);
       expect(tester.takeException(), isNull, reason: locale);
       await host.unmount();
     }
   });
+
+  for (final (size, scale, keyboard) in const [
+    (Size(412, 892), 1.0, 0.0),
+    // The page scrolls here, and is at its end when the row comes.
+    (Size(320, 640), 2.0, 300.0),
+  ]) {
+    testWidgets('the countdown and the progress move neither the fields nor '
+        'the button at ${size.width.round()} dp', (tester) async {
+      setView(tester, size, keyboard: keyboard);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final host = _Host(tester);
+      await host.mount();
+      host.progress();
+      const left = Duration(seconds: 90);
+
+      /// Types with [type], then lets the last minute come, submits and lets
+      /// the answer arrive as a new step.
+      Future<void> check(
+        List<Key> keys,
+        Future<void> Function() type,
+        VoidCallback submit,
+      ) async {
+        await type();
+        await tester.ensureVisible(find.byKey(keys.last));
+        await host.settle();
+        List<Rect> places() => [
+          for (final key in keys) tester.getRect(find.byKey(key)),
+        ];
+        final before = places();
+        expect(find.textContaining(' left'), findsNothing);
+        host.clock = host.clock.add(const Duration(seconds: 50));
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.textContaining(' left'), findsOneWidget);
+        expect(places(), before, reason: 'the countdown came');
+        submit();
+        await tester.pump();
+        await tester.pump();
+        expect(find.byType(BusyRow), findsOneWidget);
+        expect(places(), before, reason: 'the progress came');
+      }
+
+      final answer = (await host.ask(
+        AnimusSignInScreen.credentials,
+        left: left,
+      )).answer;
+      await check(
+        const [_username, _passwordField, _continue],
+        () async {
+          await tester.enterText(find.byKey(_username), _user);
+          await tester.enterText(find.byKey(_passwordField), _password);
+        },
+        () => _onPressed(tester, _continue)!(),
+      );
+      final places = tester.getRect(find.byKey(_continue));
+      (await answer as AnimusSignInCredentials).take();
+      // The same page again: both rows go, and nothing moves back.
+      final again = host.presenter.ask(
+        host.step(AnimusSignInScreen.credentials, left: left),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(BusyRow), findsNothing);
+      expect(find.textContaining(' left'), findsNothing);
+      expect(tester.getRect(find.byKey(_continue)), places);
+      await host.settle();
+      await tester.enterText(find.byKey(_passwordField), _password);
+      await tester.pump();
+      _onPressed(tester, _continue)!();
+      (await again as AnimusSignInCredentials).take();
+      host.progress();
+      await host.ask(AnimusSignInScreen.code, left: left);
+      await check(
+        const [_codeField, _submit],
+        () => tester.enterText(find.byKey(_codeField), '24681'),
+        () => tester.testTextInput.updateEditingValue(
+          const TextEditingValue(text: _code),
+        ),
+      );
+      await host.unmount();
+    });
+  }
 
   testWidgets('D3: the eye in the password field has a full target', (
     tester,
