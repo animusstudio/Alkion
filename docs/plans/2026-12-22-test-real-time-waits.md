@@ -72,4 +72,44 @@ T1: 2 to 3 files, about 150 lines. T2: 5 files and the tap helpers. T3: 1 file. 
 
 ## Task state
 
-Proposed and approved on 2026-12-22 (first cut, D8). T1 next.
+Proposed and approved on 2026-12-22 (first cut, D8). T1 done on 2026-12-22; T2 and T3 next.
+
+**Stress load (A1), fixed before any change.** Two copies of the file side by side in one scope, under a 50 % CPU quota of one core:
+
+```sh
+cp app/test/<dir>/<name>_test.dart app/test/<dir>/zz_stress_1_<name>_test.dart
+cp app/test/<dir>/<name>_test.dart app/test/<dir>/zz_stress_2_<name>_test.dart
+systemd-run --user --scope -p CPUQuota=50% make -C app test \
+  TEST='test/<dir>/zz_stress_1_<name>_test.dart test/<dir>/zz_stress_2_<name>_test.dart'
+```
+
+The copies are untracked and removed afterwards. One run counts as failed when either copy fails. Three copies failed every run of all four files (`history_sets_retry` 3 of 3, `catalog_normal_app_journey` 3 of 3, `history_new_exercise` 10 of 10, `history_open_workout` before `38cc3f37` 6 of 6), so two copies, the lighter load that still fails each file, is the fixed load.
+
+**A1 before and after** (runs with a failure, under the load above):
+
+| File | Before, at `d797fdeb` | After T1 |
+| --- | --- | --- |
+| `test/alkion/domains/history_sets_retry_test.dart` | 2 of 10 failed | 10 of 10 passed |
+| `test/catalog_ui/catalog_normal_app_journey_test.dart` | 6 of 10 failed | 8 of 10 passed: 2 failed, both at line 129 (`controller.draft.blocks.single` finds no block after the picker tap) |
+| `test/ui/history_new_exercise_test.dart` | 10 of 10 failed | 10 of 10 passed |
+| `test/ui/history_open_workout_test.dart`, `38cc3f37` reverted locally | 5 of 5 failed (stopped at 5) | 5 of 5 passed |
+| `test/ui/history_open_workout_test.dart`, its site now `tapWhenReady` | | 10 of 10 passed |
+
+`test/support/pump_until_test.dart` (new) passed 5 of 5 under the load.
+
+**What store-aware ticks (D2) covered.** `StoreCalls` in `test/support/pump_until.dart` counts every call through both `RealZoneDatabase` adapters (`apply`, `get`, `getAll`, `getOptional`, `readTransaction`, `writeTransaction`) until its future completes, with a value or an error, and a watch until its first rows, error or end. The count is kept from the real zone, so it drops while the tick waits in real time. Nested adapters (a test's wrapper around `FixtureDatabase`) count each layer; calls from setup or from an earlier test count the same way. `settleReal`, `settleUntilFound`, `settleUntil`, `scrollIntoView` and `pumpUntil` all tick through `settleTick`: at least 30 ms of real time and until no counted call is in flight, then 50 ms of fake time. On their own the ticks made `history_sets_retry`, `history_new_exercise` and `history_open_workout` with `38cc3f37` reverted pass every run, with no edit to those files. For the two lost taps this is most likely because the reveal is chosen in fake time: a load that ends within `Motion.grace` (100 ms, two ticks) shows no cover, so the row takes a tap at once. When a store hop took longer than a tick, the load ran past the grace and the row was still covered when the test tapped it. Now each hop lands within its tick, so the load's fake-time length is the same on any machine. This explanation fits `GlyphReveal`'s grace timer; it was not traced test by test.
+
+D2 does not see: a watch's later emissions after a write (the store re-runs the query by itself; the adapter cannot see it start), work that does not go through `RealZoneDatabase` (a test's own runtime store, the catalog runtime it opens, files, isolates), and fake-time gates such as a reveal that does cover a row. `catalog_normal_app_journey` mounts `AlkionApp` over its own runtime, and its remaining failure is in that part; the cause is not diagnosed.
+
+**One change from D2 as written.** D2 bounds the wait by the 20 s deadline. T1 bounds it per call instead: ticks stop waiting for a call 2 s after it started (`StoreCalls.patience`), and later ticks no longer wait for it. With a 20 s bound, every test that holds the store on purpose (a delayed save, a gated apply, a watch held back by a fault) would wait the whole deadline once per held call: an instrumented run of `test/support` and `test/alkion/domains` hit 7 such waits. In two stress runs of each of the four files, no call that landed took longer than 0.5 s. A held or stuck call never hangs a tick. A wait that then times out (`pumpUntil`, `settleUntilFound`, `settleUntil`, `scrollIntoView`) names the held calls in its failure. In a bundle, calls an earlier file left held can show up in that list too.
+
+**A2 time** (unconstrained `make -C app test TEST='test/ui test/alkion/domains'`, 1300 tests, time from the test reporter, other work running on the machine): before 1:30 and 1:33, after 1:33, 1:32 and 1:31. That is within run-to-run noise and under the 10 % limit.
+
+**Checks:** `make -C app analyze` clean; `make -C app format` clean; `make -C app test TEST='test/support test/alkion/domains'` 187 passed.
+
+**For T2.** The ticks leave these sites to convert:
+- `catalog_normal_app_journey_test.dart`: the local `tap` helper (a fixed `settleReal(ticks: 10)` after each tap) and the `controller.draft.blocks.single` check at line 129. Earlier failures at lines 142 and 194 (the typed `65.000000000000000001` and the editor still open after Save) did not come back in the 10 runs after T1, but they follow the same pattern.
+- `history_new_exercise_test.dart`: the taps at lines 35, 39, 57, 99 and 192, each after a fixed wait or right after the target is found. Before T1 the first failure was at line 35 or 99.
+- `history_sets_retry_test.dart`: the taps after `settleReal` (lines 186 to 636) and the checks after `tap(find.text('Save'))`. Before T1, failures came from the checks at lines 372, 455, 468, 541, 646, 766, 770, 840 and 905.
+- `history_open_workout_test.dart`: `scrollIntoView` and the checks after it (line 442).
+- The tester helpers `openTab` and `dismissDialog` still tap and then wait a fixed number of ticks.
