@@ -244,18 +244,22 @@ class _Reader implements SyncStorageReader {
     Set<SyncChangeState>? states,
   }) async {
     final ref = await _ref(key);
-    if (ref == null) return const [];
+    if (ref == null || (states != null && states.isEmpty)) return const [];
+    // The states are filtered in the query (index
+    // `sync_change_states_state`): the answered changes stay in the history
+    // and are not read with their bytes in every cycle.
+    final wanted = states == null
+        ? ''
+        : ' AND s.state IN (${List.filled(states.length, '?').join(',')})';
     return [
       for (final row in await tx.getAll(
-        '$_changeSelect WHERE c.profile_id=? AND c.account_ref=? ORDER BY c.rowid',
-        [profileId, ref],
+        '$_changeSelect WHERE c.profile_id=? AND c.account_ref=?$wanted '
+        'ORDER BY c.rowid',
+        [profileId, ref, ...?states?.map((state) => state.name)],
       ))
-        if (states == null || states.contains(_stateOf(row))) _changeOf(row),
+        _changeOf(row),
     ];
   }
-
-  static SyncChangeState _stateOf(Map<String, dynamic> row) =>
-      SyncChangeState.values.byName(row['state'] as String);
 
   @override
   Future<FrozenChange?> openChange(
