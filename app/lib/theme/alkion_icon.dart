@@ -49,6 +49,9 @@ enum AlkionGlyph {
   favorite('star'),
   // The pinned Iconoir solid star: a saved favourite reads as filled.
   favoriteFilled('star-solid'),
+  // Show and hide a typed password.
+  eye('eye'),
+  eyeClosed('eye-closed'),
   info('info-circle'),
   list('list'),
   imageUnavailable('media-image-xmark'),

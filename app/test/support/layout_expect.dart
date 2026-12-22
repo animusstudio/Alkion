@@ -51,7 +51,9 @@ String? _firstSplit(RenderParagraph p) {
         previous != null &&
         _wordChar.hasMatch(text[i - 1]) &&
         _wordChar.hasMatch(text[i]) &&
-        rect.top >= previous.bottom - 0.5) {
+        // By the middle of the line: in display text, whose lines are set
+        // tight, the boxes of two lines overlap.
+        rect.center.dy > previous.bottom) {
       return '"$text" breaks inside a word: '
           '"${text.substring(0, i)}|${text.substring(i)}"';
     }

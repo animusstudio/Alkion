@@ -5,6 +5,7 @@ import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/ui/sync/animus_sign_in.dart';
+import 'package:alkion/widgets/alkion_brand.dart';
 import 'package:alkion/widgets/busy_row.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -13,7 +14,9 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/lifecycle_runtime.dart';
+import '../support/app_fonts.dart';
 import '../support/screen_harness.dart' show setPhone;
+import 'sync_ui_support.dart' show expectCentredBlock, expectWholeText, setView;
 
 // Synthetic values only; none is a real account.
 const _user = 'synthetic-user';
@@ -201,6 +204,8 @@ String? _lastSentText(WidgetTester tester) {
 }
 
 void main() {
+  setUpAll(preloadAppFonts);
+
   testWidgets('screen 1 asks for username and password and answers once', (
     tester,
   ) async {
@@ -264,7 +269,7 @@ void main() {
       tester.widget<TextField>(find.byKey(_passwordField)).obscureText,
       isFalse,
     );
-    expect(find.text('Hide password'), findsOneWidget);
+    expect(find.byTooltip('Hide password'), findsOneWidget);
     await tester.tap(find.byKey(_continue));
     await tester.pump();
     (await first as AnimusSignInCredentials).take();
@@ -280,7 +285,7 @@ void main() {
       tester.widget<TextField>(find.byKey(_passwordField)).obscureText,
       isTrue,
     );
-    expect(find.text('Show password'), findsOneWidget);
+    expect(find.byTooltip('Show password'), findsOneWidget);
     expect(_enabled(tester, _username), isTrue);
     await tester.enterText(find.byKey(_passwordField), _password);
     await tester.pump();
@@ -679,6 +684,204 @@ void main() {
     presenter.finish(AnimusSignInEnd.refused);
     await host.settle();
     expect(find.byKey(_route), findsNothing);
+    await host.unmount();
+  });
+
+  for (final size in const [Size(412, 892), Size(1280, 800)]) {
+    testWidgets('A1: account and code are one centred block at '
+        '${size.width.round()} dp', (tester) async {
+      setView(tester, size);
+      final host = _Host(tester);
+      await host.mount();
+      host.progress();
+      final answer = (await host.ask(AnimusSignInScreen.credentials)).answer;
+      expectCentredBlock(tester, find.byKey(_continue));
+      expect(tester.getTopLeft(find.byKey(_back)), const Offset(4, 44));
+      (await host.typeCredentials(answer)).take();
+      host.progress();
+      await host.ask(AnimusSignInScreen.code);
+      expectCentredBlock(tester, find.byKey(_submit));
+      expect(tester.getSize(find.byType(AlkionArm)).width, 112);
+      await host.unmount();
+    });
+  }
+
+  testWidgets('A2: the block centres above the keyboard with a small arm, and '
+      'goes without it where the form needs the place', (tester) async {
+    const keyboard = 336.0;
+    setView(tester, const Size(412, 892), keyboard: keyboard);
+    final host = _Host(tester);
+    await host.mount();
+    host.progress();
+    final answer = (await host.ask(AnimusSignInScreen.credentials)).answer;
+    (await host.typeCredentials(answer)).take();
+    host.progress();
+    await host.ask(AnimusSignInScreen.code);
+    final arm = tester.getRect(find.byType(AlkionArm));
+    final submit = tester.getRect(find.byKey(_submit));
+    expect(arm.width, 72);
+    expect(submit.bottom, lessThan(892 - keyboard));
+    expect(
+      (arm.top + submit.bottom) / 2,
+      closeTo((44 + 892 - keyboard) / 2, .5),
+    );
+    // A short phone: no arm, and the title and the form stay in reach.
+    tester.view.physicalSize = const Size(360, 640);
+    await host.settle();
+    expect(tester.getSize(find.byType(AlkionArm)), Size.zero);
+    expect(_focusOf(tester, _codeField).hasPrimaryFocus, isTrue);
+    await tester.ensureVisible(find.byKey(_submit));
+    await tester.pump();
+    expect(
+      tester.getRect(find.byKey(_submit)).bottom,
+      lessThanOrEqualTo(640 - keyboard),
+    );
+    expect(tester.takeException(), isNull);
+    await host.unmount();
+  });
+
+  testWidgets('A2: narrow large text with the keyboard open keeps the field '
+      'and the action in reach in all locales', (tester) async {
+    const keyboard = 300.0, size = Size(320, 760);
+    setView(tester, size, keyboard: keyboard);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final locale in ['en', 'de', 'es', 'it']) {
+      final host = _Host(tester);
+      await host.mount(locale: locale);
+      host.progress();
+      final answer = (await host.ask(
+        AnimusSignInScreen.credentials,
+        retry: AnimusSignInRetry.incorrect,
+      )).answer;
+      Future<void> reach(Key key) async {
+        await tester.ensureVisible(find.byKey(key));
+        await tester.pump();
+        final rect = tester.getRect(find.byKey(key));
+        expect(rect.top, greaterThanOrEqualTo(44), reason: '$locale $key');
+        expect(
+          rect.bottom,
+          lessThanOrEqualTo(size.height - keyboard),
+          reason: '$locale $key',
+        );
+      }
+
+      for (final key in [_username, _passwordField, _continue]) {
+        await reach(key);
+      }
+      expectWholeText(tester, where: locale);
+      await tester.enterText(find.byKey(_username), _user);
+      await tester.enterText(find.byKey(_passwordField), _password);
+      await tester.pump();
+      await reach(_continue);
+      await tester.tap(find.byKey(_continue));
+      (await answer as AnimusSignInCredentials).take();
+      host.progress();
+      await host.ask(AnimusSignInScreen.code);
+      for (final key in [_codeField, _submit]) {
+        await reach(key);
+      }
+      expectWholeText(tester, where: locale);
+      expect(tester.takeException(), isNull, reason: locale);
+      await host.unmount();
+    }
+  });
+
+  for (final (size, scale, keyboard) in const [
+    (Size(412, 892), 1.0, 0.0),
+    // The page scrolls here, and is at its end when the row comes.
+    (Size(320, 640), 2.0, 300.0),
+  ]) {
+    testWidgets('the countdown and the progress move neither the fields nor '
+        'the button at ${size.width.round()} dp', (tester) async {
+      setView(tester, size, keyboard: keyboard);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final host = _Host(tester);
+      await host.mount();
+      host.progress();
+      const left = Duration(seconds: 90);
+
+      /// Types with [type], then lets the last minute come, submits and lets
+      /// the answer arrive as a new step.
+      Future<void> check(
+        List<Key> keys,
+        Future<void> Function() type,
+        VoidCallback submit,
+      ) async {
+        await type();
+        await tester.ensureVisible(find.byKey(keys.last));
+        await host.settle();
+        List<Rect> places() => [
+          for (final key in keys) tester.getRect(find.byKey(key)),
+        ];
+        final before = places();
+        expect(find.textContaining(' left'), findsNothing);
+        host.clock = host.clock.add(const Duration(seconds: 50));
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.textContaining(' left'), findsOneWidget);
+        expect(places(), before, reason: 'the countdown came');
+        submit();
+        await tester.pump();
+        await tester.pump();
+        expect(find.byType(BusyRow), findsOneWidget);
+        expect(places(), before, reason: 'the progress came');
+      }
+
+      final answer = (await host.ask(
+        AnimusSignInScreen.credentials,
+        left: left,
+      )).answer;
+      await check(
+        const [_username, _passwordField, _continue],
+        () async {
+          await tester.enterText(find.byKey(_username), _user);
+          await tester.enterText(find.byKey(_passwordField), _password);
+        },
+        () => _onPressed(tester, _continue)!(),
+      );
+      final places = tester.getRect(find.byKey(_continue));
+      (await answer as AnimusSignInCredentials).take();
+      // The same page again: both rows go, and nothing moves back.
+      final again = host.presenter.ask(
+        host.step(AnimusSignInScreen.credentials, left: left),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(BusyRow), findsNothing);
+      expect(find.textContaining(' left'), findsNothing);
+      expect(tester.getRect(find.byKey(_continue)), places);
+      await host.settle();
+      await tester.enterText(find.byKey(_passwordField), _password);
+      await tester.pump();
+      _onPressed(tester, _continue)!();
+      (await again as AnimusSignInCredentials).take();
+      host.progress();
+      await host.ask(AnimusSignInScreen.code, left: left);
+      await check(
+        const [_codeField, _submit],
+        () => tester.enterText(find.byKey(_codeField), '24681'),
+        () => tester.testTextInput.updateEditingValue(
+          const TextEditingValue(text: _code),
+        ),
+      );
+      await host.unmount();
+    });
+  }
+
+  testWidgets('D3: the eye in the password field has a full target', (
+    tester,
+  ) async {
+    final host = _Host(tester);
+    await host.mount();
+    host.progress();
+    await host.ask(AnimusSignInScreen.credentials);
+    final eye = find.byKey(const Key('animus-sign-in-show-password'));
+    expect(
+      find.descendant(of: find.byKey(_passwordField), matching: eye),
+      findsOneWidget,
+    );
+    expect(tester.getSize(eye).shortestSide, greaterThanOrEqualTo(48));
     await host.unmount();
   });
 

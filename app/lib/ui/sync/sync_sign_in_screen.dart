@@ -15,10 +15,10 @@ import '../../theme/alkion_icon.dart';
 import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
-import '../../theme/workout_canvas.dart';
 import '../../widgets/busy_row.dart';
 import 'animus_sign_in.dart';
 import '../profile_rows.dart';
+import 'sign_in_frame.dart';
 import 'sync_copy.dart';
 
 /// Opens [url] in the system browser (a browser step of the server).
@@ -115,6 +115,9 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
   /// autofill context has something to finish.
   bool _askedSecret = false;
 
+  /// The typed password shows; hidden again with every new step.
+  bool _passwordVisible = false;
+
   SyncConnectionController get _c => widget.controller;
 
   @override
@@ -149,6 +152,7 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
     final stepChanged = !identical(step, _lastStep);
     if (stepChanged) {
       _lastStep = step;
+      _passwordVisible = false;
       if (step != null) {
         _password.clear();
         _code.clear();
@@ -259,113 +263,75 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final tokens = context.tokens;
-    final connected = _showsConnected;
+    final page = _page(l, context.tokens);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_leave());
       },
-      child: Scaffold(
-        backgroundColor: tokens.bg,
-        // The waves reach the screen's edge behind the title; the page scrolls
-        // below it.
-        extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          forceMaterialTransparency: true,
-          automaticallyImplyLeading: false,
-          leading: connected
-              ? null
-              : IconButton(
-                  key: const Key('sync-back'),
-                  tooltip: l.commonBack,
-                  onPressed: () => unawaited(_leave()),
-                  icon: const AlkionIcon(AlkionGlyph.back),
-                ),
-          title: Text(
-            connected ? l.syncConnectedTitle : l.syncSignIn,
-            style: WorkoutType.body(
-              size: 20,
-              weight: FontWeight.w500,
-              color: tokens.text,
+      child: AnimusSignInHost(
+        // The in-app screens of an `oidc` server; they register here, behind
+        // the bridge.
+        presenters: _hosts,
+        child: SignInFrame(
+          title: page.title,
+          line: page.line,
+          lineKey: page.lineKey,
+          backKey: const Key('sync-back'),
+          onBack: _showsConnected ? null : () => unawaited(_leave()),
+          children: [
+            Column(
+              key: ValueKey('sync-phase-${_c.phase.name}'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: page.children,
             ),
-          ),
-        ),
-        body: WorkoutCanvas(
-          child: SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.only(bottom: 32),
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 560),
-                  child: AnimusSignInHost(
-                    // The in-app screens of an `oidc` server; they register
-                    // here, behind the bridge.
-                    presenters: _hosts,
-                    child: _body(context, l, tokens),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _body(BuildContext context, AppLocalizations l, WorkoutTokens tokens) {
+  _SignInPage _page(AppLocalizations l, WorkoutTokens tokens) {
     final c = _c;
-    return Column(
-      key: ValueKey('sync-phase-${c.phase.name}'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: switch (c.phase) {
-        SyncConnectionPhase.disconnected => _form(l, tokens),
-        SyncConnectionPhase.readingServer => _busy(l.syncReadingServer),
-        SyncConnectionPhase.choosingMethod => _methods(l, tokens),
-        SyncConnectionPhase.signingIn =>
-          c.step == null
-              ? _busy(
-                  c.method == SyncSignInMethod.oidc
-                      ? l.syncBrowserWaiting
-                      : l.syncSigningIn,
-                )
-              : _step(l, tokens, c.step!),
-        SyncConnectionPhase.connected => _connected(l, tokens),
-        SyncConnectionPhase.signInAgain => _signInAgain(l, tokens),
-        SyncConnectionPhase.failed =>
-          _addressProblem(c.error)
-              ? _form(l, tokens, failed: true)
-              : _failure(l, tokens),
-      },
-    );
+    return switch (c.phase) {
+      SyncConnectionPhase.disconnected => _form(l, tokens),
+      SyncConnectionPhase.readingServer => _busy(l, l.syncReadingServer),
+      SyncConnectionPhase.choosingMethod => _methods(l, tokens),
+      SyncConnectionPhase.signingIn =>
+        c.step == null
+            ? _busy(
+                l,
+                c.method == SyncSignInMethod.oidc
+                    ? l.syncBrowserWaiting
+                    : l.syncSigningIn,
+              )
+            : _step(l, tokens, c.step!),
+      SyncConnectionPhase.connected => _connected(l),
+      SyncConnectionPhase.signInAgain => _signInAgain(l),
+      SyncConnectionPhase.failed =>
+        _addressProblem(c.error)
+            ? _form(l, tokens, failed: true)
+            : _failure(l, tokens),
+    };
   }
 
   // ── Pieces ────────────────────────────────────────────────────────────────
 
+  /// A sentence between the title and the form.
   Widget _text(
     String text,
     WorkoutTokens tokens, {
-    bool heading = false,
     bool danger = false,
     Key? key,
   }) => Padding(
-    padding: const EdgeInsets.fromLTRB(profileInset, 12, profileInset, 4),
-    child: Semantics(
-      header: heading,
-      child: Text(
-        text,
-        key: key,
-        style: heading
-            ? WorkoutType.body(
-                size: 16,
-                weight: FontWeight.w500,
-                color: tokens.text,
-              )
-            : WorkoutType.body(
-                size: 14,
-                color: danger ? tokens.danger : tokens.dim,
-              ),
+    padding: const EdgeInsets.fromLTRB(profileInset, 0, profileInset, 16),
+    child: Text(
+      text,
+      key: key,
+      textAlign: TextAlign.center,
+      style: WorkoutType.body(
+        size: 14,
+        color: danger ? tokens.danger : tokens.dim,
       ),
     ),
   );
@@ -375,21 +341,15 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
     VoidCallback? onPressed, {
     required Key key,
     bool primary = true,
-  }) => Padding(
-    padding: const EdgeInsets.fromLTRB(profileInset, 16, profileInset, 0),
-    child: primary
-        ? FilledButton(
-            key: key,
-            style: FilledButton.styleFrom(minimumSize: const Size(48, 56)),
-            onPressed: onPressed,
-            child: Text(label),
-          )
-        : TextButton(
-            key: key,
-            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            onPressed: onPressed,
-            child: Text(label),
-          ),
+    double top = AppSpacing.lg,
+  }) => SignInInset(
+    top: primary ? top : AppSpacing.sm,
+    child: SignInButton(
+      label,
+      buttonKey: key,
+      kind: primary ? SignInButtonKind.filled : SignInButtonKind.text,
+      onPressed: onPressed,
+    ),
   );
 
   Widget _cancel(AppLocalizations l) => _button(
@@ -399,13 +359,13 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
     primary: false,
   );
 
-  List<Widget> _busy(String label) => [
-    Padding(
-      padding: const EdgeInsets.fromLTRB(profileInset, 24, profileInset, 0),
-      child: BusyRow(label, key: const Key('sync-busy')),
-    ),
-    _cancel(AppLocalizations.of(context)),
-  ];
+  _SignInPage _busy(AppLocalizations l, String label) => _SignInPage(
+    l.syncSignIn,
+    children: [
+      SignInInset(child: BusyRow(label, key: const Key('sync-busy'))),
+      _cancel(l),
+    ],
+  );
 
   /// The sentence for the controller's error, the server's own text under it.
   Widget _errorText(AppLocalizations l, WorkoutTokens tokens) {
@@ -433,13 +393,12 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
 
   // ── Phases ────────────────────────────────────────────────────────────────
 
-  List<Widget> _form(
+  _SignInPage _form(
     AppLocalizations l,
     WorkoutTokens tokens, {
     bool failed = false,
   }) {
-    final field = Padding(
-      padding: const EdgeInsets.fromLTRB(profileInset, 12, profileInset, 0),
+    final field = SignInInset(
       child: TextField(
         key: const Key('sync-address'),
         controller: _address,
@@ -447,20 +406,20 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
         textInputAction: TextInputAction.go,
         autocorrect: false,
         enableSuggestions: false,
-        decoration: InputDecoration(labelText: l.syncServerAddress),
+        decoration: InputDecoration(
+          label: SignInFieldLabel(l.syncServerAddress),
+        ),
         onSubmitted: (_) => unawaited(_connect()),
       ),
     );
     // With no default server named by the build, the field shows directly.
     final direct = widget.defaultServer.isEmpty;
     final open = _advanced;
-    return [
-      _text(l.syncSignInIntro, tokens),
+    final children = [
       if (failed) _errorText(l, tokens),
       if (direct || failed)
         field
       else ...[
-        const SizedBox(height: 8),
         const ProfileHairline(),
         MergeSemantics(
           child: Semantics(
@@ -483,7 +442,16 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
             ),
           ),
         ),
-        Fold(open: open, child: open ? field : null),
+        Fold(
+          open: open,
+          child: open
+              ? Padding(
+                  // Room for the label on the field's border.
+                  padding: const EdgeInsets.only(top: AppSpacing.pad),
+                  child: field,
+                )
+              : null,
+        ),
       ],
       _button(
         l.syncContinue,
@@ -491,50 +459,54 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
         key: const Key('sync-continue'),
       ),
     ];
+    return _SignInPage(
+      l.syncSignIn,
+      // An error takes the line's place.
+      line: failed ? null : l.syncSignInIntro,
+      children: children,
+    );
   }
 
-  List<Widget> _methods(AppLocalizations l, WorkoutTokens tokens) {
+  _SignInPage _methods(AppLocalizations l, WorkoutTokens tokens) {
     final c = _c;
     final server = c.server;
-    if (server == null) return const [];
+    if (server == null) return _SignInPage(l.syncSignIn, children: const []);
     if (c.needsHttpWarning) {
-      return [
-        _text(l.syncHttpTitle, tokens, heading: true),
-        _text(l.syncHttpBody, tokens, key: const Key('sync-http-body')),
-        _button(
-          l.syncHttpContinue,
-          c.acceptHttpWarning,
-          key: const Key('sync-http-continue'),
-        ),
-        _cancel(l),
-      ];
+      return _SignInPage(
+        l.syncHttpTitle,
+        line: l.syncHttpBody,
+        lineKey: const Key('sync-http-body'),
+        children: [
+          _button(
+            l.syncHttpContinue,
+            c.acceptHttpWarning,
+            key: const Key('sync-http-continue'),
+            top: 0,
+          ),
+          _cancel(l),
+        ],
+      );
     }
-    return [
-      _text(l.syncChooseMethod(server.name), tokens, heading: true),
-      if (c.browserOffered)
-        _text(
-          l.syncBrowserOffered,
-          tokens,
-          key: const Key('sync-browser-offered'),
-        ),
-      const SizedBox(height: 8),
-      const ProfileHairline(),
-      for (final method in server.methods)
-        ProfileRow(
-          key: Key('sync-method-${method.name}'),
-          title: syncMethodLabel(l, method),
-          opens: true,
-          onTap: () => unawaited(c.chooseMethod(method)),
-        ),
-      _cancel(l),
-    ];
+    final offered = c.browserOffered;
+    return _SignInPage(
+      l.syncSignIn,
+      line: offered ? l.syncBrowserOffered : l.syncChooseMethod(server.name),
+      lineKey: offered ? const Key('sync-browser-offered') : null,
+      children: [
+        const ProfileHairline(),
+        for (final method in server.methods)
+          ProfileRow(
+            key: Key('sync-method-${method.name}'),
+            title: syncMethodLabel(l, method),
+            opens: true,
+            onTap: () => unawaited(c.chooseMethod(method)),
+          ),
+        _cancel(l),
+      ],
+    );
   }
 
-  List<Widget> _step(
-    AppLocalizations l,
-    WorkoutTokens tokens,
-    SignInStep step,
-  ) {
+  _SignInPage _step(AppLocalizations l, WorkoutTokens tokens, SignInStep step) {
     final c = _c;
     final message = step.message;
     final head = <Widget>[
@@ -558,29 +530,32 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
           c.answer(CredentialsAnswer(username: username, password: password));
         }
 
-        return [
-          ...head,
-          _group([
-            _field(
-              const Key('sync-username'),
-              _username,
-              step.label ?? l.syncUsername,
-              hints: const [AutofillHints.username],
-              action: TextInputAction.next,
-            ),
-            _field(
-              const Key('sync-password'),
-              _password,
-              l.syncPassword,
-              hints: const [AutofillHints.password],
-              obscure: true,
-              action: TextInputAction.done,
-              onSubmitted: submit,
-            ),
-          ]),
-          _button(l.syncSignIn, submit, key: const Key('sync-step-submit')),
-          _cancel(l),
-        ];
+        return _SignInPage(
+          l.syncSignIn,
+          children: [
+            ...head,
+            _group([
+              _field(
+                const Key('sync-username'),
+                _username,
+                step.label ?? l.syncUsername,
+                hints: const [AutofillHints.username],
+                action: TextInputAction.next,
+              ),
+              _field(
+                const Key('sync-password'),
+                _password,
+                l.syncPassword,
+                hints: const [AutofillHints.password],
+                password: true,
+                action: TextInputAction.done,
+                onSubmitted: submit,
+              ),
+            ]),
+            _button(l.syncSignIn, submit, key: const Key('sync-step-submit')),
+            _cancel(l),
+          ],
+        );
       case CodeStep():
         void submit() {
           final code = _code.text.trim();
@@ -589,53 +564,63 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
           c.answer(CodeAnswer(code));
         }
 
-        return [
-          ...head,
-          // Shown as typed: a one-time code is read and compared.
-          _group([
-            _field(
-              const Key('sync-code'),
-              _code,
-              step.label ?? l.syncCode,
-              hints: const [AutofillHints.oneTimeCode],
-              action: TextInputAction.done,
-              onSubmitted: submit,
-            ),
-          ]),
-          _button(l.syncContinue, submit, key: const Key('sync-step-submit')),
-          _cancel(l),
-        ];
+        return _SignInPage(
+          l.animusSignInCodeTitle,
+          children: [
+            ...head,
+            // Shown as typed: a one-time code is read and compared.
+            _group([
+              _field(
+                const Key('sync-code'),
+                _code,
+                step.label ?? l.syncCode,
+                hints: const [AutofillHints.oneTimeCode],
+                code: true,
+                action: TextInputAction.done,
+                onSubmitted: submit,
+              ),
+            ]),
+            _button(l.syncContinue, submit, key: const Key('sync-step-submit')),
+            _cancel(l),
+          ],
+        );
       case ChooseStep(:final options):
-        return [
-          ...head,
-          const SizedBox(height: 8),
-          const ProfileHairline(),
-          for (final option in options)
-            ProfileRow(
-              key: Key('sync-choice-${option.id}'),
-              title: option.label,
-              opens: true,
-              onTap: () => c.answer(ChoiceAnswer(option.id)),
-            ),
-          _cancel(l),
-        ];
+        return _SignInPage(
+          l.syncSignIn,
+          children: [
+            ...head,
+            const ProfileHairline(),
+            for (final option in options)
+              ProfileRow(
+                key: Key('sync-choice-${option.id}'),
+                title: option.label,
+                opens: true,
+                onTap: () => c.answer(ChoiceAnswer(option.id)),
+              ),
+            _cancel(l),
+          ],
+        );
       case BrowserStep(:final url):
-        return [
-          ...head,
-          _text(l.syncBrowserBody, tokens),
-          _button(
-            l.syncBrowserOpen,
-            () => unawaited(widget.launchUrl(url)),
-            key: const Key('sync-browser-open'),
-          ),
-          _button(
-            l.syncBrowserBack,
-            () => c.answer(const BrowserReturned()),
-            key: const Key('sync-browser-back'),
-            primary: false,
-          ),
-          _cancel(l),
-        ];
+        return _SignInPage(
+          l.syncSignIn,
+          line: l.syncBrowserBody,
+          children: [
+            ...head,
+            _button(
+              l.syncBrowserOpen,
+              () => unawaited(widget.launchUrl(url)),
+              key: const Key('sync-browser-open'),
+              top: 0,
+            ),
+            _button(
+              l.syncBrowserBack,
+              () => c.answer(const BrowserReturned()),
+              key: const Key('sync-browser-back'),
+              primary: false,
+            ),
+            _cancel(l),
+          ],
+        );
     }
   }
 
@@ -643,7 +628,7 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
   /// saves by itself (the context is finished explicitly).
   Widget _group(List<Widget> fields) => AutofillGroup(
     onDisposeAction: AutofillContextAction.cancel,
-    child: Column(children: fields),
+    child: Column(spacing: AppSpacing.pad, children: fields),
   );
 
   Widget _field(
@@ -652,14 +637,14 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
     String label, {
     required List<String> hints,
     required TextInputAction action,
-    bool obscure = false,
+    bool password = false,
+    bool code = false,
     VoidCallback? onSubmitted,
-  }) => Padding(
-    padding: const EdgeInsets.fromLTRB(profileInset, 12, profileInset, 0),
+  }) => SignInInset(
     child: TextField(
       key: key,
       controller: controller,
-      obscureText: obscure,
+      obscureText: password && !_passwordVisible,
       autofillHints: hints,
       textInputAction: action,
       autocorrect: false,
@@ -667,57 +652,93 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
       enableIMEPersonalizedLearning: false,
       smartDashesType: SmartDashesType.disabled,
       smartQuotesType: SmartQuotesType.disabled,
-      decoration: InputDecoration(labelText: label),
+      textAlign: code ? TextAlign.center : TextAlign.start,
+      style: code ? signInCodeStyle(context.tokens.text) : null,
+      decoration: InputDecoration(
+        label: SignInFieldLabel(label),
+        floatingLabelBehavior: code ? FloatingLabelBehavior.always : null,
+        suffixIcon: password
+            ? SignInPasswordEye(
+                key: const Key('sync-show-password'),
+                visible: _passwordVisible,
+                onPressed: () =>
+                    setState(() => _passwordVisible = !_passwordVisible),
+              )
+            : null,
+      ),
       onSubmitted: onSubmitted == null ? null : (_) => onSubmitted(),
     ),
   );
 
-  List<Widget> _connected(AppLocalizations l, WorkoutTokens tokens) {
+  _SignInPage _connected(AppLocalizations l) {
     final record = _c.connection;
-    if (record == null) return const [];
-    return [
-      _text(
-        l.syncConnectedBody(record.serverName),
-        tokens,
-        key: const Key('sync-connected-body'),
-      ),
-      const SizedBox(height: 8),
-      const ProfileHairline(),
-      ProfileRow(
-        key: const Key('sync-connected-server'),
-        title: record.serverName,
-        sub: record.address.toString(),
-      ),
-      ProfileRow(
-        key: const Key('sync-connected-account'),
-        title: l.syncAccount,
-        value: syncAccountLabel(record.accountName, record.accountId),
-      ),
-      _button(l.commonDone, _finished, key: const Key('sync-done')),
-    ];
+    if (record == null) {
+      return _SignInPage(l.syncConnectedTitle, children: const []);
+    }
+    return _SignInPage(
+      l.syncConnectedTitle,
+      line: l.syncConnectedBody(record.serverName),
+      lineKey: const Key('sync-connected-body'),
+      children: [
+        const ProfileHairline(),
+        ProfileRow(
+          key: const Key('sync-connected-server'),
+          title: record.serverName,
+          sub: record.address.toString(),
+        ),
+        ProfileRow(
+          key: const Key('sync-connected-account'),
+          title: l.syncAccount,
+          value: syncAccountLabel(record.accountName, record.accountId),
+        ),
+        _button(l.commonDone, _finished, key: const Key('sync-done')),
+      ],
+    );
   }
 
-  List<Widget> _signInAgain(AppLocalizations l, WorkoutTokens tokens) {
+  _SignInPage _signInAgain(AppLocalizations l) {
     final record = _c.connection;
-    return [
-      _text(l.syncSignInAgainTitle, tokens, heading: true),
-      if (record != null)
-        _text(
-          l.syncSignInAgainBody(record.serverName),
-          tokens,
-          key: const Key('sync-sign-in-again-body'),
-        ),
-      if (record != null)
-        _button(
-          l.syncSignInAgainTitle,
-          () => unawaited(_c.connect(record.address.toString())),
-          key: const Key('sync-sign-in-again'),
-        ),
-    ];
+    return _SignInPage(
+      l.syncSignInAgainTitle,
+      line: record == null ? null : l.syncSignInAgainBody(record.serverName),
+      lineKey: const Key('sync-sign-in-again-body'),
+      children: [
+        if (record != null)
+          _button(
+            l.syncSignInAgainTitle,
+            () => unawaited(_c.connect(record.address.toString())),
+            key: const Key('sync-sign-in-again'),
+            top: 0,
+          ),
+      ],
+    );
   }
 
-  List<Widget> _failure(AppLocalizations l, WorkoutTokens tokens) => [
-    _errorText(l, tokens),
-    _button(l.syncTryAgain, _tryAgain, key: const Key('sync-try-again')),
-  ];
+  _SignInPage _failure(AppLocalizations l, WorkoutTokens tokens) => _SignInPage(
+    l.syncSignIn,
+    children: [
+      _errorText(l, tokens),
+      _button(
+        l.syncTryAgain,
+        _tryAgain,
+        key: const Key('sync-try-again'),
+        top: AppSpacing.sm,
+      ),
+    ],
+  );
+}
+
+/// What one phase puts in the [SignInFrame].
+final class _SignInPage {
+  const _SignInPage(
+    this.title, {
+    this.line,
+    this.lineKey,
+    required this.children,
+  });
+
+  final String title;
+  final String? line;
+  final Key? lineKey;
+  final List<Widget> children;
 }

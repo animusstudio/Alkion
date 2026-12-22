@@ -90,6 +90,8 @@ remain distinct enum values, even where a historical Material glyph was shared
 | `undo` | `undo` | Yes |
 | `favorite` | `star` | No |
 | `favoriteFilled` | `star-solid` | No |
+| `eye` | `eye` | No |
+| `eyeClosed` | `eye-closed` | No |
 | `info` | `info-circle` | No |
 | `list` | `list` | No |
 | `imageUnavailable` | `media-image-xmark` | No |
@@ -265,3 +267,12 @@ regular star; it adds a `currentColor` fill. It is covered by the same Iconoir
 MIT notice. The generator treats it like every other original and changes only
 its stroke width. The bundle now has **92 semantic roles, 49 Iconoir originals
 and 42 original Alkion drawings**, generating **182 runtime SVGs**.
+
+## Show and hide a password (2026-12-22)
+
+The password fields of the sign-in pages carry an eye button. `eye` (the password
+is hidden, a tap shows it) and `eyeClosed` (it shows, a tap hides it) use the
+pinned revision's regular `eye` and `eye-closed` originals, kept unmodified in
+`sources/` with their upstream URLs and digests. Neither mirrors in RTL. The
+bundle now has **94 semantic roles, 51 Iconoir originals and 42 original Alkion
+drawings**, generating **186 runtime SVGs**.

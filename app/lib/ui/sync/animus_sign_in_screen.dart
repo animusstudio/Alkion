@@ -6,14 +6,13 @@ import 'package:flutter/services.dart';
 
 import '../../sync/signin/sign_in_presenter.dart';
 import '../../l10n/app_localizations.dart';
-import '../../theme/alkion_icon.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
-import '../../theme/workout_canvas.dart';
 import '../../widgets/busy_row.dart';
 import '../../widgets/pending_input.dart';
 import 'animus_sign_in.dart';
+import 'sign_in_frame.dart';
 
 /// The code screen submits on its own at this many digits.
 const animusSignInCodeLength = 6;
@@ -89,151 +88,83 @@ class _AnimusSignInScreenRouteState extends State<AnimusSignInScreenRoute> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.tokens;
     final l = AppLocalizations.of(context);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) widget.actions.back();
       },
-      child: Scaffold(
-        key: const Key('animus-sign-in'),
-        backgroundColor: tokens.bg,
-        // The same quiet margin material as the other full-screen routes.
-        body: WorkoutCanvas(
-          child: SafeArea(
-            // A password manager's picker and the authenticator app both
-            // change the lifecycle state; the field must stay connected.
-            child: KeepFocusAcrossLifecycle(
-              child: AutofillGroup(
-                onDisposeAction: AutofillContextAction.cancel,
-                child: ListenableBuilder(
-                  listenable: _session,
-                  builder: (context, _) {
-                    final session = _session;
-                    final credentials =
-                        session.screen == AnimusSignInScreen.credentials;
-                    final code = session.screen == AnimusSignInScreen.code;
-                    return SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.lg,
-                        AppSpacing.sm,
-                        AppSpacing.lg,
-                        AppSpacing.lg,
-                      ),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 560),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Align(
-                                alignment: AlignmentDirectional.centerStart,
-                                child: TextButton.icon(
-                                  key: const Key('animus-sign-in-back'),
-                                  onPressed: widget.actions.back,
-                                  icon: const AlkionIcon(AlkionGlyph.back),
-                                  label: Text(l.commonBack),
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.lg),
-                              // Mounted on every screen so the autofill group
-                              // keeps both fields; focus never reaches it hidden.
-                              Offstage(
-                                offstage: !credentials,
-                                child: ExcludeFocus(
-                                  excluding: !credentials,
-                                  child: _CredentialsStep(
-                                    session: session,
-                                    actions: widget.actions,
-                                    usernameFocus: _usernameFocus,
-                                    passwordFocus: _passwordFocus,
-                                  ),
-                                ),
-                              ),
-                              if (code)
-                                _CodeStep(
-                                  session: session,
-                                  actions: widget.actions,
-                                  focus: _codeFocus,
-                                ),
-                              if (session.busy)
-                                BusyRow(
-                                  l.animusSignInRunning,
-                                  key: const Key('animus-sign-in-progress'),
-                                ),
-                              if (session.windowEndsAt case final endsAt?)
-                                AnimusSignInCountdown(
-                                  key: const Key('animus-sign-in-countdown'),
-                                  endsAt: endsAt,
-                                  now: widget.now,
-                                ),
-                            ],
+      // A password manager's picker and the authenticator app both change the
+      // lifecycle state; the field must stay connected.
+      child: KeepFocusAcrossLifecycle(
+        child: AutofillGroup(
+          onDisposeAction: AutofillContextAction.cancel,
+          child: ListenableBuilder(
+            listenable: _session,
+            builder: (context, _) {
+              final session = _session;
+              final credentials =
+                  session.screen == AnimusSignInScreen.credentials;
+              final code = session.screen == AnimusSignInScreen.code;
+              return SignInFrame(
+                key: const Key('animus-sign-in'),
+                title: code ? l.animusSignInCodeTitle : l.animusSignInTitle,
+                line: code ? l.animusSignInCodeBody : null,
+                backKey: const Key('animus-sign-in-back'),
+                onBack: widget.actions.back,
+                // Under the form, so the fields stay where they are.
+                foot: SignInInset(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (session.busy)
+                        BusyRow(
+                          l.animusSignInRunning,
+                          key: const Key('animus-sign-in-progress'),
+                        ),
+                      if (session.windowEndsAt case final endsAt?)
+                        AnimusSignInCountdown(
+                          key: const Key('animus-sign-in-countdown'),
+                          endsAt: endsAt,
+                          now: widget.now,
+                        ),
+                    ],
+                  ),
+                ),
+                children: [
+                  SignInInset(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Mounted on every screen so the autofill group keeps
+                        // both fields; focus never reaches it hidden.
+                        Offstage(
+                          offstage: !credentials,
+                          child: ExcludeFocus(
+                            excluding: !credentials,
+                            child: _CredentialsStep(
+                              session: session,
+                              actions: widget.actions,
+                              usernameFocus: _usernameFocus,
+                              passwordFocus: _passwordFocus,
+                            ),
                           ),
                         ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
+                        if (code)
+                          _CodeStep(
+                            session: session,
+                            actions: widget.actions,
+                            focus: _codeFocus,
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _Heading extends StatelessWidget {
-  const _Heading(this.title, {this.body});
-  final String title;
-  final String? body;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            title,
-            style: WorkoutType.display(
-              size: 28,
-              weight: FontWeight.w500,
-              color: tokens.text,
-            ),
-          ),
-        ),
-        if (body != null) ...[
-          const SizedBox(height: AppSpacing.md),
-          Text(body!, style: WorkoutType.body(size: 16, color: tokens.dim)),
-        ],
-        const SizedBox(height: AppSpacing.lg),
-      ],
-    );
-  }
-}
-
-/// The surface a sign-in form's fields and their problem line sit on.
-class _Panel extends StatelessWidget {
-  const _Panel({required this.children});
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    return Container(
-      decoration: BoxDecoration(
-        color: tokens.surface,
-        border: Border.all(color: tokens.line),
-        borderRadius: BorderRadius.circular(AppRadius.panel),
-      ),
-      padding: const EdgeInsets.all(AppSpacing.pad),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
       ),
     );
   }
@@ -245,33 +176,15 @@ class _Problem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpacing.md),
+    padding: const EdgeInsets.only(bottom: AppSpacing.pad),
     child: Semantics(
       liveRegion: true,
       child: Text(
         message,
+        textAlign: TextAlign.center,
         style: WorkoutType.body(size: 14, color: context.tokens.danger),
       ),
     ),
-  );
-}
-
-class _PrimaryButton extends StatelessWidget {
-  const _PrimaryButton({
-    required this.buttonKey,
-    required this.label,
-    required this.onPressed,
-  });
-  final Key buttonKey;
-  final String label;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) => FilledButton(
-    key: buttonKey,
-    style: FilledButton.styleFrom(minimumSize: const Size(48, 56)),
-    onPressed: onPressed,
-    child: Text(label),
   );
 }
 
@@ -302,70 +215,56 @@ class _CredentialsStep extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _Heading(l.animusSignInTitle),
-            _Panel(
-              children: [
-                if (session.retry == AnimusSignInRetry.incorrect)
-                  _Problem(
-                    l.animusSignInIncorrect,
-                    key: const Key('animus-sign-in-incorrect'),
-                  ),
-                TextField(
-                  key: const Key('animus-sign-in-username'),
-                  controller: session.username,
-                  focusNode: usernameFocus,
-                  enabled: !busy,
-                  autofillHints: const [AutofillHints.username],
-                  keyboardType: TextInputType.text,
-                  textInputAction: TextInputAction.next,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  enableIMEPersonalizedLearning: false,
-                  smartDashesType: SmartDashesType.disabled,
-                  smartQuotesType: SmartQuotesType.disabled,
-                  decoration: InputDecoration(
-                    labelText: l.animusSignInUsername,
-                  ),
-                  onSubmitted: (_) => passwordFocus.requestFocus(),
+            if (session.retry == AnimusSignInRetry.incorrect)
+              _Problem(
+                l.animusSignInIncorrect,
+                key: const Key('animus-sign-in-incorrect'),
+              ),
+            TextField(
+              key: const Key('animus-sign-in-username'),
+              controller: session.username,
+              focusNode: usernameFocus,
+              enabled: !busy,
+              autofillHints: const [AutofillHints.username],
+              keyboardType: TextInputType.text,
+              textInputAction: TextInputAction.next,
+              autocorrect: false,
+              enableSuggestions: false,
+              enableIMEPersonalizedLearning: false,
+              smartDashesType: SmartDashesType.disabled,
+              smartQuotesType: SmartQuotesType.disabled,
+              decoration: InputDecoration(labelText: l.animusSignInUsername),
+              onSubmitted: (_) => passwordFocus.requestFocus(),
+            ),
+            const SizedBox(height: AppSpacing.pad),
+            TextField(
+              key: const Key('animus-sign-in-password'),
+              controller: session.password,
+              focusNode: passwordFocus,
+              enabled: !busy,
+              obscureText: !session.passwordVisible,
+              autofillHints: const [AutofillHints.password],
+              keyboardType: TextInputType.visiblePassword,
+              textInputAction: TextInputAction.done,
+              autocorrect: false,
+              enableSuggestions: false,
+              enableIMEPersonalizedLearning: false,
+              smartDashesType: SmartDashesType.disabled,
+              smartQuotesType: SmartQuotesType.disabled,
+              decoration: InputDecoration(
+                label: SignInFieldLabel(l.animusSignInPassword),
+                suffixIcon: SignInPasswordEye(
+                  key: const Key('animus-sign-in-show-password'),
+                  visible: session.passwordVisible,
+                  onPressed: busy ? null : session.togglePassword,
                 ),
-                const SizedBox(height: AppSpacing.md),
-                TextField(
-                  key: const Key('animus-sign-in-password'),
-                  controller: session.password,
-                  focusNode: passwordFocus,
-                  enabled: !busy,
-                  obscureText: !session.passwordVisible,
-                  autofillHints: const [AutofillHints.password],
-                  keyboardType: TextInputType.visiblePassword,
-                  textInputAction: TextInputAction.done,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  enableIMEPersonalizedLearning: false,
-                  smartDashesType: SmartDashesType.disabled,
-                  smartQuotesType: SmartQuotesType.disabled,
-                  decoration: InputDecoration(
-                    labelText: l.animusSignInPassword,
-                  ),
-                  onSubmitted: (_) => actions.submitCredentials(),
-                ),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextButton(
-                    key: const Key('animus-sign-in-show-password'),
-                    onPressed: busy ? null : session.togglePassword,
-                    child: Text(
-                      session.passwordVisible
-                          ? l.animusSignInHidePassword
-                          : l.animusSignInShowPassword,
-                    ),
-                  ),
-                ),
-              ],
+              ),
+              onSubmitted: (_) => actions.submitCredentials(),
             ),
             const SizedBox(height: AppSpacing.lg),
-            _PrimaryButton(
+            SignInButton(
+              l.animusSignInContinue,
               buttonKey: const Key('animus-sign-in-continue'),
-              label: l.animusSignInContinue,
               onPressed: ready ? actions.submitCredentials : null,
             ),
           ],
@@ -396,51 +295,46 @@ class _CodeStep extends StatelessWidget {
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Heading(l.animusSignInCodeTitle, body: l.animusSignInCodeBody),
-          _Panel(
-            children: [
-              if (session.retry == AnimusSignInRetry.codeRejected)
-                _Problem(
-                  l.animusSignInCodeRejected,
-                  key: const Key('animus-sign-in-code-rejected'),
-                ),
-              TextField(
-                key: const Key('animus-sign-in-code'),
-                controller: session.code,
-                focusNode: focus,
-                enabled: !busy,
-                autofillHints: const [AutofillHints.oneTimeCode],
-                keyboardType: TextInputType.number,
-                textInputAction: TextInputAction.done,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(animusSignInCodeLength),
-                ],
-                autocorrect: false,
-                enableSuggestions: false,
-                enableIMEPersonalizedLearning: false,
-                style: WorkoutType.mono(size: 20, color: context.tokens.text),
-                decoration: InputDecoration(
-                  labelText: l.animusSignInCode,
-                  // The submitted digits, while they are checked.
-                  hint: checking ? _CheckingCode(session) : null,
-                  floatingLabelBehavior: checking
-                      ? FloatingLabelBehavior.always
-                      : null,
-                ),
-                onChanged: (value) {
-                  if (value.length == animusSignInCodeLength) {
-                    actions.submitCode();
-                  }
-                },
-                onSubmitted: (_) => actions.submitCode(),
-              ),
+          if (session.retry == AnimusSignInRetry.codeRejected)
+            _Problem(
+              l.animusSignInCodeRejected,
+              key: const Key('animus-sign-in-code-rejected'),
+            ),
+          TextField(
+            key: const Key('animus-sign-in-code'),
+            controller: session.code,
+            focusNode: focus,
+            enabled: !busy,
+            autofillHints: const [AutofillHints.oneTimeCode],
+            keyboardType: TextInputType.number,
+            textInputAction: TextInputAction.done,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(animusSignInCodeLength),
             ],
+            autocorrect: false,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
+            textAlign: TextAlign.center,
+            style: signInCodeStyle(context.tokens.text),
+            decoration: InputDecoration(
+              label: SignInFieldLabel(l.animusSignInCode),
+              // The submitted digits, while they are checked.
+              hint: checking ? _CheckingCode(session) : null,
+              // Always on the border: the digits are in the middle.
+              floatingLabelBehavior: FloatingLabelBehavior.always,
+            ),
+            onChanged: (value) {
+              if (value.length == animusSignInCodeLength) {
+                actions.submitCode();
+              }
+            },
+            onSubmitted: (_) => actions.submitCode(),
           ),
           const SizedBox(height: AppSpacing.lg),
-          _PrimaryButton(
+          SignInButton(
+            l.animusSignInSubmit,
             buttonKey: const Key('animus-sign-in-submit'),
-            label: l.animusSignInSubmit,
             onPressed:
                 !busy && session.code.text.length == animusSignInCodeLength
                 ? actions.submitCode
@@ -464,7 +358,8 @@ class _CheckingCode extends StatelessWidget {
   Widget build(BuildContext context) => Text(
     session.checkingCode ?? '',
     key: const Key('animus-sign-in-code-checking'),
-    style: WorkoutType.mono(size: 20, color: context.tokens.dim),
+    textAlign: TextAlign.center,
+    style: signInCodeStyle(context.tokens.dim),
   );
 }
 

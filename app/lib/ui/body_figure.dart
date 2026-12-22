@@ -335,8 +335,11 @@ class _WorkloadSheet extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(
+                    child: FitLabel(
                       l.bodyWorkload,
+                      maxLines: 6,
+                      minScale: .5,
+                      ellipsisLines: 6,
                       style: WorkoutType.display(size: 22, color: t.text),
                     ),
                   ),

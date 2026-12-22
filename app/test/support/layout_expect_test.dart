@@ -28,6 +28,20 @@ void main() {
     expect(() => expectNoSplitWords(tester), throwsA(isA<TestFailure>()));
   });
 
+  testWidgets('flags a split in tight display lines, whose boxes overlap', (
+    tester,
+  ) async {
+    const tight = TextStyle(fontSize: 20, height: .9);
+    await tester.pumpWidget(
+      _host(const Text('BODYWEIGHT', style: tight), width: 100),
+    );
+    expect(() => expectNoSplitWords(tester), throwsA(isA<TestFailure>()));
+    await tester.pumpWidget(
+      _host(const Text('LOWER BODY', style: tight), width: 110),
+    );
+    expectNoSplitWords(tester);
+  });
+
   testWidgets('passes a label that wraps between words', (tester) async {
     await tester.pumpWidget(_host(const Text('LOWER BODY'), width: 110));
     expectNoSplitWords(tester);

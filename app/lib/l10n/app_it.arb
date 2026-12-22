@@ -544,7 +544,6 @@
   "alkionDocumentCancelledMessage": "L'originale non è cambiato. Nessuna copia è stata salvata.",
   "alkionDocumentSelectExplain": "Scegli un file in File. Alkion controlla la copia e lascia invariato l'originale.",
   "alkionDocumentFailureMessage": "{reason}\nLa copia potrebbe essere incompleta. L'originale non è cambiato.",
-  "alkionFirstStartBody": "Riparti da zero o recupera gli allenamenti da un backup. Senza account.",
   "alkionFirstRestoreTitle": "Ripristina backup",
   "alkionFirstRestoreConfirm": "Ripristinare questo backup su questo dispositivo? I suoi allenamenti e piani saranno disponibili qui.",
   "alkionFirstResumeBody": "Termina il ripristino per riavere i tuoi dati. Niente del tentativo precedente è andato perso.",
@@ -888,11 +887,10 @@
   "@plainWorkoutWarmupTag": {
     "description": "Tag for a warm-up set in a set row."
   },
-  "syncFirstBody": "Gli allenamenti restano su questo telefono. Accedi a un server se vuoi collegarlo.",
   "syncStartOnPhone": "Inizia su questo telefono",
   "syncSignIn": "Accedi",
   "syncRestoreBackup": "Ripristina un backup",
-  "syncSignInIntro": "Accedi a un server per collegarci questo telefono. Gli allenamenti restano comunque su questo telefono.",
+  "syncSignInIntro": "Collega questo telefono al tuo server.",
   "syncAdvanced": "Avanzate",
   "syncServerAddress": "Indirizzo del server",
   "syncContinue": "Continua",
@@ -921,7 +919,7 @@
   "syncBrowserWaiting": "In attesa del browser…",
   "syncBrowserOffered": "Questo server chiede un passaggio di accesso che questa versione di Alkion non può mostrare. Puoi accedere con il browser.",
   "syncConnectedTitle": "Connesso",
-  "syncConnectedBody": "Questo telefono è collegato a {server}. Gli allenamenti restano su questo telefono.",
+  "syncConnectedBody": "Questo telefono è collegato a {server}.",
   "@syncConnectedBody": {
     "placeholders": {
       "server": {
@@ -952,7 +950,7 @@
   "syncErrorLocalStore": "Non è stato possibile salvare il collegamento su questo telefono.",
   "syncErrorInvalidResponse": "Il server ha inviato una risposta che Alkion non riesce a leggere.",
   "syncSignInAgainTitle": "Accedi di nuovo",
-  "syncSignInAgainBody": "Il tuo accesso a {server} è scaduto. Accedi di nuovo per continuare a usarlo. Tutto ciò che è su questo telefono resta.",
+  "syncSignInAgainBody": "Il tuo accesso a {server} è scaduto. Tutto ciò che è su questo telefono resta.",
   "@syncSignInAgainBody": {
     "placeholders": {
       "server": {
@@ -1012,11 +1010,17 @@
   "syncActionRefused": "La versione del server non si può ancora mostrare. Resta su questo telefono.",
   "syncActionNothingToRestore": "Non c'è una tua versione precedente da ripristinare.",
   "syncActionFailed": "Non ha funzionato. Non è cambiato nulla. Riprova più tardi.",
-  "syncLastSynced": "Ultima sincronizzazione",
-  "syncLastSyncedNever": "Non ancora",
-  "syncWaitingTitle": "In attesa di invio",
-  "syncWaitingCount": "{count, plural, =1{1\u00a0modifica} other{{count}\u00a0modifiche}}",
-  "@syncWaitingCount": {
+  "syncLastSyncedAt": "Ultima sincronizzazione: {time}",
+  "@syncLastSyncedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "syncNotSyncedYet": "Non ancora sincronizzato",
+  "syncChangesToSend": "{count, plural, =1{1\u00a0modifica da inviare} other{{count}\u00a0modifiche da inviare}}",
+  "@syncChangesToSend": {
     "placeholders": {
       "count": {
         "type": "int"

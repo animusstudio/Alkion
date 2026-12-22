@@ -29,7 +29,9 @@ class ProfileConnectionSection extends StatelessWidget {
 enum _ManageAction { signInAgain, disconnect, changeServer }
 
 /// One row with the server, the account and the state; a tap opens Disconnect
-/// and Change server, or the Sign in screen when there is no connection.
+/// and Change server, or the Sign in screen when there is no connection. While
+/// signed in, the label line carries the sync state ([SyncGroupLabel]) and
+/// what needs the user shows under the row ([SyncActivityRows]).
 class SyncProfileGroup extends StatelessWidget {
   const SyncProfileGroup({super.key, required this.controller});
 
@@ -54,6 +56,7 @@ class SyncProfileGroup extends StatelessWidget {
       return ProfileGroup(
         key: const Key('sync-profile-group'),
         label: l.syncGroup,
+        heading: record?.signedIn == true ? SyncGroupLabel(l.syncGroup) : null,
         children: [
           ProfileRow(
             key: const Key('sync-profile-row'),
