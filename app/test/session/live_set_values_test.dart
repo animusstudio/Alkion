@@ -412,12 +412,10 @@ void main() {
     () async {
       final b = _built('dropped', work: 3, warm: 0);
       final c = _seeded([b]);
-      final drops = [
-        {
-          'reported_load': _v('reported_load', '30'),
-          'repetitions': _v('repetitions', '7'),
-        },
-      ];
+      final typed = {
+        'reported_load': _v('reported_load', '30'),
+        'repetitions': _v('repetitions', '7'),
+      };
       // The sets as they opened, marks included, each with a drop.
       for (final (index, set) in b.workingSets.indexed) {
         b.workingSets[index] = SetState(
@@ -427,17 +425,18 @@ void main() {
           rir: null,
           isWarmup: false,
           done: false,
-          catalog: set.catalog!.withDrops(drops),
+          catalog: set.catalog,
           catalogOrigins: set.catalogOrigins,
+          drops: [DropState(metrics: typed, touched: true, done: true)],
         );
       }
       void expectKept() {
         for (final set in b.workingSets) {
           expect(
             jsonEncode([
-              for (final d in set.catalog!.drops) d['reported_load'],
+              for (final d in set.loggedCatalog!.drops) d['reported_load'],
             ]),
-            jsonEncode([drops.single['reported_load']]),
+            jsonEncode([typed['reported_load']]),
           );
         }
       }
@@ -454,8 +453,8 @@ void main() {
             as Map<String, dynamic>,
       );
       expect(
-        reread.catalog!.storedBytes,
-        b.workingSets.last.catalog!.storedBytes,
+        reread.loggedCatalog!.storedBytes,
+        b.workingSets.last.loggedCatalog!.storedBytes,
       );
     },
   );
