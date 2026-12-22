@@ -36,7 +36,9 @@ Catalog data files, renamed or added exercises, new aliases, German and Spanish 
 
 ## Task state
 
-T1 to T3 done 2026-12-22. First result on the bundled catalog, in picker order, before and after: English 33% to 84%, Italian 31% to 86%, common names 63% to 91%. On the host the median search went from 0.83 to 0.47 ms and the index build from 34 to 36 ms. Review, the full suite and the phone check are open.
+T1 to T3 done 2026-12-22. First result on the bundled catalog, in picker order, before and after: English 33% to 84%, Italian 31% to 86%, common names 63% to 91%. On the host the median search went from 0.83 to 0.47 ms and the index build from 34 to 36 ms. Independent review PASS;
+  full suite at `a9acd584` PASS (5861 passed, 3 skipped), catalog tests repeated after the review
+  fixes. The phone check is open.
 
 ## Limits
 
