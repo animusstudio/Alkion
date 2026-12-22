@@ -287,8 +287,13 @@ Profile close waits for the running cycle before the store closes.
   one request each, and the one refused alone is held for the rest of the cycle
   with whatever references its record. It counts as held back and waiting,
   shows as waiting more than a day later on, and goes again in the next cycle;
-  the other changes and the feed go on. A request the transport refused before
-  any I/O (`notSent`) ends the cycle as `failed` and marks nothing.
+  the other changes and the feed go on. When the first three of them (or all
+  of fewer) are each refused alone as well and none was answered, the server
+  takes no change at all (an account that may not write): the cycle ends as
+  `failed` with the server's message and sends no further single request. The
+  same holds after a repeated 413 for changes that went out before. A request
+  the transport refused before any I/O (`notSent`) ends the cycle as `failed`
+  and marks nothing.
 - One cycle reads at most `feedPagesPerCycle` feed pages and
   `listingPagesPerCycle` listing pages (200 each). The feed's cursor is stored
   with each page, and the listings read so far stay with the engine, so the
