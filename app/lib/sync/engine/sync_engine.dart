@@ -303,6 +303,11 @@ final class _Run extends _Step {
   /// A `duplicate` answer came in this cycle.
   bool duplicates = false;
 
+  /// Records whose change the server keeps refusing without rejecting it:
+  /// held for the rest of the cycle, with what references them, and tried
+  /// again in the next ([SyncEngine._pushBatch]).
+  final stalled = <SyncRecordRef>{};
+
   /// Records to fetch again once the changes are out ([SyncEngine._settle]).
   final recheck = <SyncRecordRef>{};
   int heldBack = 0;
@@ -415,7 +420,7 @@ final class SyncEngine<D> {
   /// is kept aside (or not sent) for the life of this engine, so one bad
   /// record never stops a page. A new engine reads a local record again;
   /// a server copy kept aside as malformed waits for another version of
-  /// its record ([_retryKeptAside]).
+  /// its record or for a full check ([_retryKeptAside]).
   final _unappliable = <String>{};
   final _unreadable = <SyncLocalRecord>{};
   String? _faultRecord;
@@ -561,6 +566,7 @@ final class SyncEngine<D> {
         );
       case SyncApiFailureKind.invalidRequest ||
           SyncApiFailureKind.refused ||
+          SyncApiFailureKind.notSent ||
           SyncApiFailureKind.tooLarge ||
           SyncApiFailureKind.cursorExpired:
         return _result(
@@ -1181,13 +1187,15 @@ final class SyncEngine<D> {
       final sendable = <FrozenChange>[];
       for (final change in pending) {
         if (run.usable[change.collection] != true) continue;
-        if (unknown.contains(SyncRecordRef(change.collection, change.wireId))) {
+        final ref = SyncRecordRef(change.collection, change.wireId);
+        if (run.stalled.contains(ref)) continue;
+        if (unknown.contains(ref)) {
           blocked++;
         } else {
           sendable.add(change);
         }
       }
-      run.heldBack = blocked;
+      run.heldBack = blocked + run.stalled.length;
       if (sendable.isEmpty) return;
       final held = <SyncRecordRef>{};
       var sent = 0;
@@ -1210,6 +1218,7 @@ final class SyncEngine<D> {
                 ref.wireId,
               );
               if (held.contains(ref) ||
+                  run.stalled.contains(ref) ||
                   (state?.rejection != null && state?.serverVersion == null)) {
                 hold = true;
                 break;
@@ -1225,7 +1234,7 @@ final class SyncEngine<D> {
         });
         sent += await _send(run, go);
       }
-      run.heldBack = held.length + blocked;
+      run.heldBack = held.length + blocked + run.stalled.length;
       if (sent == 0) return;
     }
   }
@@ -1292,8 +1301,19 @@ final class SyncEngine<D> {
       if (failure.kind == SyncApiFailureKind.invalidRequest) {
         // 400 for several changes: one request each; a change that gets
         // 400 on its own is rejected `invalid_body` (protocol 8.5). Only a
-        // 400 says that of a change: any other refusal ends the cycle.
+        // 400 says that of a change.
         if (alone) return _settleLocally(run, live.single, 'invalid_body');
+        var sent = 0;
+        for (final change in live) {
+          sent += await _pushBatch(run, [change]);
+        }
+        return sent;
+      }
+      if (failure.kind == SyncApiFailureKind.refused) {
+        // Another 4xx rejects nothing: one request each finds the change
+        // it is about, and that one waits for the next cycle while the
+        // others and the feed go on.
+        if (alone) return _stall(run, live.single);
         var sent = 0;
         for (final change in live) {
           sent += await _pushBatch(run, [change]);
@@ -1309,8 +1329,10 @@ final class SyncEngine<D> {
         if (alone) {
           // Only a change that never went out before this cycle is refused
           // here ([_send]): one sent earlier may be stored on the server,
-          // so it stays sent and the cycle ends.
-          if (live.single.state != SyncChangeState.waiting) rethrow;
+          // so it stays sent and waits for the next cycle.
+          if (live.single.state != SyncChangeState.waiting) {
+            return _stall(run, live.single);
+          }
           return _settleLocally(run, live.single, 'too_large');
         }
         var sent = 0;
@@ -1343,6 +1365,14 @@ final class SyncEngine<D> {
       }),
     );
     return live.length;
+  }
+
+  /// Holds [change] for the rest of the cycle: the server refused it
+  /// without rejecting it, so it stays as it is, counts as held back, and
+  /// goes again in the next cycle.
+  int _stall(_Run run, FrozenChange change) {
+    run.stalled.add(SyncRecordRef(change.collection, change.wireId));
+    return 0;
   }
 
   /// A change that cannot be sent is answered here as rejected, so it is
@@ -1426,6 +1456,7 @@ final class SyncEngine<D> {
           serverDeleted: record.deleted,
           settled: change.localRevisions,
           settledAt: at,
+          matched: change.localRevisions,
           rejection: null,
           missingSince: null,
         );
@@ -2097,6 +2128,8 @@ final class SyncEngine<D> {
       rethrow;
     }
     _listing = null;
+    // What this phone settled since the listing began may not be in it.
+    final since = progress.startedAt;
     final plan = await storage.read((sync) async {
       final states = {
         for (final state in await sync.records(account))
@@ -2121,9 +2154,11 @@ final class SyncEngine<D> {
           fetch.add(ref);
         }
         for (final state in states.values) {
+          final settledAt = state.settledAt;
           if (state.collection == collection &&
               state.serverVersion != null &&
               state.missingSince == null &&
+              (settledAt == null || settledAt.isBefore(since)) &&
               !entries.containsKey(state.wireId)) {
             missing.add(SyncRecordRef(collection, state.wireId));
           }
@@ -2218,24 +2253,22 @@ final class SyncEngine<D> {
   /// Tries the copies kept aside again: local work may have been answered,
   /// an editor closed or a referenced record arrived. The first cycle of an
   /// engine also tries the bodies it could not read in full, since a newer
-  /// app may know them. A body kept aside as malformed is not tried again
-  /// unless the host asks ([retryMalformed]): the same values would be
-  /// refused again, and a refusal by the store costs a recovery of its
-  /// connections each time. It applies when the server sends another
-  /// version of the record, or when the user asks for the server's version
-  /// of a record the phone holds.
+  /// app may know them. A body kept aside as malformed is tried again only
+  /// by a cycle that ran the full check (the daily one, Sync now, a first
+  /// connection), or when the host asks ([retryMalformed]): the same values
+  /// would mostly be refused again, and a refusal by the store costs a
+  /// recovery of its connections each time. It also applies when the server
+  /// sends another version of the record.
   Future<void> _retryKeptAside(_Run run) async {
-    const waiting = {
+    final malformed = run.fullCheck || (_firstCycle && retryMalformed);
+    final reasons = {
       KeptAsideReason.localWork,
       KeptAsideReason.missingDependency,
+      if (_firstCycle) KeptAsideReason.unknownBody,
+      if (malformed) KeptAsideReason.malformedBody,
     };
-    final reasons = _firstCycle
-        ? {
-            ...waiting,
-            KeptAsideReason.unknownBody,
-            if (retryMalformed) KeptAsideReason.malformedBody,
-          }
-        : waiting;
+    // What a format failed on earlier is asked of it again.
+    if (malformed) _unappliable.clear();
     final any = await storage.read(
       (sync) async => (await sync.keptAside(account)).any(
         (copy) =>

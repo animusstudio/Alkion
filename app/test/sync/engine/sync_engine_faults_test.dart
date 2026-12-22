@@ -115,12 +115,12 @@ void main() {
     });
 
     test('E-A6 E-A8 a lone change the server refuses with 413 is marked only '
-        'when it never went out before: one sent earlier stays sent and the '
-        'cycle ends', () async {
+        'when it never went out before: one sent earlier is held for this '
+        'cycle while the other changes and the feed go on', () async {
       for (final wentOut in [true, false]) {
         final a = await phone(await serve());
         await a.synced();
-        await a.target('chest', 10);
+        final chest = await a.target('chest', 10);
         if (wentOut) {
           // The request never arrives; the change is recorded as sent.
           a.api.before = (call) async {
@@ -133,31 +133,56 @@ void main() {
         }
         final change = (await a.changes()).singleOrNull;
         expect(change?.state, wentOut ? SyncChangeState.sent : null);
+        // Another change, a workout that names the refused record, and a
+        // record to download.
+        await a.target('back', 8);
+        final log = await a.log('2026-12-01', exercise: chest);
+        await a.serverPut(ex, wire('arms'), targetBody('arms', 4));
         a.api.pushes.clear();
-        a.api.onPush = (_) =>
+        a.api.onPush = (changes) {
+          if (changes.any((c) => c['id'] == wire('chest'))) {
             throw const SyncApiFailure(SyncApiFailureKind.tooLarge);
+          }
+        };
 
         final refused = await a.sync();
-        // The request, and once more after the session was read again.
-        expect(a.api.pushes, hasLength(2));
+        expect(refused.ok, isTrue);
+        expect((await a.targetOf('arms'))!['target_sets'], 4);
+        expect(a.api.pushes.last.single['id'], wire('back'));
         if (!wentOut) {
-          expect([refused.ok, refused.rejected, refused.waiting], [true, 1, 0]);
-          final mark = 'rejected exercises/${wire('chest')} too_large';
-          expect(await a.drift(marks: [mark]), isEmpty);
+          // Marked: the workout that names it is held back as usual.
+          expect(
+            [refused.applied, refused.rejected, refused.heldBack],
+            [1, 1, 1],
+          );
+          expect(await a.marks(), [
+            'rejected exercises/${wire('chest')} too_large',
+            'heldBack workouts/$log null',
+          ]);
           continue;
         }
         expect(
-          [refused.outcome, refused.failure, refused.rejected, refused.waiting],
-          [SyncCycleOutcome.failed, 'invalid_request', 0, 1],
+          [
+            refused.applied,
+            refused.rejected,
+            refused.heldBack,
+            refused.waiting,
+          ],
+          [1, 0, 2, 2],
         );
-        expect((await a.changes()).single.state, SyncChangeState.sent);
+        expect(
+          (await a.changes({SyncChangeState.sent})).single.changeId,
+          change!.changeId,
+        );
         expect(await a.marks(), isEmpty);
 
-        // Once the server takes it, it goes with the same bytes.
+        // Once the server takes it, it goes with the same bytes, and what
+        // waited for it follows.
         a.api.onPush = null;
         a.api.pushes.clear();
-        expect((await a.synced()).applied, 1);
-        expect(a.api.pushes.single.single['change_id'], change!.changeId);
+        final taken = await a.synced();
+        expect([taken.applied, taken.heldBack, taken.waiting], [2, 0, 0]);
+        expect(a.api.pushes.first.single['change_id'], change.changeId);
         expect(await a.drift(), isEmpty);
       }
     });
@@ -273,29 +298,57 @@ void main() {
       expect(await a.drift(marks: [mark]), isEmpty);
     });
 
-    test('E-A7 a push refused with anything but a 400 ends the cycle and '
+    test('E-A7 a change the server refuses with a 4xx other than 400 is not '
+        'rejected: it is held for this cycle, the other changes and the feed '
+        'go on, and it goes again in the next', () async {
+      final a = await phone(await serve());
+      await a.synced();
+      for (final muscle in ['m0', 'm1', 'm2']) {
+        await a.target(muscle, 1);
+      }
+      await a.serverPut(ex, wire('arms'), targetBody('arms', 4));
+      a.api.onPush = (changes) {
+        if (changes.any((c) => c['id'] == wire('m1'))) {
+          throw const SyncApiFailure(SyncApiFailureKind.refused);
+        }
+      };
+      for (var cycle = 0; cycle < 2; cycle++) {
+        a.api.pushes.clear();
+        final result = await a.sync();
+        expect(result.ok, isTrue);
+        // The first cycle finds the change one request each.
+        expect([
+          for (final p in a.api.pushes) p.length,
+        ], cycle == 0 ? [3, 1, 1, 1] : [1]);
+        expect(
+          [result.applied, result.rejected, result.heldBack, result.waiting],
+          [cycle == 0 ? 2 : 0, 0, 1, 1],
+        );
+        expect(await a.marks(), isEmpty);
+      }
+      expect((await a.targetOf('arms'))!['target_sets'], 4);
+
+      a.api.onPush = null;
+      expect((await a.synced()).applied, 1);
+      expect(await a.drift(), isEmpty);
+    });
+
+    test('E-A7 a push the transport refuses before sending ends the cycle and '
         'rejects no change', () async {
       final a = await phone(await serve());
       await a.synced();
       for (final muscle in ['m0', 'm1']) {
         await a.target(muscle, 1);
       }
-      for (final alone in [false, true]) {
-        a.api.pushes.clear();
-        a.api.onPush = (changes) {
-          if (alone && changes.length > 1) {
-            throw const SyncApiFailure(SyncApiFailureKind.invalidRequest);
-          }
-          throw const SyncApiFailure(SyncApiFailureKind.refused);
-        };
-        final result = await a.sync();
-        expect(
-          [result.outcome, result.failure, result.rejected, result.waiting],
-          [SyncCycleOutcome.failed, 'invalid_request', 0, 2],
-        );
-        expect([for (final p in a.api.pushes) p.length], alone ? [2, 1] : [2]);
-        expect(await a.marks(), isEmpty);
-      }
+      a.api.onPush = (_) =>
+          throw const SyncApiFailure(SyncApiFailureKind.notSent);
+      final result = await a.sync();
+      expect(
+        [result.outcome, result.failure, result.rejected, result.waiting],
+        [SyncCycleOutcome.failed, 'invalid_request', 0, 2],
+      );
+      expect(a.api.pushes, hasLength(1));
+      expect(await a.marks(), isEmpty);
 
       a.api.onPush = null;
       expect((await a.synced()).applied, 2);
@@ -462,6 +515,51 @@ void main() {
     });
   });
 
+  group('a listing over several cycles', () {
+    test('E-A10 E-A12 a record settled after the listing began is not marked '
+        'missing when the check ends', () async {
+      final server = await serve();
+      final a = await phone(server);
+      for (var i = 0; i < 2; i++) {
+        await a.target('m$i', i + 1);
+      }
+      for (final date in ['2026-12-01', '2026-12-02', '2026-12-03']) {
+        await a.log(date);
+      }
+      await a.synced();
+      a
+        ..listingLimit = 1
+        ..restart();
+      a.api.listings.clear();
+      await a.synced(fullCheck: true);
+      final exercisePages = a.api.listings.where((c) => c == ex).length;
+
+      // One cycle lists the exercises to their end and not the workouts.
+      a
+        ..listingPages = exercisePages + 1
+        ..restart();
+      final first = await a.synced(fullCheck: true);
+      expect([first.fullCheck, first.more], [false, true]);
+      // A new exercise is sent and settled while the check goes on.
+      await a.target('new', 5);
+      var result = first;
+      for (var i = 0; i < 10 && result.more; i++) {
+        result = await a.synced();
+      }
+      expect([result.fullCheck, result.missing], [true, 0]);
+      expect(await a.marks(), isEmpty);
+      expect(await a.drift(), isEmpty);
+
+      // A record the server lost is still found missing by a later check.
+      server.forget('exercises', wire('new'));
+      a
+        ..listingPages = 200
+        ..restart();
+      expect((await a.synced(fullCheck: true)).missing, 1);
+      expect(await a.marks(), ['missing exercises/${wire('new')} null']);
+    });
+  });
+
   group('faults', () {
     test('a failure of the store inside a format ends the cycle and marks no '
         'record; the next cycle applies it', () async {
@@ -525,6 +623,34 @@ void main() {
       expect((await b.synced()).downloaded, 1);
       expect(tried, [wire('core')]);
       expect((await b.targetOf('core'))!['target_sets'], 5);
+      expect(await b.drift(), isEmpty);
+    });
+
+    test('E-A15 a copy kept aside as malformed is tried again by a cycle '
+        'that runs the full check, and by no other', () async {
+      final b = await phone(await serve());
+      await b.synced();
+      await b.serverPut(ex, wire('core'), targetBody('core', 3));
+      b.format<TargetFormat>().failConstraint.add(wire('core'));
+      expect((await b.synced()).keptAside, 1);
+      final mark = 'keptAside exercises/${wire('core')} malformedBody';
+
+      final tried = <String>[];
+      b.format<TargetFormat>()
+        ..failConstraint.clear()
+        ..onApply = tried.add;
+      expect((await b.synced()).downloaded, 0);
+      b.restart();
+      b.format<TargetFormat>().onApply = tried.add;
+      expect((await b.synced()).downloaded, 0);
+      expect(tried, isEmpty);
+      expect(await b.marks(), [mark]);
+
+      // Sync now, like the daily check, asks the format again.
+      final checked = await b.synced(fullCheck: true);
+      expect([checked.fullCheck, checked.downloaded], [true, 1]);
+      expect(tried, [wire('core')]);
+      expect((await b.targetOf('core'))!['target_sets'], 3);
       expect(await b.drift(), isEmpty);
     });
 

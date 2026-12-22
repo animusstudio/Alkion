@@ -229,12 +229,12 @@ final class SyncRecordState {
   final List<LocalRevision>? settled;
   final DateTime? settledAt;
 
-  /// The phone's own revisions the server was found to hold as they were
-  /// without a change: the record had the same content on both sides when
-  /// they first met (protocol 15). Kept when a later server record replaces
-  /// them, so a reader can tell that nothing of the phone's own was lost
-  /// then; no answered change says it. Null when there was no such match in
-  /// this epoch.
+  /// The phone's own revisions the server last held as they were, in this
+  /// epoch: those of a change it answered `applied`, or those the record
+  /// had when both sides first met with the same content (protocol 15).
+  /// Kept when a later server record replaces them, so a reader can tell
+  /// that nothing of the phone's own was lost then. Null when the server
+  /// took none in this epoch.
   final List<LocalRevision>? matched;
   final SyncRejection? rejection;
 

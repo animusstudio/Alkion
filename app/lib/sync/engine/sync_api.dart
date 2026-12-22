@@ -157,10 +157,14 @@ enum SyncApiFailureKind {
   /// request; for a push of one change, for that change (protocol 8.5).
   invalidRequest,
 
-  /// The request was not sent (the transport refused it before any I/O),
-  /// or the server answered a 4xx the protocol gives no meaning. It says
-  /// nothing about any one change: the cycle ends and nothing is marked.
+  /// The server answered a 4xx the protocol gives no meaning. It rejects
+  /// no change: a push of one change is held for the rest of the cycle and
+  /// tried again in the next; any other request ends the cycle.
   refused,
+
+  /// The request was not sent: the transport refused it before any I/O.
+  /// It says nothing about any change: the cycle ends, nothing is marked.
+  notSent,
 
   /// The answer was larger than this app reads in one piece.
   responseTooLarge,

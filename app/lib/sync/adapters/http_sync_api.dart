@@ -176,7 +176,7 @@ final class HttpSyncApi implements SyncApi {
         SyncHttpFailureKind.responseTooLarge =>
           SyncApiFailureKind.responseTooLarge,
         // Refused before any I/O: not the server's word on the request.
-        _ => SyncApiFailureKind.refused,
+        _ => SyncApiFailureKind.notSent,
       });
     }
     final status = response.statusCode;

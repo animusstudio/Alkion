@@ -404,8 +404,13 @@ void main() {
       await b.synced();
       expect(b.api.pushes, isEmpty);
       expect((await b.state(ex, wire('chest')))!.matched, own);
-      // What this phone sent itself is in its answered change instead.
-      expect((await a.state(ex, wire('chest')))!.matched, isNull);
+      // So are the revisions of a change the server answered applied.
+      final sent = await a.storage.read(
+        (sync) => sync.revisionsOf(
+          SyncLocalRecord(SyncLocalKind.muscleTarget, chest),
+        ),
+      );
+      expect((await a.state(ex, wire('chest')))!.matched, sent);
 
       await later();
       await a.editTarget(chest, {'target_sets': 12});
@@ -415,9 +420,21 @@ void main() {
       expect(state.matched, own);
       expect(state.settled, isNot(own));
 
+      await later();
+      await a.editTarget(chest, {'target_sets': 13});
+      await a.synced();
+      final edited = await a.storage.read(
+        (sync) => sync.revisionsOf(
+          SyncLocalRecord(SyncLocalKind.muscleTarget, chest),
+        ),
+      );
+      expect((await a.state(ex, wire('chest')))!.matched, edited);
+
+      // An epoch change forgets what the server held: it may hold it no
+      // more. The phone that still holds the record sends it again.
       server.reset();
       expect((await b.sync()).ok, isTrue);
-      expect((await b.state(ex, wire('chest')))!.matched, isNull);
+      expect((await b.state(ex, wire('chest')))!.matched, isNot(own));
     });
   });
 
