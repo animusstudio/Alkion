@@ -795,6 +795,9 @@ final class SyncEngine<D> {
     await _retryKeptAside(run);
     await _hideDuplicates(run);
 
+    // A cycle that left pages unread is not a success yet: the next one
+    // reads on.
+    if (run.more) return;
     final at = _now();
     await storage.transaction((sync, _) async {
       final stored = (await sync.account(account))!;
@@ -1314,11 +1317,7 @@ final class SyncEngine<D> {
         // it is about, and that one waits for the next cycle while the
         // others and the feed go on.
         if (alone) return _stall(run, live.single);
-        var sent = 0;
-        for (final change in live) {
-          sent += await _pushBatch(run, [change]);
-        }
-        return sent;
+        return _singly(run, live, failure);
       }
       if (failure.kind == SyncApiFailureKind.tooLarge) {
         // 413: read the session again and send less (protocol 12).
@@ -1335,11 +1334,7 @@ final class SyncEngine<D> {
           }
           return _settleLocally(run, live.single, 'too_large');
         }
-        var sent = 0;
-        for (final change in live) {
-          sent += await _pushBatch(run, [change]);
-        }
-        return sent;
+        return _singly(run, live, failure);
       }
       rethrow;
     }
@@ -1365,6 +1360,37 @@ final class SyncEngine<D> {
       }),
     );
     return live.length;
+  }
+
+  /// How many changes of a refused request, sent alone and refused again
+  /// with none answered before them, show that the server takes no change.
+  static const _refusedInARow = 3;
+
+  /// Sends the changes of a request the server refused without rejecting
+  /// any ([refusal]) one request each, so that the one it is about is held
+  /// ([_stall]) and the others go out. When the first of them
+  /// ([_refusedInARow], or all of fewer) are each refused alone as well and
+  /// none was answered, the refusal is about no change: the server takes
+  /// none (an account that may not write). The cycle then ends with that
+  /// refusal and its message, and no further request is sent.
+  Future<int> _singly(
+    _Run run,
+    List<FrozenChange> live,
+    SyncApiFailure refusal,
+  ) async {
+    final limit = min(_refusedInARow, live.length);
+    var sent = 0, held = 0;
+    var answered = false;
+    for (final change in live) {
+      final before = run.stalled.length;
+      sent += await _pushBatch(run, [change]);
+      if (run.stalled.length == before) {
+        answered = true;
+      } else if (!answered && ++held >= limit) {
+        throw refusal;
+      }
+    }
+    return sent;
   }
 
   /// Holds [change] for the rest of the cycle: the server refused it

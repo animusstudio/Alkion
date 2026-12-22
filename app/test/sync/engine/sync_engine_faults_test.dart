@@ -301,36 +301,95 @@ void main() {
     test('E-A7 a change the server refuses with a 4xx other than 400 is not '
         'rejected: it is held for this cycle, the other changes and the feed '
         'go on, and it goes again in the next', () async {
-      final a = await phone(await serve());
-      await a.synced();
-      for (final muscle in ['m0', 'm1', 'm2']) {
-        await a.target(muscle, 1);
-      }
-      await a.serverPut(ex, wire('arms'), targetBody('arms', 4));
-      a.api.onPush = (changes) {
-        if (changes.any((c) => c['id'] == wire('m1'))) {
-          throw const SyncApiFailure(SyncApiFailureKind.refused);
+      // Whichever of the request's changes it is, the first or a later one.
+      for (final refused in ['m0', 'm1']) {
+        final a = await phone(await serve());
+        await a.synced();
+        for (final muscle in ['m0', 'm1', 'm2']) {
+          await a.target(muscle, 1);
         }
-      };
-      for (var cycle = 0; cycle < 2; cycle++) {
-        a.api.pushes.clear();
-        final result = await a.sync();
-        expect(result.ok, isTrue);
-        // The first cycle finds the change one request each.
-        expect([
-          for (final p in a.api.pushes) p.length,
-        ], cycle == 0 ? [3, 1, 1, 1] : [1]);
-        expect(
-          [result.applied, result.rejected, result.heldBack, result.waiting],
-          [cycle == 0 ? 2 : 0, 0, 1, 1],
-        );
-        expect(await a.marks(), isEmpty);
-      }
-      expect((await a.targetOf('arms'))!['target_sets'], 4);
+        await a.serverPut(ex, wire('arms'), targetBody('arms', 4));
+        a.api.onPush = (changes) {
+          if (changes.any((c) => c['id'] == wire(refused))) {
+            throw const SyncApiFailure(SyncApiFailureKind.refused);
+          }
+        };
+        for (var cycle = 0; cycle < 2; cycle++) {
+          a.api.pushes.clear();
+          final result = await a.sync();
+          expect(result.ok, isTrue);
+          // The first cycle finds the change one request each.
+          expect([
+            for (final p in a.api.pushes) p.length,
+          ], cycle == 0 ? [3, 1, 1, 1] : [1]);
+          expect(
+            [result.applied, result.rejected, result.heldBack, result.waiting],
+            [cycle == 0 ? 2 : 0, 0, 1, 1],
+          );
+          expect(await a.marks(), isEmpty);
+        }
+        expect((await a.targetOf('arms'))!['target_sets'], 4);
 
-      a.api.onPush = null;
-      expect((await a.synced()).applied, 1);
-      expect(await a.drift(), isEmpty);
+        a.api.onPush = null;
+        expect((await a.synced()).applied, 1);
+        expect(await a.drift(), isEmpty);
+      }
+    });
+
+    test('E-A7 a server that refuses every push ends the cycle as failed '
+        'with its message after a few single requests: it is not hidden '
+        'behind held changes', () async {
+      for (final kind in [
+        SyncApiFailureKind.refused,
+        SyncApiFailureKind.tooLarge,
+      ]) {
+        final a = await phone(await serve());
+        await a.synced();
+        for (var i = 0; i < 6; i++) {
+          await a.target('m$i', 1);
+        }
+        if (kind == SyncApiFailureKind.tooLarge) {
+          // Changes that went out before are not marked on a 413.
+          a.api.before = (call) async {
+            if (call == 'push') {
+              throw const SyncApiFailure(SyncApiFailureKind.unreachable);
+            }
+          };
+          expect((await a.sync()).outcome, SyncCycleOutcome.unreachable);
+          a.api.before = null;
+        }
+        final success = (await a.accountState())!.lastSuccessAt;
+        a.api.onPush = (_) =>
+            throw SyncApiFailure(kind, message: 'This account may not write.');
+        for (var cycle = 0; cycle < 2; cycle++) {
+          a.api.pushes.clear();
+          final result = await a.sync();
+          expect(
+            [result.outcome, result.failure, result.message],
+            [
+              SyncCycleOutcome.failed,
+              'invalid_request',
+              'This account may not write.',
+            ],
+          );
+          // The request, once more after a 413 made the session be read
+          // again, then three changes alone; the other three are not
+          // tried.
+          expect(
+            [for (final p in a.api.pushes) p.length],
+            kind == SyncApiFailureKind.tooLarge
+                ? [6, 6, 1, 1, 1]
+                : [6, 1, 1, 1],
+          );
+          expect([result.rejected, result.waiting], [0, 6]);
+          expect(await a.marks(), isEmpty);
+          expect((await a.accountState())!.lastSuccessAt, success);
+        }
+
+        a.api.onPush = null;
+        expect((await a.synced()).applied, 6);
+        expect(await a.drift(), isEmpty);
+      }
     });
 
     test('E-A7 a push the transport refuses before sending ends the cycle and '
@@ -417,20 +476,24 @@ void main() {
         ..feedPages = 2
         ..restart();
 
+      final success = (await b.accountState())!.lastSuccessAt;
       final reads = <List<Object>>[];
       for (var cycle = 0; cycle < 3; cycle++) {
+        await later();
         b.api.calls.clear();
         final result = await b.synced();
         reads.add([
           b.api.calls.where((c) => c == 'feed').length,
           result.downloaded,
           result.more,
+          // A cycle that left pages unread is not a success yet.
+          (await b.accountState())!.lastSuccessAt == success,
         ]);
       }
       expect(reads, [
-        [2, 2, true],
-        [2, 2, true],
-        [1, 1, false],
+        [2, 2, true, true],
+        [2, 2, true, true],
+        [1, 1, false, false],
       ]);
       expect(await b.drift(), isEmpty);
     });
