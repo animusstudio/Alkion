@@ -237,7 +237,7 @@ void main() {
     },
   );
 
-  test('localized whole-query group actions do not hijack exercise names', () {
+  test('a localized muscle word finds the group and its own exercises', () {
     final bundle = load();
     for (final locale in ['en', 'it', 'de', 'es']) {
       final i = CatalogIndex(bundle, locale: locale);
@@ -249,14 +249,17 @@ void main() {
         final result = i.search('  ${query.toUpperCase()}! ');
         expect(result.groupActions.single.groupKey, 'biceps');
         expect(result.groupActions.single.label, group.names[locale]);
-        expect(
-          result.variantIds,
-          CatalogIndex(
-            original,
-            locale: locale,
-          ).search('  ${query.toUpperCase()}! ').variantIds,
-        );
-        // Group actions coexist with legitimate name matches; they never apply a scope.
+        final own = i
+            .search('', filter: const CatalogFilter(groupKey: 'biceps'))
+            .variantIds;
+        final named = CatalogIndex(
+          original,
+          locale: locale,
+        ).search('  ${query.toUpperCase()}! ').variantIds;
+        // The group adds its targets, ahead of name matches; it never scopes.
+        expect(own, isNotEmpty);
+        expect(result.variantIds, {...own, ...named});
+        expect(i.variantOrder(result.strict).take(own.length).toSet(), own);
       }
       expect(i.groupActions('${group.names[locale]} curl'), isEmpty);
       expect(i.groupActions(group.names[locale]!.substring(0, 2)), isEmpty);

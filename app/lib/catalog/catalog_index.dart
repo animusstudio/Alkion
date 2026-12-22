@@ -1,6 +1,7 @@
 import 'catalog_bundle.dart';
 import 'catalog_labels.dart';
 import 'catalog_normalize.dart';
+import 'catalog_priority.dart';
 
 export 'catalog_normalize.dart'
     show catalogNormalize, catalogNormalizationPolicy;
@@ -84,8 +85,13 @@ class CatalogHit {
     required this.label,
     required this.recognizedQuery,
     this.admittedVariantIds,
+    this.match = 0,
   });
   final String kind, id, key, label, recognizedQuery;
+
+  /// How well the words match, lower first: the tier, then direct, canonical
+  /// and localized matches. Hits with the same value match equally well.
+  final int match;
 
   /// Search-produced navigation pins its admitted children. Null is reserved
   /// for a caller-created unfiltered browse hit; an empty list admits nothing.
@@ -135,10 +141,28 @@ class CatalogSearchResult {
 
   late final List<CatalogHit> secondaryRows = _rows(secondaryStrict);
 
-  List<CatalogHit> _rows(List<CatalogHit> hits) {
+  /// Exercises shown above the families and collections they belong to.
+  static const _topMatches = 5;
+
+  static List<CatalogHit> _rows(List<CatalogHit> hits) {
     final navigation = hits.where((h) => h.isNavigation).toList();
-    return List.unmodifiable(navigation.isEmpty ? hits : navigation);
+    return List.unmodifiable(
+      navigation.isEmpty
+          ? hits
+          : [
+              ...hits.where((h) => !h.isNavigation).take(_topMatches),
+              ...navigation,
+            ],
+    );
   }
+
+  /// [rows] with the exercises of [recent] first among equal matches.
+  List<CatalogHit> rowsWith(List<String> recent) =>
+      recent.isEmpty ? rows : _rows(catalogRecentFirst(strict, recent));
+
+  List<CatalogHit> secondaryRowsWith(List<String> recent) => recent.isEmpty
+      ? secondaryRows
+      : _rows(catalogRecentFirst(secondaryStrict, recent));
 
   Set<String> _ids(Iterable<CatalogHit> hits) => Set.unmodifiable({
     for (final hit in hits)
@@ -156,17 +180,56 @@ class CatalogSearchResult {
       (includeSuggestions && _suggestedVariantIds.contains(id));
   final List<String> corrections, unresolvedTokens;
 
-  /// Primary rows collapse broad family/collection navigation, while strict
-  /// retains every execution for drill-down and independent parity checks.
+  /// Primary rows show the best few exercises, then the broad family and
+  /// collection navigation, while strict retains every execution for
+  /// drill-down and independent parity checks.
   late final List<CatalogHit> rows = _rows(strict);
 }
 
+/// [hits] with the exercises of [recent] (variant ids, latest first) ahead of
+/// others that match equally well. It never passes a better match and never
+/// adds a hit.
+List<CatalogHit> catalogRecentFirst(
+  List<CatalogHit> hits,
+  List<String> recent,
+) {
+  if (recent.isEmpty || hits.length < 2) return hits;
+  final used = {for (final (i, id) in recent.indexed.toList().reversed) id: i};
+  final order = [
+    for (final (i, hit) in hits.indexed)
+      (hit, used[hit.variantId] ?? recent.length, i),
+  ];
+  order.sort((a, b) {
+    final match = a.$1.match.compareTo(b.$1.match);
+    if (match != 0) return match;
+    final recency = a.$2.compareTo(b.$2);
+    return recency != 0 ? recency : a.$3.compareTo(b.$3);
+  });
+  return [for (final (hit, _, _) in order) hit];
+}
+
+/// The singular of an English plural, the word itself otherwise. Only a search
+/// key: it is applied to both sides and never shown.
+String _singular(String word) {
+  if (word.length < 3 ||
+      !word.endsWith('s') ||
+      word.endsWith('ss') ||
+      word.endsWith('us') ||
+      word.endsWith('is')) {
+    return word;
+  }
+  final stem = word.substring(0, word.length - 1);
+  final sibilant =
+      word.length > 4 && ['che', 'she', 'sse', 'xe'].any(stem.endsWith);
+  return sibilant ? stem.substring(0, stem.length - 1) : stem;
+}
+
 class _Label {
-  _Label(this.term, this.ids) : words = catalogNormalize(term.text).split(' ');
+  _Label(this.term, this.ids, this.words) : key = words.join(' ');
   final CatalogTerm term;
   final Set<String> ids;
   final List<String> words;
-  String get key => words.join(' ');
+  final String key;
 }
 
 class _Scope {
@@ -220,7 +283,7 @@ class CatalogIndex {
         bundle.browse?.classificationRevision,
         bundle.browseUnavailableReason,
         catalogNormalizationPolicy,
-        'bilingual-canonical-labels-v3',
+        'bilingual-canonical-labels-v4-singular-joined-priority',
         locale,
         profileId,
         generation,
@@ -268,12 +331,27 @@ class CatalogIndex {
         ),
       );
     }
-    for (final term in terms) {
-      // Built-in vocabulary is bilingual independently of presentation. Personal
-      // aliases keep their existing profile and interface-locale admission above.
-      if (term.locale != 'en' && term.locale != 'it' && term.locale != locale) {
-        continue;
+    // Built-in vocabulary is bilingual independently of presentation. Personal
+    // aliases keep their existing profile and interface-locale admission above.
+    terms.retainWhere(
+      (t) => t.locale == 'en' || t.locale == 'it' || t.locale == locale,
+    );
+    final written = [
+      for (final t in terms)
+        catalogNormalize(t.text).split(' ').map(_singular).toList(),
+    ];
+    // The whole vocabulary first: it decides which spellings are one word.
+    for (final words in written) {
+      String? previous;
+      for (final word in words) {
+        _vocabulary.add(word);
+        if (previous != null && _joinable(previous, word)) {
+          _pairs['$previous$word'] ??= [previous, word];
+        }
+        previous = word;
       }
+    }
+    for (final (position, term) in terms.indexed) {
       if (bundle.entity(term.kind, term.targetId) == null) {
         throw const CatalogFormatException('Personal alias target unavailable');
       }
@@ -281,7 +359,7 @@ class CatalogIndex {
         term.kind,
         term.targetId,
       ).where((id) => term.selector.matches(bundle.variants[id]!)).toSet();
-      final label = _Label(term, ids);
+      final label = _Label(term, ids, _keyWords(written[position]));
       (_exact[label.key] ??= <_Label>[]).add(label);
       if ((term.source == 'aliases' || term.source == 'personal') &&
           (term.hasSelector || term.kind == 'variant')) {
@@ -318,7 +396,8 @@ class CatalogIndex {
                   .toSet();
         (_qualifiers[label.key] ??= <String>{}).addAll(tokenIds);
       }
-      for (final word in label.words) {
+      // The parts of a joined word stay searchable on their own.
+      for (final word in {...label.words, ...written[position]}) {
         (_tokens[word] ??= <String>{}).addAll(tokenIds);
       }
     }
@@ -343,6 +422,43 @@ class CatalogIndex {
       _qualifiers = <String, Set<String>>{};
   final _aliasScopes = <String, _Scope>{};
   final _exact = <String, List<_Label>>{};
+  final _vocabulary = <String>{};
+  // Adjacent vocabulary words by their joined spelling: situp, sit up.
+  final _pairs = <String, List<String>>{};
+
+  static bool _joinable(String a, String b) =>
+      a.length > 1 &&
+      b.length > 1 &&
+      !_particles.contains(a) &&
+      !_particles.contains(b);
+
+  /// The search key of normalized [words], for vocabulary and queries alike:
+  /// plurals become singular, two words the vocabulary also writes as one are
+  /// joined (dead lift), and an unknown word that is two adjacent vocabulary
+  /// words is split (situp). Anything else, such as a word still being typed,
+  /// stays as written.
+  List<String> _keyWords(Iterable<String> words) {
+    final result = <String>[];
+    for (final word in words) {
+      if (word.isEmpty) continue;
+      final single = _singular(word);
+      if (result.isNotEmpty &&
+          _joinable(result.last, single) &&
+          _vocabulary.contains('${result.last}$single')) {
+        result.last = '${result.last}$single';
+      } else if (_vocabulary.contains(single)) {
+        result.add(single);
+      } else {
+        result.addAll(_pairs[single] ?? [word]);
+      }
+    }
+    return result;
+  }
+
+  late final Map<String, List<String>> _leads = {
+    for (final MapEntry(:key, :value) in catalogQueryLeads.entries)
+      _keyWords(key.split(' ')).join(' '): value,
+  };
 
   Set<String> _targetIds(String kind, String id) => _targetMembers.putIfAbsent(
     (kind, id),
@@ -387,6 +503,22 @@ class CatalogIndex {
     if (normalized != 0) return normalized;
     final displayed = left.compareTo(right);
     return displayed != 0 ? displayed : a.compareTo(b);
+  }
+
+  /// Exercises of [hits] in the order a flat list shows them: search order with
+  /// [recent] first among equal matches. Exercises only a browsed family or
+  /// collection admits, as with an empty query, follow by name.
+  List<String> variantOrder(
+    List<CatalogHit> hits, {
+    List<String> recent = const [],
+  }) {
+    final ids = {
+      for (final hit in catalogRecentFirst(hits, recent)) ?hit.variantId,
+    };
+    final browsed = {
+      for (final hit in hits) ...?hit.admittedVariantIds,
+    }.difference(ids).toList()..sort(compareVariants);
+    return [...ids, ...browsed];
   }
 
   String _normalizedLabel(String kind, String id) => _normalizedNames
@@ -573,22 +705,30 @@ class CatalogIndex {
     return null;
   }
 
-  List<CatalogGroupAction> groupActions(String query) {
-    final key = catalogNormalize(query);
-    if (key.isEmpty) return const [];
-    return List.unmodifiable([
-      for (final group in browseGroups)
-        if ([
-          group.names[locale],
-          ...?group.synonyms[locale],
-        ].whereType<String>().any((name) => catalogNormalize(name) == key))
-          CatalogGroupAction(
-            groupKey: group.key,
-            label: groupLabel(group),
-            kind: group.kind,
-          ),
-    ]);
-  }
+  static String _groupWord(String text) =>
+      catalogNormalize(text).split(' ').map(_singular).join(' ');
+
+  // Browse groups by their name and synonyms, so a query is one lookup.
+  late final Map<String, List<CatalogGroupAction>> _groupWords = () {
+    final words = <String, List<CatalogGroupAction>>{};
+    for (final group in browseGroups) {
+      final action = CatalogGroupAction(
+        groupKey: group.key,
+        label: groupLabel(group),
+        kind: group.kind,
+      );
+      for (final word in {
+        for (final name in [?group.names[locale], ...?group.synonyms[locale]])
+          _groupWord(name),
+      }) {
+        (words[word] ??= []).add(action);
+      }
+    }
+    return words;
+  }();
+
+  List<CatalogGroupAction> groupActions(String query) =>
+      List.unmodifiable(_groupWords[_groupWord(query)] ?? const []);
 
   /// Useful for favorites/recents without a second, less restrictive matcher.
   bool matchesVariant(
@@ -704,10 +844,8 @@ class CatalogIndex {
     CatalogFilter filter = const CatalogFilter(),
     bool secondaryOnly = false,
   }) {
-    final key = catalogNormalize(query),
-        words = catalogNormalize(
-          query,
-        ).split(' ').where((w) => w.isNotEmpty).toList();
+    final words = _keyWords(catalogNormalize(query).split(' ')),
+        key = words.join(' ');
     final resultIdentity = catalogHash(
       catalogCanonicalJson([identity, query, filter.toJson()]),
     );
@@ -742,6 +880,7 @@ class CatalogIndex {
         .toSet();
     final allowed = _qualified(words, filtered),
         literalQualified = _qualified(words, filtered, includeAliases: false);
+    final lead = _leads[key] ?? const <String>[];
     final found = <String, _Ranked>{};
     final navigationAdmission = <String, Set<String>>{};
     void add(
@@ -761,6 +900,12 @@ class CatalogIndex {
       }
       final e = bundle.entity(kind, id)!;
       final recognizedQuery = (recognized ?? words).join(' ');
+      final match =
+          tier * 8 +
+          (direct ? 0 : 4) +
+          (canonical ? 0 : 2) +
+          (localized ? 0 : 1);
+      final leads = kind == 'variant' ? lead.indexOf(e.key) : -1;
       final row = _Ranked(
         CatalogHit(
           kind: kind,
@@ -769,17 +914,19 @@ class CatalogIndex {
           tier: tier,
           label: labelFor(kind, id, query: recognizedQuery),
           recognizedQuery: recognizedQuery,
+          match: match,
         ),
         [
-          tier,
-          direct ? 0 : 1,
-          canonical ? 0 : 1,
-          localized ? 0 : 1,
-          if (words.isEmpty || key.length == 1) ...[
-            _normalizedLabel(kind, id),
-            labelFor(kind, id),
-          ] else
+          match,
+          if (words.isNotEmpty && key.length > 1) ...[
+            leads < 0 ? lead.length : leads,
+            e is CatalogVariant
+                ? catalogPriority[e.key] ?? catalogPriority.length
+                : 0,
             e is CatalogVariant ? e.facets.length : 0,
+          ],
+          _normalizedLabel(kind, id),
+          labelFor(kind, id),
           id,
         ],
       );
@@ -831,6 +978,16 @@ class CatalogIndex {
           }
         }
       }
+      // A muscle word means the exercises that train it, before exercises
+      // that only have the word in their name.
+      for (final action in groupActions(query)) {
+        final group = CatalogFilter(groupKey: action.groupKey);
+        for (final id in filtered) {
+          if (group.matches(bundle.variants[id]!, browse: bundle.browse)) {
+            add('variant', id, 1, direct: true);
+          }
+        }
+      }
       final intent = _intent(words);
       for (final id in intent.intersection(allowed)) {
         add('variant', id, 1);
@@ -844,7 +1001,10 @@ class CatalogIndex {
       if (last.length >= 2 && prefixable) {
         for (final completion in _tokens.keys) {
           if (completion == last || !completion.startsWith(last)) continue;
-          final completed = [...words.take(words.length - 1), completion];
+          final completed = _keyWords([
+            ...words.take(words.length - 1),
+            completion,
+          ]);
           for (final id in _intent(
             completed,
           ).intersection(_qualified(completed, literalQualified))) {
@@ -881,10 +1041,11 @@ class CatalogIndex {
             return;
           }
           if (chosen.fold<int>(0, (sum, e) => sum + e.$2) > 2) return;
-          final corrected = List<String>.of(words);
+          final typed = List<String>.of(words);
           for (var i = 0; i < unknown.length; i++) {
-            corrected[unknown[i]] = chosen[i].$1;
+            typed[unknown[i]] = chosen[i].$1;
           }
+          final corrected = _keyWords(typed);
           final ids = _intent(
             corrected,
           ).intersection(_qualified(corrected, literalQualified));
@@ -920,6 +1081,7 @@ class CatalogIndex {
         tier: hit.tier,
         label: hit.label,
         recognizedQuery: hit.recognizedQuery,
+        match: hit.match,
         admittedVariantIds: List.unmodifiable(children),
       );
     }

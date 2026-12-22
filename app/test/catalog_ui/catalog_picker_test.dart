@@ -60,7 +60,8 @@ void main() {
       await tester.pump();
       await revealPicker(tester, find.text('Curl'));
       expect(find.text('Curl'), findsOneWidget);
-      expect(find.text('Neutral dumbbell curl'), findsNothing);
+      expect(find.text('Neutral dumbbell curl'), findsOneWidget);
+      expect(find.text('Add selected · 0'), findsOneWidget);
       await tester.tap(find.text('Curl'));
       await tester.pump();
       final neutralId = state.bundle.variants.values
@@ -102,6 +103,12 @@ void main() {
         await tester.tap(leaveFamily.first);
         await tester.pump();
       }
+      // The restored list can have scrolled the search field away.
+      tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position
+          .jumpTo(0);
+      await tester.pump();
       await tester.enterText(
         find.byKey(const Key('catalog-search')),
         'Standing barbell shoulder press',
