@@ -1,6 +1,6 @@
 # A centred first page and sign-in, and a one-row Server group
 
-2026-12-22 · Standard lane · **Proposed**. Branch `feat/sign-in-look-20261222` from main `fc855e4d`. `lib/` and `test/` paths are relative to `app/`.
+2026-12-22 · Standard lane · **Approved** (by the owner, 2026-12-22, from a mockup). Branch `feat/sign-in-look-20261222` from main `fc855e4d`. `lib/` and `test/` paths are relative to `app/`.
 Parent: [Sync connection](2026-12-21-sync-connection.md) (its screens) and [Sync engine](2026-12-21-sync-engine.md) (this plan replaces how E-A31 is drawn in Profile, not what it promises).
 
 ## Outcome and why
@@ -41,4 +41,4 @@ No change to sign-in steps, addresses, tokens, autofill, screenshot protection, 
 | T2 Server group | `lib/ui/sync/sync_activity_rows.dart`, `sync_profile_section.dart`, `lib/ui/profile_rows.dart`, their strings and tests | A5 to A7 | `test/ui/sync_activity_test`, `sync_profile_section_test`, `profile_*`, `test/layout` |
 | T3 Docs | acceptance, the engine plan's E-A31 note, this plan | | none |
 
-T1 then T2 (both touch the string files). One review per task. The full suite runs once, before publishing. A phone build and publishing wait for the owner's word.
+T1 and T2 run side by side on their own branches; T2 merges into this one (only the string files overlap). One review per task. The full suite runs once, before publishing. A phone build and publishing wait for the owner's word.
