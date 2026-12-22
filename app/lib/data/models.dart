@@ -559,21 +559,26 @@ class LoggedSet {
 List<Superset<Slot>> slotSupersets(List<Slot> slots) =>
     readSupersets(slots, block: (s) => s, supersetId: (s) => s.supersetId);
 
-/// The supersets of a workout's live [sets], in workout order, by block. A set
-/// without a block ID counts for its exercise.
+/// The supersets of a workout's live [sets], by block, read in the order of
+/// their set numbers whatever order they come in. A set without a block ID
+/// counts for its exercise.
 List<Superset<String>> setSupersets(Iterable<LoggedSet> sets) => readSupersets(
-  sets,
+  [...sets]..sort((a, b) {
+    final order = a.setNumber.compareTo(b.setNumber);
+    return order != 0 ? order : a.id.compareTo(b.id);
+  }),
   block: (s) => s.blockId ?? s.exerciseId,
   supersetId: (s) => s.supersetId,
 );
 
 /// The exact load (kg) and reps a catalog working set counts with by its own
-/// values, without its drops: the one rule Progress, PRs and volume share. It counts only when its selection
-/// supports load progression (`load_reps`, `external`, `reported_mass`),
-/// `reported_load` has an exact kg value and `repetitions` is a valid
-/// positive integer. Any other set (bodyweight, assistance, band or unknown
-/// resistance, a missing or invalid value) is null: unknown, never zero.
-/// Whether the set is a warm-up is for the caller to decide.
+/// values, without its drops: the one rule Progress, PRs and volume share. It
+/// counts only when its selection supports load progression (`load_reps`,
+/// `external`, `reported_mass`), `reported_load` has an exact kg value and
+/// `repetitions` is a valid positive integer. Any other set (bodyweight,
+/// assistance, band or unknown resistance, a missing or invalid value) is
+/// null: unknown, never zero. Whether the set is a warm-up is for the caller
+/// to decide.
 CatalogPartLoad? catalogWorkingLoad(CatalogSetEvidence evidence) =>
     _partLoad(evidence.selection, evidence.metrics);
 

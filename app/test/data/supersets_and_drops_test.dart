@@ -223,6 +223,37 @@ void main() {
     expect(slot(2, profile: 'distance_duration').plannedDrops, isNull);
   });
 
+  test('S3 supersets of sets follow the set numbers, not the order given', () {
+    LoggedSet set(int number, String exercise, String block, [String? id]) =>
+        LoggedSet(
+          id: 'set-$number',
+          exerciseId: exercise,
+          setNumber: number,
+          weightKg: 0,
+          reps: 0,
+          isWarmup: false,
+          isTopSet: false,
+          isPr: false,
+          blockId: block,
+          supersetId: id,
+        );
+    // Curl is done alone first and again, in a second block, with the press.
+    final sets = [
+      set(1, 'curl', 'b1'),
+      set(2, 'row', 'b2'),
+      set(3, 'press', 'b3', 'x'),
+      set(4, 'curl', 'b4', 'x'),
+    ];
+    // Grouped by exercise, b4 would come before b2 and b3.
+    for (final order in [
+      sets,
+      [sets[0], sets[3], sets[1], sets[2]],
+      sets.reversed,
+    ]) {
+      expect(setSupersets(order).single.blocks, ['b3', 'b4']);
+    }
+  });
+
   group('over a real store', () {
     late Directory root;
     late LocalStore store;
@@ -475,6 +506,7 @@ void main() {
         ['w-${curl.exercise.id}', 'w-${cable.exercise.id}'],
       ];
       expect(blocks(logged), expected);
+      expect(blocks(logged.reversed.toList()), expected);
 
       for (final (index, block) in [
         logged.first.blockId!,
