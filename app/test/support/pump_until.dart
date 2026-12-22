@@ -17,12 +17,15 @@ const waitDeadline = Duration(seconds: 20);
 /// slow the machine is. Fake time per tick does not change.
 abstract final class StoreCalls {
   /// How long ticks wait for one call, counted from its start. A call still
-  /// running after that is taken as held on purpose (a test's gate) or stuck:
-  /// later ticks no longer wait for it, so no tick hangs, and the test's own
-  /// check decides. A wait that then times out names it ([describeHeld]).
+  /// running after that is taken as held on purpose (a test's gate or a
+  /// delayed fault) or stuck: later ticks no longer wait for it, so no tick
+  /// hangs, and the test's own check decides. A wait that then times out
+  /// names it ([describeHeld]). Under the stress load of the 2026-12-22 test
+  /// waits plan no call that landed took longer than 0.5 s; each held call
+  /// costs its test this long once.
   @visibleForTesting
   static Duration patience = defaultPatience;
-  static const defaultPatience = Duration(seconds: 5);
+  static const defaultPatience = Duration(seconds: 2);
 
   static final _open = <int, ({String what, Stopwatch age})>{};
   static var _next = 0;
