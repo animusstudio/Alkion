@@ -114,6 +114,54 @@ void main() {
       }
     });
 
+    test('E-A6 E-A8 a lone change the server refuses with 413 is marked only '
+        'when it never went out before: one sent earlier stays sent and the '
+        'cycle ends', () async {
+      for (final wentOut in [true, false]) {
+        final a = await phone(await serve());
+        await a.synced();
+        await a.target('chest', 10);
+        if (wentOut) {
+          // The request never arrives; the change is recorded as sent.
+          a.api.before = (call) async {
+            if (call == 'push') {
+              throw const SyncApiFailure(SyncApiFailureKind.unreachable);
+            }
+          };
+          expect((await a.sync()).outcome, SyncCycleOutcome.unreachable);
+          a.api.before = null;
+        }
+        final change = (await a.changes()).singleOrNull;
+        expect(change?.state, wentOut ? SyncChangeState.sent : null);
+        a.api.pushes.clear();
+        a.api.onPush = (_) =>
+            throw const SyncApiFailure(SyncApiFailureKind.tooLarge);
+
+        final refused = await a.sync();
+        // The request, and once more after the session was read again.
+        expect(a.api.pushes, hasLength(2));
+        if (!wentOut) {
+          expect([refused.ok, refused.rejected, refused.waiting], [true, 1, 0]);
+          final mark = 'rejected exercises/${wire('chest')} too_large';
+          expect(await a.drift(marks: [mark]), isEmpty);
+          continue;
+        }
+        expect(
+          [refused.outcome, refused.failure, refused.rejected, refused.waiting],
+          [SyncCycleOutcome.failed, 'invalid_request', 0, 1],
+        );
+        expect((await a.changes()).single.state, SyncChangeState.sent);
+        expect(await a.marks(), isEmpty);
+
+        // Once the server takes it, it goes with the same bytes.
+        a.api.onPush = null;
+        a.api.pushes.clear();
+        expect((await a.synced()).applied, 1);
+        expect(a.api.pushes.single.single['change_id'], change!.changeId);
+        expect(await a.drift(), isEmpty);
+      }
+    });
+
     test('E-A8 a change that fits no request on its own is not sent and is '
         'marked', () async {
       final a = await phone(await serve());
@@ -321,10 +369,40 @@ void main() {
       expect((await b.accountState())!.feedCursor, isNot(cursor));
       expect(await b.drift(marks: [mark]), isEmpty);
 
-      // A new engine tries the copy again, as after an app update.
+      // A new engine does not try that version again: a refusal by the
+      // store would cost a recovery of its connections at every launch.
       b.restart();
-      b.format<TargetFormat>().failConstraint.clear();
+      final tried = <String>[];
+      b.format<TargetFormat>().onApply = tried.add;
+      final launched = await b.synced();
+      expect([launched.downloaded, launched.keptAside], [0, 0]);
+      expect(tried, isEmpty);
+      expect(await b.drift(marks: [mark]), isEmpty);
+
+      // Another version of the record is tried like any download.
+      await b.serverPut(ex, wire('core'), targetBody('core', 5));
       expect((await b.synced()).downloaded, 1);
+      expect(tried, [wire('core')]);
+      expect((await b.targetOf('core'))!['target_sets'], 5);
+      expect(await b.drift(), isEmpty);
+    });
+
+    test('E-A15 Use the server\'s version tries a copy kept aside as '
+        'malformed again', () async {
+      final b = await phone(await serve());
+      await b.target('core', 3);
+      await b.synced();
+      await b.serverPut(ex, wire('core'), targetBody('core', 5));
+      b.format<TargetFormat>().failConstraint.add(wire('core'));
+      expect((await b.synced()).keptAside, 1);
+
+      b.restart();
+      expect((await b.synced()).downloaded, 0);
+      expect(
+        await b.engine.useServerVersion(ex, wire('core')),
+        SyncRecordActionOutcome.done,
+      );
+      expect((await b.targetOf('core'))!['target_sets'], 5);
       expect(await b.drift(), isEmpty);
     });
 
@@ -376,7 +454,11 @@ void main() {
       await b.synced();
       expect(b.api.calls.sublist(calls), ['session', 'feed']);
 
-      // A new engine tries it again.
+      // A new engine leaves it aside, unless the host asks for another
+      // try, as after an app update.
+      b.restart();
+      expect((await b.synced()).downloaded, 0);
+      b.retryMalformed = true;
       b.restart();
       expect((await b.synced()).downloaded, 1);
       expect(await b.drift(), isEmpty);

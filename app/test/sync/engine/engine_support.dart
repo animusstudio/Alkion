@@ -163,6 +163,9 @@ abstract base class _RowFormat
   /// Wire IDs the format fails to find a local record for.
   final failLocate = <String>{};
 
+  /// Called with the wire ID of every record the engine asks to apply.
+  void Function(String wireId)? onApply;
+
   /// Wire IDs no local record speaks for now, whatever the store holds.
   final unspoken = <String>{};
 
@@ -292,6 +295,7 @@ abstract base class _RowFormat
     SyncIncomingRecord record, {
     String? localId,
   }) async {
+    onApply?.call(record.wireId);
     if (failApply.contains(record.wireId)) throw StateError('stand-in fault');
     if (failStore.contains(record.wireId)) {
       await tx.execute('INSERT INTO no_such_table VALUES(1)');
@@ -1068,6 +1072,10 @@ final class Phone {
   /// a build that did not record it.
   bool withoutEpoch = false;
 
+  /// From [restart]: the engine tries malformed copies again in its first
+  /// cycle, as a host asks after an app update.
+  bool retryMalformed = false;
+
   /// Runs after each answer came back and before the engine acts on it,
   /// also after [restart]: where a test edits "meanwhile".
   Future<void> Function(String call)? afterCall;
@@ -1115,6 +1123,7 @@ final class Phone {
       now: () => clock(),
       feedLimit: feedLimit,
       batchSize: batchSize,
+      retryMalformed: retryMalformed,
       isBusy: (local) => busy?.call(local) ?? false,
     )..applied.listen(applied.addAll);
   }

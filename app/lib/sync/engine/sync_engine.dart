@@ -302,6 +302,7 @@ final class SyncEngine<D> {
     this.listingLimit = 500,
     this.batchSize = 50,
     this.fullCheckEvery = const Duration(days: 1),
+    this.retryMalformed = false,
   }) : _now = now ?? DateTime.now,
        _isBusy = isBusy ?? ((_) => false),
        _newChangeId = newChangeId ?? _uuid4 {
@@ -330,6 +331,12 @@ final class SyncEngine<D> {
   /// How often the listing is compared while connected (protocol 10.1).
   final Duration fullCheckEvery;
 
+  /// Whether this engine's first cycle tries the server copies kept aside
+  /// as malformed again. A host sets it for the first engine after an app
+  /// update, whose formats may read what the earlier ones refused;
+  /// otherwise such a copy waits for another version of its record.
+  final bool retryMalformed;
+
   final DateTime Function() _now;
 
   /// Whether a local record may not be replaced now: open in an editor, or
@@ -351,7 +358,9 @@ final class SyncEngine<D> {
 
   /// What a format could not apply or read without an error. Such a record
   /// is kept aside (or not sent) for the life of this engine, so one bad
-  /// record never stops a page; a new engine tries it again.
+  /// record never stops a page. A new engine reads a local record again;
+  /// a server copy kept aside as malformed waits for another version of
+  /// its record ([_retryKeptAside]).
   final _unappliable = <String>{};
   final _unreadable = <SyncLocalRecord>{};
   String? _faultRecord;
@@ -1225,7 +1234,13 @@ final class SyncEngine<D> {
           await _rereadSession(run);
           return _send(run, live);
         }
-        if (alone) return _settleLocally(run, live.single, 'too_large');
+        if (alone) {
+          // Only a change that never went out before this cycle is refused
+          // here ([_send]): one sent earlier may be stored on the server,
+          // so it stays sent and the cycle ends.
+          if (live.single.state != SyncChangeState.waiting) rethrow;
+          return _settleLocally(run, live.single, 'too_large');
+        }
         var sent = 0;
         for (final change in live) {
           sent += await _pushBatch(run, [change]);
@@ -2089,12 +2104,25 @@ final class SyncEngine<D> {
 
   /// Tries the copies kept aside again: local work may have been answered,
   /// an editor closed or a referenced record arrived. The first cycle of an
-  /// engine also tries the bodies it could not read, since a newer app may
-  /// know them.
+  /// engine also tries the bodies it could not read in full, since a newer
+  /// app may know them. A body kept aside as malformed is not tried again
+  /// unless the host asks ([retryMalformed]): the same values would be
+  /// refused again, and a refusal by the store costs a recovery of its
+  /// connections each time. It applies when the server sends another
+  /// version of the record, or when the user asks for the server's version
+  /// of a record the phone holds.
   Future<void> _retryKeptAside(_Run run) async {
+    const waiting = {
+      KeptAsideReason.localWork,
+      KeptAsideReason.missingDependency,
+    };
     final reasons = _firstCycle
-        ? KeptAsideReason.values.toSet()
-        : const {KeptAsideReason.localWork, KeptAsideReason.missingDependency};
+        ? {
+            ...waiting,
+            KeptAsideReason.unknownBody,
+            if (retryMalformed) KeptAsideReason.malformedBody,
+          }
+        : waiting;
     final any = await storage.read(
       (sync) async => (await sync.keptAside(account)).any(
         (copy) =>

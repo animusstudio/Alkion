@@ -916,7 +916,9 @@ void main() {
         isEmpty,
       );
 
-      // A new engine tries every copy again; the one that failed applies.
+      // A new engine the host asks to try the malformed copies again, as
+      // after an app update: the one that failed applies.
+      b.retryMalformed = true;
       b.restart();
       expect((await b.synced()).downloaded, 1);
       expect(await b.targetOf('core'), isNotNull);
