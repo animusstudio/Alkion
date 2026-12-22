@@ -349,6 +349,21 @@ class WorkoutRepository {
       for (final row in existing) row['catalog_set_bytes'],
       ...submitted,
     ]);
+    // What this workout's sets already name, and what each plan slot named
+    // when the workout started from it.
+    final held = storedSetSelections(
+      catalog,
+      existing.where((row) => row['deleted'] == 0),
+    );
+    final slots = <(Object?, Object?), CatalogSelectionEvidence?>{};
+    Future<CatalogSelectionEvidence?> slotSelection(
+      Object? id,
+      Object? revision,
+    ) async => id == null || revision == null
+        ? null
+        : slots.containsKey((id, revision))
+        ? slots[(id, revision)]
+        : slots[(id, revision)] = await _slotSelectionIn(tx, id, revision);
     final revision = await putDomain(
       tx,
       a.target,
@@ -401,7 +416,17 @@ class WorkoutRepository {
             values['block_id'] == null) {
           throw const StoreException('malformed_catalog_set');
         }
-        await validateCatalogSelection(tx, evidence.selection);
+        await validateSavedCatalogSelection(
+          tx,
+          evidence.selection,
+          stored: [
+            ...held,
+            await slotSelection(
+              values['origin_slot_id'],
+              values['origin_slot_revision'],
+            ),
+          ],
+        );
         values['catalog_set_bytes'] = bytes;
         values['weight_kg'] = null;
         values['reps'] = null;
@@ -456,6 +481,50 @@ class WorkoutRepository {
       status: 'completed',
     );
     return {'id': a.target.id, 'revision': revision};
+  }
+}
+
+/// The selections the live sets [rows] already name, one of each, decoded by
+/// [catalog], which has resolved them. A row that cannot be read here names
+/// none.
+List<CatalogSelectionEvidence> storedSetSelections(
+  CatalogSetResolver catalog,
+  Iterable<Map<String, dynamic>> rows,
+) {
+  final selections = <CatalogSelectionEvidence>{};
+  for (final row in rows) {
+    final bytes = row['catalog_set_bytes'];
+    if (bytes == null) continue;
+    try {
+      selections.add(catalog.decode(bytes).selection);
+    } on Object {
+      continue;
+    }
+  }
+  return selections.toList();
+}
+
+/// The selection the plan slot [id] named at [revision], or null.
+Future<CatalogSelectionEvidence?> _slotSelectionIn(
+  LocalRead tx,
+  Object id,
+  Object revision,
+) async {
+  final row = await tx.getOptional(
+    'SELECT payload_bytes FROM record_revisions '
+    'WHERE profile_id=? AND kind=? AND record_id=? AND revision=?',
+    [tx.profileId, RecordKind.trainingSlot.name, id, revision],
+  );
+  if (row == null) return null;
+  try {
+    final bytes = decodeCatalogBytes(
+      row['payload_bytes']!,
+    )['catalog_selection_bytes'];
+    return bytes == null
+        ? null
+        : CatalogSelectionEvidence.fromJson(decodeCatalogBytes(bytes));
+  } on Object {
+    return null;
   }
 }
 

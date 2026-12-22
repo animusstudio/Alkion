@@ -3,9 +3,11 @@ import 'dart:io';
 
 import 'package:alkion/catalog/catalog.dart';
 import 'package:alkion/data/catalog_execution_repository.dart';
+import 'package:alkion/data/catalog_load_history.dart';
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/data/session_writer.dart';
 import 'package:alkion/domain/catalog_execution.dart';
+import 'package:alkion/domain/evidence.dart' show localBytes;
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -256,5 +258,125 @@ void main() {
     ).catalogLoadReference(s, includeLastSets: true);
     expect(reference.lastSets, isEmpty);
     expect(reference.last, isNull);
+  });
+
+  group('setupKey', () {
+    CatalogSelectionEvidence saved([Map<String, Object?> change = const {}]) =>
+        CatalogSelectionEvidence.fromJson({
+          'format': 'alkion-catalog-selection',
+          'version': 2,
+          'musclePinNamespace': 'alkion.muscle',
+          'musclePinDigest': 'a' * 64,
+          'executionSha256': 'b' * 64,
+          'exerciseId': 'exercise',
+          'contextId': 'context',
+          'contextRevision': 1,
+          'bindingId': 'binding',
+          'bindingRevision': 1,
+          'familyId': 'family',
+          'variantId': 'variant',
+          'variantRevision': 1,
+          'bundleDigest': 'c' * 64,
+          'catalogNamespace': 'alkion-exercises',
+          'labelPolicy': 'eligible-familiar/1',
+          'displayLabel': 'Synthetic press',
+          'contextLabel': '',
+          'profile': CatalogMeasurementProfileEvidence.forKey(
+            'load_reps',
+          ).toJson(),
+          'resistanceSource': 'external',
+          'loadConvention': 'reported_mass',
+          ...change,
+        });
+    CatalogSelectionEvidence version1([
+      Map<String, Object?> change = const {},
+    ]) => CatalogSelectionEvidence.fromJson(
+      {...saved().toJson(), 'version': 1, ...change}
+        ..remove('musclePinNamespace')
+        ..remove('musclePinDigest')
+        ..remove('executionSha256'),
+    );
+
+    test('another bundle, revision or name is the same setup', () {
+      final next = saved({
+        'bundleDigest': 'd' * 64,
+        'musclePinDigest': 'e' * 64,
+        'bindingRevision': 2,
+        'contextRevision': 2,
+        'contextLabel': 'Renamed',
+        'displayLabel': 'Press',
+      });
+      expect(next.setupKey, saved().setupKey);
+      expect(next.compatibilityKey, isNot(saved().compatibilityKey));
+    });
+
+    test('last sets and loads of one context are read by setup', () {
+      Map<String, dynamic> row(
+        int number,
+        CatalogSelectionEvidence selection,
+      ) => {
+        'id': 'set-$number',
+        'session_id': 'session',
+        'set_number': number,
+        'is_warmup': 0,
+        'catalog_set_bytes': localBytes(
+          evidence(selection, {
+            'reported_load': '${number * 10}',
+            'repetitions': '5',
+          }).toJson(),
+        ),
+      };
+      final other = saved({'executionSha256': 'f' * 64});
+      expect(other.contextId, saved().contextId);
+      final rows = [
+        row(1, saved()),
+        row(2, saved({'bundleDigest': 'd' * 64})),
+        row(3, other),
+      ];
+      List<String> last(CatalogSelectionEvidence s) => [
+        for (final set in catalogLastSets(rows, s))
+          '${set.metrics['reported_load']!.raw}',
+      ];
+      List<String> loads(CatalogSelectionEvidence s) => [
+        for (final o in catalogLoadObservations(rows, s))
+          '${o.evidence.metrics['reported_load']!.raw}',
+      ];
+      for (final read in [last, loads]) {
+        expect(read(saved()), ['10', '20']);
+        expect(read(other), ['30']);
+      }
+    });
+
+    for (final (name, change) in <(String, Map<String, Object?>)>[
+      ('variant revision', {'variantRevision': 2}),
+      ('execution', {'executionSha256': 'f' * 64}),
+      (
+        'profile',
+        {
+          'profile': CatalogMeasurementProfileEvidence.forKey(
+            'distance_duration',
+          ).toJson(),
+        },
+      ),
+      ('resistance source', {'resistanceSource': 'assistance'}),
+      ('load convention', {'loadConvention': 'unknown'}),
+      ('setup', {'contextId': 'other'}),
+      ('exercise', {'exerciseId': 'other'}),
+    ]) {
+      test('another $name separates', () {
+        expect(saved(change).setupKey, isNot(saved().setupKey));
+      });
+    }
+
+    test('a version 1 selection stays with its bundle and binding', () {
+      expect(version1().setupKey, version1().setupKey);
+      for (final change in <Map<String, Object?>>[
+        {'bundleDigest': 'd' * 64},
+        {'bindingRevision': 2},
+      ]) {
+        expect(version1(change).setupKey, isNot(version1().setupKey));
+      }
+      expect(version1().setupKey, isNot(saved().setupKey));
+    });
   });
 }

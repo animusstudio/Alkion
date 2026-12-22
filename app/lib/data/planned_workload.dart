@@ -170,7 +170,7 @@ class PlanWorkloadInputs {
                 if (slot.catalog case final selection?) selection,
           ],
           currentBundle: bundle,
-          currentAssessment: true,
+          newUse: true,
         );
     requireWorkloadToken(db, token);
     return PlanWorkloadInputs(

@@ -163,6 +163,14 @@ BlockState buildCatalogBlock({
   return block;
 }
 
+/// Whether a refused selection upgrade is about the catalog evidence itself,
+/// so the workout starts on the recorded selection; anything else (a closed
+/// or replaced store) ends the start.
+bool _keepsRecordedSelection(String category) =>
+    category.startsWith('catalog_') ||
+    category == 'incompatible_catalog_revision' ||
+    category == 'deleted_target';
+
 /// Attaches [selection]'s exact-context [reference] to [block]: the best and
 /// last top set, the PR baseline, and the last session's sets that later
 /// appended sets prefill from. Shared by every site that reads a reference.
@@ -1830,14 +1838,19 @@ class ActiveSessionController extends ChangeNotifier {
           tx,
           selections,
           currentBundle: currentBundle,
-          currentAssessment: true,
+          newUse: true,
         );
         final upgraded = <String, CatalogSelectionEvidence>{};
         for (var i = 0; i < selections.length; i++) {
-          final selection = selections[i];
-          if (resolutions[selection.muscleResolutionKey]?.profile == null) {
-            continue;
+          final resolution = resolutions[selections[i].muscleResolutionKey];
+          if (resolution?.profile == null) continue;
+          final recorded = selections[i];
+          // Something this phone never received: the slot may quote a
+          // revision it does not hold.
+          if (resolution!.recordedProfile == null) {
+            selections[i] = await repository.heldSelectionIn(tx, selections[i]);
           }
+          final selection = selections[i];
           if (selection.bundleDigest == currentBundle.digest) continue;
           final key = selection.muscleResolutionKey;
           if (upgradeRequests.containsKey(key)) {
@@ -1846,14 +1859,22 @@ class ActiveSessionController extends ChangeNotifier {
           }
           var frozen = upgraded[key];
           if (frozen == null) {
-            final prepared = await repository.prepareSelectionIn(
-              tx,
-              bundle: currentBundle,
-              variantId: selection.variantId,
-              setupId: selection.contextId,
-              catalogNamespace: selection.catalogNamespace,
-              displayLabel: selection.displayLabel,
-            );
+            final PreparedCatalogSelection prepared;
+            try {
+              prepared = await repository.prepareSelectionIn(
+                tx,
+                bundle: currentBundle,
+                variantId: selection.variantId,
+                setupId: selection.contextId,
+                catalogNamespace: selection.catalogNamespace,
+                displayLabel: selection.displayLabel,
+              );
+            } on StoreException catch (error) {
+              // A setup that may not move keeps what the slot recorded.
+              if (!_keepsRecordedSelection(error.category)) rethrow;
+              selections[i] = recorded;
+              continue;
+            }
             if (prepared.intent != null) {
               upgradeRequests[key] = selection;
               upgrades[i] = key;
@@ -2446,7 +2467,7 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// Number of exercise contexts that have beaten their best in this
   /// session, using the current local best evidence: per block, each
-  /// selection context of its done working sets counts once. As for the set
+  /// setup (`setupKey`) of its done working sets counts once. As for the set
   /// badge (`catalogTopForSet`), a context with no previous best has no PR,
   /// and a block without a selection has none (catalog send follow-ups D3).
   int get prCount {
@@ -2457,16 +2478,20 @@ class ActiveSessionController extends ChangeNotifier {
       for (final set in block.workingSets.where((s) => s.done)) {
         final selection = set.catalog?.selection;
         if (selection?.supportsLoadProgression == true) {
-          (contexts[selection!.compatibilityKey] ??= []).add(set);
+          (contexts[selection!.setupKey] ??= []).add(set);
         }
       }
-      for (final entry in contexts.entries) {
-        final best = block.catalogBaselines[entry.key]?.loadKg;
-        if (best != null &&
-            entry.value.any((s) {
-              final load = s.catalog!.metrics['reported_load']?.loadKg;
-              return load != null && load.compareTo(best) > 0;
-            })) {
+      for (final sets in contexts.values) {
+        // The baselines are kept per exact context, so each set looks up its
+        // own.
+        if (sets.any((s) {
+          final evidence = s.catalog!;
+          final best = block
+              .catalogBaselines[evidence.selection.compatibilityKey]
+              ?.loadKg;
+          final load = evidence.metrics['reported_load']?.loadKg;
+          return best != null && load != null && load.compareTo(best) > 0;
+        })) {
           count++;
         }
       }
@@ -2513,9 +2538,9 @@ class ActiveSessionController extends ChangeNotifier {
   /// Appends one new occurrence and preserves all prior pending/logged sets,
   /// their measurements and the running timer.
   ///
-  /// The new set prefills from the last session in [selection]'s exact
-  /// context (rules 2-4 of [catalogSetDefaults]: the same-numbered set among
-  /// this block's sets of that kind and context, then the top set for a
+  /// The new set prefills from the last session in [selection]'s setup
+  /// (rules 2-4 of [catalogSetDefaults]: the same-numbered set among this
+  /// block's sets of that kind and setup, then the top set for a
   /// working set). A metric that gives nothing takes what this workout's
   /// last log of that kind and context left ([CatalogCarry]), else the seed
   /// ([catalogSetSeed]), each marked. It stays untouched. When the new set
@@ -2531,14 +2556,7 @@ class ActiveSessionController extends ChangeNotifier {
     final before = liveSet?.block;
     final key = selection.compatibilityKey;
     final index = (isWarmup ? block.warmupSets : block.workingSets)
-        .where(
-          (set) =>
-              set.catalog != null &&
-              sameCatalogCompatibilityKey(
-                set.catalog!.selection.compatibilityKey,
-                key,
-              ),
-        )
+        .where((set) => set.catalog?.selection.setupKey == selection.setupKey)
         .length;
     final opening = catalogSetOpening(
       selection: selection,
@@ -2815,12 +2833,7 @@ class ActiveSessionController extends ChangeNotifier {
     if (!identical(draftOrNull, current) || finishPending) return;
     if (!allowRepeat &&
         current.blocks.any(
-          (b) =>
-              b.catalogSelection != null &&
-              sameCatalogCompatibilityKey(
-                b.catalogSelection!.compatibilityKey,
-                selection.compatibilityKey,
-              ),
+          (b) => b.catalogSelection?.setupKey == selection.setupKey,
         )) {
       return;
     }

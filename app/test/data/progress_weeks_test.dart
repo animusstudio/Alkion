@@ -135,7 +135,7 @@ void main() {
       expect(work.exerciseId, 'synthetic-exercise');
       expect(work.contextId, 'press-context');
       expect(work.measurementProfile, 'load_reps');
-      expect(work.setupKey, selection('press-context').compatibilityKey);
+      expect(work.setupKey, selection('press-context').setupKey);
       expect(work.muscleKey, selection('press-context').muscleResolutionKey);
       expect(
         {for (final e in parsed.excluded) e.setId: e.reason},

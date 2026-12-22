@@ -43,4 +43,4 @@ T1 to T3 done 2026-12-22. First result on the bundled catalog, in picker order, 
 ## Limits
 
 - The priority is an editorial judgement from sources that lean towards strength training; recents correct it per person.
-- Some of the best known exercises, such as the flat barbell bench press, are not in the bundled catalog. The priority list already names them, so they lead once a catalog brings them, and the thresholds of S1 rise then.
+- Some of the best known exercises, such as the flat barbell bench press, are not in the bundled catalog. The priority list already names them, so they lead once a catalog brings them, and the thresholds of S1 rise then. Done in [Common exercises and shorter names](2026-12-22-catalog-basics-names.md).

@@ -15,9 +15,9 @@ import 'catalog_public_bundle.dart';
 /// equal.
 const approvedPublicCatalog = PublicCatalogApproval(
   exportDigest:
-      'a8d847744b53799167da880939018c4f2ad2df300b54b536b540059c19f33e28',
+      '9055c07639a9f488355afa3c1fe100f9765abbacc9fbdd730c9ebc299f4fe61d',
   manifestSha256:
-      '074a1e5117b03b12c34de834c543552e33f3e2e85cf62bd5a9a558e8df5479ed',
+      '65d98d9922fd2a98541503bb3318e2be1e0f5aa15e5b3f21289048363fed11ea',
 );
 
 /// The bundled export's asset folder. `pubspec.yaml` declares it and its

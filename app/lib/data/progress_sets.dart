@@ -165,7 +165,7 @@ final class ProgressSetRow {
   String get contextId => selection.contextId;
 
   /// Physical comparability of the setup; one trend line per key (D4).
-  String get setupKey => selection.compatibilityKey;
+  String get setupKey => selection.setupKey;
 
   /// Measurement profile key, e.g. `load_reps`.
   String get measurementProfile => selection.profile.key;

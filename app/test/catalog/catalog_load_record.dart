@@ -1,12 +1,14 @@
 // Recorded 2026-12-15 from the catalog loader before task T2 of plan
 // 2026-12-14-startup-draft-saving, which hashed and decoded each file twice.
 // catalog_load_equivalence_test.dart compares every load with this record.
+// An import of another export changes two rows: 'reader real bundle' and
+// 'loader real changed manifest.json' (the changed byte falls elsewhere).
 
 /// Accepted fixture → fingerprint of the loaded catalog
 /// (`catalogFingerprint`).
 const recordedCatalogFingerprints = <String, String>{
   'reader real bundle':
-      'cb187624fd47c6ef6b302d6060549578b844aca73645108ca9c93175f34e8fd7',
+      '205589844098984fd4db64210e21d431d21ecd309a2427618dc5f0551abf1e51',
   'reader synthetic data files only':
       'c47c08058950bea7365d58cb6781629a5ec2e76692fe0dc48b1c549e68542c8a',
   'reader synthetic with notices and schema copies':
@@ -601,7 +603,8 @@ const recordedCatalogRefusals = <String, String>{
   'loader synthetic missing manifest.json': 'Missing bundle manifest',
   'loader synthetic extra file': 'Bundle file not listed in manifest',
   'loader synthetic extra schema': 'Bundle file not listed in manifest',
-  'loader real changed manifest.json': 'Invalid JSON: manifest.json',
+  'loader real changed manifest.json':
+      'Unsupported bundle file: muscle-scopes.jsoo',
   'loader real changed LICENSE.txt': 'File digest mismatch: LICENSE.txt',
   'loader real changed muscles.json': 'File digest mismatch: muscles.json',
   'loader real changed NOTICE.md': 'File digest mismatch: NOTICE.md',

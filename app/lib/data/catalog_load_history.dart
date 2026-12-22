@@ -59,8 +59,8 @@ final class CatalogLoadReference {
 }
 
 /// The sets of the latest session in [rows] (ordered newest session first,
-/// then by `set_number`) that has a catalog set in [selection]'s exact
-/// context. Rows of other contexts and legacy rows are skipped. [catalog]
+/// then by `set_number`) that has a catalog set in [selection]'s setup
+/// (`setupKey`). Rows of other setups and legacy rows are skipped. [catalog]
 /// decodes the rows' evidence; resolve it over [rows] first.
 List<CatalogLastSet> catalogLastSets(
   List<Map<String, dynamic>> rows,
@@ -82,12 +82,7 @@ List<CatalogLastSet> catalogLastSets(
       // never fatal to starting a workout.
       continue;
     }
-    if (!sameCatalogCompatibilityKey(
-      evidence.selection.compatibilityKey,
-      selection.compatibilityKey,
-    )) {
-      continue;
-    }
+    if (evidence.selection.setupKey != selection.setupKey) continue;
     session = row['session_id'];
     sets.add(
       CatalogLastSet(
@@ -107,8 +102,8 @@ final class CatalogLoadObservation {
   final int reps;
 }
 
-/// The supported load observations of [rows] in [selection]'s exact
-/// context: the working sets [catalogWorkingLoad] counts. [catalog] decodes
+/// The supported load observations of [rows] in [selection]'s setup
+/// (`setupKey`): the working sets [catalogWorkingLoad] counts. [catalog] decodes
 /// the rows' evidence; resolve it over [rows] first. A row whose evidence
 /// cannot be read here (unreadable bytes, or a selection this store does
 /// not hold, as in a set another phone's sync brought) is skipped, as
@@ -134,12 +129,7 @@ List<CatalogLoadObservation> catalogLoadObservations(
       onUnreadable?.call();
       continue;
     }
-    if (!sameCatalogCompatibilityKey(
-      evidence.selection.compatibilityKey,
-      selection.compatibilityKey,
-    )) {
-      continue;
-    }
+    if (evidence.selection.setupKey != selection.setupKey) continue;
     final counted = catalogWorkingLoad(evidence);
     if (counted != null) {
       values.add(
@@ -163,7 +153,7 @@ int compareCatalogLoad(CatalogLoadObservation a, CatalogLoadObservation b) {
       : (b.row['id'] as String).compareTo(a.row['id'] as String);
 }
 
-/// The exact-context load reference of [selection], read in [tx] (a read
+/// The load reference of [selection]'s setup (`setupKey`), read in [tx] (a read
 /// or a write transaction). [catalog], when given, is a resolver of the same
 /// transaction, so selections it already holds are not loaded again.
 Future<CatalogLoadReference> readCatalogLoadReference(
@@ -244,6 +234,8 @@ Future<void> writeCatalogDerivations(
   // counts in no load observation; its row is not touched.
   final groups = <String, List<Map<String, dynamic>>>{};
   final selections = <String, CatalogSelectionEvidence>{};
+  // Sets are compared by setup; each result names its set's exact context.
+  final contexts = <Object?, String>{}, digests = <String, String>{};
   for (final row in rows) {
     final bytes = row['catalog_set_bytes'];
     if (bytes == null) continue;
@@ -253,7 +245,11 @@ Future<void> writeCatalogDerivations(
     } catch (_) {
       continue;
     }
-    final key = evidence.selection.compatibilityKey;
+    final key = evidence.selection.setupKey;
+    final context = evidence.selection.compatibilityKey;
+    contexts[row['id']] = digests[context] ??= catalogCompatibilityDigest(
+      context,
+    );
     (groups[key] ??= []).add(row);
     selections[key] ??= evidence.selection;
   }
@@ -297,9 +293,7 @@ Future<void> writeCatalogDerivations(
           // Every derivation written now stores the hashed key (D7). One
           // session revision's derivations are written together here, so a
           // session never mixes the raw and the hashed form.
-          'compatibilityKey': catalogCompatibilityDigest(
-            selection.compatibilityKey,
-          ),
+          'compatibilityKey': contexts[row['id']],
           'known': supported.length,
           'total': group.length,
           'rule': 'exact-kg-load/reps/order/id',
