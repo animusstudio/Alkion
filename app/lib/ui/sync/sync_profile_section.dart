@@ -7,7 +7,6 @@ import '../../l10n/app_localizations.dart';
 import '../../sync/connection.dart';
 import '../../widgets/w_action_sheet.dart';
 import '../../widgets/w_dialog.dart';
-import '../animus_connection_panel.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/typography.dart';
 import '../profile_rows.dart';
@@ -15,15 +14,14 @@ import 'sync_activity_rows.dart';
 import 'sync_copy.dart';
 import 'sync_sign_in_screen.dart';
 
-/// Profile's connection group. With no sync controller in the tree (the flag
-/// is off, which is the default) it is today's Animus connection, unchanged.
+/// Profile's connection group; nothing when no sync controller is in the tree.
 class ProfileConnectionSection extends StatelessWidget {
   const ProfileConnectionSection({super.key});
 
   @override
   Widget build(BuildContext context) {
     final sync = context.watch<SyncConnectionController?>();
-    if (sync == null) return const AnimusConnectionPanel();
+    if (sync == null) return const SizedBox.shrink();
     return SyncProfileGroup(controller: sync);
   }
 }

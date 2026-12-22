@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:alkion/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Static half of the local network trap. Optional foreground Animus adapters
+/// Static half of the local network trap. The sync connection's adapters
 /// are explicitly scoped; local startup and the workout store remain offline.
 void main() {
   String code(File file) => file
@@ -26,14 +26,10 @@ void main() {
       multiLine: true,
     );
     const approvedAdapters = {
-      'lib/animus/adapters/auth.dart',
       'lib/sync/signin/auth_browser.dart',
       // In-app sign-in: its own per-ceremony HttpClient to the issuer origin.
       'lib/sync/signin/native_sign_in.dart',
-      'lib/animus/adapters/http.dart',
-      'lib/animus/adapters/secure_storage.dart',
       'lib/sync/adapters/linux_secret_service_guard.dart',
-      'lib/animus/adapters/oidc_manager_factory.dart',
       // The sync connection's one HTTP client (same-origin rule, no redirect).
       'lib/sync/core/transport.dart',
       // Browser sign-in of an `oidc` server and its loopback listener.
@@ -71,7 +67,7 @@ void main() {
   });
 
   test(
-    'AC-20 dependencies allow reviewed Animus adapters but no sender or OTA',
+    'AC-20 dependencies allow the reviewed sync adapters but no sender or OTA',
     () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
       final section = pubspec.substring(

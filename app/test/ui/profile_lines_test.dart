@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:alkion/animus/connection.dart';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/store/local_store.dart';
-import 'package:alkion/ui/animus_connection_panel.dart';
+import 'package:alkion/sync/connection.dart';
+import 'package:alkion/ui/sync/sync_entry.dart';
 import 'package:alkion/ui/profile_screen.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/widgets/plan_form.dart';
@@ -14,8 +14,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
-import '../animus/support.dart';
 import '../support/screen_harness.dart';
+import '../sync/sign_in_support.dart';
 
 /// Real SQLite underneath; preference writes are refused while [refuse].
 class _RefusingPreferences extends RealZoneDatabase {
@@ -97,20 +97,19 @@ void main() {
 
   testWidgets('Profile draws no bordered panel, icon tile, chip or boxed '
       'swatch', (tester) async {
-    final connection = AnimusConnectionController(
-      config: syntheticAnimusConfig(),
+    final connection = SyncConnectionController(
+      secrets: MemorySecretStore(),
+      records: PendingSyncRecords(),
     );
     addTearDown(connection.dispose);
     await harness.open(tester);
     await pumpProfile(
       tester,
       extra: [
-        ChangeNotifierProvider<AnimusConnectionController?>.value(
-          value: connection,
-        ),
+        ListenableProvider<SyncConnectionController?>.value(value: connection),
       ],
     );
-    expect(find.byType(AnimusConnectionPanel), findsOneWidget);
+    expect(find.byKey(const Key('sync-profile-group')), findsOneWidget);
     expect(await boxesWhileScrolling(tester, profile), isEmpty);
     expect(find.byWidgetPredicate((w) => w is ChipSelect), findsNothing);
     for (final swatch in tester.widgetList<IconButton>(

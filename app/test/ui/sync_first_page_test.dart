@@ -48,23 +48,6 @@ void main() {
     locale: locale,
   );
 
-  testWidgets('C1: with the connection off the first page is today\u2019s', (
-    tester,
-  ) async {
-    reduceMotion(tester);
-    final l = _l('en');
-    await tester.pumpWidget(page(calls: []));
-    await tester.pump();
-    expect(find.byKey(const Key('first-go-offline')), findsOneWidget);
-    expect(find.text(l.alkionEntryOffline), findsOneWidget);
-    expect(find.text(l.alkionFirstStartBody), findsOneWidget);
-    expect(find.byKey(const Key('first-sync-sign-in')), findsNothing);
-    expect(find.byKey(const Key('first-start-local')), findsNothing);
-    expect(find.text(l.syncStartOnPhone), findsNothing);
-    expect(find.text(l.syncSignIn), findsNothing);
-    await tester.pumpWidget(const SizedBox());
-  });
-
   testWidgets('the first page offers three choices and each does its own '
       'thing', (tester) async {
     reduceMotion(tester);

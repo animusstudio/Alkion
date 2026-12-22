@@ -559,8 +559,8 @@ void main() {
       }
     }, timeout: const Timeout(Duration(minutes: 3)));
 
-    test('a legacy profile with a pending sign-in keeps the generic launch '
-        'failure, and nothing changes on disk', () async {
+    test('a legacy profile with a leftover sign-in journal still opens the '
+        'refusal screen, and nothing changes on disk', () async {
       final root = await legacyProfile(caseRoot('sign-in-launch'));
       await EntryJournal(root).reserve();
       final before = fileTree(root.path);
@@ -568,11 +568,7 @@ void main() {
       final names = siblingNames(root);
       final presented = <Widget>[];
       await launchAlkion(root, present: presented.add);
-      final failure = presented.single as AlkionPreflightApp;
-      expect(
-        (failure.error as StoreException).category,
-        'entry_profile_conflict',
-      );
+      expect(presented.single, isA<AlkionLegacyProfileApp>());
       expect(fileTree(root.path), before);
       expect(journalTrees(root), journals);
       expect(siblingNames(root), names);

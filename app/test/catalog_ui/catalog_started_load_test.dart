@@ -651,11 +651,9 @@ void main() {
     }
   });
 
-  // main() and the first-start choices that follow a confirmed sign-in
-  // (Continue offline, confirm the connection) cannot be driven from a host
-  // test: main() presents through runApp after the platform identity check,
-  // and those choices need a profile created by a real sign-in. Their
-  // wiring is pinned in the source instead.
+  // main() and the first-start Start local choice cannot be driven from a
+  // host test: main() presents through runApp after the platform identity
+  // check. Their wiring is pinned in the source instead.
   test('main() starts the load and every runtime open of a launch is handed '
       'it; the relaunch is not', () {
     final source = File('lib/main.dart').readAsStringSync();
@@ -694,10 +692,8 @@ void main() {
         for (final open in opens)
           open.group(1)!.contains('startedCatalog:startedCatalog,'),
       ],
-      [true, true, true, true],
-      reason:
-          'Continue offline, confirm the connection, Start local and '
-          'the direct open',
+      [true, true],
+      reason: 'Start local and the direct open',
     );
   });
 }

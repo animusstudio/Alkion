@@ -1,16 +1,13 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:alkion/animus/connection.dart';
 import 'package:alkion/theme/typography.dart';
 import 'package:alkion/ui/profile_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
 
-import '../animus/support.dart';
 import '../support/screen_harness.dart';
 
 // Optional retained visual evidence of Profile over the synthetic layout
@@ -27,7 +24,6 @@ typedef _Shot = ({
   double textScale,
   Locale locale,
   bool end,
-  bool animus,
   bool sheet,
 });
 
@@ -38,7 +34,6 @@ const List<_Shot> _shots = [
     textScale: 1,
     locale: Locale('en'),
     end: false,
-    animus: false,
     sheet: false,
   ),
   (
@@ -47,7 +42,6 @@ const List<_Shot> _shots = [
     textScale: 1,
     locale: Locale('en'),
     end: true,
-    animus: false,
     sheet: false,
   ),
   (
@@ -56,17 +50,6 @@ const List<_Shot> _shots = [
     textScale: 2,
     locale: Locale('de'),
     end: false,
-    animus: false,
-    sheet: false,
-  ),
-  // The optional Animus section, configured and not connected.
-  (
-    name: 'end-412-animus',
-    width: 412,
-    textScale: 1,
-    locale: Locale('en'),
-    end: true,
-    animus: true,
     sheet: false,
   ),
   // The training preferences sheet, open.
@@ -76,7 +59,6 @@ const List<_Shot> _shots = [
     textScale: 2,
     locale: Locale('de'),
     end: false,
-    animus: false,
     sheet: true,
   ),
 ];
@@ -110,10 +92,6 @@ void main() {
         prefs: const {'settings.profile_name': 'Sam Rivera'},
       );
       await tester.runAsync(_loadCaptureFonts);
-      final connection = AnimusConnectionController(
-        config: syntheticAnimusConfig(),
-      );
-      addTearDown(connection.dispose);
       for (final shot in _shots) {
         await tester.pumpWidget(const SizedBox.shrink());
         await settleReal(tester, ticks: 2);
@@ -124,12 +102,6 @@ void main() {
             child: harness.wrap(
               ProfileScreen(key: ValueKey(shot.name), onClose: () {}),
               locale: shot.locale,
-              extra: [
-                if (shot.animus)
-                  ChangeNotifierProvider<AnimusConnectionController?>.value(
-                    value: connection,
-                  ),
-              ],
             ),
           ),
         );

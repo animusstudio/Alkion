@@ -2,8 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:alkion/animus/workout_send_models.dart';
-import 'package:alkion/animus/workout_upload_repository.dart';
 import 'package:alkion/data/workflow_state_quarantine.dart';
 import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
@@ -602,17 +600,8 @@ void main() {
             'undecided_newer_work': 0,
             'automatic_replay': 'never',
           });
-          final upload = WorkoutUploadRepository(
-            store,
-            store.profile.installationId,
-          );
-          final binding = {
-            'profile_id': store.profileId,
-            'generation': store.token.generation,
-          };
-          await store.readTransaction((tx) => upload.gate(tx, binding));
 
-          // Control: a restore review blocks the transport and upload gates.
+          // Control: a restore review blocks the transport gate.
           await store.writeTransaction(
             (tx) => tx.addReview(
               id: 'rv-synthetic-control',
@@ -623,16 +612,6 @@ void main() {
           expect(
             (await RestoreReviews(store).transportGate())['transport'],
             'blocked',
-          );
-          await expectLater(
-            store.readTransaction((tx) => upload.gate(tx, binding)),
-            throwsA(
-              isA<WorkoutUploadBlocked>().having(
-                (e) => e.issue,
-                'issue',
-                AnimusWorkoutSendIssue.recoveryBlocked,
-              ),
-            ),
           );
         } finally {
           await store.close();

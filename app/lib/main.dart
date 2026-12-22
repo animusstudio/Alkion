@@ -7,12 +7,6 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'animus/connection.dart';
-import 'animus/config.dart';
-import 'animus/entry.dart';
-import 'animus/runtime.dart';
-import 'animus/workout_send.dart';
-import 'animus/recovery_review.dart';
 import 'data/active_session_draft.dart';
 import 'data/finished_session_store.dart';
 import 'data/local_state_adoption.dart';
@@ -95,29 +89,15 @@ class AlkionRuntime with WidgetsBindingObserver {
     this.units,
     this.identity,
     this.sessions,
-    this.animus,
     this.catalog, [
     this.sync,
-  ]) {
-    workoutSender = AnimusWorkoutSender(
-      database: store,
-      installationId: store.profile.installationId,
-      connection: animus,
-    );
-    recoveryReview = AnimusRecoveryReview(
-      database: store,
-      installationId: store.profile.installationId,
-      connection: animus,
-      sender: workoutSender,
-    );
-  }
+  ]);
   final Directory supportRoot;
   final LocalStore store;
   final SettingsService settings;
   final UnitService units;
   final IdentityService identity;
   final SessionManager sessions;
-  final AnimusConnectionController animus;
 
   /// The sync connection of this profile; null unless the build turns it on.
   final SyncConnectionController? sync;
@@ -133,13 +113,10 @@ class AlkionRuntime with WidgetsBindingObserver {
   /// Records that a sync download may not replace now: the workout in
   /// progress, and editors' holds (plan E8).
   final recordsInUse = RecordsInUse();
-  late final AnimusWorkoutSender workoutSender;
-  late final AnimusRecoveryReview recoveryReview;
   final CatalogRuntimeState? catalog;
   static Future<AlkionRuntime> open(
     Directory supportRoot, {
     WorkoutNotification? notifications,
-    AnimusConnectionController Function(AlkionProfile, int)? connectionFactory,
     LocalStore? preparedStore,
     CatalogBundle? catalogBundle,
     Future<CatalogInput> Function()? catalogLoader,
@@ -243,13 +220,6 @@ class AlkionRuntime with WidgetsBindingObserver {
         units,
         identity,
         sessions,
-        (connectionFactory ??
-            (profile, generation) => createAnimusConnection(
-              installationId: profile.installationId,
-              profileId: profile.profileId,
-              generation: generation,
-              database: () => store,
-            ))(profile, store.token.generation),
         catalog,
         syncController = await _openSync(store, syncRecord, syncFactory),
       );
@@ -550,13 +520,9 @@ class AlkionRuntime with WidgetsBindingObserver {
     // cancelled and the store is closed: meanwhile the background never
     // renders, and taps wait in the journal for the next open.
     sessions.closeNotificationPort();
-    // Fence remote callbacks synchronously, before any local barrier yields.
-    // Drain covered API evidence before SQLite; provider cleanup is separate.
-    final senderClose = workoutSender.close();
-    final reviewClose = recoveryReview.close();
-    unawaited(animus.close());
+    // Fence the sync connection's callbacks synchronously, before any local
+    // barrier yields.
     unawaited(sync?.close());
-    final apiDrain = animus.drainApi();
     if (!_ownersDisposed) await flushPersistence();
     _teardownBegan = true;
     WidgetsBinding.instance.removeObserver(this);
@@ -567,9 +533,6 @@ class AlkionRuntime with WidgetsBindingObserver {
     // No cycle starts from here; the running one ends before the store
     // closes. Waiting changes stay for the next start.
     final syncStop = syncHost?.close();
-    await senderClose;
-    await reviewClose;
-    await apiDrain;
     if (!_ownersDisposed) {
       await sessions.closeNotifications();
       sessions.dispose();
@@ -584,9 +547,6 @@ class AlkionRuntime with WidgetsBindingObserver {
     identity.dispose();
     persistenceFailure.dispose();
     workflowNotices.dispose();
-    workoutSender.dispose();
-    recoveryReview.dispose();
-    animus.dispose();
     syncActivity?.dispose();
     sync?.dispose();
     _closed = true;
@@ -700,22 +660,12 @@ Future<void> launchAlkion(
     // An interrupted Start new finishes before any profile is resolved.
     await ProfileMoveAside(root).resume();
     final service = RestoreService(root);
-    final entry = AnimusEntryLifecycle(root);
-    await entry.recover();
     final fresh = await service.freshState();
     if (fresh != null) {
       // With the sync connection on, the first page can sign in before any
       // profile exists; the connection waits in memory for its profile.
       final pendingSync = alkionSyncEnabled ? PendingSyncRecords() : null;
-      AnimusConfig? entryConfig;
-      var entryMisconfigured = false;
-      try {
-        entryConfig = readAnimusEntryConfig();
-      } on Object {
-        entryMisconfigured = true;
-      }
       Future<void> startLocal({SyncConnectionRecord? syncRecord}) async {
-        await entry.abandonAuthentication();
         final current = await service.freshState();
         if (current == null || !current.canStartLocal) {
           throw const StoreException('fresh_restore_interrupted');
@@ -734,36 +684,6 @@ Future<void> launchAlkion(
         AlkionFirstStartApp(
           service: service,
           state: fresh,
-          entryConfig: entryConfig,
-          entryMisconfigured: entryMisconfigured,
-          prepareConnection: entry.prepareConnection,
-          abandonAuthentication: entry.abandonAuthentication,
-          hasLocalProfile: () => entry.hasLocalProfile,
-          continueOffline: () async {
-            await entry.continueOffline();
-            await _launchAlkionRuntime(
-              root,
-              present: present,
-              relaunch: relaunch,
-              catalogLoader: catalogLoader,
-              startedCatalog: startedCatalog,
-              preparedStore: entry.takePreparedStore(),
-            );
-          },
-          confirmConnection: () async {
-            final connection = await entry.confirmConnection();
-            if (connection != null) {
-              await _launchAlkionRuntime(
-                root,
-                present: present,
-                relaunch: relaunch,
-                catalogLoader: catalogLoader,
-                startedCatalog: startedCatalog,
-                connection: connection,
-                preparedStore: entry.takePreparedStore(),
-              );
-            }
-          },
           startLocal: () => startLocal(),
           syncEntry: pendingSync == null
               ? null
@@ -866,7 +786,6 @@ Future<void> _launchAlkionRuntime(
   Directory root, {
   required void Function(Widget) present,
   required Future<void> Function() relaunch,
-  AnimusConnectionController? connection,
   LocalStore? preparedStore,
   Future<CatalogInput> Function()? catalogLoader,
   StartedCatalogLoad? startedCatalog,
@@ -890,7 +809,6 @@ Future<void> _launchAlkionRuntime(
           CatalogLoadingApp(accent: settings.accent, locale: settings.locale),
         );
       },
-      connectionFactory: connection == null ? null : (_, _) => connection,
       preparedStore: preparedStore,
       catalogLoader: loader,
       syncRecord: syncRecord,
@@ -1064,8 +982,8 @@ final class RuntimeRecoveryHost implements RecoveryHost {
 
   /// Reopen after the runtime failed to close for a restore (nothing was
   /// restored). When the flush barrier itself refused, before any teardown,
-  /// the same runtime still works and is shown again (its Animus connection,
-  /// workout sender and recovery review stay closed until the next launch).
+  /// the same runtime still works and is shown again (its sync connection
+  /// stays closed until the next launch).
   /// Once teardown began, the close is retried and the app relaunched; a
   /// retry that fails again throws, which the screen shows as a retryable
   /// error. Never relaunches over a store this runtime still holds.
@@ -1097,15 +1015,6 @@ class AlkionApp extends StatelessWidget {
       providers: [
         Provider<LocalDatabase>.value(value: databaseOverride ?? runtime.store),
         Provider<RecoveryHost?>.value(value: recovery),
-        ListenableProvider<AnimusWorkoutSendPort?>.value(
-          value: runtime.workoutSender,
-        ),
-        ListenableProvider<AnimusRecoveryReviewPort?>.value(
-          value: runtime.recoveryReview,
-        ),
-        ChangeNotifierProvider<AnimusConnectionController?>.value(
-          value: runtime.animus,
-        ),
         ListenableProvider<SyncConnectionController?>.value(
           value: runtime.sync,
         ),

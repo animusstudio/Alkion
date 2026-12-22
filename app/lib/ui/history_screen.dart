@@ -26,7 +26,6 @@ import '../shell/session_launcher.dart';
 import '../catalog_ui/catalog_not_included.dart';
 import '../catalog_ui/catalog_picker.dart';
 import '../catalog_ui/catalog_scope.dart';
-import 'animus_workout_send.dart';
 import '../util/dates.dart';
 import '../util/group_by_week.dart';
 import '../widgets/fit_label.dart';
@@ -50,12 +49,9 @@ class HistoryScreen extends StatefulWidget {
   const HistoryScreen({
     super.key,
     @visibleForTesting this.sessions,
-    this.onOpenProfile,
     this.visibility,
     this.clock,
   });
-
-  final VoidCallback? onOpenProfile;
 
   /// The current time; [DateTime.now] when null (tests fix or move it).
   final DateTime Function()? clock;
@@ -386,7 +382,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
               SessionCard(
                 key: ValueKey(session.id),
                 session: session,
-                onOpenProfile: widget.onOpenProfile,
                 catalogMap: catalogMap,
                 catalogLoaded: catalogLoaded,
                 sessionRepo: _sessionRepo,
@@ -772,11 +767,9 @@ class SessionCard extends StatefulWidget {
     this.resumeState = SessionResumeState.none,
     this.onResume,
     this.onDeleted,
-    this.onOpenProfile,
     this.catalogLoaded = true,
   });
 
-  final VoidCallback? onOpenProfile;
   final HistorySessionRow session;
   final Map<String, Exercise> catalogMap;
 
@@ -1039,25 +1032,7 @@ class _SessionCardState extends State<SessionCard> {
         // ── The open workout, in place under its row ─────────────────────
         // Given nothing once closing, the fold keeps showing what the open
         // row last built until it has closed, whatever the row forgets.
-        Fold(
-          open: _expanded,
-          child: _expanded
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: AnimusWorkoutSendPanel(
-                        key: ValueKey('animus-send-${session.id}'),
-                        sessionId: session.id,
-                        onOpenProfile: widget.onOpenProfile,
-                      ),
-                    ),
-                    _openBody(),
-                  ],
-                )
-              : null,
-        ),
+        Fold(open: _expanded, child: _expanded ? _openBody() : null),
         // The row's hairline; an open workout ends with it instead.
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),

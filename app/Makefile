@@ -84,8 +84,7 @@ build:
 	$(FLUTTER) build linux --no-pub
 # The new sync connection (ALKION_SYNC=1, optional ALKION_SYNC_DEFAULT_SERVER):
 # Gradle reads ALKION_SYNC from the environment (INTERNET, cleartext and its
-# network security config), Dart gets the same defines. Off by default; never
-# together with the Animus build options (build-apk-animus and Gradle refuse).
+# network security config), Dart gets the same defines. Off by default.
 # The two values reach the shell only as environment variables, never as text
 # of a command: a hostile value cannot run inside the guard.
 export ALKION_SYNC ALKION_SYNC_DEFAULT_SERVER
@@ -94,7 +93,6 @@ define SYNC_CHECK
 @case "$${ALKION_SYNC}" in ''|0|1) ;; *) echo 'ALKION_SYNC must be 0 or 1.' >&2; exit 2 ;; esac
 @case "$${ALKION_SYNC_DEFAULT_SERVER}" in *[!A-Za-z0-9.:/_-]*) echo 'ALKION_SYNC_DEFAULT_SERVER holds characters outside an address.' >&2; exit 2 ;; esac
 @test -z "$${ALKION_SYNC_DEFAULT_SERVER}" -o "$${ALKION_SYNC}" = 1 || (echo 'ALKION_SYNC_DEFAULT_SERVER needs ALKION_SYNC=1.' >&2; exit 2)
-@test "$${ALKION_SYNC}" != 1 -o "$${ALKION_ANIMUS_NATIVE}$${ALKION_ANIMUS_PRIVATE_HTTP}$${ALKION_ANIMUS_LOOPBACK_HTTP}" = "" || (echo 'ALKION_SYNC=1 cannot be combined with the Animus connection options.' >&2; exit 2)
 endef
 build-apk:
 	@case "$(ALKION_FLAVOR)" in dev|supported) ;; *) echo 'ALKION_FLAVOR must be dev or supported.' >&2; exit 2 ;; esac
@@ -150,12 +148,9 @@ get-offline-update:
 	$(FLUTTER) pub get --offline
 
 # Explicit dependency changes only; normal bootstrap continues to enforce lock.
-.PHONY: get-online-update analyze-animus
+.PHONY: get-online-update
 get-online-update:
 	$(FLUTTER) pub get
-ANIMUS_ANALYZE_FILES ?= lib/animus test/animus
-analyze-animus:
-	$(DART) analyze $(ANIMUS_ANALYZE_FILES)
 
 # The sync reference server (a test and example tool); options in
 # docs/alkion/sync-reference-server.md, for example
@@ -163,38 +158,6 @@ analyze-animus:
 .PHONY: sync-reference-server
 sync-reference-server:
 	$(DART) run tool/sync_reference/main.dart $(SYNC_REFERENCE_ARGS)
-
-# Real synthetic provider/API opt-in. Input contains only the public client
-# configuration and a private test bridge; it never contains bearer credentials.
-.PHONY: test-animus-live
-test-animus-live:
-	@test -n "$${ANIMUS_LIVE_FIXTURE}" && test -f "$${ANIMUS_LIVE_FIXTURE}" || (echo 'Set private ANIMUS_LIVE_FIXTURE to a disposable live fixture contract.' >&2; exit 2)
-	$(FLUTTER) test --no-pub test/animus/live_connection_integration_test.dart --reporter expanded
-
-# Standalone plugin checkpoint; never launches the normal app or opens a store.
-.PHONY: build-animus-native-checkpoint-linux build-animus-native-checkpoint-android
-build-animus-native-checkpoint-linux:
-	@test -n "$(ANIMUS_NATIVE_CONFIG)" && test -f "$(ANIMUS_NATIVE_CONFIG)" || (echo 'Set ANIMUS_NATIVE_CONFIG to explicit disposable checkpoint JSON.' >&2; exit 2)
-	$(FLUTTER) build linux --debug --no-pub --target tool/animus_native_checkpoint.dart --dart-define-from-file="$(ANIMUS_NATIVE_CONFIG)"
-build-animus-native-checkpoint-android:
-	@test -n "$(ANIMUS_NATIVE_CONFIG)" && test -f "$(ANIMUS_NATIVE_CONFIG)" || (echo 'Set ANIMUS_NATIVE_CONFIG to explicit disposable checkpoint JSON.' >&2; exit 2)
-	@test -n "$${ANDROID_USER_HOME}" && test -f "$${ANDROID_USER_HOME}/debug.keystore" || (echo 'Set the existing disposable Android debug signer directory.' >&2; exit 2)
-	ALKION_ANIMUS_NATIVE=1 ALKION_ANIMUS_LOOPBACK_HTTP=1 $(FLUTTER) build apk --debug --no-pub --flavor dev --target-platform android-x64 --target tool/animus_native_checkpoint.dart --dart-define-from-file="$(ANIMUS_NATIVE_CONFIG)"
-
-# Public setup values only; never put credentials/tokens in a Dart define file.
-.PHONY: build-animus build-apk-animus
-ANIMUS_TARGET_PLATFORM ?= android-arm64
-build-animus:
-	@test -n "$(ANIMUS_CONFIG)" && test -f "$(ANIMUS_CONFIG)" || (echo 'Set ANIMUS_CONFIG to an explicit setup JSON file.' >&2; exit 2)
-	$(FLUTTER) build linux --debug --no-pub --dart-define-from-file="$(ANIMUS_CONFIG)"
-build-apk-animus:
-	@test "$(ALKION_SYNC)" != 1 || (echo 'ALKION_SYNC=1 cannot be combined with the Animus connection build.' >&2; exit 2)
-	@test -n "$(ANIMUS_CONFIG)" && test -f "$(ANIMUS_CONFIG)" || (echo 'Set ANIMUS_CONFIG to an explicit setup JSON file.' >&2; exit 2)
-	@test -n "$${ANDROID_USER_HOME}" && test -f "$${ANDROID_USER_HOME}/debug.keystore" || (echo 'Set the existing disposable Android debug signer directory.' >&2; exit 2)
-	@case "$(ANIMUS_PRIVATE_HTTP)" in ''|0|1) ;; *) echo 'ANIMUS_PRIVATE_HTTP must be 0 or 1.' >&2; exit 2 ;; esac
-	@case "$(ANIMUS_LOOPBACK_HTTP)" in ''|0|1) ;; *) echo 'ANIMUS_LOOPBACK_HTTP must be 0 or 1.' >&2; exit 2 ;; esac
-	@case "$(ANIMUS_TARGET_PLATFORM)" in android-arm64|android-x64) ;; *) echo 'ANIMUS_TARGET_PLATFORM must be android-arm64 or android-x64.' >&2; exit 2 ;; esac
-	ALKION_ANIMUS_NATIVE=1 ALKION_ANIMUS_PRIVATE_HTTP="$(ANIMUS_PRIVATE_HTTP)" ALKION_ANIMUS_LOOPBACK_HTTP="$(ANIMUS_LOOPBACK_HTTP)" $(FLUTTER) build apk --debug --no-pub --flavor dev --target-platform "$(ANIMUS_TARGET_PLATFORM)" --dart-define-from-file="$(ANIMUS_CONFIG)"
 
 # Isolated synthetic artwork checkpoint; does not open an Alkion store.
 .PHONY: build-character-body-preview stage-character-body verify-character-body

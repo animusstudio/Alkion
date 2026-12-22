@@ -454,13 +454,11 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
     expect(find.byKey(const Key('animus-sign-in-username')), findsOneWidget);
-    // The host's own end screens belong to the Animus connection; this
-    // screen shows how the sign-in ended.
+    // The host has no end screens; the sync screen shows how it ended.
     presenter.finish(AnimusSignInEnd.unsupported);
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
     expect(find.byKey(const Key('animus-sign-in-username')), findsNothing);
-    expect(find.text(l.animusSignInNeedsBrowser), findsNothing);
     expect(await answer, isA<AnimusSignInCancel>());
     await rig.close();
     expect(animusSignInPresenters.current, isNull);

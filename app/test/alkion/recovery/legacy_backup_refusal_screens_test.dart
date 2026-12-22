@@ -29,7 +29,7 @@ import '../../support/backup_proof.dart' as proof;
 import '../../support/move_aside_fixtures.dart';
 import '../domains/local_screen_harness.dart';
 import '../files/fake_documents.dart';
-import 'first_start_restore_test.dart' show openOfflineChoices;
+import 'first_start_restore_test.dart' show openFirstChoices;
 import 'legacy_backup_fixtures.dart';
 
 // Catalog send follow-ups D4, F6 to F8 (plan T4), on the screens. The legacy
@@ -347,7 +347,7 @@ void main() {
           ),
         ),
       );
-      await openOfflineChoices(tester);
+      await openFirstChoices(tester);
       final restore = find.byKey(const Key('first-restore'));
       await tester.ensureVisible(restore);
       await tester.pump();

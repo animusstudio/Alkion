@@ -60,27 +60,9 @@ void main() {
       ).firstMatch(gradle)!.group(1)!;
       expect(block, contains('src/syncConnection/AndroidManifest.xml'));
       expect(block, contains('src/syncConnection/res'));
-      // The placeholder keeps its old branches and the old default.
+      // The placeholder keeps its old default.
       expect(gradle, contains('else -> "@xml/network_security_config"'));
-      expect(
-        gradle,
-        contains(
-          'animusPrivateHttp -> "@xml/animus_private_http_network_security_config"',
-        ),
-      );
-      expect(
-        gradle,
-        contains(
-          'animusLoopbackHttp -> "@xml/animus_loopback_network_security_config"',
-        ),
-      );
-      // The Animus overlay and the release/profile guards are untouched.
-      expect(
-        gradle,
-        contains(
-          'sourceSets.getByName("dev").manifest.srcFile("src/animusConnection/AndroidManifest.xml")',
-        ),
-      );
+      // The release/profile guards are untouched.
       expect(
         gradle,
         contains('Release tasks require the opt-in local dev APK test route'),
@@ -89,12 +71,6 @@ void main() {
         gradle,
         contains(
           'Profile tasks require the opt-in local dev APK profile route',
-        ),
-      );
-      expect(
-        gradle,
-        contains(
-          'Private HTTP requires matching setup and only the explicit Dev/debug APK task',
         ),
       );
       expect(gradle, contains('"assembleDevDebug", ":app:assembleDevDebug"'));
@@ -137,18 +113,13 @@ void main() {
         gradle,
         contains('syncEnabled -> "@xml/sync_network_security_config"'),
       );
-      // Selected before the Animus private/loopback branches.
-      expect(
-        gradle.indexOf('syncEnabled -> "@xml/sync_network_security_config"'),
-        lessThan(gradle.indexOf('animusPrivateHttp -> "@xml/animus_private')),
-      );
     });
 
     test('the OIDC redirect activity is enabled for the flag', () {
       expect(
         gradle,
         contains(
-          'manifestPlaceholders["alkionAnimusEnabled"] = (animusEnabled || syncEnabled).toString()',
+          'manifestPlaceholders["alkionAnimusEnabled"] = syncEnabled.toString()',
         ),
       );
     });
@@ -165,61 +136,9 @@ void main() {
     });
   });
 
-  group('fail closed with the Animus connection options', () {
-    test('Gradle refuses the combination', () {
-      expect(
-        gradle,
-        contains(
-          'ALKION_SYNC=1 cannot be combined with the Animus connection options',
-        ),
-      );
-      expect(gradle, contains('!animusEnabled &&'));
-    });
-
-    test('build-apk-animus refuses ALKION_SYNC=1', () {
-      final r = _make('build-apk-animus', {'ALKION_SYNC': '1'});
-      expect(r.exitCode, 2);
-      expect(
-        r.stderr,
-        contains('cannot be combined with the Animus connection build'),
-      );
-    });
-
-    for (final entry in {
-      'build-apk': <String, String>{},
-      'build-apk-local-test-release': {'ALKION_LOCAL_RELEASE_TEST': '1'},
-      'build-apk-local-test-profile': {'ALKION_LOCAL_PROFILE_TEST': '1'},
-    }.entries) {
-      test('${entry.key} refuses ALKION_SYNC=1 with an Animus option', () {
-        final keyDir = Directory.systemTemp.createTempSync('alkion-sync-key');
-        addTearDown(() => keyDir.deleteSync(recursive: true));
-        File('${keyDir.path}/debug.keystore').writeAsStringSync('');
-        final r = _make(entry.key, {
-          'ALKION_SYNC': '1',
-          'ALKION_ANIMUS_NATIVE': '1',
-          'ANDROID_USER_HOME': keyDir.path,
-          'ANDROID_NDK_DIR': '/x',
-          ...entry.value,
-        });
-        expect(r.exitCode, 2);
-        expect(
-          r.stderr,
-          contains('cannot be combined with the Animus connection options'),
-        );
-      });
-    }
-
-    test('build-apk reports the combination and bad values clearly', () {
-      var r = _make('build-apk', {
-        'ALKION_SYNC': '1',
-        'ALKION_ANIMUS_NATIVE': '1',
-      });
-      expect(r.exitCode, 2);
-      expect(
-        r.stderr,
-        contains('cannot be combined with the Animus connection options'),
-      );
-      r = _make('build-apk', {'ALKION_SYNC': '2'});
+  group('the Makefile guards its inputs', () {
+    test('build-apk reports bad values clearly', () {
+      var r = _make('build-apk', {'ALKION_SYNC': '2'});
       expect(r.exitCode, 2);
       expect(r.stderr, contains('ALKION_SYNC must be 0 or 1'));
       r = _make('build-apk', {'ALKION_SYNC_DEFAULT_SERVER': 'http://a'});

@@ -200,11 +200,7 @@ class _AppShellState extends State<AppShell>
       visibility: _visible[1],
       clock: AppShell.clock,
     ),
-    HistoryScreen(
-      onOpenProfile: _openProfile,
-      visibility: _visible[2],
-      clock: AppShell.clock,
-    ),
+    HistoryScreen(visibility: _visible[2], clock: AppShell.clock),
     PlanScreen(
       key: _planKey,
       onStartDay: _start,

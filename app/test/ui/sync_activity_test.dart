@@ -8,7 +8,6 @@ import 'package:alkion/sync/scheduler.dart';
 import 'package:alkion/ui/sync/sync_activity.dart';
 import 'package:alkion/ui/sync/sync_activity_rows.dart';
 import 'package:alkion/ui/sync/sync_profile_section.dart';
-import 'package:alkion/ui/animus_connection_panel.dart';
 import 'package:alkion/ui/sync/sync_record_mark.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -603,7 +602,7 @@ void main() {
       await settle(tester);
       expect(find.byType(SyncNotesMark), findsNothing);
       expect(find.byKey(const Key('sync-activity-rows')), findsNothing);
-      expect(find.byType(AnimusConnectionPanel), findsOneWidget);
+      expect(find.byKey(const Key('sync-profile-group')), findsNothing);
 
       // A connection without a running engine: nothing either.
       sources.value = null;

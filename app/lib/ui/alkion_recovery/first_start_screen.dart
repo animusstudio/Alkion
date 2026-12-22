@@ -4,9 +4,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-import '../../animus/connection.dart';
-import '../../animus/config.dart';
-import '../../animus/contracts.dart';
 import '../../files/android_documents.dart';
 import '../../files/document_access.dart';
 import '../../identity/alkion_identity.dart';
@@ -23,7 +20,6 @@ import '../../widgets/alkion_brand.dart';
 import '../../widgets/alkion_entry_opening.dart';
 import '../../widgets/busy_row.dart';
 import '../../widgets/w_dialog.dart';
-import '../sync/animus_sign_in.dart';
 import '../export_failure.dart';
 import '../sync/sync_entry.dart';
 import '../sync/sync_sign_in_screen.dart';
@@ -38,13 +34,6 @@ class AlkionFirstStartApp extends StatelessWidget {
     required this.startLocal,
     required this.relaunch,
     this.documents,
-    this.prepareConnection,
-    this.abandonAuthentication,
-    this.confirmConnection,
-    this.hasLocalProfile,
-    this.continueOffline,
-    this.entryConfig,
-    this.entryMisconfigured = false,
     this.syncEntry,
   });
   final RestoreService service;
@@ -52,16 +41,9 @@ class AlkionFirstStartApp extends StatelessWidget {
   final Future<void> Function() startLocal;
   final Future<void> Function() relaunch;
   final DocumentAccess? documents;
-  final Future<AnimusConnectionController> Function()? prepareConnection;
-  final Future<void> Function()? abandonAuthentication;
-  final Future<void> Function()? confirmConnection;
-  final bool Function()? hasLocalProfile;
-  final Future<void> Function()? continueOffline;
-  final AnimusConfig? entryConfig;
-  final bool entryMisconfigured;
 
-  /// Only with the sync connection on: First page offers Start on this phone,
-  /// Sign in and Restore a backup.
+  /// First page offers Start on this phone, Sign in and Restore a backup.
+  /// Without it (a test) Sign in is not offered.
   final SyncEntry? syncEntry;
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -82,13 +64,6 @@ class AlkionFirstStartApp extends StatelessWidget {
       startLocal: startLocal,
       relaunch: relaunch,
       documents: documents,
-      prepareConnection: prepareConnection,
-      abandonAuthentication: abandonAuthentication,
-      confirmConnection: confirmConnection,
-      hasLocalProfile: hasLocalProfile,
-      continueOffline: continueOffline,
-      entryConfig: entryConfig,
-      entryMisconfigured: entryMisconfigured,
       syncEntry: syncEntry,
     ),
   );
@@ -102,13 +77,6 @@ class FirstStartScreen extends StatefulWidget {
     required this.startLocal,
     required this.relaunch,
     this.documents,
-    this.prepareConnection,
-    this.abandonAuthentication,
-    this.confirmConnection,
-    this.hasLocalProfile,
-    this.continueOffline,
-    this.entryConfig,
-    this.entryMisconfigured = false,
     this.syncEntry,
   });
   final RestoreService service;
@@ -116,13 +84,6 @@ class FirstStartScreen extends StatefulWidget {
   final Future<void> Function() startLocal;
   final Future<void> Function() relaunch;
   final DocumentAccess? documents;
-  final Future<AnimusConnectionController> Function()? prepareConnection;
-  final Future<void> Function()? abandonAuthentication;
-  final Future<void> Function()? confirmConnection;
-  final bool Function()? hasLocalProfile;
-  final Future<void> Function()? continueOffline;
-  final AnimusConfig? entryConfig;
-  final bool entryMisconfigured;
   final SyncEntry? syncEntry;
   @override
   State<FirstStartScreen> createState() => _FirstStartScreenState();
@@ -132,9 +93,6 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
   final _path = TextEditingController();
   late FreshRestoreState _state = widget.state;
   late final _documents = widget.documents ?? platformDocumentAccess();
-  int _authenticationEpoch = 0;
-  bool _offline = false;
-  AnimusConnectionController? _connection;
   bool _busy = false;
   bool _done = false;
 
@@ -149,7 +107,6 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
   @override
   void dispose() {
     widget.syncEntry?.controller.dispose();
-    _connection?.removeListener(_connectionChanged);
     _path.dispose();
     super.dispose();
   }
@@ -216,67 +173,6 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
     await widget.relaunch();
   });
 
-  void _connectionChanged() {
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _chooseOffline() async {
-    if (_busy || _done) return;
-    _authenticationEpoch++;
-    setState(() {
-      _busy = true;
-      _failure = null;
-    });
-    try {
-      if (widget.hasLocalProfile?.call() ?? false) {
-        final continueOffline = widget.continueOffline;
-        if (continueOffline == null) {
-          throw StateError('entry_continuation_unavailable');
-        }
-        await continueOffline();
-        _done = true;
-        return;
-      }
-      await widget.abandonAuthentication?.call();
-      _connection?.removeListener(_connectionChanged);
-      _connection = null;
-      if (mounted) setState(() => _offline = true);
-    } catch (_) {
-      if (mounted) setState(() => _failure = 'entry_abandon_failed');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _authenticate({bool signUp = false}) async {
-    if (_busy || _done || widget.prepareConnection == null) return;
-    final epoch = ++_authenticationEpoch;
-    setState(() {
-      _busy = true;
-      _failure = null;
-    });
-    try {
-      final connection = await widget.prepareConnection!();
-      if (!mounted) return;
-      _connection?.removeListener(_connectionChanged);
-      _connection = connection..addListener(_connectionChanged);
-      setState(() => _busy = false);
-      await connection.connect(
-        intent: signUp
-            ? AnimusAuthIntent.createAccount
-            : AnimusAuthIntent.signIn,
-      );
-    } catch (_) {
-      if (mounted && epoch == _authenticationEpoch) {
-        setState(() => _failure = 'entry_authentication_failed');
-      }
-    } finally {
-      if (mounted && epoch == _authenticationEpoch) {
-        setState(() => _busy = false);
-      }
-    }
-  }
-
   /// Sign in on the first page: the connection is made first, with nothing
   /// stored in a profile; Done then starts the profile with it.
   Future<void> _signInToServer() async {
@@ -318,50 +214,20 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
     }
   }
 
-  Future<void> _confirm() async {
-    if (_busy || _done || widget.confirmConnection == null) return;
-    setState(() {
-      _busy = true;
-      _failure = null;
-    });
-    try {
-      await widget.confirmConnection!();
-    } catch (_) {
-      if (mounted) setState(() => _failure = 'entry_confirmation_failed');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final pending = _state.pending;
     final tokens = context.tokens;
-    // With the sync connection on, the first page is the three choices, laid
-    // out like the offline step; Start new and Restore keep their actions.
-    final syncFirst = widget.syncEntry != null && _state.canStartLocal;
-    final offlineChoice = _offline && _state.canStartLocal;
-    final offline = _offline || !_state.canStartLocal || syncFirst;
+    // The first page is the three choices: Start on this phone, Sign in and
+    // Restore a backup. An interrupted restore shows its own step instead.
+    final firstPage = _state.canStartLocal;
     final failure = _failure == null
         ? null
         : recoveryErrorMessage(l, _failure!);
-    final connection = _connection;
-    final confirming =
-        connection?.state == AnimusConnectionState.awaitingConfirmation;
-    final account = connection?.identity;
-    final busy = _busy || (connection?.busy ?? false);
-    final signInAvailable =
-        widget.entryConfig != null &&
-        widget.prepareConnection != null &&
-        !widget.entryMisconfigured;
-    final signUpAvailable =
-        signInAvailable && widget.entryConfig!.supportsAccountCreation;
+    final busy = _busy;
     return PopScope(
-      canPop: !busy && !offlineChoice,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && !busy) setState(() => _offline = false);
-      },
+      canPop: !_busy,
       child: Scaffold(
         backgroundColor: tokens.bg,
         body: WorkoutCanvas(
@@ -370,10 +236,6 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
               enabled: _state.canStartLocal,
               child: LayoutBuilder(
                 builder: (context, constraints) => SingleChildScrollView(
-                  // A new step starts at its heading instead of inheriting the
-                  // previous step's footer position. Picker cancellation keeps
-                  // this key, so it preserves the current offline position.
-                  key: ValueKey(offline),
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
                       minHeight: constraints.maxHeight,
@@ -393,31 +255,6 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                // The in-app sign-in screens; registered
-                                // before the first Connect.
-                                if (widget.syncEntry == null)
-                                  AnimusSignInHost(
-                                    child: const SizedBox.shrink(),
-                                  ),
-                                if (offlineChoice) ...[
-                                  Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: TextButton.icon(
-                                      key: const Key('first-offline-back'),
-                                      style: TextButton.styleFrom(
-                                        minimumSize: const Size(48, 48),
-                                      ),
-                                      onPressed: busy
-                                          ? null
-                                          : () => setState(
-                                              () => _offline = false,
-                                            ),
-                                      icon: const AlkionIcon(AlkionGlyph.back),
-                                      label: Text(l.commonBack),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 16),
-                                ],
                                 const Align(
                                   alignment: Alignment.centerLeft,
                                   child: AlkionBrandLockup(
@@ -426,17 +263,12 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 40),
-                                if (offlineChoice || syncFirst)
-                                  const Spacer(flex: 2),
+                                if (firstPage) const Spacer(flex: 2),
                                 Semantics(
                                   header: true,
                                   child: Text(
                                     !_state.canStartLocal
                                         ? l.alkionRestoreInterruptedTitle
-                                        : syncFirst
-                                        ? l.alkionEntryTitle
-                                        : offline
-                                        ? l.alkionOfflineTitle
                                         : l.alkionEntryTitle,
                                     style: WorkoutType.display(
                                       size: 32,
@@ -451,13 +283,11 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                                       ? _state.canComplete
                                             ? l.alkionFirstResumeBody
                                             : l.alkionFirstReselectBody
-                                      : syncFirst
+                                      : widget.syncEntry != null
                                       ? l.syncFirstBody
-                                      // Without sign-in the entry step
-                                      // does not mention it.
-                                      : offline || !signInAvailable
-                                      ? l.alkionFirstStartBody
-                                      : l.alkionEntryBody,
+                                      // Without sign-in the page does not
+                                      // mention it.
+                                      : l.alkionFirstStartBody,
                                   style: WorkoutType.body(
                                     size: 16,
                                     color: tokens.dim,
@@ -476,24 +306,21 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                                       ),
                                     ),
                                 ],
-                                if (_failure != null) ...[
+                                if (failure != null) ...[
                                   const SizedBox(height: 12),
                                   Semantics(
                                     liveRegion: true,
                                     child: Text(
-                                      offline
-                                          ? l.alkionRestoreFailedBody(
-                                              failure!.message,
-                                            )
-                                          : l.alkionEntryFailed,
+                                      l.alkionRestoreFailedBody(
+                                        failure.message,
+                                      ),
                                       style: WorkoutType.body(
                                         size: 14,
                                         color: tokens.danger,
                                       ),
                                     ),
                                   ),
-                                  if ((offline ? failure?.details : null)
-                                      case final details?)
+                                  if (failure.details case final details?)
                                     RecoveryErrorDetails(details),
                                 ],
                                 if (_progress != null)
@@ -502,156 +329,7 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                                     key: const Key('first-restore-progress'),
                                   ),
                                 const SizedBox(height: 24),
-                                if (!offline) ...[
-                                  if (connection != null) ...[
-                                    Semantics(
-                                      liveRegion: true,
-                                      child: Text(
-                                        animusEntryStatus(l, connection),
-                                        key: const Key('first-animus-status'),
-                                        style: WorkoutType.body(
-                                          size: 14,
-                                          color: tokens.text,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 16),
-                                  ] else if (widget.entryMisconfigured) ...[
-                                    // Unconfigured sign-in is simply absent;
-                                    // a broken configuration still says that
-                                    // local workouts work.
-                                    Text(
-                                      l.animusMisconfigured,
-                                      key: const Key(
-                                        'first-animus-unavailable',
-                                      ),
-                                      style: WorkoutType.body(
-                                        size: 14,
-                                        color: tokens.dim,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 16),
-                                  ],
-                                  if (confirming && account != null) ...[
-                                    Text(
-                                      l.animusAccount,
-                                      style: WorkoutType.body(
-                                        size: 12,
-                                        color: tokens.dim,
-                                      ),
-                                    ),
-                                    if (account.displayName
-                                        case final String name
-                                        when name.isNotEmpty)
-                                      Text(
-                                        name,
-                                        style: WorkoutType.body(
-                                          size: 16,
-                                          color: tokens.text,
-                                        ),
-                                      ),
-                                    Text(
-                                      '${account.issuer}\n${account.subject}',
-                                      key: const Key('first-animus-account'),
-                                      style: WorkoutType.body(
-                                        size: 12,
-                                        color: tokens.dim,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    Text(
-                                      l.animusDataSpace,
-                                      style: WorkoutType.body(
-                                        size: 12,
-                                        color: tokens.dim,
-                                      ),
-                                    ),
-                                    Text(
-                                      connection!.dataSpaceId ?? '',
-                                      key: const Key('first-animus-space'),
-                                      style: WorkoutType.body(
-                                        size: 14,
-                                        color: tokens.text,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 16),
-                                    Text(
-                                      l.animusConfirmBody,
-                                      style: WorkoutType.body(
-                                        size: 14,
-                                        color: tokens.dim,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 16),
-                                    FilledButton(
-                                      key: const Key('first-animus-confirm'),
-                                      style: FilledButton.styleFrom(
-                                        minimumSize: const Size(48, 56),
-                                      ),
-                                      onPressed: busy ? null : _confirm,
-                                      child: Text(l.animusConfirm),
-                                    ),
-                                    TextButton(
-                                      key: const Key('first-animus-cancel'),
-                                      style: TextButton.styleFrom(
-                                        minimumSize: const Size(48, 48),
-                                      ),
-                                      onPressed: _busy
-                                          ? null
-                                          : _cancelAuthentication,
-                                      child: Text(l.commonCancel),
-                                    ),
-                                  ] else if (signInAvailable) ...[
-                                    FilledButton(
-                                      key: const Key('first-animus-sign-in'),
-                                      style: FilledButton.styleFrom(
-                                        minimumSize: const Size(48, 56),
-                                      ),
-                                      onPressed: busy ? null : _authenticate,
-                                      child: Text(l.alkionEntrySignIn),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    TextButton(
-                                      key: const Key('first-animus-sign-up'),
-                                      style: TextButton.styleFrom(
-                                        minimumSize: const Size(48, 48),
-                                      ),
-                                      onPressed: busy || !signUpAvailable
-                                          ? null
-                                          : () => _authenticate(signUp: true),
-                                      child: Text(l.alkionEntryJoin),
-                                    ),
-                                    if (!signUpAvailable)
-                                      Text(
-                                        l.alkionEntrySignupUnavailable,
-                                        textAlign: TextAlign.center,
-                                        style: WorkoutType.body(
-                                          size: 12,
-                                          color: tokens.dim,
-                                        ),
-                                      ),
-                                    if (connection?.busy ?? false)
-                                      TextButton(
-                                        key: const Key('first-animus-cancel'),
-                                        style: TextButton.styleFrom(
-                                          minimumSize: const Size(48, 48),
-                                        ),
-                                        onPressed: _busy
-                                            ? null
-                                            : _cancelAuthentication,
-                                        child: Text(l.commonCancel),
-                                      ),
-                                  ],
-                                  const SizedBox(height: 32),
-                                  const Spacer(),
-                                  _offlineAction(
-                                    l,
-                                    tokens,
-                                    // With no sign-in, it is the one action
-                                    // and carries the primary style.
-                                    primary: !signInAvailable,
-                                  ),
-                                ] else ...[
+                                ...[
                                   if (_state.canStartLocal)
                                     FilledButton(
                                       key: const Key('first-start-local'),
@@ -676,13 +354,10 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                                               await widget.startLocal();
                                               _done = true;
                                             }),
-                                      child: Text(
-                                        syncFirst
-                                            ? l.syncStartOnPhone
-                                            : l.alkionFirstStartLocal,
-                                      ),
+                                      child: Text(l.syncStartOnPhone),
                                     ),
-                                  if (syncFirst) ...[
+                                  if (firstPage &&
+                                      widget.syncEntry != null) ...[
                                     const SizedBox(height: 12),
                                     OutlinedButton(
                                       key: const Key('first-sync-sign-in'),
@@ -741,11 +416,7 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
                                         minimumSize: const Size(48, 56),
                                       ),
                                       onPressed: busy ? null : _restore,
-                                      child: Text(
-                                        syncFirst
-                                            ? l.syncRestoreBackup
-                                            : l.alkionFirstRestoreTitle,
-                                      ),
+                                      child: Text(l.syncRestoreBackup),
                                     ),
                                   ],
                                   if (_state.canStartLocal) ...[
@@ -766,40 +437,6 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
           ),
         ),
       ),
-    );
-  }
-
-  /// "Use without an account" (or "Continue without an account" for an
-  /// existing profile): a quiet text action under sign-in, or the primary
-  /// button when sign-in is not offered.
-  Widget _offlineAction(
-    AppLocalizations l,
-    WorkoutTokens tokens, {
-    required bool primary,
-  }) {
-    const key = Key('first-go-offline');
-    final onPressed = _busy ? null : _chooseOffline;
-    final label = Text(
-      (widget.hasLocalProfile?.call() ?? false)
-          ? l.alkionEntryContinueOffline
-          : l.alkionEntryOffline,
-    );
-    if (primary) {
-      return FilledButton(
-        key: key,
-        style: FilledButton.styleFrom(minimumSize: const Size(48, 56)),
-        onPressed: onPressed,
-        child: label,
-      );
-    }
-    return TextButton(
-      key: key,
-      style: TextButton.styleFrom(
-        minimumSize: const Size(48, 56),
-        foregroundColor: tokens.text,
-      ),
-      onPressed: onPressed,
-      child: label,
     );
   }
 
@@ -842,56 +479,4 @@ class _FirstStartScreenState extends State<FirstStartScreen> {
           ),
         ),
       );
-
-  Future<void> _cancelAuthentication() async {
-    if (_busy) return;
-    _authenticationEpoch++;
-    setState(() => _busy = true);
-    try {
-      await widget.abandonAuthentication?.call();
-      _connection?.removeListener(_connectionChanged);
-      _connection = null;
-    } catch (_) {
-      if (mounted) setState(() => _failure = 'entry_abandon_failed');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
 }
-
-String animusEntryStatus(
-  AppLocalizations l,
-  AnimusConnectionController c,
-) => switch (c.state) {
-  AnimusConnectionState.disabled => l.alkionEntryUnavailable,
-  AnimusConnectionState.misconfigured => l.animusMisconfigured,
-  AnimusConnectionState.disconnected =>
-    c.issue == AnimusConnectionIssue.serverSignOutUnconfirmed
-        ? l.animusSignOutUnconfirmed
-        : l.animusDisconnected,
-  AnimusConnectionState.authenticating =>
-    c.browserSignIn ? l.animusAuthenticating : l.animusSignInRunning,
-  AnimusConnectionState.awaitingConfirmation => l.animusAwaitingConfirmation,
-  AnimusConnectionState.verifying => l.animusVerifying,
-  AnimusConnectionState.verified => l.animusVerified,
-  AnimusConnectionState.accessDenied => l.animusAccessDenied,
-  AnimusConnectionState.cancelled => l.animusCancelled,
-  AnimusConnectionState.timedOut => l.animusSignInTimedOut,
-  AnimusConnectionState.unavailable => switch (c.issue) {
-    AnimusConnectionIssue.secureStorageUnavailable =>
-      l.animusSecureStorageUnavailable,
-    AnimusConnectionIssue.accountChanged => l.animusAccountChanged,
-    AnimusConnectionIssue.differentAccount => l.animusDifferentAccount,
-    AnimusConnectionIssue.sessionExpired => l.animusSessionExpired,
-    AnimusConnectionIssue.offline => l.animusOffline,
-    AnimusConnectionIssue.timeout => l.animusTimeout,
-    AnimusConnectionIssue.serviceUnavailable => l.animusServiceUnavailable,
-    AnimusConnectionIssue.verificationUnavailable =>
-      l.animusVerificationUnavailable,
-    AnimusConnectionIssue.invalidResponse ||
-    AnimusConnectionIssue.invalidAuthentication => l.animusInvalidResponse,
-    AnimusConnectionIssue.signInRefused => l.animusSignInRefusedStatus,
-    AnimusConnectionIssue.signInUnsupported => l.animusSignInUnsupportedStatus,
-    _ => l.animusUnavailable,
-  },
-};
