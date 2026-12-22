@@ -4,6 +4,7 @@ import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/sync/bodies/all_formats.dart';
 import 'package:alkion/sync/bodies/record_body_support.dart'
     show catalogExerciseWireId;
+import 'package:alkion/sync/engine/body_format.dart';
 import 'package:alkion/sync/engine/sync_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -70,6 +71,38 @@ void main() {
     ])
       table: await p.store.getAll('SELECT * FROM $table ORDER BY rowid'),
   };
+
+  test('restoring a version from before a superset takes the item out of it, '
+      'also when that revision names no such column', () async {
+    final a = await phone(await serve());
+    final curl = await seedCatalogExercise(
+      a.store,
+      bundle,
+      SyntheticVariant.curl,
+    );
+    final day = await catalogDay(a.store, 'Synthetic day', curl);
+    final item =
+        (await a.store.getAll('SELECT id FROM day_template_items')).single['id']
+            as String;
+    final dayRef = LocalRef(a.store.profileId, RecordKind.trainingDay, day);
+    final itemRef = LocalRef(a.store.profileId, RecordKind.trainingSlot, item);
+    await rawEdit(a.store, dayRef, LocalActionKind.planEdit, [
+      (itemRef, {'superset_id': 'x', 'target_drops': 2}, false),
+    ]);
+    final changed = (await a.row('day_template_items', item))!;
+    expect((changed['superset_id'], changed['target_drops']), ('x', 2));
+    final restored = await a.formats
+        .firstWhere((f) => f.localKind == SyncLocalKind.trainingDay)
+        .restoreOwn(day, [
+          SyncOwnRevision(
+            LocalRevision('trainingSlot', item, changed['revision'] as int),
+            1,
+          ),
+        ]);
+    expect(restored, isTrue);
+    final back = (await a.row('day_template_items', item))!;
+    expect((back['superset_id'], back['target_drops']), (null, null));
+  });
 
   group('weekday', () {
     test('a stored Monday to Sunday travels as ISO 1 to 7 and comes back as '

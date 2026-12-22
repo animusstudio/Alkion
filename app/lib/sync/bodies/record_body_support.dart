@@ -16,6 +16,7 @@ import '../../domain/catalog_execution.dart';
 import '../../domain/evidence.dart' show OperationInstant, localBytes;
 import '../../domain/local_action.dart';
 import '../../store/local_store.dart';
+import '../../store/schema.dart' show supersetsColumns;
 import '../engine/body_format.dart';
 import '../engine/canonical_json.dart';
 import '../engine/sync_storage.dart' show LocalRevision;
@@ -776,13 +777,12 @@ Future<bool> restoreOwnRows(
             if (history == null) {
               throw const StoreException('revision_conflict');
             }
-            revision = await writeRowIfChanged(
-              tx,
-              ref,
-              stored,
-              _payloadFields(history['payload_bytes']),
-              deleted: history['deleted'] == 1,
-            );
+            revision = await writeRowIfChanged(tx, ref, stored, {
+              // A revision that names none of them had none.
+              for (final column in supersetsColumns)
+                if (stored.containsKey(column)) column: null,
+              ..._payloadFields(history['payload_bytes']),
+            }, deleted: history['deleted'] == 1);
           }
           if (revision == null) continue;
           wrote = true;

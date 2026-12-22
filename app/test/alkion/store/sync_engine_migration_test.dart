@@ -26,9 +26,8 @@ void main() {
     final registry = syncEngineSchemaRegistry();
     final nine = storageFootprintSchemaRegistry();
     expect(syncEngineVersion, 10);
-    expect(currentSchemaVersion, syncEngineVersion);
     expect(reservedMigrationIds[10], 'sync-engine');
-    expect(remoteRecoverySchemaRegistry().latestVersion, 10);
+    expect(registry.latestVersion, 10);
     expect(
       [
         for (final m in registry.migrations.take(9))
@@ -320,7 +319,11 @@ void main() {
         },
       );
       await using(
-        LocalStore.open(profile: at, expectedProfileId: at.profileId),
+        LocalStore.open(
+          profile: at,
+          expectedProfileId: at.profileId,
+          schema: syncEngineSchemaRegistry(),
+        ),
         (store) async {
           expect(await version(store), 10);
           final after = await coveredTableDigests(store);

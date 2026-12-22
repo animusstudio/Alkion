@@ -60,13 +60,11 @@ class ProgressRepository {
               (a, b) => compareCatalogLoad(a, b) >= 0 ? a : b,
             );
             final display = top.load.displayDouble;
-            final known = values
-                .where((value) => value.load.displayDouble?.isFinite == true)
-                .toList();
-            final volume = known.fold<double>(
-              0,
-              (sum, value) => sum + value.load.displayDouble! * value.reps,
-            );
+            // The weight counts the drops of a set; its top and PR do not.
+            final known = [
+              for (final value in values) ?catalogLiftedKg(value.evidence),
+            ];
+            final volume = known.fold<double>(0, (sum, kg) => sum + kg);
             final isPr =
                 !unreadable &&
                 previousBest != null &&

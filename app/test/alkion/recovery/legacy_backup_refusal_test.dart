@@ -251,8 +251,12 @@ void main() {
         final restored = await proof.openStore(caseDir);
         try {
           expect(
-            (await proof.coveredOf(restored)).digest(excluding: _lineage),
-            built.clean.verified.facts.state.digest(excluding: _lineage),
+            proof
+                .beforeSupersets(await proof.coveredOf(restored))
+                .digest(excluding: _lineage),
+            proof
+                .beforeSupersets(built.clean.verified.facts.state)
+                .digest(excluding: _lineage),
           );
         } finally {
           await restored.close();
@@ -291,8 +295,12 @@ void main() {
         final restored = await proof.openStore(caseDir);
         try {
           expect(
-            (await proof.coveredOf(restored)).digest(excluding: _lineage),
-            built.clean.verified.facts.state.digest(excluding: _lineage),
+            proof
+                .beforeSupersets(await proof.coveredOf(restored))
+                .digest(excluding: _lineage),
+            proof
+                .beforeSupersets(built.clean.verified.facts.state)
+                .digest(excluding: _lineage),
           );
         } finally {
           await restored.close();
@@ -328,8 +336,12 @@ void main() {
         final restored = await proof.openStore(caseDir);
         try {
           expect(
-            (await proof.coveredOf(restored)).digest(excluding: _lineage),
-            built.clean.verified.facts.state.digest(excluding: _lineage),
+            proof
+                .beforeSupersets(await proof.coveredOf(restored))
+                .digest(excluding: _lineage),
+            proof
+                .beforeSupersets(built.clean.verified.facts.state)
+                .digest(excluding: _lineage),
           );
         } finally {
           await restored.close();

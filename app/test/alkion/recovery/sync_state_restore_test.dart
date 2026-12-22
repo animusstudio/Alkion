@@ -168,7 +168,7 @@ void main() {
   }
 
   test('E-A33: a backup made at schema 9 (with a connection record of the '
-      'flag build) restores; the profile opens at 10 unconnected, with its '
+      'flag build) restores; the profile opens unconnected, with its '
       'settings seeded and its finish times derived', () async {
     final source = await Directory(p.join(temp.path, 'v9')).create();
     final store = await openAt(source, 9);
@@ -197,7 +197,10 @@ void main() {
     );
     final restored = await proof.openStore(target);
     try {
-      expect((await restored.get('PRAGMA user_version')).values.single, 10);
+      expect(
+        (await restored.get('PRAGMA user_version')).values.single,
+        currentSchemaVersion,
+      );
       expect(await LocalSyncConnectionRecords(restored).load(), isNull);
       expect(
         (await _rows(
@@ -216,41 +219,45 @@ void main() {
     }
   });
 
-  test('a schema-9 backup restored over the same profile after its '
-      'migration finds no newer work in what migration 10 derived', () async {
-    final source = await Directory(p.join(temp.path, 'same')).create();
-    var store = await openAt(source, 9);
-    final BackupReceipt receipt;
-    try {
-      await seedSyncProfile(store);
-      receipt = await backup(store, 'same');
-    } finally {
-      await store.close();
-    }
-    store = await proof.openStore(source);
-    final CoveredState previous;
-    try {
-      expect(await _rows(store, 'sync_setting_revisions'), isNotEmpty);
-      previous = await proof.coveredOf(store);
-    } finally {
-      await store.close();
-    }
-    final outcome = await RestoreService(
-      proof.supportRootOf(source),
-      workDirectory: temp,
-    ).restore(File(receipt.path));
-    expect(outcome.mode, RestoreMode.replace);
-    expect(outcome.reconciliation['newer_work'], 'none');
-    expect(
-      proof.restoreViolations(
-        backup: receipt.verified.facts.state,
-        previous: previous,
-        restored: await restoredState(source, outcome),
-        intent: outcome.intent,
-      ),
-      isEmpty,
-    );
-  });
+  // Supersets and drop sets A5: the columns migration 11 adds are no work
+  // either.
+  for (final version in const [8, 9, 10]) {
+    test('a schema-$version backup restored over the same profile after its '
+        'migration finds no newer work in what the migrations added', () async {
+      final source = await Directory(p.join(temp.path, 'same')).create();
+      var store = await openAt(source, version);
+      final BackupReceipt receipt;
+      try {
+        await seedSyncProfile(store);
+        receipt = await backup(store, 'same');
+      } finally {
+        await store.close();
+      }
+      store = await proof.openStore(source);
+      final CoveredState previous;
+      try {
+        expect(await _rows(store, 'sync_setting_revisions'), isNotEmpty);
+        previous = await proof.coveredOf(store);
+      } finally {
+        await store.close();
+      }
+      final outcome = await RestoreService(
+        proof.supportRootOf(source),
+        workDirectory: temp,
+      ).restore(File(receipt.path));
+      expect(outcome.mode, RestoreMode.replace);
+      expect(outcome.reconciliation['newer_work'], 'none');
+      expect(
+        proof.restoreViolations(
+          backup: receipt.verified.facts.state,
+          previous: previous,
+          restored: await restoredState(source, outcome),
+          intent: outcome.intent,
+        ),
+        isEmpty,
+      );
+    });
+  }
 
   test('a schema-9 backup restored over the same profile keeps for review '
       'a finish time a server record brought since: no operation of the '
@@ -308,7 +315,7 @@ void main() {
     );
   });
 
-  test('E11: a backup at 10 of a connected profile carries no sync state '
+  test('E11: a backup of a connected profile carries no sync state '
       'and no connection record; restored fresh or over the profile, it '
       'starts unconnected with the user\'s data, settings history, origins '
       'and finish times intact', () async {
@@ -342,7 +349,7 @@ void main() {
     }
     // What the backup carries.
     final state = receipt.verified.facts.state;
-    expect(receipt.verified.userVersion, 10);
+    expect(receipt.verified.userVersion, currentSchemaVersion);
     for (final table in syncStateTables) {
       expect(state.tables[table], isEmpty, reason: table);
     }

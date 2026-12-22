@@ -7,6 +7,7 @@ import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/identity/alkion_profile.dart';
 import 'package:alkion/store/local_store.dart';
+import 'package:alkion/store/schema.dart' show SchemaRegistry;
 import 'package:alkion/store/sync_tables.dart';
 import 'package:alkion/sync/adapters/http_sync_api.dart';
 import 'package:alkion/sync/adapters/store_sync_storage.dart';
@@ -1034,22 +1035,41 @@ final class Phone {
     ReferenceServer server, {
     List<SyncBodyFormat<LocalTransaction>> Function(LocalStore store) formats =
         standInFormats,
+    SchemaRegistry? schema,
   }) async {
     final root = await Directory.systemTemp.createTemp('alkion-sync-engine-');
-    final profile = await AlkionProfile.open(
-      supportRoot: Directory('${root.path}/dev.animusstudio.alkion.dev'),
-    );
-    final store = await LocalStore.open(
-      profile: profile,
-      expectedProfileId: profile.profileId,
-    );
+    final store = await _openStore(root, schema);
     final phone = Phone._(root, store, server, formats);
     phone.restart();
     return phone;
   }
 
+  static Future<LocalStore> _openStore(
+    Directory root,
+    SchemaRegistry? schema,
+  ) async {
+    final profile = await AlkionProfile.open(
+      supportRoot: Directory('${root.path}/dev.animusstudio.alkion.dev'),
+    );
+    return LocalStore.open(
+      profile: profile,
+      expectedProfileId: profile.profileId,
+      schema: schema,
+    );
+  }
+
+  /// Closes the store and opens it at the current schema, as an app update
+  /// does.
+  Future<void> updateApp() async {
+    await transport.close();
+    await store.close();
+    store = await _openStore(root, null);
+    storage = StoreSyncStorage(store);
+    restart();
+  }
+
   final Directory root;
-  final LocalStore store;
+  LocalStore store;
   ReferenceServer server;
   final List<SyncBodyFormat<LocalTransaction>> Function(LocalStore) _formats;
 

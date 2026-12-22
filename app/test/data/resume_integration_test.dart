@@ -21,6 +21,7 @@ import 'package:alkion/shell/session_launcher.dart';
 import 'package:alkion/util/dates.dart';
 
 import '../support/catalog_rows.dart';
+import '../support/finished_catalog_workout.dart' show loadAndReps;
 
 /// Resume contracts against the real standalone SQLite store: stable workout
 /// identity, immutable authored revisions/outbox, and baselines that exclude
@@ -886,12 +887,13 @@ void main() {
           workoutRevision: await workoutRevision(),
           setId: 's2',
           setRevision: logged['s2']!.localRevision!,
+          // With a drop, which the resume brings back (supersets A2).
           evidence: syntheticSetEvidence(
             'bench',
             '97.5',
             '6',
             selection: benchSelection,
-          ),
+          ).withDrops([loadAndReps('77.50', '5')]),
         ),
       );
       final t1 = (await repo.setsForSession(
@@ -930,6 +932,10 @@ void main() {
       expect(bench.workingSets.map((s) => s.id), ['s1', 's2', 's3']);
       expect(syntheticLoadOf(bench.workingSets[1]), '97.5');
       expect(bench.workingSets[1].catalog!.metrics['repetitions']!.raw, '6');
+      expect(
+        bench.workingSets[1].catalog!.drops.single['reported_load']!.raw,
+        '77.50',
+      );
       // In a catalog workout a set added in History comes back done, as a
       // run of its own after the workout's blocks, in its set's context.
       final history = d.blocks.last;

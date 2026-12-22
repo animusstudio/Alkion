@@ -1,8 +1,10 @@
 import '../domain/local_action.dart';
 import '../domain/evidence.dart';
 import '../domain/catalog_execution.dart';
+import '../domain/supersets.dart';
 import 'catalog_execution_repository.dart';
 import '../store/local_store.dart';
+import '../store/schema.dart' show supersetsColumns;
 import '../util/calendar_keys.dart';
 import 'exercise_repository.dart';
 import 'models.dart';
@@ -163,6 +165,8 @@ Map<String, Object?> slotDraftFields(SlotDraft d) {
     'target_rir_low': d.rirLow,
     'target_rir_high': d.rirHigh,
     'rir_policy': d.rirPolicy,
+    'superset_id': d.supersetId,
+    'target_drops': d.targetDrops,
     if (d.catalog != null) ...{
       'tracking_context_id': d.catalog!.contextId,
       'catalog_selection_bytes': localBytes(d.catalog!.toJson()),
@@ -188,6 +192,32 @@ Map<String, Object?> slotDraftFields(SlotDraft d) {
               key: values[key],
         }
       : values;
+}
+
+/// The `superset_id` each of the day's submitted [slots] is saved with, by
+/// slot ID: the submitted one, or the one of its row in [stored] when the
+/// submit does not change it. An ID that forms no superset is not saved.
+Map<Object, String> _savedSupersets(
+  List<Map<String, dynamic>> slots,
+  Map<Object?, Map<String, dynamic>> stored,
+) {
+  String? submitted(Map<String, dynamic> slot) {
+    final fields = slot['fields'] as Map;
+    final id = fields.containsKey('superset_id')
+        ? fields['superset_id']
+        : stored[slot['id']]?['superset_id'];
+    return id is String ? id : null;
+  }
+
+  final supersets = readSupersets(
+    slots,
+    block: (slot) => slot['id'] as Object,
+    supersetId: submitted,
+  );
+  return {
+    for (final MapEntry(:key, :value) in supersets.byBlock.entries)
+      key: value.id,
+  };
 }
 
 class DayTemplateRepository {
@@ -509,6 +539,8 @@ class DayTemplateRepository {
       if (slots.map((s) => s['id']).toSet().length != slots.length) {
         throw const StoreException('ambiguous_reference');
       }
+      final storedSlots = {for (final row in existing) row['id']: row};
+      final supersets = _savedSupersets(slots, storedSlots);
       for (final slot in slots) {
         final ref = LocalRef(
           tx.profileId,
@@ -533,7 +565,12 @@ class DayTemplateRepository {
           'day_template_id': a.target.id,
           'position': slot['position'],
           'is_template': 0,
+          'superset_id': supersets[slot['id']],
         });
+        // A slot that uses neither column is written as before they existed.
+        for (final key in supersetsColumns) {
+          if (values[key] == null && old?[key] == null) values.remove(key);
+        }
         final ex = await tx.record(
           LocalRef(
             tx.profileId,

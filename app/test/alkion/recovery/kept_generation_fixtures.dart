@@ -227,7 +227,11 @@ void expectOnlyAdopted(
   expect(after.keys.toSet(), {...before.keys, ...added});
   for (final table in before.keys) {
     if (table == 'local_state' || ignoring.contains(table)) continue;
-    expect(after[table], before[table], reason: table);
+    expect(
+      [for (final row in after[table]!) _withoutUnusedColumns(row)],
+      [for (final row in before[table]!) _withoutUnusedColumns(row)],
+      reason: table,
+    );
   }
   final was = localStateRows(before), now = localStateRows(after);
   expect(now.keys, unorderedEquals(was.keys));
@@ -238,6 +242,17 @@ void expectOnlyAdopted(
     expect(now[key], stamped, reason: key);
   }
 }
+
+/// An exact [row] without the columns migration 11 adds where they hold
+/// nothing (as `proof.withoutUnusedColumns`).
+Map<String, String> _withoutUnusedColumns(Map<String, String> row) => {
+  for (final MapEntry(:key, :value) in row.entries)
+    if (!supersetsColumns.any(
+      (column) =>
+          (key == column || key == 'typeof($column)') && row[column] == 'NULL',
+    ))
+      key: value,
+};
 
 /// The `local_state` generations, by kind and key.
 Map<String, int> stamps(ExactTables tables) => {

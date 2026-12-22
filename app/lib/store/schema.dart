@@ -4,9 +4,9 @@ import 'package:crypto/crypto.dart';
 /// Forward IDs are reserved: 1 foundation, 2 domain adapters, 3 workout,
 /// 4 flexible prescriptions, 5 catalog execution, 6 remote recovery,
 /// 7 remote attachment release, 8 compatibility view removal, 9 storage
-/// footprint, 10 sync engine. Migration statements and resulting shapes for
-/// IDs 1–9 remain frozen.
-const currentSchemaVersion = 10;
+/// footprint, 10 sync engine, 11 supersets and drop sets. Migration
+/// statements and resulting shapes for IDs 1–10 remain frozen.
+const currentSchemaVersion = 11;
 const alkionApplicationId = 0x414C4B31;
 const reservedMigrationIds = {
   2: 'domains',
@@ -18,6 +18,7 @@ const reservedMigrationIds = {
   8: 'compat-view-removal',
   9: 'storage-footprint',
   10: 'sync-engine',
+  11: 'supersets-drop-sets',
 };
 
 const foundationDomainTables = [
@@ -416,7 +417,7 @@ final class SchemaRegistry {
             r'^[0-9a-f]{64}$',
           ).hasMatch(migrations[i].expectedSchemaDigest)) {
         throw const FormatException(
-          'Contiguous qualified migration IDs 1–10 required',
+          'Contiguous qualified migration IDs 1–11 required',
         );
       }
     }
@@ -978,6 +979,49 @@ SchemaRegistry syncEngineSchemaRegistry() => SchemaRegistry(
   ],
 );
 
+/// The version that adds supersets and planned drops (supersets and drop sets
+/// S5): three nullable columns. It changes no row. The drops a set has lie in
+/// its evidence and need no column.
+const supersetsVersion = 11;
+
+const supersetsMigrationStatements = [
+  'ALTER TABLE day_template_items ADD COLUMN superset_id TEXT',
+  'ALTER TABLE day_template_items ADD COLUMN target_drops INTEGER',
+  'ALTER TABLE sets ADD COLUMN superset_id TEXT',
+];
+
+/// The columns migration 11 adds. A row that uses none is written without
+/// them, so a revision payload may leave them out: absent is null.
+const supersetsColumns = {'superset_id', 'target_drops'};
+
+final _supersetsSchemaStatements = [
+  for (final sql in _syncEngineSchemaStatements)
+    if (sql.startsWith('CREATE TABLE day_template_items '))
+      sql.replaceFirst(
+        'FOREIGN KEY(profile_id,day_template_id)',
+        'superset_id TEXT, target_drops INTEGER, FOREIGN KEY(profile_id,day_template_id)',
+      )
+    else if (sql.startsWith('CREATE TABLE sets '))
+      sql.replaceFirst(
+        'FOREIGN KEY(profile_id,session_id)',
+        'superset_id TEXT, FOREIGN KEY(profile_id,session_id)',
+      )
+    else
+      sql,
+];
+
+/// Version 11: every migration, ending with supersets and planned drops.
+SchemaRegistry supersetsSchemaRegistry() => SchemaRegistry(
+  forward: [
+    ...syncEngineSchemaRegistry().migrations.skip(1),
+    ForwardMigration(
+      version: supersetsVersion,
+      statements: supersetsMigrationStatements,
+      expectedSchemaDigest: schemaSqlDigest(_supersetsSchemaStatements),
+    ),
+  ],
+);
+
 /// The production registry, kept under its historical name for its callers:
 /// the full chain at [currentSchemaVersion].
-SchemaRegistry remoteRecoverySchemaRegistry() => syncEngineSchemaRegistry();
+SchemaRegistry remoteRecoverySchemaRegistry() => supersetsSchemaRegistry();

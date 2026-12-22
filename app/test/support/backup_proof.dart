@@ -41,6 +41,20 @@ Future<LocalStore> openStore(
 Future<CoveredState> coveredOf(LocalStore store) =>
     store.readTransaction((tx) => readCoveredState((sql) => tx.getAll(sql)));
 
+/// [row] without the columns migration 11 adds where they hold nothing: the
+/// row as a store before that migration holds it.
+Map<String, Object?> withoutUnusedColumns(Map<String, Object?> row) => {
+  for (final MapEntry(:key, :value) in row.entries)
+    if (value != null || !supersetsColumns.contains(key)) key: value,
+};
+
+/// [state] with each row as [withoutUnusedColumns] gives it, to compare a
+/// migrated profile with what it was.
+CoveredState beforeSupersets(CoveredState state) => CoveredState({
+  for (final MapEntry(key: table, value: rows) in state.tables.entries)
+    table: [for (final row in rows) withoutUnusedColumns(row)],
+}, state.keys);
+
 Uint8List _bytes(String text) => Uint8List.fromList(utf8.encode(text));
 
 /// One stored record written the way a selected source projection is: a
@@ -398,7 +412,9 @@ List<String> restoreViolations({
           if (!notWork(row)) previous.rowKey(table, row): row,
       };
       String strip(Map<String, Object?> row) => _canon(
-        table == 'local_state' ? ({...row}..remove('generation')) : row,
+        withoutUnusedColumns(
+          table == 'local_state' ? ({...row}..remove('generation')) : row,
+        ),
       );
       for (final e in after.entries) {
         final isLineage = switch (table) {
