@@ -81,11 +81,27 @@ Proposed on 2026-12-22; the ruler (D10) and the stronger live header added the s
 | T2 Ruler | Done | `bba7f1d1`, the same fixes, `0a296e76`, `e138e5f9` | PASS with findings, fixed |
 | T3 Today hero | Done | `8c28a418`, `70d4716a`, `e152de21`, `20eec975` | PASS with findings, fixed |
 | T4 Waves | Done | `3caa90ae`, `95031fb5`, `9b69dbea`, `28b3ebe9` | PASS with findings, fixed |
-| T5 Phone record | Open | | |
-| T6 Docs | Done but for the T5 record | | docs only |
+| T5 Phone record | Done, with the gaps below | `be44306f` built | |
+| T6 Docs | Done | | docs only |
 
 - `make -C app test` at `be44306f`: 5,904 passed, 3 skipped, 0 failed. `make -C app analyze`: no issues. `make -C app format`: no change. The re-check of the last fixes (`e35139a3..be44306f`): PASS.
 - Beyond the plan: the ruler could show one value and log its neighbour when it was stopped in mid-move (`646c70fd`, `0a296e76`); and a warm-up is not compared with the last working set.
 - Accepted: at 320 x 568 dp and text scale 2.0, +30s and Skip start partly below the live header; accent text in a light theme with a non-default accent reads at 3.8:1 to 4.2:1 over the brightest dot (A8 covers the default accent); battery saver switched on while the app is open counts from the next resume.
 
-Next: T5 on the owner's phone (the see-through figure or `ALKION_FIGURE_FADE=1`, and 10, 5 or 2 steps a second), then the two build switches become plain values and the unused `WCard` goes.
+### Phone record, 2026-12-22
+
+The owner's phone at 120 Hz, charging, thermal status normal; release-mode builds of `a8ee89a4` (before) and `be44306f` (after: ten steps a second, see-through figure), swapped in place and driven by one script that taps, waits and reads the frame times on the phone.
+
+| Frames in the 120 ms settle, median of 6 | Progress | History | Today | Plan | Profile |
+| --- | --- | --- | --- | --- | --- |
+| Before | 14 | 14 | 10 | 10 | 12.5 |
+| After | 15 | 15 | 12 | 11 | 13.5 |
+
+- Frame gaps over 12.5 ms in six slow drags, before and after: Today 83 of 213 and 65 of 234; History 4 of 284 and 4 of 280; Plan 19 of 272 and 39 of 270 (one run each).
+- The live list with two exercises: 25 of 480 gaps over 12.5 ms, with no "before" to compare with.
+- At rest, untouched: ten frames a second. The app uses about 16 % of one core on Today and 19 % in the live workout, SurfaceFlinger about 10 % and 14 % more; before, about 1 % and 1 % on Today. Two thirds of the app's share is the raster thread. The cores idle at low clocks, so this is a share of time, not of full power.
+- Seen: the figure on the waves without seams; the running hero's figure appears after the minimise ends; the ruler's numbers change without a jump; a discarded test workout leaves the history unchanged.
+- D7: no fallback needed, since no tab change draws fewer frames.
+- Not done: rest was measured for 25 to 45 seconds, not five minutes; battery drain (the phone was charging); battery saver; the light theme on the phone.
+
+Next: the owner's look at it in real use, battery included. Then the two build switches become plain values and the unused `WCard` goes.

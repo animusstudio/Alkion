@@ -22,8 +22,11 @@ reviews per task are in the plan's task state.
   the brightest dot, and reduced motion holds the waves still (A8); the ruler's labels change
   without a jump, its marks are real values, the unit shows once, and the change since last
   time is shown for working sets only (A10, A11).
-- Limits: host only. The phone record (A9), the native body figure on the waves and the
-  recovery of a lost image on resume are not checked yet.
+- On the owner's phone, release-mode builds before and after: no tab change draws fewer
+  frames (A9); figures, method and gaps are in the plan's phone record. The waves cost about
+  16 % of one low-clocked core at rest on Today.
+- Limits: battery drain, battery saver, the light theme on a device, the live list against
+  the build before, and the recovery of a lost image on resume are not checked.
 
 ## Live workout fixes from the first real workout: host checks, 2026-12-21
 
