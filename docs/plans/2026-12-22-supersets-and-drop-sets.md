@@ -149,13 +149,13 @@ rules, and all of them held. Fixed: when a waiting round goes on and when it end
 three exercises (S8); the order of an exercise's sets after an Undo (S7); last time's drop
 counts whole or not at all (S10); a set added in History, then Resume (S14). For the last one
 Finish gives the section its own ID, instead of a move as proposed, because moving the
-superset past that section does the same harm.
+superset past that section does the same harm. Third look, at the changes of `2433ef91`: PASS.
 
 ## Task state
 
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
-| Design review | Findings fixed, second look pending | | FINDINGS on `03b87bd2` |
+| Design review | Done | `945317c6`, `2433ef91` | FINDINGS on `03b87bd2` and `945317c6`, PASS on `2433ef91` |
 | T1 Stored data and counting | Not started | | |
 | T2 Order, rounds, rest, drops | Not started | | |
 | T3 Live workout screen | Not started | | |
@@ -164,4 +164,4 @@ superset past that section does the same harm.
 | T6 Sync | Not started | | |
 | T7 Records and the phone | Not started | | |
 
-Next: the second look at the changed parts, then the owner's answers and approval.
+Next: the owner's answers to O1 to O6 and the approval.
