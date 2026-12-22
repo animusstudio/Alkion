@@ -40,16 +40,15 @@ jobs:
         run: make -C app test-bundles-check FLUTTER=flutter DART=dart
 
   # The suite runs as 24 bundles, one compile each (app/tool/test_bundles.dart),
-  # eight to a job, side by side; shard 1 also runs the isolated files. The
-  # tests take about 3 minutes per job on a 4-core machine; allow for setup and
-  # the first compile on top.
+  # six to a job, three side by side on a 4-core machine; shard 1 also runs the
+  # isolated files. Allow for setup and the first compile on top of the tests.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     name: test (bundle ${{ matrix.shard }})
     steps:
       - uses: actions/checkout@v5
