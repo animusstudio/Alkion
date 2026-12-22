@@ -19,8 +19,11 @@ import '../theme/motion.dart';
 /// records its extent during its own layout and starts animations only outside
 /// layout.
 class CatalogFloatingHeader extends StatefulWidget {
-  const CatalogFloatingHeader({super.key, required this.child});
+  const CatalogFloatingHeader({super.key, this.fill, required this.child});
 
+  /// Painted behind the header only while it lies over the list. At the top
+  /// of the list the page behind it shows, like behind the rest of the list.
+  final Color? fill;
   final Widget child;
 
   @override
@@ -52,6 +55,7 @@ class _CatalogFloatingHeaderState extends State<CatalogFloatingHeader>
     return _FloatingHeaderSliver(
       snap: _snap,
       position: Scrollable.maybeOf(context)?.position,
+      fill: widget.fill,
       child: widget.child,
     );
   }
@@ -61,21 +65,25 @@ class _FloatingHeaderSliver extends SingleChildRenderObjectWidget {
   const _FloatingHeaderSliver({
     required this.snap,
     required this.position,
+    required this.fill,
     super.child,
   });
 
   final AnimationController snap;
   final ScrollPosition? position;
+  final Color? fill;
 
   @override
   _RenderFloatingHeader createRenderObject(BuildContext context) =>
-      _RenderFloatingHeader(snap: snap, position: position);
+      _RenderFloatingHeader(snap: snap, position: position)..fill = fill;
 
   @override
   void updateRenderObject(
     BuildContext context,
     _RenderFloatingHeader renderObject,
-  ) => renderObject.position = position;
+  ) => renderObject
+    ..position = position
+    ..fill = fill;
 }
 
 class _RenderFloatingHeader extends RenderSliverSingleBoxAdapter {
@@ -87,6 +95,13 @@ class _RenderFloatingHeader extends RenderSliverSingleBoxAdapter {
 
   final AnimationController _snap;
   ScrollPosition? _position;
+
+  Color? _fill;
+  set fill(Color? value) {
+    if (value == _fill) return;
+    _fill = value;
+    markNeedsPaint();
+  }
 
   /// The child's main-axis size from the latest layout.
   double _extent = 0;
@@ -237,4 +252,23 @@ class _RenderFloatingHeader extends RenderSliverSingleBoxAdapter {
   @override
   double childMainAxisPosition(RenderBox child) =>
       math.min(0, geometry!.paintExtent - _extent);
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final fill = _fill, child = this.child, geometry = this.geometry;
+    // The part of the list's own room for the header that has scrolled away
+    // is what the header covers.
+    if (fill != null &&
+        child != null &&
+        geometry != null &&
+        geometry.visible &&
+        geometry.paintExtent > geometry.layoutExtent) {
+      final top = childMainAxisPosition(child);
+      context.canvas.drawRect(
+        (offset + Offset(0, top)) & child.size,
+        Paint()..color = fill,
+      );
+    }
+    super.paint(context, offset);
+  }
 }

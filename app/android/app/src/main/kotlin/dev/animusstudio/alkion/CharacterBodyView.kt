@@ -133,6 +133,8 @@ internal class CharacterBodyView(
             if (r - l != or - ol || b - t != ob - ot) invalidatePick()
         }
         container.addView(web, FrameLayout.LayoutParams(-1, -1))
+        // Always see-through: Flutter paints what the figure sits on, a
+        // surface's colour or the page with its moving background.
         web.setBackgroundColor(Color.TRANSPARENT)
         web.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         web.isVerticalScrollBarEnabled = false
@@ -297,8 +299,6 @@ internal class CharacterBodyView(
             if (value == null) { result.error("invalid_display", "Invalid body display state", null); return@setMethodCallHandler }
             if (display?.toString() != value.toString()) invalidatePick()
             display = value
-            val background = value.getJSONArray("background")
-            web.setBackgroundColor(Color.rgb(background.getInt(0), background.getInt(1), background.getInt(2)))
             sendDisplay()
             result.success(null)
         }

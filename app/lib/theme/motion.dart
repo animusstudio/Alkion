@@ -68,8 +68,8 @@ class Motion {
   /// its content replaces it, so it never flashes.
   static const skeletonMinimum = Duration(microseconds: 6 * _tickMicros);
 
-  /// How often the ambient canvas phase advances.
-  static const ambientStep = Duration(milliseconds: 250);
+  /// The time between two steps of the background's waves.
+  static const waveStep = Duration(milliseconds: 100);
 
   /// Not an animation's length: the longest that motion running on tickers
   /// alone, with no pointer down, keeps the display at its highest rate. A
@@ -82,10 +82,6 @@ class Motion {
 
   /// The fade of the native character view when its state changes.
   static const bodyFadeCurve = Curves.easeOutCubic;
-
-  /// Owner-requested canvas material: eight seconds per smooth half-cycle.
-  static const ambientCycle = Duration(seconds: 16);
-  static const ambientCurve = Curves.easeInOutSine;
 
   /// One pass of the glyph skeleton's loading band, 42 [tick]s. It runs only
   /// while a real load is pending.

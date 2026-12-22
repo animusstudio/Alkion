@@ -1,340 +1,156 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
-import 'package:alkion/theme/tokens.dart';
-import 'package:alkion/theme/typography.dart';
 import 'package:alkion/theme/workout_canvas.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/pixel_capture.dart';
+import '../support/wave_canvas.dart';
 
-// The canvas draws the same pixels as it did with one rectangle per grid
-// square (the painters as they were at 75e47f41, copied below), for the dot
-// grid and the glyph field, at two sizes, two pixel ratios and both themes;
-// a change of any input repaints it; a covered canvas is not painted.
+// What the canvas draws, dot by dot, against the field written out in Dart:
+// the shape, the threshold, the three levels of a dot, the strength over the
+// height, and the page colour between the dots.
 
 const _subject = Key('subject');
-const _reference = Key('reference');
 
-WorkoutTokens _tokens(Brightness brightness) => brightness == Brightness.dark
-    ? WorkoutTokens.dark(accents[0])
-    : WorkoutTokens.light(accents[0]);
+double _mod(double v, double by) => v - (v / by).floorToDouble() * by;
+double _permute(double v) => _mod((34 * v + 10) * v, 289);
 
-/// The canvas under test above the reference at the same size, each in its
-/// own repaint boundary, so one tree holds both and the canvas keeps its
-/// state across input changes.
-Widget _pair({
-  required Size size,
-  required Brightness brightness,
-  required bool ambient,
-  required _Pictures ascii,
-  TextDirection direction = TextDirection.ltr,
-  ValueListenable<bool>? covered,
-}) {
-  final tokens = _tokens(brightness);
-  return MediaQuery(
-    data: const MediaQueryData(),
-    child: Theme(
-      data: ThemeData(extensions: [tokens]),
-      child: Directionality(
-        textDirection: direction,
-        child: Align(
-          alignment: Alignment.topLeft,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              RepaintBoundary(
+double _corner(double i, double j, double x, double y) {
+  final h = _permute(_permute(_mod(i, 289)) + _mod(j, 289)).round();
+  return (h & 1 == 1 ? x : -x) + (h & 2 == 2 ? y : -y);
+}
+
+double _noise(double x, double y) {
+  final i = x.floorToDouble(), j = y.floorToDouble();
+  final a = x - i, b = y - j;
+  double fade(double t) => t * t * t * (t * (t * 6 - 15) + 10);
+  double mix(double p, double q, double t) => p + (q - p) * t;
+  return mix(
+    mix(_corner(i, j, a, b), _corner(i + 1, j, a - 1, b), fade(a)),
+    mix(
+      _corner(i, j + 1, a, b - 1),
+      _corner(i + 1, j + 1, a - 1, b - 1),
+      fade(a),
+    ),
+    fade(b),
+  );
+}
+
+double _waves(double x, double y) =>
+    _noise(x, y).abs() +
+    .5 * _noise(x * 2.1, y * 2.1).abs() +
+    .25 * _noise(x * 4.3, y * 4.3).abs();
+
+const _order = [
+  [0, 32, 8, 40, 2, 34, 10, 42],
+  [48, 16, 56, 24, 50, 18, 58, 26],
+  [12, 44, 4, 36, 14, 46, 6, 38],
+  [60, 28, 52, 20, 62, 30, 54, 22],
+  [3, 35, 11, 43, 1, 33, 9, 41],
+  [51, 19, 59, 27, 49, 17, 57, 25],
+  [15, 47, 7, 39, 13, 45, 5, 37],
+  [63, 31, 55, 23, 61, 29, 53, 21],
+];
+
+/// The share of the ink in the dot at ([column], [row]).
+double _dot(int column, int row, int rows, double cell, WaveLevel level) {
+  final t = WaveField.position;
+  final strength = level.strengthAt(row / rows);
+  final x = column * cell / 230, y = row * cell / 230;
+  final warp = 1.1 * _waves(x + .6 * t, y - .35 * t);
+  final wave =
+      (1.25 * _waves(x + warp - .2 * t, y + warp) - .22) *
+      (.35 + .65 * strength);
+  if (wave <= (_order[row % 8][column % 8] + .5) / 64) return 0;
+  return strength *
+      (wave > .55
+          ? 1
+          : wave > .3
+          ? .75
+          : .5);
+}
+
+void main() {
+  const size = Size(207, 303);
+  for (final (level, brightness, dpr, before) in [
+    (WaveLevel.home, Brightness.dark, 1.0, null),
+    (WaveLevel.home, Brightness.light, 2.625, null),
+    (WaveLevel.live, Brightness.dark, 2.625, null),
+    (WaveLevel.page, Brightness.dark, 3.0, null),
+    // From a pixel ratio with as many dots, as far apart, but smaller.
+    (WaveLevel.home, Brightness.dark, 1.25, 1.249),
+  ]) {
+    testWidgets('${level.name} ${brightness.name} @$dpr draws the field', (
+      tester,
+    ) async {
+      await installWaves(tester);
+      final tokens = tokensOf(brightness);
+      Widget subject(double dpr) => MediaQuery(
+        data: MediaQueryData(devicePixelRatio: dpr),
+        child: Theme(
+          data: ThemeData(extensions: [tokens]),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: RepaintBoundary(
                 key: _subject,
                 child: SizedBox.fromSize(
                   size: size,
                   child: WorkoutCanvas(
-                    ambient: ambient,
-                    covered: covered,
+                    level: level,
                     child: const SizedBox.expand(),
                   ),
                 ),
               ),
-              RepaintBoundary(
-                key: _reference,
-                child: SizedBox.fromSize(
-                  size: size,
-                  child: ColoredBox(
-                    color: tokens.bg,
-                    child: Stack(
-                      fit: StackFit.passthrough,
-                      children: [
-                        Positioned.fill(
-                          child: FadeTransition(
-                            opacity: AlwaysStoppedAnimation(
-                              ambient ? .018 : .25,
-                            ),
-                            child: RepaintBoundary(
-                              child: CustomPaint(
-                                painter: ambient
-                                    ? _ReferenceAscii(tokens.text, ascii)
-                                    : _ReferenceDots(tokens.grid),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox.expand(),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
-    ),
-  );
-}
-
-void _view(WidgetTester tester, Size size, double pixelRatio) {
-  tester.view.devicePixelRatio = pixelRatio;
-  tester.view.physicalSize = Size(size.width, size.height * 2) * pixelRatio;
-  addTearDown(tester.view.reset);
-}
-
-Future<void> _expectEqual(
-  WidgetTester tester,
-  double pixelRatio,
-  String reason,
-) async {
-  final actual = await boundaryBytes(tester, find.byKey(_subject), pixelRatio);
-  final expected = await boundaryBytes(
-    tester,
-    find.byKey(_reference),
-    pixelRatio,
-  );
-  expectSameBytes(actual, expected, reason: reason);
-}
-
-void main() {
-  const sizes = [Size(412, 915), Size(320, 568)];
-  const ratios = [1.0, 2.625];
-
-  for (final ambient in [false, true]) {
-    final variant = ambient ? 'glyph field' : 'dot grid';
-    for (final size in sizes) {
-      for (final ratio in ratios) {
-        for (final brightness in Brightness.values) {
-          testWidgets('$variant ${size.width.round()}x${size.height.round()} '
-              '@$ratio ${brightness.name}: pixels equal the reference', (
-            tester,
-          ) async {
-            final ascii = _Pictures();
-            addTearDown(ascii.dispose);
-            _view(tester, size, ratio);
-            await tester.pumpWidget(
-              _pair(
-                size: size,
-                brightness: brightness,
-                ambient: ambient,
-                ascii: ascii,
-              ),
-            );
-            await _expectEqual(tester, ratio, '$variant $size $ratio');
-            await tester.pumpWidget(const SizedBox());
-          });
-        }
-      }
-    }
-  }
-
-  testWidgets('every input change repaints the canvas', (tester) async {
-    final ascii = _Pictures();
-    addTearDown(ascii.dispose);
-    var size = sizes[0];
-    var ratio = 2.625;
-    var brightness = Brightness.dark;
-    var ambient = false;
-    var direction = TextDirection.ltr;
-    State? state;
-    Future<void> step(String reason) async {
-      _view(tester, size, ratio);
-      await tester.pumpWidget(
-        _pair(
-          size: size,
-          brightness: brightness,
-          ambient: ambient,
-          ascii: ascii,
-          direction: direction,
         ),
       );
-      final current = tester.state(find.byType(WorkoutCanvas));
-      expect(current, same(state ?? current), reason: '$reason: same canvas');
-      state = current;
-      await _expectEqual(tester, ratio, reason);
-    }
-
-    await step('start');
-    size = sizes[1];
-    await step('size');
-    ratio = 1;
-    await step('pixel ratio');
-    brightness = Brightness.light;
-    await step('theme');
-    direction = TextDirection.rtl;
-    await step('text direction');
-    ambient = true;
-    await step('ambient on');
-    brightness = Brightness.dark;
-    await step('ambient theme');
-    size = sizes[0];
-    await step('ambient size');
-    ratio = 2.625;
-    await step('ambient pixel ratio');
-    ambient = false;
-    await step('ambient off');
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('a covered canvas is not painted and shows again unchanged', (
-    tester,
-  ) async {
-    final ascii = _Pictures();
-    addTearDown(ascii.dispose);
-    final covered = ValueNotifier(false);
-    addTearDown(covered.dispose);
-    const size = Size(320, 568);
-    const ratio = 2.0;
-    _view(tester, size, ratio);
-    await tester.pumpWidget(
-      _pair(
-        size: size,
-        brightness: Brightness.dark,
-        ambient: false,
-        ascii: ascii,
-        covered: covered,
-      ),
-    );
-    final material = find.descendant(
-      of: find.byType(WorkoutCanvas),
-      matching: find.byType(RepaintBoundary),
-    );
-    final layer = tester.renderObject<RenderRepaintBoundary>(material);
-    final offstage = tester.renderObject<RenderOffstage>(
-      find.descendant(
-        of: find.byType(WorkoutCanvas),
-        matching: find.byType(Offstage),
-      ),
-    );
-    expect(offstage.offstage, isFalse);
-    expect(layer.debugLayer!.attached, isTrue);
-    await _expectEqual(tester, ratio, 'shown');
-
-    // The recorded grid, to tell a reused layer from a repainted one.
-    ui.Picture? picture() =>
-        (layer.debugLayer!.firstChild! as PictureLayer).picture;
-    final recorded = picture();
-    expect(recorded, isNotNull);
-
-    covered.value = true;
-    await tester.pump();
-    expect(offstage.offstage, isTrue);
-    expect(layer.debugLayer!.attached, isFalse, reason: 'not composited');
-    final bg = _tokens(Brightness.dark).bg;
-    final bytes = await boundaryBytes(tester, find.byKey(_subject), ratio);
-    for (var i = 0; i < bytes.length; i += 4) {
-      if (bytes[i] != (bg.r * 255).round() ||
-          bytes[i + 1] != (bg.g * 255).round() ||
-          bytes[i + 2] != (bg.b * 255).round()) {
-        fail('pixel ${i ~/ 4} is not the background');
+      if (before != null) await tester.pumpWidget(subject(before));
+      await tester.pumpWidget(subject(dpr));
+      final bytes = await boundaryBytes(tester, find.byKey(_subject), dpr);
+      final stride = (size.width * dpr).ceil();
+      Color at(int x, int y) {
+        final i = (y * stride + x) * 4;
+        return Color.fromARGB(255, bytes[i], bytes[i + 1], bytes[i + 2]);
       }
-    }
 
-    covered.value = false;
-    await tester.pump();
-    expect(offstage.offstage, isFalse);
-    expect(layer.debugLayer!.attached, isTrue);
-    expect(
-      picture(),
-      same(recorded),
-      reason: 'the kept layer is shown again, not repainted',
-    );
-    await _expectEqual(tester, ratio, 'shown again');
-    await tester.pumpWidget(const SizedBox());
-  });
-}
-
-// ── The painters as they were at 75e47f41 ───────────────────────────────────
-
-class _ReferenceDots extends CustomPainter {
-  const _ReferenceDots(this.color);
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color;
-    for (double y = 0; y < size.height; y += 24) {
-      for (double x = 0; x < size.width; x += 24) {
-        canvas.drawRect(Rect.fromLTWH(x, y, 1.5, 1.5), paint);
+      final pitch = (3 * dpr).round(), dot = (2 * dpr).round();
+      final columns = (size.width * dpr / pitch).ceil();
+      final rows = (size.height * dpr / pitch).ceil();
+      final peak = brightness == Brightness.dark
+          ? level.peak
+          : math.min(level.peak, .07);
+      var dots = 0, wrong = 0, lit = 0;
+      for (var row = 0; row < rows - 1; row++) {
+        for (var column = 0; column < columns - 1; column++) {
+          final share = _dot(column, row, rows, pitch / dpr, level);
+          final color = Color.alphaBlend(
+            tokens.text.withValues(alpha: share * peak),
+            tokens.bg,
+          );
+          bool matches(Color shown) =>
+              (shown.r - color.r).abs() < .012 &&
+              (shown.g - color.g).abs() < .012 &&
+              (shown.b - color.b).abs() < .012;
+          final x = column * pitch, y = row * pitch;
+          dots++;
+          if (share > 0) lit++;
+          // The dot's first and last pixels.
+          if (!matches(at(x, y)) || !matches(at(x + dot - 1, y + dot - 1))) {
+            wrong++;
+          }
+          // The page between the dots.
+          expect(at(x + dot, y), tokens.bg);
+          expect(at(x, y + pitch - 1), tokens.bg);
+        }
       }
-    }
+      expect(lit, greaterThan(dots ~/ 20));
+      // A value on a threshold may fall either way in the shader's floats.
+      expect(wrong, lessThan(dots ~/ 200));
+      await tester.pumpWidget(const SizedBox());
+    });
   }
-
-  @override
-  bool shouldRepaint(_ReferenceDots oldDelegate) => oldDelegate.color != color;
-}
-
-/// The reference glyph field's recordings, disposed when a test ends.
-class _Pictures {
-  final _all = <ui.Picture>[];
-
-  void dispose() {
-    for (final picture in _all) {
-      picture.dispose();
-    }
-  }
-}
-
-/// The glyph field, recorded on every paint (the canvas holds the same
-/// recording per size, colour and font generation).
-class _ReferenceAscii extends CustomPainter {
-  _ReferenceAscii(this.color, this._pictures);
-
-  final Color color;
-  final _Pictures _pictures;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final recorder = ui.PictureRecorder();
-    final target = Canvas(recorder);
-    final glyphs = [
-      for (final glyph in ['.', ':', '+', '/', r'\'])
-        TextPainter(
-          text: TextSpan(
-            text: glyph,
-            style: WorkoutType.mono(size: 10, color: color),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout(),
-    ];
-    final columns = math.min(24, (size.width / 28).ceil());
-    final rows = math.min(36, (size.height / 28).ceil());
-    for (var y = 0; y < rows; y++) {
-      for (var x = 0; x < columns; x++) {
-        if ((x * 7 + y * 11) % 5 > 1) continue;
-        final wave = math.sin(y * .32) * 10;
-        glyphs[(x + y * 3) % glyphs.length].paint(
-          target,
-          Offset(12 + x * 28 + wave, 10 + y * 28.0),
-        );
-      }
-    }
-    for (final glyph in glyphs) {
-      glyph.dispose();
-    }
-    final picture = recorder.endRecording();
-    _pictures._all.add(picture);
-    canvas.drawPicture(picture);
-  }
-
-  @override
-  bool shouldRepaint(_ReferenceAscii oldDelegate) => oldDelegate.color != color;
 }

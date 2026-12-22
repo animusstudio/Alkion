@@ -8,6 +8,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../data/body_workload.dart';
+import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../widgets/glyph_loading.dart';
 import '../widgets/settle.dart';
@@ -611,15 +612,22 @@ class _CharacterBodyState extends State<CharacterBody>
       return Stack(
         fit: StackFit.expand,
         children: [
+          // The native view is see-through: on the page the waves show behind
+          // the figure, any other surface needs its own colour there.
           if (_supported)
-            // The native view loads hidden under an opaque cover in the
-            // canvas background with a feathered glyph box over the whole
-            // canvas, then both dissolve away; hybrid composition keeps this
-            // Flutter overlay above the platform view.
+            ColoredBox(
+              color: widget.background == context.tokens.bg
+                  ? Colors.transparent
+                  : widget.background,
+            ),
+          if (_supported)
+            // The native view has no fill of its own. It loads hidden behind
+            // a feathered glyph box over the whole canvas, which then
+            // dissolves away; hybrid composition keeps this Flutter overlay
+            // above the platform view.
             GlyphReveal(
               loading: _status == CharacterBodyStatus.loading,
               shape: GlyphRevealShape.wave,
-              cover: widget.background,
               highlight: widget.neutral,
               // The key predates the plain box; other tests find it by name.
               skeleton: GlyphSkeleton.box(

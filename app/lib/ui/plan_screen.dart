@@ -77,11 +77,7 @@ String planEyebrow(AppLocalizations l, int? dayCount) =>
 ///
 /// [_activeTab] tracks 'split' | 'exercises' while at the list level.
 class PlanScreen extends StatefulWidget {
-  const PlanScreen({super.key, this.onEditorChanged, this.onStartDay});
-
-  /// Lets the shell pause decorative work behind fully opaque editors and
-  /// day views.
-  final ValueChanged<bool>? onEditorChanged;
+  const PlanScreen({super.key, this.onStartDay});
 
   /// Starts (or resumes) a workout from a day's view; null hides Start.
   final ValueChanged<DayTemplate>? onStartDay;
@@ -136,7 +132,6 @@ class PlanScreenState extends State<PlanScreen> {
     setState(
       () => _editor = _EditorRoute(kind: kind, id: id, editing: editing),
     );
-    widget.onEditorChanged?.call(true);
   }
 
   /// The view's Edit: replaces [view] with an editor for the same day, with
@@ -157,7 +152,6 @@ class PlanScreenState extends State<PlanScreen> {
   void _closeEditor(_EditorRoute route) {
     if (!identical(_editor, route)) return;
     setState(() => _editor = null);
-    widget.onEditorChanged?.call(false);
   }
 
   /// Leaves [route] one level: an editor opened from a view shows that view
@@ -247,12 +241,17 @@ class PlanScreenState extends State<PlanScreen> {
 
   // ── Header ────────────────────────────────────────────────────────────────
 
+  /// The tab's own pages show the canvas; the day view and the editors cover
+  /// it below the status bar.
+  Color _pageFill(WorkoutTokens tokens) =>
+      _editor == null ? Colors.transparent : tokens.bg;
+
   Widget _buildHeader(BuildContext context, WorkoutTokens tokens) {
     final l = AppLocalizations.of(context);
     final topPad = MediaQuery.paddingOf(context).top;
 
-    return Container(
-      color: tokens.bg,
+    return ColoredBox(
+      color: _pageFill(tokens),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         // Stretch, or the min-width title block is centred instead of sitting
@@ -404,10 +403,7 @@ class PlanScreenState extends State<PlanScreen> {
       children: [
         _buildHeader(context, tokens),
         Expanded(
-          child: ColoredBox(
-            color: _editor == null ? Colors.transparent : tokens.bg,
-            child: _buildBody(),
-          ),
+          child: ColoredBox(color: _pageFill(tokens), child: _buildBody()),
         ),
       ],
     );

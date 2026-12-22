@@ -166,84 +166,81 @@ class _RecoveryBodyState extends State<_RecoveryBody> {
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),
-                child: ColoredBox(
-                  color: tokens.bg,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Semantics(
-                        header: true,
-                        child: Text(
-                          title,
-                          style: WorkoutType.display(
-                            size: 32,
-                            weight: FontWeight.w500,
-                            color: tokens.text,
-                          ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        style: WorkoutType.display(
+                          size: 32,
+                          weight: FontWeight.w500,
+                          color: tokens.text,
                         ),
                       ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      body,
+                      style: WorkoutType.body(size: 16, color: tokens.dim),
+                    ),
+                    if (failed?.details case final details?)
+                      RecoveryErrorDetails(details),
+                    if (pending != null) ...[
                       const SizedBox(height: 12),
                       Text(
-                        body,
-                        style: WorkoutType.body(size: 16, color: tokens.dim),
-                      ),
-                      if (failed?.details case final details?)
-                        RecoveryErrorDetails(details),
-                      if (pending != null) ...[
-                        const SizedBox(height: 12),
-                        Text(
-                          '${pending.restoreId} · ${(pending.intent['backup'] as Map)['created_at']}',
-                          style: WorkoutType.mono(size: 12, color: tokens.dim),
-                        ),
-                      ],
-                      if (retry != null) ...[
-                        const SizedBox(height: 12),
-                        Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            l.alkionRestoreFailedBody(retry.message),
-                            style: WorkoutType.body(
-                              size: 14,
-                              color: tokens.danger,
-                            ),
-                          ),
-                        ),
-                        if (retry.details case final details?)
-                          RecoveryErrorDetails(details),
-                      ],
-                      const SizedBox(height: 24),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (app._kind == _Kind.interrupted &&
-                              pending != null) ...[
-                            button(
-                              l.alkionRestoreComplete,
-                              const Key('restore-complete'),
-                              () async {
-                                await app.service!.complete(pending.restoreId);
-                                await app.relaunch();
-                              },
-                            ),
-                            const SizedBox(height: 12),
-                            button(
-                              l.alkionRestoreKeepCurrent,
-                              const Key('restore-keep-current'),
-                              () async {
-                                await app.service!.abandon(pending.restoreId);
-                                await app.relaunch();
-                              },
-                            ),
-                          ] else
-                            button(
-                              l.alkionRestoreReopen,
-                              const Key('restore-reopen'),
-                              app.relaunch,
-                            ),
-                        ],
+                        '${pending.restoreId} · ${(pending.intent['backup'] as Map)['created_at']}',
+                        style: WorkoutType.mono(size: 12, color: tokens.dim),
                       ),
                     ],
-                  ),
+                    if (retry != null) ...[
+                      const SizedBox(height: 12),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          l.alkionRestoreFailedBody(retry.message),
+                          style: WorkoutType.body(
+                            size: 14,
+                            color: tokens.danger,
+                          ),
+                        ),
+                      ),
+                      if (retry.details case final details?)
+                        RecoveryErrorDetails(details),
+                    ],
+                    const SizedBox(height: 24),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (app._kind == _Kind.interrupted &&
+                            pending != null) ...[
+                          button(
+                            l.alkionRestoreComplete,
+                            const Key('restore-complete'),
+                            () async {
+                              await app.service!.complete(pending.restoreId);
+                              await app.relaunch();
+                            },
+                          ),
+                          const SizedBox(height: 12),
+                          button(
+                            l.alkionRestoreKeepCurrent,
+                            const Key('restore-keep-current'),
+                            () async {
+                              await app.service!.abandon(pending.restoreId);
+                              await app.relaunch();
+                            },
+                          ),
+                        ] else
+                          button(
+                            l.alkionRestoreReopen,
+                            const Key('restore-reopen'),
+                            app.relaunch,
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ),

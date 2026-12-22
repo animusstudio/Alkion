@@ -117,7 +117,8 @@ class CatalogBrowser extends StatelessWidget {
   final CatalogBrowserController? controller;
   @override
   Widget build(BuildContext context) => Material(
-    color: context.tokens.bg,
+    // The page's background shows through.
+    type: MaterialType.transparency,
     child: CatalogPicker(
       state: state,
       embedded: true,
@@ -1449,71 +1450,68 @@ class _CatalogPickerState extends State<CatalogPicker> {
                   // back as soon as the list scrolls up, wherever it is.
                   CatalogFloatingHeader(
                     key: const Key('catalog-search-header'),
-                    child: ColoredBox(
-                      color: widget.embedded
-                          ? context.tokens.bg
-                          : context.tokens.surface,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                key: const Key('catalog-search'),
-                                controller: _search,
-                                focusNode: _searchFocus,
-                                decoration: InputDecoration(
-                                  hintText: l.exerciseSheetSearchHint,
-                                  prefixIcon: const AlkionIcon(
-                                    AlkionGlyph.search,
-                                  ),
-                                  suffixIcon: _search.text.isEmpty
-                                      ? null
-                                      : IconButton(
-                                          tooltip: MaterialLocalizations.of(
-                                            context,
-                                          ).clearButtonTooltip,
-                                          onPressed: () =>
-                                              _update(_search.clear),
-                                          icon: const AlkionIcon(
-                                            AlkionGlyph.close,
-                                          ),
+                    fill: widget.embedded
+                        ? context.tokens.bg
+                        : context.tokens.surface,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              key: const Key('catalog-search'),
+                              controller: _search,
+                              focusNode: _searchFocus,
+                              decoration: InputDecoration(
+                                hintText: l.exerciseSheetSearchHint,
+                                prefixIcon: const AlkionIcon(
+                                  AlkionGlyph.search,
+                                ),
+                                suffixIcon: _search.text.isEmpty
+                                    ? null
+                                    : IconButton(
+                                        tooltip: MaterialLocalizations.of(
+                                          context,
+                                        ).clearButtonTooltip,
+                                        onPressed: () => _update(_search.clear),
+                                        icon: const AlkionIcon(
+                                          AlkionGlyph.close,
                                         ),
-                                ),
-                                onChanged: _queryChanged,
+                                      ),
                               ),
+                              onChanged: _queryChanged,
                             ),
-                            const SizedBox(width: 4),
-                            IconButton(
-                              key: const Key('catalog-filters'),
-                              onPressed: _filters,
-                              tooltip: labels.filterCount(
-                                [
-                                  _equipment != null,
-                                  _group != null,
-                                  _secondary,
+                          ),
+                          const SizedBox(width: 4),
+                          IconButton(
+                            key: const Key('catalog-filters'),
+                            onPressed: _filters,
+                            tooltip: labels.filterCount(
+                              [
+                                _equipment != null,
+                                _group != null,
+                                _secondary,
+                                _view == _CatalogView.personal,
+                              ].where((active) => active).length,
+                            ),
+                            icon: Badge(
+                              isLabelVisible:
+                                  _equipment != null ||
+                                  _group != null ||
+                                  _secondary ||
                                   _view == _CatalogView.personal,
-                                ].where((active) => active).length,
+                              label: Text(
+                                '${[_equipment != null, _group != null, _secondary, _view == _CatalogView.personal].where((active) => active).length}',
                               ),
-                              icon: Badge(
-                                isLabelVisible:
-                                    _equipment != null ||
-                                    _group != null ||
-                                    _secondary ||
-                                    _view == _CatalogView.personal,
-                                label: Text(
-                                  '${[_equipment != null, _group != null, _secondary, _view == _CatalogView.personal].where((active) => active).length}',
-                                ),
-                                backgroundColor: context.tokens.text,
-                                textColor: context.tokens.bg,
-                                child: const AlkionIcon(
-                                  AlkionGlyph.settings,
-                                  size: 20,
-                                ),
+                              backgroundColor: context.tokens.text,
+                              textColor: context.tokens.bg,
+                              child: const AlkionIcon(
+                                AlkionGlyph.settings,
+                                size: 20,
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ),

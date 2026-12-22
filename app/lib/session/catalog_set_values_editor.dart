@@ -25,12 +25,17 @@ class CatalogSetValuesEditor extends StatefulWidget {
     required this.evidence,
     required this.unit,
     required this.onMetricChanged,
+    this.last,
     this.enabled = true,
   });
 
   final CatalogSetEvidence evidence;
   final UnitService unit;
   final void Function(String metric, String text, String unit) onMetricChanged;
+
+  /// The metrics the set's "last" line names, which each value is compared
+  /// with. Null: no last time, a warm-up, or a set that shows no such line.
+  final Map<String, CatalogMetricEvidence>? last;
   final bool enabled;
 
   @override
@@ -116,6 +121,43 @@ class _CatalogSetValuesEditorState extends State<CatalogSetValuesEditor> {
     );
   }
 
+  /// [raw] of [metric], stored in [from], in the displayed unit; null when it
+  /// is no number or that unit does not convert.
+  double? _displayed(String metric, String? raw, String from, String shown) {
+    final value = raw == null ? null : double.tryParse(raw);
+    if (value == null || from == shown) return value;
+    if (metric != 'reported_load') return null;
+    return switch ((from, shown)) {
+      ('lb', 'kg') => UnitService.toKg(value, Unit.lb),
+      ('kg', 'lb') => UnitService.fromKg(value, Unit.lb),
+      _ => null,
+    };
+  }
+
+  /// The last time's [metric] in the displayed unit; null when there is none
+  /// or it does not compare.
+  double? _before(String metric, String shownUnit) {
+    final last = widget.last?[metric];
+    if (last == null || last.state != ValueState.valid) return null;
+    final before = _displayed(metric, last.raw as String, last.unit, shownUnit);
+    return before == null || !before.isFinite || before > 1e9 ? null : before;
+  }
+
+  /// The change from [before] to [display], between the numbers the user
+  /// reads: both are rounded as [format] shows them first.
+  SetValueChange? _change(
+    double before,
+    double display,
+    String Function(double) format,
+  ) {
+    final now = double.tryParse(format(display));
+    final then = double.tryParse(format(before));
+    if (now == null || then == null) return null;
+    final amount = format((now - then).abs());
+    if (amount == '0') return (amount: '', higher: false);
+    return (amount: '${now > then ? '+' : '−'}$amount', higher: now > then);
+  }
+
   Widget _metric(BuildContext context, AppLocalizations l, String metric) {
     final quantity = evidence.metrics[metric];
     final load = metric == 'reported_load';
@@ -127,16 +169,11 @@ class _CatalogSetValuesEditorState extends State<CatalogSetValuesEditor> {
     );
     final valid = quantity?.state == ValueState.valid;
     final raw = valid ? quantity!.raw as String : '';
-    final source = double.tryParse(raw);
     // Convert only a display projection. An explicit load edit is authored in
     // the displayed unit, never converted back into the original evidence.
-    final display = source == null
+    final display = quantity == null
         ? null
-        : load && quantity!.unit != quantityUnit
-        ? quantity.unit == 'lb'
-              ? UnitService.toKg(source, Unit.lb)
-              : UnitService.fromKg(source, Unit.lb)
-        : source;
+        : _displayed(metric, raw, quantity.unit, quantityUnit);
     // Keep enormous/unsupported display magnitudes editable through the modal
     // without handing an overflowing scale to the finite ruler implementation.
     final representable =
@@ -174,10 +211,11 @@ class _CatalogSetValuesEditorState extends State<CatalogSetValuesEditor> {
       return metricDisplay(value);
     }
 
+    final before = _before(metric, quantityUnit);
     final inputUnit = valid && !representable ? quantity!.unit : quantityUnit;
     final label = catalogMetricLabel(l, metric, unit: inputUnit);
-    // The caption shows the unit in its own slot, so its name drops the
-    // label's trailing "(kg)" or "(seconds)". The modal title keeps it.
+    // The ruler shows the unit under the value, so the caption's name drops
+    // the label's trailing "(kg)" or "(seconds)". The modal title keeps it.
     final name = label.replaceFirst(RegExp(r'\s*\([^()]*\)\s*$'), '');
     final seed = !valid
         ? ''
@@ -217,7 +255,16 @@ class _CatalogSetValuesEditorState extends State<CatalogSetValuesEditor> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: SetFieldGuide(
               label: '$name${optional ? ' · ${l.catalogOptional}' : ''}',
-              unit: inputUnit == 'count' ? l.sessionRepsUnit : inputUnit,
+              keepRoom: before != null,
+              change: representable && before != null
+                  ? _change(
+                      before,
+                      display,
+                      load
+                          ? (value) => UnitService.fmtDisplay(value, unit.unit)
+                          : metricDisplay,
+                    )
+                  : null,
             ),
           ),
           if (valid && !representable)
@@ -256,9 +303,8 @@ class _CatalogSetValuesEditorState extends State<CatalogSetValuesEditor> {
                       : load && unit.unit == Unit.lb
                       ? 1
                       : .25,
-                  showMinorTicks: metric != 'repetitions',
                   unitLabel: quantityUnit == 'count'
-                      ? l.sessionReps
+                      ? l.sessionRepsUnit
                       : quantityUnit,
                   semanticLabel: label,
                   format: format,

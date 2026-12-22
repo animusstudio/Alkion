@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:alkion/data/body_workload.dart';
 import 'package:alkion/data/models.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/ui/body_figure.dart';
 import 'package:alkion/ui/character_body.dart';
+import 'package:alkion/ui/workload_top_muscles.dart';
+import 'package:alkion/widgets/dot_chart.dart';
+import 'package:alkion/widgets/fit_label.dart';
 import 'package:alkion/widgets/split_card.dart';
 import 'package:alkion/theme/alkion_icon.dart';
 
 import '../support/l10n_harness.dart';
 import '../support/icon_finders.dart';
+import '../ui/body_region_workload.dart';
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -53,9 +58,11 @@ final _dayB = _makeDay(
   position: 1,
 );
 
+final _workload = regionWorkload({'chest': 6, 'quads': 4});
+
 final _twodays = [
-  (day: _dayA, exerciseCount: 5, lastAgo: '3d ago'),
-  (day: _dayB, exerciseCount: 4, lastAgo: '1w ago'),
+  (day: _dayA, exerciseCount: 5, workload: _workload),
+  (day: _dayB, exerciseCount: 4, workload: _workload),
 ];
 
 // ── tests ─────────────────────────────────────────────────────────────────────
@@ -161,18 +168,18 @@ void main() {
     });
 
     testWidgets(
-      'Eyebrow shows UP NEXT for nextIndex slide, not always index 0',
+      'Eyebrow shows Up next for nextIndex slide, not always index 0',
       (tester) async {
-        // nextIndex=1 → slide at index 1 should show 'UP NEXT',
-        // slide at index 0 should show 'SWITCH TO ·'.
+        // nextIndex=1 → slide at index 1 should show 'Up next',
+        // slide at index 0 should show 'Switch to ·'.
         await pumpWithTheme(
           tester,
           SplitCard(days: _twodays, nextIndex: 1, onStart: (_) {}),
         );
         await tester.pumpAndSettle();
 
-        // Page starts at nextIndex=1, so 'UP NEXT' should be visible.
-        expect(find.text('UP NEXT'), findsOneWidget);
+        // Page starts at nextIndex=1, so 'Up next' should be visible.
+        expect(find.text('Up next'), findsOneWidget);
       },
     );
 
@@ -202,14 +209,14 @@ void main() {
       );
     });
 
-    testWidgets('Initial slide shows UP NEXT when nextIndex=0', (tester) async {
+    testWidgets('Initial slide shows Up next when nextIndex=0', (tester) async {
       await pumpWithTheme(
         tester,
         SplitCard(days: _twodays, nextIndex: 0, onStart: (_) {}),
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('UP NEXT'), findsOneWidget);
+      expect(find.text('Up next'), findsOneWidget);
     });
 
     testWidgets('an outside selection moves the pager', (tester) async {
@@ -311,7 +318,7 @@ void main() {
               position: 2,
             ),
             exerciseCount: 3,
-            lastAgo: '2d ago',
+            workload: _workload,
           ),
         ];
         final reported = <int>[];
@@ -351,7 +358,7 @@ void main() {
               position: 2,
             ),
             exerciseCount: 3,
-            lastAgo: '2d ago',
+            workload: _workload,
           ),
         ];
         DayTemplate? received;
@@ -390,9 +397,153 @@ void main() {
     );
   });
 
+  group('hero content', () {
+    final l = lookupAppLocalizations(const Locale('en'));
+    Finder row(String muscle) => find.byKey(ValueKey('workload-top-$muscle'));
+
+    Future<void> pumpDay(WidgetTester tester, WorkoutWorkload workload) =>
+        pumpWithTheme(
+          tester,
+          SplitCard(
+            days: [(day: _dayA, exerciseCount: 5, workload: workload)],
+            nextIndex: 0,
+            onStart: (_) {},
+          ),
+        );
+
+    testWidgets('name, state, count and the top four muscles with accent bars; '
+        'no focus, estimate or last date', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final workload = regionWorkload({
+        'biceps': 2,
+        'chest': 6,
+        'calves': 1,
+        'quads': 5,
+        'shoulders': 4,
+      });
+      await pumpDay(tester, workload);
+      await tester.pumpAndSettle();
+      expect(find.text('Upper A'), findsOneWidget);
+      expect(find.text(l.splitNextInRotation), findsOneWidget);
+      expect(find.text(l.todayExerciseCount(5)), findsOneWidget);
+      expect(find.text('Push'), findsNothing);
+      for (final muscle in ['chest', 'quads', 'shoulders', 'biceps']) {
+        expect(row(muscle), findsOneWidget, reason: muscle);
+      }
+      expect(row('calves'), findsNothing);
+      final bars = tester.widgetList<DotBar>(find.byType(DotBar));
+      expect(bars.map((b) => (b.value, b.max)), [
+        (6, 6),
+        (5, 6),
+        (4, 6),
+        (2, 6),
+      ]);
+      expect(bars.every((b) => b.emphasis), isTrue);
+      expect(
+        find.bySemanticsLabel('Chest 6, Quads 5, Shoulders 4, Biceps 2'),
+        findsOneWidget,
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('the bars match the sheet the entry opens, and the figure '
+        'gives way to the one in the sheet', (tester) async {
+      await pumpDay(tester, regionWorkload({'chest': 6, 'quads': 4}));
+      await tester.pumpAndSettle();
+      final entry = find.byKey(const Key('body-workload-entry'));
+      final size = tester.getSize(entry);
+      expect(size.height, greaterThanOrEqualTo(48));
+      expect(size.width, greaterThanOrEqualTo(48));
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      for (final (muscle, count) in [('chest', '6'), ('quads', '4')]) {
+        expect(
+          tester.widget<Text>(find.byKey(ValueKey('body-count-$muscle'))).data,
+          count,
+        );
+      }
+      expect(find.byType(CharacterBody, skipOffstage: false), findsOneWidget);
+      Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(CharacterBody, skipOffstage: false), findsOneWidget);
+    });
+
+    testWidgets('each page lists its own day while a swipe shows two', (
+      tester,
+    ) async {
+      await pumpWithTheme(
+        tester,
+        SplitCard(
+          days: [
+            (
+              day: _dayA,
+              exerciseCount: 5,
+              workload: regionWorkload({'chest': 6}),
+            ),
+            (
+              day: _dayB,
+              exerciseCount: 4,
+              workload: regionWorkload({'quads': 4}),
+            ),
+          ],
+          nextIndex: 0,
+          onStart: (_) {},
+        ),
+      );
+      await tester.pumpAndSettle();
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Upper A')),
+      );
+      await gesture.moveBy(const Offset(-40, 0));
+      await gesture.moveBy(const Offset(-260, 0));
+      await tester.pump();
+      Finder within(String name, String muscle) => find.descendant(
+        of: find.ancestor(of: find.text(name), matching: find.byType(DaySlide)),
+        matching: row(muscle),
+      );
+      expect(within('Upper A', 'chest'), findsOneWidget);
+      expect(within('Lower A', 'quads'), findsOneWidget);
+      expect(within('Lower A', 'chest'), findsNothing);
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('no mapped sets, loading and a failed read say so, and none '
+        'moves Start', (tester) async {
+      const mode = WorkoutWorkloadMode.planned;
+      double startTop() =>
+          tester.getTopLeft(find.byKey(const Key('today-start'))).dy;
+      await pumpDay(tester, WorkoutWorkload.loading(mode));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('workload-top-muscles-state')),
+        findsOneWidget,
+      );
+      expect(find.byType(DotBar), findsNothing);
+      final top = startTop();
+      for (final (workload, message, bars) in [
+        (WorkoutWorkload.unavailable(mode), l.plainTodayCouldntLoad, 0),
+        (regionWorkload(const {}), l.bodyEmpty, 0),
+        (regionWorkload({'chest': 3}), null, 1),
+        (regionWorkload({'chest': 3, 'back': 2, 'quads': 1}), null, 3),
+      ]) {
+        await pumpDay(tester, workload);
+        await tester.pumpAndSettle();
+        final state = find.byKey(const Key('hero-muscles-state'));
+        if (message == null) {
+          expect(state, findsNothing);
+        } else {
+          expect(tester.widget<FitLabel>(state).text, message);
+        }
+        expect(find.byType(DotBar), findsNWidgets(bars));
+        expect(startTop(), top);
+      }
+    });
+  });
+
   group('empty workout', () {
     for (final locale in const [Locale('en'), Locale('it')]) {
-      testWidgets('is one card with one line (${locale.languageCode})', (
+      testWidgets('is one page with one line (${locale.languageCode})', (
         tester,
       ) async {
         final l = lookupAppLocalizations(locale);
@@ -410,8 +561,8 @@ void main() {
         expect(find.byType(DaySlide), findsNothing);
         expect(find.text(l.todayCustomSession), findsOneWidget);
         expect(find.text(l.plainTodayEmptyWorkout), findsOneWidget);
-        // Beside the body figure, just the title and the one line: no
-        // eyebrow, focus and hint.
+        // Beside the body figure, just the title, the one line and the
+        // workload entry: no state and no muscles it does not plan.
         Set<String?> texts(Finder of) => tester
             .widgetList<Text>(
               find.descendant(of: of, matching: find.byType(Text)),
@@ -422,8 +573,11 @@ void main() {
           texts(
             find.byType(CustomSlide),
           ).difference(texts(find.byType(BodyFigure))),
-          {l.todayCustomSession, l.plainTodayEmptyWorkout},
+          {l.todayCustomSession, l.plainTodayEmptyWorkout, l.bodyWorkloadEntry},
         );
+        expect(find.byType(WorkloadTopMuscles), findsNothing);
+        expect(find.byKey(const Key('hero-muscles-state')), findsNothing);
+        expect(find.byKey(const Key('body-workload-entry')), findsOneWidget);
         expect(find.text(l.splitStartEmpty), findsOneWidget);
       });
     }

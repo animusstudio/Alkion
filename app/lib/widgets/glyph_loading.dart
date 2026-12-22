@@ -249,7 +249,7 @@ enum GlyphRevealShape {
 /// - A load shorter than [Motion.grace] shows no skeleton and no dissolve:
 ///   the content simply appears. Until then the reveal holds the
 ///   [skeleton]'s space without painting it (or, with a [child], keeps the
-///   child under its plain [cover]).
+///   child hidden).
 /// - A longer load shows the [skeleton], sweeping, and keeps it at least
 ///   [Motion.skeletonMinimum] before the content replaces it, so it never
 ///   flashes.
@@ -268,11 +268,12 @@ enum GlyphRevealShape {
 /// view finish at once too. Content that is ready on mount is shown at once
 /// unless [revealOnMount] dissolves a load that was displayed elsewhere.
 ///
-/// The default constructor keeps [child] mounted and laid out under an opaque
-/// [cover] (platform views, images that are decoding). The cover itself is
-/// never feathered: it must hide unready content completely until the front
-/// opens it, so callers pass the colour of the surface around it and only the
-/// glyph ink on top fades into that surface. [GlyphReveal.builder]
+/// The default constructor keeps [child] mounted and laid out while it loads
+/// (platform views, images that are decoding). Unready content is hidden
+/// completely until the front opens it: it is not painted, then clipped to
+/// the cells the front has cleared, so what the reveal sits on (the moving
+/// background of a page) shows behind the skeleton. A [cover] is painted over
+/// it instead where nothing is behind the reveal. [GlyphReveal.builder]
 /// builds the content only once loaded. The overlay owns neither pointers nor
 /// semantics, and kept content under the cover or the skeleton takes no
 /// pointer and is not announced until the front starts; [semanticLabel],
@@ -312,7 +313,8 @@ class GlyphReveal extends StatefulWidget {
   final WidgetBuilder? builder;
   final GlyphRevealShape shape;
 
-  /// Opaque fill behind the skeleton (defaults to `tokens.bg`).
+  /// Opaque fill behind the skeleton and over the content. Null paints none:
+  /// the content is left out until the front opens it.
   final Color? cover;
 
   /// Front glyph colour (defaults to `tokens.text`).
@@ -364,29 +366,32 @@ class GlyphRevealMark extends StatelessWidget {
     final scope = context.dependOnInheritedWidgetOfExactType<_RevealScope>();
     final covered = scope?.covered ?? false;
     final link = top ? scope?.link : null;
+    final key = top ? scope?.top : null;
     return IgnorePointer(
       ignoring: covered,
       child: ExcludeSemantics(
         excluding: covered,
         child: link == null
             ? child
-            : CompositedTransformTarget(link: link, child: child),
+            : CompositedTransformTarget(key: key, link: link, child: child),
       ),
     );
   }
 }
 
-/// Whether a reveal's content is covered, and the link its layer follows
-/// when it starts at a [GlyphRevealMark].
+/// Whether a reveal's content is covered, and, when it starts at a
+/// [GlyphRevealMark], the link its layer follows and the key of that mark.
 class _RevealScope extends InheritedWidget {
   const _RevealScope({
     required this.covered,
     required this.link,
+    required this.top,
     required super.child,
   });
 
   final bool covered;
   final LayerLink? link;
+  final GlobalKey? top;
 
   @override
   bool updateShouldNotify(_RevealScope old) =>
@@ -410,8 +415,13 @@ enum _Phase {
 
 class _GlyphRevealState extends State<GlyphReveal> {
   final _link = LayerLink();
+  final _top = GlobalKey();
   final _field = _GlyphField();
   final _grid = _RevealGridCache();
+
+  /// How far the front has opened the content: null before it starts, 1 when
+  /// all of it shows.
+  final _open = ValueNotifier<double?>(null);
   late _Phase _phase;
   Timer? _grace;
   Timer? _minimum;
@@ -540,6 +550,7 @@ class _GlyphRevealState extends State<GlyphReveal> {
   void dispose() {
     _grace?.cancel();
     _minimum?.cancel();
+    _open.dispose();
     super.dispose();
   }
 
@@ -553,7 +564,6 @@ class _GlyphRevealState extends State<GlyphReveal> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.tokens;
     final phase = _phase;
     final loading = phase == _Phase.pending || phase == _Phase.skeleton;
     final label = widget.semanticLabel;
@@ -585,6 +595,7 @@ class _GlyphRevealState extends State<GlyphReveal> {
                 child: _RevealScope(
                   covered: loading,
                   link: widget.fromMark ? _link : null,
+                  top: widget.fromMark ? _top : null,
                   child: RepaintBoundary(child: built),
                 ),
               ),
@@ -597,7 +608,9 @@ class _GlyphRevealState extends State<GlyphReveal> {
         ),
       );
     }
-    final cover = widget.cover ?? tokens.bg;
+    final cover = widget.cover;
+    Widget filled(Widget child) =>
+        cover == null ? child : ColoredBox(color: cover, child: child);
     Widget overlay(Widget child) {
       final layer = speak(IgnorePointer(child: RepaintBoundary(child: child)));
       return Positioned.fill(
@@ -616,23 +629,48 @@ class _GlyphRevealState extends State<GlyphReveal> {
 
     final Widget? layer = switch (phase) {
       _Phase.shown => null,
-      _Phase.pending => overlay(ColoredBox(color: cover)),
-      _Phase.skeleton => overlay(ColoredBox(color: cover, child: skeleton)),
-      _Phase.revealing => overlay(_dissolve(context, cover, skeleton)),
+      _Phase.pending => overlay(filled(const SizedBox.expand())),
+      _Phase.skeleton => overlay(filled(skeleton)),
+      _Phase.revealing => overlay(_dissolve(context, filled(skeleton))),
     };
+    if (loading) {
+      _open.value = null;
+    } else if (phase == _Phase.shown) {
+      _open.value = 1;
+    }
     final stack = Stack(
       fit: StackFit.passthrough,
-      children: [content, if (layer != null) layer],
+      children: [
+        // Without a cover the content itself is held back: whole while it
+        // loads, then outside the cells the front has cleared.
+        _HeldBack(
+          key: const ValueKey(#glyphRevealHeldBack),
+          open: cover == null ? _open : const AlwaysStoppedAnimation(1),
+          top: widget.fromMark ? _top : null,
+          clipperAt: _clipperAt,
+          dpr: MediaQuery.maybeDevicePixelRatioOf(context) ?? 1,
+          child: content,
+        ),
+        if (layer != null) layer,
+      ],
     );
     // A layer moved down to the mark reaches past the bottom edge.
     return widget.fromMark ? ClipRect(child: stack) : stack;
   }
 
+  GlyphRevealClipper _clipperAt(double progress, double dpr) =>
+      GlyphRevealClipper._(
+        progress: progress,
+        shape: widget.shape,
+        dpr: dpr,
+        grid: _grid,
+      );
+
   /// The moving front. It runs on the clock of the shape's longest dissolve
   /// and ends as soon as the cells of the content's own size are clear, so a
   /// small box is done sooner and the length is known from this frame's
   /// layout.
-  Widget _dissolve(BuildContext context, Color cover, Widget skeleton) {
+  Widget _dissolve(BuildContext context, Widget covering) {
     final highlight = widget.highlight ?? context.tokens.text;
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
     final longest = Motion.ticks(_RevealGrid.longest(widget.shape) - 1);
@@ -651,46 +689,140 @@ class _GlyphRevealState extends State<GlyphReveal> {
           final at = t >= 1
               ? 1.0
               : math.min(Motion.tickAt(elapsed) + 1, steps) / steps;
+          // The content is painted after this layout, so it opens by the same
+          // step in the same frame.
+          _open.value = at;
           if (at >= 1) {
             _finished();
             return const SizedBox.shrink();
           }
-          return _front(at, dpr, cover, highlight, skeleton);
+          return _front(at, dpr, highlight, covering);
         },
       ),
     );
   }
 
-  Widget _front(
-    double at,
-    double dpr,
-    Color cover,
-    Color highlight,
-    Widget skeleton,
-  ) => Stack(
-    fit: StackFit.expand,
-    children: [
-      ClipPath(
-        clipper: GlyphRevealClipper._(
-          progress: at,
-          shape: widget.shape,
-          dpr: dpr,
-          grid: _grid,
-        ),
-        child: ColoredBox(color: cover, child: skeleton),
-      ),
-      CustomPaint(
-        painter: _DissolvePainter(
-          progress: at,
-          shape: widget.shape,
-          field: _field,
-          grid: _grid,
-          highlight: highlight,
-          dpr: dpr,
-        ),
-      ),
-    ],
-  );
+  Widget _front(double at, double dpr, Color highlight, Widget covering) =>
+      Stack(
+        fit: StackFit.expand,
+        children: [
+          ClipPath(clipper: _clipperAt(at, dpr), child: covering),
+          CustomPaint(
+            painter: _DissolvePainter(
+              progress: at,
+              shape: widget.shape,
+              field: _field,
+              grid: _grid,
+              highlight: highlight,
+              dpr: dpr,
+            ),
+          ),
+        ],
+      );
+}
+
+/// Leaves the content under a reveal out of the picture: all of it while
+/// [open] is null, then what lies outside the cells the front has cleared at
+/// that progress. Content above [top], where a [GlyphRevealMark] starts the
+/// reveal, always shows.
+class _HeldBack extends SingleChildRenderObjectWidget {
+  const _HeldBack({
+    super.key,
+    required this.open,
+    required this.top,
+    required this.clipperAt,
+    required this.dpr,
+    required super.child,
+  });
+
+  final ValueListenable<double?> open;
+  final GlobalKey? top;
+  final GlyphRevealClipper Function(double progress, double dpr) clipperAt;
+  final double dpr;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderHeldBack(this);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderHeldBack renderObject) {
+    renderObject.config = this;
+  }
+}
+
+class _RenderHeldBack extends RenderProxyBox {
+  _RenderHeldBack(this._config);
+
+  _HeldBack _config;
+  set config(_HeldBack value) {
+    if (attached) {
+      _config.open.removeListener(markNeedsPaint);
+      value.open.addListener(markNeedsPaint);
+    }
+    _config = value;
+    // The mark may have moved with the rebuild; a content that shows whole
+    // is the same picture.
+    if (value.open.value != 1) markNeedsPaint();
+  }
+
+  final _clip = LayerHandle<ClipPathLayer>();
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _config.open.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _config.open.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final open = _config.open.value;
+    if (open == 1) {
+      _clip.layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    if (open == null && _config.top == null) {
+      _clip.layer = null;
+      return;
+    }
+    var from = Offset.zero;
+    if (_config.top case final top?) {
+      final mark = top.currentContext?.findRenderObject();
+      if (mark is! RenderBox || !mark.hasSize) {
+        // Scrolled away: the reveal's own layer is gone too.
+        _clip.layer = null;
+        super.paint(context, offset);
+        return;
+      }
+      from = mark.localToGlobal(Offset.zero, ancestor: this);
+    }
+    final shown = Path();
+    if (open != null) {
+      _config.clipperAt(open, _config.dpr)._cleared(size, shown);
+    }
+    final path = shown.shift(from);
+    if (from.dy > 0) path.addRect(Rect.fromLTRB(0, 0, size.width, from.dy));
+    _clip.layer = context.pushClipPath(
+      needsCompositing,
+      offset,
+      Offset.zero & size,
+      path,
+      super.paint,
+      oldLayer: _clip.layer,
+    );
+  }
+
+  @override
+  void dispose() {
+    _clip.layer = null;
+    super.dispose();
+  }
 }
 
 /// Holds its child's space; while [hidden] it neither paints, takes
@@ -1249,10 +1381,15 @@ class GlyphRevealClipper extends CustomClipper<Path> {
       _grid.of(size, GlyphReveal.cellSize(dpr), shape).front(progress);
 
   @override
-  Path getClip(Size size) {
-    final path = Path()
+  Path getClip(Size size) => _cleared(
+    size,
+    Path()
       ..fillType = PathFillType.evenOdd
-      ..addRect(Offset.zero & size);
+      ..addRect(Offset.zero & size),
+  );
+
+  /// [path] with the cells the front has cleared in a box of [size] added.
+  Path _cleared(Size size, Path path) {
     final grid = _grid.of(size, GlyphReveal.cellSize(dpr), shape);
     final f = grid.front(progress);
     if (f <= 0) return path;

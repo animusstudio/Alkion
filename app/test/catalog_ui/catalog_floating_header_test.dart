@@ -16,13 +16,23 @@ import 'catalog_discovery_picker_test.dart' show discoveryApp, pickerScroll;
 
 final _search = find.byKey(const Key('catalog-search'));
 final _filters = find.byKey(const Key('catalog-filters'));
-// The header is a sliver; measure its opaque box child.
+final _sliver = find.byKey(const Key('catalog-search-header'));
+// The header is a sliver; measure its box child.
 final _header = find
-    .descendant(
-      of: find.byKey(const Key('catalog-search-header')),
-      matching: find.byType(ColoredBox),
-    )
+    .descendant(of: _sliver, matching: find.byType(Padding))
     .first;
+
+/// The header has an opaque fill, as large as itself, only while it lies over
+/// the list: at the top the page behind it shows.
+void _expectFill(WidgetTester tester, Color color, {required bool floating}) {
+  expect(
+    _sliver,
+    floating
+        ? (paints
+            ..rect(rect: Offset.zero & tester.getSize(_header), color: color))
+        : isNot(paints..rect(color: color)),
+  );
+}
 
 double _offset(WidgetTester tester, Finder scroll) =>
     tester.state<ScrollableState>(scroll).position.pixels;
@@ -103,8 +113,8 @@ void main() {
       tester.getTopLeft(find.byKey(const Key('catalog-all'))).dy,
       greaterThan(tester.getBottomLeft(_header).dy),
     );
-    final opaque = tester.widget<ColoredBox>(_header);
-    expect(opaque.color, tester.element(_header).tokens.bg);
+    final fill = tester.element(_header).tokens.bg;
+    _expectFill(tester, fill, floating: false);
 
     await tester.drag(scroll, const Offset(0, -900));
     await tester.pumpAndSettle();
@@ -118,6 +128,7 @@ void main() {
     expect(_offset(tester, scroll), lessThan(deep));
     expect(_offset(tester, scroll), greaterThan(800));
     _expectShown(tester, scroll);
+    _expectFill(tester, fill, floating: true);
     expect(
       tester.getTopLeft(_header).dy,
       closeTo(tester.getTopLeft(scroll).dy, 1),
@@ -199,14 +210,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     final scroll = pickerScroll();
-    final opaque = tester.widget<ColoredBox>(_header);
-    expect(opaque.color, tester.element(_header).tokens.surface);
+    final fill = tester.element(_header).tokens.surface;
+    _expectFill(tester, fill, floating: false);
     await tester.drag(scroll, const Offset(0, -900));
     await tester.pumpAndSettle();
     _expectHidden();
     await tester.drag(scroll, const Offset(0, 30));
     await tester.pumpAndSettle();
     _expectShown(tester, scroll);
+    _expectFill(tester, fill, floating: true);
     await tester.enterText(_search, 'Synthetic 6');
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(_search).controller!.text, 'Synthetic 6');

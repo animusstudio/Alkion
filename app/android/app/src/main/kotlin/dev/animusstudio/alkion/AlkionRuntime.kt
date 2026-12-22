@@ -16,6 +16,7 @@ internal class AlkionRuntime private constructor(context: Context) {
     val engine = FlutterEngine(application)
     private val bodies = CharacterBodyFactory(application, engine.dartExecutor.binaryMessenger)
     private val frameRate = MotionFrameRate(engine.dartExecutor.binaryMessenger)
+    private val powerSave = PowerSave(application, engine.dartExecutor.binaryMessenger)
     private var host: MainActivity? = null
     private var documents: AndroidDocuments? = null
     // FLAG_SECURE while the in-app sign-in route is visible. Held here because
