@@ -205,4 +205,9 @@ const catalogQueryLeads = <String, List<String>>{
   'alzate a 90': ['bent_over_dumbbell_reverse_fly'],
   'alzate 90': ['bent_over_dumbbell_reverse_fly'],
   'corda': ['jump_rope'],
+  'ski erg': ['ski_ergometer'],
+  'battle rope': ['alternating_battle_rope_wave'],
+  'tib raise': ['bodyweight_tibialis_raise'],
+  'toe raise': ['bodyweight_tibialis_raise'],
+  'trx': ['suspension_push_up'],
 };

@@ -102,6 +102,19 @@ void main() {
     for (final MapEntry(key: query, value: key) in wanted.entries) {
       expect(order(english, query).first, key, reason: query);
     }
+    for (final MapEntry(key: query, value: key) in const {
+      'ski erg': 'ski_ergometer',
+      'battle rope': 'alternating_battle_rope_wave',
+      'battle ropes': 'alternating_battle_rope_wave',
+      'tib raise': 'bodyweight_tibialis_raise',
+      'toe raise': 'bodyweight_tibialis_raise',
+      'TRX': 'suspension_push_up',
+      'glute bridge': 'bodyweight_glute_bridge',
+    }.entries) {
+      for (final index in [english, italian]) {
+        expect(order(index, query).first, key, reason: query);
+      }
+    }
     const italianWanted = {
       'panca piana': 'barbell_bench_press',
       'bench press': 'barbell_bench_press',
