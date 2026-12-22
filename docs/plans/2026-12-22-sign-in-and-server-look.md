@@ -1,6 +1,6 @@
 # A centred first page and sign-in, and a one-row Server group
 
-2026-12-22 · Standard lane · **Done** on the host (approved by the owner, 2026-12-22, from a mockup); the phone check is open. Branch `feat/sign-in-look-20261222` from main `fc855e4d`. `lib/` and `test/` paths are relative to `app/`.
+2026-12-22 · Standard lane · **Done** (approved by the owner, 2026-12-22, from a mockup; accepted on the phone the same day). Branch `feat/sign-in-look-20261222` from main `fc855e4d`. `lib/` and `test/` paths are relative to `app/`.
 Parent: [Sync connection](2026-12-21-sync-connection.md) (its screens) and [Sync engine](2026-12-21-sync-engine.md) (this plan replaces how E-A31 is drawn in Profile, not what it promises).
 
 ## Outcome and why
