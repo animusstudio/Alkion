@@ -17,7 +17,6 @@ import 'package:alkion/theme/alkion_icon.dart';
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/motion.dart';
 import 'package:alkion/util/dates.dart';
-import 'package:alkion/widgets/card.dart';
 
 import '../support/app_fonts.dart';
 import '../support/l10n_harness.dart';
@@ -474,7 +473,7 @@ void main() {
         card(FakeSessionRepository([]), session: row(prs: 1)),
       );
       final within = find.byType(SessionCard);
-      for (final type in [WCard, Card, ClipRRect]) {
+      for (final type in [Card, ClipRRect]) {
         expect(
           find.descendant(of: within, matching: find.byType(type)),
           findsNothing,

@@ -44,12 +44,11 @@ const _allowed = <String, ({int count, String reason})>{
     reason: 'the 500 ms typing pause before a search runs',
   ),
   'lib/widgets/ruler_picker.dart': (
-    count: 6,
+    count: 5,
     reason:
         'gesture thresholds (glide cap, zoom dwell, hold dwell, hold tick), '
-        'and two motion values kept on purpose: the glide time computed '
-        'from release speed, and the easeIn mapping of the zoom amount onto '
-        'label opacity inside the painter',
+        'and one motion value kept on purpose: the glide time computed '
+        'from release speed',
   ),
   'lib/main.dart': (
     count: 1,

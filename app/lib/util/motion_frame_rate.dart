@@ -20,7 +20,7 @@ import '../theme/motion.dart';
 /// scheduled for the next one: animation controllers, folds, scroll flings,
 /// sheets, routes, settles and reveals all run on tickers. A muted ticker (a
 /// hidden route) schedules nothing and does not count; timers that only
-/// request a frame (the ambient canvas, the glyph skeleton, the clocks) do
+/// request a frame (the background waves, the glyph skeleton, the clocks) do
 /// not count either. The app rests once neither has held for [rest], so the
 /// rate does not drop between two motions in a row.
 ///

@@ -310,8 +310,9 @@ class _ExerciseBlockState extends State<ExerciseBlock>
         '$prescription${resolved.rirUnavailable ? ' · ${l.trainingRirUnavailable}' : ''}';
 
     // A section on the page, not a card: the header row, its sets and a
-    // hairline that closes it. The rows bleed to the screen edges; their
-    // content keeps the 16dp inset.
+    // hairline that closes it, with no fill, so the page's background shows
+    // through. The rows bleed to the screen edges; their content keeps the
+    // 16dp inset.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -493,12 +494,14 @@ class _ExerciseBlockState extends State<ExerciseBlock>
         // ── Sets ───────────────────────────────────────────────────────
         // Collapsed sets stay mounted, offstage, so they keep their state.
         // The rows keep the page's 16dp inset on both sides: their status
-        // marks sit under the exercise menu.
+        // marks sit under the exercise menu. The last set has more air under
+        // it than there is between two sets, so the hairline closes the
+        // exercise and not the set.
         Fold(
           open: showSets,
           maintainState: true,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [for (final s in block.allSets) _setWidget(block, s)],
@@ -510,7 +513,7 @@ class _ExerciseBlockState extends State<ExerciseBlock>
           key: ValueKey('block-rule-${ex.id}'),
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: ColoredBox(
-            color: tokens.line,
+            color: tokens.lineSection,
             child: const SizedBox(height: 1),
           ),
         ),

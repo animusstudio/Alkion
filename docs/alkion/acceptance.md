@@ -27,6 +27,29 @@ Plans: [common exercises and shorter names](../plans/2026-12-22-catalog-basics-n
 - UNRUN: APK size, load time, any check on a device, and two phones with a server that keeps
   whatever arrives last.
 
+## Clear live exercises, a new ruler, a flat Today hero and the waves: host checks, 2026-12-22
+
+[Plan](../plans/2026-12-22-live-today-waves.md) T1 to T4, branch
+`feat/live-today-waves-20261222` (baseline `a8ee89a4`), code at `73a3246c`. Commits and
+reviews per task are in the plan's task state.
+
+- PASS on the host at `73a3246c`, the final code with main merged in: `make -C app test`
+  (5,911 passed, 3 skipped), `make -C app analyze`, `make -C app format`. Before the owner's
+  last changes, at `be44306f`: 5,904 passed, 3 skipped.
+- What was checked: live exercises are told apart by a hairline of at least 1.7:1 with no
+  fill, and the header is see-through with nothing scrolling behind it (A1 to A3); Today
+  shows no card, "Est. time" or "Last", and up to four muscles as dot bars (A4, A5); no
+  overflow at 320 dp and 2.0 text in English, Italian, German and Spanish (A6); one
+  background on every screen of A7; the default accent, normal and dim text keep 4.5:1 over
+  the brightest dot, and reduced motion holds the waves still (A8); the ruler's labels change
+  without a jump, its marks are real values, the unit shows once, and the change since last
+  time is shown for working sets only (A10, A11).
+- On the owner's phone, release-mode builds before and after: no tab change draws fewer
+  frames (A9); figures, method and gaps are in the plan's phone record. The waves cost about
+  16 % of one low-clocked core at rest on Today.
+- Limits: battery drain, battery saver, the light theme on a device, the live list against
+  the build before, and the recovery of a lost image on resume are not checked.
+
 ## Live workout fixes from the first real workout: host checks, 2026-12-21
 
 [Plan](../plans/2026-12-18-live-workout-usability.md) T1 to T3, branch

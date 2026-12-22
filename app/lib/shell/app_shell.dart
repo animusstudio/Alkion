@@ -7,7 +7,6 @@ import 'package:provider/provider.dart';
 
 import '../catalog_ui/catalog_scope.dart';
 import '../data/models.dart';
-import '../theme/app_theme.dart';
 import '../ui/history_screen.dart';
 import '../ui/plan_screen.dart';
 import '../ui/profile_screen.dart';
@@ -58,18 +57,9 @@ class _AppShellState extends State<AppShell>
     for (var i = 0; i < 5; i++) _TabVisible(_tab, i),
   ];
   bool _profileOpened = false;
-  bool _planEditorOpen = false;
 
-  /// Whether the ambient canvas layer shows: on Today, and on Plan outside
-  /// its editors.
-  final _ambient = ValueNotifier<bool>(true);
-
-  /// Whether the shown tab covers the whole canvas with its opaque fill, so
-  /// the canvas is not painted: Profile, and Plan while its day view or an
-  /// editor is open (its header and body are then both opaque), at rest.
-  /// While a change settles the content is shifted and the canvas shows at
-  /// one edge; with a workout away the room above the content shows it too.
-  final _canvasCovered = ValueNotifier<bool>(false);
+  /// How strong the waves behind the tabs are: Today and Plan have the most.
+  final _waves = ValueNotifier<WaveLevel>(WaveLevel.home);
 
   SessionManager? _manager;
 
@@ -101,17 +91,8 @@ class _AppShellState extends State<AppShell>
     final away = _away = CoveredValue<bool>(
       manager,
       (m) => m.active != null && m.routeState.value != WorkoutRouteState.open,
-    )..addListener(_syncCanvasCovered);
+    );
     _inset = Listenable.merge([_tab, away]);
-    _syncCanvasCovered();
-  }
-
-  void _syncCanvasCovered() {
-    final index = _tab.value;
-    _canvasCovered.value =
-        (index == 4 || (index == 3 && _planEditorOpen)) &&
-        !_settle.moving &&
-        !(_away?.value ?? true);
   }
 
   void _routeChanged() {
@@ -126,11 +107,7 @@ class _AppShellState extends State<AppShell>
   @override
   void initState() {
     super.initState();
-    _tab.addListener(_syncAmbient);
-    _tab.addListener(_syncCanvasCovered);
-    // The clock notifies in every frame of a settle; the value changes only
-    // as it starts and as it comes to rest.
-    _settle.addListener(_syncCanvasCovered);
+    _tab.addListener(_syncWaves);
     // After Today's first frame the catalog's search index for the language
     // in use is built when nothing animates, so the exercise picker's first
     // frame finds it ready. Reading the scope without depending on it keeps
@@ -144,10 +121,10 @@ class _AppShellState extends State<AppShell>
     });
   }
 
-  void _syncAmbient() {
-    final index = _tab.value;
-    _ambient.value = index == 0 || (index == 3 && !_planEditorOpen);
-  }
+  void _syncWaves() => _waves.value = switch (_tab.value) {
+    0 || 3 => WaveLevel.home,
+    _ => WaveLevel.page,
+  };
 
   final _planKey = GlobalKey<PlanScreenState>();
   final _progressKey = GlobalKey<ProgressScreenState>();
@@ -170,13 +147,10 @@ class _AppShellState extends State<AppShell>
     for (final visible in _visible) {
       visible.dispose();
     }
-    _tab.removeListener(_syncAmbient);
-    _tab.removeListener(_syncCanvasCovered);
+    _tab.removeListener(_syncWaves);
     _tab.dispose();
-    _settle.removeListener(_syncCanvasCovered);
     _settle.dispose();
-    _ambient.dispose();
-    _canvasCovered.dispose();
+    _waves.dispose();
     _manager?.routeState.removeListener(_routeChanged);
     _away?.dispose();
     _starting.dispose();
@@ -201,11 +175,7 @@ class _AppShellState extends State<AppShell>
       clock: AppShell.clock,
     ),
     HistoryScreen(visibility: _visible[2], clock: AppShell.clock),
-    PlanScreen(
-      key: _planKey,
-      onStartDay: _start,
-      onEditorChanged: _planEditorChanged,
-    ),
+    PlanScreen(key: _planKey, onStartDay: _start),
     if (_profileOpened)
       ProfileScreen(
         onClose: _openToday,
@@ -242,12 +212,6 @@ class _AppShellState extends State<AppShell>
   void _resume() {
     final m = context.read<SessionManager>();
     launcher.openActiveSession(context, m);
-  }
-
-  void _planEditorChanged(bool open) {
-    _planEditorOpen = open;
-    _syncAmbient();
-    _syncCanvasCovered();
   }
 
   /// Switches to the Progress tab with the given exercise or bodyweight target.
@@ -342,47 +306,39 @@ class _AppShellState extends State<AppShell>
         extendBody: true,
         // Each part that shows the current tab listens to it on its own, so
         // a tab switch rebuilds only those parts.
-        body: ValueListenableBuilder<bool>(
-          valueListenable: _ambient,
-          builder: (context, ambient, child) => WorkoutCanvas(
-            ambient: ambient,
-            covered: _canvasCovered,
+        body: ValueListenableBuilder<WaveLevel>(
+          valueListenable: _waves,
+          builder: (context, level, child) => WorkoutCanvas(
+            level: level,
+            moving: () => _settle.moving,
             child: child!,
           ),
           child: Stack(
             children: [
-              ListenableBuilder(
-                listenable: _inset!,
-                builder: (context, _) {
-                  final index = _tab.value;
-                  // The tabs read the clock too: the character body holds
-                  // its native update while a change moves.
-                  return SettleScope(
-                    clock: _settle,
-                    child: SettleTransform(
+              // A scrolled page ends below the status bar, so nothing runs
+              // behind the clock and icons and the waves always show there.
+              ClipRect(
+                key: const Key('tab-content-clip'),
+                clipper: _BelowStatusBar(MediaQuery.paddingOf(context).top),
+                child: ListenableBuilder(
+                  listenable: _inset!,
+                  builder: (context, _) {
+                    final index = _tab.value;
+                    // The tabs read the clock too: the character body holds
+                    // its native update while a change moves.
+                    return SettleScope(
                       clock: _settle,
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          top: away.value && index != 0 ? 60 : 0,
+                      child: SettleTransform(
+                        clock: _settle,
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            top: away.value && index != 0 ? 60 : 0,
+                          ),
+                          child: IndexedStack(index: index, children: tabs),
                         ),
-                        child: IndexedStack(index: index, children: tabs),
                       ),
-                    ),
-                  );
-                },
-              ),
-              // An opaque strip under the status bar, so scrolled content
-              // doesn't run behind the clock and icons.
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: MediaQuery.paddingOf(context).top,
-                child: IgnorePointer(
-                  child: ColoredBox(
-                    key: const Key('status-bar-scrim'),
-                    color: context.tokens.bg,
-                  ),
+                    );
+                  },
                 ),
               ),
               // Workout-in-progress indicator: compact, top-right, on every
@@ -459,4 +415,17 @@ class _TabVisible extends ChangeNotifier implements ValueListenable<bool> {
     _tab.removeListener(_changed);
     super.dispose();
   }
+}
+
+/// Everything below the first [top] of the height.
+class _BelowStatusBar extends CustomClipper<Rect> {
+  const _BelowStatusBar(this.top);
+
+  final double top;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(0, top, size.width, size.height);
+
+  @override
+  bool shouldReclip(_BelowStatusBar oldClipper) => oldClipper.top != top;
 }

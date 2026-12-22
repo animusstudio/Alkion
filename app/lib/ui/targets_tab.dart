@@ -274,7 +274,6 @@ class _TargetRow extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: tokens.bg,
           border: Border(bottom: BorderSide(color: tokens.line)),
         ),
         child: LayoutBuilder(

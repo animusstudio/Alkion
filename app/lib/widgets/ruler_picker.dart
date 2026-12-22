@@ -92,7 +92,9 @@ class RulerScale {
 /// A horizontal measuring-tape number picker: values sit in a row, a swipe
 /// moves the tape (a fling moves many values), and on release it snaps so a
 /// value sits under the centre marker. The centre value is the selected one —
-/// large and neutral — and neighbours shrink and fade with distance.
+/// large and neutral — and size and brightness follow the finger: between two
+/// values the leaving one shrinks into a neighbour while the arriving one
+/// grows, both half way at the crossing.
 ///
 /// Values are in the caller's space (kg for weight); [format] renders them.
 /// [onChanged] fires once per value that crosses the centre, never for a
@@ -117,7 +119,6 @@ class RulerPicker extends StatefulWidget {
     this.onTapValue,
     this.semanticLabel,
     this.unitLabel,
-    this.showMinorTicks = true,
   });
 
   static const double defaultItemExtent = 61.2;
@@ -140,7 +141,8 @@ class RulerPicker extends StatefulWidget {
   final double step;
 
   /// A finer step the tape zooms into on a slow drag or a hold, and rests
-  /// on while the value is off the [step] grid. Null: no zoom.
+  /// on while the value is off the [step] grid. Its values are the marks
+  /// between two steps. Null: no zoom, and whole marks only.
   final double? fineStep;
   final String Function(double) format;
   final ValueChanged<double> onChanged;
@@ -156,9 +158,6 @@ class RulerPicker extends StatefulWidget {
 
   /// Display unit below the centered value; excluded from the numeric formatter.
   final String? unitLabel;
-
-  /// Draw intermediate visual ticks between values; integer counts omit them.
-  final bool showMinorTicks;
 
   @override
   State<RulerPicker> createState() => RulerPickerState();
@@ -225,16 +224,26 @@ class RulerPickerState extends State<RulerPicker>
 
   final _labels = _LabelCache();
   final _paints = _TapePaints();
-  final List<String> _centreLabels = [];
-  final List<Rect> _labelBounds = [];
+  final List<RulerLabel> _drawn = [];
+
+  /// Where the last paint drew the unit; null without one.
+  @visibleForTesting
+  Rect? unitBounds;
+
+  /// The value labels the last paint drew.
+  @visibleForTesting
+  List<RulerLabel> get drawnLabels => List.unmodifiable(_drawn);
 
   /// The labels the last paint drew within half a slot of the centre.
   @visibleForTesting
-  List<String> get centreLabels => List.unmodifiable(_centreLabels);
+  List<String> get centreLabels => [
+    for (final label in _drawn)
+      if (label.distance < 0.5) label.text,
+  ];
 
   /// Final scaled label bounds from the last paint, in ruler coordinates.
   @visibleForTesting
-  List<Rect> get labelBounds => List.unmodifiable(_labelBounds);
+  List<Rect> get labelBounds => [for (final label in _drawn) label.bounds];
 
   static const double _height = 68;
 
@@ -343,10 +352,14 @@ class RulerPickerState extends State<RulerPicker>
   }
 
   /// Halts a glide and any zoom on the value last reported; see
-  /// [RulerPicker.settleAll]. Synchronous, and reports nothing.
+  /// [RulerPicker.settleAll]. Synchronous. Reports nothing, except the value
+  /// a finger still holds on a zoomed tape, which may not be reported yet.
   void settle() {
     if (!mounted) return;
     _cancelHold();
+    if (_dragging && _wantFine && !_zoom.isAnimating) {
+      _reportRest(_modeGrid.snap(_pos));
+    }
     _restOnCurrent();
   }
 
@@ -404,7 +417,8 @@ class RulerPickerState extends State<RulerPicker>
   /// one reported — and every value in between, in order, when one frame
   /// carried the tape past several. [dir] is the way the tape is moving
   /// (+1 up, -1 down, 0 unknown): a value behind it, which only a switch to
-  /// the other zoom's grid can put under the centre, is not reported.
+  /// the other zoom's grid can put under the centre, is not reported until
+  /// the tape rests on it ([_reportRest]).
   void _reportCentre(int dir) {
     final grid = _reportGrid;
     // Spring overshoot is visual only. It cannot cross a value beyond the
@@ -434,6 +448,17 @@ class RulerPickerState extends State<RulerPicker>
       widget.onChanged(_current);
       if (i == to) break;
     }
+  }
+
+  /// Reports [v], the value the tape rests on, when it is not the one last
+  /// reported: a zoom may have put a value behind the way the tape moved
+  /// under the centre, which [_reportCentre] leaves out while it moves. The
+  /// value shown at rest is always the value the parent holds.
+  void _reportRest(double v) {
+    if (_showsAs(v, _current)) return;
+    HapticFeedback.selectionClick();
+    setState(() => _current = v);
+    widget.onChanged(v);
   }
 
   void _moveTo(double p, {int? dir}) {
@@ -470,7 +495,9 @@ class RulerPickerState extends State<RulerPicker>
 
   /// The tape came to rest: settle the zoom by the value it rests on.
   void _onRest() {
+    final grid = _reportGrid;
     _glideGrid = null;
+    _reportRest(grid.snap(_pos));
     _refitFine(_pos);
     _zoomTo(_restsFine(_pos));
   }
@@ -686,18 +713,15 @@ class RulerPickerState extends State<RulerPicker>
     final extent = widget.itemExtent;
     _labels.configure(
       text: tokens.text,
-      accent: tokens.text,
       scaler: MediaQuery.textScalerOf(context),
     );
     // Use the font's laid-out metrics: scaled line boxes round independently
     // from fontSize * height, which otherwise clips the top at large text.
-    final labelHeight = _labels
-        .get(widget.format(_current), centre: true, opacity: 1)
-        .height;
+    final labelHeight = _labels.get(widget.format(_current), opacity: 1).height;
     final unitHeight = widget.unitLabel == null
         ? 0.0
-        : _labels.get(widget.unitLabel!, centre: false, opacity: 0.7).height *
-                  (12 / 32) +
+        : _labels.get(widget.unitLabel!, opacity: _neighbourOpacity).height *
+                  _unitSize +
               4;
     final height = math.max(
       _height,
@@ -724,10 +748,9 @@ class RulerPickerState extends State<RulerPicker>
             line: tokens.lineStrong,
             labels: _labels,
             paints: _paints,
-            centreLabels: _centreLabels,
-            labelBounds: _labelBounds,
+            drawn: _drawn,
+            onUnit: (bounds) => unitBounds = bounds,
             unitLabel: widget.unitLabel,
-            showMinorTicks: widget.showMinorTicks,
           ),
         ),
       ),
@@ -822,66 +845,103 @@ class RulerPickerState extends State<RulerPicker>
 }
 
 const double _majorTick = 14;
-const double _mediumTick = 9;
+const double _halfTick = 8;
 const double _minorTick = 5;
+
+/// The length of every mark between two steps once the tape is zoomed.
+const double _fineTick = 9;
+
+/// The most marks between two steps that still read as marks, not as a tone,
+/// while the tape is zoomed out.
+const int _maxMarks = 10;
+
+/// Sizes relative to the selected value's 32 dp, which labels are laid out
+/// at and scaled down from.
+const double _neighbourSize = 13 / 32;
+const double _unitSize = 12 / 32;
+
+const double _neighbourOpacity = 0.7;
+
+/// The clear space two values keep. Below it the lesser one fades, and it is
+/// gone at [_labelGone], before they could touch. Only then, while it goes on
+/// to [_labelOut], does it leave its own place to the value behind it.
+const double _labelGap = 8;
+const double _labelGone = 2;
+const double _labelOut = -6;
+
+/// How free a label with [room] left beside another one is: 1 in full, one
+/// half when it is gone, 0 when it has also left its place.
+double _freeAt(double room) => room >= _labelGone
+    ? math.min(1, (1 + (room - _labelGone) / (_labelGap - _labelGone)) / 2)
+    : math.max(0, (room - _labelOut) / (_labelGone - _labelOut) / 2);
+
+// How the labels of the coarse grid hand over to those of the fine one, in
+// parts of the zoom. In turn, so no two of them are ever seen on each other:
+// the coarse labels take the look they have on the fine grid, then those in
+// the way of a fine label leave, then the fine labels come in.
+double _toFineLook(double zoom) => (zoom / 0.4).clamp(0, 1);
+double _makeWay(double zoom) => ((zoom - 0.4) / 0.2).clamp(0, 1);
+double _fineLabelsIn(double zoom) => ((zoom - 0.6) / 0.4).clamp(0, 1);
+
+/// A value label as it was drawn: its scaled bounds in ruler coordinates, its
+/// opacity before the fade at the tape's ends, and its distance from the
+/// centre in steps of the grid on show.
+@visibleForTesting
+typedef RulerLabel = ({
+  String text,
+  Rect bounds,
+  double opacity,
+  double distance,
+});
 
 /// The tape's strokes, kept across frames; the painter sets their colours.
 class _TapePaints {
   final baseline = Paint()..strokeWidth = 1;
   final major = Paint()..strokeWidth = 1;
   final minor = Paint()..strokeWidth = 1;
-  final medium = Paint()..strokeWidth = 1;
 }
 
-/// Laid-out value labels, keyed by text, centre styling and a quantised
-/// opacity, so the tape does not re-shape text on every frame. The least
+/// Laid-out value labels, keyed by text and a quantised opacity, so the tape
+/// does not re-shape text on every frame: a size is drawn by scaling the
+/// canvas, and a label takes at most [_alphaSteps] layouts. The least
 /// recently used labels make way once it is full.
 class _LabelCache {
-  final Map<String, TextPainter> _painters = {};
+  final Map<(String, int), TextPainter> _painters = {};
   Color? _text;
-  Color? _accent;
   TextScaler? _scaler;
 
   /// Bumped whenever the cache is emptied, so a painter knows to repaint.
   int generation = 0;
 
-  static const int _alphaSteps = 50;
+  static const int _alphaSteps = 20;
   static const int _limit = 400;
 
-  void configure({
-    required Color text,
-    required Color accent,
-    required TextScaler scaler,
-  }) {
-    if (text == _text && accent == _accent && scaler == _scaler) return;
+  void configure({required Color text, required TextScaler scaler}) {
+    if (text == _text && scaler == _scaler) return;
     clear();
     _text = text;
-    _accent = accent;
     _scaler = scaler;
   }
 
-  TextPainter get(
-    String label, {
-    required bool centre,
-    required double opacity,
-  }) {
+  /// [opacity] in the cache's steps: 0 is not worth drawing.
+  static double quantised(double opacity) =>
+      (opacity.clamp(0.0, 1.0) * _alphaSteps).round() / _alphaSteps;
+
+  TextPainter get(String label, {required double opacity}) {
     final a = (opacity.clamp(0.0, 1.0) * _alphaSteps).round();
-    final key = '$label|${centre ? 1 : 0}|$a';
+    final key = (label, a);
     final hit = _painters.remove(key);
     if (hit != null) return _painters[key] = hit; // now the most recent
     if (_painters.length >= _limit) {
       _painters.remove(_painters.keys.first)!.dispose();
     }
-    final color = (centre ? _accent! : _text!).withValues(
-      alpha: a / _alphaSteps,
-    );
     return _painters[key] = TextPainter(
       text: TextSpan(
         text: label,
         style: WorkoutType.mono(
           size: 32,
           weight: FontWeight.w400,
-          color: color,
+          color: _text!.withValues(alpha: a / _alphaSteps),
         ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
       ),
       textDirection: TextDirection.ltr,
@@ -889,6 +949,9 @@ class _LabelCache {
       maxLines: 1,
     )..layout();
   }
+
+  /// The laid-out width of [label], from the opacity it rests at.
+  double widthOf(String label) => get(label, opacity: _neighbourOpacity).width;
 
   void clear() {
     for (final p in _painters.values) {
@@ -901,12 +964,27 @@ class _LabelCache {
   void dispose() => clear();
 }
 
-/// The whole tape in one pass: the ruled edge along the bottom and the value
-/// labels above it. Zoomed out, the edge has a major tick per value and four
-/// minor ones between; zoomed in, a major tick per coarse value and a medium
-/// one per fine value, the fine ticks and labels fading in with the zoom. A
-/// label is full size and accent-coloured at the centre, smaller and fainter
-/// with distance, measured in steps of the grid on show.
+/// How a label looks at its distance from the centre, on one grid: [focus] is
+/// 1 under the marker and 0 a step away, [size] a part of the full size.
+typedef _Look = ({double distance, double focus, double size});
+
+/// A label to draw, before the labels closer to the centre had their say.
+typedef _Candidate = ({
+  String text,
+  double dx,
+  double halfWidth,
+  _Look look,
+
+  /// How much of it the zoom shows, and how much it is in the way of others.
+  double fade,
+  double presence,
+});
+
+/// The whole tape in one pass: the ruled edge along the bottom, its marks and
+/// the value labels above it. Every mark is a value that can be picked: a
+/// major one per step and, where there is a fine step, one per fine value
+/// between, growing with the zoom, while the fine labels come in. A label's
+/// size and brightness follow its distance from the centre without a jump.
 class _TapePainter extends CustomPainter {
   _TapePainter({
     required this.position,
@@ -920,10 +998,9 @@ class _TapePainter extends CustomPainter {
     required this.line,
     required this.labels,
     required this.paints,
-    required this.centreLabels,
-    required this.labelBounds,
+    required this.drawn,
+    required this.onUnit,
     required this.unitLabel,
-    required this.showMinorTicks,
   }) : generation = labels.generation,
        // A new closure arrives with every parent build; what matters is
        // whether it renders differently (a unit switch).
@@ -939,16 +1016,14 @@ class _TapePainter extends CustomPainter {
   final String Function(double) format;
   final Color line;
   final String? unitLabel;
-  final bool showMinorTicks;
   final _LabelCache labels;
   final _TapePaints paints;
   final int generation;
   final String formatProbe;
 
-  /// Filled on each paint with the labels drawn within half a slot of the
-  /// centre, for tests.
-  final List<String> centreLabels;
-  final List<Rect> labelBounds;
+  /// Filled on each paint with the labels drawn, for tests.
+  final List<RulerLabel> drawn;
+  final ValueSetter<Rect> onUnit;
 
   double _x(double v, Size size) =>
       size.width / 2 + (v - position) * pxPerValue;
@@ -962,163 +1037,252 @@ class _TapePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    centreLabels.clear();
-    labelBounds.clear();
-    final candidates =
-        <({double x, String text, double distance, double fade})>[];
+    drawn.clear();
     final step = coarse.step;
-    final base = size.height - 0.5;
     final halfSpan = size.width / 2 / pxPerValue + step;
     final lo = math.max(position - halfSpan, coarse.first - step / 2);
     final hi = math.min(position + halfSpan, coarse.last + step / 2);
-    final fine = this.fine;
-    // Fine labels come in over the second part of the zoom, once there is
-    // room between them.
-    final fineFade = fine == null
-        ? 0.0
-        : Curves.easeIn.transform(((zoom - 0.3) / 0.7).clamp(0.0, 1.0));
-    // The spacing of one step of the grid on show, for the label falloff.
-    final slot = extent + (fineExtent - extent) * (fine == null ? 0 : zoom);
+    _paintMarks(canvas, size, lo, hi);
+    _paintLabels(canvas, size, lo, hi);
+  }
 
+  /// A coarse value the fine grid does not hold (it was anchored on an odd
+  /// handed-in value) gives way, mark and label, as the tape zooms in.
+  double _coarseFade(double v) {
+    final fine = this.fine;
+    return fine == null || _isOn(v, fine) ? 1 : 1 - _toFineLook(zoom);
+  }
+
+  void _paintMarks(Canvas canvas, Size size, double lo, double hi) {
+    final step = coarse.step;
+    final base = size.height - 0.5;
     // The baseline spans the tape, half a slot past each end value.
     canvas.drawLine(
       Offset(math.max(0, _x(coarse.first - step / 2, size)), base),
       Offset(math.min(size.width, _x(coarse.last + step / 2, size)), base),
       paints.baseline..color = line.withValues(alpha: 0.5),
     );
-
-    // Coarse: a major tick on each value, minor ones at fifths between that
-    // fade out as the tape zooms in.
-    final major = paints.major..color = line;
-    final minorAlpha = 0.6 * (fine == null ? 1 : 1 - zoom);
-    final minor = paints.minor..color = line.withValues(alpha: minorAlpha);
-    final sub = step / 5;
-    final k0 = math.max(((lo - coarse.base) / sub).ceil(), -2);
-    final k1 = math.min(
-      ((hi - coarse.base) / sub).floor(),
-      (coarse.count - 1) * 5 + 2,
-    );
-    for (var k = k0; k <= k1; k++) {
-      final isMajor = k % 5 == 0;
-      if (!isMajor && (!showMinorTicks || minorAlpha <= 0)) continue;
-      final x = _x(coarse.base + k * sub, size);
-      canvas.drawLine(
-        Offset(x, base),
-        Offset(x, base - (isMajor ? _majorTick : _minorTick)),
-        isMajor ? major : minor,
-      );
+    void mark(double v, double length, Paint paint) {
+      final x = _x(v, size);
+      canvas.drawLine(Offset(x, base), Offset(x, base - length), paint);
     }
 
-    // Fine: a medium tick per fine value between the coarse ones.
-    var f0 = 0, f1 = -1;
-    if (fine != null && zoom > 0) {
-      f0 = math.max(((lo - fine.base) / fine.step).floor(), 0);
-      f1 = math.min(((hi - fine.base) / fine.step).ceil(), fine.count - 1);
-      final medium = paints.medium..color = line.withValues(alpha: 0.8 * zoom);
-      for (var i = f0; i <= f1; i++) {
-        final v = fine.valueAt(i);
-        if (_isOn(v, coarse)) continue;
-        final x = _x(v, size);
-        canvas.drawLine(Offset(x, base), Offset(x, base - _mediumTick), medium);
-      }
-    }
-
-    // Coarse labels; one off the fine grid (a fine grid anchored on an odd
-    // handed-in value) gives way to the fine labels as the tape zooms in.
-    final i0 = math.max(((lo - coarse.base) / step).floor(), 0);
-    final i1 = math.min(((hi - coarse.base) / step).ceil(), coarse.count - 1);
+    final i0 = math.max(((lo - coarse.base) / step).ceil(), 0);
+    final i1 = math.min(((hi - coarse.base) / step).floor(), coarse.count - 1);
     for (var i = i0; i <= i1; i++) {
       final v = coarse.valueAt(i);
-      final fade = fine == null || _isOn(v, fine) ? 1.0 : 1 - zoom;
-      final x = _x(v, size);
-      candidates.add((
-        x: x,
-        text: format(v),
-        distance: (x - size.width / 2).abs() / slot,
-        fade: fade,
-      ));
+      final fade = _coarseFade(v);
+      if (fade <= 0) continue;
+      mark(v, _majorTick, paints.major..color = line.withValues(alpha: fade));
     }
 
-    // Fine-only labels.
-    if (fine != null && fineFade > 0) {
-      for (var i = f0; i <= f1; i++) {
-        final v = fine.valueAt(i);
-        if (_isOn(v, coarse)) continue;
-        final x = _x(v, size);
-        candidates.add((
-          x: x,
-          text: format(v),
-          distance: (x - size.width / 2).abs() / slot,
-          fade: fineFade,
-        ));
-      }
-    }
-    // The selected value has priority. Neighbour labels keep their exact
-    // positions, but give way when scaled glyphs would cover another value.
-    candidates.sort((a, b) => a.distance.compareTo(b.distance));
-    for (final candidate in candidates) {
-      _label(
-        canvas,
-        candidate.x,
-        candidate.text,
-        candidate.distance,
-        candidate.fade,
-        size,
-      );
+    final fine = this.fine;
+    if (fine == null) return;
+    // Zoomed out, the fine marks show only where they divide the step into a
+    // count the eye can take; otherwise they come in with the zoom.
+    final ratio = step / fine.step;
+    final marks = ratio.round();
+    final divides = (ratio - marks).abs() < 1e-6 && marks <= _maxMarks;
+    final show = divides ? 1.0 : zoom;
+    if (show <= 0) return;
+    final minor = paints.minor
+      ..color = line.withValues(alpha: (0.6 + 0.2 * zoom) * show);
+    final f0 = math.max(((lo - fine.base) / fine.step).ceil(), 0);
+    final f1 = math.min(((hi - fine.base) / fine.step).floor(), fine.count - 1);
+    for (var i = f0; i <= f1; i++) {
+      final v = fine.valueAt(i);
+      if (_isOn(v, coarse)) continue;
+      // From where it stands in the step, not from its index: a tape anchored
+      // off the grid has no mark there.
+      final part = ((v - coarse.base) / step) % 1;
+      final half = divides && (part - 0.5).abs() < 1e-6;
+      final length = half ? _halfTick : _minorTick;
+      mark(v, length + (_fineTick - length) * zoom, minor);
     }
   }
 
-  void _label(
+  /// The look of the label of value [i] of [grid], [dx] from the centre.
+  ///
+  /// Size and brightness follow a smoothstep over one step, so the two values
+  /// around the centre always share one full size and one neighbour's between
+  /// them. Where that is too wide for both at the crossing, both dip to the
+  /// size that fits, and are back at their own once one of them is centred.
+  _Look _lookOn(RulerScale grid, int i, double dx, double halfWidth) {
+    final spacing = grid.step * pxPerValue;
+    final distance = dx.abs() / spacing;
+    if (distance >= 1) {
+      return (distance: distance, focus: 0, size: _neighbourSize);
+    }
+    final near = 1 - distance;
+    final focus = near * near * (3 - 2 * near);
+    var size = _neighbourSize + (1 - _neighbourSize) * focus;
+    final other = dx > 0 ? i - 1 : i + 1;
+    if (distance > 0 && other >= 0 && other < grid.count) {
+      const crossing = (1 + _neighbourSize) / 2;
+      final fit = math.max(
+        0.1,
+        (spacing - _labelGap) /
+            (halfWidth + labels.widthOf(format(grid.valueAt(other))) / 2),
+      );
+      if (fit < crossing) {
+        final dip = 4 * distance * near;
+        size -= (crossing - fit) * dip * dip;
+      }
+    }
+    return (distance: distance, focus: focus, size: size);
+  }
+
+  static _Look _blend(_Look a, _Look b, double t) {
+    double mix(double from, double to) => from + (to - from) * t;
+    return (
+      distance: mix(a.distance, b.distance),
+      focus: mix(a.focus, b.focus),
+      size: mix(a.size, b.size),
+    );
+  }
+
+  List<_Candidate> _candidates(Size size, double lo, double hi) {
+    final fine = this.fine;
+    // Labels further out than this are outside the tape, however wide.
+    final reach = size.width / 2 + math.max(extent, fineExtent);
+    final toFine = fine == null ? 0.0 : _toFineLook(zoom);
+    final candidates = <_Candidate>[];
+
+    final i0 = math.max(((lo - coarse.base) / coarse.step).floor(), 0);
+    final i1 = math.min(
+      ((hi - coarse.base) / coarse.step).ceil(),
+      coarse.count - 1,
+    );
+    for (var i = i0; i <= i1; i++) {
+      final v = coarse.valueAt(i);
+      final dx = (v - position) * pxPerValue;
+      final fade = _coarseFade(v);
+      if (dx.abs() > reach || fade <= 0) continue;
+      final text = format(v);
+      final halfWidth = labels.widthOf(text) / 2;
+      var look = _lookOn(coarse, i, dx, halfWidth);
+      if (toFine > 0) {
+        final onFine = _lookOn(fine!, fine.indexOf(v), dx, halfWidth);
+        look = _blend(look, onFine, toFine);
+      }
+      candidates.add((
+        text: text,
+        dx: dx,
+        halfWidth: halfWidth,
+        look: look,
+        fade: fade,
+        presence: fade,
+      ));
+    }
+
+    final presence = fine == null ? 0.0 : _makeWay(zoom);
+    if (presence > 0) {
+      final f0 = math.max(((lo - fine!.base) / fine.step).floor(), 0);
+      final f1 = math.min(
+        ((hi - fine.base) / fine.step).ceil(),
+        fine.count - 1,
+      );
+      for (var i = f0; i <= f1; i++) {
+        final v = fine.valueAt(i);
+        final dx = (v - position) * pxPerValue;
+        if (dx.abs() > reach || _isOn(v, coarse)) continue;
+        final text = format(v);
+        final halfWidth = labels.widthOf(text) / 2;
+        candidates.add((
+          text: text,
+          dx: dx,
+          halfWidth: halfWidth,
+          look: _lookOn(fine, i, dx, halfWidth),
+          fade: _fineLabelsIn(zoom),
+          presence: presence,
+        ));
+      }
+    }
+    // The selected value has priority, then the nearest to it.
+    return candidates
+      ..sort((a, b) => a.look.distance.compareTo(b.look.distance));
+  }
+
+  void _paintLabels(Canvas canvas, Size size, double lo, double hi) {
+    final unit = unitLabel == null
+        ? null
+        : labels.get(unitLabel!, opacity: _neighbourOpacity);
+    final unitHeight = unit == null ? 0.0 : unit.height * _unitSize + 4;
+    // Every label is centred on one line, so none moves up or down as it
+    // becomes the selected value.
+    final y = (size.height - _majorTick - 4 - unitHeight) / 2;
+    final widest = math.max(1.0, size.width - 16);
+
+    // What is in the way so far: where, how wide, and how firmly.
+    final taken = <({double dx, double half, double presence})>[];
+    for (final c in _candidates(size, lo, hi)) {
+      final scale = math.min(c.look.size, widest / 2 / c.halfWidth);
+      final half = c.halfWidth * scale;
+      var free = 1.0;
+      for (final other in taken) {
+        final room = (c.dx - other.dx).abs() - half - other.half;
+        free = math.min(free, 1 - other.presence * (1 - _freeAt(room)));
+      }
+      taken.add((
+        dx: c.dx,
+        half: half,
+        presence: c.presence * math.min(1, 2 * free),
+      ));
+      if (c.dx.abs() - half > size.width / 2) continue; // past the end
+      final opacity = _LabelCache.quantised(
+        (_neighbourOpacity + (1 - _neighbourOpacity) * c.look.focus) *
+            c.fade *
+            math.max(0, 2 * free - 1),
+      );
+      if (opacity <= 0) continue;
+      final tp = labels.get(c.text, opacity: opacity);
+      final centre = Offset(size.width / 2 + c.dx, y);
+      drawn.add((
+        text: c.text,
+        bounds: Rect.fromCenter(
+          center: centre,
+          width: tp.width * scale,
+          height: tp.height * scale,
+        ),
+        opacity: opacity,
+        distance: c.look.distance,
+      ));
+      _paintScaled(
+        canvas,
+        tp,
+        centre - Offset(tp.width, tp.height) * scale / 2,
+        scale,
+      );
+    }
+    // The unit belongs to the marker, not to a value: it stays put while the
+    // values pass over it.
+    // Laid out at the full size too, it knows how far that value reaches.
+    if (unit != null) {
+      final at = Offset(
+        (size.width - unit.width * _unitSize) / 2,
+        y + unit.height / 2 + 2,
+      );
+      onUnit(at & (Size(unit.width, unit.height) * _unitSize));
+      _paintScaled(canvas, unit, at, _unitSize);
+    }
+  }
+
+  static void _paintScaled(
     Canvas canvas,
-    double x,
-    String text,
-    double distance,
-    double fade,
-    Size bounds,
+    TextPainter tp,
+    Offset topLeft,
+    double scale,
   ) {
-    final d = distance.clamp(0.0, 3.0);
-    final centre = d < 0.5;
-    // Selected value leads; neighbours keep the proposal’s 13/12dp hierarchy.
-    var size = d < 0.5 ? 1 - 0.3 * d : (d < 1.5 ? 13 / 32 : 12 / 32);
-    final opacity = (centre ? 1.0 : 0.7) * fade;
-    if (opacity < 0.01) return;
-    final tp = labels.get(text, centre: centre, opacity: opacity);
-    size = math.min(
-      size,
-      (bounds.width - 16).clamp(1, double.infinity) / tp.width,
-    );
-    final unit = centre && unitLabel != null
-        ? labels.get(unitLabel!, centre: false, opacity: 0.7)
-        : null;
-    final unitHeight = unit == null ? 0.0 : unit.height * (12 / 32) + 4;
-    final y = (bounds.height - _majorTick - 4 - unitHeight) / 2;
-    final rect = Rect.fromCenter(
-      center: Offset(x, y),
-      width: tp.width * size,
-      height: tp.height * size,
-    );
-    if (labelBounds.any((other) => other.inflate(4).overlaps(rect))) return;
-    labelBounds.add(rect);
-    if (centre) centreLabels.add(text);
     canvas
       ..save()
-      ..translate(x, y)
-      ..scale(size);
-    tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
+      ..translate(topLeft.dx, topLeft.dy)
+      ..scale(scale);
+    tp.paint(canvas, Offset.zero);
     canvas.restore();
-    if (unit != null) {
-      canvas
-        ..save()
-        ..translate(x, y + tp.height * size / 2 + 2)
-        ..scale(12 / 32);
-      unit.paint(canvas, Offset(-unit.width / 2, 0));
-      canvas.restore();
-    }
   }
 
   @override
   bool shouldRepaint(_TapePainter old) =>
-      old.showMinorTicks != showMinorTicks ||
       old.unitLabel != unitLabel ||
       old.position != position ||
       old.zoom != zoom ||

@@ -6,6 +6,7 @@ import 'package:alkion/shell/app_shell.dart';
 import 'package:alkion/shell/session_indicator.dart';
 import 'package:alkion/shell/session_launcher.dart';
 import 'package:alkion/shell/w_tab_bar.dart';
+import 'package:alkion/ui/character_body.dart';
 import 'package:alkion/widgets/split_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,9 +28,20 @@ const _frame = Duration(microseconds: 8333);
 final _l = lookupAppLocalizations(const Locale('en'));
 
 /// One frame: whether a route covers the shell, what the shell shows, the
-/// workout route's opacity when it is on screen and whether Today's Start
-/// control shows it is busy.
-typedef _Frame = ({bool covered, String shown, double? route, bool busy});
+/// workout route's opacity when it is on screen, whether Today's Start
+/// control shows it is busy, whether the route is closing and whether the
+/// hero's figure is there.
+typedef _Frame = ({
+  bool covered,
+  String shown,
+  double? route,
+  bool busy,
+  bool closing,
+  bool figure,
+});
+
+/// The room Today's hero keeps for its figure, with or without it.
+final _figureRoom = find.byKey(const Key('hero-figure'));
 
 /// The routes above the shell that can cover it.
 Iterable<ModalRoute<Object?>> _routes(WidgetTester tester) => [
@@ -74,7 +86,9 @@ String _rect(Rect r) =>
 /// opacity, the tab bar, the indicator (box and opacity, its own fades
 /// included) and every line of text on the current tab with its box,
 /// opacity and words. Digits read as `#` (clocks tick on their own), and
-/// Today's Start control, which shows its busy state, is left out.
+/// Today's Start control, which shows its busy state, is left out. So is the
+/// body artwork's own status text: the running workout's hero lets go of the
+/// native view until the route has closed, inside a box that keeps its size.
 String _shown(WidgetTester tester) {
   final shell = find.byType(AppShell);
   final lines = <String>[];
@@ -116,7 +130,19 @@ String _shown(WidgetTester tester) {
   final excluded = {
     ...find.descendant(of: start, matching: find.byType(RichText)).evaluate(),
     ...find.descendant(of: pill, matching: find.byType(RichText)).evaluate(),
+    ...find
+        .descendant(
+          of: find.byType(CharacterBody),
+          matching: find.byType(RichText),
+        )
+        .evaluate(),
   };
+  for (final e
+      in find.descendant(of: shell, matching: _figureRoom).evaluate()) {
+    final box = e.renderObject! as RenderBox;
+    if (!box.hasSize) continue;
+    lines.add('body ${_rect(box.localToGlobal(Offset.zero) & box.size)}');
+  }
   for (final e
       in find
           .descendant(of: shell, matching: find.byType(RichText))
@@ -136,19 +162,28 @@ String _shown(WidgetTester tester) {
   return lines.join('\n');
 }
 
-_Frame _sample(WidgetTester tester) => (
+_Frame _sample(WidgetTester tester, SessionManager manager) => (
   covered: _covered(tester),
   shown: _shown(tester),
   route: _workoutOpacity(tester),
   busy: find.byKey(const Key('today-start-busy')).evaluate().isNotEmpty,
+  closing: manager.routeState.value == WorkoutRouteState.closing,
+  figure: find
+      .descendant(of: _figureRoom, matching: find.byType(CharacterBody))
+      .evaluate()
+      .isNotEmpty,
 );
 
 /// Pumps [frames] 120 Hz frames, sampling after each.
-Future<List<_Frame>> _trace(WidgetTester tester, {int frames = 50}) async {
+Future<List<_Frame>> _trace(
+  WidgetTester tester,
+  SessionManager manager, {
+  int frames = 50,
+}) async {
   final samples = <_Frame>[];
   for (var i = 0; i < frames; i++) {
     await tester.pump(_frame);
-    samples.add(_sample(tester));
+    samples.add(_sample(tester, manager));
   }
   return samples;
 }
@@ -158,6 +193,7 @@ Future<List<_Frame>> _trace(WidgetTester tester, {int frames = 50}) async {
 /// real time pass, so the frames keep their 120 Hz spacing.
 Future<List<_Frame>> _traceUntil(
   WidgetTester tester,
+  SessionManager manager,
   bool Function() done, {
   int limit = 600,
 }) async {
@@ -168,7 +204,7 @@ Future<List<_Frame>> _traceUntil(
     );
     if (done()) break;
     await tester.pump(_frame);
-    samples.add(_sample(tester));
+    samples.add(_sample(tester, manager));
   }
   expect(done(), isTrue, reason: 'the store answered');
   return samples;
@@ -273,7 +309,7 @@ void main() {
       await settleReal(tester, ticks: 2);
       final rest = _shown(tester);
       await tester.tap(start);
-      final stalled = await _trace(tester, frames: 60);
+      final stalled = await _trace(tester, manager, frames: 60);
       expect(_navigator(tester).canPop(), isFalse);
       expect(find.byKey(const Key('today-start-busy')), findsOneWidget);
       expect(
@@ -290,9 +326,10 @@ void main() {
       await tester.tap(start, warnIfMissed: false);
       final launching = await _traceUntil(
         tester,
+        manager,
         () => _navigator(tester).canPop(),
       );
-      final opening = await _trace(tester, frames: 50);
+      final opening = await _trace(tester, manager, frames: 50);
       _expectStill([...stalled, ...launching, ...opening], rest, 'start');
       // Busy in every frame until the screen covers Today.
       for (final (i, f) in [...stalled, ...launching, ...opening].indexed) {
@@ -315,10 +352,16 @@ void main() {
       // ── Minimise: the route leaves on the exit curve over a shell that
       // is already at rest.
       await tester.tap(find.byKey(const Key('session-minimize')));
-      final minimise = await _trace(tester, frames: 40);
+      final minimise = await _trace(tester, manager, frames: 40);
       final minimised = _shown(tester);
       _expectStill(minimise, minimised, 'minimise from Today');
       expect(minimised, contains(_l.todayResumeWorkout));
+      // The figure comes once the route has closed, in the room kept for it.
+      expect(minimised, contains('body '));
+      expect(minimise.any((f) => f.closing), !reduced);
+      for (final (i, f) in minimise.indexed) {
+        expect(f.figure, !f.closing, reason: 'minimise: frame $i');
+      }
       if (!reduced) {
         debugPrint(
           'exit frames: ${minimise[0].route}, ${minimise[1].route}, '
@@ -353,7 +396,7 @@ void main() {
       final history = _shown(tester);
       expect(history, contains('pill'));
       await tester.tap(find.byType(SessionIndicator));
-      final fromPill = await _trace(tester, frames: 50);
+      final fromPill = await _trace(tester, manager, frames: 50);
       _expectStill(fromPill, history, 'resume from the indicator');
       expectStates([
         WorkoutRouteState.opening,
@@ -365,7 +408,7 @@ void main() {
       // ── Minimise over History: the indicator and its room are there
       // from the first frame the route uncovers.
       await tester.tap(find.byKey(const Key('session-minimize')));
-      final minimiseHistory = await _trace(tester, frames: 40);
+      final minimiseHistory = await _trace(tester, manager, frames: 40);
       expect(_shown(tester), history);
       _expectStill(minimiseHistory, history, 'minimise over History');
       took();
@@ -375,7 +418,7 @@ void main() {
         (_) => openActiveSession(_navigator(tester).context, manager),
       );
       WidgetsBinding.instance.scheduleFrame();
-      final fromNotification = await _trace(tester, frames: 50);
+      final fromNotification = await _trace(tester, manager, frames: 50);
       _expectStill(fromNotification, history, 'notification tap');
       expectStates([
         WorkoutRouteState.opening,
@@ -405,6 +448,7 @@ void main() {
       }
       final finishing = await _traceUntil(
         tester,
+        manager,
         () =>
             find.byType(SessionSummaryScreen).evaluate().isNotEmpty &&
             find
@@ -421,7 +465,7 @@ void main() {
       expect(manager.routeState.value, WorkoutRouteState.closed);
       expect(took().last, WorkoutRouteState.closed);
       await tester.tap(find.text(_l.commonDone).last);
-      final leaving = await _trace(tester, frames: 40);
+      final leaving = await _trace(tester, manager, frames: 40);
       final finished = _shown(tester);
       expect(finished, isNot(contains('pill')));
       _expectStill(leaving, finished, 'leaving the summary');
@@ -438,9 +482,10 @@ void main() {
       await tester.tap(resume);
       final resuming = await _traceUntil(
         tester,
+        manager,
         () => _navigator(tester).canPop(),
       );
-      final fromHistory = await _trace(tester, frames: 50);
+      final fromHistory = await _trace(tester, manager, frames: 50);
       // The row takes the workout it now resumes (its actions change) only
       // under the route: History, the row included, holds still.
       _expectStill([...resuming, ...fromHistory], row, 'resume from History');
@@ -458,6 +503,35 @@ void main() {
       await harness.unmount(tester);
     });
   }
+
+  testWidgets('a running hero first built while the route closes waits with '
+      'its figure too', (tester) async {
+    await harness.open(tester);
+    setPhone(tester, width: 412);
+    final manager = harness.manager;
+    addTearDown(() => manager.active?.dispose());
+    await tester.pumpWidget(harness.wrap(const AppShell()));
+    await settleReal(tester, ticks: 10);
+    final start = find.byKey(const Key('today-start'));
+    await tester.ensureVisible(start);
+    await settleReal(tester, ticks: 2);
+    await tester.tap(start);
+    await _traceUntil(tester, manager, () => _navigator(tester).canPop());
+    // Left before the route covers Today, which still shows the day.
+    await _trace(tester, manager, frames: 5);
+    expect(manager.routeState.value, WorkoutRouteState.opening);
+    expect(find.byType(SplitCard), findsOneWidget);
+    _navigator(tester).pop();
+    final closing = await _trace(tester, manager, frames: 40);
+    expect(find.text(_l.todayResumeWorkout), findsWidgets);
+    expect(closing.first.closing, isTrue);
+    for (final (i, f) in closing.indexed) {
+      expect(f.figure, !f.closing, reason: 'frame $i');
+    }
+    await tester.runAsync(() => manager.active!.discard());
+    await settleReal(tester, ticks: 10);
+    await harness.unmount(tester);
+  });
 
   testWidgets('a start that opens no screen ends the busy state', (
     tester,

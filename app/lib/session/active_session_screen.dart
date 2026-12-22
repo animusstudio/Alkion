@@ -860,6 +860,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
       },
       child: Scaffold(
         body: WorkoutCanvas(
+          level: WaveLevel.live,
           child: Column(
             children: [
               _LiveHeader(host: this, finishing: _finishing),
@@ -1301,7 +1302,8 @@ class _LiveBlockState extends State<_LiveBlock>
         commitPendingInput();
         controller.focusSet(s);
       },
-      valuesEditorBuilder: (set) => _LiveCatalogEditor(set: set, unit: unit),
+      valuesEditorBuilder: (set) =>
+          _LiveCatalogEditor(block: block, set: set, unit: unit),
       selectionLabel: (set) {
         final selection = set.catalog!.selection;
         final header =
@@ -1368,7 +1370,15 @@ class _LiveBlockState extends State<_LiveBlock>
 /// The values editor of a catalog live set: rebuilt when the set's evidence
 /// changes or a Finish starts or settles, without its block.
 class _LiveCatalogEditor extends StatefulWidget {
-  const _LiveCatalogEditor({required this.set, required this.unit});
+  const _LiveCatalogEditor({
+    required this.block,
+    required this.set,
+    required this.unit,
+  });
+
+  /// Holds the last session's values, the ones the "last" line names: always
+  /// a working set's, so a warm-up is not compared with them.
+  final BlockState block;
 
   final SetState set;
   final UnitService unit;
@@ -1399,6 +1409,12 @@ class _LiveCatalogEditorState extends State<_LiveCatalogEditor>
     return CatalogSetValuesEditor(
       evidence: set.catalog!,
       unit: widget.unit,
+      last: set.isWarmup
+          ? null
+          : widget.block.catalogLastMetrics[set
+                .catalog!
+                .selection
+                .compatibilityKey],
       enabled: _enabled,
       onMetricChanged: (metric, text, quantityUnit) =>
           controller.updateCatalogMetric(

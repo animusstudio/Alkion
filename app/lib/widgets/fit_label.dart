@@ -3,6 +3,45 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+/// The height [text] takes in [style] on up to [lines] lines in [space], as
+/// the ambient text style, direction and text size draw it. A [FitLabel] with
+/// the same style and lines may fit smaller, but never needs more height.
+double labelHeight(
+  BuildContext context,
+  String text,
+  TextStyle style, {
+  int lines = 1,
+  required double space,
+}) => spanHeight(
+  context,
+  TextSpan(text: text),
+  style,
+  lines: lines,
+  space: space,
+);
+
+/// [labelHeight] of a label of several styled runs over [style].
+double spanHeight(
+  BuildContext context,
+  InlineSpan span,
+  TextStyle style, {
+  int lines = 1,
+  required double space,
+}) {
+  final painter = TextPainter(
+    text: TextSpan(
+      style: DefaultTextStyle.of(context).style.merge(style),
+      children: [span],
+    ),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: lines,
+  )..layout(maxWidth: math.max(1, space));
+  final height = painter.height;
+  painter.dispose();
+  return height;
+}
+
 /// A label that shrinks a little, then ellipsizes — and never splits a word
 /// across lines.
 ///
@@ -26,6 +65,7 @@ class FitLabel extends StatelessWidget {
     required TextStyle this.style,
     this.maxLines = 1,
     this.minScale = 0.8,
+    this.ellipsisLines = 1,
     this.textAlign,
   }) : span = null,
        assert(maxLines >= 1),
@@ -38,6 +78,7 @@ class FitLabel extends StatelessWidget {
     this.style,
     this.maxLines = 1,
     this.minScale = 0.8,
+    this.ellipsisLines = 1,
     this.textAlign,
   }) : text = null,
        assert(maxLines >= 1),
@@ -48,7 +89,39 @@ class FitLabel extends StatelessWidget {
   final TextStyle? style;
   final int maxLines;
   final double minScale;
+
+  /// The lines an ellipsized label may take, while every word fits its line;
+  /// one otherwise, so no word is split.
+  final int ellipsisLines;
   final TextAlign? textAlign;
+
+  /// Whether a label of [text] shows whole within [maxWidth], shrunk to
+  /// [minScale] at the most. For a layout that stacks what does not fit.
+  static bool fits(
+    BuildContext context,
+    String text, {
+    required TextStyle style,
+    int maxLines = 1,
+    double minScale = 0.8,
+    required double maxWidth,
+  }) => _fitsWithin(
+    ({maxLines}) => TextPainter(
+      text: TextSpan(
+        text: text,
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: _MultipliedTextScaler(
+        MediaQuery.textScalerOf(context),
+        minScale,
+      ),
+      maxLines: maxLines,
+      locale: Localizations.maybeLocaleOf(context),
+    ),
+    text,
+    maxLines,
+    maxWidth,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -74,6 +147,7 @@ class FitLabel extends StatelessWidget {
       ambient: ambient,
       maxLines: maxLines,
       minScale: minScale,
+      ellipsisLines: ellipsisLines,
       child: label,
     );
   }
@@ -84,44 +158,88 @@ class _FitScope extends SingleChildRenderObjectWidget {
     required this.ambient,
     required this.maxLines,
     required this.minScale,
+    required this.ellipsisLines,
     required Widget super.child,
   });
 
   final TextScaler ambient;
   final int maxLines;
   final double minScale;
+  final int ellipsisLines;
 
   @override
-  RenderFitLabel createRenderObject(BuildContext context) =>
-      RenderFitLabel(ambient: ambient, maxLines: maxLines, minScale: minScale);
+  RenderFitLabel createRenderObject(BuildContext context) => RenderFitLabel(
+    ambient: ambient,
+    maxLines: maxLines,
+    minScale: minScale,
+    ellipsisLines: ellipsisLines,
+  );
 
   @override
   void updateRenderObject(BuildContext context, RenderFitLabel renderObject) {
     renderObject
       ..ambient = ambient
       ..maxLines = maxLines
-      ..minScale = minScale;
+      ..minScale = minScale
+      ..ellipsisLines = ellipsisLines;
   }
 }
 
-typedef _Fit = ({TextScaler scaler, double scale, bool ellipsized});
+typedef _Fit = ({TextScaler scaler, double scale, bool ellipsized, int lines});
 
 /// A run the line breaker cannot break: no whitespace, except no-break
 /// spaces.
 final _word = RegExp(r'(?:\S|[\u00a0\u2007\u202f])+');
 
+/// Whether the text of [painter] needs at most [maxLines] lines of [maxWidth]
+/// and none of its words ([plain]) is wider than that.
+bool _fitsWithin(
+  TextPainter Function({int? maxLines}) painter,
+  String plain,
+  int maxLines,
+  double maxWidth,
+) {
+  final wrapped = painter(maxLines: maxLines)..layout(maxWidth: maxWidth);
+  final exceeded = wrapped.didExceedMaxLines;
+  wrapped.dispose();
+  return !exceeded && _wordsFit(painter(), plain, maxWidth);
+}
+
+/// Whether the widest word fits whole, or the line breaker splits it. A
+/// no-break space joins its neighbours into one word ("4 workouts"). Disposes
+/// [line].
+bool _wordsFit(TextPainter line, String plain, double maxWidth) {
+  line.layout();
+  try {
+    for (final word in _word.allMatches(plain)) {
+      final boxes = line.getBoxesForSelection(
+        TextSelection(baseOffset: word.start, extentOffset: word.end),
+      );
+      if (boxes.isEmpty) continue;
+      final left = boxes.map((b) => b.left).reduce(math.min);
+      final right = boxes.map((b) => b.right).reduce(math.max);
+      if (right - left > maxWidth) return false;
+    }
+    return true;
+  } finally {
+    line.dispose();
+  }
+}
+
 /// Lays its [Text] child out at the largest scale, from 1.0 down to
 /// [minScale] in 0.05 steps, at which the text needs at most [maxLines]
 /// lines and no word is wider than the line; failing that, at [minScale] on
-/// one ellipsized line.
+/// one ellipsized line, or up to [ellipsisLines] while the words fit them.
 class RenderFitLabel extends RenderProxyBox {
   RenderFitLabel({
     required TextScaler ambient,
     required int maxLines,
     required double minScale,
+    int ellipsisLines = 1,
   }) : _ambient = ambient,
        _maxLines = maxLines,
-       _minScale = minScale;
+       _minScale = minScale,
+       _ellipsisLines = ellipsisLines;
 
   static const double _step = 0.05;
   static const String _ellipsis = '…';
@@ -150,11 +268,19 @@ class RenderFitLabel extends RenderProxyBox {
     markNeedsLayout();
   }
 
+  int get ellipsisLines => _ellipsisLines;
+  int _ellipsisLines;
+  set ellipsisLines(int value) {
+    if (value == _ellipsisLines) return;
+    _ellipsisLines = value;
+    markNeedsLayout();
+  }
+
   /// The scale the last layout applied (1.0 = the full style).
   double get appliedScale => _appliedScale;
   double _appliedScale = 1.0;
 
-  /// Whether the last layout fell back to one ellipsized line.
+  /// Whether the last layout cut the label short with an ellipsis.
   bool get ellipsized => _ellipsized;
   bool _ellipsized = false;
 
@@ -193,44 +319,48 @@ class RenderFitLabel extends RenderProxyBox {
     );
   }
 
-  bool _fits(RenderParagraph p, TextScaler scaler, double maxWidth) {
-    final wrapped = _painter(p, scaler, maxLines: _maxLines)
-      ..layout(maxWidth: maxWidth);
-    final exceeded = wrapped.didExceedMaxLines;
-    wrapped.dispose();
-    if (exceeded) return false;
-    // The widest word must fit whole, or the line breaker splits it. A
-    // no-break space joins its neighbours into one word ("4 workouts").
-    final plain = p.text.toPlainText(includeSemanticsLabels: false);
-    final line = _painter(p, scaler)..layout();
-    try {
-      for (final word in _word.allMatches(plain)) {
-        final boxes = line.getBoxesForSelection(
-          TextSelection(baseOffset: word.start, extentOffset: word.end),
-        );
-        if (boxes.isEmpty) continue;
-        final left = boxes.map((b) => b.left).reduce(math.min);
-        final right = boxes.map((b) => b.right).reduce(math.max);
-        if (right - left > maxWidth) return false;
-      }
-      return true;
-    } finally {
-      line.dispose();
-    }
-  }
+  bool _fits(RenderParagraph p, TextScaler scaler, double maxWidth) =>
+      _fitsWithin(
+        ({maxLines}) => _painter(p, scaler, maxLines: maxLines),
+        p.text.toPlainText(includeSemanticsLabels: false),
+        _maxLines,
+        maxWidth,
+      );
 
   _Fit _resolve(RenderParagraph p, double maxWidth) {
     if (!maxWidth.isFinite) {
-      return (scaler: _ambient, scale: 1.0, ellipsized: false);
+      return (
+        scaler: _ambient,
+        scale: 1.0,
+        ellipsized: false,
+        lines: _maxLines,
+      );
     }
     var scale = 1.0;
     while (true) {
       final scaler = _scalerFor(scale);
       if (_fits(p, scaler, maxWidth)) {
-        return (scaler: scaler, scale: scale, ellipsized: false);
+        return (
+          scaler: scaler,
+          scale: scale,
+          ellipsized: false,
+          lines: _maxLines,
+        );
       }
       if (scale <= _minScale) {
-        return (scaler: scaler, scale: scale, ellipsized: true);
+        final several =
+            _ellipsisLines > 1 &&
+            _wordsFit(
+              _painter(p, scaler),
+              p.text.toPlainText(includeSemanticsLabels: false),
+              maxWidth,
+            );
+        return (
+          scaler: scaler,
+          scale: scale,
+          ellipsized: true,
+          lines: several ? _ellipsisLines : 1,
+        );
       }
       scale = math.max(_minScale, ((scale - _step) * 100).round() / 100);
     }
@@ -242,12 +372,8 @@ class RenderFitLabel extends RenderProxyBox {
     T Function(TextPainter painter) read,
   ) {
     final fit = _resolve(p, constraints.maxWidth);
-    final painter = _painter(
-      p,
-      fit.scaler,
-      maxLines: fit.ellipsized ? 1 : _maxLines,
-      ellipsis: true,
-    )..layout(minWidth: constraints.minWidth, maxWidth: constraints.maxWidth);
+    final painter = _painter(p, fit.scaler, maxLines: fit.lines, ellipsis: true)
+      ..layout(minWidth: constraints.minWidth, maxWidth: constraints.maxWidth);
     try {
       return read(painter);
     } finally {
@@ -334,7 +460,7 @@ class RenderFitLabel extends RenderProxyBox {
       invokeLayoutCallback<BoxConstraints>((_) {
         p
           ..textScaler = fit.scaler
-          ..maxLines = fit.ellipsized ? 1 : _maxLines;
+          ..maxLines = fit.lines;
       });
     }
     final child = this.child;

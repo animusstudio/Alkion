@@ -1,306 +1,428 @@
-import 'dart:ui' show PointMode;
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:alkion/theme/motion.dart';
 import 'package:alkion/theme/tokens.dart';
 import 'package:alkion/theme/workout_canvas.dart';
+import 'package:alkion/util/power_save.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/wave_canvas.dart';
+
 Widget canvas({
-  Brightness brightness = Brightness.dark,
   bool reducedMotion = false,
   bool ticking = true,
-  bool ambient = true,
-  Widget child = const SizedBox(width: 48, height: 48),
+  Brightness brightness = Brightness.dark,
+  double dpr = 1,
+  WaveLevel level = WaveLevel.home,
+  bool Function()? moving,
+  Widget child = const SizedBox(width: 90, height: 90),
 }) => MediaQuery(
-  data: MediaQueryData(disableAnimations: reducedMotion),
+  data: MediaQueryData(disableAnimations: reducedMotion, devicePixelRatio: dpr),
   child: Theme(
-    data: ThemeData(
-      extensions: [
-        brightness == Brightness.dark
-            ? WorkoutTokens.dark(accents[0])
-            : WorkoutTokens.light(accents[0]),
-      ],
-    ),
+    data: ThemeData(extensions: [tokensOf(brightness)]),
     child: TickerMode(
       enabled: ticking,
       child: Directionality(
         textDirection: TextDirection.ltr,
         child: Center(
-          child: WorkoutCanvas(ambient: ambient, child: child),
+          child: WorkoutCanvas(level: level, moving: moving, child: child),
         ),
       ),
     ),
   ),
 );
 
-double opacity(WidgetTester tester) => tester
-    .renderObject<RenderAnimatedOpacity>(
-      find
-          .descendant(
-            of: find.byType(WorkoutCanvas, skipOffstage: false),
-            matching: find.byType(FadeTransition, skipOffstage: false),
-          )
-          .first,
-    )
-    .opacity
-    .value;
+const _second = Duration(seconds: 1);
 
-/// The canvas shows its phase in whole 8-bit alpha steps.
-const alphaStep = 1 / 255;
+/// Lets a second pass without drawing; whether the canvas asked for a frame.
+Future<bool> _asksForFrame(WidgetTester tester) async {
+  await tester.pump();
+  await tester.binding.delayed(_second);
+  return tester.binding.hasScheduledFrame;
+}
 
 void main() {
-  for (final brightness in Brightness.values) {
-    testWidgets('$brightness: default hosts keep static square dots', (
-      tester,
-    ) async {
-      await tester.pumpWidget(canvas(brightness: brightness, ambient: false));
-      final tokens = brightness == Brightness.dark
-          ? WorkoutTokens.dark(accents[0])
-          : WorkoutTokens.light(accents[0]);
-      final painter = tester
-          .widget<CustomPaint>(find.byType(CustomPaint))
-          .painter!;
-      void paint(Canvas target) => painter.paint(target, const Size(48, 48));
-      // One draw call: a 1.5 dp square-capped point centred on each 1.5 dp
-      // square at a 24 dp pitch (pixels: workout_canvas_pixels_test.dart).
-      expect(paint, paintsExactlyCountTimes(#drawRawPoints, 1));
-      expect(paint, paintsExactlyCountTimes(#drawRect, 0));
-      expect(
-        paint,
-        paints..something((method, arguments) {
-          if (method != #drawRawPoints) return false;
-          final [mode, points, paint] = arguments;
-          expect(mode, PointMode.points);
-          expect(points, [.75, .75, 24.75, .75, .75, 24.75, 24.75, 24.75]);
-          // Paint stores float32 channels: compare as ARGB.
-          expect((paint as Paint).color.toARGB32(), tokens.grid.toARGB32());
-          expect(paint.strokeWidth, 1.5);
-          expect(paint.strokeCap, StrokeCap.square);
-          return true;
-        }),
-      );
-      expect(
-        tester.widget<ColoredBox>(find.byType(ColoredBox)).color,
-        tokens.bg,
-      );
-      expect(opacity(tester), closeTo(.25, .001));
-      await tester.pump(const Duration(seconds: 20));
-      expect(opacity(tester), .25);
-      expect(tester.binding.transientCallbackCount, 0);
-      expect(
-        tester.widget<CustomPaint>(find.byType(CustomPaint)).painter,
-        same(painter),
-      );
-      await tester.pumpWidget(const SizedBox());
-      expect(tester.takeException(), isNull);
-    });
-  }
+  test('text over the brightest dot keeps 4.5:1 in both themes', () {
+    for (final brightness in Brightness.values) {
+      final tokens = tokensOf(brightness);
+      for (final level in WaveLevel.values) {
+        final peak = level.peakOn(tokens.bg);
+        if (brightness == Brightness.light) {
+          expect(peak, lessThanOrEqualTo(.07));
+        } else {
+          expect(peak, level == WaveLevel.home ? .11 : .06);
+        }
+        final dot = Color.alphaBlend(
+          tokens.text.withValues(alpha: peak),
+          tokens.bg,
+        );
+        for (final (name, color) in [
+          ('text', tokens.text),
+          ('dim', tokens.dim),
+          ('accent', tokens.accentText),
+        ]) {
+          expect(
+            contrastRatio(color, dot),
+            greaterThanOrEqualTo(4.5),
+            reason: '$name, ${level.name}, ${brightness.name}',
+          );
+        }
+      }
+    }
+  });
 
-  testWidgets('ASCII opt-in breathes a cached picture without repainting it', (
+  test('the strength falls to a trace by two thirds of the screen, and in '
+      'the live workout eases to 2 % without a step', () {
+    for (final level in [WaveLevel.home, WaveLevel.page]) {
+      expect(level.strengthAt(0), 1);
+      expect(level.strengthAt(.3), closeTo(.55, 1e-9));
+      expect(level.strengthAt(2 / 3), closeTo(.12, 1e-9));
+    }
+    const live = WaveLevel.live;
+    expect(live.strengthAt(.1), 1);
+    expect(live.peak * live.strengthAt(.5), closeTo(.024, 1e-9));
+    for (var y = 0.0; y < 1; y += .01) {
+      final fall = live.strengthAt(y) - live.strengthAt(y + .01);
+      expect(fall, inInclusiveRange(0, .03));
+    }
+  });
+
+  testWidgets('without the shader the canvas is the page colour and asks for '
+      'nothing', (tester) async {
+    await tester.pumpWidget(canvas());
+    expect(
+      await imagesDuring(() => pumpSteps(tester, _second)),
+      0,
+      reason: 'no field',
+    );
+    expect(await _asksForFrame(tester), isFalse);
+    final fill = tester.widget<ColoredBox>(
+      find.descendant(
+        of: find.byType(WorkoutCanvas),
+        matching: find.byType(ColoredBox),
+      ),
+    );
+    expect(fill.color, tokensOf(Brightness.dark).bg);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('ten steps a second, one image each, and the content is '
+      'neither built nor painted for them', (tester) async {
+    await installWaves(tester);
+    var builds = 0, paints = 0, taps = 0;
+    await tester.pumpWidget(
+      canvas(
+        child: Builder(
+          builder: (_) {
+            builds++;
+            return GestureDetector(
+              onTap: () => taps++,
+              child: CustomPaint(
+                painter: _Counter(() => paints++),
+                size: const Size(90, 90),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    final built = builds, painted = paints;
+    final from = WaveField.position;
+    // Ten frames between two steps draw the image there is.
+    expect(
+      await imagesDuring(() async {
+        for (var i = 0; i < 120; i++) {
+          await tester.pump(const Duration(microseconds: 8333));
+          tester.binding.scheduleFrame();
+        }
+      }),
+      inInclusiveRange(9, 10),
+    );
+    // About 7 dp a second at 230 dp to a unit.
+    expect(WaveField.position - from, closeTo(.048, .006));
+    expect((builds, paints), (built, painted));
+    expect(tester.binding.transientCallbackCount, 0, reason: 'no ticker');
+    await tester.tap(find.byType(GestureDetector));
+    expect(taps, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('reduced motion shows one still field', (tester) async {
+    await installWaves(tester);
+    expect(
+      await imagesDuring(() async {
+        await tester.pumpWidget(canvas(reducedMotion: true));
+        await pumpSteps(tester, _second);
+      }),
+      1,
+    );
+    expect(await _asksForFrame(tester), isFalse);
+    await tester.pumpWidget(canvas());
+    expect(await _asksForFrame(tester), isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a new theme, size or pixel ratio draws the field again', (
     tester,
   ) async {
-    await tester.pumpWidget(canvas());
-    final painter = tester
-        .widget<CustomPaint>(find.byType(CustomPaint))
-        .painter!;
-    void paint(Canvas target) => painter.paint(target, const Size(48, 48));
-    expect(paint, paintsExactlyCountTimes(#drawPicture, 1));
-    expect(opacity(tester), closeTo(.018, .0001));
-    await tester.pump(const Duration(seconds: 4));
-    expect(opacity(tester), closeTo(.025, alphaStep));
-    await tester.pump(const Duration(seconds: 4));
-    expect(opacity(tester), closeTo(.032, alphaStep));
-    expect(
-      tester.widget<CustomPaint>(find.byType(CustomPaint)).painter,
-      same(painter),
+    await installWaves(tester);
+    Future<int> drawn({
+      Brightness brightness = Brightness.light,
+      double size = 120,
+      double dpr = 2,
+    }) => imagesDuring(
+      () => tester.pumpWidget(
+        canvas(
+          reducedMotion: true,
+          brightness: brightness,
+          dpr: dpr,
+          child: SizedBox.square(dimension: size),
+        ),
+      ),
     );
-    await tester.pumpWidget(canvas(ambient: false));
-    expect(opacity(tester), .25);
-    expect(tester.binding.transientCallbackCount, 0);
+    expect(await drawn(brightness: Brightness.dark, size: 90, dpr: 1), 1);
+    expect(await drawn(size: 90, dpr: 1), 1, reason: 'theme');
+    expect(await drawn(dpr: 1), 1, reason: 'size');
+    expect(await drawn(), 1, reason: 'pixel ratio');
+    expect(await drawn(), 0, reason: 'nothing new');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('back in front, the app makes the image again even when the '
+      'field is still', (tester) async {
+    await installWaves(tester);
+    addTearDown(() => PowerSave.on.value = false);
+    void go(AppLifecycleState state) =>
+        tester.binding.handleAppLifecycleStateChanged(state);
+    go(AppLifecycleState.resumed);
+    for (final reduced in [true, false]) {
+      PowerSave.on.value = !reduced;
+      await tester.pumpWidget(canvas(reducedMotion: reduced));
+      final at = WaveField.position;
+      expect(
+        await imagesDuring(() async {
+          go(AppLifecycleState.inactive);
+          go(AppLifecycleState.hidden);
+          go(AppLifecycleState.inactive);
+          await tester.pump();
+        }),
+        0,
+      );
+      expect(
+        await imagesDuring(() async {
+          go(AppLifecycleState.resumed);
+          await tester.pump();
+          await pumpSteps(tester, _second);
+        }),
+        1,
+        reason: reduced ? 'reduced motion' : 'battery saver',
+      );
+      expect(WaveField.position, at);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('no frame while the app or the tab is hidden or battery '
+      'saver is on; then it goes on from there', (tester) async {
+    await installWaves(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    addTearDown(() => PowerSave.on.value = false);
     await tester.pumpWidget(canvas());
-    final resumed = opacity(tester);
-    await tester.pump(const Duration(seconds: 4));
-    expect(opacity(tester), lessThan(resumed));
-    expect(tester.binding.transientCallbackCount, 0);
+    expect(await _asksForFrame(tester), isTrue);
+
+    Future<void> still(
+      String why,
+      Future<void> Function() stop,
+      Future<void> Function() go,
+    ) async {
+      await stop();
+      final at = WaveField.position;
+      expect(await _asksForFrame(tester), isFalse, reason: why);
+      expect(WaveField.position, at, reason: why);
+      await go();
+      expect(await _asksForFrame(tester), isTrue, reason: 'after $why');
+      expect(WaveField.position - at, lessThan(.06), reason: why);
+    }
+
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      // While hidden the binding schedules no frame at all: the position
+      // tells whether the timer ran.
+      await still(
+        state.name,
+        () async => tester.binding.handleAppLifecycleStateChanged(state),
+        () async => tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        ),
+      );
+    }
+    await still(
+      'hidden tab',
+      () => tester.pumpWidget(canvas(ticking: false)),
+      () => tester.pumpWidget(canvas()),
+    );
+    await still(
+      'battery saver',
+      () async => PowerSave.on.value = true,
+      () async => PowerSave.on.value = false,
+    );
     await tester.pumpWidget(const SizedBox());
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('an obscured route stops the ambient timer', (tester) async {
+  testWidgets('holds still while a page scrolls and while a tab moves', (
+    tester,
+  ) async {
+    await installWaves(tester);
+    var moving = false;
+    await tester.pumpWidget(
+      canvas(
+        moving: () => moving,
+        child: SizedBox(
+          width: 200,
+          height: 200,
+          child: ListView(children: const [SizedBox(height: 2000)]),
+        ),
+      ),
+    );
+    await pumpSteps(tester, _second);
+    final drag = await tester.startGesture(
+      tester.getCenter(find.byType(ListView)),
+    );
+    await drag.moveBy(const Offset(0, -30));
+    await tester.pump(const Duration(milliseconds: 100));
+    var at = WaveField.position;
+    for (var i = 0; i < 60; i++) {
+      await drag.moveBy(const Offset(0, -3));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(WaveField.position, at);
+    await drag.up();
+    await pumpSteps(tester, _second);
+    expect(WaveField.position, greaterThan(at));
+
+    moving = true;
+    at = WaveField.position;
+    await pumpSteps(tester, _second);
+    expect(WaveField.position, at);
+    moving = false;
+    await pumpSteps(tester, _second);
+    expect(WaveField.position, greaterThan(at));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a route that opens over the canvas goes on where it was, and '
+      'neither moves while the route does', (tester) async {
+    await installWaves(tester);
     final navigator = GlobalKey<NavigatorState>();
     await tester.pumpWidget(
       MaterialApp(
         navigatorKey: navigator,
-        home: const WorkoutCanvas(ambient: true, child: SizedBox.expand()),
+        home: const WorkoutCanvas(
+          level: WaveLevel.home,
+          child: SizedBox.expand(),
+        ),
       ),
     );
-    await tester.pump(const Duration(seconds: 4));
-    final phase = opacity(tester);
+    await pumpSteps(tester, _second);
+    final at = WaveField.position;
     navigator.currentState!.push(
       PageRouteBuilder<void>(
-        transitionDuration: Duration.zero,
-        reverseTransitionDuration: Duration.zero,
-        pageBuilder: (_, _, _) => const SizedBox.expand(),
+        transitionDuration: _second,
+        reverseTransitionDuration: Motion.slow,
+        pageBuilder: (_, _, _) => const WorkoutCanvas(
+          level: WaveLevel.live,
+          child: SizedBox.expand(),
+        ),
       ),
     );
     await tester.pump();
-    await tester.pump();
-    expect(tester.binding.transientCallbackCount, 0);
-    await tester.pump(const Duration(seconds: 20));
-    expect(opacity(tester), phase);
+    await pumpSteps(tester, const Duration(milliseconds: 900));
+    expect(WaveField.position, at);
+    await tester.pump(_second);
+    // One canvas steps, not both.
+    await pumpSteps(tester, _second);
+    final open = WaveField.position;
+    expect(open - at, inInclusiveRange(.03, .06));
     navigator.currentState!.pop();
     await tester.pump();
-    await tester.pump(const Duration(seconds: 3));
-    expect(opacity(tester), greaterThan(phase));
+    await pumpSteps(tester, Motion.slow);
+    expect(WaveField.position, open);
+    await tester.pump(_second);
+    await pumpSteps(tester, _second);
+    expect(WaveField.position, greaterThan(open));
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets(
-    'initial and changing reduced motion stay static and dispose safely',
-    (tester) async {
-      await tester.pumpWidget(canvas(reducedMotion: true));
-      expect(opacity(tester), .018);
-      expect(tester.binding.transientCallbackCount, 0);
-      await tester.pumpWidget(const SizedBox());
-      expect(tester.takeException(), isNull);
+  testWidgets('a canvas shown again draws the position the one above reached, '
+      'before its page has moved away', (tester) async {
+    await installWaves(tester);
+    final navigator = GlobalKey<NavigatorState>();
+    const page = WorkoutCanvas(child: SizedBox.expand());
+    await tester.pumpWidget(MaterialApp(navigatorKey: navigator, home: page));
+    navigator.currentState!.push(
+      PageRouteBuilder<void>(
+        reverseTransitionDuration: Motion.slow,
+        pageBuilder: (_, _, _) => page,
+      ),
+    );
+    await tester.pump();
+    final from = WaveField.position;
+    await pumpSteps(tester, _second * 5);
+    final reached = WaveField.position;
+    expect(reached - from, greaterThan(.15));
 
-      await tester.pumpWidget(canvas());
-      await tester.pump(const Duration(seconds: 4));
-      final phase = opacity(tester);
-      await tester.pumpWidget(canvas(reducedMotion: true));
-      expect(opacity(tester), .018);
-      expect(tester.binding.transientCallbackCount, 0);
-      await tester.pump(const Duration(seconds: 20));
-      expect(opacity(tester), .018);
-      await tester.pumpWidget(canvas());
-      expect(opacity(tester), closeTo(phase, 0.001));
-      await tester.pump(const Duration(seconds: 3));
-      expect(opacity(tester), greaterThan(phase));
-      await tester.pumpWidget(const SizedBox());
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets(
-    'lifecycle and TickerMode pause without losing the fading-out phase',
-    (tester) async {
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pumpWidget(canvas());
-      await tester.pump(const Duration(seconds: 10));
-      final phase = opacity(tester);
-      for (final state in [
-        AppLifecycleState.inactive,
-        AppLifecycleState.hidden,
-        AppLifecycleState.paused,
-      ]) {
-        tester.binding.handleAppLifecycleStateChanged(state);
-        expect(tester.binding.transientCallbackCount, 0);
-        await tester.pump(const Duration(seconds: 20));
-        expect(opacity(tester), phase);
-      }
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pump();
-      expect(opacity(tester), closeTo(phase, 0.001));
-      await tester.pump(const Duration(seconds: 4));
-      expect(opacity(tester), lessThan(phase));
-
-      await tester.pumpWidget(canvas(ticking: false));
-      final mutedPhase = opacity(tester);
-      expect(tester.binding.transientCallbackCount, 0);
-      await tester.pump(const Duration(seconds: 20));
-      expect(opacity(tester), mutedPhase);
-      await tester.pumpWidget(canvas());
-      expect(opacity(tester), closeTo(mutedPhase, 0.001));
-      // Muted near the trough: the next visible step comes after the wrap.
-      await tester.pump(const Duration(seconds: 6));
-      expect(opacity(tester), greaterThan(mutedPhase));
-      await tester.pumpWidget(const SizedBox());
-      expect(tester.binding.transientCallbackCount, 0);
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets('one breath requests a frame only per visible alpha step', (
-    tester,
-  ) async {
-    await tester.pumpWidget(canvas());
-    expect(tester.binding.transientCallbackCount, 0);
-    var requested = 0;
-    // 16 s at a 100 ms cadence, elapsing time without drawing so each
-    // canvas request is seen before the next frame consumes it.
-    for (var i = 0; i < 160; i++) {
-      await tester.binding.delayed(const Duration(milliseconds: 100));
-      if (tester.binding.hasScheduledFrame) {
-        requested++;
-        await tester.pump();
-      }
+    navigator.currentState!.pop();
+    expect(await imagesDuring(tester.pump), 1, reason: 'the first frame');
+    // Then nothing until its first step, which is one step on.
+    var frames = 0;
+    while (WaveField.position == reached && frames < 20) {
+      final made = await imagesDuring(
+        () => tester.pump(const Duration(milliseconds: 50)),
+      );
+      expect(made, WaveField.position == reached ? 0 : 1);
+      frames++;
     }
-    // .018 -> .032 -> .018 crosses about four alpha levels each way.
-    expect(requested, inInclusiveRange(4, 12));
-    expect(opacity(tester), closeTo(.018, alphaStep));
+    expect(frames, greaterThan(Motion.slow.inMilliseconds ~/ 50));
+    expect(WaveField.position - reached, closeTo(.0048, 1e-9));
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('every image is disposed', (tester) async {
+    await installWaves(tester);
+    var held = 0, most = 0;
+    ui.Image.onCreate = (_) => most = math.max(most, ++held);
+    ui.Image.onDispose = (_) => held--;
+    addTearDown(() {
+      ui.Image.onCreate = null;
+      ui.Image.onDispose = null;
+    });
+    await tester.pumpWidget(canvas());
+    await pumpSteps(tester, _second * 3);
+    await tester.pumpWidget(canvas(level: WaveLevel.live));
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+    expect(held, 0);
+    expect(most, lessThanOrEqualTo(2));
     expect(tester.takeException(), isNull);
   });
-
-  testWidgets(
-    'ambient frames preserve foreground build, paint, input and semantics',
-    (tester) async {
-      final semantics = tester.ensureSemantics();
-      var builds = 0;
-      var paints = 0;
-      var taps = 0;
-      await tester.pumpWidget(
-        canvas(
-          child: Builder(
-            builder: (_) {
-              builds++;
-              return Semantics(
-                label: 'Foreground action',
-                button: true,
-                child: GestureDetector(
-                  onTap: () => taps++,
-                  child: CustomPaint(
-                    painter: _ForegroundPainter(() => paints++),
-                    size: const Size(48, 48),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      );
-      final initialBuilds = builds;
-      final initialPaints = paints;
-      final initialSemantics = tester
-          .getSemantics(find.byType(WorkoutCanvas))
-          .toStringDeep();
-      for (var frame = 0; frame < 3; frame++) {
-        await tester.pump(const Duration(seconds: 1));
-      }
-      expect(builds, initialBuilds);
-      expect(paints, initialPaints);
-      expect(
-        tester.getSemantics(find.byType(WorkoutCanvas)).toStringDeep(),
-        initialSemantics,
-      );
-      expect(find.bySemanticsLabel('Foreground action'), findsOneWidget);
-      await tester.tap(find.byType(GestureDetector));
-      expect(taps, 1);
-      await tester.pumpWidget(const SizedBox());
-      semantics.dispose();
-      expect(tester.takeException(), isNull);
-    },
-  );
 }
 
-class _ForegroundPainter extends CustomPainter {
-  const _ForegroundPainter(this.onPaint);
+class _Counter extends CustomPainter {
+  const _Counter(this.onPaint);
   final VoidCallback onPaint;
 
   @override
   void paint(Canvas canvas, Size size) => onPaint();
 
   @override
-  bool shouldRepaint(_ForegroundPainter oldDelegate) => false;
+  bool shouldRepaint(_Counter oldDelegate) => false;
 }

@@ -159,6 +159,8 @@ class CatalogReadyReveal extends StatelessWidget {
           loading: false,
           revealOnMount: true,
           shape: GlyphRevealShape.wave,
+          // Nothing is behind the app itself.
+          cover: context.tokens.bg,
           skeleton: skeleton,
           child: child,
         );

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/theme/motion.dart';
 import 'package:alkion/theme/tokens.dart';
@@ -7,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app_fonts.dart';
+import '../support/pixel_capture.dart';
 import '../support/reveal_trace.dart';
 
 // How a load is shown, frame by frame at 120 Hz: nothing for a load within
@@ -716,5 +719,86 @@ void main() {
     }
     expect(cover.a, 1);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('without a cover what the reveal sits on shows until the front '
+      'opens the content; with one it is covered', (tester) async {
+    const outer = Key('outer');
+    const page = Color(0xFF2040FF), ready = Color(0xFF00FF00);
+    const cover = Color(0xFFFF0000);
+    Widget app({required bool loading, Color? fill}) => _app(
+      RepaintBoundary(
+        key: outer,
+        child: ColoredBox(
+          color: page,
+          child: GlyphReveal(
+            loading: loading,
+            fromMark: true,
+            cover: fill,
+            // Nothing drawn by the skeleton itself.
+            skeleton: const SizedBox.expand(),
+            child: const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 160,
+                  height: 20,
+                  child: ColoredBox(color: ready),
+                ),
+                GlyphRevealMark(
+                  top: true,
+                  child: SizedBox(
+                    width: 160,
+                    height: 500,
+                    child: ColoredBox(color: ready),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    late Uint8List bytes;
+    Future<void> draw() async =>
+        bytes = await boundaryBytes(tester, find.byKey(outer), 1);
+    Color at(int x, int y) {
+      final i = (y * 160 + x) * 4;
+      return Color.fromARGB(255, bytes[i], bytes[i + 1], bytes[i + 2]);
+    }
+
+    for (final fill in [null, cover]) {
+      final behind = fill ?? page;
+      await tester.pumpWidget(app(loading: true, fill: fill));
+      for (final when in ['grace', 'skeleton']) {
+        await draw();
+        expect(at(80, 10), ready, reason: '$when: above the mark');
+        for (final (x, y) in [(0, 20), (80, 270), (159, 519)]) {
+          expect(at(x, y), behind, reason: '$when $x $y');
+        }
+        await tester.pump(Motion.grace * 2);
+        await tester.pump(Motion.skeletonMinimum);
+      }
+      await tester.pumpWidget(app(loading: false, fill: fill));
+      await tester.pump(Motion.tick * 2);
+      expect(sampleReveal(tester).dissolving, isTrue);
+      await draw();
+      // The wave opens from the marked part's own centre. The page shows
+      // below what is left of the reveal, never the cleared content.
+      var opened = 0, held = 0;
+      for (var y = 20; y < 520; y++) {
+        final color = at(2, y);
+        if (color == behind) held++;
+        if (at(80, y).g > .5) opened++;
+      }
+      expect(opened, greaterThan(20));
+      expect(held, greaterThan(200));
+      await tester.pumpAndSettle();
+      await draw();
+      for (final (x, y) in [(0, 20), (80, 270), (159, 519)]) {
+        expect(at(x, y), ready, reason: 'ready $x $y');
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 }

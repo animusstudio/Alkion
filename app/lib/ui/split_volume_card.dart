@@ -44,23 +44,11 @@ class SplitVolumeCard extends StatelessWidget {
     SplitBasis basis,
   ) {
     final l = AppLocalizations.of(context);
-    final String state = switch (workload.availability) {
-      WorkloadAvailability.loading => l.bodyLoading,
-      WorkloadAvailability.unavailable => l.bodyReadUnavailable,
-      WorkloadAvailability.ready => switch (topWorkloadMuscles(
-        workload,
-        topLimit,
-      )) {
-        final rows when rows.isEmpty => l.bodyEmpty,
-        final rows =>
-          rows
-              .map(
-                (r) => '${workloadRegionLabel(context, r.muscle)} ${r.count}',
-              )
-              .join(', '),
-      },
-    };
-    return [l.splitVolumeTitle, basisLabel(l, basis), state].join('. ');
+    return [
+      l.splitVolumeTitle,
+      basisLabel(l, basis),
+      WorkloadTopMuscles.spoken(context, workload, topLimit),
+    ].join('. ');
   }
 
   @override

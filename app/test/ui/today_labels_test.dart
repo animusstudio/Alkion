@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/ui/today_labels.dart';
-import 'package:alkion/util/dates.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 void main() {
@@ -21,21 +20,6 @@ void main() {
       test('an invalid or empty day reads No date, never the stored text', () {
         for (final raw in ['2026-02-31', 'not-a-day', '']) {
           expect(todayDateLabel(ll, raw, locale), ll.plainTodayNoDate);
-        }
-      });
-    });
-
-    group('todayDaysAgoLabel ($locale)', () {
-      test('a calendar day reads how long ago it was', () {
-        final now = DateTime.now();
-        final today = isoDate(now);
-        final yesterday = isoDate(DateTime(now.year, now.month, now.day - 1));
-        expect(todayDaysAgoLabel(ll, today), ll.sessionToday);
-        expect(todayDaysAgoLabel(ll, yesterday), ll.sessionYesterday);
-      });
-      test('an invalid or empty day reads No date, never the stored text', () {
-        for (final raw in ['2026-02-31', 'not-a-day', '']) {
-          expect(todayDaysAgoLabel(ll, raw), ll.plainTodayNoDate);
         }
       });
     });

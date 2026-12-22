@@ -268,8 +268,11 @@ class _SyncSignInScreenState extends State<SyncSignInScreen> {
       },
       child: Scaffold(
         backgroundColor: tokens.bg,
+        // The waves reach the screen's edge behind the title; the page scrolls
+        // below it.
+        extendBodyBehindAppBar: true,
         appBar: AppBar(
-          backgroundColor: tokens.bg,
+          forceMaterialTransparency: true,
           automaticallyImplyLeading: false,
           leading: connected
               ? null
