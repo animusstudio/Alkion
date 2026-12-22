@@ -161,12 +161,13 @@ superset past that section does the same harm. Third look, at the changes of `24
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
 | Design review | Done | `945317c6`, `2433ef91` | FINDINGS on `03b87bd2` and `945317c6`, PASS on `2433ef91` |
-| T1 Stored data and counting | Not started | | |
-| T2 Order, rounds, rest, drops | Not started | | |
+| T1 Stored data and counting | Done | `1dfbb90e` to `698a9642`, fixes to `88aec777` | FINDINGS (1 blocking, 3 minor) on `698a9642`; three fixed and checked, the fourth is T6 |
+| T2 Order, rounds, rest, drops | Running | | |
 | T3 Live workout screen | Not started | | |
-| T4 Day editor and day view | Not started | | |
+| T4 Day editor and day view | Running | | |
 | T5 History, summary, export | Not started | | |
-| T6 Sync | Not started | | |
+| T6 Sync | Running | | |
 | T7 Records and the phone | Not started | | |
 
-Next: T1.
+Next: T2, T4 and T6 side by side. No build goes out before T6: until then a workout with drops
+does not open on a second device.
