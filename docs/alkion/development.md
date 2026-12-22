@@ -283,8 +283,10 @@ Profile close waits for the running cycle before the store closes.
 - One cycle reads at most `feedPagesPerCycle` feed pages and
   `listingPagesPerCycle` listing pages (200 each). The feed's cursor is stored
   with each page, and the listings read so far stay with the engine, so the
-  next cycle reads on; the result says so (`SyncCycleResult.more`) and a host
-  may run the next cycle at once. While a first connection's listing has not
+  next cycle reads on; the result says so (`SyncCycleResult.more`) and the
+  scheduler runs the next cycle at once, at most `SyncScheduler.maxReadingOn`
+  (10) times in a row, then waits for its ordinary triggers. While a first
+  connection's listing has not
   ended nothing is sent. A listing kept for longer than the time between two
   checks, or from another epoch, starts again; so does one after the app was
   closed.
@@ -299,7 +301,22 @@ Profile close waits for the running cycle before the store closes.
   a new one.
 - After a `duplicate` answer the local copy is hidden once the record the server
   named is on the phone and live, not before.
+- A stored set whose evidence this phone cannot read is skipped by the load
+  observations (last and best load, the PR derivations a finish writes, the
+  Progress series), as workout prefill already skipped it. One such set no
+  longer fails its whole exercise setup. This includes a set another phone's
+  sync brought whose selection this store does not hold. The row is kept
+  unchanged and still syncs byte-equal; it counts in no load, never as zero.
+  History still marks it unreadable.
+- Restore my version of a setting goes through the preference service that
+  holds it; it is then a local save like any other.
+- A split's weekday is stored as 0 (Monday) to 6 and travels as the ISO weekday
+  1 to 7. A body that marks an exercise, a day or an item as a template is kept
+  aside.
 - Known limits:
+  - A weigh-in or goal whose stored weight is not a decimal, or whose
+    `created_at` is longer than 64 characters or not text, stays on the phone
+    (unsendable) and is never sent as something else.
   - A record this phone wrote itself has no `sync_revision_origins` row. After a
     backup restore it is sent without a base and with its old edit time when the
     server holds other content: a server that decides by edit time lets a later
