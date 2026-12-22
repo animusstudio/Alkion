@@ -284,7 +284,8 @@ the time the revision was written. A setting's history already holds the
 server's edit time in `sync_setting_revisions.edited_at`. The epoch says when
 the server's current copy replaces it without comparing edit times: for the
 same server, account, wire ID and epoch, since a server never goes back within
-one epoch. A setting's history names no server and no epoch.
+one epoch. On a first connection a delete never replaces a live copy, in any
+epoch. A setting's history names no server and no epoch.
 
 Backups carry the three history tables but no sync state: the snapshot copy
 drops every row of the first six tables and the connection record

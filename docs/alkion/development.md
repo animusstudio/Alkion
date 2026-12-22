@@ -219,27 +219,25 @@ Profile close waits for the running cycle before the store closes.
     (`sync_revision_origins`). What the server holds of it now replaces it, or
     it is sent:
     - The same server, account, wire ID and epoch as this cycle: the server's
-      copy applies like any download, whatever the edit times say, and a delete
-      too. Within one epoch a server never goes back (protocol 11), and a
-      server may store the edit time of a change that arrived late. This is
-      what a restored backup meets, and what the feed does to a settled record.
+      copy applies like any download, whatever the edit times say. Within one
+      epoch a server never goes back (protocol 11), and a server may store the
+      edit time of a change that arrived late. This is what a restored backup
+      meets.
     - Another epoch, or a copy applied before the epoch was recorded: the
       server may have gone back. Its copy applies only when its edit time is
-      not earlier than the phone's copy's, and never as a delete of a live
-      record.
+      not earlier than the phone's copy's.
     - Another server or account: the phone's copy is the phone's own data.
     - A setting is the exception: its history (`sync_setting_revisions`) names
       no server, account or epoch, so its last server-written value is treated
       as a copy of whichever server is connected and always follows the
-      edit-time rule. An edit of a setting that was made earlier and arrived
-      later on a last-arrival server can therefore be sent over by a restored
-      backup.
+      edit-time rule (see the known limits).
     - Whatever does not apply is sent, and it keeps the edit time of the record
       it came from (`sync_revision_origins.edited_at`), never the time it was
       written on the phone, so an old copy cannot pass as the latest edit.
-  - A live record the server holds deleted, where the delete does not apply by
-    the rule above, is sent as `restore` (protocol 15). Only a change without a
-    base does this.
+  - No delete comes out of a first connection, in any epoch (protocol 15): a
+    live record the server holds deleted stays live, the server's copy is kept
+    aside, and the record is sent as `restore` for the server to decide. Only a
+    change without a base does this.
   - An epoch change also drops the copies kept aside and forgets which records
     a format failed on: their versions belong to the old epoch. The first
     connection fetches what the server holds now.
@@ -264,6 +262,11 @@ Profile close waits for the running cycle before the store closes.
 - After a `duplicate` answer the local copy is hidden once the record the server
   named is on the phone and live, not before.
 - Known limits:
+  - A setting restored from a backup can go out over a later value on a server
+    whose edit times are not monotonic (one that stores the edit time of a
+    change that arrived late): a setting's history names no epoch, so only the
+    edit times decide. A server that keeps edit times monotonic is not
+    affected.
   - A part this phone added in a change, which the other side removed before this
     phone's next change, comes back when an edit made meanwhile is sent on the
     old base: the merge sees it as newly added (protocol 8.2).
