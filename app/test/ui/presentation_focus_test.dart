@@ -68,6 +68,7 @@ void main() {
                   rirControls: RirControls.off,
                   expanded: false,
                   onToggle: () => expanded++,
+                  onSuperset: () {},
                   onRemove: () => removed++,
                   onChanged: () {},
                 ),

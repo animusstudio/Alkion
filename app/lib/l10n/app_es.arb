@@ -1051,5 +1051,14 @@
   "syncMergeConfirm": "Añadir mis datos",
   "syncMergeDecline": "Ahora no",
   "syncUseServerVersionTitle": "¿Usar la versión del servidor?",
-  "syncUseServerVersionBody": "La versión del servidor sustituye a la tuya en este teléfono. Mientras no la edites, Recuperar mi versión trae la tuya de vuelta."
+  "syncUseServerVersionBody": "La versión del servidor sustituye a la tuya en este teléfono. Mientras no la edites, Recuperar mi versión trae la tuya de vuelta.",
+  "superset": "Superserie",
+  "supersetNone": "Ninguna",
+  "supersetSheetIntro": "Elige qué alternas con {exercise}: una serie de cada uno y luego un descanso.",
+  "supersetInAnother": "en otra superserie",
+  "supersetAnotherExercise": "Otro ejercicio",
+  "supersetSplit": "Deshacer la superserie",
+  "supersetTakeOut": "Sacar este ejercicio",
+  "dayEditorDrops": "Drops tras la última serie",
+  "slotDropCount": "{count, plural, =1{1 drop} other{{count} drops}}"
 }

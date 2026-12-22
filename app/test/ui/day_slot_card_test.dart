@@ -23,7 +23,8 @@ import '../support/screen_harness.dart'
         describeCondition,
         expectLayoutHoldsWhileScrolling,
         layoutConditions,
-        setPhone;
+        setPhone,
+        verticalScrollableIn;
 
 final en = lookupAppLocalizations(const Locale('en'));
 
@@ -138,6 +139,7 @@ class _HostState extends State<_Host> {
             toggles++;
             expanded = expanded == e.key ? null : e.key;
           }),
+          onSuperset: () {},
           onRemove: () => removed.add(e.key),
           onChanged: () => changes++,
         ),
@@ -418,6 +420,16 @@ void main() {
           find.text(lookupAppLocalizations(c.locale).plainWorkoutLess),
           findsOneWidget,
         );
+        await expectLayoutHoldsWhileScrolling(
+          tester,
+          find.byType(_Host),
+          where,
+        );
+        await tester.scrollUntilVisible(
+          toggleOf('b'),
+          100,
+          scrollable: verticalScrollableIn(find.byType(_Host)),
+        );
         // The chips sit beside the name when wide, under the row when not.
         expect(
           find.descendant(
@@ -426,11 +438,6 @@ void main() {
           ),
           wide ? findsOneWidget : findsNothing,
           reason: where,
-        );
-        await expectLayoutHoldsWhileScrolling(
-          tester,
-          find.byType(_Host),
-          where,
         );
       });
     }
@@ -585,6 +592,79 @@ void main() {
       expect((draft.repLow, draft.repHigh), (10, 10));
       expect(draft.catalogTargets['repetitions']!.raw, '10');
     });
+  });
+
+  group('drops', () {
+    testWidgets('the stepper goes from none to 5 and shows as a chip', (
+      tester,
+    ) async {
+      final draft = loaded();
+      final state = await _pumpHost(
+        tester,
+        _Host(expanded: 'a', entries: [_Entry('a', draft)]),
+      );
+      expect(find.byKey(const Key('day-slot-drops')), findsNothing);
+      await openMore(tester);
+      final stepper = find.byKey(const Key('day-slot-drops'));
+      expect(tester.widget<WStepper>(stepper).value, 0);
+      expect(find.text(en.dayEditorDrops.toUpperCase()), findsOneWidget);
+
+      final more = stepperButton('day-slot-drops', 'stepper-inc');
+      await tapAndSettle(tester, more);
+      expect(draft.targetDrops, 1);
+      expect(draft.changedFields, {'target_drops'});
+      expect(find.text('1 drop'), findsOneWidget);
+      for (var i = 0; i < 6; i++) {
+        await tapAndSettle(tester, more);
+      }
+      expect(draft.targetDrops, 5);
+      expect(find.text('5 drops'), findsOneWidget);
+      for (var i = 0; i < 6; i++) {
+        await tapAndSettle(
+          tester,
+          stepperButton('day-slot-drops', 'stepper-dec'),
+        );
+      }
+      expect(draft.targetDrops, isNull, reason: 'none is stored as null');
+      expect(find.textContaining('drop'), findsNothing);
+      expect(state.changes, greaterThan(0));
+    });
+
+    testWidgets('a stored number that means none stays until touched', (
+      tester,
+    ) async {
+      final draft = loaded()..targetDrops = 9;
+      await _pumpHost(
+        tester,
+        _Host(expanded: 'a', entries: [_Entry('a', draft)]),
+      );
+      await openMore(tester);
+      expect(
+        tester.widget<WStepper>(find.byKey(const Key('day-slot-drops'))).value,
+        0,
+      );
+      expect(draft.targetDrops, 9);
+      expect(draft.changedFields, isEmpty);
+    });
+
+    for (final profile in [
+      'reps_distance_optional',
+      'duration_distance_optional',
+    ]) {
+      testWidgets('$profile has no drops', (tester) async {
+        await _pumpHost(
+          tester,
+          _Host(
+            expanded: 'a',
+            entries: [_Entry('a', loaded(profile: profile)..targetDrops = 2)],
+          ),
+        );
+        await openMore(tester);
+        expect(find.byKey(const Key('day-slot-warmups')), findsOneWidget);
+        expect(find.byKey(const Key('day-slot-drops')), findsNothing);
+        expect(find.textContaining('drop'), findsNothing);
+      });
+    }
   });
 
   group('load', () {
@@ -961,6 +1041,7 @@ void main() {
                 expanded: true,
                 enabled: false,
                 onToggle: () {},
+                onSuperset: () {},
                 onRemove: () => removed++,
                 onChanged: () => changed++,
               ),
