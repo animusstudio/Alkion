@@ -144,7 +144,7 @@ and all of them held. The storage and sync model stayed. What changed:
   drops come back like open sets do, instead of being dropped.
 - Merging and unreadable sets are described as they are today, without promises the code
   does not keep (S17, A2, A18, A19). The version rule of the protocol is replaced (S16).
-- Strings per task, and T5 after T3.
+- Strings per task. T5 runs beside T3, with its own string prefixes, not after it as planned.
 
 Not taken: leaving out "Take this exercise out", and leaving out last time's drop as an opening
 value, which is the owner's question O4.
@@ -162,10 +162,10 @@ superset past that section does the same harm. Third look, at the changes of `24
 | --- | --- | --- | --- |
 | Design review | Done | `945317c6`, `2433ef91` | FINDINGS on `03b87bd2` and `945317c6`, PASS on `2433ef91` |
 | T1 Stored data and counting | Done | `1dfbb90e` to `698a9642`, fixes to `88aec777` | FINDINGS (1 blocking, 3 minor) on `698a9642`; three fixed and checked, the fourth is T6 |
-| T2 Order, rounds, rest, drops | Built, in review | `f2b2ce4f` to `7571d99a` | |
-| T3 Live workout screen | Not started | | |
+| T2 Order, rounds, rest, drops | Done | `f2b2ce4f` to `7571d99a`, fixes to `6039b0b9` | FINDINGS (4 minor) on `7571d99a`; fixed and checked |
+| T3 Live workout screen | In work | | |
 | T4 Day editor and day view | Done | `0b50924b` to `664993b2`, fixes to `fe8ded67` | FINDINGS (2 minor) on `664993b2`; fixed and checked |
-| T5 History, summary, export | Not started | | |
+| T5 History, summary, export | In work | | |
 | T6 Sync | Done | `ad0f9fc5`, `89a58889`, fixes in `06ce2f97` | FINDINGS (3 minor) on `89a58889`; fixed and checked |
 | T7 Records and the phone | Not started | | |
 
@@ -173,5 +173,5 @@ Baseline run (A19), 2026-12-23: the sync code of `390fd3f8` kept the new day and
 whole, marked `unknownBody`, and synced the other records; a plain workout that names the day
 waited. The same store opened by `89a58889` then took both in.
 
-Next: the review of T2, then T3. No build goes out before T6: until then a workout with drops
+Next: T3 and T5, side by side in disjoint files, each with its review; then T7. No build goes out before T6: until then a workout with drops
 does not open on a second device.
