@@ -492,6 +492,48 @@ void main() {
       expect(wide.periodCounts()![WorkloadMuscle.chest]!.count, 2);
     });
 
+    test('last trained: the newest day per region and role over everything '
+        'loaded, in any row order', () {
+      final held = snapshot([
+        row('new', '2026-11-20'),
+        row('old', '2026-07-06'),
+        row('u', '2026-11-23', context: 'unknown-context'),
+      ]);
+      expect(progressLastTrained(held), {
+        WorkloadMuscle.chest: '2026-11-20',
+        WorkloadMuscle.triceps: '2026-11-20',
+      });
+      expect(
+        progressLastTrained(
+          held,
+          role: ProgressRoleFilter.any,
+        )[WorkloadMuscle.shoulders],
+        '2026-11-20',
+      );
+      final window = ProgressWindow.ending(today);
+      expect(
+        progressLastTrained(ProgressSetsSnapshot.loading(window)),
+        isEmpty,
+      );
+      expect(
+        progressLastTrained(ProgressSetsSnapshot.unavailable(window)),
+        isEmpty,
+      );
+    });
+
+    test(
+      'days between calendar days, also across a daylight saving change',
+      () {
+        expect(progressDaysBetween('2026-11-23', '2026-11-23'), 0);
+        expect(progressDaysBetween('2026-11-25', '2026-11-23'), -2);
+        // Europe changes on 29 March and 25 October, the USA on 8 March and
+        // 1 November.
+        expect(progressDaysBetween('2026-03-07', '2026-03-30'), 23);
+        expect(progressDaysBetween('2026-10-24', '2026-11-02'), 9);
+        expect(progressDaysBetween('2025-12-31', '2026-01-01'), 1);
+      },
+    );
+
     test('unknown profiles are unattributed and counted, never zeroed', () {
       final summary = progressMuscleSummary(
         snapshot([

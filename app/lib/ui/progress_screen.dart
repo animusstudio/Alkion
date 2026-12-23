@@ -527,6 +527,7 @@ class ProgressScreenState extends State<ProgressScreen>
             weeks: _weeks,
             shownWeeks: _shownWeeks,
             onWeeksChanged: _choosePeriod,
+            today: _clock(),
             visible: true,
             visibility: _musclesVisible,
             bodySurface: widget.bodySurface,

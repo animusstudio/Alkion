@@ -388,6 +388,42 @@ ProgressMuscleSummary progressMuscleSummary(
   );
 }
 
+/// The newest day (`yyyy-MM-dd`) with a working set that counts for each
+/// region under [role], over everything [snapshot] holds, whatever the shown
+/// period. A region without one is absent; empty when not ready.
+///
+/// A set counts for a region exactly as in [progressMuscleSummary]: the sets
+/// of one muscle key share one resolution, so the newest row of each key goes
+/// through the same calculation.
+Map<WorkloadMuscle, String> progressLastTrained(
+  ProgressSetsSnapshot snapshot, {
+  ProgressRoleFilter role = ProgressRoleFilter.primary,
+  ProgressMuscleSource source = ProgressMuscleSource.recorded,
+}) {
+  if (!snapshot.isReady) return const {};
+  final newest = <String, ProgressSetRow>{};
+  for (final row in snapshot.rows) {
+    final held = newest[row.muscleKey];
+    if (held == null || row.day.compareTo(held.day) > 0) {
+      newest[row.muscleKey] = row;
+    }
+  }
+  final resolutions = snapshot.resolutions(source);
+  final days = <WorkloadMuscle, String>{};
+  for (final row in newest.values) {
+    final counts = progressWorkload(
+      [row],
+      resolutions,
+    ).regionCounts(kind: CatalogMuscleKind.strength, role: role.role);
+    for (final MapEntry(key: region, value: count) in counts.entries) {
+      if (count.count == 0) continue;
+      final held = days[region];
+      if (held == null || row.day.compareTo(held) > 0) days[region] = row.day;
+    }
+  }
+  return Map.unmodifiable(days);
+}
+
 /// The unchanged saved-mode calculation over [rows]: every row is a
 /// completed, non-warm-up, catalog-backed set identified by its physical id.
 WorkoutWorkload progressWorkload(
