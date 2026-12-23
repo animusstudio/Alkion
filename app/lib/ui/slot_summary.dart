@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -157,13 +159,50 @@ class SlotSummaryChips extends StatelessWidget {
 
   final SlotSummary summary;
 
+  static const _gap = 6.0;
+  static const _padding = EdgeInsets.symmetric(horizontal: 8, vertical: 4);
+  static TextStyle _style(BuildContext context) =>
+      WorkoutType.mono(size: 12, color: context.tokens.text);
+
+  /// The height the chips of [labels] take in [width], or a little more.
+  static double heightOf(
+    BuildContext context,
+    List<String> labels, {
+    required double width,
+  }) {
+    final style = _style(context);
+    // The mono face is .612 em a character.
+    final em = MediaQuery.textScalerOf(context).scale(12) * .62;
+    double height = 0, line = 0, used = 0;
+    for (final label in labels) {
+      final chip = math.min(width, em * label.length + _padding.horizontal);
+      if (used > 0 && used + _gap + chip > width) {
+        height += line + _gap;
+        line = used = 0;
+      }
+      used += (used > 0 ? _gap : 0) + chip;
+      line = math.max(
+        line,
+        _padding.vertical +
+            labelHeight(
+              context,
+              label,
+              style,
+              lines: 2,
+              space: width - _padding.horizontal,
+            ),
+      );
+    }
+    return height + line;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context), t = context.tokens;
     final units = Provider.of<UnitService?>(context) ?? UnitService();
     return Wrap(
-      spacing: 6,
-      runSpacing: 6,
+      spacing: _gap,
+      runSpacing: _gap,
       children: [
         for (final label in summary.labels(l, units))
           DecoratedBox(
@@ -172,12 +211,8 @@ class SlotSummaryChips extends StatelessWidget {
               borderRadius: BorderRadius.circular(AppRadius.control),
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: FitLabel(
-                label,
-                maxLines: 2,
-                style: WorkoutType.mono(size: 12, color: t.text),
-              ),
+              padding: _padding,
+              child: FitLabel(label, maxLines: 2, style: _style(context)),
             ),
           ),
       ],

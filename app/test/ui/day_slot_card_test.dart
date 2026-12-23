@@ -6,6 +6,8 @@ import 'package:alkion/data/models.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/settings/settings_service.dart';
+import 'package:alkion/theme/alkion_icon.dart';
+import 'package:alkion/theme/app_theme.dart';
 import 'package:alkion/ui/day_slot_card.dart';
 import 'package:alkion/ui/slot_modes.dart';
 import 'package:alkion/ui/slot_summary.dart';
@@ -115,16 +117,14 @@ class _HostState extends State<_Host> {
 
   @override
   Widget build(BuildContext context) => ReorderableListView.builder(
-    padding: const EdgeInsets.all(16),
     buildDefaultDragHandles: false,
     itemCount: entries.length,
     onReorderItem: (from, to) =>
         setState(() => entries.insert(to, entries.removeAt(from))),
     itemBuilder: (context, i) {
       final e = entries[i];
-      return Padding(
+      return KeyedSubtree(
         key: ValueKey(e.key),
-        padding: const EdgeInsets.only(bottom: 8),
         child: DaySlotCard(
           instanceKey: e.key,
           draft: e.draft,
@@ -248,6 +248,58 @@ void main() {
         isSemantics(hasExpandedState: true, isExpanded: true),
       );
       semantics.dispose();
+    });
+
+    testWidgets('at 412 dp sets with reps, RIR and a warm-up fit on one line', (
+      tester,
+    ) async {
+      await _pumpHost(
+        tester,
+        _Host(
+          entries: [
+            _Entry(
+              'a',
+              loaded(
+                warmupSets: 1,
+                repLow: 6,
+                repHigh: 10,
+                rirLow: 1,
+                rirHigh: 2,
+                rirPolicy: RirPolicy.target,
+              ),
+              name: 'Bench press',
+            ),
+          ],
+        ),
+      );
+      final tops = {
+        for (final label in [
+          '3×6–10',
+          'RIR 1–2',
+          en.plainWorkoutWarmupCount(1),
+        ])
+          top(tester, find.text(label)),
+      };
+      expect(tops, hasLength(1));
+      expect(tester.getTopLeft(find.byType(SlotThumbnail)).dx, 16);
+    });
+
+    testWidgets('with reduced motion a row opens at once', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures.allOn;
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await _pumpHost(tester, _Host(entries: [_Entry('a', loaded())]));
+      final row = find.byType(DaySlotCard);
+      final closed = tester.getSize(row).height;
+      await tester.tap(toggleOf('a'));
+      await tester.pump();
+      await tester.pump();
+      final open = tester.getSize(row).height;
+      expect(open, greaterThan(closed));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(row).height, open);
     });
 
     testWidgets('expanded body runs sets, reps, metrics, then More: '
@@ -414,6 +466,38 @@ void main() {
           ),
         );
         final wide = c.width >= 412 && c.textScale <= 1.3;
+        // What the list takes as a closed row's height covers it.
+        for (final (key, draft, name) in [
+          ('b', loaded(warmupSets: 2, rirLow: 2, rirHigh: 2), longName),
+          ('c', loaded(profile: 'duration_distance_optional'), 'Rower'),
+        ]) {
+          final row = find.byKey(ValueKey(key), skipOffstage: false);
+          await tester.scrollUntilVisible(
+            toggleOf(key),
+            100,
+            scrollable: verticalScrollableIn(find.byType(_Host)),
+          );
+          final context = tester.element(row);
+          final height = DaySlotCard.closedHeight(
+            context,
+            name: name,
+            labels: slotSummary(
+              slotFromDraft(draft),
+              bench,
+            ).labels(lookupAppLocalizations(c.locale), UnitService()),
+            width: c.width,
+          );
+          expect(
+            height,
+            greaterThanOrEqualTo(tester.getSize(row).height),
+            reason: '$where $key',
+          );
+        }
+        await tester.scrollUntilVisible(
+          toggleOf('a'),
+          -100,
+          scrollable: verticalScrollableIn(find.byType(_Host)),
+        );
         await openMore(tester);
         expect(find.byKey(const Key('day-slot-warmups')), findsOneWidget);
         expect(
@@ -975,6 +1059,20 @@ void main() {
         find.bySemanticsLabel(en.a11yReorderExercise('Bench')),
         findsNWidgets(2),
       );
+      // A plain bin, as quiet as the handle.
+      final bin = find.descendant(
+        of: removeOf('a'),
+        matching: find.byType(AlkionIcon),
+      );
+      expect(tester.widget<AlkionIcon>(bin).glyph, AlkionGlyph.delete);
+      expect(
+        tester.widget<AlkionIcon>(bin).color,
+        tester.element(bin).tokens.dim,
+      );
+      expect(
+        find.descendant(of: removeOf('a'), matching: find.byType(DecoratedBox)),
+        findsNothing,
+      );
       await tester.tap(removeOf('a'));
       await tester.pumpAndSettle();
       expect(state.removed, ['a']);
@@ -999,8 +1097,9 @@ void main() {
       expect(state.toggles, 0);
 
       final g = await tester.startGesture(tester.getCenter(handleOf('b')));
+      final step = tester.getSize(find.byKey(const ValueKey('a'))).height / 8;
       for (var i = 0; i < 8; i++) {
-        await g.moveBy(const Offset(0, -12));
+        await g.moveBy(Offset(0, -step));
         await tester.pump(const Duration(milliseconds: 16));
       }
       await g.up();
@@ -1061,7 +1160,7 @@ void main() {
     });
   });
 
-  testWidgets('a card and its More row fold, the card below moving only '
+  testWidgets('a row and its More row fold, the row below moving only '
       'with them', (tester) async {
     await _pumpHost(
       tester,

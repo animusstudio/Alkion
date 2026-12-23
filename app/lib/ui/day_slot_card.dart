@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -10,7 +12,6 @@ import '../l10n/app_localizations.dart';
 import '../settings/settings_service.dart' show RirControls;
 import '../theme/alkion_icon.dart';
 import '../theme/app_theme.dart';
-import '../theme/tokens.dart';
 import '../theme/motion.dart';
 import '../theme/press_feedback.dart';
 import '../theme/typography.dart';
@@ -28,12 +29,15 @@ import '../widgets/superset_bracket.dart';
 import 'slot_modes.dart';
 import 'slot_summary.dart';
 
-/// Metrics with their own row in the card, so the measurement form skips them.
+/// Metrics with their own row here, so the measurement form skips them.
 const _ownRows = {'repetitions', 'reported_load'};
 
 /// The Fixed load stepper's step and limit in display units (P7's limits).
 double _loadStep(Unit unit) => unit == Unit.lb ? 5 : 2.5;
 double _loadMax(Unit unit) => unit == Unit.lb ? 1100 : 500;
+
+/// The page margin, which the content keeps while the row runs edge to edge.
+const _margin = 16.0;
 
 /// Below this width, or above [_largeText], the header chips drop under the
 /// name row (the `RepControls` rule).
@@ -42,6 +46,17 @@ const _largeText = 1.3;
 
 bool _isLargeText(BuildContext context) =>
     MediaQuery.textScalerOf(context).scale(1) > _largeText;
+
+bool _isNarrow(BuildContext context, double width) =>
+    width < _narrow || _isLargeText(context);
+
+int _nameLines(bool narrow) => narrow ? 4 : 2;
+
+TextStyle _nameStyle(BuildContext context) => WorkoutType.body(
+  size: 15,
+  weight: FontWeight.w500,
+  color: context.tokens.text,
+);
 
 /// One exercise of a training day, for any slot: catalog, owned or legacy.
 ///
@@ -52,12 +67,13 @@ bool _isLargeText(BuildContext context) =>
 /// the warm-ups, RIR, fixed load and drops while More is closed, so no saved
 /// value is hidden.
 ///
-/// In a superset ([superset]) the card is a row under a [DaySupersetHeading]
-/// and draws its part of the one card around them.
+/// It is a row on the page, edge to edge, with no surface of its own; the list
+/// draws the hairlines between rows. In a superset ([superset]) it stands
+/// under a [DaySupersetHeading] and draws its piece of the bracket.
 ///
-/// The card edits [draft] in place, only through `slot_modes.dart` and the
+/// The row edits [draft] in place, only through `slot_modes.dart` and the
 /// set-count and metric writers below, and then calls [onChanged]. The host
-/// owns which card is open ([expanded], [onToggle]) and the removal.
+/// owns which row is open ([expanded], [onToggle]) and the removal.
 class DaySlotCard extends StatefulWidget {
   const DaySlotCard({
     super.key,
@@ -74,9 +90,9 @@ class DaySlotCard extends StatefulWidget {
     required this.onSuperset,
     this.partners = const [],
     this.superset = false,
-    this.divided = false,
+    this.first = false,
     this.last = false,
-    this.supersetOpen = false,
+    this.minHeight = 0,
     this.displayName,
     this.loadReference,
     this.enabled = true,
@@ -90,7 +106,7 @@ class DaySlotCard extends StatefulWidget {
   /// The name shown and spoken; defaults to the exercise name.
   final String? displayName;
 
-  /// This card's index in the enclosing reorderable list.
+  /// This row's index in the enclosing reorderable list.
   final int reorderIndex;
 
   /// The display unit; the Fixed load stepper holds values in it.
@@ -116,27 +132,58 @@ class DaySlotCard extends StatefulWidget {
   /// The names of the exercises done in turns with this one.
   final List<String> partners;
 
-  /// Whether the card is a row of a superset, and then whether a hairline sets
-  /// it off from the exercise above, whether it is the last one, and whether
-  /// any of them is open.
+  /// Whether the exercise is in a superset, and then whether it is the first
+  /// or the last one.
   final bool superset;
-  final bool divided;
+  final bool first;
   final bool last;
-  final bool supersetOpen;
+
+  /// The least height of the closed row; see [closedHeight].
+  final double minHeight;
 
   /// False while the host's controls are locked: nothing edits or reorders.
   final bool enabled;
+
+  /// The height a closed row of [name] and the chips [labels] takes in
+  /// [width], or a little more. The list keeps every row at two thirds of the
+  /// tallest with it: Flutter's list cannot move a row up past one of less
+  /// than half its height, and at just half it leaves no room to drop it.
+  static double closedHeight(
+    BuildContext context, {
+    required String name,
+    required List<String> labels,
+    required double width,
+  }) {
+    final narrow = _isNarrow(context, width);
+    // Beside the artwork, the gaps, the handle and the bin.
+    final beside = width - _margin - SlotThumbnail.defaultWidth - 12 - 104;
+    final nameHeight = labelHeight(
+      context,
+      name,
+      _nameStyle(context),
+      lines: _nameLines(narrow),
+      space: beside,
+    );
+    final chips = SlotSummaryChips.heightOf(
+      context,
+      labels,
+      width: narrow ? width - _margin - 16 : beside,
+    );
+    return narrow
+        ? math.max(SlotThumbnail.defaultHeight, nameHeight) + 24 + chips + 12
+        : math.max(SlotThumbnail.defaultHeight, nameHeight + 6 + chips) + 24;
+  }
 
   @override
   State<DaySlotCard> createState() => _DaySlotCardState();
 }
 
 class _DaySlotCardState extends State<DaySlotCard> {
-  /// The RIR row stays visible while this card is open once it has shown, so
+  /// The RIR row stays visible while this row is open once it has shown, so
   /// clearing RIR under `RirControls.off` does not take the row away.
   bool _rirLatched = false;
 
-  /// Whether the More row is open. Presentation only: each open of the card
+  /// Whether the More row is open. Presentation only: each open of the row
   /// starts with it closed.
   bool _more = false;
 
@@ -157,9 +204,6 @@ class _DaySlotCardState extends State<DaySlotCard> {
 
   SlotDraft get _draft => widget.draft;
   String get _name => widget.displayName ?? widget.exercise.name;
-
-  /// The bracket of a superset takes the leading edge.
-  double get _leading => widget.superset ? 20 : 12;
 
   bool get _hasReps => hasRepsRow(_draft);
 
@@ -223,32 +267,24 @@ class _DaySlotCardState extends State<DaySlotCard> {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
-    final card = Material(
-      color: t.surface,
-      shape: _CardPart(
-        t,
-        open: widget.superset ? widget.supersetOpen : widget.expanded,
-        top: !widget.superset,
-        bottom: !widget.superset || widget.last,
-        divided: widget.divided,
-      ),
+    final row = Material(
+      type: MaterialType.transparency,
       clipBehavior: Clip.hardEdge,
       child: LayoutBuilder(
         builder: (context, box) {
-          final narrow = box.maxWidth < _narrow || _isLargeText(context);
+          final narrow = _isNarrow(context, box.maxWidth);
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _header(context, narrow),
               // The body stays mounted while it folds away, so a collapse
-              // shrinks the body itself rather than an empty surface.
+              // shrinks the body itself rather than an empty space.
               Fold(
                 open: widget.expanded,
                 child: Padding(
                   key: const ValueKey('day-slot-body'),
-                  padding: EdgeInsets.fromLTRB(_leading, 4, 12, 12),
+                  padding: const EdgeInsets.fromLTRB(_margin, 4, _margin, 12),
                   child: _body(context, narrow),
                 ),
               ),
@@ -257,12 +293,13 @@ class _DaySlotCardState extends State<DaySlotCard> {
         },
       ),
     );
-    if (!widget.superset) return card;
+    if (!widget.superset) return row;
+    // In the margin, so the artwork keeps its column.
     return SupersetBracket(
       start: 6,
-      first: !widget.divided,
+      first: widget.first,
       last: widget.last,
-      child: card,
+      child: row,
     );
   }
 
@@ -278,8 +315,8 @@ class _DaySlotCardState extends State<DaySlotCard> {
 
     final name = FitLabel(
       _name,
-      maxLines: narrow ? 4 : 2,
-      style: WorkoutType.body(size: 15, weight: FontWeight.w500, color: t.text),
+      maxLines: _nameLines(narrow),
+      style: _nameStyle(context),
     );
     final toggle = TextButton(
       key: ValueKey('day-slot-expand-${widget.instanceKey}'),
@@ -287,7 +324,9 @@ class _DaySlotCardState extends State<DaySlotCard> {
       onPressed: _toggle,
       style: TextButton.styleFrom(
         minimumSize: const Size(48, 48),
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        // Square and to the edge, for the press highlight.
+        padding: const EdgeInsets.fromLTRB(_margin, 12, 0, 12),
+        shape: const RoundedRectangleBorder(),
         alignment: Alignment.centerLeft,
         foregroundColor: t.text,
       ).copyWith(overlayColor: pressOverlay(t)),
@@ -341,31 +380,17 @@ class _DaySlotCardState extends State<DaySlotCard> {
           width: 48,
           height: 48,
           child: Center(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: t.surface3,
-                borderRadius: BorderRadius.circular(AppRadius.control),
-              ),
-              child: SizedBox(
-                width: 30,
-                height: 30,
-                child: Center(
-                  child: AlkionIcon(
-                    AlkionGlyph.delete,
-                    size: 16,
-                    color: t.danger,
-                  ),
-                ),
-              ),
-            ),
+            child: AlkionIcon(AlkionGlyph.delete, size: 18, color: t.dim),
           ),
         ),
       ),
     );
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(_leading, 6, 4, 6),
+    return Container(
+      constraints: BoxConstraints(minHeight: widget.minHeight),
+      padding: const EdgeInsets.only(right: 4),
       child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
@@ -386,7 +411,7 @@ class _DaySlotCardState extends State<DaySlotCard> {
               onTap: _toggle,
               child: ExcludeSemantics(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(0, 6, 8, 6),
+                  padding: const EdgeInsets.fromLTRB(_margin, 0, 12, 12),
                   child: chips,
                 ),
               ),
@@ -698,76 +723,6 @@ class _DaySlotCardState extends State<DaySlotCard> {
   }
 }
 
-/// The outline of a card on the page, stronger while an exercise in it is
-/// open. The rows of a superset share one card: each draws its part, which is
-/// closed only at the [top] of the first and the [bottom] of the last.
-class _CardPart extends ShapeBorder {
-  const _CardPart(
-    this.tokens, {
-    required this.open,
-    this.top = true,
-    this.bottom = true,
-    this.divided = false,
-  });
-
-  final WorkoutTokens tokens;
-  final bool open;
-  final bool top;
-  final bool bottom;
-
-  /// A hairline along the open top edge.
-  final bool divided;
-
-  static const _radius = Radius.circular(AppRadius.panel);
-
-  @override
-  EdgeInsetsGeometry get dimensions => const EdgeInsets.all(1);
-
-  @override
-  ShapeBorder scale(double t) => this;
-
-  @override
-  Path getOuterPath(Rect rect, {TextDirection? textDirection}) =>
-      Path()..addRRect(
-        RRect.fromRectAndCorners(
-          rect,
-          topLeft: top ? _radius : Radius.zero,
-          topRight: top ? _radius : Radius.zero,
-          bottomLeft: bottom ? _radius : Radius.zero,
-          bottomRight: bottom ? _radius : Radius.zero,
-        ),
-      );
-
-  @override
-  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
-      getOuterPath(rect.deflate(1));
-
-  @override
-  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
-    // The whole card's outline, cut at the edges where it goes on.
-    const beyond = AppRadius.panel * 2;
-    canvas
-      ..save()
-      ..clipRect(rect);
-    RoundedRectangleBorder(
-      side: BorderSide(color: open ? tokens.lineStrong : tokens.line),
-      borderRadius: const BorderRadius.all(_radius),
-    ).paint(
-      canvas,
-      Rect.fromLTRB(
-        rect.left,
-        top ? rect.top : rect.top - beyond,
-        rect.right,
-        bottom ? rect.bottom : rect.bottom + beyond,
-      ),
-    );
-    if (divided) {
-      paintBorder(canvas, rect, top: BorderSide(color: tokens.line));
-    }
-    canvas.restore();
-  }
-}
-
 /// Drags the item at [index] of the nearest reorderable list, spoken as
 /// moving [name].
 class _DragHandle extends StatelessWidget {
@@ -802,8 +757,8 @@ class _DragHandle extends StatelessWidget {
   );
 }
 
-/// The heading row over the [DaySlotCard]s of a superset, and the top of
-/// their card. Its handle moves all of them.
+/// The heading row over the [DaySlotCard]s of a superset. Its handle moves all
+/// of them.
 class DaySupersetHeading extends StatelessWidget {
   const DaySupersetHeading({
     super.key,
@@ -813,8 +768,8 @@ class DaySupersetHeading extends StatelessWidget {
     required this.enabled,
   }) : floating = false;
 
-  /// The row while it is dragged: a card of its own that names the exercises,
-  /// because their rows stay behind.
+  /// The row while it is dragged: it names the exercises, because their rows
+  /// stay behind.
   const DaySupersetHeading.floating({super.key, required this.names})
     : reorderIndex = 0,
       expanded = false,
@@ -836,42 +791,37 @@ class DaySupersetHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context), t = context.tokens;
     final name = names.join(', ');
-    return Material(
-      color: t.surface,
-      shape: _CardPart(t, open: expanded, bottom: floating),
-      clipBehavior: Clip.hardEdge,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  container: true,
-                  label: '${l.superset}: $name',
-                  excludeSemantics: true,
-                  child: floating
-                      ? FitLabel(
-                          name,
-                          style: WorkoutType.body(
-                            size: 15,
-                            weight: FontWeight.w500,
-                            color: t.text,
-                          ),
-                        )
-                      : SectionLabel(label: l.superset),
-                ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(_margin, 0, 4, 0),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 52),
+        child: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                container: true,
+                label: '${l.superset}: $name',
+                excludeSemantics: true,
+                child: floating
+                    ? FitLabel(
+                        name,
+                        style: WorkoutType.body(
+                          size: 15,
+                          weight: FontWeight.w500,
+                          color: t.text,
+                        ),
+                      )
+                    : SectionLabel(label: l.superset),
               ),
-              if (!expanded)
-                _DragHandle(
-                  key: floating ? null : const Key('day-superset-reorder'),
-                  name: name,
-                  index: reorderIndex,
-                  enabled: enabled,
-                ),
-            ],
-          ),
+            ),
+            if (!expanded)
+              _DragHandle(
+                key: floating ? null : const Key('day-superset-reorder'),
+                name: name,
+                index: reorderIndex,
+                enabled: enabled,
+              ),
+          ],
         ),
       ),
     );
