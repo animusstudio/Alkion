@@ -174,7 +174,8 @@ them as written on 2026-12-23.
 - **S13 The day editor.** The open exercise card has a "Superset" row with its partners or
   "None", which opens the same sheet, and under More a "Drops after the last set" stepper
   where S9 would offer drops. A superset is one card whose heading has a handle that moves
-  all of it; its exercises keep their own and move only inside it. The day view shows a label and a bracket, and "2 drops" beside the other targets.
+  all of it; its exercises keep their own and move only inside it. The day view shows a label
+  and a bracket, and "2 drops" beside the other targets.
   A copied day has both. Starting a day copies its supersets and puts the planned drops on
   the last working set. A new field counts as an unsaved change (`daySnapshot`).
 
