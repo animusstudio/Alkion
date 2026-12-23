@@ -1,12 +1,13 @@
 # The day editor without cards
 
-Date: 2026-12-23. Lane: **Standard**. Status: **Proposed**.
+Date: 2026-12-23. Lane: **Standard**. Status: **Approved** by the owner on
+2026-12-23.
 Parent: [development](../alkion/development.md).
 Related: [History and Progress UI](2026-12-11-history-progress-ui.md) (the line rules; its review
 left the day editor's slots as a follow-up), [Today UI](2026-12-17-today-ui.md),
 [supersets and drop sets](2026-12-22-supersets-and-drop-sets.md).
-Base: `0fdf4e04` on the supersets branch, which changed the same rows; branch
-`feat/day-editor-lines-20261223`. It is delivered after the supersets.
+Written on `0fdf4e04` of the supersets branch, which changed the same rows; built on that branch
+once finished (`3542a5f4`). Branch `feat/day-editor-lines-20261223`, delivered after the supersets.
 
 ## Outcome and evidence
 
@@ -32,7 +33,9 @@ and the live workout. Only what the user types into or picks from keeps a box.
   Its inner lines stay the weaker `line`, 16 dp in, so they do not read as the end of it.
 - **D3 A superset** is its label, its handle and the bracket, which moves into the page margin,
   so all artwork stands in one line. No line runs between its exercises: the hairlines around it
-  show where it begins and ends.
+  show where it begins and ends. Since the plan was written, the list became flat: a heading row
+  (`DaySupersetHeading`) and a row per exercise, each drawing its part of one card (`_CardPart`).
+  That drawing goes; the flat list and `SupersetList.moveRow` stay.
 - **D4 Remove** is a plain bin in the quiet colour of the handle, still 48 dp. Red stays for
   "Delete day", which deletes stored data; removing an exercise takes effect only with Save.
 - **D5 Add exercise** is the last row of the list with a plus, as in the live workout, and no
@@ -65,8 +68,8 @@ editor and other screens (no exercise cards there), stored data.
 
 ## Tasks
 
-- **T1 The flat day editor (A1 to A6).** `DaySlotCard` and `DaySupersetCard` lose their surface;
-  their names follow (`DaySlotRow`, `DaySupersetRows`), in a commit of its own. Owns
+- **T1 The flat day editor (A1 to A6).** `DaySlotCard` and `DaySupersetHeading` lose their surface;
+  `DaySlotCard` becomes `DaySlotRow`, in a commit of its own. Owns
   `lib/ui/day_editor.dart`, `lib/ui/day_slot_card.dart` and their tests
   (`test/ui/{day_slot_card,day_editor_supersets,plan_layout}_test.dart`, renamed references in
   others). Work class: standard (UI), small. Checks: `analyze`, `format`, `test/ui test/layout
@@ -90,8 +93,7 @@ distance, which now covers one more, shorter row; it needs a distance taken from
 
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
-| T1 Flat day editor | Not started | | |
+| T1 Flat day editor | In work | | |
 | T2 Records | Not started | | |
 
-Next: the owner's approval. T1 can start while the supersets are being finished: their open work
-is in other files.
+Next: T1, its review, T2, then the owner's look at it on the phone.

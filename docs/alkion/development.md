@@ -1,6 +1,6 @@
 # Alkion development and qualified driver handoff
 
-2026-12-23 · [The day editor without cards](../plans/2026-12-23-day-editor-lines.md) · Proposed.
+2026-12-23 · [The day editor without cards](../plans/2026-12-23-day-editor-lines.md) · Approved.
 2026-12-22 · [Supersets and drop sets](../plans/2026-12-22-supersets-and-drop-sets.md) · Approved.
 2026-12-22 · [Supersets and drop sets specification](../specs/2026-12-22-supersets-and-drop-sets.md) · Approved.
 2026-12-22 · [Tests wait on what they check, not on the clock](../plans/2026-12-22-test-real-time-waits.md) · First cut done; the CI rerun stays until ten clean runs.
