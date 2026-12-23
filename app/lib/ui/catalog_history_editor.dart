@@ -145,15 +145,140 @@ class _CatalogHistoryEditorState extends State<CatalogHistoryEditor>
   bool _rowInvalid(_CatalogEditedRow row) =>
       !row.deleted &&
       !row.removed &&
-      ((row.revision == null && !row.evidence.validForLogging) ||
-          row.touched.any((metric) {
-            final value = row.evidence.metrics[metric]!;
-            return value.state != ValueState.valid &&
-                !(value.state == ValueState.empty &&
-                    row.evidence.selection.profile.optionalMetrics.contains(
-                      metric,
-                    ));
-          }));
+      (_partInvalid(
+            row.evidence,
+            row.evidence.metrics,
+            authored: row.revision == null,
+            touched: row.touched,
+          ) ||
+          row.drops.indexed.any(
+            (drop) => _partInvalid(
+              row.evidence,
+              row.evidence.drops[drop.$1],
+              authored: drop.$2.added,
+              touched: drop.$2.touched,
+            ),
+          ));
+
+  /// Whether [part] of [set], its own values or a drop, keeps Save from
+  /// writing: one [authored] here needs all it requires, a stored one only
+  /// valid values where they were [touched].
+  bool _partInvalid(
+    CatalogSetEvidence set,
+    Map<String, CatalogMetricEvidence> part, {
+    required bool authored,
+    required Set<String> touched,
+  }) =>
+      authored && !set.validPart(part) ||
+      touched.any((metric) {
+        final value = part[metric]!;
+        return value.state != ValueState.valid &&
+            !(value.state == ValueState.empty &&
+                set.selection.profile.optionalMetrics.contains(metric));
+      });
+
+  /// The values a new drop of [set] opens with: those of the part before it,
+  /// which the user lowers.
+  static Map<String, CatalogMetricEvidence> _openingDrop(
+    CatalogSetEvidence set,
+  ) => {
+    for (final MapEntry(:key, :value)
+        in (set.drops.lastOrNull ?? set.metrics).entries)
+      if (value.state == ValueState.valid) key: value,
+  };
+
+  void _addDrop(_CatalogEditedRow row) {
+    // The part before may still be gliding or hold typed text.
+    commitPendingInput();
+    _edit(row, () {
+      final set = row.evidence;
+      row.evidence = set.withDrops([...set.drops, _openingDrop(set)]);
+      row.drops.add(_EditedDrop(added: true));
+      row.changed = true;
+    });
+  }
+
+  void _removeDrop(_CatalogEditedRow row, _EditedDrop drop) {
+    commitPendingInput();
+    _edit(row, () {
+      final index = row.drops.indexOf(drop);
+      row.drops.removeAt(index);
+      row.evidence = row.evidence.withDrops(
+        [...row.evidence.drops]..removeAt(index),
+      );
+      row.changed = true;
+    });
+  }
+
+  /// The values of one part of [row]: the set's own, or those of [drop].
+  Widget _values(_CatalogEditedRow row, [_EditedDrop? drop]) {
+    final set = row.evidence;
+    Map<String, CatalogMetricEvidence> valuesNow() => drop == null
+        ? row.evidence.metrics
+        : row.evidence.drops[row.drops.indexOf(drop)];
+    return CatalogSetValuesEditor(
+      key: drop == null ? ValueKey(row.id) : ObjectKey(drop),
+      evidence: drop == null ? set : set.withMetrics(valuesNow()),
+      unit: context.watch<UnitService>(),
+      enabled: !_saving,
+      onMetricChanged: (metric, text, quantityUnit) {
+        // A ruler of a drop that is gone may still report its last value.
+        if (drop != null && !row.drops.contains(drop)) return;
+        _edit(row, () {
+          final values = {
+            ...valuesNow(),
+            metric: CatalogMetricEvidence.fromInput(
+              text,
+              metric: metric,
+              unit: quantityUnit,
+            ),
+          };
+          row.evidence = drop == null
+              ? row.evidence.withMetrics(values)
+              : row.evidence.withDrops([
+                  for (final (i, each) in row.drops.indexed)
+                    each == drop ? values : row.evidence.drops[i],
+                ]);
+          row.changed = true;
+          (drop?.touched ?? row.touched).add(metric);
+        });
+      },
+    );
+  }
+
+  /// [row]'s drops under its own values, then the way to add one.
+  List<Widget> _drops(AppLocalizations l, _CatalogEditedRow row) => [
+    for (final (i, drop) in row.drops.indexed) ...[
+      Row(
+        children: [
+          Expanded(
+            child: FitLabel(
+              l.historyDrop(i + 1),
+              style: WorkoutType.body(size: 14, color: context.tokens.dim),
+            ),
+          ),
+          IconButton(
+            onPressed: _saving ? null : () => _removeDrop(row, drop),
+            tooltip: l.historyRemoveDrop(i + 1),
+            icon: const AlkionIcon(AlkionGlyph.delete),
+          ),
+        ],
+      ),
+      _values(row, drop),
+    ],
+    if (!row.isWarmup &&
+        row.evidence.selection.offersDrops &&
+        row.drops.length < maxCatalogDrops)
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+          onPressed: _saving ? null : () => _addDrop(row),
+          icon: const AlkionIcon(AlkionGlyph.add),
+          label: Text(l.historyAddDrop),
+          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+        ),
+      ),
+  ];
 
   /// Commits [row]'s prepared write, owed until it lands.
   Future<void> _commit(
@@ -397,31 +522,10 @@ class _CatalogHistoryEditorState extends State<CatalogHistoryEditor>
                                     ),
                                   ],
                                 ),
-                                if (!row.deleted)
-                                  CatalogSetValuesEditor(
-                                    key: ValueKey(row.id),
-                                    evidence: row.evidence,
-                                    unit: context.watch<UnitService>(),
-                                    enabled: !_saving,
-                                    onMetricChanged:
-                                        (
-                                          metric,
-                                          text,
-                                          quantityUnit,
-                                        ) => _edit(row, () {
-                                          row.evidence = row.evidence.withMetrics({
-                                            ...row.evidence.metrics,
-                                            metric:
-                                                CatalogMetricEvidence.fromInput(
-                                                  text,
-                                                  metric: metric,
-                                                  unit: quantityUnit,
-                                                ),
-                                          });
-                                          row.changed = true;
-                                          row.touched.add(metric);
-                                        }),
-                                  ),
+                                if (!row.deleted) ...[
+                                  _values(row),
+                                  ..._drops(l, row),
+                                ],
                               ],
                             ),
                           ),
@@ -489,7 +593,7 @@ class _CatalogEditedRow {
     this.changed = false,
     this.isWarmup = false,
     this.rir,
-  });
+  }) : drops = [for (final _ in evidence.drops) _EditedDrop()];
   final String id;
   CatalogSetEvidence evidence;
   int? revision;
@@ -503,5 +607,17 @@ class _CatalogEditedRow {
   int edits = 0;
   final bool isWarmup;
   final int? rir;
+  final touched = <String>{};
+
+  /// What is known of each drop of [evidence], in the same order.
+  final List<_EditedDrop> drops;
+}
+
+/// One drop in the editor. Its values stand in the row's evidence.
+class _EditedDrop {
+  _EditedDrop({this.added = false});
+
+  /// Made here, so it needs all its required values.
+  final bool added;
   final touched = <String>{};
 }
