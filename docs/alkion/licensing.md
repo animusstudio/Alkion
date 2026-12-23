@@ -37,8 +37,10 @@ affiliation or an upstream pull request.
 
 The grant covers exactly the 760 lossless WebP illustrations in
 `app/assets/exercise_artwork/images/` identified by the checked-in
-[manifest](../../app/assets/exercise_artwork/manifest.json). The licensor and
-attribution name is **psychonaut0**. Copyright (c) 2026 psychonaut0, to the
+[manifest](../../app/assets/exercise_artwork/manifest.json) and, by the owner's decision
+of 2026-12-23, the 771 of the female edition in `app/assets/exercise_artwork/female/`
+identified by [its manifest](../../app/assets/exercise_artwork/female-manifest.json).
+The licensor and attribution name is **psychonaut0**. Copyright (c) 2026 psychonaut0, to the
 extent protected rights exist and are held by the licensor. The material is
 licensed **Creative Commons Attribution-ShareAlike 4.0 International
 (CC BY-SA 4.0)**; see the [artwork notice](../../app/assets/exercise_artwork/NOTICE.md)
