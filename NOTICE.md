@@ -21,7 +21,7 @@ and associated software documentation, subject to that legacy boundary and
 separately identified terms. It does not replace third-party licenses or grant
 rights in every file in this repository:
 
-- The 760 owner exercise illustrations in
+- The 771 owner exercise illustrations in
   `app/assets/exercise_artwork/images/*.webp` and the 771 of the female edition in
   `app/assets/exercise_artwork/female/*.webp` have the separate
   [CC BY-SA 4.0 artwork notice](app/assets/exercise_artwork/NOTICE.md).

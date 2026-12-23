@@ -3,10 +3,11 @@
 Licensor and attribution name: **psychonaut0**. Copyright (c) 2026 psychonaut0,
 to the extent protected rights exist and are held by the licensor.
 
-The 760 illustrations in `images/*.webp`, identified by [manifest.json](manifest.json),
-and, since 2026-12-23, the 771 illustrations of the female edition in
-`female/*.webp`, identified by [female-manifest.json](female-manifest.json), are licensed under the **Creative Commons Attribution-ShareAlike 4.0 International
-license (CC BY-SA 4.0)**. Source:
+All 1,542 illustrations are licensed under the **Creative Commons
+Attribution-ShareAlike 4.0 International license (CC BY-SA 4.0)**: the 771 in
+`images/*.webp`, identified by [manifest.json](manifest.json), and the 771 of the
+female edition in `female/*.webp`, identified by
+[female-manifest.json](female-manifest.json). Source:
 [Alkion exercise artwork](https://github.com/animusstudio/Alkion/tree/main/app/assets/exercise_artwork).
 The [full license text](../../../LICENSES/CC-BY-SA-4.0.txt) is included with the
 source; [official license and warranty disclaimer](https://creativecommons.org/licenses/by-sa/4.0/legalcode).

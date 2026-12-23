@@ -55,9 +55,7 @@ class AlkionLicensesPage extends StatelessWidget {
           ),
           _CreditRow(
             title: l.licensesArtwork,
-            // Not every picture is under the open license: the notice lists
-            // which are.
-            credit: 'psychonaut0. CC BY-SA 4.0 for the images in the notice.',
+            credit: 'psychonaut0 (2026), CC BY-SA 4.0. Unmodified.',
             onTap: () => _read(context, l.licensesArtwork, const [
               'assets/exercise_artwork/NOTICE.md',
               _ccBySa,
