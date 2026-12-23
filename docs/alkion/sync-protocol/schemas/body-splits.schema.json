@@ -57,8 +57,17 @@
               "rep_low": { "type": ["integer", "null"] },
               "rep_high": { "type": ["integer", "null"] },
               "rir_low": { "type": ["integer", "null"] },
-              "rir_high": { "type": ["integer", "null"] }
+              "rir_high": { "type": ["integer", "null"] },
+              "drops": {
+                "description": "How many drops follow the last working set. Sent only when planned; missing and null mean none.",
+                "type": ["integer", "null"]
+              }
             }
+          },
+          "superset_id": {
+            "description": "Shared by neighbouring items done as a superset. Sent only when the item has one; missing, null and empty mean none.",
+            "type": ["string", "null"],
+            "maxLength": 64
           },
           "rir_policy": { "type": ["string", "null"], "maxLength": 64 },
           "selection": { "$ref": "common.schema.json#/$defs/opaqueObject" },
