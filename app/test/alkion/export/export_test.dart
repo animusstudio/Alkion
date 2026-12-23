@@ -322,7 +322,7 @@ void main() {
         expect(await csv(), [
           _header,
           '2026-12-07,Synthetic,Neutral dumbbell curl,,,1,working,60,kg,'
-              'reported_mass,8,,,,,2,50,',
+              'external,8,,,,,2,50,',
         ]);
         final out = await Directory.systemTemp.createTemp('alkion-export-csv-');
         try {
@@ -364,8 +364,8 @@ void main() {
         ),
       );
       final lines = await csv();
-      expect(lines[1], contains(',1,working,62.50,kg,reported_mass,8,'));
-      expect(lines[2], contains(',2,working,135,lb,reported_mass,5,'));
+      expect(lines[1], contains(',1,working,62.50,kg,external,8,'));
+      expect(lines[2], contains(',2,working,135,lb,external,5,'));
     });
 
     test('drops follow their set with its number, a warm-up says so, and '
@@ -593,7 +593,7 @@ void main() {
 
 const _header =
     'date,workout,exercise,setup,superset,set,type,load,load_unit,'
-    'load_convention,reps,duration,duration_unit,distance,distance_unit,rir,'
+    'resistance,reps,duration,duration_unit,distance,distance_unit,rir,'
     'workout_minutes,workout_notes';
 
 /// The lines of [bytes] after the byte order mark, without the last CRLF.

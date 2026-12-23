@@ -28,6 +28,7 @@ The spreadsheet is CSV written from the same document, so both forms hold the
 same sets in the same order; it adds the workout's notes and leaves out coverage.
 One line per set and one per drop under its set (`type` is `warmup`, `working` or
 `drop`; `set` counts per exercise in the workout). Column names are fixed English.
+`resistance` tells added weight from help or a band.
 Values are as recorded, in their own unit; an unknown or invalid value is an empty
 cell, never zero. RFC 4180, CRLF, UTF-8 with a byte order mark. A text cell that a
 spreadsheet would read as a formula starts with an apostrophe. A range without any

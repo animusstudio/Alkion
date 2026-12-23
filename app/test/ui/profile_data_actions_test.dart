@@ -1,13 +1,27 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:alkion/export/export_service.dart';
 import 'package:alkion/ui/alkion_recovery/recovery_screen.dart';
 import 'package:alkion/ui/profile_screen.dart';
+import 'package:alkion/widgets/row_spinner.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../alkion/files/fake_documents.dart';
 import '../support/screen_harness.dart';
+
+/// Holds each delivery until the test ends it.
+final class _HeldDelivery implements ExportDelivery {
+  final names = <String>[];
+  var result = Completer<ExportResult>();
+  @override
+  Future<ExportResult> deliver(Uint8List bytes, String filename) {
+    names.add(filename);
+    return result.future;
+  }
+}
 
 void main() {
   final harness = ScreenHarness();
@@ -67,6 +81,57 @@ void main() {
     expect(documents.savedMimeType, 'text/csv');
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await harness.unmount(tester);
+  });
+
+  testWidgets('one export runs at a time, and both rows are free again after a '
+      'cancel and after a failure', (tester) async {
+    final delivery = _HeldDelivery();
+    await openProfile(tester, delivery: delivery);
+    final csv = find.byKey(const Key('profile-export-csv'));
+    final json = find.byKey(const Key('profile-export'));
+    Future<void> tap(Finder row) async {
+      await scrollIntoView(tester, find.byType(ProfileScreen), row);
+      await tester.tap(row);
+      await settleReal(tester, ticks: 5);
+    }
+
+    Future<void> run() async {
+      final before = delivery.names.length;
+      await tap(csv);
+      await tester.tap(find.text('Save'));
+      for (var i = 0; i < 100 && delivery.names.length == before; i++) {
+        await settleReal(tester, ticks: 1);
+      }
+      expect(delivery.names, hasLength(before + 1));
+    }
+
+    Finder busy(Finder row) =>
+        find.descendant(of: row, matching: find.byType(RowSpinner));
+
+    await run();
+    expect(busy(csv), findsOneWidget);
+    expect(busy(json), findsNothing);
+    await tap(json);
+    await tap(csv);
+    expect(find.byType(DateRangePickerDialog), findsNothing);
+    expect(delivery.names, hasLength(1));
+    delivery.result.complete(const ExportResult(ExportOutcome.cancelled));
+    await settleUntilFound(tester, find.text('OK'), where: 'export cancelled');
+    await tester.tap(find.text('OK'));
+    await settleReal(tester, ticks: 10);
+    expect(busy(csv), findsNothing);
+
+    delivery.result = Completer();
+    await run();
+    delivery.result.completeError(StateError('synthetic'));
+    await settleUntilFound(tester, find.text('OK'), where: 'export failure');
+    await tester.tap(find.text('OK'));
+    await settleReal(tester, ticks: 10);
+    expect(busy(csv), findsNothing);
+    await tap(json);
+    expect(find.byType(DateRangePickerDialog), findsOneWidget);
     expect(tester.takeException(), isNull);
     await harness.unmount(tester);
   });

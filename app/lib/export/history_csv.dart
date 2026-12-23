@@ -14,7 +14,7 @@ const historyCsvColumns = [
   'type',
   'load',
   'load_unit',
-  'load_convention',
+  'resistance',
   'reps',
   'duration',
   'duration_unit',
@@ -60,7 +60,8 @@ Uint8List? historyCsvBytes(Map<String, Object?> document, List<String?> notes) {
           final distance = _recorded(measurements?['distance']);
           String unit(String metric, Object? value) =>
               value == null ? '' : '${(measurements?[metric] as Map)['unit']}';
-          final convention = execution?['load_convention'];
+          // Tells help from added weight: `assistance`, `external`, `band`.
+          final resistance = execution?['resistance_source'];
           line([
             _text(session['date']),
             _text(session['label']),
@@ -79,9 +80,7 @@ Uint8List? historyCsvBytes(Map<String, Object?> document, List<String?> notes) {
             measurements == null
                 ? (load == null ? '' : 'kg')
                 : unit('reported_load', load),
-            load == null || convention == 'unknown'
-                ? ''
-                : '${convention ?? ''}',
+            resistance == 'unknown' ? '' : '${resistance ?? ''}',
             '${reps ?? ''}',
             '${duration ?? ''}',
             unit('duration', duration),

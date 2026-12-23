@@ -487,6 +487,60 @@ void main() {
       });
     }
 
+    testWidgets('the app coming back on another day brings today along, and a '
+        'later week moves the window', (tester) async {
+      setPhone(tester, width: 412, height: 1600);
+      var now = DateTime(2026, 11, 28, 22); // Saturday.
+      final windows = <ProgressWindow>[];
+      await tester.pumpWidget(
+        _app(
+          SizedBox(
+            height: 1500,
+            child: ProgressScreen(
+              clock: () => now,
+              watchSnapshots: (w) {
+                windows.add(w);
+                return Stream.multi(
+                  (c) => c.add(
+                    ProgressSetsSnapshot.ready(window: w, rows: const []),
+                  ),
+                );
+              },
+              watchPrWeeks: (w) => Stream.multi(
+                (c) => c.add(ProgressPrWeeks(window: w, counts: const {})),
+              ),
+              watchYear: (w) => Stream.multi(
+                (c) => c.add(ProgressYear(window: w, workouts: _workouts)),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      ProgressOverviewSection overview() =>
+          tester.widget(find.byType(ProgressOverviewSection));
+      Future<void> away(DateTime until) async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        now = until;
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+      }
+
+      final first = overview();
+      await away(DateTime(2026, 11, 28, 23));
+      expect(identical(overview(), first), isTrue);
+      await away(DateTime(2026, 11, 29, 7));
+      expect(overview().today, DateTime(2026, 11, 29, 7));
+      expect(windows, hasLength(1));
+      await away(DateTime(2026, 11, 30, 7));
+      expect(windows.map((w) => w.lastWeek), ['2026-11-23', '2026-11-30']);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('the screen reads the year once, whatever the period, and '
         'again after it failed', (tester) async {
       final f = ProgressCatalogFixture();
@@ -525,17 +579,21 @@ void main() {
         find.byKey(const Key('progress-year-unavailable')),
         findsOneWidget,
       );
-      fail = false;
+      // Still failing when shown again; the chosen period tapped reads again.
       visible.value = false;
       await settleReal(tester, ticks: 3);
       visible.value = true;
       await settleReal(tester, ticks: 10);
-      expect(windows, [_window, _window]);
+      expect(windows, hasLength(2));
+      fail = false;
+      await tester.tap(find.text('12'));
+      await settleReal(tester, ticks: 10);
+      expect(windows, [_window, _window, _window]);
       expect(_readout(tester).first, 'Wed 9 Dec');
       await _tapDay(tester, '2026-12-07');
       await tester.tap(find.text('52'));
       await settleReal(tester, ticks: 10);
-      expect(windows, hasLength(2));
+      expect(windows, hasLength(3));
       expect(_readout(tester).first, 'Mon 7 Dec');
       expect(tester.takeException(), isNull);
       await f.close(tester);

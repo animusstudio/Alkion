@@ -206,11 +206,20 @@ class ProgressScreenState extends State<ProgressScreen>
 
   bool get _visible => widget.visibility?.value ?? widget.visible;
 
+  /// The app coming back to the front is a return too: it may be another day,
+  /// and what the sections call today would be wrong.
+  late final AppLifecycleListener _lifecycle;
+
   @override
   void initState() {
     super.initState();
     _section = ProgressSection.overview;
     widget.visibility?.addListener(_visibilityChanged);
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (_visible) _visibilityChanged();
+      },
+    );
     _applyTarget(widget.initialTarget);
     _settle = SettleClock(vsync: this, slot: _section.index);
     if (_visible) _show();
@@ -283,10 +292,7 @@ class ProgressScreenState extends State<ProgressScreen>
     } else if (reads && _prsFailed) {
       _retryPrs();
     }
-    if (_section == ProgressSection.overview && _failed(_yearRead!)) {
-      _connectYear();
-      _overview = _overviewSource();
-    }
+    if (_section == ProgressSection.overview && _yearFailed) _retryYear();
   }
 
   /// The shared read ended, errored or reported the store unavailable: only
@@ -302,6 +308,16 @@ class ProgressScreenState extends State<ProgressScreen>
   bool get _prsFailed {
     final prWeeks = _prWeeks;
     return prWeeks != null && _failed(prWeeks);
+  }
+
+  bool get _yearFailed {
+    final year = _yearRead;
+    return year != null && _failed(year);
+  }
+
+  void _retryYear() {
+    _connectYear();
+    _overview = _overviewSource();
   }
 
   /// Reads again after a failed read: the chosen period's window, and the
@@ -423,13 +439,13 @@ class ProgressScreenState extends State<ProgressScreen>
   }
 
   /// A period choice. After a failed read the choice is also the retry, even
-  /// of the period already chosen: the snapshots (see [_retry]) or the PR
-  /// weeks are read again.
+  /// of the period already chosen: the snapshots (see [_retry]), the PR weeks
+  /// or the year are read again.
   void _choosePeriod(int weeks) {
     final shared = _snapshots;
     final failed = shared != null && _failed(shared);
     // The chosen period tapped again only retries a failed read.
-    if (weeks == _weeks && !failed && !_prsFailed) return;
+    if (weeks == _weeks && !failed && !_prsFailed && !_yearFailed) return;
     setState(() {
       _weeks = weeks;
       if (failed) {
@@ -437,6 +453,7 @@ class ProgressScreenState extends State<ProgressScreen>
         return;
       }
       if (_prsFailed) _retryPrs();
+      if (_yearFailed) _retryYear();
       if (weeks > _readWeeks) {
         _readWeeks = weeks;
         _widen();
@@ -471,6 +488,7 @@ class ProgressScreenState extends State<ProgressScreen>
   @override
   void dispose() {
     widget.visibility?.removeListener(_visibilityChanged);
+    _lifecycle.dispose();
     _stopWidening();
     _settle.dispose();
     _musclesVisible.dispose();

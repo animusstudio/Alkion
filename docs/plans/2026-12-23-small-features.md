@@ -34,11 +34,12 @@ Written on `51489ba8`. Branch `feat/small-features-20261223`. Issues #14, #50, #
   sets in the same order. The workout's notes are added to what is read for the CSV only; the JSON
   export's content and version stay as they are.
 - One line per set, and one per drop of a drop set under its set. Columns, fixed English names:
-  `date, workout, exercise, setup, superset, set, type, load, load_unit, load_convention, reps,
+  `date, workout, exercise, setup, superset, set, type, load, load_unit, resistance, reps,
   duration, duration_unit, distance, distance_unit, rir, workout_minutes, workout_notes`.
   `type` is `warmup`, `working` or `drop`; empty when unknown. `set` counts within the exercise
   of that workout. A workout without sets has no line; a range without any saves no file. No
   record column: a set's stored flag does not say what the app shows as a PR.
+- `resistance` tells added weight (`external`) from help (`assistance`) and bands.
 - Loads are written exactly as recorded, in their own unit. An unknown value is an empty cell,
   never zero.
 - RFC 4180 (comma, CRLF, quoted when needed), UTF-8 with a byte order mark so Excel reads
@@ -57,7 +58,7 @@ Written on `51489ba8`. Branch `feat/small-features-20261223`. Issues #14, #50, #
 ### T4 Year of training (#22)
 
 - At the end of Progress → Overview, also when the chosen period is empty but the year is not.
-  It does not follow the period row.
+  It does not follow the period row, which only retries it after a failed read.
 - 53 week columns, Monday first, newest at the end and in view at first; the grid scrolls
   sideways. Month names above. Days after today are not drawn.
 - Five steps: none, then four by the day's working sets relative to the busiest day of the year. A
