@@ -75,12 +75,17 @@ flutter:
   # Locally bundled static TTFs and OFL notices. WorkoutType requests only
   # Space Grotesk Regular/Medium and Space Mono Regular; no network is needed.
   assets:
+    # Notices the licenses page opens. The first folder holds copies of the
+    # repository's license files; a test keeps them equal.
+    - assets/licenses/
+    - android/app/src/main/assets/body_models/NOTICE.md
     - assets/icons/NOTICE
     - assets/icons/stroke-1.25/
     - assets/icons/stroke-1.0/
     - assets/google_fonts/
     - assets/character_body/
     # Reviewed owner recognition stills; separate from Workout Guide licensing.
+    - assets/exercise_artwork/NOTICE.md
     - assets/exercise_artwork/manifest.json
     - assets/exercise_artwork/female-manifest.json
     - assets/exercise_artwork/female/

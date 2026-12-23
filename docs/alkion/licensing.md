@@ -76,6 +76,9 @@ files; the working files are not supplied. Credits, changes and links are in the
 The earlier body models are not part of this repository and no licence is
 granted for them.
 
+The app shows this credit, and those of its other parts, on the licenses page at the
+foot of Profile. A new bundled part with its own license needs a row there.
+
 ## Exercise catalog data
 
 The exercise catalog bundled in every build lives in `app/assets/catalog/`: the

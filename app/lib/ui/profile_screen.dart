@@ -42,6 +42,7 @@ import '../recovery/recovery_host.dart';
 import 'alkion_recovery/recovery_format.dart';
 import 'alkion_recovery/recovery_screen.dart';
 import 'sync/sync_profile_section.dart';
+import 'licenses_page.dart';
 import 'profile_rows.dart';
 import 'training_preferences_sheet.dart';
 
@@ -798,6 +799,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     l.plainProfileBuild(AlkionIdentity.displayName),
                     key: const Key('profile-build'),
                     style: WorkoutType.body(size: 12, color: tokens.dim),
+                  ),
+                ),
+                InkWell(
+                  key: const Key('profile-licenses'),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const AlkionLicensesPage(),
+                    ),
+                  ),
+                  child: Semantics(
+                    button: true,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minWidth: AppSpacing.touch,
+                        minHeight: AppSpacing.touch,
+                      ),
+                      child: Center(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: Text(
+                          l.licensesTitle,
+                          style: WorkoutType.body(size: 12, color: tokens.dim),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ],
