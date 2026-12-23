@@ -28,9 +28,9 @@ The owner took the recommended column on 2026-12-23.
 ## Tasks
 
 T1 comes first. T2, T4 and T6 then own disjoint files and may run side by side. T3 follows T2
-and T4, and T5 follows T3. Each task adds the strings it uses, in the four languages, because
-a test fails on a string no code uses. T2 and T6 need none, so one task at a time owns the
-ARB files.
+and T4. T5 needs only T1 and runs beside T3. Each task adds the strings it uses, in the four
+languages, because a test fails on a string no code uses. T2 and T6 need none; T3 and T5 use
+different key prefixes, and the ARB files are joined when the second one is merged.
 
 - **T1 Stored data and counting (S1 to S5; A1 to A5).** `drops` in set evidence with its
   limits; one method that changes a set's metrics and keeps its drops, used at every place
@@ -144,7 +144,7 @@ and all of them held. The storage and sync model stayed. What changed:
   drops come back like open sets do, instead of being dropped.
 - Merging and unreadable sets are described as they are today, without promises the code
   does not keep (S17, A2, A18, A19). The version rule of the protocol is replaced (S16).
-- Strings per task. T5 runs beside T3, with its own string prefixes, not after it as planned.
+- Strings per task, and T5 after T3.
 
 Not taken: leaving out "Take this exercise out", and leaving out last time's drop as an opening
 value, which is the owner's question O4.
