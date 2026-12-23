@@ -423,7 +423,7 @@ void main() {
   });
 }
 
-/// A format's store is only needed by `restoreOwn`.
+/// A format's store is only needed by `returnRows`.
 final class _NoStore implements LocalDatabase {
   @override
   dynamic noSuchMethod(Invocation invocation) =>

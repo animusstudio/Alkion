@@ -6,13 +6,18 @@ import 'package:alkion/data/models.dart';
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/domain/evidence.dart';
+import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/sync/bodies/all_formats.dart';
 import 'package:alkion/sync/bodies/record_body_support.dart';
 import 'package:alkion/sync/engine/body_format.dart';
 import 'package:alkion/sync/engine/canonical_json.dart';
+import 'package:alkion/sync/engine/clashes.dart';
 import 'package:alkion/sync/engine/sync_engine.dart';
 import 'package:alkion/sync/engine/sync_storage.dart';
+import 'package:alkion/ui/sync/sync_clash_lines.dart';
+import 'package:alkion/units/unit_service.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../tool/sync_reference/reference_server.dart';
@@ -884,8 +889,8 @@ void main() {
     });
 
     test('S17 edits of different sets are both kept; in one set the later '
-        'edit wins whole and no other set changes; my version comes '
-        'back', () async {
+        'edit wins whole and no other set changes; Use mine brings back '
+        'that set alone, with its drops', () async {
       final server = await serve();
       final a = await phone(server);
       final chosen = await pick(a);
@@ -948,20 +953,24 @@ void main() {
       await agree(a, b);
 
       await later();
+      final lost = (await a.clashesOf(SyncCollection.workouts, id))!.rows;
+      expect(lost.single.place.number, 2);
+      expect(lost.single.changed, {'catalog_set_bytes'});
       expect(
-        await a.engine.restoreMyVersion(SyncCollection.workouts, id),
+        await a.useMine(SyncCollection.workouts, id),
         SyncRecordActionOutcome.done,
       );
-      // The present restore behaviour: every set, B's merged set 5 included.
+      // B's set 5, which A never changed, stays.
       const back = [
         ['60 kg × 8', '45 lb × 6'],
         ['60 kg × 7', '50 kg × 5'],
         ['60 kg × 8'],
         ['60 kg × 7', '47.50 kg × 8', '37.5 kg × 7', '30 kg × 6'],
-        ['60 kg × 8'],
+        ['65 kg × 5'],
         ['60 kg × 7'],
       ];
       expect((await setsOf(a, id)).map(parts), back);
+      expect(setSupersets(await setsOf(a, id)), hasLength(1));
       final restored = (await a.built(SyncLocalKind.workout, id))!.body;
       expect(entries(restored, 'sets')[3], entries(mine, 'sets')[3]);
       await a.synced();
@@ -971,8 +980,8 @@ void main() {
     });
 
     test('S17 in one item the later edit wins whole, the other items keep '
-        'theirs, and a superset left with one exercise ends; my version '
-        'comes back', () async {
+        'theirs, and a superset left with one exercise ends; Use mine '
+        'brings back that item', () async {
       final server = await serve();
       final a = await phone(server);
       final day = await supersetDay(a, await pick(a));
@@ -1016,9 +1025,12 @@ void main() {
       }
       await agree(a, b);
 
+      final lost = (await a.clashesOf(SyncCollection.splits, day))!.rows;
+      expect(lost.single.row.id, itemOf2);
+      expect(lost.single.changed, {'superset_id', 'target_drops'});
       await later();
       expect(
-        await a.engine.restoreMyVersion(SyncCollection.splits, day),
+        await a.useMine(SyncCollection.splits, day),
         SyncRecordActionOutcome.done,
       );
       expect((await a.built(SyncLocalKind.trainingDay, day))!.body, mine);
@@ -1028,6 +1040,339 @@ void main() {
       await a.synced();
       await b.synced();
       await agree(a, b);
+    });
+  });
+
+  group('a clash of the same set or item', () {
+    /// What the sheet lists for the record, `title: now | yours`.
+    Future<List<String>> said(
+      Phone p,
+      SyncCollection collection,
+      String id,
+    ) async {
+      final clashes = await p.clashesOf(collection, id);
+      return [
+        if (clashes != null)
+          for (final line in syncClashLines(
+            clashes,
+            l: lookupAppLocalizations(const Locale('en')),
+            units: UnitService(),
+            muscle: (key) => key,
+          ))
+            '$line'.replaceAll('\u00a0', ' '),
+      ];
+    }
+
+    /// Two phones with the same day and workout.
+    Future<(Phone, Phone, {String day, String workout})> both({
+      bool plain = false,
+    }) async {
+      final server = await serve();
+      final a = await phone(server);
+      final chosen = await pick(a);
+      final day = await supersetDay(a, chosen, plain: plain);
+      final workout = await supersetWorkout(a, chosen, plain: plain);
+      await a.synced();
+      final b = await phone(server);
+      await b.synced();
+      await later();
+      return (a, b, day: day, workout: workout);
+    }
+
+    /// Joins the items [at] of the day as [superset], as the day editor
+    /// saves it.
+    Future<void> join(Phone p, String day, List<int> at, String? superset) =>
+        editDay(p, day, (slots) {
+          for (final index in at) {
+            slots[index].changedFields!.add('superset_id');
+            slots[index].supersetId = superset;
+          }
+        });
+
+    Future<void> plan(Phone p, String day, int at, {int? sets, int? drops}) =>
+        editDay(p, day, (slots) {
+          if (sets != null) {
+            slots[at].changedFields!.add('target_working_sets');
+            slots[at].workSets = sets;
+          }
+          if (drops != null) {
+            slots[at].changedFields!.add('target_drops');
+            slots[at].targetDrops = drops;
+          }
+        });
+
+    Future<void> meet(Phone a, Phone b) async {
+      await b.synced();
+      await a.synced();
+    }
+
+    Future<void> useMine(
+      Phone a,
+      Phone b,
+      SyncCollection collection,
+      String id,
+    ) async {
+      await later();
+      expect(await a.useMine(collection, id), SyncRecordActionOutcome.done);
+      expect(await said(a, collection, id), isEmpty);
+      await a.synced();
+      await b.synced();
+      await agree(a, b);
+    }
+
+    const splits = SyncCollection.splits, logs = SyncCollection.workouts;
+
+    test('S17 drops changed on both phones are shown on both sides, and Use '
+        'mine brings back those of that set alone', () async {
+      final (a, b, workout: id, day: _) = await both();
+      await editSet(a, id, 4, (set) => set.withDrops([loadAndReps('50', '6')]));
+      await later();
+      await editSet(b, id, 4, (set) => set.withDrops(const []));
+      await editSet(b, id, 3, (set) => set.withDrops([loadAndReps('40', '9')]));
+      await meet(a, b);
+      expect(await said(a, logs, id), [
+        'Preacher neutral dumbbell curl, set 2: 60 kg × 7 | 60 kg × 7 ↓50×6',
+      ]);
+      await useMine(a, b, logs, id);
+      for (final p in [a, b]) {
+        final sets = await setsOf(p, id);
+        expect(sets.skip(2).take(2).map(parts), [
+          ['60 kg × 8', '40 kg × 9'],
+          ['60 kg × 7', '50 kg × 6'],
+        ]);
+        expect(setSupersets(sets).single.blocks, hasLength(2));
+      }
+    });
+
+    test('S17 the same drops written another way are no clash', () async {
+      final (a, b, workout: id, day: _) = await both();
+      await editSet(a, id, 4, (set) => set.withDrops([loadAndReps('50', '6')]));
+      await later();
+      await editSet(
+        b,
+        id,
+        4,
+        (set) => set.withDrops([loadAndReps('50.0', '6')]),
+      );
+      await meet(a, b);
+      expect(parts((await setsOf(a, id))[3]).last, '50.0 kg × 6');
+      expect(await said(a, logs, id), isEmpty);
+    });
+
+    test('S17 a set with drops that the other phone removed comes back with '
+        'its drops and in its superset', () async {
+      final (a, b, workout: id, day: _) = await both();
+      final set = (await setsOf(b, id))[3].id;
+      await rawEdit(
+        b.store,
+        LocalRef(b.store.profileId, RecordKind.workout, id),
+        LocalActionKind.workoutEdit,
+        [
+          (
+            LocalRef(b.store.profileId, RecordKind.workoutSet, set),
+            const {},
+            true,
+          ),
+        ],
+      );
+      await later();
+      await editSet(a, id, 4, (set) => set.withDrops([set.drops.last]));
+      await meet(a, b);
+      expect(await setsOf(a, id), hasLength(5));
+      expect(await said(a, logs, id), [
+        'Preacher neutral dumbbell curl, set 2: Removed | 60 kg × 7 ↓37.5×7',
+      ]);
+      await useMine(a, b, logs, id);
+      for (final p in [a, b]) {
+        final sets = await setsOf(p, id);
+        expect(parts(sets[3]), ['60 kg × 7', '37.5 kg × 7']);
+        expect(sets[3].supersetId, 'x');
+        expect(setSupersets(sets).single.blocks, hasLength(2));
+      }
+    });
+
+    test('S17 a superset joined here and another one with the same exercise '
+        'joined elsewhere: both are named, and mine comes back', () async {
+      final (a, b, :day, workout: _) = await both(plain: true);
+      await join(a, day, [0, 1], 'mine');
+      await later();
+      await join(b, day, [1, 2], 'theirs');
+      await meet(a, b);
+      expect(slotSupersets(await slotsOf(a, day)).single.id, 'theirs');
+      expect(await said(a, splits, day), [
+        'Superset: Preacher neutral dumbbell curl, Standing barbell shoulder press | '
+            'Neutral dumbbell curl, Preacher neutral dumbbell curl',
+      ]);
+      await useMine(a, b, splits, day);
+      for (final p in [a, b]) {
+        final slots = await slotsOf(p, day);
+        expect(slotSupersets(slots).single.blocks, slots.take(2));
+      }
+    });
+
+    test('S17 the same superset joined on both phones is no clash, and does '
+        'not come apart when another value of one exercise comes '
+        'back', () async {
+      final (a, b, :day, workout: _) = await both(plain: true);
+      await join(a, day, [0, 1], 'mine');
+      await later();
+      await join(b, day, [0, 1], 'theirs');
+      await meet(a, b);
+      expect((await slotsOf(a, day)).first.supersetId, 'theirs');
+      expect(await said(a, splits, day), isEmpty);
+      expect(
+        await a.useMine(splits, day),
+        SyncRecordActionOutcome.nothingToUse,
+      );
+
+      for (final keep in [true, false]) {
+        await b.synced();
+        await later();
+        await join(a, day, [0, 1], keep ? 'mine 2' : 'mine 3');
+        await plan(a, day, 0, sets: keep ? 4 : 5);
+        await later();
+        await join(b, day, [0, 1], keep ? 'theirs 2' : 'theirs 3');
+        await plan(b, day, 0, sets: keep ? 6 : 7);
+        await meet(a, b);
+        expect(await said(a, splits, day), [
+          keep
+              ? 'Neutral dumbbell curl: 6 sets | 4 sets'
+              : 'Neutral dumbbell curl: 7 sets | 5 sets',
+        ]);
+        if (keep) {
+          expect(
+            await a.engine.keepCurrent(
+              splits,
+              day,
+              await a.clashesOf(splits, day),
+            ),
+            SyncRecordActionOutcome.done,
+          );
+          expect(await said(a, splits, day), isEmpty);
+        } else {
+          await useMine(a, b, splits, day);
+          for (final p in [a, b]) {
+            final slots = await slotsOf(p, day);
+            expect(slots.first.workSets, 5);
+            expect(slotSupersets(slots).single.blocks, slots.take(2));
+          }
+        }
+      }
+    });
+
+    test('S17 a superset and planned drops that only the other phone gave an '
+        'item changed here are named and taken out again, though this '
+        'phone\'s revision names neither', () async {
+      final (a, b, :day, workout: _) = await both(plain: true);
+      await plan(a, day, 0, sets: 5);
+      final item = (await slotsOf(a, day)).first.id!;
+      final revision = (await a.store.getAll(
+        "SELECT payload_bytes FROM record_revisions WHERE kind='trainingSlot' "
+        'AND record_id=? ORDER BY revision DESC LIMIT 1',
+        [item],
+      )).single;
+      expect(
+        utf8.decode(revision['payload_bytes'] as List<int>),
+        isNot(contains('superset_id')),
+      );
+      await later();
+      await join(b, day, [0, 1], 'theirs');
+      await plan(b, day, 0, drops: 2);
+      await meet(a, b);
+      expect(await said(a, splits, day), [
+        'Neutral dumbbell curl: 3 sets · 2 drops | '
+            '5 sets · Drops after the last set: Not set',
+        'Superset: Neutral dumbbell curl, Preacher neutral dumbbell curl | None',
+      ]);
+      await useMine(a, b, splits, day);
+      for (final p in [a, b]) {
+        final slots = await slotsOf(p, day);
+        expect(slots.map((s) => s.targetDrops), [null, null, null]);
+        expect(slots.first.workSets, 5);
+        expect(slots.first.supersetId, isNull);
+        expect(slotSupersets(slots), isEmpty);
+      }
+    });
+
+    test('S17 planned drops that only the other phone gave an item are a '
+        'clash when they are all that differs', () async {
+      final (a, b, :day, workout: _) = await both(plain: true);
+      await plan(a, day, 0, sets: 5);
+      await later();
+      await plan(b, day, 0, sets: 5, drops: 2);
+      await meet(a, b);
+      final clash = (await a.clashesOf(splits, day))!.rows.single;
+      expect(clash.changed, {'target_drops'});
+      expect(await said(a, splits, day), hasLength(1));
+      await useMine(a, b, splits, day);
+      for (final p in [a, b]) {
+        final item = (await slotsOf(p, day)).first;
+        expect((item.workSets, item.targetDrops), (5, null));
+      }
+    });
+
+    test('S17 a set that names no drops, one that names none and an empty '
+        'list say the same', () {
+      SyncRowContent content(Map<String, Object?> drops) => SyncRowContent(
+        revision: 1,
+        deleted: false,
+        fields: {
+          'catalog_set_bytes': {'reps': 8, ...drops},
+        },
+      );
+      final without = content(const {});
+      for (final none in [
+        content(const {'drops': null}),
+        content(const {'drops': <Object?>[]}),
+      ]) {
+        expect(sameContent(without, none), isTrue);
+        expect(sameContent(none, without), isTrue);
+      }
+      expect(
+        sameContent(
+          without,
+          content(const {
+            'drops': [
+              {'reps': 6},
+            ],
+          }),
+        ),
+        isFalse,
+      );
+    });
+
+    test('S17 a workout whose supersets both phones changed says so in one '
+        'line, not once per set', () async {
+      final (a, b, workout: id, day: _) = await both();
+      Future<void> joinSets(Phone p, Map<int, String?> ids) async => rawEdit(
+        p.store,
+        LocalRef(p.store.profileId, RecordKind.workout, id),
+        LocalActionKind.workoutEdit,
+        [
+          for (final (index, set) in (await setsOf(p, id)).indexed)
+            if (ids.containsKey(index))
+              (
+                LocalRef(p.store.profileId, RecordKind.workoutSet, set.id),
+                {'superset_id': ids[index]},
+                false,
+              ),
+        ],
+      );
+      await joinSets(a, {for (var i = 0; i < 6; i++) i: 'mine'});
+      await later();
+      await joinSets(b, {
+        for (var i = 0; i < 6; i++) i: i < 2 ? null : 'theirs',
+      });
+      await meet(a, b);
+      expect(await said(a, logs, id), [
+        'Superset: Preacher neutral dumbbell curl, Standing barbell '
+            'shoulder press | Neutral dumbbell curl, Preacher neutral '
+            'dumbbell curl, Standing barbell shoulder press',
+      ]);
+      await useMine(a, b, logs, id);
+      for (final p in [a, b]) {
+        expect(setSupersets(await setsOf(p, id)).single.blocks, hasLength(3));
+      }
     });
   });
 }

@@ -16,6 +16,9 @@ import 'package:alkion/ui/catalog_history_editor.dart';
 import 'package:alkion/ui/history_screen.dart';
 import 'package:alkion/ui/progress_exercise_picker.dart';
 import 'package:alkion/ui/progress_muscles.dart';
+import 'package:alkion/sync/engine/sync_storage.dart';
+import 'package:alkion/ui/sync/sync_activity.dart';
+import 'package:alkion/ui/sync/sync_record_mark.dart';
 import 'package:alkion/ui/training_preferences_sheet.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/widgets/number_entry_sheet.dart';
@@ -30,6 +33,7 @@ import '../support/app_fonts.dart';
 import '../support/l10n_harness.dart';
 import '../support/memory_catalog_state.dart';
 import '../support/sheet_motion_expect.dart';
+import '../ui/sync_ui_support.dart';
 
 /// Every sheet the app opens, opened for real through the code a tap runs,
 /// on a 412 × 915 dp phone. Each one opens on the one helper, compact or
@@ -236,6 +240,33 @@ final _sites = <_Site>[
       ),
     ),
     open: _tapOpen,
+  ),
+  _Site(
+    'changed on the other phone',
+    tall: false,
+    host: () => ChangeNotifierProvider<SyncActivity?>(
+      create: (_) => SyncActivity(
+        ValueNotifier<SyncActivitySource?>(null),
+        disconnect: () async {},
+      ),
+      child: SyncNotesMark(
+        notes: SyncRecordNotes(
+          collection: SyncCollection.workouts,
+          wireId: 'w',
+          local: const SyncLocalRecord(SyncLocalKind.workout, 'r1'),
+          notes: const [SyncNote(SyncNoteKind.changedElsewhere)],
+          clashes: clashesOf(SyncLocalKind.workout, [
+            clashOf(
+              'workoutSet',
+              setSide('71', '8'),
+              setSide('61', '8'),
+              place: benchPlace(1),
+            ),
+          ]),
+        ),
+      ),
+    ),
+    open: (tester) => tester.tap(find.text('Changed on your other phone')),
   ),
   _Site(
     'number entry',
@@ -478,7 +509,7 @@ void main() {
 
   test('every sheet the app opens is listed once', () {
     expect(_sites.map((s) => s.name).toSet(), hasLength(_sites.length));
-    expect(_sites, hasLength(18));
+    expect(_sites, hasLength(19));
   });
 
   for (final site in _sites) {

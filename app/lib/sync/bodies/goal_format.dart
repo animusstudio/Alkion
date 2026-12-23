@@ -226,10 +226,10 @@ final class GoalFormat implements SyncBodyFormat<LocalTransaction> {
       hideRow(records, RecordKind.muscleTarget, localId);
 
   @override
-  Future<bool> restoreOwn(
+  Future<SyncReturnOutcome> returnRows(
     String localId,
-    List<SyncOwnRevision> rows,
-  ) => restoreRow(
+    List<SyncRowReturn> rows,
+  ) => returnRow(
     store,
     kind: RecordKind.muscleTarget,
     localId: localId,

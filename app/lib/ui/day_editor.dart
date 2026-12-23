@@ -642,6 +642,7 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
             kind: RecordKind.trainingDay,
             id: id,
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            editing: true,
           ),
         ExcludeFocus(
           excluding: _controlsLocked,

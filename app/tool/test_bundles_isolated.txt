@@ -3,3 +3,4 @@
 # tool/test_bundles.dart reads this list; add a file only when it is proven
 # to need its own isolate.
 test/alkion/workflows/unreadable_state_launch_test.dart — counts the app's package_info reads and checks the version they return; package_info_plus caches the first successful read for the whole isolate with no reset, so a file run before it hides both
+test/alkion/store/preflight_memory_test.dart — compares the process's highest memory use with its own start, and a test run before it in the same process (a backup, a large restore) leaves a higher peak behind that the process never forgets

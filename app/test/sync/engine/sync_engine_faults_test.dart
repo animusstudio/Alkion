@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:alkion/sync/engine/clashes.dart';
 import 'package:alkion/sync/engine/sync_api.dart';
 import 'package:alkion/sync/engine/sync_engine.dart';
 import 'package:alkion/sync/engine/sync_storage.dart';
@@ -873,11 +874,8 @@ void main() {
       expect((await a.row('bodyweight_logs', other))!['deleted'], 0);
       expect((await a.row('bodyweight_logs', mine))!['deleted'], 1);
       expect(await a.marks(), ['rejected workouts/$mine duplicate']);
-      expect(
-        await a.engine.restoreMyVersion(wo, mine),
-        SyncRecordActionOutcome.done,
-      );
-      expect((await a.row('bodyweight_logs', mine))!['deleted'], 0);
+      expect(await a.useMine(wo, mine), SyncRecordActionOutcome.nothingToUse);
+      expect((await a.row('bodyweight_logs', mine))!['deleted'], 1);
     });
   });
 
@@ -1001,27 +999,157 @@ void main() {
       expect((await a.row('muscle_targets', chest))!['target_sets'], 12);
     });
 
-    test('E-A18 Restore my version leaves a record in use alone', () async {
+    /// A phone whose edit of the chest target lost to the server's 14, and
+    /// what it is shown of that.
+    Future<(Phone, String, SyncRecordClashes)> clash() async {
       final p = await phone(await serve());
       final chest = await p.target('chest', 10);
       await p.synced();
       await later();
-      await p.serverPut(ex, wire('chest'), targetBody('chest', 12));
-      await p.synced();
-      expect((await p.row('muscle_targets', chest))!['target_sets'], 12);
+      await p.editTarget(chest, {'target_sets': 12});
+      await later();
+      await p.serverPut(ex, wire('chest'), targetBody('chest', 14));
+      expect((await p.synced()).superseded, 1);
+      return (p, chest, (await p.clashesOf(ex, wire('chest')))!);
+    }
 
-      p.busy = (local) => local.id == chest;
-      expect(
-        await p.engine.restoreMyVersion(ex, wire('chest')),
-        SyncRecordActionOutcome.pendingChange,
-      );
-      expect((await p.row('muscle_targets', chest))!['target_sets'], 12);
+    Future<Object?> setsOf(Phone p, String id) async =>
+        (await p.row('muscle_targets', id))!['target_sets'];
+
+    test('A3 a format that fails while the engine only asks what a waiting '
+        'answer holds does not put the record aside for good', () async {
+      final p = await phone(await serve());
+      final chest = await p.target('chest', 10);
+      await p.synced();
+      await later();
+      await p.editTarget(chest, {'target_sets': 12});
+      await later();
+      await p.serverPut(ex, wire('chest'), targetBody('chest', 14));
+      p.busy = (_) => true;
+      final failing = p.format<TargetFormat>().failApply..add(wire('chest'));
+      final result = await p.synced();
+      expect([result.superseded, result.keptAside], [1, 1]);
+      expect(await setsOf(p, chest), 12);
+      failing.clear();
       p.busy = null;
+      expect((await p.synced()).downloaded, 1);
+      expect(await setsOf(p, chest), 14);
+      expect(await p.clashesOf(ex, wire('chest')), isNotNull);
+    });
+
+    test('A8 Use mine and Keep leave a record in use alone, and one a '
+        'running cycle may change', () async {
+      final (p, chest, shown) = await clash();
+      final writes = await p.rows('record_revisions');
+      p.busy = (local) => local.id == chest;
+      for (final answer in [p.engine.useMine, p.engine.keepCurrent]) {
+        expect(
+          await answer(ex, wire('chest'), shown),
+          SyncRecordActionOutcome.pendingChange,
+        );
+      }
+      p.busy = null;
+      final cycle = p.engine.runCycle();
+      for (final answer in [p.engine.useMine, p.engine.keepCurrent]) {
+        expect(
+          await answer(ex, wire('chest'), shown),
+          SyncRecordActionOutcome.pendingChange,
+        );
+      }
+      expect((await cycle).ok, isTrue);
+      expect(await p.rows('record_revisions'), hasLength(writes.length));
+
+      // While one runs no cycle starts.
+      final using = p.engine.useMine(ex, wire('chest'), shown);
+      expect((await p.engine.runCycle()).outcome, SyncCycleOutcome.busy);
+      expect(await using, SyncRecordActionOutcome.done);
+      expect(await setsOf(p, chest), 12);
+    });
+
+    test('A8 nothing is written when the record changed after it was shown: '
+        'edited here, or replaced from elsewhere', () async {
+      final (p, chest, shown) = await clash();
+      await p.editTarget(chest, {'user_id': 'cable'});
+      expect(await p.clashesOf(ex, wire('chest')), isNull);
+      final writes = await p.rows('record_revisions');
+      for (final answer in [p.engine.useMine, p.engine.keepCurrent]) {
+        expect(
+          await answer(ex, wire('chest'), shown),
+          SyncRecordActionOutcome.changedSinceShown,
+        );
+      }
+      expect(await p.rows('record_revisions'), hasLength(writes.length));
+      expect(await setsOf(p, chest), 14);
+
+      final (q, other, stale) = await clash();
+      await later();
+      await q.serverPut(ex, wire('chest'), targetBody('chest', 15));
+      expect((await q.synced()).downloaded, 1);
       expect(
-        await p.engine.restoreMyVersion(ex, wire('chest')),
+        await q.engine.useMine(ex, wire('chest'), stale),
+        SyncRecordActionOutcome.changedSinceShown,
+      );
+      expect(await setsOf(q, other), 15);
+
+      // A value that clashed again since is not the one shown.
+      await later();
+      await q.editTarget(other, {'target_sets': 16});
+      await later();
+      await q.serverPut(ex, wire('chest'), targetBody('chest', 17));
+      expect((await q.synced()).superseded, 1);
+      expect(
+        await q.engine.useMine(ex, wire('chest'), stale),
+        SyncRecordActionOutcome.changedSinceShown,
+      );
+      // Nor is one the user was never shown.
+      expect(
+        await q.engine.useMine(ex, wire('chest'), null),
+        SyncRecordActionOutcome.changedSinceShown,
+      );
+      expect(await setsOf(q, other), 17);
+    });
+
+    test('A9 a lost answer after Use mine creates no duplicate', () async {
+      final (p, chest, shown) = await clash();
+      expect(
+        await p.engine.useMine(ex, wire('chest'), shown),
         SyncRecordActionOutcome.done,
       );
-      expect((await p.row('muscle_targets', chest))!['target_sets'], 10);
+      p.api.after = (call) async {
+        if (call == 'push') {
+          throw const SyncApiFailure(SyncApiFailureKind.unreachable);
+        }
+      };
+      expect((await p.sync()).outcome, SyncCycleOutcome.unreachable);
+      p.restart();
+      final again = await p.synced();
+      expect([again.sent, again.applied], [1, 1]);
+      expect(await setsOf(p, chest), 12);
+      expect(await p.rows('muscle_targets'), hasLength(1));
+      final server = await p.serverRecords();
+      expect(server.keys, ['exercises/${wire('chest')}']);
+      expect(server.values.single.body['target_sets'], 12);
+      expect(await p.engine.clashes(), isEmpty);
+      expect(await p.drift(), isEmpty);
+    });
+
+    test('A7 an interrupted Keep leaves the offer as it was', () async {
+      final (p, _, _) = await clash();
+      p
+        ..faults = FaultPlan()
+        ..restart();
+      final again = (await p.clashesOf(ex, wire('chest')))!;
+      p.faults!.failAt = p.faults!.points;
+      expect(
+        await p.engine.keepCurrent(ex, wire('chest'), again),
+        SyncRecordActionOutcome.failed,
+      );
+      expect(await p.clashesOf(ex, wire('chest')), isNotNull);
+      expect(
+        await p.engine.keepCurrent(ex, wire('chest'), again),
+        SyncRecordActionOutcome.done,
+      );
+      expect(await p.clashesOf(ex, wire('chest')), isNull);
     });
 
     test('E-A10 Send everything again leaves a record whose change is out to '

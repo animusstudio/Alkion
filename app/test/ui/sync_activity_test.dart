@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/l10n/app_localizations.dart';
+import 'package:alkion/sync/engine/clashes.dart';
 import 'package:alkion/sync/engine/sync_engine.dart';
 import 'package:alkion/sync/engine/sync_storage.dart';
 import 'package:alkion/sync/scheduler.dart';
@@ -33,11 +34,13 @@ SyncRecordNotes notesOf(
   String id,
   List<SyncNote> notes, {
   SyncCollection collection = SyncCollection.workouts,
+  SyncRecordClashes? clashes,
 }) => SyncRecordNotes(
   collection: collection,
   wireId: 'wire-$id',
   local: SyncLocalRecord(kind, id),
   notes: notes,
+  clashes: clashes,
 );
 
 void main() {
@@ -562,10 +565,18 @@ void main() {
       WidgetTester tester,
       List<SyncNote> notes, {
       RecordKind kind = RecordKind.workout,
+      SyncRecordClashes? clashes,
     }) async {
       source.snapshot = SyncActivitySnapshot(
         status: const SyncStatus(waiting: 0, marks: []),
-        records: [notesOf(SyncLocalKind.values.byName(kind.name), 'r1', notes)],
+        records: [
+          notesOf(
+            SyncLocalKind.values.byName(kind.name),
+            'r1',
+            notes,
+            clashes: clashes,
+          ),
+        ],
       );
       await activity.refresh();
       await tester.pumpWidget(
@@ -617,7 +628,7 @@ void main() {
         find.text(l.syncNoteServerSays('Read-only account.')),
         findsOneWidget,
       );
-      expect(find.text(l.syncRestoreMyVersion), findsNothing);
+      expect(find.text(l.syncUseMine), findsNothing);
       await useServer(tester);
       expect(source.calls, ['useServerVersion workouts/wire-r1']);
       await tester.pumpWidget(const SizedBox());
@@ -654,19 +665,198 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('E-A18 Updated from the server offers Restore my version', (
-      tester,
-    ) async {
-      await mark(tester, const [
-        SyncNote(SyncNoteKind.updatedFromServer),
-      ], kind: RecordKind.muscleTarget);
-      expect(find.text(l.syncMarkUpdated), findsOneWidget);
-      await open(tester, RecordKind.muscleTarget);
-      expect(find.text(l.syncNoteUpdated), findsOneWidget);
+    const clashed = [SyncNote(SyncNoteKind.changedElsewhere)];
+    SyncRecordClashes bench({String now = '71'}) =>
+        clashesOf(SyncLocalKind.workout, [
+          clashOf(
+            'workoutSet',
+            setSide(now, '8'),
+            setSide('61', '8'),
+            place: benchPlace(1),
+          ),
+          clashOf(
+            'workoutSet',
+            removedSide,
+            setSide('60', '10', number: 2),
+            place: benchPlace(2),
+          ),
+        ]);
+
+    testWidgets('A1 A5 A11 a clash is marked, listed with both values and '
+        'answered as a whole by Use mine, without a second question; a '
+        'screen reader hears title, Now and Yours of each', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final clashes = bench();
+      await mark(tester, clashed, clashes: clashes);
+      expect(find.text('Changed on your other phone'), findsOneWidget);
+      await open(tester, RecordKind.workout);
+      expect(
+        [
+          for (var i = 0; i < 2; i++)
+            tester
+                .getSemantics(find.byKey(ValueKey('sync-clash-$i')))
+                .label
+                .replaceAll('\u00a0', ' ')
+                .split('\n'),
+        ],
+        [
+          ['Bench press, set 1', 'Now', '71 kg × 8', 'Yours', '61 kg × 8'],
+          ['Bench press, set 2', 'Now', 'Removed', 'Yours', '60 kg × 10'],
+        ],
+      );
+      expect(find.byKey(const ValueKey('sync-clash-2')), findsNothing);
+      final words = RegExp(
+        r'version|server|sync|restore|copy',
+        caseSensitive: false,
+      );
+      expect(
+        [
+          for (final text in tester.widgetList<RichText>(
+            find.descendant(
+              of: find.byType(BottomSheet),
+              matching: find.byType(RichText),
+            ),
+          ))
+            text.text.toPlainText(),
+        ].where(words.hasMatch),
+        isEmpty,
+      );
       expect(find.text(l.syncUseServerVersion), findsNothing);
-      await tester.tap(find.text(l.syncRestoreMyVersion));
+      await tester.tap(find.text('Use mine'));
       await settle(tester);
-      expect(source.calls, ['restoreMyVersion workouts/wire-r1']);
+      expect(source.calls, ['useMine workouts/wire-r1']);
+      expect(source.answered, same(clashes), reason: 'what was shown');
+      expect(find.byType(BottomSheet), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      semantics.dispose();
+    });
+
+    testWidgets('A7 Keep what\'s there now answers the list, and the mark '
+        'goes with the note', (tester) async {
+      final clashes = bench();
+      await mark(tester, clashed, clashes: clashes);
+      await open(tester, RecordKind.workout);
+      synced();
+      await tester.tap(find.text('Keep what\'s there now'));
+      await settle(tester);
+      expect(source.calls, ['keepCurrent workouts/wire-r1']);
+      expect(source.answered, same(clashes));
+      expect(find.byType(SyncNotesMark), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('A8 a record that changed since says so, and the next look '
+        'shows what is there then', (tester) async {
+      source.outcome = SyncRecordActionOutcome.changedSinceShown;
+      await mark(tester, clashed, clashes: bench());
+      await open(tester, RecordKind.workout);
+      source.snapshot = SyncActivitySnapshot(
+        status: const SyncStatus(waiting: 0, marks: []),
+        records: [
+          notesOf(
+            SyncLocalKind.workout,
+            'r1',
+            clashed,
+            clashes: bench(now: '75'),
+          ),
+        ],
+      );
+      await activity.refresh();
+      await tester.tap(find.text('Use mine'));
+      await settle(tester);
+      expect(find.text('This has changed since. Look again.'), findsOneWidget);
+      await open(tester, RecordKind.workout);
+      expect(find.text('75 kg × 8'), findsOneWidget);
+      expect(find.text('71 kg × 8'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    for (final (label, call, outcome, said) in [
+      (
+        'Use mine',
+        'useMine',
+        SyncRecordActionOutcome.nothingToUse,
+        l.syncActionNothingToUse,
+      ),
+      (
+        'Keep what\'s there now',
+        'keepCurrent',
+        SyncRecordActionOutcome.changedSinceShown,
+        l.syncActionChangedSince,
+      ),
+    ]) {
+      testWidgets('A8 the mark went while the sheet was open: $label still '
+          'reaches the engine, and the user is told', (tester) async {
+        source.outcome = outcome;
+        await mark(tester, clashed, clashes: bench());
+        await open(tester, RecordKind.workout);
+        synced();
+        await activity.refresh();
+        await settle(tester);
+        expect(find.byType(SyncNotesMark), findsNothing);
+        await tester.tap(find.text(label));
+        await settle(tester);
+        expect(source.calls, ['$call workouts/wire-r1']);
+        expect(find.text(said), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
+    testWidgets('A8 sync stopped while the sheet was open: the user is '
+        'told', (tester) async {
+      await mark(tester, clashed, clashes: bench());
+      await open(tester, RecordKind.workout);
+      sources.value = null;
+      await settle(tester);
+      await tester.tap(find.text('Use mine'));
+      await settle(tester);
+      expect(find.text(l.syncActionFailed), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    test('A8 every other answer says why nothing changed', () {
+      String? said(
+        SyncRecordActionOutcome outcome, [
+        SyncLocalKind kind = SyncLocalKind.workout,
+      ]) => syncOutcomeText(l, outcome, kind, clash: true);
+      expect(
+        [
+          said(SyncRecordActionOutcome.done),
+          said(SyncRecordActionOutcome.nothingToUse),
+          said(SyncRecordActionOutcome.pendingChange),
+          said(SyncRecordActionOutcome.placeTaken, SyncLocalKind.bodyweight),
+          said(SyncRecordActionOutcome.placeTaken, SyncLocalKind.muscleTarget),
+          said(SyncRecordActionOutcome.failed),
+        ],
+        [
+          null,
+          l.syncActionNothingToUse,
+          l.syncActionInUse,
+          l.syncActionWeighInTaken,
+          l.syncActionGoalTaken,
+          l.syncActionFailed,
+        ],
+      );
+    });
+
+    testWidgets('a clash beside another note: that note stays as it is, the '
+        'list and its answers follow', (tester) async {
+      await mark(tester, const [
+        SyncNote(SyncNoteKind.keptAside, reason: 'localWork'),
+        ...clashed,
+      ], clashes: bench());
+      expect(find.text(l.syncMarkKeptAside), findsOneWidget);
+      await open(tester, RecordKind.workout);
+      for (final text in [
+        l.syncNoteKeptEdited,
+        l.syncMarkChangedElsewhere,
+        '71 kg × 8',
+        l.syncUseServerVersion,
+        l.syncUseMine,
+        l.syncKeepCurrent,
+      ]) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
       await tester.pumpWidget(const SizedBox());
     });
 

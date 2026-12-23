@@ -292,54 +292,48 @@ void main() {
       expect(await a.drift(), isEmpty);
     });
 
-    test(
-      'E-A7 E-A18 Use the server\'s version replaces a rejected record; '
-      'Restore my version brings the local one back as a new change',
-      () async {
-        final (a, b, chest, _) = await pair(SyncPolicy.merge);
-        await b.editTarget(await idOf(b, 'chest'), {'target_sets': 12});
-        await b.synced();
-        await a.editTarget(chest, {'target_sets': 11});
-        a.api.reject[wire('chest')] = {'reason': 'not_allowed'};
-        final rejected = await a.synced();
-        expect([rejected.rejected, rejected.keptAside], [1, 1]);
-        expect((await a.row('muscle_targets', chest))!['target_sets'], 11);
-        expect(await marks(a), [
-          'rejected exercises/${wire('chest')} not_allowed',
-          'keptAside exercises/${wire('chest')} localWork',
-        ]);
+    test('E-A7 E-A18 Use the server\'s version replaces a rejected record; '
+        'Use mine brings the local one back as a new change', () async {
+      final (a, b, chest, _) = await pair(SyncPolicy.merge);
+      await b.editTarget(await idOf(b, 'chest'), {'target_sets': 12});
+      await b.synced();
+      await a.editTarget(chest, {'target_sets': 11});
+      a.api.reject[wire('chest')] = {'reason': 'not_allowed'};
+      final rejected = await a.synced();
+      expect([rejected.rejected, rejected.keptAside], [1, 1]);
+      expect((await a.row('muscle_targets', chest))!['target_sets'], 11);
+      expect(await marks(a), [
+        'rejected exercises/${wire('chest')} not_allowed',
+        'keptAside exercises/${wire('chest')} localWork',
+      ]);
 
-        a.applied.clear();
-        expect(
-          await a.engine.useServerVersion(ex, wire('chest')),
-          SyncRecordActionOutcome.done,
-        );
-        expect((await a.row('muscle_targets', chest))!['target_sets'], 12);
-        expect(await marks(a), isEmpty);
-        await later();
-        expect(a.applied.single.local.id, chest);
-        expect(await a.drift(), isEmpty);
+      a.applied.clear();
+      expect(
+        await a.engine.useServerVersion(ex, wire('chest')),
+        SyncRecordActionOutcome.done,
+      );
+      expect((await a.row('muscle_targets', chest))!['target_sets'], 12);
+      expect(await marks(a), isEmpty);
+      await later();
+      expect(a.applied.single.local.id, chest);
+      expect(await a.drift(), isEmpty);
 
-        expect(
-          await a.engine.restoreMyVersion(ex, wire('chest')),
-          SyncRecordActionOutcome.done,
-        );
-        expect((await a.row('muscle_targets', chest))!['target_sets'], 11);
-        a.api.reject.clear();
-        final restored = await a.synced();
-        expect([restored.sent, restored.applied], [1, 1]);
-        expect(
-          (await a.serverRecords())['exercises/${wire('chest')}']!
-              .body['target_sets'],
-          11,
-        );
-        expect(await a.drift(), isEmpty);
-        expect(
-          await a.engine.useServerVersion(ex, newId()),
-          SyncRecordActionOutcome.unknownRecord,
-        );
-      },
-    );
+      expect(await a.useMine(ex, wire('chest')), SyncRecordActionOutcome.done);
+      expect((await a.row('muscle_targets', chest))!['target_sets'], 11);
+      a.api.reject.clear();
+      final restored = await a.synced();
+      expect([restored.sent, restored.applied], [1, 1]);
+      expect(
+        (await a.serverRecords())['exercises/${wire('chest')}']!
+            .body['target_sets'],
+        11,
+      );
+      expect(await a.drift(), isEmpty);
+      expect(
+        await a.engine.useServerVersion(ex, newId()),
+        SyncRecordActionOutcome.unknownRecord,
+      );
+    });
 
     test('E-A17 different parts changed on each side end on both sides '
         '(merging policy)', () async {
@@ -366,7 +360,7 @@ void main() {
     });
 
     test('E-A18 the same part changed on each side: the server\'s result '
-        'shows, and Restore my version sends the local one again', () async {
+        'shows, and Use mine sends the local one again', () async {
       final (a, b, chest, _) = await pair(SyncPolicy.merge);
       final theirs = await idOf(b, 'chest');
       await a.editTarget(chest, {'target_sets': 12});
@@ -380,18 +374,15 @@ void main() {
       expect(await marks(a), isEmpty);
 
       await later();
-      expect(
-        await a.engine.restoreMyVersion(ex, wire('chest')),
-        SyncRecordActionOutcome.done,
-      );
+      expect(await a.useMine(ex, wire('chest')), SyncRecordActionOutcome.done);
       expect((await a.row('muscle_targets', chest))!['target_sets'], 12);
       expect((await a.synced()).applied, 1);
       expect((await b.synced()).downloaded, 1);
       expect((await b.row('muscle_targets', theirs))!['target_sets'], 12);
       // The record now holds this phone's own revision.
       expect(
-        await a.engine.restoreMyVersion(ex, wire('chest')),
-        SyncRecordActionOutcome.nothingToRestore,
+        await a.useMine(ex, wire('chest')),
+        SyncRecordActionOutcome.nothingToUse,
       );
       expect(await a.drift(), isEmpty);
       expect(await b.drift(), isEmpty);
@@ -416,7 +407,7 @@ void main() {
         // The edit is still in the history: it comes back as a restore.
         await later();
         expect(
-          await b.engine.restoreMyVersion(ex, wire('chest')),
+          await b.useMine(ex, wire('chest')),
           SyncRecordActionOutcome.done,
         );
         final restored = await b.synced();
@@ -429,8 +420,8 @@ void main() {
       });
     }
 
-    test('E-A21 a duplicate answer hides the local copy in favour of the '
-        'server\'s record and leaves it restorable', () async {
+    test('E-A21 A6 a duplicate answer hides the local copy in favour of the '
+        'server\'s record, with no offer to send it again', () async {
       final a = await phone(await serve());
       await a.synced();
       final other = newId();
@@ -455,11 +446,12 @@ void main() {
       final pushes = a.api.pushes.length;
       await a.synced();
       expect(a.api.pushes, hasLength(pushes));
-      expect(
-        await a.engine.restoreMyVersion(wo, mine),
-        SyncRecordActionOutcome.done,
-      );
-      expect((await a.row('bodyweight_logs', mine))!['deleted'], 0);
+      // Sent again it would be hidden again: there is nothing to use.
+      expect(await a.clashesOf(wo, mine), isNull);
+      expect(await a.useMine(wo, mine), SyncRecordActionOutcome.nothingToUse);
+      expect((await a.row('bodyweight_logs', mine))!['deleted'], 1);
+      await a.synced();
+      expect(a.api.pushes, hasLength(pushes));
     });
 
     test('E-A5 a 401 is refreshed once, then pauses with "Sign in again" and '

@@ -43,15 +43,20 @@ class WSheetAction<T> {
 /// exceed the sheet height; its full text then scrolls with the actions.
 /// Optional [content] precedes the actions in that same scroll area, with safe
 /// insets and the full available sheet height for richer exercise details.
+/// With [pinActions] only the content scrolls: the rows stay in reach below
+/// it, whatever its length. Pass [tall] for content of about half the screen.
 Future<T?> showWActionSheet<T>(
   BuildContext context, {
   required String title,
   required List<WSheetAction<T>> actions,
   bool scrollableTitle = false,
   Widget? content,
+  bool pinActions = false,
+  bool tall = false,
 }) {
   return showWSheet<T>(
     context,
+    tall: tall,
     isScrollControlled: content != null,
     useSafeArea: content != null,
     builder: (_) => _WActionSheetBody<T>(
@@ -59,6 +64,7 @@ Future<T?> showWActionSheet<T>(
       actions: actions,
       scrollableTitle: scrollableTitle,
       content: content,
+      pinActions: pinActions,
     ),
   );
 }
@@ -69,12 +75,14 @@ class _WActionSheetBody<T> extends StatefulWidget {
     required this.actions,
     required this.scrollableTitle,
     required this.content,
+    required this.pinActions,
   });
 
   final String title;
   final List<WSheetAction<T>> actions;
   final bool scrollableTitle;
   final Widget? content;
+  final bool pinActions;
 
   @override
   State<_WActionSheetBody<T>> createState() => _WActionSheetBodyState<T>();
@@ -121,6 +129,56 @@ class _WActionSheetBodyState<T> extends State<_WActionSheetBody<T>> {
         ),
       ),
     );
+    final rows = [
+      for (var i = 0; i < actions.length; i++)
+        _row(
+          context,
+          tokens,
+          i,
+          actions[i],
+          key: i == selected ? _selectedKey : null,
+        ),
+    ];
+    if (widget.pinActions) {
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(0, 8, 0, 12),
+          // The rows take at most three fifths of a low screen and scroll
+          // then, so the content always keeps some room.
+          child: LayoutBuilder(
+            builder: (context, constraints) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [heading, ?widget.content],
+                    ),
+                  ),
+                ),
+                Divider(height: 1, thickness: 1, color: tokens.line),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: constraints.maxHeight * .6,
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: rows,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return SafeArea(
       top: false,
       child: Padding(
@@ -138,14 +196,7 @@ class _WActionSheetBodyState<T> extends State<_WActionSheetBody<T>> {
                   children: [
                     if (widget.scrollableTitle) heading,
                     if (widget.content != null) widget.content!,
-                    for (var i = 0; i < actions.length; i++)
-                      _row(
-                        context,
-                        tokens,
-                        i,
-                        actions[i],
-                        key: i == selected ? _selectedKey : null,
-                      ),
+                    ...rows,
                   ],
                 ),
               ),

@@ -21,6 +21,22 @@ supersets branch below; code at `4590a563`.
 - Limits: host only; a phone, TalkBack and the real drag shadow were not looked at. At 320 dp and
   2.0 text the names of a superset are cut while it is dragged, as before.
 
+## Use my values after a sync clash: host checks, 2026-12-23
+
+[Plan](../plans/2026-12-23-use-my-values.md), branch `fix/use-my-values-20261223` (baseline
+`26ee17ca`), code at `b32cbd3d`. It replaces Restore my version, which deleted rows that had only
+arrived by sync.
+
+- PASS on the host at `b32cbd3d`: the whole suite in two shards (6,059 passed, 4 skipped),
+  `make -C app analyze`, `make -C app format`.
+- What was checked, with two profiles and the reference server: only values a sync really
+  replaced are listed and written back, for workouts, days, custom exercises, weigh-ins, goals and
+  settings (A1 to A6); Keep ends the mark without a write or a send (A7); a change between the
+  list and the tap, a running cycle, an interrupted write and a lost answer (A8, A9); a server that
+  went back (A10); the sheet at 320 and 412 dp, text 1.0 and 2.0, in four languages (A11).
+- Limits: host only; no phone, screen reader or server other than the reference one. The known
+  limits are in the plan.
+
 ## Supersets and drop sets: host checks, 2026-12-23
 
 [Specification](../specs/2026-12-22-supersets-and-drop-sets.md) and

@@ -97,13 +97,13 @@ void main() {
       final now = (await a.row('day_template_items', item))!;
       final restored = await a.formats
           .firstWhere((f) => f.localKind == SyncLocalKind.trainingDay)
-          .restoreOwn(day, [
-            SyncOwnRevision(
+          .returnRows(day, [
+            SyncRowReturn(
               LocalRevision('trainingSlot', item, now['revision'] as int),
               1,
             ),
           ]);
-      expect(restored, isTrue);
+      expect(restored, SyncReturnOutcome.done);
       return (await a.row('day_template_items', item))!;
     }
 

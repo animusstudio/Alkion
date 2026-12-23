@@ -72,6 +72,7 @@ final class SyncIncomingRecord {
     required this.deleted,
     required this.editedAt,
     required this.body,
+    this.rehearsal = false,
   });
   final String wireId;
   final String version;
@@ -80,6 +81,11 @@ final class SyncIncomingRecord {
   /// The envelope's edit time as text; the format checks it when it uses it.
   final String editedAt;
   final Map<String, Object?> body;
+
+  /// The engine only asks what the record would write and takes it all back
+  /// ([SyncStorageWriter.rehearse]): a workout in progress is then no
+  /// reason to refuse.
+  final bool rehearsal;
 }
 
 sealed class SyncApplyResult {
@@ -142,15 +148,28 @@ abstract interface class SyncIds<D> {
   );
 }
 
-/// One row a record is built from, for [SyncBodyFormat.restoreOwn]:
-/// [own] is its highest revision that no server record wrote, null when it
-/// has none (the server's record brought the row).
-final class SyncOwnRevision {
-  const SyncOwnRevision(this.row, this.own);
+/// One row a record is built from, for [SyncBodyFormat.returnRows].
+final class SyncRowReturn {
+  const SyncRowReturn(this.row, this.to);
 
   /// The row's current revision.
   final LocalRevision row;
-  final int? own;
+
+  /// The earlier revision whose content the row takes again; null for a row
+  /// that stays as it is and is only compared.
+  final int? to;
+}
+
+/// How [SyncBodyFormat.returnRows] ended. Only [done] wrote something.
+enum SyncReturnOutcome {
+  done,
+
+  /// A row is no longer at the revision named.
+  changed,
+
+  /// Another live record holds the place the row would take again (the day
+  /// of a weigh-in, the muscle of a goal).
+  placeTaken,
 }
 
 /// One collection's body format: the only code that knows what a record of
@@ -240,16 +259,20 @@ abstract interface class SyncBodyFormat<D> {
 
   /// Hides the local record [localId] in favour of another record the
   /// server already holds (a `duplicate` answer, protocol 8.4): writes it
-  /// deleted, inside the same server-record scope, so it stays restorable.
+  /// deleted, inside the same server-record scope; its history stays.
   Future<void> hide(D records, String localId);
 
-  /// Restore my version: writes the state the rows in [rows] had at their
-  /// own revisions back as a new local edit, through the store's normal
-  /// action path, so the engine sends it as the next change. A row with no
-  /// own revision did not exist in that state. Called outside any storage
-  /// transaction. False when a row changed meanwhile and nothing was
-  /// written.
-  Future<bool> restoreOwn(String localId, List<SyncOwnRevision> rows);
+  /// Use mine: in one new local edit, through the store's normal action
+  /// path, so the engine sends it as the next change, each row of [rows]
+  /// with a [SyncRowReturn.to] takes the content and the deletion it had at
+  /// that revision. [rows] names every row of the record at its current
+  /// revision; when the store holds one of them at another, nothing is
+  /// written. No row without a [SyncRowReturn.to] changes its content.
+  /// Called outside any storage transaction.
+  Future<SyncReturnOutcome> returnRows(
+    String localId,
+    List<SyncRowReturn> rows,
+  );
 }
 
 /// What a [SyncBodyFormat] also implements when equal content does not mean
