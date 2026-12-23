@@ -124,8 +124,13 @@ of the range. Integrated checks: `analyze`, `format`, full `test`.
 | Task | State | Commits | Review |
 | --- | --- | --- | --- |
 | Design | Done | | FAIL on `e124eba8` (7 findings: held revisions incomplete, duplicate loop, D3, D4), all settled in D1 to D6 |
-| T1 Engine | Not started | | |
-| T2 Screen | Not started | | |
-| T3 Records | Not started | | |
+| T1 Engine | Done | `2cd66025`..`5225e84c` | FAIL at `d3ee6aa1` (cost quadratic, answers not adopted, first meeting, check to write, equal numbers), fixed; final review below |
+| T2 Screen | Done | `85e9dfa4`..`3951081b`, `3a9527a0` | FAIL at `85e9dfa4` (a tap without effect, editors, unknown values), fixed; re-check PASS |
+| T3 Records | Done | | |
+| Final review | PASS with findings at `c3dca5ff` | | Number of a removed set after a renumbering save; a false mark after a lost answer and an equal save |
 
-Next: T1. Publishing needs the owner's word.
+Known: a stored catalog exercise with a non-default setup shows no mark in the Library (older than
+this plan). Values an older build merged were never recorded, so a later correction of one may be
+listed once.
+
+Next: the fixes of the final review. Publishing needs the owner's word.

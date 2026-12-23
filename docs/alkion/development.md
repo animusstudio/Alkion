@@ -199,8 +199,8 @@ Profile close waits for the running cycle before the store closes.
 - `SyncEngine.runCycle()` runs one whole cycle (session, first connection or new
   collections, local changes, push, feed, the full check when due, copies kept
   aside) and returns a `SyncCycleResult`; it never throws. `status()`,
-  `answerMerge`, `sendEverythingAgain`, `useServerVersion` and `restoreMyVersion`
-  are the other entry points. `applied` is a stream of the local records each
+  `answerMerge`, `sendEverythingAgain`, `useServerVersion`, `clashes`, `useMine`
+  and `keepCurrent` are the other entry points. `applied` is a stream of the local records each
   committed step wrote from the server.
 - Bodies are opaque to it. Each collection has one `SyncBodyFormat`
   (`body_format.dart`), which reads a local record into a body, applies a server
@@ -255,8 +255,8 @@ Profile close waits for the running cycle before the store closes.
   - The phone's own revisions the server holds as they were are recorded with
     the record (`sync_records.matched_revisions`), one per row: those of a
     change answered `applied`, those both sides agreed on when they first met,
-    and those an adopted server record, or a `merged` answer that had to wait,
-    left standing. **Keep what's there now** adds the ones it settles. An epoch
+    and those left standing by an adopted server record, by an answer that had
+    to wait and by a waiting copy a newer one replaced. **Keep what's there now** adds the ones it settles. An epoch
     change forgets them.
   - One rule names a clash (`recordClashes`, `lib/sync/engine/clashes.dart`,
     [plan](../plans/2026-12-23-use-my-values.md)): the server record the phone
@@ -264,9 +264,11 @@ Profile close waits for the running cycle before the store closes.
     with other content. The mark "Changed on your other phone", its list and
     **Use mine** all read it. Use mine writes only the listed rows as one local
     edit, against the revisions that were listed; it never deletes a row for
-    want of an own revision. The offer lasts until the record changes again.
-    A record deleted elsewhere while edited here has no screen that lists it;
-    a hidden duplicate gets no offer.
+    want of an own revision. A record deleted elsewhere comes back with every
+    row that removal took. The offer lasts until the record changes again.
+    No screen lists such a deleted record today, and a hidden duplicate gets no
+    offer. A phone whose change the server already took is not told when
+    another phone's change replaces it: that is a later change, not a clash.
   - An epoch change also drops the copies kept aside and forgets which records
     a format failed on: their versions belong to the old epoch. The first
     connection fetches what the server holds now.
