@@ -1799,10 +1799,6 @@
   "@licensesTitle": {
     "description": "Quiet link at the foot of Profile, and the title of the page it opens: who made the parts of the app and under which licenses."
   },
-  "licensesSource": "Source code",
-  "@licensesSource": {
-    "description": "Licenses page: opens the app's public source code in the browser."
-  },
   "licensesBody": "Body figure",
   "@licensesBody": {
     "description": "Licenses page: the 3D body that shows muscles."

@@ -829,7 +829,6 @@
   "alkionLegacyProfileSetAsideDetailsBody": "Das Backup der ausstehenden Wiederherstellung liegt unter Schemaversion 8, daher wurde sie als verworfen markiert. Ihre Staging-Kopie bleibt erhalten.",
   "alkionLegacyProfileContinue": "Weiter",
   "licensesTitle": "Lizenzen",
-  "licensesSource": "Quellcode",
   "licensesBody": "Körperfigur",
   "licensesArtwork": "Übungsbilder",
   "licensesCatalog": "Übungskatalog",

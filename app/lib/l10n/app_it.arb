@@ -829,7 +829,6 @@
   "alkionLegacyProfileSetAsideDetailsBody": "Il backup del ripristino in sospeso ha uno schema inferiore alla versione 8, quindi è stato segnato come abbandonato. La sua copia di staging è conservata.",
   "alkionLegacyProfileContinue": "Continua",
   "licensesTitle": "Licenze",
-  "licensesSource": "Codice sorgente",
   "licensesBody": "Figura del corpo",
   "licensesArtwork": "Illustrazioni degli esercizi",
   "licensesCatalog": "Catalogo degli esercizi",

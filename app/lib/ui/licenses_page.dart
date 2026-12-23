@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
-import '../sync/adapters/browser_launcher.dart';
 import '../theme/alkion_icon.dart';
 import '../theme/app_theme.dart';
 import '../theme/typography.dart';
@@ -22,10 +20,7 @@ const String _ccBySa = 'assets/catalog/LICENSE.txt';
 /// part; a tap opens its full notice, which ships with the app. Credits are
 /// names and license terms, so they are not translated.
 class AlkionLicensesPage extends StatelessWidget {
-  const AlkionLicensesPage({super.key, this.openAddress = launchSyncBrowser});
-
-  /// Opens the source address in the browser; tests replace it.
-  final Future<bool> Function(Uri) openAddress;
+  const AlkionLicensesPage({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -37,17 +32,14 @@ class AlkionLicensesPage extends StatelessWidget {
         children: [
           _CreditRow(
             title: 'Alkion',
-            credit: '© 2026 psychonaut0. AGPL-3.0-only, earlier parts MIT.',
+            credit:
+                '© 2026 psychonaut0. AGPL-3.0-only, earlier parts MIT. '
+                'Source code: $alkionSourceAddress',
             onTap: () => _read(context, 'Alkion', const [
               'assets/licenses/NOTICE.md',
               'assets/licenses/AGPL-3.0.txt',
               'assets/licenses/MIT-legacy.txt',
             ]),
-          ),
-          _CreditRow(
-            title: l.licensesSource,
-            credit: alkionSourceAddress,
-            onTap: _openSource,
           ),
           _CreditRow(
             key: const Key('licenses-body'),
@@ -118,14 +110,6 @@ class AlkionLicensesPage extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  Future<void> _openSource() async {
-    try {
-      await openAddress(Uri.parse('https://$alkionSourceAddress'));
-    } on PlatformException {
-      // No browser: the row still shows the address.
-    }
   }
 
   void _read(BuildContext context, String title, List<String> assets) {

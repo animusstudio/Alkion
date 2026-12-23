@@ -829,7 +829,6 @@
   "alkionLegacyProfileSetAsideDetailsBody": "La copia de seguridad de la restauración pendiente tiene un esquema inferior a la versión 8, así que se marcó como abandonada. Su copia de preparación se conserva.",
   "alkionLegacyProfileContinue": "Continuar",
   "licensesTitle": "Licencias",
-  "licensesSource": "Código fuente",
   "licensesBody": "Figura del cuerpo",
   "licensesArtwork": "Ilustraciones de ejercicios",
   "licensesCatalog": "Catálogo de ejercicios",

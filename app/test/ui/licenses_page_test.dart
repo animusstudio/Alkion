@@ -71,6 +71,7 @@ void main() {
     await tester.tap(link);
     await settleReal(tester, ticks: 20);
     expect(find.byType(AlkionLicensesPage), findsOneWidget);
+    expect(find.textContaining('github.com/animusstudio/Alkion'), findsOne);
     await _capture(tester, 'page');
     await harness.unmount(tester);
   });
@@ -138,28 +139,6 @@ void main() {
       find.byType(LicenseTextPage),
       find.textContaining('Creative Commons Corporation'),
     );
-    expect(tester.takeException(), isNull);
-    await harness.unmount(tester);
-  });
-
-  testWidgets('the source row opens the public repository, and no browser is '
-      'no error', (tester) async {
-    await harness.open(tester, seed: (_) async {});
-    final opened = <Uri>[];
-    await tester.pumpWidget(
-      harness.wrap(
-        AlkionLicensesPage(
-          openAddress: (uri) async {
-            opened.add(uri);
-            throw PlatformException(code: 'ACTIVITY_NOT_FOUND');
-          },
-        ),
-      ),
-    );
-    await settleReal(tester, ticks: 3);
-    await tester.tap(find.text(alkionSourceAddress));
-    await settleReal(tester, ticks: 3);
-    expect(opened, [Uri.parse('https://github.com/animusstudio/Alkion')]);
     expect(tester.takeException(), isNull);
     await harness.unmount(tester);
   });
