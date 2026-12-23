@@ -81,8 +81,9 @@ The earlier body models are not part of this repository and no licence is
 granted for them.
 
 The app shows this credit, and those of its other parts, on the licenses page at the
-foot of Profile. Android libraries that plugins pull in are not listed there yet. A new
-bundled part with its own license needs a row there.
+foot of Profile. A new bundled part with its own license needs a row there. Android
+libraries are listed in `app/assets/licenses/android-libraries.md`; the release-mode
+build fails when one is missing there (`make -C app verify-android-libraries`).
 
 ## Exercise catalog data
 

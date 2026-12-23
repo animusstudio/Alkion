@@ -1815,6 +1815,10 @@
   "@licensesIcons": {
     "description": "Licenses page: the icons."
   },
+  "licensesAndroid": "Android libraries",
+  "@licensesAndroid": {
+    "description": "Licenses page: the Android libraries inside the app."
+  },
   "licensesBackground": "Background",
   "@licensesBackground": {
     "description": "Licenses page: the moving dots behind the app's screens."
