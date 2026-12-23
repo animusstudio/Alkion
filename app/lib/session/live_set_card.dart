@@ -12,6 +12,7 @@ import '../widgets/rir_picker.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/tag.dart';
 import 'active_session_controller.dart';
+import 'set_line.dart' show partSpoken, supersetNameScale;
 
 /// The open set of the workout is flat (plan 2026-12-18 D10): no box, no
 /// fill and no outline. It is an inset section of its exercise: a title row
@@ -58,6 +59,10 @@ class LiveSetRail extends StatelessWidget {
 /// small tag beside it, and a chevron. A tap on the row closes the set
 /// ([onClose]); the row is at least 48dp tall and is one button for a screen
 /// reader, announced as expanded, which tells the open set from the rows.
+///
+/// An open [drop] is titled `DROP 1`. In a superset the [name] of the
+/// exercise, after its [artwork], is the title, and a screen reader also
+/// hears the round and the set ([place]).
 class LiveSetTitle extends StatelessWidget {
   const LiveSetTitle({
     super.key,
@@ -65,9 +70,24 @@ class LiveSetTitle extends StatelessWidget {
     required this.workIndex,
     this.repRange,
     this.onClose,
+    this.drop,
+    this.name,
+    this.artwork,
+    this.place = const [],
   });
 
   final SetState set;
+
+  /// The open drop of [set]; null when the set's own values are open.
+  final DropState? drop;
+
+  /// The exercise and its artwork in a superset; null outside one.
+  final String? name;
+  final Widget? artwork;
+
+  /// What a screen reader hears before the set, in a superset: the round and
+  /// the exercise.
+  final List<String> place;
 
   /// 1-based working-set index; -1 for warm-ups.
   final int workIndex;
@@ -84,10 +104,25 @@ class LiveSetTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final l = AppLocalizations.of(context);
-    final base = set.isWarmup
+    final drop = this.drop, name = this.name;
+    final dropNumber = drop == null ? 0 : set.drops.indexOf(drop) + 1;
+    final done = drop?.done ?? set.done;
+    final base = name != null
+        ? [name, if (drop != null) l.sessionDrop(dropNumber)].join(' · ')
+        : drop != null
+        ? l.sessionLiveDrop(dropNumber)
+        : set.isWarmup
         ? l.sessionLiveWarmup
         : l.sessionLiveSet(workIndex);
-    final label = set.done ? l.sessionLiveLogged(base) : base;
+    final label = done ? l.sessionLiveLogged(base) : base;
+    // The title of a plain set says all of it already.
+    final spoken = name == null && drop == null
+        ? null
+        : [
+            ...place,
+            ...partSpoken(l, set, workIndex, drop: drop),
+            done ? l.sessionSetStateDone : l.sessionSetStateNotDone,
+          ].join(', ');
     final range = repRange;
     final rangeText = range == null || range.low >= range.high
         ? null
@@ -98,19 +133,28 @@ class LiveSetTitle extends StatelessWidget {
         padding: const EdgeInsetsDirectional.only(start: liveSetInset),
         child: Row(
           children: [
+            if (artwork case final artwork?) ...[
+              artwork,
+              const SizedBox(width: 8),
+            ],
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Row(
                   children: [
                     Flexible(
-                      child: FitLabel(
-                        label,
-                        maxLines: 2,
-                        style: WorkoutType.body(
-                          size: 14,
-                          weight: FontWeight.w500,
-                          color: tokens.text,
+                      child: Semantics(
+                        label: spoken,
+                        excludeSemantics: spoken != null,
+                        child: FitLabel(
+                          label,
+                          maxLines: name == null ? 2 : 4,
+                          minScale: name == null ? .8 : supersetNameScale,
+                          style: WorkoutType.body(
+                            size: 14,
+                            weight: FontWeight.w500,
+                            color: tokens.text,
+                          ),
                         ),
                       ),
                     ),
@@ -167,8 +211,11 @@ class LiveSetTitle extends StatelessWidget {
 /// ([valuesEditor], the catalog metric rulers), its RIR, the last-session
 /// reference as one dim line (or, where the exercise has no earlier session
 /// in that setup, the first-time line), and at its foot the set's actions:
-/// "Mark as not done" for a logged set and "Delete set". Logging itself is
-/// the log bar's job.
+/// "Add drop", "Mark as not done" for a logged set and "Delete set". Logging
+/// itself is the log bar's job.
+///
+/// With [drop] it is the editor of that drop: its values and the same
+/// actions. A drop has no RIR, and the last-session reference is the set's.
 ///
 /// It draws no container (see [liveSetInset]). The name is kept from the
 /// boxed card it replaced.
@@ -189,10 +236,18 @@ class LiveSetCard extends StatelessWidget {
     this.firstTime = false,
     this.selectionLabel,
     this.showRir = true,
+    this.drop,
+    this.onAddDrop,
   });
 
   final bool showRir;
   final SetState set;
+
+  /// The open drop of [set]; null when the set's own values are open.
+  final DropState? drop;
+
+  /// "Add drop" at the foot. Null where the set offers none.
+  final VoidCallback? onAddDrop;
   final Exercise exercise;
   final ({double weight, int reps, String date})? lastTop;
   final bool lastTopUnavailable;
@@ -224,8 +279,11 @@ class LiveSetCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final l = AppLocalizations.of(context);
+    final isDrop = drop != null;
     final last = lastTop;
-    final referenceText = lastTopUnavailable
+    final referenceText = isDrop
+        ? null
+        : lastTopUnavailable
         ? l.alkionBaselineUnavailable
         : last == null
         ? null
@@ -235,7 +293,7 @@ class LiveSetCard extends StatelessWidget {
             localizedDaysAgo(l, last.date, now: now),
           );
     final showFirstTime =
-        firstTime && reference == null && referenceText == null;
+        !isDrop && firstTime && reference == null && referenceText == null;
 
     TextStyle caption() => WorkoutType.body(size: 12, color: tokens.dim);
     Widget inset(Widget child) => Padding(
@@ -244,27 +302,53 @@ class LiveSetCard extends StatelessWidget {
     );
     // A text action of the foot: a 48dp target whose label starts at the
     // section's inset.
-    Widget action(Key key, String label, Color color, VoidCallback onTap) =>
-        TextButton(
-          key: key,
-          onPressed: onTap,
-          style: TextButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            foregroundColor: color,
-          ).copyWith(overlayColor: pressOverlay(tokens)),
-          child: FitLabel(
-            label,
-            maxLines: 2,
-            style: WorkoutType.body(
-              size: 14,
-              weight: FontWeight.w500,
-              color: color,
-            ),
-          ),
-        );
+    Widget action(
+      Key key,
+      String label,
+      Color color,
+      VoidCallback onTap, {
+      AlkionGlyph? icon,
+    }) {
+      final text = FitLabel(
+        label,
+        maxLines: 2,
+        style: WorkoutType.body(
+          size: 14,
+          weight: FontWeight.w500,
+          color: color,
+        ),
+      );
+      return TextButton(
+        key: key,
+        onPressed: onTap,
+        style: TextButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          foregroundColor: color,
+        ).copyWith(overlayColor: pressOverlay(tokens)),
+        child: icon == null
+            ? text
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AlkionIcon(icon, size: 16, color: color),
+                  const SizedBox(width: 8),
+                  Flexible(child: text),
+                ],
+              ),
+      );
+    }
+
     final actions = [
-      if (set.done)
+      if (onAddDrop case final add?)
+        action(
+          const Key('live-add-drop'),
+          l.sessionAddDrop,
+          tokens.text,
+          add,
+          icon: AlkionGlyph.add,
+        ),
+      if (drop?.done ?? set.done)
         action(
           const Key('live-mark-not-done'),
           l.sessionMarkNotDone,
@@ -274,7 +358,7 @@ class LiveSetCard extends StatelessWidget {
       if (onDelete case final delete?)
         action(
           const Key('live-delete-set'),
-          l.sessionDeleteSet,
+          isDrop ? l.sessionDeleteDrop : l.sessionDeleteSet,
           tokens.danger,
           delete,
         ),
@@ -287,7 +371,7 @@ class LiveSetCard extends StatelessWidget {
           inset(FitLabel(selectionLabel!, maxLines: 3, style: caption())),
         const SizedBox(height: 4),
         valuesEditor,
-        if (showRir && !set.isWarmup) ...[
+        if (showRir && !isDrop && !set.isWarmup) ...[
           const SizedBox(height: 12),
           if (set.rir != null && (set.rir! < rirMin || set.rir! > rirMax))
             inset(
@@ -335,7 +419,14 @@ class LiveSetCard extends StatelessWidget {
           // The buttons' own 12dp padding brings their labels to the inset.
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: liveSetInset - 12),
-            child: Wrap(children: actions),
+            // With "Add drop" the foot is spread: what adds stays away from
+            // what deletes.
+            child: Wrap(
+              alignment: onAddDrop == null
+                  ? WrapAlignment.start
+                  : WrapAlignment.spaceBetween,
+              children: actions,
+            ),
           )
         else
           const SizedBox(height: 8),
