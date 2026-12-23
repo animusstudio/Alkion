@@ -1819,6 +1819,10 @@
   "@licensesIcons": {
     "description": "Licenses page: the icons."
   },
+  "licensesBackground": "Background",
+  "@licensesBackground": {
+    "description": "Licenses page: the moving dots behind the app's screens."
+  },
   "licensesFonts": "Fonts",
   "@licensesFonts": {
     "description": "Licenses page: the typefaces."

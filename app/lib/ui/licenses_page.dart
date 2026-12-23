@@ -39,6 +39,7 @@ class AlkionLicensesPage extends StatelessWidget {
             title: 'Alkion',
             credit: '© 2026 psychonaut0. AGPL-3.0-only, earlier parts MIT.',
             onTap: () => _read(context, 'Alkion', const [
+              'assets/licenses/NOTICE.md',
               'assets/licenses/AGPL-3.0.txt',
               'assets/licenses/MIT-legacy.txt',
             ]),
@@ -80,9 +81,20 @@ class AlkionLicensesPage extends StatelessWidget {
           ),
           _CreditRow(
             title: l.licensesIcons,
-            credit: 'Iconoir, © 2021 Luca Burgio, MIT. Changed line widths.',
+            credit:
+                'Iconoir, © 2021 Luca Burgio, MIT. Changed line widths. '
+                'Alkion outlines: © 2026 Animus Studio, AGPL-3.0-only.',
             onTap: () =>
                 _read(context, l.licensesIcons, const ['assets/icons/NOTICE']),
+          ),
+          _CreditRow(
+            title: l.licensesBackground,
+            credit:
+                'With code from webgl-noise, © 2011 Ashima Arts, '
+                '©\u00a02011-2016 Stefan Gustavson, MIT.',
+            onTap: () => _read(context, l.licensesBackground, const [
+              'assets/licenses/webgl-noise.txt',
+            ]),
           ),
           _CreditRow(
             title: l.licensesFonts,

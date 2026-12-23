@@ -80,7 +80,10 @@ void main() {
   ) async {
     await harness.open(tester, seed: (_) async {});
     await tester.runAsync(_loadFonts);
-    for (final condition in layoutConditions) {
+    for (final condition in [
+      ...layoutConditions,
+      (width: 320.0, textScale: 2.0, locale: const Locale('es')),
+    ]) {
       setPhone(tester, width: condition.width, textScale: condition.textScale);
       await tester.pumpWidget(
         harness.wrap(
@@ -169,6 +172,7 @@ void main() {
       l.licensesArtwork,
       l.licensesCatalog,
       l.licensesIcons,
+      l.licensesBackground,
       l.licensesFonts,
     ]) {
       await tester.pumpWidget(
@@ -197,6 +201,7 @@ void main() {
 
   test('the bundled license copies equal the repository files', () {
     for (final (copy, original) in const [
+      ('NOTICE.md', '../NOTICE.md'),
       ('AGPL-3.0.txt', '../LICENSE'),
       ('MIT-legacy.txt', '../LICENSES/MIT-legacy.txt'),
     ]) {
@@ -218,6 +223,8 @@ void main() {
     );
     String words(String text) => text.replaceAll(RegExp(r'[\s*`#>|=·:-]'), '');
     for (final path in const [
+      'assets/licenses/NOTICE.md',
+      'assets/licenses/webgl-noise.txt',
       'assets/licenses/AGPL-3.0.txt',
       'assets/licenses/MIT-legacy.txt',
       'assets/catalog/LICENSE.txt',
