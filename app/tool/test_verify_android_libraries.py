@@ -26,6 +26,14 @@ class VerifyAndroidLibrariesTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'not on the licenses page: com.example:new'):
             libraries.verify(GRADLE + '+--- com.example:new:2.0\n', LISTED)
 
+    def test_reads_a_library_without_an_asked_version(self):
+        with self.assertRaisesRegex(ValueError, 'page: com.example:new$'):
+            libraries.verify(GRADLE + '+--- com.example:new -> 2.0\n', LISTED)
+
+    def test_reads_the_library_taken_instead(self):
+        with self.assertRaisesRegex(ValueError, 'page: com.other:lib$'):
+            libraries.verify(GRADLE + '+--- com.example:old:1.0 -> com.other:lib:2.0\n', LISTED)
+
     def test_rejects_a_library_that_is_gone(self):
         with self.assertRaisesRegex(ValueError, 'no longer in the app: com.gone:lib'):
             libraries.verify(GRADLE, LISTED + '- com.gone:lib\n')

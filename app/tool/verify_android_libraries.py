@@ -13,14 +13,15 @@ import sys
 LIST = Path(__file__).resolve().parents[1] / 'assets/licenses/android-libraries.md'
 # Android Gradle adds this one outside the runtime classpath.
 DESUGAR = 'com.android.tools:desugar_jdk_libs'
-MODULE = re.compile(r'--- ([\w.-]+:[\w.-]+):[^\s:]+')
+# A library, and after an arrow the other library that Gradle took instead.
+MODULE = re.compile(r'--- ([\w.-]+:[\w.-]+)(?:.*-> ([\w.-]+:[\w.-]+):)?')
 ENTRY = re.compile(r'^- ([\w.-]+(?::[\w.-]+)?)$', re.MULTILINE)
 
 
 def verify(dependencies, listed):
     """Raise ValueError unless both texts name the same libraries."""
-    modules = {name for name in MODULE.findall(dependencies)
-               if not name.startswith('io.flutter:')}
+    modules = {taken or asked for asked, taken in MODULE.findall(dependencies)}
+    modules = {name for name in modules if not name.startswith('io.flutter:')}
     if not modules:
         raise ValueError('no libraries in the Gradle output')
     modules.add(DESUGAR)

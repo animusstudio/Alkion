@@ -38,8 +38,9 @@ and needs no connection. The record is the pull request.
   and in Spanish at the tightest of these; every
   row opens its text; the bundled license copies equal the repository files; no word is lost
   when fixed line breaks are joined.
-- "Software packages" lists the Dart and Flutter packages, "Android libraries" the rest: every
-  library of the release app, checked against Gradle's own list on each release-mode build.
+- "Software packages" lists the Dart and Flutter packages, "Android libraries" every
+  Android library of the release app, checked against Gradle's own list on each release-mode
+  build, and the Rust code inside the database library, which no check covers.
 - Limits: looked at in rendered pictures only. Licenses are the ones each library states in its
   Maven entry; code borrowed inside a library was looked up only for Kotlin, DataStore and Tink.
 
