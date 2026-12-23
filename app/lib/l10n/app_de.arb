@@ -1000,8 +1000,8 @@
     }
   },
   "syncUseServerVersion": "Version des Servers verwenden",
-  "syncUseMine": "Meins verwenden",
-  "syncKeepCurrent": "Behalten, was jetzt da ist",
+  "syncUseMine": "Meine Werte verwenden",
+  "syncKeepCurrent": "Aktuellen Stand behalten",
   "syncClashNow": "Jetzt",
   "syncClashYours": "Deins",
   "syncClashRemoved": "Entfernt",
@@ -1017,7 +1017,7 @@
   "syncClashDay": "Trainingstag",
   "syncClashWeekday": "Wochentag",
   "syncClashSetup": "Variante oder Gerät",
-  "syncClashWeighIn": "Gewicht, {date}",
+  "syncClashWeighIn": "Gewichtseintrag, {date}",
   "syncSendEverythingAgain": "Alles erneut senden",
   "syncSendEverythingAgainBody": "Dieses Handy vergleicht alles mit dem Server und sendet, was dem Server fehlt oder dort anders ist, auch was er nicht mehr hat. Auf diesem Handy wird nichts gelöscht. Das kann eine Weile dauern.",
   "syncSendEverythingAgainConfirm": "Alles senden",
@@ -1071,5 +1071,5 @@
   "syncMergeConfirm": "Meine Daten hinzufügen",
   "syncMergeDecline": "Nicht jetzt",
   "syncUseServerVersionTitle": "Version des Servers verwenden?",
-  "syncUseServerVersionBody": "Die Version des Servers ersetzt deine auf diesem Handy. Bis sich das wieder ändert, kannst du danach noch „Meins verwenden“ wählen."
+  "syncUseServerVersionBody": "Die Version des Servers ersetzt deine auf diesem Handy. Bis sich das wieder ändert, kannst du danach noch „Meine Werte verwenden“ wählen."
 }

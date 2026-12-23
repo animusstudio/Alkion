@@ -1000,7 +1000,7 @@
     }
   },
   "syncUseServerVersion": "Usa la versione del server",
-  "syncUseMine": "Usa il mio",
+  "syncUseMine": "Usa i miei valori",
   "syncKeepCurrent": "Tieni quello che c'è ora",
   "syncClashNow": "Ora",
   "syncClashYours": "Tuo",
@@ -1027,7 +1027,7 @@
   "syncActionNothingToUse": "Non c'è più niente di tuo da recuperare.",
   "syncActionChangedSince": "Nel frattempo è cambiato. Guarda di nuovo.",
   "syncActionInUse": "È in uso in questo momento. Riprova tra poco.",
-  "syncActionWeighInTaken": "C'è già un altro peso per quel giorno. Non è cambiato nulla.",
+  "syncActionWeighInTaken": "C'è già un'altra pesata per quel giorno. Non è cambiato nulla.",
   "syncActionGoalTaken": "C'è già un altro obiettivo per quel muscolo. Non è cambiato nulla.",
   "syncActionFailed": "Non ha funzionato. Non è cambiato nulla. Riprova più tardi.",
   "syncLastSyncedAt": "Ultima sincronizzazione: {time}",
@@ -1071,5 +1071,5 @@
   "syncMergeConfirm": "Aggiungi i miei dati",
   "syncMergeDecline": "Non ora",
   "syncUseServerVersionTitle": "Usare la versione del server?",
-  "syncUseServerVersionBody": "La versione del server sostituisce la tua su questo telefono. Finché non cambia di nuovo, puoi ancora scegliere Usa il mio."
+  "syncUseServerVersionBody": "La versione del server sostituisce la tua su questo telefono. Finché non cambia di nuovo, puoi ancora scegliere Usa i miei valori."
 }

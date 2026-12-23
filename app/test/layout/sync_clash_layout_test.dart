@@ -129,10 +129,14 @@ void main() {
       for (final (i, label) in [l.syncUseMine, l.syncKeepCurrent].indexed) {
         final action = find.byKey(ValueKey('sheet-action-$i'));
         expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
-        if (height > 320) {
-          expect(view.contains(tester.getCenter(find.text(label))), isTrue);
-          expect(find.text(label).hitTestable(), findsOneWidget);
-        }
+        if (height < 400) await tester.ensureVisible(action);
+        await tester.pump();
+        expect(view.contains(tester.getCenter(find.text(label))), isTrue);
+        expect(
+          find.text(label).hitTestable(),
+          findsOneWidget,
+          reason: '$where: $label',
+        );
       }
       final last = find.byKey(const ValueKey('sync-clash-15'));
       expect(last, findsOneWidget);
@@ -142,7 +146,7 @@ void main() {
         const Offset(0, -200),
       );
       expect(
-        find.text(l.syncUseMine).hitTestable(),
+        find.text(l.syncKeepCurrent).hitTestable(),
         findsOneWidget,
         reason: '$where: still there at the end of the list',
       );

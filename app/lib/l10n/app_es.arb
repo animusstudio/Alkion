@@ -1027,7 +1027,7 @@
   "syncActionNothingToUse": "Ya no hay nada tuyo que recuperar.",
   "syncActionChangedSince": "Esto ha cambiado desde entonces. Míralo de nuevo.",
   "syncActionInUse": "Esto se está usando ahora. Inténtalo de nuevo en un momento.",
-  "syncActionWeighInTaken": "Ya hay otro peso para ese día. No ha cambiado nada.",
+  "syncActionWeighInTaken": "Ya hay otro registro de peso para ese día. No ha cambiado nada.",
   "syncActionGoalTaken": "Ya hay otro objetivo para ese músculo. No ha cambiado nada.",
   "syncActionFailed": "No ha funcionado. No ha cambiado nada. Inténtalo más tarde.",
   "syncLastSyncedAt": "Última sincronización: {time}",

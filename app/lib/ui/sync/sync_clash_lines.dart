@@ -41,8 +41,9 @@ final class SyncClashLine {
 }
 
 /// A record's clashes in words (use my values plan, Behavior and D6): only
-/// what differs, in the user's units, and nothing Use mine would change left
-/// out. What has no words of its own is "Other details"; changed places in a
+/// what differs, as the screens show it (a set in the unit it is stored in,
+/// a weigh-in and an item's load in the user's), and nothing Use mine would
+/// change left out. What has no words of its own is "Other details"; changed places in a
 /// list are one "Order" for the record. A value that cannot be read is said
 /// to be unavailable, never shown as zero.
 List<SyncClashLine> syncClashLines(
@@ -94,7 +95,14 @@ String? _text(SyncRowContent side, String key) {
 
 /// One piece of a row's value on both sides: shown when it differs, or
 /// always when it is what the row is known by ([anchor]).
-typedef _Part = ({String? now, String? yours, bool changed, bool anchor});
+/// A side without a value of it says so by [label], if it has one.
+typedef _Part = ({
+  String? now,
+  String? yours,
+  bool changed,
+  bool anchor,
+  String? label,
+});
 
 final class _Rows {
   _Rows(this.l, this.units, this.muscle);
@@ -260,6 +268,27 @@ final class _Rows {
           : l.alkionValuesUnavailable;
     }
 
+    Object? definition(SyncRowContent side) =>
+        side.fields['execution_definition_bytes'];
+    String? groups(SyncRowContent side) => switch (definition(side)) {
+      {'personalGroups': final List keys} =>
+        keys.isEmpty ? null : keys.map((key) => muscle('$key')).join(', '),
+      _ => null,
+    };
+    final muscles =
+        clash.changed.contains('execution_definition_bytes') &&
+        groups(clash.now) != groups(clash.yours);
+    if (muscles) {
+      lines.add(
+        SyncClashLine(
+          l.exerciseEditorMuscleGroup,
+          now: groups(clash.now) ?? l.syncClashNotSet,
+          yours: groups(clash.yours) ?? l.syncClashNotSet,
+          measured: false,
+        ),
+      );
+    }
+
     String? count(SyncRowContent side, String key) =>
         _int(side, key)?.toString();
     _rest(clash, [
@@ -308,13 +337,12 @@ final class _Rows {
         {'default_rir_low', 'default_rir_high'},
         (side) => pair(side, 'default_rir_low', 'default_rir_high'),
       ),
-      if (_named &&
-          !_differ(
-            clash.now.fields['execution_definition_bytes'],
-            clash.yours.fields['execution_definition_bytes'],
-            const {'displayLabel'},
-          ))
-        {'execution_definition_bytes'},
+      if (muscles || _named)
+        if (!_differ(definition(clash.now), definition(clash.yours), {
+          if (_named) 'displayLabel',
+          if (muscles) 'personalGroups',
+        }))
+          {'execution_definition_bytes'},
     ]);
   }
 
@@ -371,6 +399,7 @@ final class _Rows {
           yours: weight(clash.yours),
           changed: clash.changed.contains('weight_kg'),
           anchor: true,
+          label: null,
         ),
         if (clash.changed.contains('date'))
           (
@@ -378,6 +407,7 @@ final class _Rows {
             yours: _date(clash.yours),
             changed: true,
             anchor: false,
+            label: null,
           ),
       ],
       {'weight_kg', 'date'},
@@ -403,6 +433,7 @@ final class _Rows {
           yours: sets(clash.yours),
           changed: clash.changed.contains('target_sets'),
           anchor: true,
+          label: null,
         ),
       ],
       {'target_sets'},
@@ -431,11 +462,23 @@ final class _Rows {
 
     String? side(SyncRowContent side, String? Function(_Part) text) {
       if (side.deleted) return l.syncClashRemoved;
-      Iterable<_Part> shown(bool Function(_Part) test) =>
-          parts.where((p) => text(p) != null && test(p));
-      var chosen = shown((p) => p.anchor || !gone && p.now != p.yours);
-      if (chosen.isEmpty && gone) chosen = shown((_) => true);
-      return chosen.isEmpty ? null : chosen.map(text).join(' · ');
+      if (gone) {
+        var known = parts.where((p) => p.anchor).map(text).nonNulls;
+        if (known.isEmpty) known = parts.map(text).nonNulls;
+        return known.isEmpty ? null : known.join(' · ');
+      }
+      final said = [
+        for (final part in parts)
+          if (part.anchor || part.now != part.yours)
+            if (text(part) case final text?)
+              text
+            else if (part.now != part.yours && part.label != null)
+              '${part.label}: ${l.syncClashNotSet}',
+      ];
+      // The only part there is needs no name.
+      final only = parts.where((p) => p.now != null || p.yours != null);
+      if (only.length == 1 && text(only.single) == null) return null;
+      return said.isEmpty ? null : said.join(' · ');
     }
 
     final now = side(clash.now, (p) => p.now);
@@ -477,6 +520,7 @@ final class _Rows {
           yours: name(clash.yours) ?? l.dayViewExerciseUnavailable,
           changed: true,
           anchor: false,
+          label: null,
         ),
       ],
     );
@@ -486,16 +530,12 @@ final class _Rows {
     const bytes = 'catalog_set_bytes';
     final (exercise, swapped) = _exerciseOf(clash, bytes);
     final now = _evidence(clash.now), yours = _evidence(clash.yours);
-    var a = _values(now), b = _values(yours);
-    if (a != null && a == b) {
-      // Two loads the user's unit rounds to one: as they are stored.
-      a = _values(now, stored: true);
-      b = _values(yours, stored: true);
-    }
+    final a = _values(now), b = _values(yours);
     bool warmup(SyncRowContent side) => side.fields['is_warmup'] == 1;
-    String? rir(SyncRowContent side) => switch (_int(side, 'rir')) {
-      final rir? => formatRirTarget(rir, rir),
+    String? rir(SyncRowContent side) => switch (side.fields['rir']) {
+      final int rir => formatRirTarget(rir, rir),
       null => null,
+      _ => l.trainingRirUnavailable,
     };
     final live = clash.now.deleted ? clash.yours : clash.now;
     final changed = clash.changed;
@@ -515,18 +555,21 @@ final class _Rows {
           yours: b ?? (value ? l.alkionValuesUnavailable : null),
           changed: value,
           anchor: true,
+          label: null,
         ),
         (
           now: rir(clash.now),
           yours: rir(clash.yours),
           changed: changed.contains('rir'),
           anchor: false,
+          label: l.sessionColRir,
         ),
         (
           now: warmup(clash.now) ? l.plainWorkoutWarmupTag : null,
           yours: warmup(clash.yours) ? l.plainWorkoutWarmupTag : null,
           changed: changed.contains('is_warmup'),
           anchor: false,
+          label: null,
         ),
       ],
       {
@@ -560,31 +603,11 @@ final class _Rows {
     }
   }
 
-  /// The set as History writes it, with its load in the user's unit unless
-  /// [stored]. Null when nothing of it can be shown.
-  String? _values(CatalogSetEvidence? evidence, {bool stored = false}) {
+  /// The set as History writes it: the stored numbers and units. Null when
+  /// nothing of it can be shown.
+  String? _values(CatalogSetEvidence? evidence) {
     if (evidence == null) return null;
-    const load = 'reported_load';
-    final kg = evidence.metrics[load]?.loadKg?.displayDouble;
-    final text = catalogSetCompact(
-      stored ||
-              kg == null ||
-              !kg.isFinite ||
-              evidence.metrics[load]!.unit == units.uLabel
-          ? evidence
-          : CatalogSetEvidence(
-              selection: evidence.selection,
-              metrics: {
-                ...evidence.metrics,
-                load: CatalogMetricEvidence(
-                  state: ValueState.valid,
-                  raw: units.fmtWt(kg),
-                  unit: units.uLabel,
-                ),
-              },
-            ),
-      l,
-    );
+    final text = catalogSetCompact(evidence, l);
     return text.isEmpty ? null : text;
   }
 
@@ -593,34 +616,46 @@ final class _Rows {
     final changed = clash.changed;
     final now = _Item(this, clash.now), yours = _Item(this, clash.yours);
     _Part part(
+      String label,
       String? Function(_Item) text,
       Set<String> fields, {
       bool anchor = false,
-      bool target = false,
     }) => (
       now: text(now),
       yours: text(yours),
-      changed:
-          changed.any(fields.contains) || target && text(now) != text(yours),
+      changed: changed.any(fields.contains),
       anchor: anchor,
+      label: label,
     );
     _one(
       clash,
       title,
       [
         ...swapped,
-        part((i) => i.setsReps, const {
+        part(l.dayEditorWorkingSets, (i) => i.setsReps, const {
           'target_working_sets',
           'target_rep_low',
           'target_rep_high',
         }, anchor: true),
-        part((i) => i.warmups, const {'target_warmup_sets'}),
-        part((i) => i.rir, const {
+        part(l.dayEditorWarmups, (i) => i.warmups, const {
+          'target_warmup_sets',
+        }),
+        part(l.sessionColRir, (i) => i.rir, const {
           'target_rir_low',
           'target_rir_high',
           'rir_policy',
         }),
-        part((i) => i.targets, const {}, target: true),
+        for (final (metric, label) in [
+          ('reported_load', l.catalogLoad),
+          ('duration', l.catalogDuration),
+          ('distance', l.catalogDistance),
+        ])
+          part(
+            // Without the unit in brackets, which the value carries.
+            label.split(' (').first,
+            (i) => i.target(metric),
+            const {},
+          ),
       ],
       {
         'target_working_sets',
@@ -655,7 +690,11 @@ final class _Rows {
         (v) => v is String && v.trim().isNotEmpty ? v.trim() : null,
         false,
       ),
-      'unit' => (l.profileWeightUnit, (v) => v is String ? v : null, true),
+      'unit' => (
+        l.profileWeightUnit,
+        (v) => v == 'kg' || v == 'lb' ? '$v' : null,
+        true,
+      ),
       'mode' => (
         l.profileTheme,
         (v) => switch (v) {
@@ -668,9 +707,9 @@ final class _Rows {
       'accent' => (l.profileAccent, _accent, false),
       'locale' => (
         l.settingsLanguage,
-        (v) =>
-            appLanguages.where((lang) => lang.code == v).firstOrNull?.name ??
-            l.languageSystem,
+        (v) => v == null
+            ? l.languageSystem
+            : appLanguages.where((lang) => lang.code == v).firstOrNull?.name,
         false,
       ),
       'body_style' => (
@@ -806,6 +845,9 @@ final class _Item {
         : low is int && high is int
         ? qualifiedRepPair(low, high)
         : null;
+    if (sets == null && side.fields['target_working_sets'] != null) {
+      return l.trainingUnavailable;
+    }
     if (reps == null) {
       if (low != null || high != null) return l.trainingUnavailable;
       return sets == null ? null : l.slotSetCount(sets);
@@ -815,40 +857,46 @@ final class _Item {
         : formatSetsReps(workSets: sets, reps: reps);
   }
 
-  String? get warmups => switch (_int(side, 'target_warmup_sets')) {
-    final sets? => l.plainWorkoutWarmupCount(sets),
+  String? get warmups => switch (side.fields['target_warmup_sets']) {
+    final int sets => l.plainWorkoutWarmupCount(sets),
     null => null,
+    _ => l.alkionValuesUnavailable,
   };
 
   String? get rir {
     final low = side.fields['target_rir_low'];
     final high = side.fields['target_rir_high'];
-    final policy = side.fields['rir_policy'];
-    if (policy == RirPolicy.off) return 'RIR ${l.trainingRirOff}';
-    if (policy == RirPolicy.inherit || low == null && high == null) return null;
-    return low is int && high is int && low <= high
-        ? formatRirTarget(low, high)
-        : l.trainingRirUnavailable;
+    final unset = low == null && high == null;
+    switch (side.fields['rir_policy']) {
+      case RirPolicy.off:
+        return '${l.sessionColRir}: ${l.trainingRirOff}';
+      case RirPolicy.inherit:
+      case null when unset:
+        return null;
+      case RirPolicy.target || null when low is int && high is int:
+        return low <= high
+            ? formatRirTarget(low, high)
+            : l.trainingRirUnavailable;
+      default:
+        return l.trainingRirUnavailable;
+    }
   }
 
-  /// The fixed target of [metric] beside the repetitions: a load, a time or
-  /// a distance.
+  /// The fixed target of [metric] beside the repetitions, a load as the day
+  /// shows it.
   String? target(String metric) {
     final value = metrics?[metric];
-    if (metric != 'reported_load') {
-      return value?.exact == null ? null : '${value!.raw} ${value.unit}';
+    if (value == null ||
+        value.state == ValueState.missing ||
+        value.state == ValueState.empty) {
+      return null;
     }
-    final kg = value?.loadKg?.displayDouble;
-    if (kg == null || !kg.isFinite) return null;
-    return '${rows.units.fmtWt(kg)} ${rows.units.uLabel}';
-  }
-
-  String? get targets {
-    final parts = [
-      for (final metric in (metrics ?? const {}).keys)
-        if (metric != 'repetitions') ?target(metric),
-    ];
-    return parts.isEmpty ? null : parts.join(' · ');
+    if (value.exact == null) return l.alkionValuesUnavailable;
+    if (metric != 'reported_load') return '${value.raw} ${value.unit}';
+    final kg = value.loadKg?.displayDouble;
+    return kg == null || !kg.isFinite
+        ? l.alkionValuesUnavailable
+        : '${rows.units.fmtWt(kg)}${rows.units.uLabel}';
   }
 }
 
