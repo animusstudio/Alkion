@@ -103,7 +103,7 @@ void main() {
         c.updateCatalogMetric(set, 'reported_load', kg);
         c.updateCatalogMetric(set, 'repetitions', '8');
         c.focusSet(set);
-        c.logLiveSet(showRir: false);
+        c.logLivePart(showRir: false);
         live.add((top: catalogTopForSet(block, set).isPr, count: c.prCount));
         return finishWorkout(
           c,
@@ -324,7 +324,7 @@ void main() {
               c.updateCatalogMetric(set, 'reported_load', kg);
               c.updateCatalogMetric(set, 'repetitions', '8');
               c.focusSet(set);
-              c.logLiveSet(showRir: false);
+              c.logLivePart(showRir: false);
             }
             livePrs = c.prCount;
             return finishWorkout(

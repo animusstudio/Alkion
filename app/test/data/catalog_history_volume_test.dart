@@ -398,7 +398,7 @@ void main() {
             c.updateCatalogMetric(set, 'reported_load', load);
             c.updateCatalogMetric(set, 'repetitions', reps);
             c.focusSet(set);
-            c.logLiveSet(showRir: false);
+            c.logLivePart(showRir: false);
           }
         }
         return finishWorkout(
@@ -531,7 +531,7 @@ void main() {
         c.updateCatalogMetric(set, 'reported_load', load);
         c.updateCatalogMetric(set, 'repetitions', '8');
         c.focusSet(set);
-        c.logLiveSet(showRir: false);
+        c.logLivePart(showRir: false);
       }
       final id = await finishWorkout(
         c,

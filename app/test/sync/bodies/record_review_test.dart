@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:alkion/data/progress_repository.dart';
 import 'package:alkion/data/session_repository.dart';
 import 'package:alkion/domain/local_action.dart';
@@ -91,17 +93,39 @@ void main() {
     ]);
     final changed = (await a.row('day_template_items', item))!;
     expect((changed['superset_id'], changed['target_drops']), ('x', 2));
-    final restored = await a.formats
-        .firstWhere((f) => f.localKind == SyncLocalKind.trainingDay)
-        .restoreOwn(day, [
-          SyncOwnRevision(
-            LocalRevision('trainingSlot', item, changed['revision'] as int),
-            1,
-          ),
-        ]);
-    expect(restored, isTrue);
-    final back = (await a.row('day_template_items', item))!;
+    Future<Map<String, dynamic>> restoreFirst() async {
+      final now = (await a.row('day_template_items', item))!;
+      final restored = await a.formats
+          .firstWhere((f) => f.localKind == SyncLocalKind.trainingDay)
+          .restoreOwn(day, [
+            SyncOwnRevision(
+              LocalRevision('trainingSlot', item, now['revision'] as int),
+              1,
+            ),
+          ]);
+      expect(restored, isTrue);
+      return (await a.row('day_template_items', item))!;
+    }
+
+    final back = await restoreFirst();
     expect((back['superset_id'], back['target_drops']), (null, null));
+
+    // A row that holds neither is restored without naming them.
+    await rawEdit(a.store, dayRef, LocalActionKind.planEdit, [
+      (itemRef, {'target_working_sets': 9}, false),
+    ]);
+    final again = await restoreFirst();
+    expect(again['target_working_sets'], isNot(9));
+    final payload = utf8.decode(
+      (await a.store.getAll(
+            "SELECT payload_bytes FROM record_revisions "
+            "WHERE kind='trainingSlot' AND record_id=? AND revision=?",
+            [item, again['revision']],
+          )).single['payload_bytes']
+          as List<int>,
+    );
+    expect(payload, isNot(contains('superset_id')));
+    expect(payload, isNot(contains('target_drops')));
   });
 
   group('weekday', () {

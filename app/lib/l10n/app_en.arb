@@ -2089,5 +2089,32 @@
         "type": "int"
       }
     }
+  },
+  "dropsTextSpoken": "drop {values}",
+  "@dropsTextSpoken": {
+    "description": "Spoken text of one drop after its set, such as: drop 47.5 kg × 8.",
+    "placeholders": {
+      "values": {
+        "type": "String"
+      }
+    }
+  },
+  "historyDrop": "Drop {index}",
+  "@historyDrop": {
+    "description": "History editor: heading of one lighter part done right after its set.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "historyAddDrop": "Add drop",
+  "historyRemoveDrop": "Remove drop {index}",
+  "@historyRemoveDrop": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
   }
 }

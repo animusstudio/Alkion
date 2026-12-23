@@ -85,7 +85,7 @@ void main() {
     c.updateCatalogMetric(set, 'reported_load', '40');
     c.updateCatalogMetric(set, 'repetitions', '8');
     c.focusSet(set);
-    c.logLiveSet(showRir: false);
+    c.logLivePart(showRir: false);
     await c.flushPersistence();
     await none('draft');
 
@@ -193,7 +193,7 @@ void main() {
       c.updateCatalogMetric(set, 'reported_load', '60');
       c.updateCatalogMetric(set, 'repetitions', '5');
       c.focusSet(set);
-      c.logLiveSet(showRir: false);
+      c.logLivePart(showRir: false);
     }
     await c.flushPersistence();
     final workout = await finishWorkout(

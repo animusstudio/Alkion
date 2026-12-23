@@ -167,7 +167,7 @@ void main() {
       await tester.runAsync(drafts.load);
       final controller = ActiveSessionController(draftStore: drafts)
         ..seedForTest(longDraft());
-      controller.logLiveSet();
+      controller.logLivePart();
       controller.startRest(180);
       // Prepared but never committed: the state a failed Finish leaves.
       controller.prepareFinish(WorkoutRepository.local(harness.database));
@@ -208,7 +208,7 @@ void main() {
     final rows = c.width == 412 ? 1 : 2;
     for (final (state, prepare)
         in <(String, void Function(ActiveSessionController))>[
-          ('the RIR strip open', (ctl) => ctl.logLiveSet()),
+          ('the RIR strip open', (ctl) => ctl.logLivePart()),
           (
             'a logged set in the live card',
             (ctl) => ctl.focusSet(ctl.draft.blocks.first.workingSets.first),

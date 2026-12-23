@@ -561,6 +561,7 @@ void main() {
           )
           .at(index);
       await tester.ensureVisible(toggle);
+      await tester.pump();
       await tester.tap(toggle);
       await _settleUntil(
         tester,

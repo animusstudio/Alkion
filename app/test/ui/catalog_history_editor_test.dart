@@ -17,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import '../support/app_fonts.dart';
+import '../support/finished_catalog_workout.dart';
 import '../support/l10n_harness.dart';
 import '../support/screen_harness.dart' show setPhone;
 
@@ -41,7 +42,11 @@ CatalogSetEvidence _evidence({bool valid = true}) => CatalogSetEvidence(
       : const {},
 );
 
-LoggedSet _row(String id, {CatalogSetEvidence? evidence}) => LoggedSet(
+LoggedSet _row(
+  String id, {
+  CatalogSetEvidence? evidence,
+  bool isWarmup = false,
+}) => LoggedSet(
   id: id,
   localRevision: 1,
   workoutRevision: 4,
@@ -49,7 +54,7 @@ LoggedSet _row(String id, {CatalogSetEvidence? evidence}) => LoggedSet(
   setNumber: 1,
   weightKg: 0,
   reps: 0,
-  isWarmup: false,
+  isWarmup: isWarmup,
   isTopSet: false,
   isPr: false,
   blockId: 'block',
@@ -131,10 +136,11 @@ void main() {
     _Repository repository,
     List<LoggedSet> sets, {
     Locale locale = const Locale('en'),
+    Unit unit = Unit.kg,
   }) async {
     await tester.pumpWidget(
       ChangeNotifierProvider<UnitService>.value(
-        value: UnitService(),
+        value: UnitService()..setUnit(unit),
         child: wrapL10n(
           Builder(
             builder: (context) => ElevatedButton(
@@ -174,6 +180,7 @@ void main() {
   testWidgets('a neutral Save label; invalid sets show an inline message '
       'above Save and commit nothing', (tester) async {
     final repository = _Repository();
+    setPhone(tester, width: 412, height: 2400);
     await open(tester, repository, [_row('a')]);
     expect(find.text('Save'), findsOneWidget);
     expect(find.text('Save changes'), findsNothing);
@@ -271,7 +278,9 @@ void main() {
       _row('a', evidence: set.withDrops([set.metrics])),
     ]);
     tester
-        .widget<CatalogSetValuesEditor>(find.byType(CatalogSetValuesEditor))
+        .widget<CatalogSetValuesEditor>(
+          find.byType(CatalogSetValuesEditor).first,
+        )
         .onMetricChanged('repetitions', '6', 'count');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
@@ -280,6 +289,111 @@ void main() {
     expect(saved.metrics['repetitions']!.raw, '6');
     expect(saved.drops.single['repetitions']!.raw, '8');
   });
+
+  testWidgets('drops: none on a warm-up or without a load, at most 20, and '
+      'each needs its values', (tester) async {
+    CatalogSetEvidence set(String profile) => CatalogSetEvidence(
+      selection: CatalogSelectionEvidence(
+        exerciseId: 'synthetic',
+        contextId: 'dumbbell',
+        contextRevision: 1,
+        profile: CatalogMeasurementProfileEvidence.forKey(profile),
+        displayLabel: 'Synthetic curl',
+      ),
+      metrics: {
+        if (profile == 'load_reps') ...loadAndReps('20', '8'),
+        if (profile != 'load_reps')
+          'repetitions': loadAndReps('20', '8')['repetitions']!,
+      },
+    );
+    final add = find.text('Add drop', skipOffstage: false);
+    setPhone(tester, width: 412, height: 2400);
+    final loaded = set('load_reps');
+    for (final (row, offered) in [
+      (_row('warm-up', evidence: loaded, isWarmup: true), false),
+      (_row('reps', evidence: set('reps_distance_optional')), false),
+      (
+        _row(
+          'full',
+          evidence: loaded.withDrops(List.filled(20, loaded.metrics)),
+        ),
+        false,
+      ),
+      (_row('plain', evidence: loaded), true),
+    ]) {
+      await open(tester, _Repository(), [row]);
+      await tester.drag(find.byType(ListView).last, const Offset(0, -9000));
+      await tester.pumpAndSettle();
+      expect(add, offered ? findsOneWidget : findsNothing, reason: row.id);
+      await close(tester);
+    }
+
+    final repository = _Repository();
+    await open(tester, repository, [_row('a', evidence: loaded)]);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    void type(String load) => tester
+        .widgetList<CatalogSetValuesEditor>(find.byType(CatalogSetValuesEditor))
+        .last
+        .onMetricChanged('reported_load', load, 'kg');
+    type('');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('history-sets-required')), findsOneWidget);
+    expect(repository.prepared, isEmpty);
+    type('15');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    final saved = repository.edited.single;
+    expect(saved.metrics['reported_load']!.raw, '20');
+    expect(saved.drops.single['reported_load']!.raw, '15');
+    expect(saved.drops.single['repetitions']!.raw, '8');
+  });
+
+  for (final (name, source, load, unit, opened) in [
+    ('80 % in kg', 'external', '60', Unit.kg, '47.5 kg'),
+    ('80 % in the displayed lb', 'external', '60', Unit.lb, '105 lb'),
+    ('no external load: as before it', 'unknown', '60', Unit.kg, '60 kg'),
+    ('an external load of 0: as before it', 'external', '0', Unit.kg, '0 kg'),
+    ('no valid load: none', 'external', 'abc', Unit.kg, null),
+  ]) {
+    testWidgets('S10 a new drop opens lighter than the part before: $name', (
+      tester,
+    ) async {
+      final set = CatalogSetEvidence(
+        selection: CatalogSelectionEvidence(
+          exerciseId: 'synthetic',
+          contextId: 'dumbbell',
+          contextRevision: 1,
+          profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+          displayLabel: 'Synthetic curl',
+          resistanceSource: source,
+        ),
+        metrics: loadAndReps(load, '8'),
+      );
+      setPhone(tester, width: 412, height: 2400);
+      final repository = _Repository();
+      await open(tester, repository, [_row('a', evidence: set)], unit: unit);
+      await tester.tap(find.text('Add drop'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      if (opened == null) {
+        // The drop misses its load, so nothing is saved.
+        expect(find.byKey(const Key('history-sets-required')), findsOneWidget);
+        expect(repository.prepared, isEmpty);
+        return;
+      }
+      final saved = repository.edited.single;
+      expect(saved.metrics['reported_load']!.raw, load);
+      final drop = saved.drops.single;
+      final value = drop['reported_load']!;
+      expect('${value.raw} ${value.unit}', opened);
+      expect(drop['repetitions']!.raw, '8');
+    });
+  }
 
   testWidgets('rows are numbered among the sets that stay', (tester) async {
     setPhone(tester, width: 412, height: 2400);

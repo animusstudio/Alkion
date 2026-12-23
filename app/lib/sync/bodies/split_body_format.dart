@@ -49,6 +49,7 @@ const _itemMembers = {
   'tracking_context_id',
   'position',
   'targets',
+  'superset_id',
   'rir_policy',
   'selection',
   'metric_targets',
@@ -64,7 +65,12 @@ const _itemMembers = {
 /// A day the user copied keeps where it came from: the store's
 /// `ancestry_bytes` (`{kind: trainingDay, id, revision}` on a day,
 /// `{id, revision}` on an item) is the body's `cloned_from`.
-final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
+///
+/// An item's `superset_id` and `targets.drops` are in the body only when they
+/// hold something, as stored: also an ID that forms no superset here and a
+/// number of drops the app reads as none.
+final class SplitBodyFormat
+    implements SyncBodyFormat<LocalTransaction>, SyncBodyComparison {
   SplitBodyFormat(this.store, {this.catalog});
   final LocalDatabase store;
 
@@ -95,6 +101,32 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
   Future<String?> localIdFor(LocalTransaction tx, String wireId) async {
     final row = await _row(tx, wireId);
     return row == null || row['is_template'] == 1 ? null : wireId;
+  }
+
+  /// An item's `superset_id` and `targets.drops` that hold nothing mean the
+  /// same as none.
+  @override
+  Map<String, Object?> comparable(Map<String, Object?> body) {
+    final items = body['items'];
+    if (items is! List) return body;
+    try {
+      final entries = <Object?>[];
+      for (final item in items) {
+        if (item is! Map) return body;
+        final entry = comparableEntry(item);
+        final targets = entry['targets'];
+        if (targets is Map &&
+            targets.containsKey('drops') &&
+            targets['drops'] == null) {
+          entry['targets'] = {...targets}..remove('drops');
+        }
+        entries.add(entry);
+      }
+      return {...body, 'items': entries};
+    } on Object {
+      // A member name that is not text: left as given.
+      return body;
+    }
   }
 
   @override
@@ -162,6 +194,8 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
       final position = slot['position'];
       if (position is! int) throw const UnsendableRecord('an item position');
       final ancestry = _ancestry(slot['ancestry_bytes'], day: false);
+      final drops = sendableInt(slot['target_drops'], 'target_drops');
+      final superset = sendableSupersetId(slot['superset_id']);
       final legacy = legacyOf(slot, _legacy, 'an item');
       items.add({
         'id': sendableWireId(slot['id'], 'an item ID'),
@@ -174,7 +208,9 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
         'targets': {
           for (final MapEntry(key: member, value: column) in _targets.entries)
             member: sendableInt(slot[column], column),
+          'drops': ?drops,
         },
+        'superset_id': ?superset,
         'rir_policy': sendableText(slot['rir_policy'], 'rir_policy', max: 64),
         'selection': wireSelection,
         'metric_targets': slot['catalog_targets_bytes'] == null
@@ -322,7 +358,7 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
       }
       final targets = item['targets'] == null
           ? const <String, Object?>{}
-          : bodyObject(item['targets'], _targets.keys.toSet());
+          : bodyObject(item['targets'], {..._targets.keys, 'drops'});
       items.add(
         _ItemBody(
           id: id,
@@ -332,6 +368,10 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
           targets: {
             for (final MapEntry(key: member, value: column) in _targets.entries)
               column: bodyInt(targets[member]),
+          },
+          supersets: {
+            'superset_id': bodySupersetId(item['superset_id']),
+            'target_drops': bodyInt(targets['drops']),
           },
           rirPolicy: bodyText(item['rir_policy'], max: 64),
           selection: selection,
@@ -461,6 +501,7 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
           'tracking_context_id': selection.contextId,
           'position': item.position,
           ...item.targets,
+          ...supersetsFields(stored, item.supersets),
           'rir_policy': item.rirPolicy,
           'catalog_selection_bytes': localBytes(selection.toJson()),
           'catalog_targets_bytes': item.metricTargets == null
@@ -534,6 +575,7 @@ final class _ItemBody {
     required this.context,
     required this.position,
     required this.targets,
+    required this.supersets,
     required this.rirPolicy,
     required this.selection,
     required this.metricTargets,
@@ -543,7 +585,7 @@ final class _ItemBody {
   });
   final String id, exercise, context;
   final int position;
-  final Map<String, Object?> targets, legacy;
+  final Map<String, Object?> targets, supersets, legacy;
   final String? rirPolicy, createdAt;
   final CatalogSelectionEvidence selection;
   final Map<String, Object?>? metricTargets, clonedFrom;

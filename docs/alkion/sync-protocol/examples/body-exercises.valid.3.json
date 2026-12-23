@@ -1,0 +1,98 @@
+{
+  "format": "alkion-exercise",
+  "version": 1,
+  "name": "Example row",
+  "slug": "example-row-00000000",
+  "equipment": null,
+  "compound": false,
+  "defaults": {
+    "rep_low": null,
+    "rep_high": null,
+    "warmup_sets": 0,
+    "working_sets": 1,
+    "rir_low": null,
+    "rir_high": null,
+    "rest_seconds": null
+  },
+  "created_at": "2026-01-05T08:00:00.000Z",
+  "definition": {
+    "format": "alkion-execution-definition",
+    "version": 1,
+    "profile": {
+      "format": "alkion-catalog-measurement-profile",
+      "version": 1,
+      "key": "load_reps",
+      "requiredMetrics": [
+        "reported_load",
+        "repetitions"
+      ],
+      "optionalMetrics": [],
+      "progressionPolicy": "load_reps_only"
+    },
+    "displayLabel": "Example row",
+    "personalGroups": []
+  },
+  "binding": {
+    "id": "binding",
+    "revision": 1,
+    "catalog_namespace": "alkion-exercises",
+    "family_id": "example-family-row",
+    "variant_id": "example-variant-row-cable",
+    "variant_revision": 3,
+    "bundle_digest": "abababababababababababababababababababababababababababababababab",
+    "label_policy": "eligible-familiar/1",
+    "stable_label": "Example row",
+    "measurement_profile": {
+      "format": "alkion-catalog-measurement-profile",
+      "version": 1,
+      "key": "load_reps",
+      "requiredMetrics": [
+        "reported_load",
+        "repetitions"
+      ],
+      "optionalMetrics": [],
+      "progressionPolicy": "load_reps_only"
+    }
+  },
+  "contexts": [
+    {
+      "id": "default",
+      "revision": 1,
+      "binding_id": "binding",
+      "binding_revision": 1,
+      "label": "",
+      "resistance_source": "external",
+      "load_convention": "reported_mass",
+      "selection": {
+        "format": "alkion-catalog-selection",
+        "version": 1,
+        "exerciseId": "8a7f5080-c9f2-5e06-b7e6-75b857355bb1",
+        "contextId": "default",
+        "contextRevision": 1,
+        "bindingId": "binding",
+        "bindingRevision": 1,
+        "familyId": "example-family-row",
+        "variantId": "example-variant-row-cable",
+        "variantRevision": 3,
+        "bundleDigest": "abababababababababababababababababababababababababababababababab",
+        "catalogNamespace": "alkion-exercises",
+        "labelPolicy": "eligible-familiar/1",
+        "displayLabel": "Example row",
+        "contextLabel": "",
+        "profile": {
+          "format": "alkion-catalog-measurement-profile",
+          "version": 1,
+          "key": "load_reps",
+          "requiredMetrics": [
+            "reported_load",
+            "repetitions"
+          ],
+          "optionalMetrics": [],
+          "progressionPolicy": "load_reps_only"
+        },
+        "resistanceSource": "external",
+        "loadConvention": "reported_mass"
+      }
+    }
+  ]
+}
