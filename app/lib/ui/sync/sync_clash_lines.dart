@@ -24,6 +24,7 @@ final class SyncClashLine {
     this.yours,
     this.other = false,
     this.measured = true,
+    this.words = const {},
   });
   final String title;
   final String? now;
@@ -35,6 +36,21 @@ final class SyncClashLine {
   /// The values are measurements, not names or notes.
   final bool measured;
 
+  /// What a screen reader says for a piece of [now] or [yours] whose signs
+  /// it cannot read: a drop.
+  final Map<String, String> words;
+
+  String spoken(String value) {
+    if (words.isEmpty) return value;
+    // The longest first: one piece may begin another.
+    final pieces = words.keys.toList()
+      ..sort((a, b) => b.length.compareTo(a.length));
+    return value.replaceAllMapped(
+      RegExp(pieces.map(RegExp.escape).join('|')),
+      (piece) => ', ${words[piece[0]]}',
+    );
+  }
+
   @override
   String toString() =>
       [title, if (now != null) '$now | $yours', if (other) '+'].join(': ');
@@ -44,23 +60,42 @@ final class SyncClashLine {
 /// what differs, as the screens show it (a set in the unit it is stored in,
 /// a weigh-in and an item's load in the user's), and nothing Use mine would
 /// change left out. What has no words of its own is "Other details"; changed places in a
-/// list are one "Order" for the record. A value that cannot be read is said
-/// to be unavailable, never shown as zero.
+/// list are one "Order" for the record, and changed supersets one line with
+/// the exercises of each. A value that cannot be read is said to be
+/// unavailable, never shown as zero.
 List<SyncClashLine> syncClashLines(
   SyncRecordClashes clashes, {
   required AppLocalizations l,
   required UnitService units,
   required String Function(String key) muscle,
 }) {
-  final rows = _Rows(l, units, muscle);
+  final supersets = clashes.supersets;
+  final rows = _Rows(l, units, muscle, supersets: supersets != null);
   for (final clash in _inOrder(clashes.rows)) {
     rows.add(clash);
   }
   return [
     ...rows.lines,
+    if (supersets != null) _supersetLine(supersets, l),
     if (rows.order) SyncClashLine(l.syncClashOrder),
     if (rows.other) SyncClashLine(l.syncClashOther),
   ];
+}
+
+/// Every superset on each side, `A, B` with ` · ` between two of them.
+SyncClashLine _supersetLine(SyncSupersets supersets, AppLocalizations l) {
+  String side(List<List<String?>> supersets) => supersets.isEmpty
+      ? l.supersetNone
+      : [
+          for (final names in supersets)
+            [
+              for (final name in names) name ?? l.dayViewExerciseUnavailable,
+            ].join(', '),
+        ].join(' · ');
+  final now = side(supersets.now), yours = side(supersets.yours);
+  // Two sections of one exercise have one name.
+  if (now == yours) return SyncClashLine(l.superset, other: true);
+  return SyncClashLine(l.superset, now: now, yours: yours, measured: false);
 }
 
 /// The record's own row first, then its items as the user sees them.
@@ -105,10 +140,13 @@ typedef _Part = ({
 });
 
 final class _Rows {
-  _Rows(this.l, this.units, this.muscle);
+  _Rows(this.l, this.units, this.muscle, {required this.supersets});
   final AppLocalizations l;
   final UnitService units;
   final String Function(String key) muscle;
+
+  /// The record has a line for its supersets, which speaks for every row.
+  final bool supersets;
 
   final lines = <SyncClashLine>[];
   bool order = false, other = false;
@@ -450,6 +488,7 @@ final class _Rows {
     List<_Part> parts,
     Set<String> said, {
     bool differs = false,
+    Map<String, String> words = const {},
   }) {
     final gone = clash.now.deleted || clash.yours.deleted;
     var more = differs && !gone;
@@ -458,6 +497,7 @@ final class _Rows {
     }
     final left = clash.changed.difference(said);
     if (left.remove('position') | left.remove('set_number')) order = true;
+    if (supersets) left.remove('superset_id');
     if (left.isNotEmpty) more = true;
 
     String? side(SyncRowContent side, String? Function(_Part) text) {
@@ -495,6 +535,7 @@ final class _Rows {
         now: now ?? unknown,
         yours: yours ?? unknown,
         other: more,
+        words: words,
       ),
     );
   }
@@ -530,7 +571,21 @@ final class _Rows {
     const bytes = 'catalog_set_bytes';
     final (exercise, swapped) = _exerciseOf(clash, bytes);
     final now = _evidence(clash.now), yours = _evidence(clash.yours);
-    final a = _values(now), b = _values(yours);
+    final aDrops = _drops(now), bDrops = _drops(yours);
+    // Drops both sides have alike are not what the line is about; a removed
+    // set is shown whole.
+    final dropped =
+        clash.now.deleted ||
+        clash.yours.deleted ||
+        '${now?.toJson()['drops']}' != '${yours?.toJson()['drops']}';
+    String? values(
+      CatalogSetEvidence? evidence,
+      List<({String text, String spoken})> drops,
+    ) => switch (_values(evidence)) {
+      final own when !dropped || drops.isEmpty => own,
+      final own => [own ?? '—', for (final drop in drops) drop.text].join(' '),
+    };
+    final a = values(now, aDrops), b = values(yours, bDrops);
     bool warmup(SyncRowContent side) => side.fields['is_warmup'] == 1;
     String? rir(SyncRowContent side) => switch (side.fields['rir']) {
       final int rir => formatRirTarget(rir, rir),
@@ -588,7 +643,11 @@ final class _Rows {
                     yours.selection.toJson(),
                     const {},
                   ) ||
-              _metricsHide(now.metrics, yours.metrics)),
+              _metricsHide(now.metrics, yours.metrics) ||
+              _dropsHide(now, yours, aDrops, bDrops)),
+      words: {
+        for (final drop in [...aDrops, ...bDrops]) ' ${drop.text}': drop.spoken,
+      },
     );
   }
 
@@ -613,6 +672,10 @@ final class _Rows {
     final text = catalogSetCompact(evidence, l);
     return text.isEmpty ? null : text;
   }
+
+  /// Its drops as History writes them after the set.
+  List<({String text, String spoken})> _drops(CatalogSetEvidence? evidence) =>
+      evidence == null ? const [] : catalogDropTexts(evidence, l);
 
   void _slot(SyncClash clash) {
     final (title, swapped) = _exerciseOf(clash, 'catalog_selection_bytes');
@@ -659,6 +722,7 @@ final class _Rows {
             (i) => i.target(metric),
             const {},
           ),
+        part(l.dayEditorDrops, (i) => i.drops, const {'target_drops'}),
       ],
       {
         'target_working_sets',
@@ -668,6 +732,7 @@ final class _Rows {
         'target_rir_low',
         'target_rir_high',
         'rir_policy',
+        'target_drops',
         'catalog_targets_bytes',
         if (swapped.isNotEmpty) ...{
           'exercise_id',
@@ -885,6 +950,29 @@ final class _Item {
     }
   }
 
+  /// The planned drops the day shows; null for none, and for a number or an
+  /// exercise it shows none for.
+  String? get drops {
+    final selection = side.fields['catalog_selection_bytes'];
+    if (selection is! Map) return null;
+    final CatalogSelectionEvidence catalog;
+    try {
+      catalog = CatalogSelectionEvidence.fromJson(
+        catalogEvidenceObject(selection),
+      );
+    } on Object {
+      return null;
+    }
+    final drops = Slot(
+      exerciseId: '',
+      position: 0,
+      workSets: 0,
+      catalog: catalog,
+      targetDrops: _int(side, 'target_drops'),
+    ).plannedDrops;
+    return drops == null ? null : l.slotDropCount(drops);
+  }
+
   /// The fixed target of [metric] beside the repetitions, a load as the day
   /// shows it.
   String? target(String metric) {
@@ -924,6 +1012,22 @@ bool _differ(Object? a, Object? b, Set<String> said) {
         key != 'bindingRevision' &&
         '${a[key]}' != '${b[key]}',
   );
+}
+
+/// Whether the drops of a set differ although both sides read the same.
+bool _dropsHide(
+  CatalogSetEvidence a,
+  CatalogSetEvidence b,
+  List<({String text, String spoken})> x,
+  List<({String text, String spoken})> y,
+) {
+  if ('${a.toJson()['drops']}' == '${b.toJson()['drops']}') return false;
+  if (a.drops.length != b.drops.length) return false;
+  for (var i = 0; i < x.length; i++) {
+    if (_metricsHide(a.drops[i], b.drops[i])) return true;
+  }
+  return '${[for (final drop in x) drop.spoken]}' ==
+      '${[for (final drop in y) drop.spoken]}';
 }
 
 /// Whether a quantity differs although both sides read the same: neither is

@@ -14,60 +14,91 @@ import '../ui/sync_ui_support.dart';
 // narrowest and the usual phone, at both ends of the text sizes, in every
 // language of the app.
 
-final _long = clashesOf(SyncLocalKind.trainingDay, [
-  clashOf(
-    'trainingDay',
-    side({
-      'name': 'Upper body',
-      'focus': 'Chest and shoulders',
-      'scheduled_weekday': 2,
-      'is_active': 1,
-      'notes': 'Start with the heavy sets, then slow down.',
-      'finished_at': 'a',
-    }),
-    side({
-      'name': 'Upper body A',
-      'focus': null,
-      'scheduled_weekday': 3,
-      'is_active': 0,
-      'notes': null,
-      'finished_at': 'b',
-    }),
+final _long = clashesOf(
+  SyncLocalKind.trainingDay,
+  [
+    clashOf(
+      'trainingDay',
+      side({
+        'name': 'Upper body',
+        'focus': 'Chest and shoulders',
+        'scheduled_weekday': 2,
+        'is_active': 1,
+        'notes': 'Start with the heavy sets, then slow down.',
+        'finished_at': 'a',
+      }),
+      side({
+        'name': 'Upper body A',
+        'focus': null,
+        'scheduled_weekday': 3,
+        'is_active': 0,
+        'notes': null,
+        'finished_at': 'b',
+      }),
+    ),
+    clashOf(
+      'workoutSet',
+      setSide('102.5', '12', rir: 2),
+      setSide('97.5', '12', rir: 1, warmup: true, label: 'Left rack'),
+      place: benchPlace(1, name: 'Incline dumbbell bench press'),
+    ),
+    clashOf(
+      'workoutSet',
+      removedSide,
+      setSide('60', '10', number: 12, warmup: true),
+      place: benchPlace(12, name: 'Overhead triceps extension'),
+    ),
+    clashOf(
+      'workoutSet',
+      withDrops(setSide('102.5', '12', number: 13), ['80']),
+      withDrops(setSide('102.5', '12', number: 13), [
+        for (var load = 90; load > 30; load -= 10) '$load.25',
+      ], unit: 'lb'),
+      place: benchPlace(13, name: 'Incline dumbbell bench press'),
+    ),
+    clashOf(
+      'trainingSlot',
+      side({
+        'target_working_sets': 3,
+        'target_drops': 5,
+        'catalog_selection_bytes': selectionOf('Overhead triceps extension'),
+      }),
+      side({
+        'target_working_sets': 4,
+        'target_drops': null,
+        'catalog_selection_bytes': selectionOf('Overhead triceps extension'),
+      }),
+    ),
+    clashOf(
+      'exercise',
+      side({'name': 'Row', 'equip': 'Cable', 'compound': 1}),
+      side({'name': 'Wide row', 'equip': null, 'compound': 0}),
+    ),
+    clashOf('trackingContext', side({'label': 'Tall'}), side({'label': null})),
+    clashOf(
+      'bodyweight',
+      side({'date': '2026-09-23', 'weight_kg': '80.5'}),
+      side({'date': '2026-09-23', 'weight_kg': '81.4'}),
+    ),
+    clashOf(
+      'muscleTarget',
+      side({'muscle': 'shoulders', 'target_sets': 14}),
+      side({'muscle': 'shoulders', 'target_sets': 0}),
+    ),
+    for (final (key, now, yours) in [
+      ('training_rep_entry', 'fixed', 'range'),
+      ('body_style', 'male', 'female'),
+    ])
+      clashOf('setting', side({'value': now}), side({'value': yours}), id: key),
+  ],
+  supersets: (
+    now: const [
+      ['Incline dumbbell bench press', 'Overhead triceps extension', 'Row'],
+      ['Lateral raise', null],
+    ],
+    yours: const [],
   ),
-  clashOf(
-    'workoutSet',
-    setSide('102.5', '12', rir: 2),
-    setSide('97.5', '12', rir: 1, warmup: true, label: 'Left rack'),
-    place: benchPlace(1, name: 'Incline dumbbell bench press'),
-  ),
-  clashOf(
-    'workoutSet',
-    removedSide,
-    setSide('60', '10', number: 12, warmup: true),
-    place: benchPlace(12, name: 'Overhead triceps extension'),
-  ),
-  clashOf(
-    'exercise',
-    side({'name': 'Row', 'equip': 'Cable', 'compound': 1}),
-    side({'name': 'Wide row', 'equip': null, 'compound': 0}),
-  ),
-  clashOf('trackingContext', side({'label': 'Tall'}), side({'label': null})),
-  clashOf(
-    'bodyweight',
-    side({'date': '2026-09-23', 'weight_kg': '80.5'}),
-    side({'date': '2026-09-23', 'weight_kg': '81.4'}),
-  ),
-  clashOf(
-    'muscleTarget',
-    side({'muscle': 'shoulders', 'target_sets': 14}),
-    side({'muscle': 'shoulders', 'target_sets': 0}),
-  ),
-  for (final (key, now, yours) in [
-    ('training_rep_entry', 'fixed', 'range'),
-    ('body_style', 'male', 'female'),
-  ])
-    clashOf('setting', side({'value': now}), side({'value': yours}), id: key),
-]);
+);
 
 void main() {
   setUpAll(preloadAppFonts);
@@ -138,7 +169,7 @@ void main() {
           reason: '$where: $label',
         );
       }
-      final last = find.byKey(const ValueKey('sync-clash-15'));
+      final last = find.byKey(const ValueKey('sync-clash-18'));
       expect(last, findsOneWidget);
       await tester.dragUntilVisible(
         find.text(l.syncClashOther).last,

@@ -60,7 +60,11 @@ void main() {
     String? reps,
     String label = '',
     int position = 0,
+    int? drops,
+    String? superset,
   }) => side({
+    'target_drops': drops,
+    'superset_id': superset,
     'exercise_id': 'bench',
     'position': position,
     'target_working_sets': sets,
@@ -80,6 +84,7 @@ void main() {
       },
     },
   });
+
   SyncClash slot(SyncRowContent now, SyncRowContent yours) =>
       clashOf('trainingSlot', now, yours, place: benchPlace(1));
   SyncClash setting(String key, Object? now, Object? yours) => clashOf(
@@ -196,6 +201,47 @@ void main() {
         'Bench press, set 1: +',
         'Bench press, set 1: Removed | Values unavailable',
       ],
+    ),
+    // Drops, as History writes them.
+    (
+      'drops that differ stand after the set, alike ones do not',
+      [
+        set(
+          withDrops(setSide('60', '8'), ['47.5', '37.5']),
+          withDrops(setSide('60', '8'), ['47.5']),
+        ),
+        set(
+          withDrops(setSide('71', '8', number: 2), ['47.5']),
+          withDrops(setSide('61', '8', number: 2), ['47.5']),
+          number: 2,
+        ),
+        set(
+          setSide('60', '8', number: 3),
+          withDrops(setSide('60', '8', number: 3), ['105'], unit: 'lb'),
+          number: 3,
+        ),
+        set(
+          removedSide,
+          withDrops(setSide('60', '8', number: 4), ['47.5']),
+          number: 4,
+        ),
+      ],
+      [
+        'Bench press, set 1: 60 kg × 8 ↓47.5×7 ↓37.5×7 | 60 kg × 8 ↓47.5×7',
+        'Bench press, set 2: 71 kg × 8 | 61 kg × 8',
+        'Bench press, set 3: 60 kg × 8 | 60 kg × 8 ↓105 lb × 7',
+        'Bench press, set 4: Removed | 60 kg × 8 ↓47.5×7',
+      ],
+    ),
+    (
+      'drops that differ and read the same',
+      [
+        set(
+          withDrops(setSide('60', '8'), ['a'], state: 'invalid'),
+          withDrops(setSide('60', '8'), ['b'], state: 'invalid'),
+        ),
+      ],
+      ['Bench press, set 1: +'],
     ),
     // A workout's own fields.
     (
@@ -318,6 +364,25 @@ void main() {
         'Bench press: +',
         'Exercise: Bench press · 3×8–12 | Row · 3×8–12',
       ],
+    ),
+    (
+      'an item\'s planned drops; a number that plans none is other details',
+      [
+        slot(item(drops: 2), item(drops: 1)),
+        slot(item(), item(drops: 3)),
+        slot(item(), item(drops: 9)),
+      ],
+      [
+        'Bench press: 3×8–12 · 2 drops | 3×8–12 · 1 drop',
+        'Bench press: 3×8–12 · Drops after the last set: Not set | '
+            '3×8–12 · 3 drops',
+        'Bench press: +',
+      ],
+    ),
+    (
+      'a superset ID the record has no line for',
+      [slot(item(), item(superset: 'x'))],
+      ['Bench press: +'],
     ),
     // A custom exercise and its setups.
     (
@@ -482,6 +547,65 @@ void main() {
   ]) {
     test('A4 A5 $name', () => expect(lines(rows), expected));
   }
+
+  test('A11 a screen reader hears each drop in words', () {
+    final line = syncClashLines(
+      clashesOf(SyncLocalKind.workout, [
+        set(
+          setSide('60', '8'),
+          withDrops(setSide('60', '8'), ['47.5', '47.5', '4']),
+        ),
+      ]),
+      l: l,
+      units: UnitService(),
+      muscle: (key) => key,
+    ).single;
+    expect(line.yours, '60 kg × 8 ↓47.5×7 ↓47.5×7 ↓4×7');
+    expect(
+      line.spoken(line.yours!),
+      '60 kg × 8, drop 47.5 kg × 7, drop 47.5 kg × 7, drop 4 kg × 7',
+    );
+    expect(line.spoken(line.now!), '60 kg × 8');
+  });
+
+  test('A11 every superset of each side stands on one line', () {
+    String said(SyncSupersets supersets) =>
+        '${syncClashLines(
+          SyncRecordClashes(
+            collection: SyncCollection.splits,
+            wireId: 'day',
+            local: const SyncLocalRecord(SyncLocalKind.trainingDay, 'day'),
+            rows: [slot(item(superset: 'a'), item(superset: 'b'))],
+            returns: const {},
+            recordRemoved: false,
+            supersets: supersets,
+          ),
+          l: l,
+          units: UnitService(),
+          muscle: (key) => key,
+        ).single}';
+    expect(
+      said((
+        now: [
+          ['Row', 'Curl'],
+          ['Fly', null],
+        ],
+        yours: [],
+      )),
+      'Superset: Row, Curl · Fly, Exercise unavailable | None',
+    );
+    expect(
+      said((
+        now: [
+          ['Row', 'Row'],
+        ],
+        yours: [
+          ['Row', 'Row'],
+        ],
+      )),
+      'Superset: +',
+    );
+  });
 
   test('A11 weights are as the screen behind the sheet shows them: a set as '
       'it is stored, a weigh-in and an item in the user\'s unit', () async {
