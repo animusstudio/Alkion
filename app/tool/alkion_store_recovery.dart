@@ -2235,6 +2235,7 @@ Future<Map<String, Object?>> qualifyStore(
     final fixture = await Directory(p.join(output.path, mode)).create();
     final opened = await syntheticStore(fixture);
     final profile = opened.profile, path = opened.path;
+    final committed = await opened.inventory();
     if (mode == 'missing-wal') {
       final mainBeforeClose = File(path).readAsBytesSync();
       require(
@@ -2258,6 +2259,14 @@ Future<Map<String, Object?>> qualifyStore(
         await File('$path${entry.key}').writeAsBytes(entry.value, flush: true);
       }
       if (mode == 'partial-wal') {
+        // The log holds one save, the changed version, in one frame. Without
+        // that frame's last byte SQLite has no commit for it.
+        final log = ByteData.sublistView(saved['-wal']!);
+        require(
+          log.lengthInBytes == 32 + 24 + log.getUint32(8, Endian.big) &&
+              log.getUint32(32 + 4, Endian.big) != 0,
+          'Partial-WAL fixture is not one committed frame',
+        );
         await File('$path-wal').writeAsBytes(
           saved['-wal']!.sublist(0, saved['-wal']!.length - 1),
           flush: true,
@@ -2270,12 +2279,23 @@ Future<Map<String, Object?>> qualifyStore(
       }
     }
     final before = artifactBytes(path);
+    if (mode == 'partial-wal') {
+      // The previous commit is the store as it was closed. `unknown-wal`
+      // refuses the complete log, so opening shows that its save is gone.
+      final reopened = await reopenTwice(fixture);
+      require(
+        inventoryDigest(committed) == inventoryDigest(reopened),
+        'Partial WAL did not open at the previous commit',
+      );
+      cases[mode] = {'status': 'PASS', 'before': before, 'inventory': reopened};
+      continue;
+    }
     await expectFailure(
       () => LocalStore.open(
         profile: profile,
         expectedProfileId: profile.profileId,
       ),
-      category: mode == 'partial-wal' || mode == 'corrupt-wal'
+      category: mode == 'corrupt-wal'
           ? 'corrupt_wal_preserved'
           : 'unknown_schema_preserved',
     );

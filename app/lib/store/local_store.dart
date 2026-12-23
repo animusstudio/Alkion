@@ -758,6 +758,13 @@ final class LocalStore implements LocalDatabase {
         .toString();
   }
 
+  /// Refuses a WAL in which a committed save is damaged. SQLite itself would
+  /// stop at the damaged frame and silently drop the saves from there on.
+  ///
+  /// What SQLite never committed is not damage: the rest of an older cycle, a
+  /// last frame that is incomplete (the size limit cut the file, or the app
+  /// was stopped while appending) and the frames of a save that was rolled
+  /// back or never finished, whose checksums can be wrong.
   static void _validateWal(File file) {
     if (!file.existsSync() || file.lengthSync() == 0) {
       return;
@@ -773,8 +780,7 @@ final class LocalStore implements LocalDatabase {
         data.getUint32(4, Endian.big) != 3007000 ||
         page < 512 ||
         page > 65536 ||
-        (page & (page - 1)) != 0 ||
-        (bytes.length - 32) % (page + 24) != 0) {
+        (page & (page - 1)) != 0) {
       throw const StoreException('corrupt_wal_preserved');
     }
     final endian = magic == 0x377f0682 ? Endian.little : Endian.big;
@@ -791,7 +797,9 @@ final class LocalStore implements LocalDatabase {
         second != data.getUint32(28, Endian.big)) {
       throw const StoreException('corrupt_wal_preserved');
     }
-    for (var offset = 32; offset < bytes.length; offset += page + 24) {
+    final frame = page + 24;
+    var unfinished = false;
+    for (var offset = 32; offset + frame <= bytes.length; offset += frame) {
       if (data.getUint32(offset + 8, Endian.big) !=
               data.getUint32(16, Endian.big) ||
           data.getUint32(offset + 12, Endian.big) !=
@@ -799,16 +807,22 @@ final class LocalStore implements LocalDatabase {
         // SQLite resets the salts when reusing a checkpointed WAL, and need not
         // truncate its older physical tail. That tail is outside this cycle.
         // A rolled-back cycle may have no commit; native copied-WAL inspection
-        // then observes the checkpointed main. Current-salt damage still fails.
+        // then observes the checkpointed main.
         return;
       }
-      if (data.getUint32(offset, Endian.big) == 0) {
-        throw const StoreException('corrupt_wal_preserved');
+      if (!unfinished) {
+        if (data.getUint32(offset, Endian.big) == 0) {
+          throw const StoreException('corrupt_wal_preserved');
+        }
+        checksum(offset, 8);
+        checksum(offset + 24, page);
+        unfinished =
+            first != data.getUint32(offset + 16, Endian.big) ||
+            second != data.getUint32(offset + 20, Endian.big);
       }
-      checksum(offset, 8);
-      checksum(offset + 24, page);
-      if (first != data.getUint32(offset + 16, Endian.big) ||
-          second != data.getUint32(offset + 20, Endian.big)) {
+      // A commit at or behind the first wrong checksum: a save that was
+      // committed is damaged, not one that was left unfinished.
+      if (unfinished && data.getUint32(offset + 4, Endian.big) != 0) {
         throw const StoreException('corrupt_wal_preserved');
       }
     }

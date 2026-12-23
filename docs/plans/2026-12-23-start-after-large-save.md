@@ -63,7 +63,7 @@ The size limit itself, checkpoint timing, automatic repair, new wording for the 
 | Task | State |
 | --- | --- |
 | T1 design review of the rules | Done 2026-12-23: R3 rewritten, A3 and A5-A9 added |
-| T2 `_validateWal`, tests, `storage.md`, the `partial-wal` case of `tool/alkion_store_recovery.dart` | Open |
+| T2 `_validateWal`, tests, `storage.md`, the `partial-wal` case of `tool/alkion_store_recovery.dart` | Done 2026-12-23 |
 | T3 final review of the change | Open |
 
 ## Acceptance
