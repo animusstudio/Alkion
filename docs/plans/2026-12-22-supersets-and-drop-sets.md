@@ -167,11 +167,13 @@ superset past that section does the same harm. Third look, at the changes of `24
 | T4 Day editor and day view | Done | `0b50924b` to `664993b2`, fixes to `fe8ded67` | FINDINGS (2 minor) on `664993b2`; fixed and checked. Later found while building T3: a superset did not move up past one exercise; fixed in `d7689ce9`, `2f37f988` |
 | T5 History, summary, export | Done | `37ccda15` to `1a598eec`, fixes in `5a347d5f` | FINDINGS (2 minor) on `1a598eec`; fixed and checked |
 | T6 Sync | Done | `ad0f9fc5`, `89a58889`, fixes in `06ce2f97` | FINDINGS (3 minor) on `89a58889`; fixed and checked |
-| T7 Records and the phone | Records in work | | |
+| T7 Records and the phone | Records done; the phone waits for the owner | `1ce25646` and later | |
 
 Baseline run (A19), 2026-12-23: the sync code of `390fd3f8` kept the new day and workouts aside
 whole, marked `unknownBody`, and synced the other records; a plain workout that names the day
 waited. The same store opened by `89a58889` then took both in.
 
-Next: the integrated checks, the final review, then the owner's word on publishing and on a phone build. No build goes out before T6: until then a workout with drops
+Integrated checks at `aa7a70db`: all PASS, figures in the [acceptance](../alkion/acceptance.md).
+
+Next: the final review, then the owner's word on publishing and on a phone build. No build goes out before T6: until then a workout with drops
 does not open on a second device.
