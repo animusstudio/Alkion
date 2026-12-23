@@ -271,6 +271,7 @@ class ProfileScreen extends StatefulWidget {
     this.auth,
     @visibleForTesting this.statSessions,
     @visibleForTesting this.statBodyweight,
+    @visibleForTesting this.exportDelivery,
   });
 
   /// Kept for the shell's call; Profile draws no back control of its own.
@@ -282,6 +283,9 @@ class ProfileScreen extends StatefulWidget {
   final Stream<List<HistorySessionRow>>? statSessions;
   final Stream<List<BodyweightEntry>>? statBodyweight;
 
+  /// Replaces the platform's delivery of an exported file.
+  final ExportDelivery? exportDelivery;
+
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
@@ -292,7 +296,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late final TextEditingController _nameCtrl;
 
   // Data export state
-  bool _exportingHistory = false;
+  HistoryFileFormat? _exporting;
+  bool _pickingExportRange = false;
 
   // Update-check state (Android only).
 
@@ -477,7 +482,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await context.read<UnitService>().flushPersistence();
   }
 
-  Future<void> _exportHistory() async {
+  Future<void> _exportHistory(HistoryFileFormat format) async {
+    // One export at a time, also before the date picker is up.
+    if (_pickingExportRange || _exporting != null) return;
+    _pickingExportRange = true;
+    final DateTimeRange? range;
+    try {
+      range = await _pickExportRange();
+    } finally {
+      _pickingExportRange = false;
+    }
+    if (range == null || !mounted) {
+      return;
+    }
+
+    setState(() => _exporting = format);
+    try {
+      await _flushBoundary();
+      if (!mounted) {
+        return;
+      }
+      final result = await ExportService(
+        context.read<LocalDatabase>(),
+        delivery: widget.exportDelivery,
+      ).exportHistory(from: range.start, to: range.end, format: format);
+      if (mounted) {
+        await _reportExport(result);
+      }
+    } catch (e) {
+      if (mounted) {
+        await _exportError(e);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _exporting = null);
+      }
+    }
+  }
+
+  Future<DateTimeRange?> _pickExportRange() async {
     // Earliest session date bounds the picker; fall back to one year back.
     final row = await context.read<LocalDatabase>().getOptional(
       'SELECT MIN(date) AS d FROM sessions',
@@ -490,40 +533,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
       first = now;
     }
     if (!mounted) {
-      return;
+      return null;
     }
 
-    final range = await showDateRangePicker(
+    return showDateRangePicker(
       context: context,
       firstDate: first,
       lastDate: now,
       initialDateRange: DateTimeRange(start: first, end: now),
     );
-    if (range == null || !mounted) {
-      return;
-    }
-
-    setState(() => _exportingHistory = true);
-    try {
-      await _flushBoundary();
-      if (!mounted) {
-        return;
-      }
-      final result = await ExportService(
-        context.read<LocalDatabase>(),
-      ).exportHistory(from: range.start, to: range.end);
-      if (mounted) {
-        await _reportExport(result);
-      }
-    } catch (e) {
-      if (mounted) {
-        await _exportError(e);
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _exportingHistory = false);
-      }
-    }
   }
 
   Future<void> _reportExport(ExportResult result) async {
@@ -772,8 +790,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 key: const Key('profile-export'),
                 title: l.exportHistory,
                 sub: l.exportHistorySub,
-                trailing: _exportingHistory ? const RowSpinner() : null,
-                onTap: _exportingHistory ? null : _exportHistory,
+                trailing: _exporting == HistoryFileFormat.json
+                    ? const RowSpinner()
+                    : null,
+                onTap: _exporting != null
+                    ? null
+                    : () => _exportHistory(HistoryFileFormat.json),
+              ),
+              ProfileRow(
+                key: const Key('profile-export-csv'),
+                title: l.exportSpreadsheet,
+                sub: l.exportSpreadsheetSub,
+                trailing: _exporting == HistoryFileFormat.csv
+                    ? const RowSpinner()
+                    : null,
+                onTap: _exporting != null
+                    ? null
+                    : () => _exportHistory(HistoryFileFormat.csv),
               ),
             ],
           ),

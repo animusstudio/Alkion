@@ -9,6 +9,7 @@ import 'package:alkion/domain/evidence.dart';
 import 'package:alkion/domain/local_action.dart';
 import 'package:alkion/export/alkion_exports.dart';
 import 'package:alkion/export/export_service.dart';
+import 'package:alkion/export/history_csv.dart';
 import 'package:alkion/files/document_access.dart';
 import 'package:alkion/store/local_store.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -286,6 +287,226 @@ void main() {
     },
   );
 
+  group('spreadsheet', () {
+    late StoreHarness h;
+    late CatalogOwnedSelection curl, press;
+    setUp(() async {
+      h = await StoreHarness.open('export-csv');
+      final bundle = syntheticCatalogBundle();
+      curl = await seedCatalogExercise(h.store, bundle, SyntheticVariant.curl);
+      press = await seedCatalogExercise(
+        h.store,
+        bundle,
+        SyntheticVariant.standingPress,
+      );
+    });
+    tearDown(() => h.close());
+
+    Future<List<String>> csv() async => _csvLines(
+      (await ExportService(h.store).historyBytes(
+        from: '2026-01-01',
+        to: '2026-12-31',
+        format: HistoryFileFormat.csv,
+      ))!,
+    );
+    Future<void> note(String id, String text) => h.store.writeTransaction(
+      (tx) => tx.execute('UPDATE sessions SET notes=? WHERE id=?', [text, id]),
+    );
+
+    test(
+      'the columns, a byte order mark, CRLF and a file named .csv',
+      () async {
+        await finishCatalogWorkout(h.store, 'w', DateTime(2026, 12, 7), [
+          (curl, '60', '8', false),
+        ]);
+        expect(await csv(), [
+          _header,
+          '2026-12-07,Synthetic,Neutral dumbbell curl,,,1,working,60,kg,'
+              'reported_mass,8,,,,,2,50,',
+        ]);
+        final out = await Directory.systemTemp.createTemp('alkion-export-csv-');
+        try {
+          final saved =
+              await ExportService(
+                h.store,
+                delivery: DirectoryExportDelivery(out),
+              ).exportHistory(
+                from: DateTime(2026),
+                to: DateTime(2026, 12, 31),
+                format: HistoryFileFormat.csv,
+              );
+          expect(
+            saved.path,
+            matches(r'alkion-history-2026-01-01_2026-12-31-\d{8}T\d{6}Z\.csv$'),
+          );
+        } finally {
+          await out.delete(recursive: true);
+        }
+      },
+    );
+
+    test('a load stays as recorded in its own unit, kg or lb', () async {
+      await finishCatalogWorkout(h.store, 'w', DateTime(2026, 12, 7), [
+        (curl, '62.50', '8', false),
+      ]);
+      final sessions = SessionRepository.local(h.store);
+      final first = (await sessions.setsForSession('w')).first;
+      await sessions.preloadCatalogDependencies(curl.selection);
+      await sessions.commitPrepared(
+        sessions.prepareCatalogSetAdd(
+          sessionId: 'w',
+          workoutRevision: first.workoutRevision!,
+          evidence: CatalogSetEvidence(
+            selection: curl.selection,
+            metrics: loadAndReps('135', '5', unit: 'lb'),
+          ),
+          blockId: first.blockId!,
+        ),
+      );
+      final lines = await csv();
+      expect(lines[1], contains(',1,working,62.50,kg,reported_mass,8,'));
+      expect(lines[2], contains(',2,working,135,lb,reported_mass,5,'));
+    });
+
+    test('drops follow their set with its number, a warm-up says so, and '
+        'sets count per exercise over the workout', () async {
+      await finishCatalogWorkout(
+        h.store,
+        'w',
+        DateTime(2026, 12, 7),
+        [
+          (curl, '20', '10', true),
+          (press, '40', '10', false),
+          (curl, '60', '8', false),
+        ],
+        drops: const {
+          2: [('47.5', '8'), ('37.5', '7')],
+        },
+        supersets: {curl.exercise.id: 'x', press.exercise.id: 'x'},
+      );
+      // exercise, superset, set, type, load, reps, rir
+      expect(
+        [
+          for (final line in (await csv()).skip(1))
+            [
+              for (final i in const [2, 4, 5, 6, 7, 10, 15]) line.split(',')[i],
+            ].join('|'),
+        ],
+        [
+          'Neutral dumbbell curl|1|1|warmup|20|10|',
+          '${press.selection.displayLabel}|1|1|working|40|10|2',
+          'Neutral dumbbell curl|1|2|working|60|8|2',
+          'Neutral dumbbell curl|1|2|drop|47.5|8|',
+          'Neutral dumbbell curl|1|2|drop|37.5|7|',
+        ],
+      );
+    });
+
+    test('a set without catalog data gives its weight and reps, and what is '
+        'unknown stays empty', () async {
+      // Rows without catalog bytes, on purpose.
+      await seedStoredRows(h.store, richData(withoutSet5: true));
+      await seedStoredRows(h.store, fixtureData(seams));
+      final rows = [for (final l in (await csv()).skip(1)) l.split(',')];
+      final known = rows.singleWhere((r) => r[7] == '80.125000000000000001');
+      expect(known.sublist(8, 10), ['kg', '']);
+      final unknown = rows.where((r) => r[7].isEmpty).toList();
+      expect(unknown, hasLength(2));
+      for (final r in unknown) {
+        expect(r.sublist(8, 10), ['', '']);
+      }
+      for (final r in rows) {
+        expect(r.sublist(11, 15), ['', '', '', '']);
+      }
+    });
+
+    test('each workout carries its own notes, which the JSON export leaves '
+        'out', () async {
+      await finishCatalogWorkout(h.store, 'b', DateTime(2026, 12, 9), [
+        (curl, '60', '8', false),
+      ]);
+      await finishCatalogWorkout(h.store, 'a', DateTime(2026, 12, 7), [
+        (curl, '60', '8', false),
+      ]);
+      await note('a', 'first');
+      await note('b', 'second, "slow"\nnext line');
+      final lines = await csv();
+      expect(lines[1], startsWith('2026-12-07,'));
+      expect(lines[1], endsWith(',50,first'));
+      expect(lines[2], startsWith('2026-12-09,'));
+      expect(lines[2], endsWith(',50,"second, ""slow""\nnext line"'));
+      final json = utf8.decode(
+        (await ExportService(
+          h.store,
+        ).historyBytes(from: '2026-12-01', to: '2026-12-31'))!,
+      );
+      expect(json, isNot(contains('notes')));
+      expect(json, isNot(contains('second')));
+    });
+
+    test('workouts without a set leave nothing to save', () {
+      final document = _oneSet();
+      ((document['sessions'] as List).single as Map)['exercises'] = const [];
+      expect(historyCsvBytes(document, [null]), isNull);
+    });
+
+    test('commas, quotes and line breaks are quoted', () {
+      final lines = _csvLines(
+        historyCsvBytes(_oneSet(label: 'Legs, heavy', name: 'The "big" one'), [
+          'one\r\ntwo',
+        ])!,
+      );
+      expect(
+        lines.skip(1).join('\r\n'),
+        '2026-12-07,"Legs, heavy","The ""big"" one",,,1,,,,,,,,,,,,"one\r\ntwo"',
+      );
+    });
+
+    test('text that reads as a formula gets an apostrophe, a number does '
+        'not', () {
+      for (final start in ['=', '+', '-', '@', '\t', '\r']) {
+        final text = utf8.decode(
+          historyCsvBytes(_oneSet(name: '${start}x'), [null])!,
+        );
+        expect(text, contains("'${start}x"), reason: start);
+      }
+      final lines = _csvLines(
+        historyCsvBytes(
+          _oneSet(
+            set: {
+              'weight_kg': {'value': '-5', 'state': 'valid'},
+            },
+          ),
+          ['=1+1'],
+        )!,
+      );
+      expect(lines[1], "2026-12-07,Legs,Squat,,,1,,-5,kg,,,,,,,,,'=1+1");
+    });
+
+    test('duration and distance carry their units, and accents survive', () {
+      Map<String, Object?> metric(String raw, String unit) => {
+        'state': 'valid',
+        'raw': raw,
+        'unit': unit,
+      };
+      final lines = _csvLines(
+        historyCsvBytes(
+          _oneSet(
+            name: 'Développé',
+            set: {
+              'measurements': {
+                'duration': metric('90', 's'),
+                'distance': metric('400', 'm'),
+              },
+            },
+          ),
+          [null],
+        )!,
+      );
+      expect(lines[1], '2026-12-07,Legs,Développé,,,1,,,,,,90,s,400,m,,,');
+    });
+  });
+
   group('supersets and drop sets S15', () {
     late StoreHarness h;
     late CatalogOwnedSelection curl, press;
@@ -369,6 +590,40 @@ void main() {
     });
   });
 }
+
+const _header =
+    'date,workout,exercise,setup,superset,set,type,load,load_unit,'
+    'load_convention,reps,duration,duration_unit,distance,distance_unit,rir,'
+    'workout_minutes,workout_notes';
+
+/// The lines of [bytes] after the byte order mark, without the last CRLF.
+List<String> _csvLines(Uint8List bytes) {
+  expect(bytes.take(3), [0xEF, 0xBB, 0xBF]);
+  final text = utf8.decode(bytes.sublist(3));
+  expect(text, endsWith('\r\n'));
+  return text.substring(0, text.length - 2).split('\r\n');
+}
+
+/// A document of one session with one set, as `buildHistoryExport` shapes it.
+Map<String, Object?> _oneSet({
+  String label = 'Legs',
+  String name = 'Squat',
+  Map<String, Object?> set = const {},
+}) => {
+  'sessions': [
+    {
+      'date': '2026-12-07',
+      'label': label,
+      'duration_min': {'value': null, 'state': 'unavailable'},
+      'exercises': [
+        {
+          'name': name,
+          'sets': [set],
+        },
+      ],
+    },
+  ],
+};
 
 /// The export of one plain workout, from the exporter before drops and
 /// supersets existed.

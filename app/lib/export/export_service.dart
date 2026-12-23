@@ -15,6 +15,7 @@ import '../identity/directory_durability.dart';
 import '../store/local_store.dart';
 import 'alkion_exports.dart';
 import 'exclusive_publish.dart';
+import 'history_csv.dart';
 
 enum ExportOutcome { shared, saved, providerVerified, cancelled, empty }
 
@@ -23,6 +24,15 @@ class ExportResult {
   final ExportOutcome outcome;
   final String? path;
 }
+
+/// The two files the history export writes; the name is the extension.
+enum HistoryFileFormat { json, csv }
+
+String _mimeType(String filename) => filename.endsWith('.json')
+    ? 'application/json'
+    : filename.endsWith('.csv')
+    ? 'text/csv'
+    : 'application/octet-stream';
 
 /// Where finished export bytes go. Delivery never alters the bytes.
 abstract interface class ExportDelivery {
@@ -90,7 +100,10 @@ final class PlatformExportDelivery implements ExportDelivery {
     await SharePlus.instance.share(
       ShareParams(
         files: [
-          XFile(p.join(directory.path, filename), mimeType: 'application/json'),
+          XFile(
+            p.join(directory.path, filename),
+            mimeType: _mimeType(filename),
+          ),
         ],
       ),
     );
@@ -134,9 +147,7 @@ final class DocumentExportDelivery implements ExportDelivery {
       File(local.path!),
       filename: filename,
       maxBytes: max(bytes.length, 1),
-      mimeType: filename.endsWith('.json')
-          ? 'application/json'
-          : 'application/octet-stream',
+      mimeType: _mimeType(filename),
     );
     if (saved == null) return ExportResult(ExportOutcome.cancelled, local.path);
     if (saved.readback.length != bytes.length ||
@@ -161,30 +172,45 @@ class ExportService {
   final LocalDatabase database;
   final ExportDelivery delivery;
 
-  Future<Uint8List?> historyBytes({required String from, required String to}) {
+  Future<Uint8List?> historyBytes({
+    required String from,
+    required String to,
+    HistoryFileFormat format = HistoryFileFormat.json,
+  }) {
     final at = OperationInstant.now().text;
     return database.readTransaction((tx) async {
+      final notes = <String?>[];
       final document = await buildHistoryExport(
         tx,
         from: from,
         to: to,
         exportedAt: at,
+        notes: notes,
       );
-      return document == null ? null : exportBytes(document);
+      if (document == null) return null;
+      return switch (format) {
+        HistoryFileFormat.json => exportBytes(document),
+        HistoryFileFormat.csv => historyCsvBytes(document, notes),
+      };
     });
   }
 
   Future<ExportResult> exportHistory({
     required DateTime from,
     required DateTime to,
+    HistoryFileFormat format = HistoryFileFormat.json,
   }) async {
     String day(DateTime t) =>
         '${t.year.toString().padLeft(4, '0')}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
-    final bytes = await historyBytes(from: day(from), to: day(to));
+    final bytes = await historyBytes(
+      from: day(from),
+      to: day(to),
+      format: format,
+    );
     if (bytes == null) return const ExportResult(ExportOutcome.empty);
     return delivery.deliver(
       bytes,
-      'alkion-history-${day(from)}_${day(to)}-${_stamp(OperationInstant.now().text)}Z.json',
+      'alkion-history-${day(from)}_${day(to)}-${_stamp(OperationInstant.now().text)}Z.${format.name}',
     );
   }
 }
