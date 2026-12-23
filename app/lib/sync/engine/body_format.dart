@@ -150,7 +150,7 @@ abstract interface class SyncIds<D> {
 
 /// One row a record is built from, for [SyncBodyFormat.returnRows].
 final class SyncRowReturn {
-  const SyncRowReturn(this.row, this.to);
+  const SyncRowReturn(this.row, this.to, {this.superset});
 
   /// The row's current revision.
   final LocalRevision row;
@@ -158,6 +158,10 @@ final class SyncRowReturn {
   /// The earlier revision whose content the row takes again; null for a row
   /// that stays as it is and is only compared.
   final int? to;
+
+  /// The `superset_id` the row is given, whatever [to] held; null to leave
+  /// it. It is the one field that a row without [to] may change.
+  final ({String? id})? superset;
 }
 
 /// How [SyncBodyFormat.returnRows] ended. Only [done] wrote something.
@@ -267,7 +271,8 @@ abstract interface class SyncBodyFormat<D> {
   /// with a [SyncRowReturn.to] takes the content and the deletion it had at
   /// that revision. [rows] names every row of the record at its current
   /// revision; when the store holds one of them at another, nothing is
-  /// written. No row without a [SyncRowReturn.to] changes its content.
+  /// written. A row without a [SyncRowReturn.to] changes nothing but its
+  /// [SyncRowReturn.superset].
   /// Called outside any storage transaction.
   Future<SyncReturnOutcome> returnRows(
     String localId,
