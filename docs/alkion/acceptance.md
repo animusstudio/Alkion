@@ -6,6 +6,21 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Four small features before launch: host and emulator checks, 2026-12-23
+
+[Plan](../plans/2026-12-23-small-features.md) T1 to T4, branch `feat/small-features-20261223`
+(baseline `51489ba8`, code `7b6a7a69`): the screen stays on during a workout, the history as a
+spreadsheet, how long ago each muscle was trained, and the last year as a grid of days.
+
+- `analyze` and `format`: clean. The l10n, boundary, shell, theme, settings, util, Progress, Profile,
+  training preferences and export tests: 1,046 passed, 2 skipped.
+- Review found that Progress kept calling yesterday "Today" when the app came back on another day;
+  fixed, with a test that fails without the fix.
+- Android 16 emulator, debug build, screen timeout 15 s: the screen went off on Today and stayed on
+  for 28 s with a workout open; the window flag ended when the workout was minimized and came back
+  when it was reopened. A recreated activity was checked by reading only.
+- Not checked on a phone, nor the Android save picker with `text/csv`.
+
 ## One new body figure in every build: host checks, 2026-12-23
 
 [Plan](../plans/2026-12-23-body-figure-replacement.md) T1 to T4, branch

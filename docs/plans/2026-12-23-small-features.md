@@ -1,6 +1,7 @@
 # Four small features before launch
 
-Date: 2026-12-23. Lane: **Standard**. Status: **Approved** by the owner on 2026-12-23.
+Date: 2026-12-23. Lane: **Standard**. Status: **Done** 2026-12-23, approved by
+the owner the same day.
 Parent: [development](../alkion/development.md).
 Related: [History and Progress UI](2026-12-11-history-progress-ui.md) (the line rules),
 [live workout usability](2026-12-18-live-workout-usability.md).
@@ -81,10 +82,10 @@ keeping the screen on in other screens, iOS work.
 | Task | Owned files | State |
 | --- | --- | --- |
 | T0 plan, all new strings in four languages | this file, `lib/l10n/*.arb` | Done |
-| T1 | `util/keep_screen_on.dart`, `KeepScreenOn.kt`, `AlkionRuntime.kt`, settings, preferences sheet, shell | Open |
-| T2 | `export/`, `ui/profile_screen.dart` | Open |
-| T3, T4 | `ui/progress_*.dart`, `data/` reads for Progress | Open |
-| T5 integration, checks, pictures | – | Open |
+| T1 | `util/keep_screen_on.dart`, `KeepScreenOn.kt`, `AlkionRuntime.kt`, settings, preferences sheet, shell | Done |
+| T2 | `export/`, `ui/profile_screen.dart` | Done |
+| T3, T4 | `ui/progress_*.dart`, `data/` reads for Progress | Done |
+| T5 integration, checks, pictures | – | Done |
 
 ## Checks
 
