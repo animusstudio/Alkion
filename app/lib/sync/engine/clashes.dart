@@ -87,6 +87,11 @@ final class SyncClash {
   final SyncRowPlace place;
 }
 
+/// The supersets of a day or workout, each the names of its exercises in
+/// their order (null for one the store has no name for): [now] as the phone
+/// shows them, [yours] as they are once the user's values are back.
+typedef SyncSupersets = ({List<List<String?>> now, List<List<String?>> yours});
+
 /// What one record lost to the server's current version of it.
 final class SyncRecordClashes {
   const SyncRecordClashes({
@@ -98,6 +103,7 @@ final class SyncRecordClashes {
     required this.recordRemoved,
     this.since,
     this.current = const [],
+    this.supersets,
   });
   final SyncCollection collection;
   final String wireId;
@@ -107,7 +113,8 @@ final class SyncRecordClashes {
   final List<SyncClash> rows;
 
   /// Every row Use mine writes, with the revision it goes back to: those of
-  /// [rows], and with [recordRemoved] every row that removal took.
+  /// [rows], with [recordRemoved] every row that removal took, and a row
+  /// whose superset ID alone differs while the supersets are the same.
   final Map<LocalRevision, int> returns;
 
   /// The server's version deleted a record that was edited here: it comes
@@ -120,6 +127,10 @@ final class SyncRecordClashes {
   /// Every stored row of the record at the revision this was worked out
   /// from: what a return compares before it writes.
   final List<LocalRevision> current;
+
+  /// The record's supersets when Use mine changes them. A row's
+  /// `superset_id` says nothing on its own: `changed` names it only then.
+  final SyncSupersets? supersets;
 
   /// Whether [other] names the same revisions on both sides, so an answer
   /// to one is an answer to the other.
@@ -233,21 +244,98 @@ Future<SyncRecordClashes?> recordClashes(
     );
   }
   if (rows.isEmpty) return null;
+  final returns = {
+    if (removed)
+      for (final row in written)
+        if (row.removed) row.row: row.previous,
+    for (final clash in rows) clash.row: clash.yours.revision,
+  };
+  final (listed, supersets) = await _withSupersets(
+    sync,
+    current,
+    returns,
+    rows,
+  );
+  if (listed.isEmpty) return null;
   return SyncRecordClashes(
     collection: state.collection,
     wireId: state.wireId,
     local: local,
-    rows: List.unmodifiable(rows),
-    returns: Map.unmodifiable({
-      if (removed)
-        for (final row in written)
-          if (row.removed) row.row: row.previous,
-      for (final clash in rows) clash.row: clash.yours.revision,
-    }),
+    rows: List.unmodifiable(listed),
+    returns: Map.unmodifiable(returns),
     recordRemoved: removed,
     since: state.settledAt,
     current: current,
+    supersets: supersets,
   );
+}
+
+const _superset = 'superset_id';
+
+/// The supersets of the record of [current] now and after [returns], when
+/// they differ, and [rows] as they are listed for it. A shared ID means
+/// something only through the exercises it joins (supersets S3), so two
+/// phones that joined the same ones, or an ID that joins none, differ in
+/// nothing: `superset_id` then leaves `changed`, and a row with nothing else
+/// the list. [returns] keeps such a row, or a partner that goes back would
+/// be left alone.
+Future<(List<SyncClash>, SyncSupersets?)> _withSupersets(
+  SyncStorageReader sync,
+  List<LocalRevision> current,
+  Map<LocalRevision, int> returns,
+  List<SyncClash> rows,
+) async {
+  if (!rows.any(
+    (clash) =>
+        clash.now.fields[_superset] != null ||
+        clash.yours.fields[_superset] != null,
+  )) {
+    return (rows, null);
+  }
+  final now = <(String, SyncRowContent)>[],
+      yours = <(String, SyncRowContent)>[];
+  for (final row in current) {
+    if (row.kind != 'trainingSlot' && row.kind != 'workoutSet') continue;
+    final here = await sync.contentOf(row);
+    final to = returns[row];
+    final back = to == null
+        ? here
+        : await sync.contentOf(LocalRevision(row.kind, row.id, to));
+    // Not to be told: each row then says what it holds.
+    if (here == null || back == null) return (rows, null);
+    now.add((row.id, here));
+    yours.add((row.id, back));
+  }
+  final before = sync.supersetsOf(now), after = sync.supersetsOf(yours);
+  String joined(List<List<(String, Object?)>> supersets) => [
+    for (final blocks in supersets) [for (final (block, _) in blocks) block],
+  ].toString();
+  if (joined(before) == joined(after)) {
+    return (
+      [
+        for (final clash in rows)
+          if (!clash.changed.contains(_superset))
+            clash
+          else if (clash.changed.length > 1)
+            SyncClash(
+              row: clash.row,
+              now: clash.now,
+              yours: clash.yours,
+              changed: {...clash.changed}..remove(_superset),
+              place: clash.place,
+            ),
+      ],
+      null,
+    );
+  }
+  final names = (await sync.placeOf(current.first, [
+    for (final (_, content) in [...now, ...yours]) content,
+  ])).exercises;
+  List<List<String?>> named(List<List<(String, Object?)>> supersets) => [
+    for (final blocks in supersets)
+      [for (final (_, exercise) in blocks) names[exercise]],
+  ];
+  return (rows, (now: named(before), yours: named(after)));
 }
 
 /// [held] ([SyncRecordState.matched]) with [own] added: one entry per

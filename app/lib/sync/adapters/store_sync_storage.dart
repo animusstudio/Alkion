@@ -5,6 +5,7 @@ import 'package:sqlite3/common.dart' show SqliteException;
 
 import '../../data/catalog_execution_repository.dart' show catalogSetResolver;
 import '../../domain/evidence.dart' show localBytes;
+import '../../domain/supersets.dart';
 import '../../store/local_store.dart';
 import '../../store/schema.dart' show supersetsColumns;
 import '../../store/sync_tables.dart';
@@ -731,6 +732,45 @@ GROUP BY owner_kind,owner_id ORDER BY first,owner_kind,owner_id''';
     } on Object {
       return evidence;
     }
+  }
+
+  @override
+  List<List<(String, Object?)>> supersetsOf(
+    List<(String, SyncRowContent)> rows,
+  ) {
+    Object? place(SyncRowContent row) =>
+        row.fields['set_number'] ?? row.fields['position'];
+    final live = [
+      for (final row in rows)
+        if (!row.$2.deleted) row,
+    ];
+    live.sort((a, b) {
+      final (x, y) = (place(a.$2), place(b.$2));
+      final order = x is num && y is num ? x.compareTo(y) : 0;
+      return order != 0 ? order : a.$1.compareTo(b.$1);
+    });
+    String block((String, SyncRowContent) row) {
+      final fields = row.$2.fields;
+      // An item is an exercise; a set names its block, an old one none.
+      return fields.containsKey('set_number')
+          ? '${fields['block_id'] ?? fields['exercise_id']}'
+          : row.$1;
+    }
+
+    final exercises = {
+      for (final row in live) block(row): row.$2.fields['exercise_id'],
+    };
+    return [
+      for (final superset in readSupersets(
+        live,
+        block: block,
+        supersetId: (row) => switch (row.$2.fields['superset_id']) {
+          final String id => id,
+          _ => null,
+        },
+      ))
+        [for (final block in superset.blocks) (block, exercises[block])],
+    ];
   }
 
   @override

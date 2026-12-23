@@ -1018,6 +1018,10 @@ final class _FaultyWriter implements SyncStorageWriter {
   Future<SyncRowContent?> contentOf(LocalRevision revision) =>
       w.contentOf(revision);
   @override
+  List<List<(String, Object?)>> supersetsOf(
+    List<(String, SyncRowContent)> rows,
+  ) => w.supersetsOf(rows);
+  @override
   Future<SyncRowPlace> placeOf(
     LocalRevision revision,
     List<SyncRowContent> contents,

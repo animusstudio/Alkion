@@ -609,6 +609,13 @@ abstract interface class SyncStorageReader {
   /// revision or it cannot be read.
   Future<SyncRowContent?> contentOf(LocalRevision revision);
 
+  /// The supersets among [rows], a day's items or a workout's sets by ID as
+  /// [contentOf] gave them: the block and the exercise ID of each of their
+  /// exercises.
+  List<List<(String, Object?)>> supersetsOf(
+    List<(String, SyncRowContent)> rows,
+  );
+
   /// What to call the row [revision] names, whose content may be any of
   /// [contents].
   Future<SyncRowPlace> placeOf(

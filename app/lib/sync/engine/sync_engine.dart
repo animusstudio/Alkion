@@ -2827,8 +2827,8 @@ final class SyncEngine<D> {
         account,
         state!.copyWith(
           matched: heldWith(state.matched, [
-            for (final clash in now.rows)
-              LocalRevision(clash.row.kind, clash.row.id, clash.yours.revision),
+            for (final MapEntry(key: row, value: to) in now.returns.entries)
+              LocalRevision(row.kind, row.id, to),
           ]),
         ),
       );
