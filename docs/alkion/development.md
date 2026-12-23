@@ -1,6 +1,6 @@
 # Alkion development and qualified driver handoff
 
-2026-12-23 · [Use my values after a sync clash](../plans/2026-12-23-use-my-values.md) · Approved.
+2026-12-23 · [Use my values after a sync clash](../plans/2026-12-23-use-my-values.md) · Built; not published.
 2026-12-22 · [Tests wait on what they check, not on the clock](../plans/2026-12-22-test-real-time-waits.md) · First cut done; the CI rerun stays until ten clean runs.
 2026-12-22 · [A centred first page and sign-in, and a one-row Server group](../plans/2026-12-22-sign-in-and-server-look.md) · Done.
 2026-12-22 · [Saved data across catalog bundles](../plans/2026-12-22-saved-data-across-catalogs.md) · Implemented; ships with the merge of the branch below.
@@ -253,13 +253,20 @@ Profile close waits for the running cycle before the store closes.
     out as `delete` without a base (protocol 8.2), and a delete with a base
     deletes as always.
   - The phone's own revisions the server holds as they were are recorded with
-    the record (`sync_records.matched_revisions`): those of a change answered
-    `applied`, and those found with the same content on both sides, where no
-    change was sent. An epoch change forgets them. The screens read them: a
-    server copy over a version the server held is a plain download, and one
-    over a version it does not hold is shown as "Updated from the server" with
-    Restore my version, for a setting too, until another server version
-    replaces that copy.
+    the record (`sync_records.matched_revisions`), one per row: those of a
+    change answered `applied`, those both sides agreed on when they first met,
+    and those an adopted server record, or a `merged` answer that had to wait,
+    left standing. **Keep what's there now** adds the ones it settles. An epoch
+    change forgets them.
+  - One rule names a clash (`recordClashes`, `lib/sync/engine/clashes.dart`,
+    [plan](../plans/2026-12-23-use-my-values.md)): the server record the phone
+    holds now wrote a row directly over an own revision the server never held,
+    with other content. The mark "Changed on your other phone", its list and
+    **Use mine** all read it. Use mine writes only the listed rows as one local
+    edit, against the revisions that were listed; it never deletes a row for
+    want of an own revision. The offer lasts until the record changes again.
+    A record deleted elsewhere while edited here has no screen that lists it;
+    a hidden duplicate gets no offer.
   - An epoch change also drops the copies kept aside and forgets which records
     a format failed on: their versions belong to the old epoch. The first
     connection fetches what the server holds now.
@@ -316,7 +323,7 @@ Profile close waits for the running cycle before the store closes.
 - Use the server's version asks the server like a cycle does (one sign-in
   refresh after a 401). When the server no longer holds the record the answer
   is `noServerRecord`, and when it refuses, `failed`: the copy kept aside is
-  used only when the server cannot be reached. Restore my version leaves a
+  used only when the server cannot be reached. Use mine and Keep leave a
   record in use alone (`pendingChange`). Send everything again asked while a
   cycle runs is done when that engine's next cycle starts.
 - When the session read again after a 413 names fewer collections, the narrower
@@ -331,7 +338,7 @@ Profile close waits for the running cycle before the store closes.
   sync brought whose selection this store does not hold. The row is kept
   unchanged and still syncs byte-equal; it counts in no load, never as zero.
   History still marks it unreadable.
-- Restore my version of a setting goes through the preference service that
+- Use mine for a setting goes through the preference service that
   holds it; it is then a local save like any other.
 - A split's weekday is stored as 0 (Monday) to 6 and travels as the ISO weekday
   1 to 7. A body that marks an exercise, a day or an item as a template is kept

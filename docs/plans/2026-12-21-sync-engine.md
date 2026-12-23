@@ -53,7 +53,7 @@ Tested against the in-process reference server, with both of its policies, on re
 
 **Conflicts**
 - **E-A17** Different parts changed on each side: both changes are on both sides afterwards (merging policy).
-- **E-A18** The same part changed on each side: the app shows the server's result, and **Restore my version** brings the local one back as a new change.
+- **E-A18** The same part changed on each side: the app shows the server's result, and **Restore my version** brings the local one back as a new change. Since 2026-12-23 this is **Use mine**, which brings back only the values that clashed ([plan](2026-12-23-use-my-values.md)).
 - **E-A19** A set removed on one side and edited on the other ends removed. A delete against an edit ends deleted on both sides and restorable.
 - **E-A20** The unchanged app converges against the "last arrival wins" policy.
 
