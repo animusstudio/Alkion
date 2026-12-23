@@ -207,10 +207,10 @@ final class BodyweightFormat implements SyncBodyFormat<LocalTransaction> {
       hideRow(records, RecordKind.bodyweight, localId);
 
   @override
-  Future<bool> restoreOwn(
+  Future<SyncReturnOutcome> returnRows(
     String localId,
-    List<SyncOwnRevision> rows,
-  ) => restoreRow(
+    List<SyncRowReturn> rows,
+  ) => returnRow(
     store,
     kind: RecordKind.bodyweight,
     localId: localId,

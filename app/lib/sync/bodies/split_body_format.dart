@@ -394,7 +394,9 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
       return const SyncApplyRefused.malformed();
     }
     // A workout in progress started from the day keeps it as it was.
-    if (existing != null && await activeDraftNames(tx, dayId)) {
+    if (existing != null &&
+        !record.rehearsal &&
+        await activeDraftNames(tx, dayId)) {
       return const SyncApplyRefused.localWork();
     }
     final names = CatalogLocalIds(tx.profileId);
@@ -511,13 +513,15 @@ final class SplitBodyFormat implements SyncBodyFormat<LocalTransaction> {
   }
 
   @override
-  Future<bool> restoreOwn(String localId, List<SyncOwnRevision> rows) =>
-      restoreOwnRows(
-        store,
-        LocalRef(store.profileId, RecordKind.trainingDay, localId),
-        (edit: LocalActionKind.planEdit, restore: LocalActionKind.planRestore),
-        rows,
-      );
+  Future<SyncReturnOutcome> returnRows(
+    String localId,
+    List<SyncRowReturn> rows,
+  ) => returnRecordRows(
+    store,
+    LocalRef(store.profileId, RecordKind.trainingDay, localId),
+    (edit: LocalActionKind.planEdit, restore: LocalActionKind.planRestore),
+    rows,
+  );
 }
 
 typedef _Row = ({

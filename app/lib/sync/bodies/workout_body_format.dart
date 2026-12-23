@@ -541,7 +541,9 @@ final class WorkoutBodyFormat
     final existing = await _row(tx, sessionId);
     // A finished workout the user resumed is not changed under the live
     // workout: the record waits until it is finished again (plan E8).
-    if (existing != null && await activeDraftNames(tx, sessionId)) {
+    if (existing != null &&
+        !record.rehearsal &&
+        await activeDraftNames(tx, sessionId)) {
       return const SyncApplyRefused.localWork();
     }
     // Finish evidence is written once and never replaced: a different one
@@ -714,26 +716,28 @@ final class WorkoutBodyFormat
   }
 
   @override
-  Future<bool> restoreOwn(String localId, List<SyncOwnRevision> rows) =>
-      restoreOwnRows(
-        store,
-        LocalRef(store.profileId, RecordKind.workout, localId),
-        (
-          edit: LocalActionKind.workoutEdit,
-          restore: LocalActionKind.workoutRestore,
-        ),
-        rows,
-        bumpOwner: true,
-        after: (tx, revision) async {
-          final session = await tx.record(
-            LocalRef(tx.profileId, RecordKind.workout, localId),
-          );
-          if (session == null || session['deleted'] == 1) return;
-          if (await _derivable(tx, localId)) {
-            await writeCatalogDerivations(tx, localId, revision);
-          }
-        },
+  Future<SyncReturnOutcome> returnRows(
+    String localId,
+    List<SyncRowReturn> rows,
+  ) => returnRecordRows(
+    store,
+    LocalRef(store.profileId, RecordKind.workout, localId),
+    (
+      edit: LocalActionKind.workoutEdit,
+      restore: LocalActionKind.workoutRestore,
+    ),
+    rows,
+    bumpOwner: true,
+    after: (tx, revision) async {
+      final session = await tx.record(
+        LocalRef(tx.profileId, RecordKind.workout, localId),
       );
+      if (session == null || session['deleted'] == 1) return;
+      if (await _derivable(tx, localId)) {
+        await writeCatalogDerivations(tx, localId, revision);
+      }
+    },
+  );
 
   /// Whether [writeCatalogDerivations] can run for [sessionId] without
   /// throwing: every live set it reads, those of the workout and those of

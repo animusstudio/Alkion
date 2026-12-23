@@ -545,7 +545,11 @@ class _AddWeightSheetState extends State<_AddWeightSheet>
                     ],
                   ),
                   if (widget.selected?.id case final id?)
-                    SyncRecordMark(kind: RecordKind.bodyweight, id: id),
+                    SyncRecordMark(
+                      kind: RecordKind.bodyweight,
+                      id: id,
+                      editing: true,
+                    ),
 
                   // Stepper + value row
                   Padding(

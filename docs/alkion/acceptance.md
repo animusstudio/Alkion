@@ -6,6 +6,22 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## Use my values after a sync clash: host checks, 2026-12-23
+
+[Plan](../plans/2026-12-23-use-my-values.md), branch `fix/use-my-values-20261223` (baseline
+`26ee17ca`), code at `b32cbd3d`. It replaces Restore my version, which deleted rows that had only
+arrived by sync.
+
+- PASS on the host at `b32cbd3d`: the whole suite in two shards (6,059 passed, 4 skipped),
+  `make -C app analyze`, `make -C app format`.
+- What was checked, with two profiles and the reference server: only values a sync really
+  replaced are listed and written back, for workouts, days, custom exercises, weigh-ins, goals and
+  settings (A1 to A6); Keep ends the mark without a write or a send (A7); a change between the
+  list and the tap, a running cycle, an interrupted write and a lost answer (A8, A9); a server that
+  went back (A10); the sheet at 320 and 412 dp, text 1.0 and 2.0, in four languages (A11).
+- Limits: host only; no phone, screen reader or server other than the reference one. The known
+  limits are in the plan.
+
 ## A centred first page and sign-in, and a one-row Server group: host checks, 2026-12-22
 
 [Plan](../plans/2026-12-22-sign-in-and-server-look.md) T1 and T2, branch

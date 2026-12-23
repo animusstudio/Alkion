@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../domain/local_action.dart';
 import '../../store/sync_tables.dart';
+import '../../sync/engine/clashes.dart';
 import '../../sync/engine/sync_engine.dart';
 import '../../sync/engine/sync_storage.dart';
 import '../../sync/profile_sync.dart';
@@ -28,9 +29,10 @@ enum SyncNoteKind {
   /// Its change has waited more than a day.
   waitingLong,
 
-  /// What the phone shows came from the server after both sides changed
-  /// it: Restore my version brings the phone's own back.
-  updatedFromServer,
+  /// The server's version replaced a value of the user's
+  /// ([SyncRecordNotes.clashes] says which): Use mine brings it back, Keep
+  /// ends the matter.
+  changedElsewhere,
 }
 
 final class SyncNote {
@@ -50,10 +52,14 @@ final class SyncRecordNotes {
     required this.wireId,
     required this.local,
     required this.notes,
+    this.clashes,
   });
   final SyncCollection collection;
   final String wireId;
   final SyncLocalRecord local;
+
+  /// What [SyncNoteKind.changedElsewhere] is about; null without that note.
+  final SyncRecordClashes? clashes;
 
   /// Most important first.
   final List<SyncNote> notes;
@@ -61,6 +67,21 @@ final class SyncRecordNotes {
   SyncNote get headline => notes.first;
   SyncNote? of(SyncNoteKind kind) =>
       notes.where((n) => n.kind == kind).firstOrNull;
+
+  /// The other notes, or null when a clash is all there is.
+  SyncRecordNotes? get withoutClash {
+    final others = [
+      for (final note in notes)
+        if (note.kind != SyncNoteKind.changedElsewhere) note,
+    ];
+    if (others.isEmpty) return null;
+    return SyncRecordNotes(
+      collection: collection,
+      wireId: wireId,
+      local: local,
+      notes: others,
+    );
+  }
 }
 
 /// What the screens read of sync at one time.
@@ -86,9 +107,18 @@ abstract interface class SyncActivitySource {
     SyncCollection collection,
     String wireId,
   );
-  Future<SyncRecordActionOutcome> restoreMyVersion(
+
+  /// Use mine and Keep what's there now, for what [shown] lists
+  /// ([SyncRecordNotes.clashes]).
+  Future<SyncRecordActionOutcome> useMine(
     SyncCollection collection,
     String wireId,
+    SyncRecordClashes? shown,
+  );
+  Future<SyncRecordActionOutcome> keepCurrent(
+    SyncCollection collection,
+    String wireId,
+    SyncRecordClashes? shown,
   );
 }
 
@@ -147,14 +177,23 @@ final class ProfileSyncSource implements SyncActivitySource {
   }
 
   @override
-  Future<SyncRecordActionOutcome> restoreMyVersion(
+  Future<SyncRecordActionOutcome> useMine(
     SyncCollection collection,
     String wireId,
+    SyncRecordClashes? shown,
   ) async {
-    final outcome = await sync.engine.restoreMyVersion(collection, wireId);
+    final outcome = await sync.engine.useMine(collection, wireId, shown);
     if (outcome == SyncRecordActionOutcome.done) _cycle();
     return outcome;
   }
+
+  // Keep sends nothing, so no cycle follows it.
+  @override
+  Future<SyncRecordActionOutcome> keepCurrent(
+    SyncCollection collection,
+    String wireId,
+    SyncRecordClashes? shown,
+  ) => sync.engine.keepCurrent(collection, wireId, shown);
 }
 
 final class _Following extends ChangeNotifier
@@ -184,101 +223,66 @@ final class _Following extends ChangeNotifier
 }
 
 /// The notes of every record [status] marks, with the server's own text of
-/// a rejection, and the records whose shown version came from the server
-/// while a version of the phone's own was lost (E-A18): the newest revision
-/// is the server's, nothing was edited since, the phone's own newest
-/// revision of a row (or value of a setting) differs and is not one the
-/// server holds as it was in this epoch (`SyncRecordState.matched`), and
-/// the server's version that replaced it is still the current one. That
-/// covers `merged` and `superseded` answers and Use the server's version. Setting keys this app does not know are left
-/// out, as are copies kept aside with no local record to show them on.
+/// a rejection, and of every record whose current version replaced a value
+/// of the user's ([SyncEngine.clashes]). Setting keys this app does not know
+/// are left out, as are copies kept aside with no local record to show them
+/// on.
 Future<List<SyncRecordNotes>> syncRecordNotes<D>(
   SyncEngine<D> engine,
   SyncStatus status,
-) => engine.storage.read((sync) async {
-  final account = engine.account;
+) async {
+  final clashes = {
+    for (final record in await engine.clashes())
+      (record.collection, record.wireId): record,
+  };
   final found = <(SyncCollection, String), (SyncLocalRecord, List<SyncNote>)>{};
   bool shown(SyncLocalRecord local) =>
       local.kind != SyncLocalKind.setting ||
       syncedSettingKeys.containsKey(local.id);
-  for (final mark in status.marks) {
-    final local = mark.local;
-    if (local == null || !shown(local)) continue;
-    String? text;
-    if (mark.kind == SyncMarkKind.rejected) {
-      final state = await sync.record(account, mark.collection, mark.wireId);
-      text = _detailText(state?.rejection?.detail);
-    }
-    final note = SyncNote(
-      switch (mark.kind) {
-        SyncMarkKind.rejected => SyncNoteKind.rejected,
-        SyncMarkKind.keptAside => SyncNoteKind.keptAside,
-        SyncMarkKind.missing => SyncNoteKind.missing,
-        SyncMarkKind.waitingLong => SyncNoteKind.waitingLong,
-        SyncMarkKind.heldBack => SyncNoteKind.heldBack,
-      },
-      reason: mark.reason,
-      serverText: text,
-      since: mark.since,
-    );
-    found.putIfAbsent((mark.collection, mark.wireId), () => (local, []));
-    found[(mark.collection, mark.wireId)]!.$2.add(note);
-  }
-  void updated(
+  void add(
     (SyncCollection, String) ref,
     SyncLocalRecord local,
-    DateTime? since,
-  ) {
-    found.putIfAbsent(ref, () => (local, []));
-    found[ref]!.$2.add(SyncNote(SyncNoteKind.updatedFromServer, since: since));
-  }
+    SyncNote note,
+  ) => found.putIfAbsent(ref, () => (local, [])).$2.add(note);
 
-  // A server copy replaced a version of the phone's own that the server
-  // does not hold as it was: a merged or superseded answer, Use the
-  // server's version over a rejected or unsent edit, a first connection
-  // after the server went back. Restore my version brings it back. What
-  // the server holds of the phone's own is with the record's state
-  // (`matched`: an applied answer, or the same content when the two first
-  // met, in this epoch). The note goes once the server's version has moved
-  // past the one that replaced the user's: restoring then would undo a
-  // later edit made elsewhere.
-  for (final state in await sync.records(account)) {
-    final local = state.local;
-    final ref = (state.collection, state.wireId);
-    if (local == null || !shown(local)) continue;
-    if (await sync.openChange(account, ref.$1, ref.$2) != null) continue;
-    final copy = await sync.serverCopyOf(local);
-    if (copy == null) continue;
-    final held = {...?state.matched};
-    var lost = false;
-    if (local.kind == SyncLocalKind.setting) {
-      // A setting's history names its own origins: the value before the
-      // server's current one is the user's.
-      final history = await sync.settingHistory(local.id);
-      if (history.length >= 2) {
-        final now = history.last, before = history[history.length - 2];
-        lost =
-            now.serverVersion != null &&
-            now.serverVersion == state.serverVersion &&
-            before.serverVersion == null &&
-            !held.contains(LocalRevision('setting', local.id, before.position));
-      }
-    } else {
-      for (final row in await sync.revisionsOf(local)) {
-        final own = await sync.latestOwnRevision(row.kind, row.id);
-        if (own == null || own == row.revision) continue;
-        if (held.contains(LocalRevision(row.kind, row.id, own))) continue;
-        // The server record that replaced it is the next revision.
-        final replacedBy = await sync.originOf(
-          LocalRevision(row.kind, row.id, own + 1),
+  await engine.storage.read((sync) async {
+    for (final mark in status.marks) {
+      final local = mark.local;
+      if (local == null || !shown(local)) continue;
+      String? text;
+      if (mark.kind == SyncMarkKind.rejected) {
+        final state = await sync.record(
+          engine.account,
+          mark.collection,
+          mark.wireId,
         );
-        if (replacedBy?.serverVersion == state.serverVersion) {
-          lost = true;
-          break;
-        }
+        text = _detailText(state?.rejection?.detail);
       }
+      add(
+        (mark.collection, mark.wireId),
+        local,
+        SyncNote(
+          switch (mark.kind) {
+            SyncMarkKind.rejected => SyncNoteKind.rejected,
+            SyncMarkKind.keptAside => SyncNoteKind.keptAside,
+            SyncMarkKind.missing => SyncNoteKind.missing,
+            SyncMarkKind.waitingLong => SyncNoteKind.waitingLong,
+            SyncMarkKind.heldBack => SyncNoteKind.heldBack,
+          },
+          reason: mark.reason,
+          serverText: text,
+          since: mark.since,
+        ),
+      );
     }
-    if (lost) updated(ref, local, state.settledAt);
+  });
+  for (final MapEntry(key: ref, value: record) in clashes.entries) {
+    if (!shown(record.local)) continue;
+    add(
+      ref,
+      record.local,
+      SyncNote(SyncNoteKind.changedElsewhere, since: record.since),
+    );
   }
   return [
     for (final MapEntry(key: ref, value: (local, notes)) in found.entries)
@@ -287,9 +291,10 @@ Future<List<SyncRecordNotes>> syncRecordNotes<D>(
         wireId: ref.$2,
         local: local,
         notes: notes..sort((a, b) => a.kind.index.compareTo(b.kind.index)),
+        clashes: clashes[ref],
       ),
   ];
-});
+}
 
 Map<String, Object?>? _json(Uint8List? bytes) {
   if (bytes == null) return null;
@@ -455,8 +460,11 @@ class SyncActivity extends ChangeNotifier {
   Future<void> sendEverythingAgain() => _then((s) => s.sendEverythingAgain());
   Future<SyncRecordActionOutcome> useServerVersion(SyncRecordNotes record) =>
       _then((s) => s.useServerVersion(record.collection, record.wireId));
-  Future<SyncRecordActionOutcome> restoreMyVersion(SyncRecordNotes record) =>
-      _then((s) => s.restoreMyVersion(record.collection, record.wireId));
+  Future<SyncRecordActionOutcome> useMine(SyncRecordNotes record) =>
+      _then((s) => s.useMine(record.collection, record.wireId, record.clashes));
+  Future<SyncRecordActionOutcome> keepCurrent(SyncRecordNotes record) => _then(
+    (s) => s.keepCurrent(record.collection, record.wireId, record.clashes),
+  );
 
   /// Merge: the engine merges and syncs. Decline: the answer is kept and
   /// the connection ends, so nothing is sent.

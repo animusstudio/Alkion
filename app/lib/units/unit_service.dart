@@ -55,7 +55,7 @@ class UnitService extends ChangeNotifier {
   Future<void> setUnit(Unit u) => _write(u, u.name);
 
   /// Puts the user's own value of the synced setting [name] back after a
-  /// server value replaced it (sync's Restore my version), exactly as it
+  /// server value replaced it (sync's Use mine), exactly as it
   /// was saved: shown at once and saved as a local change, like [setUnit].
   Future<void> restoreSynced(String name, Object? value) {
     if (name != 'unit') return Future.value();
