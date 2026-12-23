@@ -3,7 +3,10 @@ import 'dart:typed_data';
 
 import 'package:sqlite3/common.dart' show SqliteException;
 
+import '../../data/catalog_execution_repository.dart' show catalogSetResolver;
+import '../../domain/evidence.dart' show localBytes;
 import '../../store/local_store.dart';
+import '../../store/schema.dart' show supersetsColumns;
 import '../../store/sync_tables.dart';
 import '../engine/sync_storage.dart';
 
@@ -14,6 +17,12 @@ import '../engine/sync_storage.dart';
 /// must not await another store transaction or store read (it would wait
 /// for itself); profile writes go through the transaction it is given.
 final class StoreSyncStorage implements SyncStorage<LocalTransaction> {
+  /// The statements that look for replaced rows, for a test of their query
+  /// plans: they run after every cycle, over the whole history.
+  static String get replacedRowsSql => _Reader._replacedRows;
+  static String writtenRowsSql(SyncLocalKind kind) =>
+      _Reader._writtenRows(kind);
+
   StoreSyncStorage(this.database);
   final LocalDatabase database;
 
@@ -208,6 +217,38 @@ class _Reader implements SyncStorageReader {
         'SELECT * FROM sync_records WHERE profile_id=? AND account_ref=? ORDER BY collection,wire_id',
         [profileId, ref],
       ))
+        _recordOf(row),
+    ];
+  }
+
+  /// Records whose current server version wrote a row directly over a
+  /// revision no server wrote. The revisions the servers wrote are walked
+  /// once; one that is a row's first (a record only ever received) ends
+  /// there.
+  static const _replacedRows =
+      'SELECT * FROM sync_records WHERE profile_id=?1 AND account_ref=?2 AND server_version IS NOT NULL '
+      "AND (collection='settings' OR (collection,wire_id,server_version) IN ("
+      'SELECT o.collection,o.wire_id,o.server_version FROM sync_revision_origins o '
+      'WHERE o.profile_id=?1 AND o.revision>1 AND o.server_address=?3 AND o.server_id=?4 AND o.account_id=?5 AND o.epoch=?6 '
+      'AND NOT EXISTS (SELECT 1 FROM sync_revision_origins q WHERE q.profile_id=o.profile_id AND q.kind=o.kind '
+      'AND q.record_id=o.record_id AND q.revision=o.revision-1))) ORDER BY collection,wire_id';
+
+  @override
+  Future<List<SyncRecordState>> recordsWithReplacedRows(
+    SyncAccountKey key,
+    String epoch,
+  ) async {
+    final ref = await _ref(key);
+    if (ref == null) return const [];
+    return [
+      for (final row in await tx.getAll(_replacedRows, [
+        profileId,
+        ref,
+        key.serverAddress,
+        key.serverId,
+        key.accountId,
+        epoch,
+      ]))
         _recordOf(row),
     ];
   }
@@ -515,13 +556,254 @@ GROUP BY owner_kind,owner_id ORDER BY first,owner_kind,owner_id''';
   }
 
   @override
-  Future<int?> latestOwnRevision(String kind, String id) async =>
-      (await tx.get(
-            'SELECT MAX(r.revision) AS revision FROM record_revisions r WHERE r.profile_id=? AND r.kind=? AND r.record_id=? '
-            'AND NOT EXISTS (SELECT 1 FROM sync_revision_origins o WHERE o.profile_id=r.profile_id AND o.kind=r.kind AND o.record_id=r.record_id AND o.revision=r.revision)',
-            [profileId, kind, id],
-          ))['revision']
-          as int?;
+  Future<List<LocalRevision>> ownRevisionsOf(SyncLocalRecord record) async {
+    final rows = await tx.getAll(
+      record.kind == SyncLocalKind.setting
+          ? "SELECT 'setting' AS kind,setting_key AS id,MAX(position) AS own FROM sync_setting_revisions "
+                "WHERE profile_id=?1 AND setting_key=?2 AND origin<>'server' GROUP BY setting_key"
+          : 'SELECT c.kind,c.id,(SELECT MAX(r.revision) FROM record_revisions r WHERE r.profile_id=?1 AND r.kind=c.kind AND r.record_id=c.id '
+                'AND NOT EXISTS (SELECT 1 FROM sync_revision_origins o WHERE o.profile_id=?1 AND o.kind=r.kind AND o.record_id=r.record_id AND o.revision=r.revision)) AS own '
+                'FROM (${_composition[record.kind]}) c ORDER BY c.kind,c.id',
+      [profileId, record.id],
+    );
+    return [
+      for (final row in rows)
+        if (row['own'] != null)
+          LocalRevision(
+            row['kind'] as String,
+            row['id'] as String,
+            row['own'] as int,
+          ),
+    ];
+  }
+
+  /// The rows of one record of [kind] that a server version wrote: ?1
+  /// profile, ?2 record, ?3 to ?5 the account, ?6 the epoch, ?7 to ?9 the
+  /// wire record and its version. `CROSS JOIN` keeps SQLite to this order,
+  /// from the record's own rows to the revisions of each by key; left to
+  /// itself it may walk every revision a server ever wrote for each record.
+  static String _writtenRows(SyncLocalKind kind) {
+    String of(String alias) =>
+        '$alias.profile_id=?1 AND $alias.kind=c.kind AND $alias.record_id=c.id';
+    String byAccount(String alias) =>
+        '$alias.server_address=?3 AND $alias.server_id=?4 AND $alias.account_id=?5 AND $alias.epoch=?6';
+    return 'SELECT c.kind,c.id,c.revision,p.revision AS previous,n.deleted AS deleted,p.deleted AS was_deleted,'
+        'NOT EXISTS (SELECT 1 FROM sync_revision_origins q WHERE ${of('q')} AND q.revision=p.revision) AS over_own,'
+        '(SELECT MAX(s.revision) FROM sync_revision_origins s WHERE ${of('s')} AND s.revision<c.revision AND ${byAccount('s')}) AS served '
+        'FROM (${_composition[kind]}) c '
+        'CROSS JOIN sync_revision_origins o ON ${of('o')} AND o.revision=c.revision '
+        'CROSS JOIN record_revisions n ON ${of('n')} AND n.revision=c.revision '
+        'CROSS JOIN record_revisions p ON ${of('p')} AND p.revision=c.revision-1 '
+        'WHERE ${byAccount('o')} AND o.collection=?7 AND o.wire_id=?8 AND o.server_version=?9 '
+        'ORDER BY c.kind,c.id';
+  }
+
+  @override
+  Future<List<ServerWrittenRow>> rowsWrittenBy(
+    SyncAccountKey key,
+    SyncLocalRecord record, {
+    required SyncCollection collection,
+    required String wireId,
+    required String serverVersion,
+    required String epoch,
+  }) async {
+    if (record.kind == SyncLocalKind.setting) {
+      final last = await tx.getAll(
+        "SELECT position,origin,server_version,(SELECT MAX(s.position) FROM sync_setting_revisions s WHERE s.profile_id=r.profile_id "
+        "AND s.setting_key=r.setting_key AND s.position<r.position AND s.origin='server') AS served "
+        'FROM sync_setting_revisions r WHERE profile_id=? AND setting_key=? ORDER BY position DESC LIMIT 2',
+        [profileId, record.id],
+      );
+      if (last.length < 2 || last.first['server_version'] != serverVersion) {
+        return const [];
+      }
+      return [
+        ServerWrittenRow(
+          row: LocalRevision(
+            'setting',
+            record.id,
+            last.first['position'] as int,
+          ),
+          previous: last.last['position'] as int,
+          overOwn: last.last['origin'] != 'server',
+          removed: false,
+          served: last.first['served'] as int?,
+        ),
+      ];
+    }
+    return [
+      for (final row in await tx.getAll(_writtenRows(record.kind), [
+        profileId,
+        record.id,
+        key.serverAddress,
+        key.serverId,
+        key.accountId,
+        epoch,
+        collection.name,
+        wireId,
+        serverVersion,
+      ]))
+        ServerWrittenRow(
+          row: LocalRevision(
+            row['kind'] as String,
+            row['id'] as String,
+            row['revision'] as int,
+          ),
+          previous: row['previous'] as int,
+          overOwn: row['over_own'] == 1,
+          removed: row['deleted'] == 1 && row['was_deleted'] == 0,
+          served: row['served'] as int?,
+        ),
+    ];
+  }
+
+  @override
+  Future<SyncRowContent?> contentOf(LocalRevision revision) async {
+    try {
+      if (revision.kind == 'setting') {
+        final row = await tx.getOptional(
+          'SELECT value_json FROM sync_setting_revisions WHERE profile_id=? AND setting_key=? AND position=?',
+          [profileId, revision.id, revision.revision],
+        );
+        if (row == null) return null;
+        return SyncRowContent(
+          revision: revision.revision,
+          deleted: false,
+          fields: {'value': jsonDecode(row['value_json'] as String)},
+        );
+      }
+      final row = await tx.getOptional(
+        'SELECT payload_bytes,deleted FROM record_revisions WHERE profile_id=? AND kind=? AND record_id=? AND revision=?',
+        [profileId, revision.kind, revision.id, revision.revision],
+      );
+      if (row == null) return null;
+      final payload = jsonDecode(
+        utf8.decode((row['payload_bytes'] as List).cast<int>()),
+      );
+      if (payload is! Map) return null;
+      final fields = {
+        for (final MapEntry(:key, :value) in payload.entries)
+          key as String: key.endsWith('_bytes') ? _jsonOf(value) : value,
+      };
+      if (fields['catalog_set_bytes'] case final Map evidence) {
+        fields['catalog_set_bytes'] = await _selfContained(evidence);
+      }
+      for (final column in switch (revision.kind) {
+        'trainingSlot' => supersetsColumns,
+        'workoutSet' => const {'superset_id'},
+        _ => const <String>{},
+      }) {
+        // A revision that names none had none, also one from before the
+        // column.
+        if (fields[column] case null || '') fields[column] = null;
+      }
+      return SyncRowContent(
+        revision: revision.revision,
+        deleted: row['deleted'] == 1,
+        fields: fields,
+      );
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// The JSON value a `..._bytes` member of a revision holds: the member
+  /// itself when it is no byte list, or holds bytes that are no JSON text.
+  static Object? _jsonOf(Object? value) {
+    if (value is! List || !value.every((e) => e is int)) return value;
+    try {
+      return jsonDecode(utf8.decode(value.cast<int>()));
+    } on FormatException {
+      return value;
+    }
+  }
+
+  /// Set evidence with its selection inside; [evidence] as it is when this
+  /// store cannot resolve it.
+  Future<Object?> _selfContained(Map<Object?, Object?> evidence) async {
+    try {
+      final bytes = localBytes(Map<String, Object?>.from(evidence));
+      final catalog = catalogSetResolver(tx);
+      await catalog.resolve([bytes]);
+      return catalog.decode(bytes).toJson();
+    } on StoreException {
+      rethrow;
+    } on Object {
+      return evidence;
+    }
+  }
+
+  @override
+  Future<SyncRowPlace> placeOf(
+    LocalRevision revision,
+    List<SyncRowContent> contents,
+  ) async {
+    final exercises = <String, String?>{};
+    for (final content in contents) {
+      if (content.fields['exercise_id'] case final String id) {
+        exercises[id] ??=
+            (await tx.getOptional(
+                  'SELECT name FROM exercises WHERE profile_id=? AND id=?',
+                  [profileId, id],
+                ))?['name']
+                as String?;
+      }
+    }
+    return SyncRowPlace(
+      exercises: exercises,
+      number: revision.kind == 'workoutSet'
+          ? await _setNumber(revision.id)
+          : null,
+    );
+  }
+
+  /// The number of the set [id] in its block ([SyncRowPlace.number]). For a
+  /// removed set the block is taken as it stood before the server version
+  /// that removed it: a row that version wrote counts as it was before, for
+  /// the version may have numbered the sets it left anew.
+  Future<int?> _setNumber(String id) async {
+    final rows = await tx.getAll(
+      'SELECT s.id,s.deleted,s.set_number,COALESCE(s.block_id,s.exercise_id) AS block,'
+      'w.revision AS written,p.deleted AS was_deleted,p.payload_bytes AS was '
+      'FROM sets t JOIN sets s ON s.profile_id=t.profile_id AND s.session_id=t.session_id '
+      "LEFT JOIN sync_revision_origins o ON t.deleted=1 AND o.profile_id=t.profile_id AND o.kind='workoutSet' "
+      'AND o.record_id=t.id AND o.revision=t.revision '
+      'LEFT JOIN sync_revision_origins w ON w.profile_id=o.profile_id AND w.kind=o.kind AND w.record_id=s.id '
+      'AND w.revision=s.revision AND w.server_address=o.server_address AND w.server_id=o.server_id '
+      'AND w.account_id=o.account_id AND w.wire_id=o.wire_id AND w.server_version=o.server_version AND w.epoch IS o.epoch '
+      'LEFT JOIN record_revisions p ON p.profile_id=w.profile_id AND p.kind=w.kind AND p.record_id=w.record_id '
+      'AND p.revision=w.revision-1 WHERE t.profile_id=? AND t.id=?',
+      [profileId, id],
+    );
+    final sets = <({String id, Object? block, int number})>[];
+    for (final row in rows) {
+      final own = row['id'] == id;
+      var deleted = row['deleted'] == 1;
+      var block = row['block'], number = row['set_number'];
+      if (row['written'] != null) {
+        if (row['was'] == null) continue; // That version added it.
+        final was = jsonDecode(utf8.decode((row['was'] as List).cast<int>()));
+        if (was is! Map) continue;
+        deleted = row['was_deleted'] == 1;
+        block = was['block_id'] ?? was['exercise_id'];
+        number = was['set_number'];
+      }
+      if (deleted && !own) continue;
+      sets.add((
+        id: row['id'] as String,
+        block: block,
+        number: number is int ? number : 0,
+      ));
+    }
+    final place = sets.where((set) => set.id == id).firstOrNull;
+    if (place == null) return null;
+    final block = sets.where((set) => set.block == place.block).toList()
+      ..sort((a, b) {
+        final order = a.number.compareTo(b.number);
+        return order != 0 ? order : a.id.compareTo(b.id);
+      });
+    return block.indexOf(place) + 1;
+  }
 
   @override
   Future<List<SettingRevision>> settingHistory(String key) async => [
@@ -742,6 +1024,9 @@ final class _Writer extends _Reader implements SyncStorageWriter {
       [profileId, ref, collection.name, wireId],
     );
   }
+
+  @override
+  Future<T> rehearse<T>(Future<T> Function() body) => _tx.rehearse(body);
 
   @override
   Future<T> asServerRecord<T>(

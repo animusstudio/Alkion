@@ -674,7 +674,7 @@ server MAY ignore `parts` and `base_version` entirely.
   `put`. A `put` against a record the server holds as deleted is the server's
   call: it may apply it (the record is live again) or keep the record deleted
   (`superseded`). Either way it answers with its record. Because the app's
-  "Restore my version" always sends `restore`, it cannot loop against a server
+  "Use mine" always sends `restore`, it cannot loop against a server
   that keeps deletes.
 
 ### 8.2 A change is frozen

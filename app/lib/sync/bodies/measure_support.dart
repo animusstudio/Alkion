@@ -14,8 +14,8 @@ import 'record_body_support.dart' show UnsendableRecord;
 
 // What the three measure formats (weigh-ins, goals, settings) share: the
 // strict checks of a body's envelope and times, the choice of the one local
-// record that speaks for a wire ID (sync protocol 6.7), and Restore my
-// version for a stored row.
+// record that speaks for a wire ID (sync protocol 6.7), and the return of a
+// stored row to an earlier revision (Use mine).
 
 const _uuid = Uuid();
 
@@ -161,22 +161,22 @@ Future<void> hideRow(
   );
 }
 
-/// Thrown inside a restore that finds the row changed meanwhile.
-final class _RowChanged implements Exception {
-  const _RowChanged();
+/// Thrown inside a return that must not write, with what stopped it.
+final class _NoReturn implements Exception {
+  const _NoReturn(this.outcome);
+  final SyncReturnOutcome outcome;
 }
 
-/// Restore my version for one stored row (the contract's `restoreOwn`):
-/// writes the fields and deletion the row had at its own revision back as a
-/// new local edit, through the store's action path. False, with nothing
-/// written, when the row has no own revision, changed meanwhile, already
-/// holds that state or [free] says the state cannot be live now (another
-/// live record holds its key).
-Future<bool> restoreRow(
+/// [SyncBodyFormat.returnRows] for a record of one stored row: writes the
+/// content and deletion the row had at the revision named back as a new
+/// local edit, through the store's action path. A column that revision did
+/// not know keeps its value. [free] says whether no other live record holds
+/// the key [fields] would take again.
+Future<SyncReturnOutcome> returnRow(
   LocalDatabase store, {
   required RecordKind kind,
   required String localId,
-  required List<SyncOwnRevision> rows,
+  required List<SyncRowReturn> rows,
   required ({
     LocalActionKind edit,
     LocalActionKind delete,
@@ -186,82 +186,75 @@ Future<bool> restoreRow(
   required Future<bool> Function(LocalRead tx, Map<String, Object?> fields)
   free,
 }) async {
-  if (rows.length != 1) return false;
-  final entry = rows.single;
-  final own = entry.own;
-  if (own == null) return false;
-  final history = await store.getOptional(
-    'SELECT payload_bytes,deleted FROM record_revisions WHERE profile_id=? AND kind=? AND record_id=? AND revision=?',
-    [store.profileId, kind.name, localId, own],
-  );
-  if (history == null) return false;
-  final decoded = jsonDecode(
-    utf8.decode((history['payload_bytes'] as List).cast<int>()),
-  );
-  if (decoded is! Map) return false;
-  final fields = Map<String, Object?>.from(decoded);
-  final toDeleted = history['deleted'] == 1;
+  if (rows.length != 1 || rows.single.to == null) {
+    return SyncReturnOutcome.changed;
+  }
+  final SyncRowReturn(:row, :to) = rows.single;
   final ref = LocalRef(store.profileId, kind, localId);
 
-  Future<LocalActionKind?> plan(LocalRead tx) async {
-    final row = await tx.record(ref);
-    if (row == null || row['revision'] != entry.row.revision) {
-      throw const _RowChanged();
+  /// What the return would write, checked: the row it goes over, the whole
+  /// resulting fields and whether they are deleted.
+  Future<(Map<String, dynamic>, Map<String, Object?>, bool)> plan(
+    LocalRead tx,
+  ) async {
+    final stored = await tx.record(ref);
+    final history = await tx.getOptional(
+      'SELECT payload_bytes,deleted FROM record_revisions WHERE profile_id=? AND kind=? AND record_id=? AND revision=?',
+      [tx.profileId, kind.name, localId, to],
+    );
+    if (stored == null ||
+        stored['revision'] != row.revision ||
+        history == null) {
+      throw const _NoReturn(SyncReturnOutcome.changed);
     }
-    final wasDeleted = row['deleted'] == 1;
-    final current = projectionFields(row);
-    if (wasDeleted == toDeleted &&
-        canonicalJson(_plain(current), strict: false) ==
-            canonicalJson(_plain(fields), strict: false)) {
-      return null;
+    final fields = {
+      ...projectionFields(stored),
+      ...Map<String, Object?>.from(
+        jsonDecode(utf8.decode((history['payload_bytes'] as List).cast<int>()))
+            as Map,
+      ),
+    };
+    final deleted = history['deleted'] == 1;
+    if (!deleted && !await free(tx, fields)) {
+      throw const _NoReturn(SyncReturnOutcome.placeTaken);
     }
-    if (wasDeleted && toDeleted) return null;
-    if (!toDeleted && !await free(tx, fields)) return null;
-    return toDeleted
-        ? actions.delete
-        : wasDeleted
-        ? actions.restore
-        : actions.edit;
+    return (stored, fields, deleted);
   }
 
   try {
-    final action = await store.readTransaction(plan);
-    if (action == null) return false;
+    final (stored, _, deleted) = await store.readTransaction(plan);
     await store.apply(
       LocalAction(
         operationId: _uuid.v4(),
         target: ref,
-        action: action,
-        baseLocalRevision: entry.row.revision,
+        action: stored['deleted'] == 1
+            ? actions.restore
+            : deleted
+            ? actions.delete
+            : actions.edit,
+        baseLocalRevision: row.revision,
         createdAt: OperationInstant.now(),
-        input: {'restore_own': own},
+        input: {'return_to': to},
       ),
       (tx) async {
-        if (await plan(tx) == null) throw const _RowChanged();
-        final row = (await tx.record(ref))!;
+        final (stored, fields, deleted) = await plan(tx);
         final revision = await putDomain(
           tx,
           ref,
           fields,
-          deleted: toDeleted,
-          sourceRevisionId: row['source_revision_id'] as String?,
+          deleted: deleted,
+          sourceRevisionId: stored['source_revision_id'] as String?,
         );
         return {'revision': revision};
       },
     );
-    return true;
-  } on _RowChanged {
-    return false;
+    return SyncReturnOutcome.done;
+  } on _NoReturn catch (stop) {
+    return stop.outcome;
   } on StoreException catch (e) {
     if (e.category == 'revision_conflict' || e.category == 'deleted_target') {
-      return false;
+      return SyncReturnOutcome.changed;
     }
     rethrow;
   }
 }
-
-/// A row's fields as JSON values, bytes as lists, to compare two states.
-Map<String, Object?> _plain(Map<String, Object?> fields) => {
-  for (final MapEntry(:key, :value) in fields.entries)
-    key: value is List ? List<Object?>.from(value) : value,
-};

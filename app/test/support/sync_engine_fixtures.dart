@@ -23,7 +23,8 @@ Map<String, Object?> finishTimeEvidence(String finishedAt, int offset) => {
 };
 
 /// Finishes the catalog workout [id] on [date] with one working set of
-/// [selection], storing [evidence] with the finish when given.
+/// [selection], or one per entry of [loads] (set IDs [setIds] when given),
+/// storing [evidence] with the finish when given.
 Future<void> finishWorkout(
   LocalStore store,
   String id,
@@ -31,6 +32,8 @@ Future<void> finishWorkout(
   CatalogSelectionEvidence selection, {
   Map<String, Object?>? evidence,
   String load = '60',
+  List<String>? loads,
+  List<String>? setIds,
 }) async {
   final draft = await store.getOptional(
     "SELECT revision FROM local_state WHERE state_kind='draft' AND state_key='active'",
@@ -61,31 +64,32 @@ Future<void> finishWorkout(
         splitLabel: 'Synthetic catalog day',
         durationMin: 30,
         sets: [
-          SetWrite(
-            id: '$id-set-0',
-            exerciseId: selection.exerciseId,
-            setNumber: 1,
-            weightKg: null,
-            reps: 0,
-            rir: 2,
-            isWarmup: false,
-            catalog: CatalogSetEvidence(
-              selection: selection,
-              metrics: {
-                'reported_load': CatalogMetricEvidence.fromInput(
-                  load,
-                  metric: 'reported_load',
-                  unit: 'kg',
-                ),
-                'repetitions': CatalogMetricEvidence.fromInput(
-                  '8',
-                  metric: 'repetitions',
-                  unit: 'count',
-                ),
-              },
+          for (final (i, load) in (loads ?? [load]).indexed)
+            SetWrite(
+              id: setIds?[i] ?? '$id-set-$i',
+              exerciseId: selection.exerciseId,
+              setNumber: i + 1,
+              weightKg: null,
+              reps: 0,
+              rir: 2,
+              isWarmup: false,
+              catalog: CatalogSetEvidence(
+                selection: selection,
+                metrics: {
+                  'reported_load': CatalogMetricEvidence.fromInput(
+                    load,
+                    metric: 'reported_load',
+                    unit: 'kg',
+                  ),
+                  'repetitions': CatalogMetricEvidence.fromInput(
+                    '8',
+                    metric: 'repetitions',
+                    unit: 'count',
+                  ),
+                },
+              ),
+              blockId: '$id-block',
             ),
-            blockId: '$id-block',
-          ),
         ],
       ),
       baseRevision: 0,

@@ -46,7 +46,7 @@ final class ProfileSync {
   final SyncConnectionRecord connection;
 
   /// The engine, for `status`, `answerMerge`, `sendEverythingAgain`,
-  /// `useServerVersion` and `restoreMyVersion`.
+  /// `useServerVersion`, `clashes`, `useMine` and `keepCurrent`.
   SyncEngine<LocalTransaction> get engine => binding.engine;
 
   /// Every local record a cycle wrote from the server (plan E-A9).
@@ -306,15 +306,22 @@ final class ProfileSyncHost {
     return inUse.inUse(RecordKind.values.byName(local.kind.name), local.id);
   }
 
-  /// Restore my version of a setting goes through the preference service
-  /// that holds its row, so the value shown, the base of its next save and
-  /// the stored row agree.
-  Future<void> _restoreSetting(String stateKey, String name, Object? value) =>
-      switch (stateKey) {
-        'settings' => settings.restoreSynced(name, value),
-        'units' => units.restoreSynced(name, value),
-        _ => throw StateError('No preference service holds $stateKey'),
-      };
+  /// Use mine for a setting goes through the preference service that holds
+  /// its row, so the value shown, the base of its next save and the stored
+  /// row agree. A change the user has just made there is not written over.
+  Future<bool> _restoreSetting(
+    String stateKey,
+    String name,
+    Object? value,
+  ) async {
+    if (_isBusy(SyncLocalRecord(SyncLocalKind.setting, name))) return false;
+    await switch (stateKey) {
+      'settings' => settings.restoreSynced(name, value),
+      'units' => units.restoreSynced(name, value),
+      _ => throw StateError('No preference service holds $stateKey'),
+    };
+    return true;
+  }
 
   /// A cycle wrote a setting: the preferences read their row again, so
   /// the next save is built on it.

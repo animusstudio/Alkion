@@ -884,8 +884,8 @@ void main() {
     });
 
     test('S17 edits of different sets are both kept; in one set the later '
-        'edit wins whole and no other set changes; my version comes '
-        'back', () async {
+        'edit wins whole and no other set changes; Use mine brings back '
+        'that set alone, with its drops', () async {
       final server = await serve();
       final a = await phone(server);
       final chosen = await pick(a);
@@ -948,20 +948,24 @@ void main() {
       await agree(a, b);
 
       await later();
+      final lost = (await a.clashesOf(SyncCollection.workouts, id))!.rows;
+      expect(lost.single.place.number, 2);
+      expect(lost.single.changed, {'catalog_set_bytes'});
       expect(
-        await a.engine.restoreMyVersion(SyncCollection.workouts, id),
+        await a.useMine(SyncCollection.workouts, id),
         SyncRecordActionOutcome.done,
       );
-      // The present restore behaviour: every set, B's merged set 5 included.
+      // B's set 5, which A never changed, stays.
       const back = [
         ['60 kg × 8', '45 lb × 6'],
         ['60 kg × 7', '50 kg × 5'],
         ['60 kg × 8'],
         ['60 kg × 7', '47.50 kg × 8', '37.5 kg × 7', '30 kg × 6'],
-        ['60 kg × 8'],
+        ['65 kg × 5'],
         ['60 kg × 7'],
       ];
       expect((await setsOf(a, id)).map(parts), back);
+      expect(setSupersets(await setsOf(a, id)), hasLength(1));
       final restored = (await a.built(SyncLocalKind.workout, id))!.body;
       expect(entries(restored, 'sets')[3], entries(mine, 'sets')[3]);
       await a.synced();
@@ -971,8 +975,8 @@ void main() {
     });
 
     test('S17 in one item the later edit wins whole, the other items keep '
-        'theirs, and a superset left with one exercise ends; my version '
-        'comes back', () async {
+        'theirs, and a superset left with one exercise ends; Use mine '
+        'brings back that item', () async {
       final server = await serve();
       final a = await phone(server);
       final day = await supersetDay(a, await pick(a));
@@ -1016,9 +1020,12 @@ void main() {
       }
       await agree(a, b);
 
+      final lost = (await a.clashesOf(SyncCollection.splits, day))!.rows;
+      expect(lost.single.row.id, itemOf2);
+      expect(lost.single.changed, {'superset_id', 'target_drops'});
       await later();
       expect(
-        await a.engine.restoreMyVersion(SyncCollection.splits, day),
+        await a.useMine(SyncCollection.splits, day),
         SyncRecordActionOutcome.done,
       );
       expect((await a.built(SyncLocalKind.trainingDay, day))!.body, mine);

@@ -1439,6 +1439,17 @@ final class LocalTransaction extends LocalRead {
     }
   }
 
+  /// Runs [body] and takes back everything it wrote, keeping only its
+  /// result; what this transaction wrote before stays. An error out of
+  /// [body] must end the transaction, as any does. Never nested.
+  Future<T> rehearse<T>(Future<T> Function() body) async {
+    await execute('SAVEPOINT rehearsal');
+    final result = await body();
+    await execute('ROLLBACK TO rehearsal');
+    await execute('RELEASE rehearsal');
+    return result;
+  }
+
   /// Appends the next revision of [ref].
   ///
   /// [label] is the revision label a server record carries for it (a catalog

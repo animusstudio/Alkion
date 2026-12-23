@@ -70,6 +70,62 @@ void main() {
   Future<int> count(String table) async =>
       (await store.get('SELECT COUNT(*) AS n FROM $table'))['n'] as int;
 
+  test('A3 looking for replaced rows walks the revisions the servers wrote '
+      'once, and each record from its own rows by key', () async {
+    Future<List<String>> plan(String sql, int parameters) async => [
+      for (final row in await store.getAll(
+        'EXPLAIN QUERY PLAN $sql',
+        List.filled(parameters, null),
+      ))
+        row['detail'] as String,
+    ];
+    final all = await plan(StoreSyncStorage.replacedRowsSql, 6);
+    expect(all.where((step) => step.startsWith('SCAN')), isEmpty);
+    expect(
+      all.singleWhere((step) => step.startsWith('SEARCH q ')),
+      contains('kind=? AND record_id=? AND revision=?'),
+    );
+    for (final kind in SyncLocalKind.values) {
+      if (kind == SyncLocalKind.setting) continue;
+      final one = await plan(StoreSyncStorage.writtenRowsSql(kind), 9);
+      expect(one.where((step) => step.startsWith('SCAN')), isEmpty);
+      for (final alias in ['o', 'n', 'p', 'q', 's']) {
+        expect(
+          one.where((step) => step.startsWith('SEARCH $alias ')),
+          allOf(
+            isNotEmpty,
+            everyElement(contains('kind=? AND record_id=? AND revision')),
+          ),
+          reason: '$kind',
+        );
+      }
+    }
+  });
+
+  test('a rehearsal keeps its result and none of its writes, and leaves '
+      'what the transaction wrote before', () async {
+    Future<int> put(LocalTransaction tx, String key) => tx.putLocalState(
+      LocalStateKind.semanticSetting,
+      key,
+      _bytes('{}'),
+      expectedRevision: 0,
+    );
+    await storage.transaction((sync, tx) async {
+      await put(tx, 'before');
+      expect(await sync.rehearse(() => put(tx, 'tried')), 1);
+      await put(tx, 'after');
+    });
+    expect(
+      [
+        for (final row in await store.getAll(
+          "SELECT state_key FROM local_state WHERE state_key IN ('before','tried','after') ORDER BY state_key",
+        ))
+          row['state_key'],
+      ],
+      ['after', 'before'],
+    );
+  });
+
   test('the connection key is the one the connection record uses', () {
     expect(syncConnectionStateKey, LocalSyncConnectionRecords.key);
   });
@@ -518,21 +574,27 @@ void main() {
     );
     // Store reads go first: the store serializes every transaction, so one
     // inside the storage's read would wait for it forever.
-    final workoutRevision = (await store.get(
-      "SELECT revision FROM sessions WHERE id='catalog-w2'",
-    ))['revision'];
+    final workoutRevision =
+        (await store.get(
+              "SELECT revision FROM sessions WHERE id='catalog-w2'",
+            ))['revision']
+            as int;
     final setCount = (await store.getAll(
       "SELECT 1 FROM sets WHERE session_id='catalog-w2'",
     )).length;
     await storage.read((sync) async {
       expect(await sync.originOf(appliedRevision), isNotNull);
       expect(
-        await sync.latestOwnRevision('bodyweight', appliedRevision.id),
-        isNull,
+        await sync.ownRevisionsOf(
+          SyncLocalRecord(SyncLocalKind.bodyweight, appliedRevision.id),
+        ),
+        isEmpty,
       );
       expect(
-        await sync.latestOwnRevision('workout', 'catalog-w2'),
-        workoutRevision,
+        await sync.ownRevisionsOf(
+          const SyncLocalRecord(SyncLocalKind.workout, 'catalog-w2'),
+        ),
+        contains(LocalRevision('workout', 'catalog-w2', workoutRevision)),
       );
       final revisions = await sync.revisionsOf(
         const SyncLocalRecord(SyncLocalKind.workout, 'catalog-w2'),
@@ -771,7 +833,7 @@ void main() {
         [_account, SyncCollection.goals, 'g-1', 'v7', edited, 'e-1'],
       );
       expect(await sync.everyRecord(), [target]);
-      expect(await sync.latestOwnRevision('muscleTarget', 't-1'), isNull);
+      expect(await sync.ownRevisionsOf(target), isEmpty);
       // What a server record wrote is not this phone's change.
       expect(
         (await sync.changedSince(_account, RevisionPosition.start)).records,
@@ -889,7 +951,9 @@ void main() {
       },
     );
     await storage.read((sync) async {
-      expect(await sync.latestOwnRevision('muscleTarget', 't-1'), 2);
+      expect(await sync.ownRevisionsOf(target), const [
+        LocalRevision('muscleTarget', 't-1', 2),
+      ]);
       // Edited by the user: no longer the server's copy.
       expect(await sync.serverCopyOf(target), isNull);
       expect(

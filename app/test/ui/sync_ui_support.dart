@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:alkion/domain/catalog_execution.dart';
 import 'package:alkion/l10n/app_localizations.dart';
 import 'package:alkion/sync/connection.dart';
 import 'package:alkion/sync/core/secret_store.dart';
+import 'package:alkion/sync/engine/clashes.dart';
 import 'package:alkion/sync/engine/sync_engine.dart';
 import 'package:alkion/sync/engine/sync_storage.dart';
 import 'package:alkion/sync/scheduler.dart';
@@ -179,6 +181,9 @@ final class FakeSource implements SyncActivitySource {
   );
   SyncRecordActionOutcome outcome = SyncRecordActionOutcome.done;
   final calls = <String>[];
+
+  /// The clashes the last Use mine or Keep answered.
+  SyncRecordClashes? answered;
   int reads = 0;
   bool readFails = false;
 
@@ -229,11 +234,111 @@ final class FakeSource implements SyncActivitySource {
   }
 
   @override
-  Future<SyncRecordActionOutcome> restoreMyVersion(
+  Future<SyncRecordActionOutcome> useMine(
     SyncCollection collection,
     String wireId,
+    SyncRecordClashes? shown,
   ) async {
-    calls.add('restoreMyVersion ${collection.name}/$wireId');
+    calls.add('useMine ${collection.name}/$wireId');
+    answered = shown;
+    return outcome;
+  }
+
+  @override
+  Future<SyncRecordActionOutcome> keepCurrent(
+    SyncCollection collection,
+    String wireId,
+    SyncRecordClashes? shown,
+  ) async {
+    calls.add('keepCurrent ${collection.name}/$wireId');
+    answered = shown;
     return outcome;
   }
 }
+
+/// Synthetic clashes, as the engine lists them (use my values plan).
+SyncRowContent side(Map<String, Object?> fields, {bool deleted = false}) =>
+    SyncRowContent(revision: deleted ? 3 : 2, deleted: deleted, fields: fields);
+
+const removedSide = SyncRowContent(revision: 3, deleted: true, fields: {});
+
+/// One clash of a [kind] row; [changed] defaults to the fields that differ.
+SyncClash clashOf(
+  String kind,
+  SyncRowContent now,
+  SyncRowContent yours, {
+  String id = 'row',
+  Set<String>? changed,
+  SyncRowPlace place = const SyncRowPlace(),
+}) => SyncClash(
+  row: LocalRevision(kind, id, now.revision),
+  now: now,
+  yours: yours,
+  changed:
+      changed ??
+      (now.deleted || yours.deleted
+          ? const {}
+          : {
+              for (final MapEntry(:key, :value) in yours.fields.entries)
+                if ('$value' != '${now.fields[key]}') key,
+            }),
+  place: place,
+);
+
+SyncRecordClashes clashesOf(
+  SyncLocalKind kind,
+  List<SyncClash> rows, {
+  SyncCollection collection = SyncCollection.workouts,
+}) => SyncRecordClashes(
+  collection: collection,
+  wireId: 'wire-r1',
+  local: SyncLocalRecord(kind, 'r1'),
+  rows: rows,
+  returns: {for (final row in rows) row.row: row.yours.revision},
+  recordRemoved: false,
+);
+
+/// The selection of a load × reps exercise [name].
+Map<String, Object?> selectionOf(String name, {String label = ''}) =>
+    CatalogSelectionEvidence(
+      exerciseId: name,
+      contextId: 'setup-$name',
+      contextRevision: 1,
+      profile: CatalogMeasurementProfileEvidence.forKey('load_reps'),
+      displayLabel: name,
+      contextLabel: label,
+    ).toJson();
+
+Map<String, Object?> metric(String raw, String unit, {String? state}) => {
+  'state': state ?? 'valid',
+  'raw': raw,
+  'unit': unit,
+};
+
+/// A set row of the exercise 'bench', as a clash holds it.
+SyncRowContent setSide(
+  String load,
+  String reps, {
+  String unit = 'kg',
+  int? rir,
+  bool warmup = false,
+  int number = 1,
+  String label = '',
+}) => side({
+  'exercise_id': 'bench',
+  'set_number': number,
+  'rir': rir,
+  'is_warmup': warmup ? 1 : 0,
+  'catalog_set_bytes': {
+    'format': 'alkion-catalog-set',
+    'version': 1,
+    'selection': selectionOf('bench', label: label),
+    'metrics': {
+      'reported_load': metric(load, unit),
+      'repetitions': metric(reps, 'count'),
+    },
+  },
+});
+
+SyncRowPlace benchPlace(int number, {String name = 'Bench press'}) =>
+    SyncRowPlace(exercises: {'bench': name}, number: number);
