@@ -13,6 +13,7 @@ final class FakeDocuments implements DocumentAccess {
   int opens = 0;
   int? openedLimit;
   final sources = <String>[];
+  String? savedName, savedMimeType;
   @override
   Future<DocumentFile?> open({
     required int maxBytes,
@@ -31,6 +32,8 @@ final class FakeDocuments implements DocumentAccess {
     String mimeType = 'application/octet-stream',
   }) async {
     sources.add(source.path);
+    savedName = filename;
+    savedMimeType = mimeType;
     if (saveError != null) throw saveError!;
     if (cancelSave) return null;
     final out = await directory.createTemp('provider-');

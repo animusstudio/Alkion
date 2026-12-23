@@ -15,11 +15,15 @@ const exportFormatVersion = 2;
 
 /// Display sharing: no IDs, no recovery evidence, exact load text or an
 /// explicit unavailable state. Not importable as identity-preserving input.
+///
+/// [notes] collects the workout notes of the document's sessions, in their
+/// order, for the spreadsheet; the document itself holds none.
 Future<Map<String, Object?>?> buildHistoryExport(
   LocalRead tx, {
   required String from,
   required String to,
   required String exportedAt,
+  List<String?>? notes,
 }) async {
   CalendarDay(from);
   CalendarDay(to);
@@ -116,6 +120,8 @@ Future<Map<String, Object?>?> buildHistoryExport(
           : r['exercise_id'] as String;
       (groups[key] ??= []).add(r);
     }
+    final note = s['notes'];
+    notes?.add(note is String ? note : null);
     out.add({
       'date': s['date'],
       'label': s['split_label'],
