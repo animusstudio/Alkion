@@ -214,6 +214,12 @@ them as written on 2026-12-23.
   today: the other version of that one item or set, with its targets, drops or membership, is
   no longer in the record, and a superset left with one exercise ends. No other item or set
   is touched.
+  *Use mine* works out the supersets of the whole record as they are after it, by the exercises
+  they join. An exercise whose superset is the same on both sides keeps the ID it has. The user's
+  own superset comes back whole where its exercises are all there side by side, also those the
+  other phone alone had taken out; where the user had changed other values only, a superset of
+  the other phone is left alone. A superset that still ends, or a new one, is always named, and
+  no ID is left that joins nothing.
 
 ## Not in scope
 

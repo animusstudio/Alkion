@@ -46,7 +46,8 @@ and puts back exactly those.
   like) are not content. No open change may exist for the record, as today. Settings read their
   own history, which knows versions but no epoch, by the same rule.
 - **D2 Only clashing rows are written.** `restoreOwnRows` never writes another row and never
-  deletes one for want of an own revision. A row the user had removed is listed as removed and may
+  deletes one for want of an own revision. The one exception is the superset ID of an item or set
+  ([supersets S17](../specs/2026-12-22-supersets-and-drop-sets.md)). A row the user had removed is listed as removed and may
   be removed again.
 - **D3 A record deleted elsewhere while edited here** comes back as it stood before: every row
   whose current revision is that removal (current version, deleted, live before) returns to the
