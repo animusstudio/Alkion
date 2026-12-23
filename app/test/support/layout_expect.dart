@@ -62,6 +62,32 @@ String? _firstSplit(RenderParagraph p) {
   return null;
 }
 
+/// Fails if a text under [within] that holds one of [names] is cut short, and
+/// unless each of them is there. An ellipsis passes every other layout check.
+void expectNotCut(
+  WidgetTester tester,
+  Iterable<String> names, {
+  required Finder within,
+  required String where,
+}) {
+  for (final name in names) {
+    final texts = find.descendant(
+      of: within,
+      matching: find.byWidgetPredicate(
+        (w) => w is RichText && w.text.toPlainText().contains(name),
+      ),
+    );
+    expect(texts, findsWidgets, reason: '$where: no "$name"');
+    for (final p in tester.renderObjectList<RenderParagraph>(texts)) {
+      expect(
+        p.didExceedMaxLines,
+        isFalse,
+        reason: '$where: "${p.text.toPlainText()}" is cut short',
+      );
+    }
+  }
+}
+
 /// Fails unless the paragraph of [text] sits on a single line.
 void expectOneLine(WidgetTester tester, Finder text) {
   final p = tester.renderObject<RenderParagraph>(text);

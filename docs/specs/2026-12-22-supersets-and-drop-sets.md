@@ -162,8 +162,8 @@ them as written on 2026-12-23.
   rounds under small labels. A row names its exercise and values. RIR, a setup that differs
   and the mark of a top set or record stand as small text under the name. The open part looks
   as it does today. The exercises of a superset open and close together, and the section
-  closes when all of it is logged. The reorder sheet shows a superset as one item with its
-  own handle; its exercises move only inside it.
+  closes when all of it is logged. The reorder sheet gives a superset a heading with a
+  handle that moves all of it; its exercises keep their own and move only inside it.
   *Why not the exercises below each other with a bracket:* every log would then jump to the
   other exercise, further than the screen shows, with its name scrolled away.
 - The look follows the rules in `app/AGENTS.md`: hairlines and labels, no box, no colour per
@@ -173,8 +173,9 @@ them as written on 2026-12-23.
 
 - **S13 The day editor.** The open exercise card has a "Superset" row with its partners or
   "None", which opens the same sheet, and under More a "Drops after the last set" stepper
-  where S9 would offer drops. A superset is one card with one handle; its exercises move only
-  inside it. The day view shows a label and a bracket, and "2 drops" beside the other targets.
+  where S9 would offer drops. A superset is one card whose heading has a handle that moves
+  all of it; its exercises keep their own and move only inside it. The day view shows a label
+  and a bracket, and "2 drops" beside the other targets.
   A copied day has both. Starting a day copies its supersets and puts the planned drops on
   the last working set. A new field counts as an unsaved change (`daySnapshot`).
 

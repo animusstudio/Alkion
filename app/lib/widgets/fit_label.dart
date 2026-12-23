@@ -66,6 +66,7 @@ class FitLabel extends StatelessWidget {
     this.maxLines = 1,
     this.minScale = 0.8,
     this.ellipsisLines = 1,
+    this.breakHyphens = false,
     this.textAlign,
   }) : span = null,
        assert(maxLines >= 1),
@@ -79,6 +80,7 @@ class FitLabel extends StatelessWidget {
     this.maxLines = 1,
     this.minScale = 0.8,
     this.ellipsisLines = 1,
+    this.breakHyphens = false,
     this.textAlign,
   }) : text = null,
        assert(maxLines >= 1),
@@ -93,6 +95,10 @@ class FitLabel extends StatelessWidget {
   /// The lines an ellipsized label may take, while every word fits its line;
   /// one otherwise, so no word is split.
   final int ellipsisLines;
+
+  /// Whether a word may continue on the next line after a hyphen in it, so
+  /// "Kurzhantel-Schrägbankdrücken" wraps there before it shrinks.
+  final bool breakHyphens;
   final TextAlign? textAlign;
 
   /// Whether a label of [text] shows whole within [maxWidth], shrunk to
@@ -119,6 +125,7 @@ class FitLabel extends StatelessWidget {
       locale: Localizations.maybeLocaleOf(context),
     ),
     text,
+    _word,
     maxLines,
     maxWidth,
   );
@@ -148,6 +155,7 @@ class FitLabel extends StatelessWidget {
       maxLines: maxLines,
       minScale: minScale,
       ellipsisLines: ellipsisLines,
+      breakHyphens: breakHyphens,
       child: label,
     );
   }
@@ -159,6 +167,7 @@ class _FitScope extends SingleChildRenderObjectWidget {
     required this.maxLines,
     required this.minScale,
     required this.ellipsisLines,
+    required this.breakHyphens,
     required Widget super.child,
   });
 
@@ -166,6 +175,7 @@ class _FitScope extends SingleChildRenderObjectWidget {
   final int maxLines;
   final double minScale;
   final int ellipsisLines;
+  final bool breakHyphens;
 
   @override
   RenderFitLabel createRenderObject(BuildContext context) => RenderFitLabel(
@@ -173,6 +183,7 @@ class _FitScope extends SingleChildRenderObjectWidget {
     maxLines: maxLines,
     minScale: minScale,
     ellipsisLines: ellipsisLines,
+    breakHyphens: breakHyphens,
   );
 
   @override
@@ -181,7 +192,8 @@ class _FitScope extends SingleChildRenderObjectWidget {
       ..ambient = ambient
       ..maxLines = maxLines
       ..minScale = minScale
-      ..ellipsisLines = ellipsisLines;
+      ..ellipsisLines = ellipsisLines
+      ..breakHyphens = breakHyphens;
   }
 }
 
@@ -191,29 +203,37 @@ typedef _Fit = ({TextScaler scaler, double scale, bool ellipsized, int lines});
 /// spaces.
 final _word = RegExp(r'(?:\S|[\u00a0\u2007\u202f])+');
 
+/// [_word], ending after a hyphen before a letter, where a line may break.
+final _hyphenWord = RegExp(
+  r'(?:\S|[\u00a0\u2007\u202f])'
+  r'(?:(?!(?<=-)\p{L})(?:\S|[\u00a0\u2007\u202f]))*',
+  unicode: true,
+);
+
 /// Whether the text of [painter] needs at most [maxLines] lines of [maxWidth]
-/// and none of its words ([plain]) is wider than that.
+/// and none of its words ([word] in [plain]) is wider than that.
 bool _fitsWithin(
   TextPainter Function({int? maxLines}) painter,
   String plain,
+  RegExp word,
   int maxLines,
   double maxWidth,
 ) {
   final wrapped = painter(maxLines: maxLines)..layout(maxWidth: maxWidth);
   final exceeded = wrapped.didExceedMaxLines;
   wrapped.dispose();
-  return !exceeded && _wordsFit(painter(), plain, maxWidth);
+  return !exceeded && _wordsFit(painter(), plain, word, maxWidth);
 }
 
 /// Whether the widest word fits whole, or the line breaker splits it. A
 /// no-break space joins its neighbours into one word ("4 workouts"). Disposes
 /// [line].
-bool _wordsFit(TextPainter line, String plain, double maxWidth) {
+bool _wordsFit(TextPainter line, String plain, RegExp word, double maxWidth) {
   line.layout();
   try {
-    for (final word in _word.allMatches(plain)) {
+    for (final match in word.allMatches(plain)) {
       final boxes = line.getBoxesForSelection(
-        TextSelection(baseOffset: word.start, extentOffset: word.end),
+        TextSelection(baseOffset: match.start, extentOffset: match.end),
       );
       if (boxes.isEmpty) continue;
       final left = boxes.map((b) => b.left).reduce(math.min);
@@ -236,10 +256,12 @@ class RenderFitLabel extends RenderProxyBox {
     required int maxLines,
     required double minScale,
     int ellipsisLines = 1,
+    bool breakHyphens = false,
   }) : _ambient = ambient,
        _maxLines = maxLines,
        _minScale = minScale,
-       _ellipsisLines = ellipsisLines;
+       _ellipsisLines = ellipsisLines,
+       _breakHyphens = breakHyphens;
 
   static const double _step = 0.05;
   static const String _ellipsis = '…';
@@ -273,6 +295,14 @@ class RenderFitLabel extends RenderProxyBox {
   set ellipsisLines(int value) {
     if (value == _ellipsisLines) return;
     _ellipsisLines = value;
+    markNeedsLayout();
+  }
+
+  bool get breakHyphens => _breakHyphens;
+  bool _breakHyphens;
+  set breakHyphens(bool value) {
+    if (value == _breakHyphens) return;
+    _breakHyphens = value;
     markNeedsLayout();
   }
 
@@ -323,6 +353,7 @@ class RenderFitLabel extends RenderProxyBox {
       _fitsWithin(
         ({maxLines}) => _painter(p, scaler, maxLines: maxLines),
         p.text.toPlainText(includeSemanticsLabels: false),
+        _breakHyphens ? _hyphenWord : _word,
         _maxLines,
         maxWidth,
       );
@@ -353,6 +384,7 @@ class RenderFitLabel extends RenderProxyBox {
             _wordsFit(
               _painter(p, scaler),
               p.text.toPlainText(includeSemanticsLabels: false),
+              _breakHyphens ? _hyphenWord : _word,
               maxWidth,
             );
         return (

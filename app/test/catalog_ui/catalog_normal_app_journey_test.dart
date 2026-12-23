@@ -26,6 +26,7 @@ import 'package:intl/date_symbol_data_local.dart';
 
 import '../catalog/catalog_fixture.dart';
 import '../support/app_fonts.dart';
+import '../support/pump_until.dart';
 import '../support/screen_harness.dart'
     show RealZoneDatabase, setPhone, settleReal;
 import '../alkion/domains/prepared_intent_retry_test.dart' show FaultDatabase;
@@ -66,7 +67,24 @@ void main() {
             await temporary.delete(recursive: true);
           });
         });
-        Future<void> tap(Finder finder) async {
+        bool found(Finder finder) => finder.evaluate().isNotEmpty;
+        bool gone(Finder finder) => finder.evaluate().isEmpty;
+
+        // Taps [finder] once it takes a tap, then waits until [done] holds:
+        // the state the tap leads to. The runtime here is the test's own, so
+        // the settle ticks cannot see its store work; the condition does.
+        Future<void> tap(
+          Finder finder,
+          bool Function() done, {
+          required String reason,
+        }) async {
+          if (find.byType(CatalogPicker).evaluate().isEmpty) {
+            await pumpUntil(
+              tester,
+              () => found(finder),
+              reason: 'to find $finder before tapping it',
+            );
+          }
           if (find.byType(CatalogPicker).evaluate().isNotEmpty) {
             // A search first paints its input, then commits and lazily builds rows.
             await tester.pump();
@@ -85,24 +103,34 @@ void main() {
           await tester.ensureVisible(finder);
           await Scrollable.ensureVisible(tester.element(finder), alignment: .2);
           await tester.pump();
-          await tester.runAsync(() => tester.tap(finder));
+          final ready = finder.hitTestable();
+          await pumpUntil(
+            tester,
+            () => found(ready),
+            reason: 'to take a tap: $finder',
+          );
+          await tester.runAsync(() => tester.tap(ready));
           await tester.pump();
-          await settleReal(tester, ticks: 10);
+          await pumpUntil(tester, done, reason: reason);
         }
 
         Future<void> typeMetric(String metric, String text) async {
           final missing = find.byKey(ValueKey('catalog-type-$metric'));
+          final field = find.byKey(const Key('number-entry-field'));
           await tap(
             missing.evaluate().isNotEmpty
                 ? missing
                 : find.byKey(ValueKey('catalog-ruler-$metric')),
+            () => found(field),
+            reason: 'the number entry for $metric to open',
           );
-          expect(find.byKey(const Key('number-entry-field')), findsOneWidget);
-          await tester.enterText(
-            find.byKey(const Key('number-entry-field')),
-            text,
+          expect(field, findsOneWidget);
+          await tester.enterText(field, text);
+          await tap(
+            find.byKey(const Key('number-entry-done')),
+            () => gone(field),
+            reason: 'the number entry for $metric to close',
           );
-          await tap(find.byKey(const Key('number-entry-done')));
         }
 
         await tester.pumpWidget(
@@ -114,7 +142,11 @@ void main() {
         );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
-        await tap(find.text('Add exercise'));
+        await tap(
+          find.text('Add exercise'),
+          () => found(find.byType(CatalogPicker)),
+          reason: 'the catalog picker to open',
+        );
         expect(find.byType(CatalogPicker), findsOneWidget);
         final variant = runtime.catalog!.bundle.variants.values.firstWhere(
           (v) => v.measurementProfileKey == 'duration_distance_optional',
@@ -124,7 +156,13 @@ void main() {
           runtime.catalog!.index('en').variantLabel(variant.id),
         );
         await tester.pump();
-        await tap(find.byKey(ValueKey('variant:${variant.id}@default')));
+        await tap(
+          find.byKey(ValueKey('variant:${variant.id}@default')),
+          () =>
+              controller.draft.blocks.isNotEmpty &&
+              gone(find.byType(CatalogPicker)),
+          reason: 'the picked exercise in the draft and the picker closed',
+        );
         expect(
           controller.draft.blocks.single.workingSets.single.catalog,
           isNotNull,
@@ -135,9 +173,19 @@ void main() {
           width == 320 ? '65,000000000000000001' : '65.000000000000000001',
         );
         await tester.pump();
-        await tap(find.byKey(const Key('log-set-bar')));
+        await tap(
+          find.byKey(const Key('log-set-bar')),
+          () => controller.canFinish,
+          reason: 'the logged set to make the workout finishable',
+        );
         expect(controller.canFinish, isTrue);
-        await tap(find.text('Finish workout'));
+        await tap(
+          find.text('Finish workout'),
+          () =>
+              found(find.byType(SessionSummaryScreen)) &&
+              found(find.textContaining('65.000000000000000001')),
+          reason: 'the summary with the typed duration',
+        );
         expect(find.byType(SessionSummaryScreen), findsOneWidget);
         expect(find.textContaining('65.000000000000000001'), findsWidgets);
         final id = runtime.sessions.lastFinished!.sessionId;
@@ -169,15 +217,29 @@ void main() {
             ),
           );
           await tester.pump();
-          await settleReal(tester, ticks: 10);
+          await pumpUntil(
+            tester,
+            () => found(find.byType(CatalogHistoryEditor)),
+            reason: 'the History editor to open',
+          );
           await typeMetric('duration', '75.000000000000000003');
           await tester.pump();
-          await tap(find.text('Save'));
+          await tap(
+            find.text('Save'),
+            () => found(find.text("Couldn't save")),
+            reason: 'the save failure dialog',
+          );
           // The failure says "Couldn't save" with the mapped message, and
           // the editor says the owed write is not saved yet.
           expect(find.text("Couldn't save"), findsOneWidget);
           expect(find.text('Something went wrong. Try again.'), findsOneWidget);
-          await tap(find.text('OK'));
+          await tap(
+            find.text('OK'),
+            () =>
+                gone(find.text("Couldn't save")) &&
+                found(find.text('Not saved yet')),
+            reason: 'the dialog to close and the editor to say Not saved yet',
+          );
           expect(find.text('Not saved yet'), findsOneWidget);
           // A later edit is queued, not dropped: the editor stays editable.
           expect(
@@ -190,7 +252,11 @@ void main() {
           );
           await typeMetric('duration', '80.000000000000000007');
           await tester.pump();
-          await tap(find.text('Save'));
+          await tap(
+            find.text('Save'),
+            () => gone(find.byType(CatalogHistoryEditor)),
+            reason: 'the editor to close after the retried save',
+          );
           expect(find.byType(CatalogHistoryEditor), findsNothing);
           // The owed write was retried with its own frozen bytes (the
           // uncertain COMMIT reconciled), then the newer edit was prepared.
@@ -223,8 +289,16 @@ void main() {
           250,
           scrollable: find.byType(Scrollable).first,
         );
-        await tap(find.text('Done'));
-        await tap(find.byKey(const ValueKey('destination-2')));
+        await tap(
+          find.text('Done'),
+          () => gone(find.byType(SessionSummaryScreen)),
+          reason: 'the summary to close',
+        );
+        await tap(
+          find.byKey(const ValueKey('destination-2')),
+          () => found(find.byType(SessionCard)),
+          reason: 'History to list the finished workout',
+        );
         final card = find.byType(SessionCard);
         if (card.evaluate().isEmpty) {
           await tester.scrollUntilVisible(
@@ -233,13 +307,25 @@ void main() {
             scrollable: find.byType(Scrollable).first,
           );
         }
-        await tap(find.text('Native catalog journey').last);
         final name = runtime.catalog!.index('en').variantLabel(variant.id);
-        await tap(find.text(name).last);
+        await tap(
+          find.text('Native catalog journey').last,
+          () => found(find.text(name)),
+          reason: 'the workout to open',
+        );
+        await tap(
+          find.text(name).last,
+          () => found(find.byType(CatalogHistoryEditor)),
+          reason: 'the History editor to open',
+        );
         expect(find.byType(CatalogHistoryEditor), findsOneWidget);
         await typeMetric('duration', '70.000000000000000009');
         await tester.pump();
-        await tap(find.text('Save'));
+        await tap(
+          find.text('Save'),
+          () => gone(find.byType(CatalogHistoryEditor)),
+          reason: 'the editor to close after Save',
+        );
         await tester.runAsync(() async {
           final rows = await SessionRepository.local(
             database,
@@ -294,17 +380,24 @@ void main() {
             ),
           );
           await tester.pump();
-          await settleReal(tester, ticks: 10);
+          final expand = find.byWidgetPredicate(
+            (widget) =>
+                widget.key is ValueKey<String> &&
+                (widget.key! as ValueKey<String>).value.startsWith(
+                  'day-slot-expand-',
+                ),
+          );
+          await pumpUntil(
+            tester,
+            () => found(expand),
+            reason: 'the day editor to load its slot',
+          );
           // A loaded day starts collapsed: open the slot's card first.
           expect(find.byKey(const Key('metric-duration')), findsNothing);
           await tap(
-            find.byWidgetPredicate(
-              (widget) =>
-                  widget.key is ValueKey<String> &&
-                  (widget.key! as ValueKey<String>).value.startsWith(
-                    'day-slot-expand-',
-                  ),
-            ),
+            expand,
+            () => found(find.byKey(const Key('metric-duration'))),
+            reason: 'the slot card to open',
           );
           await tester.pump(const Duration(seconds: 1));
           final working = find.byWidgetPredicate(
@@ -314,18 +407,19 @@ void main() {
             (widget) =>
                 widget is WStepper && widget.semanticLabel == 'Warm-ups',
           );
-          await tap(
-            find.descendant(
-              of: working,
-              matching: find.byKey(const Key('stepper-inc')),
-            ),
-          );
-          await tap(
-            find.descendant(
-              of: working,
-              matching: find.byKey(const Key('stepper-inc')),
-            ),
-          );
+          double value(Finder stepper) =>
+              tester.widget<WStepper>(stepper).value;
+          final sets = value(working);
+          for (var i = 1; i <= 2; i++) {
+            await tap(
+              find.descendant(
+                of: working,
+                matching: find.byKey(const Key('stepper-inc')),
+              ),
+              () => value(working) == sets + i,
+              reason: 'the Sets stepper to reach ${sets + i}',
+            );
+          }
           // Warm-ups sit behind the card's More row.
           await tap(
             find.byWidgetPredicate(
@@ -335,19 +429,28 @@ void main() {
                     'day-slot-more-',
                   ),
             ),
+            () => found(warmups),
+            reason: 'the Warm-ups stepper to show',
           );
+          final warm = value(warmups);
           await tap(
             find.descendant(
               of: warmups,
               matching: find.byKey(const Key('stepper-inc')),
             ),
+            () => value(warmups) == warm + 1,
+            reason: 'the Warm-ups stepper to reach ${warm + 1}',
           );
           await tester.enterText(
             find.byKey(const Key('metric-duration')),
             '25.000000000000000001',
           );
           await tester.pump();
-          await tap(find.text('Save changes'));
+          await tap(
+            find.text('Save changes'),
+            () => gone(find.byType(DayEditor)),
+            reason: 'the day editor to close after Save changes',
+          );
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.runAsync(() async {
             final support = runtime.supportRoot;

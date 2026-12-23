@@ -2012,8 +2012,8 @@ void main() {
 
   // A7: without a catalog variant the setup row does not show, as before.
   for (final count in [1, 2]) {
-    testWidgets('the exercise menu of $count exercise(s): Add set, Add '
-        'warm-up, Reorder (${count == 1 ? 'disabled' : 'enabled'}), Remove', (
+    testWidgets('the exercise menu of $count exercise(s): Add set, warm-up, '
+        'Superset, Reorder (${count == 1 ? 'disabled' : 'enabled'}), Remove', (
       tester,
     ) async {
       final controller = ActiveSessionController();
@@ -2034,6 +2034,7 @@ void main() {
       expect(sheetRows(tester), [
         (label: l.sessionAddSet, icon: AlkionGlyph.add, enabled: true),
         (label: l.sessionAddWarmupSet, icon: AlkionGlyph.flame, enabled: true),
+        (label: l.sessionSupersetWith, icon: AlkionGlyph.link, enabled: true),
         (
           label: l.sessionReorderExercises,
           icon: AlkionGlyph.reorder,

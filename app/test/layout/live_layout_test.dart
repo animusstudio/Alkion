@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:alkion/data/active_session_draft.dart';
@@ -11,12 +11,17 @@ import 'package:alkion/session/active_session_controller.dart';
 import 'package:alkion/session/active_session_screen.dart';
 import 'package:alkion/session/live_set_card.dart';
 import 'package:alkion/session/log_set_bar.dart';
+import 'package:alkion/session/reorder_exercises_sheet.dart';
+import 'package:alkion/session/session_header.dart';
 import 'package:alkion/session/set_line.dart';
+import 'package:alkion/session/superset_section.dart';
 import 'package:alkion/settings/settings_service.dart';
 import 'package:alkion/widgets/rir_picker.dart';
 
+import '../support/layout_expect.dart';
 import '../support/rir_expect.dart';
 import '../support/screen_harness.dart';
+import '../support/superset_workout.dart';
 
 void main() {
   final harness = ScreenHarness();
@@ -278,5 +283,172 @@ void main() {
         await harness.unmount(tester);
       });
     }
+  }
+
+  // Supersets and drop sets at the narrowest phone and the largest text, in
+  // every language.
+  for (final locale in AppLocalizations.supportedLocales) {
+    final name = describeCondition((
+      width: 320.0,
+      textScale: 2.0,
+      locale: locale,
+    ));
+    for (final (state, prepare, targets)
+        in <(String, void Function(ActiveSessionController), List<String>)>[
+          (
+            'a live drop in a superset',
+            (ctl) {
+              final block = ctl.draft.blocks.first;
+              final set = block.workingSets.first;
+              ctl
+                ..logLivePart()
+                ..addDrop(block, set)
+                ..logLivePart()
+                ..addDrop(block, set);
+            },
+            [
+              'superset-header',
+              'live-set-title',
+              'live-add-drop',
+              'live-delete-set',
+            ],
+          ),
+          (
+            'a round that waits',
+            (ctl) => ctl.logLivePart(),
+            ['rest-now', 'superset-header', 'live-set-title', 'live-add-drop'],
+          ),
+        ]) {
+      testWidgets('the live workout with $state holds at $name', (
+        tester,
+      ) async {
+        await harness.open(tester);
+        await tester.runAsync(
+          () => harness.settings.setRirControls(RirControls.show),
+        );
+        setPhone(tester, width: 320, textScale: 2);
+        final controller = liveWorkout(
+          [liveExercise(longExercise), liveExercise(longExercise2, rest: 120)],
+          together: [0, 1],
+        );
+        prepare(controller);
+        await tester.pumpWidget(
+          harness.wrap(
+            const ActiveSessionScreen(),
+            locale: locale,
+            extra: [
+              ChangeNotifierProvider<ActiveSessionController>.value(
+                value: controller,
+              ),
+            ],
+          ),
+        );
+        await settleReal(tester, ticks: 10);
+        expect(controller.livePart?.drop != null, state.contains('drop'));
+        expect(controller.roundWaiting, isTrue);
+        await expectLayoutHoldsWhileScrolling(
+          tester,
+          find.byType(ActiveSessionScreen),
+          'Live, $state, $name',
+        );
+        expectNotCut(
+          tester,
+          [longExercise, longExercise2],
+          within: find.byType(SupersetSection),
+          where: 'Live, $state, $name',
+        );
+        expectNotCut(
+          tester,
+          [controller.livePart!.block.exercise.name],
+          within: find.byType(SessionHeader),
+          where: 'Next, $state, $name',
+        );
+        for (final key in targets) {
+          final target = find.byKey(Key(key));
+          if (key != 'rest-now') {
+            await scrollIntoView(
+              tester,
+              find.byType(ActiveSessionScreen),
+              target,
+            );
+          }
+          final size = tester.getSize(target);
+          expect(
+            math.min(size.width, size.height),
+            greaterThanOrEqualTo(48),
+            reason: 'Live, $state, $name: $key is $size',
+          );
+        }
+        await harness.unmount(tester);
+      });
+    }
+
+    // Rows of very different height still move past each other.
+    testWidgets('the reorder sheet shows long names whole and moves them at '
+        '$name', (tester) async {
+      await harness.open(tester);
+      setPhone(tester, width: 320, textScale: 2);
+      final controller = liveWorkout(
+        [
+          liveExercise('Row', expanded: false),
+          liveExercise(longExercise, expanded: false),
+          liveExercise(longExercise2, expanded: false),
+        ],
+        together: [1, 2],
+      );
+      await tester.pumpWidget(
+        harness.wrap(
+          Builder(
+            builder: (context) => GestureDetector(
+              onTap: () =>
+                  showReorderExercisesSheet(context, controller: controller),
+              child: const Text('+'),
+            ),
+          ),
+          locale: locale,
+        ),
+      );
+      await settleReal(tester, ticks: 4);
+      await tester.tap(find.text('+'));
+      await settleReal(tester, ticks: 10);
+      final sheet = find.byType(ReorderableListView);
+      await expectLayoutHoldsWhileScrolling(tester, sheet, 'Reorder $name');
+      expectNotCut(
+        tester,
+        ['Row', longExercise, longExercise2],
+        within: sheet,
+        where: 'Reorder $name',
+      );
+
+      List<String> order() => [
+        for (final block in controller.draft.blocks) block.exercise.id,
+      ];
+      Future<void> drag(String handle, double by) async {
+        final grip = find.byKey(Key(handle));
+        await scrollIntoView(tester, sheet, grip);
+        final gesture = await tester.startGesture(tester.getCenter(grip));
+        for (var i = 0; i < 20; i++) {
+          await gesture.moveBy(Offset(0, by / 20));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await gesture.up();
+        await settleReal(tester, ticks: 8);
+      }
+
+      final row = tester.getSize(
+        find.ancestor(
+          of: find.byKey(const Key('reorder-handle-Row')),
+          matching: find.byType(ReorderableDelayedDragStartListener),
+        ),
+      );
+      // Anywhere past the middle of the row above.
+      await drag('reorder-handle-superset', -row.height * .8);
+      expect(order(), [longExercise, longExercise2, 'Row']);
+      await drag('reorder-handle-Row', -row.height * 6);
+      expect(order(), ['Row', longExercise, longExercise2]);
+      await drag('reorder-handle-superset', -row.height * 1.3);
+      expect(order(), [longExercise, longExercise2, 'Row']);
+      await harness.unmount(tester);
+    });
   }
 }

@@ -27,6 +27,7 @@ import 'package:alkion/theme/alkion_icon.dart';
 import '../../support/app_fonts.dart';
 import '../../support/catalog_rows.dart';
 import '../../support/layout_expect.dart';
+import '../../support/pump_until.dart';
 
 const longExercise =
     'Single-Arm Cable Lateral Raise with Wrist Strap (Behind Back)';
@@ -360,13 +361,13 @@ void setPhone(
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 }
 
-/// Pumps real-async ticks so isolate-backed database work lands.
+/// Pumps [ticks] settle ticks ([settleTick]): each lasts in real time until
+/// the store calls in flight have landed, then moves fake time 50 ms. Before
+/// a positive check or a tap, wait on the condition instead (`pumpUntil`,
+/// `tapWhenReady` in `pump_until.dart`).
 Future<void> settleReal(WidgetTester tester, {int ticks = 30}) async {
   for (var i = 0; i < ticks; i++) {
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 30)),
-    );
-    await tester.pump(const Duration(milliseconds: 50));
+    await settleTick(tester);
   }
 }
 
@@ -384,18 +385,31 @@ Finder textWithAnyOf(Finder within, List<String> needles) => find.descendant(
   }),
 );
 
-/// Pumps real-async ticks until [marker] is built (at most [maxTicks]), then
-/// asserts it is: a layout check on a still-loading screen proves nothing.
+/// Pumps settle ticks until [marker] is built (at most [timeout], wall
+/// clock), then asserts it is: a layout check on a still-loading screen
+/// proves nothing.
 Future<void> settleUntilFound(
   WidgetTester tester,
   Finder marker, {
   required String where,
-  int maxTicks = 150,
+  Duration timeout = waitDeadline,
 }) async {
-  for (var i = 0; i < maxTicks && marker.evaluate().isEmpty; i++) {
-    await settleReal(tester, ticks: 1);
+  // At least the 150 ticks this wait had before it got a deadline: on a slow
+  // machine the deadline alone would allow fewer ticks, so less fake time.
+  final clock = Stopwatch()..start();
+  var ticks = 0;
+  while (marker.evaluate().isEmpty &&
+      (ticks < 150 || clock.elapsed < timeout)) {
+    await settleTick(tester);
+    ticks++;
   }
-  expect(marker, findsWidgets, reason: '$where: seeded content never rendered');
+  expect(
+    marker,
+    findsWidgets,
+    reason:
+        '$where: seeded content never rendered in ${timeout.inSeconds} s'
+        '${StoreCalls.describeHeld()}',
+  );
 }
 
 /// Taps the bottom-nav tab showing [icon] (locale-independent).
@@ -408,12 +422,20 @@ Future<void> openTab(WidgetTester tester, AlkionGlyph icon) async {
     AlkionGlyph.profile: 4,
   }[icon];
   if (index == null) throw ArgumentError.value(icon, 'icon');
-  await tester.tap(
+  await tapWhenReady(
+    tester,
     find.descendant(
       of: find.byType(WTabBar),
       matching: find.byKey(ValueKey('destination-$index')),
     ),
   );
+  await pumpUntil(
+    tester,
+    () => tester.widget<WTabBar>(find.byType(WTabBar)).currentIndex == index,
+    reason: 'the tab bar to select destination $index',
+  );
+  // What the tab shows is the caller's to wait for; these ticks let its
+  // motion and first loads run.
   await settleReal(tester, ticks: 10);
 }
 
@@ -430,19 +452,27 @@ Finder verticalScrollableIn(Finder within) => find
 
 /// Scrolls the vertical list under [within] until [target] is built, then
 /// brings it on screen. Scans the list again, after a short settle, while the
-/// target is not built yet, up to 25 rounds.
+/// target is not built yet, until [timeout] (wall clock).
 Future<void> scrollIntoView(
   WidgetTester tester,
   Finder within,
-  Finder target,
-) async {
+  Finder target, {
+  Duration timeout = waitDeadline,
+}) async {
   final position = tester
       .state<ScrollableState>(verticalScrollableIn(within))
       .position;
   // A screen may build the target only after its streams emit, so a scroll
   // that reaches the end first waits and scans the list again from the top.
+  final clock = Stopwatch()..start();
   var rounds = 0;
-  for (; rounds < 25 && target.evaluate().isEmpty; rounds++) {
+  for (
+    ;
+    // At least the 25 rounds this scan had before it got a deadline: one
+    // round can take seconds on a slow machine.
+    target.evaluate().isEmpty && (rounds < 25 || clock.elapsed < timeout);
+    rounds++
+  ) {
     if (rounds > 0) {
       await settleReal(tester, ticks: 4);
       if (target.evaluate().isNotEmpty) break;
@@ -468,7 +498,10 @@ Future<void> scrollIntoView(
   expect(
     target,
     findsWidgets,
-    reason: 'scrolled $within to its end in $rounds rounds without finding it',
+    reason:
+        'scrolled $within to its end in $rounds rounds '
+        '(${clock.elapsed.inSeconds} s) without finding it'
+        '${StoreCalls.describeHeld()}',
   );
   await tester.ensureVisible(target.first);
   await settleReal(tester, ticks: 2);
@@ -520,60 +553,122 @@ class RealZoneDatabase implements LocalDatabase {
   String get profileId => database.profileId;
   @override
   StoreToken get token => database.token;
+
+  // Every call is counted until it lands ([StoreCalls]), so a settle tick
+  // waits for it in real time.
   @override
   Future<LocalActionResult> apply(
     LocalAction action,
     Future<Object?> Function(LocalTransaction) mutate, {
     StoreToken? expected,
-  }) => zone.run(() => database.apply(action, mutate, expected: expected));
+  }) => StoreCalls.track(
+    zone,
+    'apply ${action.action.name} ${action.target.id}',
+    () => database.apply(action, mutate, expected: expected),
+  );
   @override
   Future<List<Map<String, dynamic>>> getAll(
     String sql, [
     List<Object?> parameters = const [],
-  ]) => zone.run(() => database.getAll(sql, parameters));
+  ]) => StoreCalls.track(
+    zone,
+    'getAll ${_brief(sql)}',
+    () => database.getAll(sql, parameters),
+  );
   @override
   Future<Map<String, dynamic>> get(
     String sql, [
     List<Object?> parameters = const [],
-  ]) => zone.run(() => database.get(sql, parameters));
+  ]) => StoreCalls.track(
+    zone,
+    'get ${_brief(sql)}',
+    () => database.get(sql, parameters),
+  );
   @override
   Future<Map<String, dynamic>?> getOptional(
     String sql, [
     List<Object?> parameters = const [],
-  ]) => zone.run(() => database.getOptional(sql, parameters));
+  ]) => StoreCalls.track(
+    zone,
+    'getOptional ${_brief(sql)}',
+    () => database.getOptional(sql, parameters),
+  );
   @override
   Future<T> readTransaction<T>(
     Future<T> Function(LocalRead) callback, {
     StoreToken? expected,
-  }) => zone.run(() => database.readTransaction(callback, expected: expected));
+  }) => StoreCalls.track(
+    zone,
+    'readTransaction',
+    () => database.readTransaction(callback, expected: expected),
+  );
   @override
   Future<T> writeTransaction<T>(
     Future<T> Function(LocalTransaction) callback, {
     StoreToken? expected,
-  }) => zone.run(() => database.writeTransaction(callback, expected: expected));
+  }) => StoreCalls.track(
+    zone,
+    'writeTransaction',
+    () => database.writeTransaction(callback, expected: expected),
+  );
+
+  /// A watch counts as a call until its first rows (or error, or end) come.
   @override
   Stream<List<Map<String, dynamic>>> watch(
     String sql, {
     List<Object?> parameters = const [],
   }) => Stream.multi((controller) {
+    final firstRows = StoreCalls.begin('watch ${_brief(sql)}');
     final subscription = zone.run(
       () => database
           .watch(sql, parameters: parameters)
           .listen(
-            controller.add,
-            onError: controller.addError,
-            onDone: controller.close,
+            (rows) {
+              firstRows();
+              controller.add(rows);
+            },
+            onError: (Object error, StackTrace stack) {
+              firstRows();
+              controller.addError(error, stack);
+            },
+            onDone: () {
+              firstRows();
+              controller.close();
+            },
           ),
     );
-    controller.onCancel = () => zone.run(subscription.cancel);
+    controller.onCancel = () {
+      firstRows();
+      return zone.run(subscription.cancel);
+    };
   });
+
+  static String _brief(String sql) {
+    final line = sql.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return line.length <= 60 ? line : '${line.substring(0, 60)}…';
+  }
 }
 
-Future<void> settleUntil(WidgetTester tester, Finder finder) async {
-  for (var i = 0; i < 120 && finder.evaluate().isEmpty; i++) {
-    await settleReal(tester, ticks: 1);
+/// Pumps settle ticks until [finder] is built (at most [timeout], wall
+/// clock), then asserts it is.
+Future<void> settleUntil(
+  WidgetTester tester,
+  Finder finder, {
+  Duration timeout = waitDeadline,
+}) async {
+  // At least the 120 ticks this wait had before it got a deadline.
+  final clock = Stopwatch()..start();
+  var ticks = 0;
+  while (finder.evaluate().isEmpty &&
+      (ticks < 120 || clock.elapsed < timeout)) {
+    await settleTick(tester);
+    ticks++;
   }
-  expect(finder, findsWidgets);
+  expect(
+    finder,
+    findsWidgets,
+    reason: 'not built in ${timeout.inSeconds} s${StoreCalls.describeHeld()}',
+  );
 }
 
 /// Invokes the enabled button that shows [finder] directly; layout at narrow
@@ -596,15 +691,13 @@ Future<void> dismissDialog(WidgetTester tester, Finder content) async {
   await settleUntil(tester, find.text('OK'));
   await tester.ensureVisible(find.text('OK').last);
   await tester.pump();
-  await tester.tap(find.text('OK').last);
+  await tapWhenReady(tester, find.text('OK').last);
   // Wait for the dialog route (and its barrier) to finish leaving.
-  for (
-    var i = 0;
-    i < 60 && find.byType(ModalBarrier).evaluate().length > 1;
-    i++
-  ) {
-    await settleReal(tester, ticks: 1);
-  }
+  await pumpUntil(
+    tester,
+    () => find.byType(ModalBarrier).evaluate().length <= 1,
+    reason: 'the dialog barrier to leave',
+  );
   await settleReal(tester, ticks: 3);
 }
 

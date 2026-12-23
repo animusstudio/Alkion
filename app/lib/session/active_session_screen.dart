@@ -6,6 +6,7 @@ import '../domain/catalog_execution.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show SliverMultiBoxAdaptorParentData;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -30,6 +31,7 @@ import '../util/dates.dart';
 import '../util/error_message.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/pending_input.dart';
+import '../widgets/superset_sheet.dart';
 import '../widgets/w_action_sheet.dart';
 import '../widgets/w_dialog.dart';
 import '../widgets/w_toast.dart';
@@ -46,6 +48,7 @@ import '../widgets/glyph_loading.dart';
 import 'session_header.dart';
 import 'session_manager.dart';
 import 'session_summary_screen.dart';
+import 'superset_section.dart';
 import 'weekly_volume_sheet.dart';
 
 /// Full-bleed overlay for an active workout session.
@@ -95,16 +98,27 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
   ScaffoldMessengerState? _messenger;
   ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _undoToast;
 
-  /// The latest log for the confirmation line: a count of logs and the set.
-  final _logFeedback = ValueNotifier<({int event, SetState? set})>((
-    event: 0,
-    set: null,
-  ));
+  /// The latest log for the confirmation line: a count of logs and the set,
+  /// or the drop of it, that was logged.
+  final _logFeedback =
+      ValueNotifier<({int event, SetState? set, DropState? drop})>((
+        event: 0,
+        set: null,
+        drop: null,
+      ));
 
   // Haptic guards: fire once per countdown. Re-armed (cleared) when +30s pushes
   // remaining back above the respective threshold.
   bool _tickHapticFired = false; // 3s remaining → selectionClick
   bool _buzzHapticFired = false; // 0s remaining → vibrate
+
+  /// Drives the exercise list, so it can stay on a superset just made.
+  final _listScroll = ScrollController();
+
+  /// On the header rows of each superset, by its first exercise, and on the
+  /// list's item of each exercise or superset ([_keepInPlace]).
+  final _headKeys = Expando<GlobalKey>();
+  final _itemKeys = Expando<GlobalKey>();
 
   /// On the live set's rail, which covers that set open or closed, so
   /// logging can scroll the next live set into view.
@@ -240,6 +254,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     _ticks.dispose();
     _day.dispose();
     _logFeedback.dispose();
+    _listScroll.dispose();
     super.dispose();
   }
 
@@ -404,7 +419,11 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     if (r == null) {
       return;
     }
-    _logFeedback.value = (event: _logFeedback.value.event + 1, set: r.set);
+    _logFeedback.value = (
+      event: _logFeedback.value.event + 1,
+      set: r.set,
+      drop: r.drop,
+    );
     if (r.newlyDone) {
       // A record is the set's own values, so its drops do not repeat it.
       r.drop == null && catalogTopForSet(r.block, r.set).isPr
@@ -419,6 +438,38 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     } else {
       HapticFeedback.selectionClick();
     }
+    _showLivePart(c);
+  }
+
+  /// "Add drop" at the foot of the open part: a row under it, or on a logged
+  /// set the new live part. Either is brought into view.
+  void _addDrop(ActiveSessionController c, BlockState b, SetState s) {
+    final drop = c.addDrop(b, s);
+    if (drop == null) return;
+    if (identical(c.livePart?.drop, drop)) return _showLivePart(c);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final open = _liveCardKey.currentContext?.findRenderObject();
+      if (!mounted || open is! RenderBox) return;
+      // The drops after the open part follow it, each at least 48 dp tall.
+      final live = c.livePart?.drop;
+      final between =
+          s.drops.indexOf(drop) -
+          (live == null ? 0 : s.drops.indexOf(live) + 1);
+      open.showOnScreen(
+        rect: Rect.fromLTWH(
+          0,
+          open.size.height + 48.0 * between,
+          open.size.width,
+          48,
+        ),
+        duration: Motion.of(context, Motion.base),
+        curve: Motion.curve,
+      );
+    });
+  }
+
+  /// Scrolls the live part into view after the frame that shows it.
+  void _showLivePart(ActiveSessionController c) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = _liveCardKey.currentContext;
       // An exercise the user closed keeps its sets mounted offstage: the
@@ -435,9 +486,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     });
   }
 
-  /// "Set N logged · Undo" for about three seconds after a newly logged
-  /// working set. It replaces any earlier toast, so only the latest log can
-  /// be undone from here.
+  /// "Set N logged · Undo", or "Drop N logged", for about three seconds after
+  /// a newly logged working set or drop. In a superset the exercise comes
+  /// first: its rounds log the same number once per exercise. It replaces any
+  /// earlier toast, so only the latest log can be undone from here.
   void _offerUndo(
     ActiveSessionController c,
     BlockState block,
@@ -445,11 +497,16 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     DropState? drop,
   }) {
     final l = AppLocalizations.of(context);
+    final logged = drop == null
+        ? l.sessionSetLogged(block.workingSets.indexOf(set) + 1)
+        : l.sessionDropLogged(set.drops.indexOf(drop) + 1);
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     _trackUndoToast(
       showWToast(
         context,
-        l.sessionSetLogged(block.workingSets.indexOf(set) + 1),
+        c.groupOf(block).length > 1
+            ? '${_exerciseName(block)} · $logged'
+            : logged,
         duration: const Duration(seconds: 3),
         action: WToastAction(
           label: l.commonUndo,
@@ -473,19 +530,38 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
   /// logged set: removes it (the bar moves to the next set) and offers Undo.
   void _removeSet(ActiveSessionController c, BlockState b, SetState s) {
     final index = c.removeSet(b, s);
+    _offerRestore(
+      AppLocalizations.of(context).sessionSetRemoved,
+      () => c.restoreSet(b, s, index),
+    );
+  }
+
+  /// "Delete drop", the same for one drop of [s].
+  void _removeDrop(
+    ActiveSessionController c,
+    BlockState b,
+    SetState s,
+    DropState drop,
+  ) {
+    final index = c.removeDrop(b, s, drop);
+    if (index < 0) return;
+    _offerRestore(
+      AppLocalizations.of(context).sessionDropRemoved,
+      () => c.restoreDrop(b, s, drop, index),
+    );
+  }
+
+  void _offerRestore(String removed, VoidCallback restore) {
     final l = AppLocalizations.of(context);
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     _trackUndoToast(
       showWToast(
         context,
-        l.sessionSetRemoved,
+        removed,
         // Removal is the more destructive action: a longer Undo window than
         // the 3 s logged-set toast.
         duration: const Duration(seconds: 5),
-        action: WToastAction(
-          label: l.commonUndo,
-          onPressed: () => c.restoreSet(b, s, index),
-        ),
+        action: WToastAction(label: l.commonUndo, onPressed: restore),
       ),
     );
   }
@@ -563,9 +639,13 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     }
   }
 
-  /// The exercise menu (plan 2026-12-18 D5): Add set, Add warm-up, Change
-  /// execution or equipment where the exercise has a catalog variant,
-  /// Reorder exercises and Remove exercise, in that order.
+  static String _exerciseName(BlockState block) =>
+      block.catalogSelection?.displayLabel ?? block.exercise.name;
+
+  /// The exercise menu (plan 2026-12-18 D5, supersets and drop sets S11): Add
+  /// set, or Add round in a superset, Add warm-up, Change execution or
+  /// equipment where the exercise has a catalog variant, Superset with… or
+  /// Edit superset, Reorder exercises and Remove exercise, in that order.
   Future<void> _openBlockMenu(ActiveSessionController c, BlockState b) async {
     commitPendingInput();
     final l = AppLocalizations.of(context);
@@ -581,6 +661,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
           catalog.blockContexts[b] ?? catalog.exercises[b.exercise.id]!;
     }
     final locale = Localizations.localeOf(context).languageCode;
+    final inSuperset = c.groupOf(b).length > 1;
     final picked = await showWActionSheet<String>(
       context,
       title: contextChoice == null
@@ -593,7 +674,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
             ),
       actions: [
         WSheetAction(
-          label: l.sessionAddSet,
+          label: inSuperset ? l.sessionAddRound : l.sessionAddSet,
           value: 'set',
           icon: AlkionGlyph.add,
         ),
@@ -608,6 +689,11 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
             value: 'setup',
             icon: AlkionGlyph.edit,
           ),
+        WSheetAction(
+          label: inSuperset ? l.sessionSupersetEdit : l.sessionSupersetWith,
+          value: 'superset',
+          icon: AlkionGlyph.link,
+        ),
         WSheetAction(
           label: l.sessionReorderExercises,
           value: 'reorder',
@@ -627,20 +713,26 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     }
     switch (picked) {
       case 'set':
-        if (typedSelection == null) {
+        if (inSuperset
+            ? c.groupOf(b).any((block) => block.catalogSelection == null)
+            : typedSelection == null) {
           // No block the app builds lacks one (catalog send follow-ups D3).
           showWToast(context, l.catalogSaveFailed, error: true);
+        } else if (inSuperset) {
+          c.addRound(b);
         } else {
-          c.appendCatalogSet(b, typedSelection);
+          c.appendCatalogSet(b, typedSelection!);
         }
       case 'warmup':
         _addWarmupSet(c, b);
       case 'setup':
         await _changeSetup(c, b, catalog!, currentChoice: contextChoice);
+      case 'superset':
+        await _openSupersetSheet(c, b);
       case 'reorder':
         await showReorderExercisesSheet(context, controller: c);
       case 'remove':
-        if (b.allSets.any((s) => s.done)) {
+        if (b.allSets.any(hasLoggedPart)) {
           final confirmed = await showWConfirm(
             context,
             title: l.sessionRemoveExerciseTitle,
@@ -655,6 +747,106 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
           c.removeBlock(b);
         }
     }
+  }
+
+  /// The superset sheet of [b] (supersets and drop sets S11).
+  Future<void> _openSupersetSheet(
+    ActiveSessionController c,
+    BlockState b,
+  ) async {
+    commitPendingInput();
+    final l = AppLocalizations.of(context);
+    final group = c.groupOf(b);
+    // The sheet has closed by the time one of its rows acts.
+    VoidCallback change(VoidCallback act) => () {
+      if (mounted && c.hasSession && !c.finishPending) act();
+    };
+    await showSupersetSheet(
+      context,
+      exercise: _exerciseName(b),
+      others: [
+        for (final other in c.draft.blocks)
+          if (!identical(other, b))
+            SupersetSheetExercise(
+              name: _exerciseName(other),
+              detail: [
+                l.sessionSetsProgress(
+                  other.workingSets.where((s) => s.done).length,
+                  other.workingSets.length,
+                ),
+                other.catalogSelection?.contextLabel ?? '',
+              ].where((part) => part.isNotEmpty).join(' · '),
+              selection: other.catalogSelection,
+              member: group.contains(other),
+              inAnother: !group.contains(other) && c.groupOf(other).length > 1,
+              onTap: change(
+                () => group.contains(other)
+                    ? c.leaveSuperset(other)
+                    : _keepInPlace(c, b, () => c.joinSuperset(b, other)),
+              ),
+            ),
+      ],
+      onAnotherExercise: change(
+        () => unawaited(_addExercise(c, supersetWith: b)),
+      ),
+      onSplit: change(() => c.splitSuperset(b)),
+      onTakeOut: change(() => c.leaveSuperset(b)),
+    );
+  }
+
+  /// Runs [change], which makes or extends [b]'s superset, and keeps the list
+  /// on it: an exercise that comes from above leaves its room there, so the
+  /// superset would move up, even off the screen. Nothing is animated.
+  void _keepInPlace(
+    ActiveSessionController c,
+    BlockState b,
+    VoidCallback change,
+  ) {
+    double? top() {
+      final box = _itemKeys[c.groupOf(b).first]?.currentContext
+          ?.findRenderObject();
+      if (box is! RenderBox) return null;
+      // Far off the screen an item is kept alive without a place.
+      for (RenderObject? at = box; at != null; at = at.parent) {
+        if (at.parentData case final SliverMultiBoxAdaptorParentData data) {
+          if (data.keptAlive) return null;
+          break;
+        }
+      }
+      return box.localToGlobal(Offset.zero).dy;
+    }
+
+    final before = top();
+    change();
+    if (before == null) return;
+    void settle(int tries) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !c.hasSession || !_listScroll.hasClients) return;
+        final position = _listScroll.position;
+        final now = top();
+        final to = now == null
+            ? position.pixels - position.viewportDimension
+            : position.pixels + now - before;
+        position.jumpTo(
+          to.clamp(position.minScrollExtent, position.maxScrollExtent),
+        );
+        if (now == null) {
+          if (tries > 0) settle(tries - 1);
+          return;
+        }
+        // Its exercises' rows are on screen, also under a menu at the foot.
+        final head = _headKeys[c.groupOf(b).first]?.currentContext;
+        if (head != null) {
+          Scrollable.ensureVisible(
+            head,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          );
+        }
+      });
+      WidgetsBinding.instance.scheduleFrame();
+    }
+
+    settle(8);
   }
 
   /// Appends a warm-up set to [b] in its selection's context. Every block
@@ -726,9 +918,58 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     AppLocalizations l,
     UnitService unit,
   ) {
-    final next = controller.nextPendingSet;
+    final next = controller.nextPart;
     if (catalog != null && next == null) return '';
-    return restNextLabel(l, unit, next);
+    return restNextLabel(
+      l,
+      unit,
+      controller.nextPendingSet,
+      drop: next?.drop,
+      inSuperset: next?.inSuperset ?? false,
+    );
+  }
+
+  /// Adds an exercise chosen in the catalog at the end, or with
+  /// [supersetWith] to that exercise's superset.
+  Future<void> _addExercise(
+    ActiveSessionController c, {
+    BlockState? supersetWith,
+  }) async {
+    final l = AppLocalizations.of(context);
+    final catalog = CatalogScope.maybeOf(context);
+    final sessionRepo = SessionRepository.local(context.read<LocalDatabase>());
+    CatalogChoice? catalogChoice;
+    CatalogSelectionEvidence? executionSelection;
+    final picked = await showExercisePicker(
+      context,
+      onCatalogChoice: (choice) => catalogChoice = choice,
+      onExecutionSelection: (selection) => executionSelection = selection,
+      inDayChoiceKeys: catalog == null
+          ? const {}
+          : _inDayChoiceKeys(catalog, c),
+    );
+    if (picked != null) {
+      try {
+        await c.addBlock(
+          picked,
+          sessionRepo: sessionRepo,
+          allowRepeat: catalogChoice != null,
+          catalogSelection: executionSelection,
+          supersetWith: supersetWith,
+        );
+      } on StoreException catch (error) {
+        // The picker reports a selection with every exercise it
+        // returns (catalog send follow-ups D3).
+        if (error.category != catalogBytesRequired) rethrow;
+        if (mounted) {
+          showWToast(context, l.catalogSaveFailed, error: true);
+        }
+      } on FreshSessionLimitException catch (error) {
+        if (mounted) {
+          await showFreshSessionLimit(context, error);
+        }
+      }
+    }
   }
 
   Future<void> _changeSetup(
@@ -956,6 +1197,11 @@ class _LiveHeaderState extends State<_LiveHeader>
 
   void _onSkip() => controller.stopRest();
 
+  void _onRestNow() {
+    HapticFeedback.lightImpact();
+    controller.restNow();
+  }
+
   @override
   void dispose() {
     _next.dispose();
@@ -970,6 +1216,7 @@ class _LiveHeaderState extends State<_LiveHeader>
     controller.restStart,
     controller.restTotal,
     controller.restEndedAt,
+    controller.roundWaiting,
     controller.hasLoggedSet,
     controller.finishPending,
   ];
@@ -1023,6 +1270,9 @@ class _LiveHeaderState extends State<_LiveHeader>
             onAdd30s: _onAdd30s,
             onSkip: _onSkip,
             restExtensionAvailable: !frozen,
+            roundWaiting: c.roundWaiting,
+            // As a log, it works while a notification action is saved.
+            onRestNow: c.finishPending ? null : _onRestNow,
           ),
           // Persistent while a Finish failed and awaits a retry: the
           // workout is kept unchanged until Finish commits.
@@ -1034,8 +1284,9 @@ class _LiveHeaderState extends State<_LiveHeader>
   }
 }
 
-/// The exercise list: rebuilt when blocks are added, removed or moved, or a
-/// Finish starts or settles. Each block keeps its own listener.
+/// The exercise list: rebuilt when blocks are added, removed, moved or
+/// grouped, or a Finish starts or settles. Each exercise and each superset is
+/// one item with its own listener.
 class _LiveList extends StatefulWidget {
   const _LiveList({required this.host});
 
@@ -1055,7 +1306,7 @@ class _LiveListState extends State<_LiveList>
 
   List<Object?> _inputs() => [
     controller.finishPending,
-    ...controller.draft.blocks,
+    for (final group in controller.groups) ...[group.length, ...group],
   ];
 
   @override
@@ -1071,12 +1322,15 @@ class _LiveListState extends State<_LiveList>
     final host = widget.host;
     _shown = _inputs();
     final blocks = controller.draft.blocks;
+    final groups = controller.groups;
+    // By its first exercise: making a superset is no entrance.
     _entrances.build(blocks);
     return AbsorbPointer(
       absorbing: controller.finishPending,
       // The exercises are full-width sections on the page; their rows
       // bleed to the screen edges and keep a 16dp content inset.
       child: ListView(
+        controller: host._listScroll,
         padding: const EdgeInsets.fromLTRB(0, 8, 0, 24),
         children: [
           if (blocks.isEmpty) ...[
@@ -1087,13 +1341,15 @@ class _LiveListState extends State<_LiveList>
             ),
             const SizedBox(height: 20),
           ],
-          for (final block in blocks)
+          for (final group in groups)
             LiveEntrance(
-              key: ObjectKey(block),
-              claim: () => _entrances.claim(block),
+              key: ObjectKey(group.first),
+              claim: () => _entrances.claim(group.first),
               child: _LiveBlock(
+                key: host._itemKeys[group.first] ??= GlobalKey(),
                 host: host,
-                block: block,
+                group: group,
+                claimNew: _entrances.claim,
                 reorderable: blocks.length >= 2,
               ),
             ),
@@ -1103,44 +1359,7 @@ class _LiveListState extends State<_LiveList>
             icon: AlkionGlyph.add,
             label: l.sessionAddExercise,
             tokens: tokens,
-            onTap: () async {
-              final catalog = CatalogScope.maybeOf(context);
-              final sessionRepo = SessionRepository.local(
-                context.read<LocalDatabase>(),
-              );
-              CatalogChoice? catalogChoice;
-              CatalogSelectionEvidence? executionSelection;
-              final picked = await showExercisePicker(
-                context,
-                onCatalogChoice: (choice) => catalogChoice = choice,
-                onExecutionSelection: (selection) =>
-                    executionSelection = selection,
-                inDayChoiceKeys: catalog == null
-                    ? const {}
-                    : host._inDayChoiceKeys(catalog, controller),
-              );
-              if (picked != null) {
-                try {
-                  await controller.addBlock(
-                    picked,
-                    sessionRepo: sessionRepo,
-                    allowRepeat: catalogChoice != null,
-                    catalogSelection: executionSelection,
-                  );
-                } on StoreException catch (error) {
-                  // The picker reports a selection with every exercise it
-                  // returns (catalog send follow-ups D3).
-                  if (error.category != catalogBytesRequired) rethrow;
-                  if (context.mounted) {
-                    showWToast(context, l.catalogSaveFailed, error: true);
-                  }
-                } on FreshSessionLimitException catch (error) {
-                  if (context.mounted) {
-                    await showFreshSessionLimit(context, error);
-                  }
-                }
-              }
-            },
+            onTap: () => host._addExercise(controller),
           ),
         ],
       ),
@@ -1148,21 +1367,27 @@ class _LiveListState extends State<_LiveList>
   }
 }
 
-/// One exercise block. It keeps its built [ExerciseBlock] until something
-/// the block shows changes ([_inputs]) or an inherited input it reads does
+/// One exercise, or the exercises of a superset ([group]). It keeps its built
+/// [ExerciseBlock] or [SupersetSection] until something that shows changes
+/// ([_inputs]) or an inherited input it reads does
 /// (theme, language, unit, the RIR and rep-range preferences, the catalog).
 ///
 /// A value change on the live set of a catalog block leaves the block alone:
 /// its values editor follows the set itself ([_LiveCatalogEditor]).
 class _LiveBlock extends StatefulWidget {
   const _LiveBlock({
+    super.key,
     required this.host,
-    required this.block,
+    required this.group,
+    required this.claimNew,
     required this.reorderable,
   });
 
   final _ActiveSessionScreenState host;
-  final BlockState block;
+  final List<BlockState> group;
+
+  /// [SupersetSection.claimNew].
+  final bool Function(BlockState) claimNew;
 
   /// Whether a long press on the header opens exercise reordering.
   final bool reorderable;
@@ -1201,7 +1426,7 @@ class _LiveBlockState extends State<_LiveBlock>
       oldWidget.host._day.removeListener(onChange);
       widget.host._day.addListener(onChange);
     }
-    if (!identical(oldWidget.block, widget.block) ||
+    if (!sameValues(oldWidget.group, widget.group) ||
         !identical(oldWidget.host, widget.host) ||
         oldWidget.reorderable != widget.reorderable) {
       _built = null;
@@ -1209,15 +1434,20 @@ class _LiveBlockState extends State<_LiveBlock>
   }
 
   /// Everything the block's widgets read from the workout, and the day its
-  /// "days ago" labels count from.
-  List<Object?> _inputs() {
-    final block = widget.block;
-    final live = controller.liveSet?.set;
+  /// "days ago" labels count from. A drop's values are left out: its row
+  /// follows them itself ([LiveDrops.changes]), as the open part's editor
+  /// does.
+  List<Object?> _inputs() => [
+    widget.host._day.value,
+    controller.finishPending,
+    for (final block in widget.group) ..._inputsOf(block),
+  ];
+
+  List<Object?> _inputsOf(BlockState block) {
+    final live = controller.livePart?.id;
     final open = controller.liveSetOpen;
     final prompt = controller.rirPromptSetId;
     return [
-      widget.host._day.value,
-      controller.finishPending,
       block.expanded,
       block.catalogSelection,
       block.bestKg,
@@ -1241,13 +1471,20 @@ class _LiveBlockState extends State<_LiveBlock>
         set.weightUnavailable,
         set.weightAvailable,
         set.repsAvailable,
-        identical(set, live),
-        identical(set, live) && open,
+        set.round,
+        set.id == live,
+        set.id == live && open,
         set.id == prompt,
+        for (final drop in set.drops) ...[
+          drop,
+          drop.done,
+          drop.id == live,
+          drop.id == live && open,
+        ],
         // An open catalog live set still to log shows its values only in
         // its values editor, which follows the set itself. Closed, it is a
         // row that shows them.
-        if (identical(set, live) && open && !set.done && set.catalog != null)
+        if (set.id == live && open && !set.done && set.catalog != null)
           set.catalog!.selection
         else ...[
           set.weightKg,
@@ -1279,17 +1516,46 @@ class _LiveBlockState extends State<_LiveBlock>
     final built = _built;
     if (built != null && sameValues(_shown, inputs)) return built;
     _shown = inputs;
+    final exercises = [
+      for (final block in widget.group)
+        _exercise(
+          block,
+          catalog: catalog,
+          tokens: tokens,
+          l: l,
+          unit: unit,
+          showRir: showRir,
+          showRepRange: showRepRange,
+        ),
+    ];
+    return _built = exercises.length == 1
+        ? exercises.single
+        : SupersetSection(
+            headKey: widget.host._headKeys[widget.group.first] ??= GlobalKey(),
+            claimNew: widget.claimNew,
+            exercises: exercises,
+          );
+  }
+
+  ExerciseBlock _exercise(
+    BlockState block, {
+    required CatalogRuntimeState? catalog,
+    required WorkoutTokens tokens,
+    required AppLocalizations l,
+    required UnitService unit,
+    required bool showRir,
+    required bool showRepRange,
+  }) {
     final controller = this.controller;
     final host = widget.host;
-    final block = widget.block;
     final now = ActiveSessionScreen.clock();
-    return _built = ExerciseBlock(
+    return ExerciseBlock(
       block: block,
       now: now,
       showRir: showRir,
       showRepRange: showRepRange,
       unit: unit,
-      liveSetId: controller.liveSet?.set.id,
+      liveSetId: controller.livePart?.id,
       liveSetOpen: controller.liveSetOpen,
       rirPromptSetId: controller.rirPromptSetId,
       liveCardKey: host._liveCardKey,
@@ -1366,18 +1632,29 @@ class _LiveBlockState extends State<_LiveBlock>
       onRir: (_, s, v) => controller.setRirFromPrompt(s, v),
       onMarkNotDone: (_, s) => host._undo(controller, s),
       onRemoveSet: (b, s) => host._removeSet(controller, b, s),
+      drops: LiveDrops(
+        changes: controller,
+        canAdd: controller.canAddDrop,
+        onAdd: (b, s) => host._addDrop(controller, b, s),
+        onFocus: (_, s, drop) => controller.focusSet(s, drop: drop),
+        onMarkNotDone: (_, s, drop) => host._undo(controller, s, drop: drop),
+        onRemove: (b, s, drop) => host._removeDrop(controller, b, s, drop),
+        valuesEditorBuilder: (set, drop) =>
+            _LiveCatalogEditor(block: block, set: set, drop: drop, unit: unit),
+      ),
       onMenu: (b) => host._openBlockMenu(controller, b),
     );
   }
 }
 
-/// The values editor of a catalog live set: rebuilt when the set's evidence
-/// changes or a Finish starts or settles, without its block.
+/// The values editor of a catalog live set, or of its live [drop]: rebuilt
+/// when those values change or a Finish starts or settles, without its block.
 class _LiveCatalogEditor extends StatefulWidget {
   const _LiveCatalogEditor({
     required this.block,
     required this.set,
     required this.unit,
+    this.drop,
   });
 
   /// Holds the last session's values, the ones the "last" line names: always
@@ -1385,6 +1662,10 @@ class _LiveCatalogEditor extends StatefulWidget {
   final BlockState block;
 
   final SetState set;
+
+  /// The drop edited; null for the set's own values. It is not compared with
+  /// the last session: that line is the set's.
+  final DropState? drop;
   final UnitService unit;
 
   @override
@@ -1393,12 +1674,16 @@ class _LiveCatalogEditor extends StatefulWidget {
 
 class _LiveCatalogEditorState extends State<_LiveCatalogEditor>
     with _ControllerListener<_LiveCatalogEditor> {
-  CatalogSetEvidence? _evidence;
+  /// The values shown.
+  Map<String, CatalogMetricEvidence>? _metrics;
   bool _enabled = true;
+
+  Map<String, CatalogMetricEvidence>? get _current =>
+      widget.drop?.metrics ?? widget.set.catalog?.metrics;
 
   @override
   void onChange() {
-    if (!identical(widget.set.catalog, _evidence) ||
+    if (!identical(_current, _metrics) ||
         controller.finishPending == _enabled) {
       setState(() {});
     }
@@ -1407,13 +1692,15 @@ class _LiveCatalogEditorState extends State<_LiveCatalogEditor>
   @override
   Widget build(BuildContext context) {
     final controller = this.controller;
-    final set = widget.set;
-    _evidence = set.catalog;
+    final set = widget.set, drop = widget.drop;
+    _metrics = _current;
     _enabled = !controller.finishPending;
     return CatalogSetValuesEditor(
-      evidence: set.catalog!,
+      evidence: drop == null
+          ? set.catalog!
+          : set.catalog!.withMetrics(drop.metrics),
       unit: widget.unit,
-      last: set.isWarmup
+      last: set.isWarmup || drop != null
           ? null
           : widget.block.catalogLastMetrics[set
                 .catalog!
@@ -1427,6 +1714,7 @@ class _LiveCatalogEditorState extends State<_LiveCatalogEditor>
             text,
             unit: quantityUnit,
             asValueChange: true,
+            drop: drop,
           ),
     );
   }
@@ -1488,7 +1776,9 @@ class _LiveLogBarState extends State<_LiveLogBar>
     // before any of the three reads them. Pinned in lb by
     // `active_session_screen_test.dart`.
     controller.loadUnit = unit.uLabel;
-    final live = controller.finishPending ? null : controller.liveSet;
+    final part = controller.finishPending ? null : controller.livePart;
+    final live = part == null ? null : controller.liveSet;
+    final drop = part?.drop;
     // With the set closed or its exercise collapsed the label names the
     // values, so it follows them; open, the editor shows them and a value
     // change leaves the bar alone.
@@ -1497,11 +1787,15 @@ class _LiveLogBarState extends State<_LiveLogBar>
     final inputs = [
       live?.block,
       live?.set,
-      live?.set.done,
-      live?.block.workingSets.indexOf(live.set),
+      drop,
+      part?.done,
+      drop == null
+          ? live?.block.workingSets.indexOf(live.set)
+          : part?.dropNumber,
       valuesShown,
       if (!valuesShown) ...[
         live?.set.catalog,
+        drop?.metrics,
         live?.set.weightKg,
         live?.set.reps,
         unit.uLabel,
@@ -1514,6 +1808,7 @@ class _LiveLogBarState extends State<_LiveLogBar>
       _shown = inputs;
       _bar = LogSetBar(
         live: live,
+        drop: drop,
         valuesShown: valuesShown,
         canFinish: canFinish,
         busy: widget.finishing,
@@ -1527,6 +1822,7 @@ class _LiveLogBarState extends State<_LiveLogBar>
       controller: controller,
       event: feedback.event,
       loggedSet: feedback.set,
+      loggedDrop: feedback.drop,
       child: _bar!,
     );
   }

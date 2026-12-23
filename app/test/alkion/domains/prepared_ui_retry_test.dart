@@ -5,6 +5,7 @@ import 'package:alkion/ui/add_weight_sheet.dart';
 import 'package:alkion/ui/targets_tab.dart';
 import 'package:alkion/units/unit_service.dart';
 import 'package:alkion/store/local_store.dart';
+import '../../support/pump_until.dart';
 import 'local_screen_harness.dart';
 import 'prepared_intent_retry_test.dart' show FaultDatabase;
 
@@ -294,10 +295,14 @@ void main() {
         expect(operations, hasLength(uncertain ? 2 : 1));
         expect(operations.last['operation_id'], fault.actions.last.operationId);
         expect(find.text('OK'), findsNothing);
-        expect(
-          find.descendant(of: row, matching: find.text('2')),
-          findsOneWidget,
+        // The stored row leads: the screen shows it once its watch re-emits.
+        final shown = find.descendant(of: row, matching: find.text('2'));
+        await pumpUntil(
+          tester,
+          () => shown.evaluate().isNotEmpty,
+          reason: 'the Chest row to show the saved 2',
         );
+        expect(shown, findsOneWidget);
         expect(find.text('Not saved'), findsNothing);
       },
     );
