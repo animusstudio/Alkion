@@ -2417,13 +2417,12 @@ class ActiveSessionController extends ChangeNotifier {
   /// ran then does not come back.
   ({String part, List<String> waiting, DateTime? endedAt})? _beforeLog;
 
-  /// The same for the last deleted part, with what the deletion left, and for
-  /// a set the block and set it was: Undo changes the rest only while nothing
+  /// The same for the last deleted part, with what the deletion left and, for
+  /// a working set, where it was: Undo changes the rest only while nothing
   /// else has.
   ({
     String part,
-    BlockState block,
-    SetState? set,
+    RemovedSet? set,
     List<String> waiting,
     DateTime? start,
     DateTime? endedAt,
@@ -2614,7 +2613,7 @@ class ActiveSessionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The log bar: logs the live part ([logLiveSet]), then decides the rest of
+  /// The log bar: logs the live part ([_logLive]), then decides the rest of
   /// its round (S8). A newly logged part that leaves something open in its
   /// round ends a running rest and lets the round wait; else the round's rest
   /// starts. A warm-up and a correction change no rest.
@@ -2623,13 +2622,13 @@ class ActiveSessionController extends ChangeNotifier {
     if (finishPending) {
       throw const StoreException('finish_retry_required');
     }
-    final logged = logLiveSet(showRir: showRir);
+    final logged = _logLive(showRir: showRir);
     if (logged == null || !logged.newlyDone || logged.set.isWarmup) {
       return logged;
     }
     final part = partOf(logged.set, drop: logged.drop)!;
     final round = _roundOf(part);
-    _rememberLog(part.id);
+    _beforeLog = (part: part.id, waiting: _waiting, endedAt: restEndedAt);
     if (round.every((part) => part.done)) {
       _restAfterRound(round);
     } else {
@@ -2638,9 +2637,6 @@ class ActiveSessionController extends ChangeNotifier {
     notifyListeners();
     return logged;
   }
-
-  void _rememberLog(String part) =>
-      _beforeLog = (part: part, waiting: _waiting, endedAt: restEndedAt);
 
   /// Logs the live part without its rest, or — when it is already logged —
   /// confirms the correction made in the live card. Focus then falls back to
@@ -2651,7 +2647,7 @@ class ActiveSessionController extends ChangeNotifier {
   /// set. The logged values are carried to the pending sets that follow a log
   /// ([_carryFrom]); a drop's are not. Returns null when nothing is live.
   ({BlockState block, SetState set, DropState? drop, bool newlyDone})?
-  logLiveSet({bool? showRir}) {
+  _logLive({bool? showRir}) {
     final live = livePart;
     if (live == null) {
       return null;
@@ -2702,13 +2698,17 @@ class ActiveSessionController extends ChangeNotifier {
   /// No value changes, on [set] or on the sets its log carried to; [set]
   /// keeps its marks, so an untouched one follows later logs again. When
   /// [set] is in another exercise than the live set was, that exercise
-  /// opens, as a log moving on does. A round that waited for it settles.
+  /// opens, as a log moving on does. A round that waited for it settles. A
+  /// [drop] keeps the values it was logged with: it follows no other part
+  /// again (S10).
   void markNotDone(SetState set, {DropState? drop}) {
     final before = livePart?.block;
     if (drop == null) {
       set.done = false;
     } else {
-      drop.done = false;
+      drop
+        ..done = false
+        ..touched = true;
     }
     _focusedSetId = drop?.id ?? set.id;
     _logOrder.remove(_focusedSetId);
@@ -2743,18 +2743,6 @@ class ActiveSessionController extends ChangeNotifier {
     if (after != null && !after.group.contains(before)) {
       _expand(after.group, true);
     }
-  }
-
-  /// Starts a rest of [seconds] after [set] was newly logged, remembering that
-  /// this log started it so [undoLog] can stop exactly this rest.
-  /// [logLivePart] decides by the round instead.
-  void startRestAfterLog(SetState set, int seconds) {
-    if (finishPending) {
-      throw const StoreException('finish_retry_required');
-    }
-    _rememberLog(set.id);
-    _startRoundRest([set.id], seconds);
-    notifyListeners();
   }
 
   /// Whether the running rest is the one logging [set] (or its [drop])
@@ -3106,7 +3094,7 @@ class ActiveSessionController extends ChangeNotifier {
     final before = livePart?.block;
     final index = set.drops.indexOf(drop);
     if (index < 0) return index;
-    _removePart(drop.id, block, null, () => set.drops.remove(drop));
+    _removePart(drop.id, () => set.drops.remove(drop));
     refillDrops(block, set, _loadUnit);
     if (_focusedSetId == drop.id) _focusedSetId = null;
     _setsEdited.add(block);
@@ -3134,18 +3122,12 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// Takes a part out of the workout by [remove] and settles a round that
   /// waited, keeping what Undo needs ([_restoreRest]).
-  void _removePart(
-    String part,
-    BlockState block,
-    SetState? set,
-    void Function() remove,
-  ) {
+  void _removePart(String part, void Function() remove, {RemovedSet? set}) {
     final waiting = _waiting, start = restStart, endedAt = restEndedAt;
     remove();
     _settleWaiting();
     _beforeRemoval = (
       part: part,
-      block: block,
       set: set,
       waiting: waiting,
       start: start,
@@ -3275,7 +3257,13 @@ class ActiveSessionController extends ChangeNotifier {
     final before = livePart?.block;
     final list = set.isWarmup ? block.warmupSets : block.workingSets;
     final index = list.indexOf(set);
-    _removePart(set.id, block, set, () => list.remove(set));
+    _removePart(
+      set.id,
+      () => list.remove(set),
+      set: set.isWarmup || index < 0
+          ? null
+          : (block: block, set: set, index: index),
+    );
     if (_focusedSetId == set.id ||
         set.drops.any((drop) => drop.id == _focusedSetId)) {
       _focusedSetId = null;
@@ -3418,16 +3406,17 @@ class ActiveSessionController extends ChangeNotifier {
   }
 
   void _join(BlockState anchor, BlockState added) {
-    final removed = _beforeRemoval;
-    if (identical(removed?.block, added)) removed!.set?.round = null;
+    final removed = _beforeRemoval?.set;
+    final concerned =
+        removed != null &&
+        (identical(removed.block, added) ||
+            groupOf(anchor).contains(removed.block));
     addToSuperset(
       draft.blocks,
       anchor,
       added,
       newId: uuid.v4(),
-      removed: removed != null && groupOf(anchor).contains(removed.block)
-          ? removed.set
-          : null,
+      removed: concerned ? removed : null,
     );
   }
 

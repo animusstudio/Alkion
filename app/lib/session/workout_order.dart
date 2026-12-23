@@ -184,6 +184,9 @@ int roundForAddedSet(List<BlockState> group, BlockState block) {
       newRound(group);
 }
 
+/// A working set deleted from [block], and its place there.
+typedef RemovedSet = ({BlockState block, SetState set, int index});
+
 /// Where a deleted set of [block] comes back among its working sets: into its
 /// round, or into a new last round when the exercise has a set there by then.
 int placeRestoredSet(
@@ -241,24 +244,27 @@ void _numberByPosition(BlockState block) {
 /// Its next open set goes into the current round, or a new one when nothing
 /// is open. The sets after it follow round by round and its earlier ones go
 /// into the rounds before; when those are too few, the superset's own rounds
-/// move later. [removed], a set deleted from one of its exercises that Undo
-/// may still bring back, moves with them.
+/// move later. [removed], a working set deleted from one of the exercises that
+/// Undo may still bring back, moves with them; when its round no longer exists
+/// it gets one of its own at its place, which stays empty without the Undo.
 void addToSuperset(
   List<BlockState> blocks,
   BlockState anchor,
   BlockState added, {
   required String newId,
-  SetState? removed,
+  RemovedSet? removed,
 }) {
   takeOutOfSuperset(blocks, added);
   final group = exerciseGroupOf(blocks, anchor);
   if (group.length == 1) {
     anchor.supersetId = newId;
     _numberByPosition(anchor);
+    if (identical(removed?.block, anchor)) removed!.set.round = null;
   }
+  if (identical(removed?.block, added)) removed!.set.round = null;
   final sets = [
     for (final block in group) ...block.workingSets,
-    if (removed != null) removed,
+    if (removed != null) removed.set,
   ];
   // Without gaps, so the joining sets meet the rounds that exist.
   final rounds = _roundsOf(group);
@@ -281,6 +287,26 @@ void addToSuperset(
   added.supersetId = anchor.supersetId;
   blocks.insert(blocks.indexOf(group.last) + 1, added);
   tidySupersets(blocks);
+  if (removed != null && removed.set.round == null) {
+    _keepPlace(exerciseGroupOf(blocks, anchor), removed);
+  }
+}
+
+/// Gives [removed] a round between its neighbours, moving the later rounds of
+/// [group] by one; after the last set of its exercise, the next round there is.
+void _keepPlace(List<BlockState> group, RemovedSet removed) {
+  final (:block, :set, :index) = removed;
+  if (index >= block.workingSets.length) {
+    set.round = roundForAddedSet(group, block);
+    return;
+  }
+  final round = block.workingSets[index].round!;
+  for (final member in group) {
+    for (final other in member.workingSets) {
+      if (other.round! >= round) other.round = other.round! + 1;
+    }
+  }
+  set.round = round;
 }
 
 /// Takes [block] out of its superset, to just below it. A superset of two
