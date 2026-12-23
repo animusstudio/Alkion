@@ -1,4 +1,5 @@
 import 'package:alkion/l10n/app_localizations.dart';
+import 'package:alkion/sync/bodies/all_formats.dart';
 import 'package:alkion/sync/engine/clashes.dart';
 import 'package:alkion/sync/engine/sync_storage.dart';
 import 'package:alkion/theme/tokens.dart';
@@ -8,6 +9,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
+import '../../tool/sync_reference/reference_server.dart';
+import '../support/sync_engine_fixtures.dart';
+import '../support/synthetic_catalog.dart';
+import '../sync/bodies/measure_support.dart' show save;
+import '../sync/bodies/record_support.dart';
+import '../sync/engine/engine_support.dart';
 import 'sync_ui_support.dart';
 
 // Use my values plan, A4, A5, A11 and D6: what the sheet says for each kind
@@ -261,13 +268,18 @@ void main() {
         slot(item(rir: 2), item(policy: 'off')),
         slot(item(load: '80'), item()),
         slot(item(reps: '5'), item()),
+        slot(item(warmups: 2, rir: 2), item()),
+        slot(item(rir: 2), item(policy: 'of_a_newer_app')),
       ],
       [
         'Bench press: 3×8–12 · 2 warm-ups | 3×8–12 · 1 warm-up',
         'Bench press: 3×8–12 · RIR 2 | 3×8–12 · RIR 1',
-        'Bench press: 3×8–12 · RIR 2 | 3×8–12 · RIR Off',
-        'Bench press: 3×8–12 · 80 kg | 3×8–12',
+        'Bench press: 3×8–12 · RIR 2 | 3×8–12 · RIR: Off',
+        'Bench press: 3×8–12 · 80kg | 3×8–12 · Load: Not set',
         'Bench press: 3×5 | 3×8–12',
+        'Bench press: 3×8–12 · 2 warm-ups · RIR 2 | '
+            '3×8–12 · Warm-ups: Not set · RIR: Not set',
+        'Bench press: 3×8–12 · RIR 2 | 3×8–12 · RIR target unavailable',
       ],
     ),
     (
@@ -325,7 +337,10 @@ void main() {
             'default_rir_high': 2,
             'default_rest_seconds': 90,
             'muscle_group': 'back',
-            'execution_definition_bytes': {'displayLabel': 'Row'},
+            'execution_definition_bytes': {
+              'displayLabel': 'Row',
+              'personalGroups': ['back', 'biceps'],
+            },
           }),
           side({
             'name': 'Wide row',
@@ -339,7 +354,10 @@ void main() {
             'default_rir_high': null,
             'default_rest_seconds': 120,
             'muscle_group': 'back',
-            'execution_definition_bytes': {'displayLabel': 'Wide row'},
+            'execution_definition_bytes': {
+              'displayLabel': 'Wide row',
+              'personalGroups': <String>[],
+            },
           }),
         ),
         clashOf(
@@ -349,6 +367,7 @@ void main() {
         ),
       ],
       [
+        'Muscle group: muscle back, muscle biceps | Not set',
         'Exercise name: Row | Wide row',
         'Equipment / machine: Cable | Not set',
         'Compound lift: On | Off',
@@ -427,6 +446,8 @@ void main() {
         setting('mode', 'dark', 'light'),
         setting('accent', accents[2].toARGB32(), accents[0].toARGB32()),
         setting('locale', 'de', null),
+        setting('locale', null, 'fr'),
+        setting('unit', 'stone', 'kg'),
         setting('body_style', 'male', 'female'),
         setting('rest_compound_seconds', 180, 90),
         setting('rest_isolation_seconds', 60, 75),
@@ -444,6 +465,8 @@ void main() {
         'Theme: Dark | Light',
         'Accent: Accent colour 3 | Accent colour 1',
         'Language: Deutsch | System default',
+        'Language: System default | Values unavailable',
+        'Weight unit: Values unavailable | kg',
         'Artwork style: Male artwork | Female artwork',
         'Compound rest: 180s | 90s',
         'Isolation rest: 60s | 75s',
@@ -460,8 +483,8 @@ void main() {
     test('A4 A5 $name', () => expect(lines(rows), expected));
   }
 
-  test('A11 weights are in the user\'s unit; two loads it rounds to one are '
-      'shown as they are stored', () async {
+  test('A11 weights are as the screen behind the sheet shows them: a set as '
+      'it is stored, a weigh-in and an item in the user\'s unit', () async {
     final pounds = UnitService();
     pounds.setUnit(Unit.lb).ignore();
     expect(
@@ -469,6 +492,7 @@ void main() {
         set(setSide('100', '8'), setSide('135', '8', unit: 'lb')),
         set(setSide('100', '8'), setSide('100.01', '8')),
         slot(item(load: '80'), item(load: '60')),
+        slot(item(load: '80'), item(load: '80.01')),
         clashOf(
           'bodyweight',
           side({'date': '2026-09-01', 'weight_kg': '80'}),
@@ -477,10 +501,90 @@ void main() {
       ], units: pounds),
       [
         'Weigh-in, 1 Sep 2026: 176.4 lb | 178.6 lb',
-        'Bench press: 3×8–12 · 176 lb | 3×8–12 · 132 lb',
-        'Bench press, set 1: 220 lb × 8 | 135 lb × 8',
+        'Bench press: 3×8–12 · 176lb | 3×8–12 · 132lb',
+        'Bench press: +',
+        'Bench press, set 1: 100 kg × 8 | 135 lb × 8',
         'Bench press, set 1: 100 kg × 8 | 100.01 kg × 8',
       ],
+    );
+  });
+
+  test('A4 A5 the words for what two real phones clash on: a workout with a '
+      'set changed and one removed, an item of a day, a setting', () async {
+    final server = await ReferenceServer.start(policy: SyncPolicy.merge);
+    addTearDown(server.close);
+    Future<Phone> phone() async {
+      final phone = await Phone.open(server, formats: syncBodyFormats);
+      addTearDown(phone.close);
+      return phone;
+    }
+
+    final bundle = syntheticCatalogBundle();
+    final a = await phone();
+    final row = await seedCustomExercise(a.store, bundle, 'Synthetic row');
+    final workout = newId();
+    await finishWorkout(
+      a.store,
+      workout,
+      '2026-05-07',
+      row.selection,
+      loads: ['60', '61', '62'],
+    );
+    final day = await catalogDay(a.store, 'Synthetic pull day', row);
+    final item = (await a.rows('day_template_items')).single['id'] as String;
+    await save(a.store, 'rest_compound_seconds', 180);
+    await a.synced();
+    final b = await phone();
+    await b.synced();
+    await later();
+
+    await relift(a.store, workout, 0, '70');
+    await relift(a.store, workout, 1, '71');
+    await saveDay(
+      a.store,
+      day,
+      items: {
+        item: {'target_working_sets': 5, 'target_warmup_sets': null},
+      },
+    );
+    await save(a.store, 'rest_compound_seconds', 90);
+    await later();
+    await relift(b.store, workout, 0, '80');
+    await dropSet(b.store, workout, 1);
+    await saveDay(
+      b.store,
+      day,
+      items: {
+        item: {'target_working_sets': 4},
+      },
+    );
+    await save(b.store, 'rest_compound_seconds', 120);
+    await b.synced();
+    await a.synced();
+
+    expect(
+      {
+        for (final record in await a.engine.clashes())
+          record.collection: [
+            for (final line in syncClashLines(
+              record,
+              l: l,
+              units: UnitService(),
+              muscle: (key) => key,
+            ))
+              '$line'.replaceAll('\u00a0', ' '),
+          ],
+      },
+      {
+        SyncCollection.workouts: [
+          'Synthetic row, set 1: 80 kg × 8 | 70 kg × 8',
+          'Synthetic row, set 2: Removed | 71 kg × 8',
+        ],
+        SyncCollection.splits: [
+          'Synthetic row: 4×8 · 1 warm-up | 5×8 · Warm-ups: Not set',
+        ],
+        SyncCollection.settings: ['Compound rest: 120s | 90s'],
+      },
     );
   });
 }
