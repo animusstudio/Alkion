@@ -17,6 +17,7 @@ import 'package:alkion/widgets/rir_picker.dart';
 
 import '../support/rir_expect.dart';
 import '../support/screen_harness.dart';
+import '../support/superset_workout.dart';
 
 void main() {
   final harness = ScreenHarness();
@@ -274,6 +275,93 @@ void main() {
               reason: 'Live, $state, $name: $key is $size',
             );
           }
+        }
+        await harness.unmount(tester);
+      });
+    }
+  }
+
+  // Supersets and drop sets at the narrowest phone and the largest text, in
+  // every language.
+  for (final locale in AppLocalizations.supportedLocales) {
+    final name = describeCondition((
+      width: 320.0,
+      textScale: 2.0,
+      locale: locale,
+    ));
+    for (final (state, prepare, targets)
+        in <(String, void Function(ActiveSessionController), List<String>)>[
+          (
+            'a live drop in a superset',
+            (ctl) {
+              final block = ctl.draft.blocks.first;
+              final set = block.workingSets.first;
+              ctl
+                ..logLivePart()
+                ..addDrop(block, set)
+                ..logLivePart()
+                ..addDrop(block, set);
+            },
+            [
+              'superset-header',
+              'live-set-title',
+              'live-add-drop',
+              'live-delete-set',
+            ],
+          ),
+          (
+            'a round that waits',
+            (ctl) => ctl.logLivePart(),
+            ['rest-now', 'superset-header', 'live-set-title', 'live-add-drop'],
+          ),
+        ]) {
+      testWidgets('the live workout with $state holds at $name', (
+        tester,
+      ) async {
+        await harness.open(tester);
+        await tester.runAsync(
+          () => harness.settings.setRirControls(RirControls.show),
+        );
+        setPhone(tester, width: 320, textScale: 2);
+        final controller = liveWorkout(
+          [liveExercise(longExercise), liveExercise(longExercise2, rest: 120)],
+          together: [0, 1],
+        );
+        prepare(controller);
+        await tester.pumpWidget(
+          harness.wrap(
+            const ActiveSessionScreen(),
+            locale: locale,
+            extra: [
+              ChangeNotifierProvider<ActiveSessionController>.value(
+                value: controller,
+              ),
+            ],
+          ),
+        );
+        await settleReal(tester, ticks: 10);
+        expect(controller.livePart?.drop != null, state.contains('drop'));
+        expect(controller.roundWaiting, isTrue);
+        await expectLayoutHoldsWhileScrolling(
+          tester,
+          find.byType(ActiveSessionScreen),
+          'Live, $state, $name',
+        );
+        for (final key in targets) {
+          final target = find.byKey(Key(key));
+          if (key != 'rest-now') {
+            await scrollIntoView(
+              tester,
+              find.byType(ActiveSessionScreen),
+              target,
+            );
+          }
+          final size = tester.getSize(target);
+          expect(
+            math.min(size.width, size.height),
+            greaterThanOrEqualTo(48),
+            reason: 'Live, $state, $name: $key is $size',
+          );
         }
         await harness.unmount(tester);
       });
