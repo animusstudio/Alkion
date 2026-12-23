@@ -509,7 +509,7 @@ void main() {
 
   test('every sheet the app opens is listed once', () {
     expect(_sites.map((s) => s.name).toSet(), hasLength(_sites.length));
-    expect(_sites, hasLength(18));
+    expect(_sites, hasLength(19));
   });
 
   for (final site in _sites) {
