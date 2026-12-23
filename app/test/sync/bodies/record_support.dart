@@ -480,6 +480,84 @@ Future<void> relift(LocalStore store, String id, int index, String load) async {
   );
 }
 
+/// The workout [id] resumed and finished again without its sets [dropped],
+/// through the app's own finish: the sets left are written again and
+/// numbered from 1.
+Future<void> refinish(
+  LocalStore store,
+  String id, {
+  Set<String> dropped = const {},
+}) async {
+  final session = (await store.getAll(
+    'SELECT date,split_label,duration_min,revision FROM sessions WHERE id=?',
+    [id],
+  )).single;
+  final sets = await SessionRepository.local(store).setsForSession(id);
+  final bases = {
+    for (final row in await store.getAll(
+      'SELECT id,revision FROM sets WHERE session_id=?',
+      [id],
+    ))
+      row['id'] as String: row['revision'] as int,
+  };
+  final earlier = await store.getOptional(
+    "SELECT revision FROM local_state WHERE state_kind='draft' AND state_key='active'",
+  );
+  final draft = {
+    'draftId': newId(),
+    'sessionId': id,
+    'blocks': [
+      {
+        'exerciseId': sets.first.exerciseId,
+        'catalogSelection': sets.first.catalog!.selection.toJson(),
+      },
+    ],
+  };
+  final revision = await commitWorkflowState(
+    store,
+    PreparedWorkflowState(store, draft, {
+      'draftId': draft['draftId'],
+      'restStart': null,
+      'restTotal': 0,
+    }, earlier?['revision'] as int? ?? 0),
+  );
+  final workouts = WorkoutRepository.local(store);
+  await workouts.commitPrepared(
+    workouts.prepareFinish(
+      write: SessionWrite(
+        id: id,
+        dateIso: session['date'] as String,
+        splitLabel: session['split_label'] as String?,
+        durationMin: session['duration_min'] as int?,
+        sets: [
+          for (final (i, set)
+              in sets.where((s) => !dropped.contains(s.id)).indexed)
+            SetWrite(
+              id: set.id,
+              exerciseId: set.exerciseId,
+              setNumber: i + 1,
+              weightKg: null,
+              reps: 0,
+              rir: set.rir,
+              isWarmup: set.isWarmup,
+              catalog: set.catalog,
+              blockId: '$id-block',
+            ),
+        ],
+      ),
+      baseRevision: session['revision'] as int,
+      setBases: bases,
+      recovery: {
+        'sessionId': id,
+        'sessionDate': session['date'],
+        'draft': draft,
+      },
+      draftRevision: revision,
+      draftId: draft['draftId']! as String,
+    ),
+  );
+}
+
 /// Set [index] of the workout [id] removed in History, with the workout's
 /// new revision.
 Future<void> dropSet(LocalStore store, String id, int index) => rawEdit(

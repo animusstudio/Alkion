@@ -739,25 +739,60 @@ GROUP BY owner_kind,owner_id ORDER BY first,owner_kind,owner_id''';
                 as String?;
       }
     }
-    int? number;
-    if (revision.kind == 'workoutSet') {
-      final block = await tx.getAll(
-        'SELECT s.id FROM sets t JOIN sets s ON s.profile_id=t.profile_id AND s.session_id=t.session_id '
-        'AND COALESCE(s.block_id,s.exercise_id)=COALESCE(t.block_id,t.exercise_id) '
-        'WHERE t.profile_id=? AND t.id=? AND (s.deleted=0 OR s.id=t.id OR (t.deleted=1 AND EXISTS ('
-        // Removed together: one server version wrote both removals.
-        'SELECT 1 FROM sync_revision_origins o JOIN sync_revision_origins p ON p.profile_id=o.profile_id '
-        'AND p.kind=o.kind AND p.record_id=s.id AND p.revision=s.revision '
-        'AND p.server_address=o.server_address AND p.server_id=o.server_id AND p.account_id=o.account_id '
-        'AND p.wire_id=o.wire_id AND p.server_version=o.server_version AND p.epoch IS o.epoch '
-        "WHERE o.profile_id=t.profile_id AND o.kind='workoutSet' AND o.record_id=t.id AND o.revision=t.revision))) "
-        'ORDER BY s.set_number,s.id',
-        [profileId, revision.id],
-      );
-      final at = block.indexWhere((row) => row['id'] == revision.id);
-      if (at >= 0) number = at + 1;
+    return SyncRowPlace(
+      exercises: exercises,
+      number: revision.kind == 'workoutSet'
+          ? await _setNumber(revision.id)
+          : null,
+    );
+  }
+
+  /// The number of the set [id] in its block ([SyncRowPlace.number]). For a
+  /// removed set the block is taken as it stood before the server version
+  /// that removed it: a row that version wrote counts as it was before, for
+  /// the version may have numbered the sets it left anew.
+  Future<int?> _setNumber(String id) async {
+    final rows = await tx.getAll(
+      'SELECT s.id,s.deleted,s.set_number,COALESCE(s.block_id,s.exercise_id) AS block,'
+      'w.revision AS written,p.deleted AS was_deleted,p.payload_bytes AS was '
+      'FROM sets t JOIN sets s ON s.profile_id=t.profile_id AND s.session_id=t.session_id '
+      "LEFT JOIN sync_revision_origins o ON t.deleted=1 AND o.profile_id=t.profile_id AND o.kind='workoutSet' "
+      'AND o.record_id=t.id AND o.revision=t.revision '
+      'LEFT JOIN sync_revision_origins w ON w.profile_id=o.profile_id AND w.kind=o.kind AND w.record_id=s.id '
+      'AND w.revision=s.revision AND w.server_address=o.server_address AND w.server_id=o.server_id '
+      'AND w.account_id=o.account_id AND w.wire_id=o.wire_id AND w.server_version=o.server_version AND w.epoch IS o.epoch '
+      'LEFT JOIN record_revisions p ON p.profile_id=w.profile_id AND p.kind=w.kind AND p.record_id=w.record_id '
+      'AND p.revision=w.revision-1 WHERE t.profile_id=? AND t.id=?',
+      [profileId, id],
+    );
+    final sets = <({String id, Object? block, int number})>[];
+    for (final row in rows) {
+      final own = row['id'] == id;
+      var deleted = row['deleted'] == 1;
+      var block = row['block'], number = row['set_number'];
+      if (row['written'] != null) {
+        if (row['was'] == null) continue; // That version added it.
+        final was = jsonDecode(utf8.decode((row['was'] as List).cast<int>()));
+        if (was is! Map) continue;
+        deleted = row['was_deleted'] == 1;
+        block = was['block_id'] ?? was['exercise_id'];
+        number = was['set_number'];
+      }
+      if (deleted && !own) continue;
+      sets.add((
+        id: row['id'] as String,
+        block: block,
+        number: number is int ? number : 0,
+      ));
     }
-    return SyncRowPlace(exercises: exercises, number: number);
+    final place = sets.where((set) => set.id == id).firstOrNull;
+    if (place == null) return null;
+    final block = sets.where((set) => set.block == place.block).toList()
+      ..sort((a, b) {
+        final order = a.number.compareTo(b.number);
+        return order != 0 ? order : a.id.compareTo(b.id);
+      });
+    return block.indexOf(place) + 1;
   }
 
   @override

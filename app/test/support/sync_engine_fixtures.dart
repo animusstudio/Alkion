@@ -23,8 +23,8 @@ Map<String, Object?> finishTimeEvidence(String finishedAt, int offset) => {
 };
 
 /// Finishes the catalog workout [id] on [date] with one working set of
-/// [selection], or one per entry of [loads], storing [evidence] with the
-/// finish when given.
+/// [selection], or one per entry of [loads] (set IDs [setIds] when given),
+/// storing [evidence] with the finish when given.
 Future<void> finishWorkout(
   LocalStore store,
   String id,
@@ -33,6 +33,7 @@ Future<void> finishWorkout(
   Map<String, Object?>? evidence,
   String load = '60',
   List<String>? loads,
+  List<String>? setIds,
 }) async {
   final draft = await store.getOptional(
     "SELECT revision FROM local_state WHERE state_kind='draft' AND state_key='active'",
@@ -65,7 +66,7 @@ Future<void> finishWorkout(
         sets: [
           for (final (i, load) in (loads ?? [load]).indexed)
             SetWrite(
-              id: '$id-set-$i',
+              id: setIds?[i] ?? '$id-set-$i',
               exerciseId: selection.exerciseId,
               setNumber: i + 1,
               weightKg: null,

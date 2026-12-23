@@ -490,7 +490,8 @@ final class SyncRowPlace {
 
   /// For a set of a workout: its number among the live sets of its block,
   /// warm-ups included, from 1. A removed set has the number it had before
-  /// the server version that removed it: the sets removed with it count.
+  /// the server version that removed it: the sets removed with it count, and
+  /// those left count at the place they had.
   final int? number;
 }
 

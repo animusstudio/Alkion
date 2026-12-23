@@ -906,8 +906,10 @@ void main() {
 
     /// Two phones on one server with a workout of six sets logged on the
     /// first and received by the second.
+    /// [reversed] numbers their row IDs against their order.
     Future<(Phone, Phone, String)> workout({
       SyncPolicy policy = SyncPolicy.merge,
+      bool reversed = false,
     }) async {
       final server = await serve(policy: policy);
       final a = await phone(server);
@@ -919,6 +921,7 @@ void main() {
         '2026-05-07',
         row.selection,
         loads: ['60', '61', '62', '63', '64', '65'],
+        setIds: reversed ? [for (var i = 5; i >= 0; i--) '$id-set-$i'] : null,
       );
       await a.synced();
       final b = await phone(server);
@@ -1556,6 +1559,44 @@ void main() {
         {'$id-set-1': 2, '$id-set-2': 3, '$id-set-4': 5},
       );
     });
+
+    test(
+      'A5 sets the other phone removed by resuming and finishing again, '
+      'which numbers the others anew, keep the number they had here',
+      () async {
+        for (final reversed in [false, true]) {
+          for (final gone in [
+            [1],
+            [0, 1],
+            [1, 3],
+          ]) {
+            final (a, b, id) = await workout(reversed: reversed);
+            String set(int place) => '$id-set-${reversed ? 5 - place : place}';
+            await refinish(
+              b.store,
+              id,
+              dropped: {for (final i in gone) set(i)},
+            );
+            expect(
+              (await b.row('sets', set(2)))!['set_number'],
+              3 - gone.where((i) => i < 2).length,
+            );
+            await b.synced();
+            await later();
+            for (final i in gone) {
+              await relift(a.store, id, reversed ? 5 - i : i, '7$i');
+            }
+            await a.synced();
+            final clashes = (await a.clashesOf(wo, id))!.rows;
+            expect(
+              {for (final row in clashes) row.row.id: row.place.number},
+              {for (final i in gone) set(i): i + 1},
+              reason: 'reversed $reversed, removed $gone',
+            );
+          }
+        }
+      },
+    );
 
     test('A10 after both phones met with the same content, a value this phone '
         'had before and set again is listed when it is replaced', () async {
