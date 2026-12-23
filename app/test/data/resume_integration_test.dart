@@ -997,6 +997,18 @@ void main() {
         ]);
       });
 
+      test('A11 a logged drop marked as not done after Resume keeps the value '
+          'the person logged', () async {
+        final c = (await resume(await finish(await startSuperset())))!;
+        final bench = c.draft.blocks[1];
+        final s2 = bench.workingSets[1];
+        final drop = s2.drops.first;
+        expect(c.undoLog(s2, drop: drop), isTrue);
+        c.addDrop(bench, s2);
+        c.updateCatalogMetric(s2, 'reported_load', '50');
+        expect(drop.metrics['reported_load']!.raw, '75');
+      });
+
       test('a set added in History comes back apart; its section or the '
           'superset moved, the superset stays one', () async {
         final f = await finish(await startSuperset());
