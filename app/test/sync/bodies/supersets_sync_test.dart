@@ -82,8 +82,9 @@ void main() {
   /// with two planned drops; its ID.
   Future<String> supersetDay(
     Phone p,
-    List<CatalogOwnedSelection> chosen,
-  ) async {
+    List<CatalogOwnedSelection> chosen, {
+    bool plain = false,
+  }) async {
     final days = DayTemplateRepository.local(p.store);
     await days.saveDay(
       draft: DayDraft(
@@ -94,8 +95,8 @@ void main() {
               exerciseId: of.exercise.id,
               workSets: 3,
               catalog: of.selection,
-              supersetId: index < 2 ? 'x' : null,
-              targetDrops: index == 1 ? 2 : null,
+              supersetId: !plain && index < 2 ? 'x' : null,
+              targetDrops: !plain && index == 1 ? 2 : null,
             ),
         ],
       ),
@@ -499,6 +500,92 @@ void main() {
       });
     }
 
+    for (final empty in [false, true]) {
+      final what = empty ? 'empty' : 'null';
+
+      test('S16 a merging server keeps edits of different sets when another '
+          'client wrote $what members', () async {
+        final server = await serve();
+        final a = await phone(server);
+        final id = await supersetWorkout(a, await pick(a), plain: true);
+        await a.synced();
+        final held = (await a.serverRecords())['workouts/$id']!;
+        await a.serverPut(
+          SyncCollection.workouts,
+          id,
+          named(held.body, empty: empty),
+          baseVersion: held.version,
+        );
+        await a.synced();
+        final b = await phone(server);
+        await b.synced();
+        await later();
+        await editSet(
+          a,
+          id,
+          1,
+          (set) => set.withMetrics(loadAndReps('61', '9')),
+        );
+        await later();
+        await editSet(
+          b,
+          id,
+          5,
+          (set) => set.withMetrics(loadAndReps('65', '5')),
+        );
+        await a.synced();
+        await b.synced();
+        await a.synced();
+        for (final p in [a, b]) {
+          expect((await setsOf(p, id)).map(parts), [
+            ['61 kg × 9'],
+            ['60 kg × 7'],
+            ['60 kg × 8'],
+            ['60 kg × 7'],
+            ['65 kg × 5'],
+            ['60 kg × 7'],
+          ]);
+        }
+        await agree(a, b);
+      });
+
+      test('S16 a merging server keeps edits of different items when another '
+          'client wrote $what members', () async {
+        final server = await serve();
+        final a = await phone(server);
+        final day = await supersetDay(a, await pick(a), plain: true);
+        await a.synced();
+        final held = (await a.serverRecords())['splits/$day']!;
+        await a.serverPut(
+          SyncCollection.splits,
+          day,
+          named(held.body, empty: empty),
+          baseVersion: held.version,
+        );
+        await a.synced();
+        final b = await phone(server);
+        await b.synced();
+        for (final (p, index) in [(a, 0), (b, 2)]) {
+          await later();
+          await editDay(p, day, (slots) {
+            slots[index].changedFields!.add('target_drops');
+            slots[index].targetDrops = index + 1;
+          });
+        }
+        await a.synced();
+        await b.synced();
+        await a.synced();
+        for (final p in [a, b]) {
+          expect((await slotsOf(p, day)).map((s) => s.targetDrops), [
+            1,
+            null,
+            3,
+          ]);
+        }
+        await agree(a, b);
+      });
+    }
+
     test('a body that lacks the members clears what the phone held', () async {
       final server = await serve();
       final a = await phone(server);
@@ -865,17 +952,21 @@ void main() {
         await a.engine.restoreMyVersion(SyncCollection.workouts, id),
         SyncRecordActionOutcome.done,
       );
-      expect(parts((await setsOf(a, id))[3]), [
-        '60 kg × 7',
-        '47.50 kg × 8',
-        '37.5 kg × 7',
-        '30 kg × 6',
-      ]);
+      // The present restore behaviour: every set, B's merged set 5 included.
+      const back = [
+        ['60 kg × 8', '45 lb × 6'],
+        ['60 kg × 7', '50 kg × 5'],
+        ['60 kg × 8'],
+        ['60 kg × 7', '47.50 kg × 8', '37.5 kg × 7', '30 kg × 6'],
+        ['60 kg × 8'],
+        ['60 kg × 7'],
+      ];
+      expect((await setsOf(a, id)).map(parts), back);
       final restored = (await a.built(SyncLocalKind.workout, id))!.body;
       expect(entries(restored, 'sets')[3], entries(mine, 'sets')[3]);
       await a.synced();
       await b.synced();
-      expect(parts((await setsOf(b, id))[3]), hasLength(4));
+      expect((await setsOf(b, id)).map(parts), back);
       await agree(a, b);
     });
 

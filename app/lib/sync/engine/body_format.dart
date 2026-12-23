@@ -181,7 +181,7 @@ final class SyncOwnRevision {
 /// connections and the step runs again without the record. A format checks
 /// what it can before it writes.
 ///
-/// A format whose bodies hold a list without an `order` part also
+/// A format whose bodies can differ and still hold the same content also
 /// implements [SyncBodyComparison]; for every other format two bodies are
 /// the same content when they are equal as canonical JSON.
 abstract interface class SyncBodyFormat<D> {
@@ -255,13 +255,15 @@ abstract interface class SyncBodyFormat<D> {
 /// What a [SyncBodyFormat] also implements when equal content does not mean
 /// equal bodies: a list whose sequence carries no meaning (protocol 6.2: a
 /// list without an `order` part, which a server may return in any sequence),
-/// or an ID that only names an entry inside the body (a workout's
-/// selection, protocol 7.3).
+/// an ID that only names an entry inside the body (a workout's selection,
+/// protocol 7.3), or an optional member that may be missing or hold nothing
+/// (`superset_id` and drops, protocol 7.2 and 7.3).
 abstract interface class SyncBodyComparison {
   /// [body], built by [SyncBodyFormat.read] or received from a server, in
   /// the form in which two bodies of the same content are equal as
   /// canonical JSON: such a list in the order of its entries' IDs, such an
-  /// ID replaced by one taken from the entry's content. The engine only
+  /// ID replaced by one taken from the entry's content, such a member that
+  /// holds nothing left out. The engine only
   /// compares the result, to see whether a record it meets for the first
   /// time is the one the phone already holds; it never sends or stores it.
   /// Pure, and total: a body the format cannot read is returned as given.

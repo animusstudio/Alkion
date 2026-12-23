@@ -457,8 +457,8 @@ its own revision numbers (section 7.7).
 | `created_at`, `slug`, `cloned_from` | As recorded. |
 | `items` | The live items in order (parts `items/<id>`): exercise, tracking context, `position`, `targets` (warm-up and working sets, rep and RIR ranges, and optional `drops`), optional `superset_id`, `rir_policy`, the `selection` (section 7.7), the opaque `metric_targets` and `created_at`. |
 
-`superset_id` is an ID the neighbouring items of one superset share. It has a
-meaning only inside this day and names no record. Two or more neighbouring items
+`superset_id` is an ID the neighbouring items of one superset share: text of at
+most 64 characters. It has a meaning only inside this day and names no record. Two or more neighbouring items
 with the same ID are a superset; an ID that no neighbour shares means nothing.
 `targets.drops` is the number of drops planned after the item's last working
 set. The app plans 1 to 5 and reads any other whole number as none, but keeps it.
@@ -466,7 +466,10 @@ set. The app plans 1 to 5 and reads any other whole number as none, but keeps it
 The app sends both members only when they hold something. A missing member, null
 and an empty text mean the same: none. Both belong to the part `items/<id>`, so a
 server that merges parts keeps or replaces them with their item; a superset that
-is left with one item ends, and the item stays.
+is left with one item ends, and the item stays. When it compares two versions of
+an item to see who changed it, it MUST treat a member that holds nothing like a
+missing one: the app leaves out a null another client wrote, and that is no
+change of the item. It still stores the item it keeps as it was sent.
 
 ### 7.3 `workouts`: `alkion-workout` version 1
 
@@ -503,12 +506,14 @@ order, at most 20, each `{"measurements": {…}}` in the form of the set's own:
 
 A set with drops is one set. `measurements` never includes them, so a reader
 that does not know `drops` counts too little weight for the set and nothing else.
-`superset_id` is shared by the sets of neighbouring exercises (`block_id`) done
+`superset_id`, text of at most 64 characters, is shared by the sets of neighbouring exercises (`block_id`) done
 as a superset, with the meaning it has in a split (section 7.2) inside this
 workout; all sets of an exercise carry the same one, and an exercise whose sets
 disagree is in none. The app sends both members only when they hold something.
 A missing member, null, an empty text and an empty list mean the same: none. Both
-belong to the part `sets/<id>`.
+belong to the part `sets/<id>`, and a server that merges parts MUST compare two
+versions of a set as it compares items (section 7.2): a member that holds nothing
+is like a missing one.
 
 Every set the app stores holds catalog evidence: the app refuses to open a
 profile with a set that has none. If the app cannot resolve a set's selection
