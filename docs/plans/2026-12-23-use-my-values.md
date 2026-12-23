@@ -100,8 +100,8 @@ Choosing per value; an offer that outlives later changes of the record (needs a 
   creates no duplicate. With a "last arrival wins" server the phones still converge.
 - **A10** First connection after the server went back, and Use the server's version over a rejected
   or unsent edit: listed and brought back by the same rule.
-- **A11** The sheet shows weights in the user's unit, fits at 320 and 412 dp with text 1.0 and 2.0
-  in English, German, Spanish and Italian without cut words, scrolls when long, and
+- **A11** The sheet shows weights as the screen behind it shows them, fits at 320 and 412 dp
+  with text 1.0 and 2.0 in English, German, Spanish and Italian without cut words, scrolls when long, and
   reads in order with a screen reader. Targets are at least 48 dp.
 
 ## Tasks
