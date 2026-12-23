@@ -21,19 +21,19 @@ const historyCsvColumns = [
   'distance',
   'distance_unit',
   'rir',
-  'pr',
   'workout_minutes',
   'workout_notes',
 ];
 
 /// Writes [document], as `buildHistoryExport` returns it, as RFC 4180 CSV in
 /// UTF-8 with a byte order mark. [notes] holds the workout notes of each of
-/// the document's sessions, in the same order.
-Uint8List historyCsvBytes(Map<String, Object?> document, List<String?> notes) {
+/// the document's sessions, in the same order. Null when no workout has a set.
+Uint8List? historyCsvBytes(Map<String, Object?> document, List<String?> notes) {
   final out = StringBuffer('\uFEFF');
   void line(Iterable<String> cells) =>
       out.write('${cells.map(_quoted).join(',')}\r\n');
   line(historyCsvColumns);
+  final header = out.length;
   final sessions = (document['sessions'] as List).cast<Map>();
   assert(sessions.length == notes.length);
   for (var i = 0; i < sessions.length; i++) {
@@ -61,7 +61,6 @@ Uint8List historyCsvBytes(Map<String, Object?> document, List<String?> notes) {
           String unit(String metric, Object? value) =>
               value == null ? '' : '${(measurements?[metric] as Map)['unit']}';
           final convention = execution?['load_convention'];
-          final pr = _valid(set['captured_pr']);
           line([
             _text(session['date']),
             _text(session['label']),
@@ -88,9 +87,8 @@ Uint8List historyCsvBytes(Map<String, Object?> document, List<String?> notes) {
             unit('duration', duration),
             '${distance ?? ''}',
             unit('distance', distance),
-            // Effort and records belong to the set, not to its drops.
+            // Effort belongs to the set, not to its drops.
             drop ? '' : '${_valid(set['rir']) ?? ''}',
-            drop || pr == null ? '' : '$pr',
             '${_valid(session['duration_min']) ?? ''}',
             _text(notes[i]),
           ]);
@@ -103,7 +101,7 @@ Uint8List historyCsvBytes(Map<String, Object?> document, List<String?> notes) {
       }
     }
   }
-  return utf8.encode(out.toString());
+  return out.length == header ? null : utf8.encode(out.toString());
 }
 
 /// The value of a `{value, state}` entry, or null unless it is valid.

@@ -35,9 +35,10 @@ Written on `51489ba8`. Branch `feat/small-features-20261223`. Issues #14, #50, #
   export's content and version stay as they are.
 - One line per set, and one per drop of a drop set under its set. Columns, fixed English names:
   `date, workout, exercise, setup, superset, set, type, load, load_unit, load_convention, reps,
-  duration, duration_unit, distance, distance_unit, rir, pr, workout_minutes, workout_notes`.
+  duration, duration_unit, distance, distance_unit, rir, workout_minutes, workout_notes`.
   `type` is `warmup`, `working` or `drop`; empty when unknown. `set` counts within the exercise
-  of that workout. A workout without sets has no line.
+  of that workout. A workout without sets has no line; a range without any saves no file. No
+  record column: a set's stored flag does not say what the app shows as a PR.
 - Loads are written exactly as recorded, in their own unit. An unknown value is an empty cell,
   never zero.
 - RFC 4180 (comma, CRLF, quoted when needed), UTF-8 with a byte order mark so Excel reads

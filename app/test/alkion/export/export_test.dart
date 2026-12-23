@@ -322,7 +322,7 @@ void main() {
         expect(await csv(), [
           _header,
           '2026-12-07,Synthetic,Neutral dumbbell curl,,,1,working,60,kg,'
-              'reported_mass,8,,,,,2,false,50,',
+              'reported_mass,8,,,,,2,50,',
         ]);
         final out = await Directory.systemTemp.createTemp('alkion-export-csv-');
         try {
@@ -384,21 +384,20 @@ void main() {
         },
         supersets: {curl.exercise.id: 'x', press.exercise.id: 'x'},
       );
-      // exercise, superset, set, type, load, reps, rir, pr
+      // exercise, superset, set, type, load, reps, rir
       expect(
         [
           for (final line in (await csv()).skip(1))
             [
-              for (final i in const [2, 4, 5, 6, 7, 10, 15, 16])
-                line.split(',')[i],
+              for (final i in const [2, 4, 5, 6, 7, 10, 15]) line.split(',')[i],
             ].join('|'),
         ],
         [
-          'Neutral dumbbell curl|1|1|warmup|20|10||false',
-          '${press.selection.displayLabel}|1|1|working|40|10|2|false',
-          'Neutral dumbbell curl|1|2|working|60|8|2|false',
-          'Neutral dumbbell curl|1|2|drop|47.5|8||',
-          'Neutral dumbbell curl|1|2|drop|37.5|7||',
+          'Neutral dumbbell curl|1|1|warmup|20|10|',
+          '${press.selection.displayLabel}|1|1|working|40|10|2',
+          'Neutral dumbbell curl|1|2|working|60|8|2',
+          'Neutral dumbbell curl|1|2|drop|47.5|8|',
+          'Neutral dumbbell curl|1|2|drop|37.5|7|',
         ],
       );
     });
@@ -445,15 +444,21 @@ void main() {
       expect(json, isNot(contains('second')));
     });
 
+    test('workouts without a set leave nothing to save', () {
+      final document = _oneSet();
+      ((document['sessions'] as List).single as Map)['exercises'] = const [];
+      expect(historyCsvBytes(document, [null]), isNull);
+    });
+
     test('commas, quotes and line breaks are quoted', () {
       final lines = _csvLines(
         historyCsvBytes(_oneSet(label: 'Legs, heavy', name: 'The "big" one'), [
           'one\r\ntwo',
-        ]),
+        ])!,
       );
       expect(
         lines.skip(1).join('\r\n'),
-        '2026-12-07,"Legs, heavy","The ""big"" one",,,1,,,,,,,,,,,,,"one\r\ntwo"',
+        '2026-12-07,"Legs, heavy","The ""big"" one",,,1,,,,,,,,,,,,"one\r\ntwo"',
       );
     });
 
@@ -461,7 +466,7 @@ void main() {
         'not', () {
       for (final start in ['=', '+', '-', '@', '\t', '\r']) {
         final text = utf8.decode(
-          historyCsvBytes(_oneSet(name: '${start}x'), [null]),
+          historyCsvBytes(_oneSet(name: '${start}x'), [null])!,
         );
         expect(text, contains("'${start}x"), reason: start);
       }
@@ -473,9 +478,9 @@ void main() {
             },
           ),
           ['=1+1'],
-        ),
+        )!,
       );
-      expect(lines[1], "2026-12-07,Legs,Squat,,,1,,-5,kg,,,,,,,,,,'=1+1");
+      expect(lines[1], "2026-12-07,Legs,Squat,,,1,,-5,kg,,,,,,,,,'=1+1");
     });
 
     test('duration and distance carry their units, and accents survive', () {
@@ -496,9 +501,9 @@ void main() {
             },
           ),
           [null],
-        ),
+        )!,
       );
-      expect(lines[1], '2026-12-07,Legs,Développé,,,1,,,,,,90,s,400,m,,,,');
+      expect(lines[1], '2026-12-07,Legs,Développé,,,1,,,,,,90,s,400,m,,,');
     });
   });
 
@@ -589,7 +594,7 @@ void main() {
 const _header =
     'date,workout,exercise,setup,superset,set,type,load,load_unit,'
     'load_convention,reps,duration,duration_unit,distance,distance_unit,rir,'
-    'pr,workout_minutes,workout_notes';
+    'workout_minutes,workout_notes';
 
 /// The lines of [bytes] after the byte order mark, without the last CRLF.
 List<String> _csvLines(Uint8List bytes) {
