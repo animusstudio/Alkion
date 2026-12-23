@@ -2790,7 +2790,13 @@ final class SyncEngine<D> {
   ) => _answerClashes(collection, wireId, shown, (format, clashes) async {
     final outcome = await format.returnRows(clashes.local.id, [
       for (final row in clashes.current)
-        SyncRowReturn(row, clashes.returns[row]),
+        SyncRowReturn(
+          row,
+          clashes.returns[row],
+          superset: clashes.supersetIds.containsKey(row)
+              ? (id: clashes.supersetIds[row])
+              : null,
+        ),
     ]);
     return switch (outcome) {
       SyncReturnOutcome.done => SyncRecordActionOutcome.done,

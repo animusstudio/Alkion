@@ -754,7 +754,8 @@ typedef ReturnActions = ({LocalActionKind edit, LocalActionKind restore});
 /// [SyncBodyFormat.returnRows] for a record of several rows (use my values
 /// plan D2, D4): one local action on the owner [owner]. Every row in [rows]
 /// is compared with the store; only one with a revision to go back to is
-/// written, with all that revision held. A column that revision did not
+/// written, with all that revision held, and one that is only given another
+/// superset keeps the rest. A column that revision did not
 /// know keeps its value. [after] runs in the same transaction with the
 /// owner's revision. With [bumpOwner] the owner takes a new revision of the
 /// same content with any change of its rows, as a workout does with every
@@ -783,19 +784,21 @@ Future<SyncReturnOutcome> returnRecordRows(
         input: {
           'return_rows': [
             for (final row in rows)
-              if (row.to != null)
+              if (row.to != null || row.superset != null)
                 {
                   'kind': row.row.kind,
                   'id': row.row.id,
                   'revision': row.row.revision,
-                  'to': row.to,
+                  'to': ?row.to,
+                  if (row.superset case (:final id)) 'superset_id': id,
                 },
           ],
         },
       ),
       (tx) async {
-        final returning = <(LocalRef, Map<String, dynamic>, int)>[];
-        for (final SyncRowReturn(:row, :to) in rows) {
+        final returning =
+            <(LocalRef, Map<String, dynamic>, int?, ({String? id})?)>[];
+        for (final SyncRowReturn(:row, :to, :superset) in rows) {
           final kind = RecordKind.values.asNameMap()[row.kind];
           if (kind == null) throw const StoreException('revision_conflict');
           final ref = LocalRef(tx.profileId, kind, row.id);
@@ -803,11 +806,21 @@ Future<SyncReturnOutcome> returnRecordRows(
           if (stored == null || stored['revision'] != row.revision) {
             throw const StoreException('revision_conflict');
           }
-          if (to != null) returning.add((ref, stored, to));
+          if (to != null || superset != null) {
+            returning.add((ref, stored, to, superset));
+          }
         }
         var ownerRevision = await tx.latestRevision(owner);
         var ownerWritten = false;
-        for (final (ref, stored, to) in returning) {
+        for (final (ref, stored, to, superset) in returning) {
+          final joined = {if (superset != null) 'superset_id': superset.id};
+          if (to == null) {
+            await writeRowIfChanged(tx, ref, stored, {
+              ...projectionFields(stored),
+              ...joined,
+            }, deleted: stored['deleted'] == 1);
+            continue;
+          }
           final history = await tx.getOptional(
             'SELECT payload_bytes,deleted FROM record_revisions WHERE profile_id=? AND kind=? AND record_id=? AND revision=?',
             [tx.profileId, ref.kind.name, ref.id, to],
@@ -820,6 +833,7 @@ Future<SyncReturnOutcome> returnRecordRows(
             for (final column in supersetsColumns)
               if (stored[column] != null) column: null,
             ..._payloadFields(history['payload_bytes']),
+            ...joined,
           }, deleted: history['deleted'] == 1);
           if (revision != null &&
               ref.kind == owner.kind &&

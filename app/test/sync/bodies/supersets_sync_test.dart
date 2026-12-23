@@ -1260,9 +1260,9 @@ void main() {
       }
     });
 
-    test('S17 a superset and planned drops that only the other phone gave an '
-        'item changed here are named and taken out again, though this '
-        'phone\'s revision names neither', () async {
+    test('S17 planned drops that only the other phone gave an item changed '
+        'here are named and taken out again, though this phone\'s revision '
+        'names none; its superset is left alone', () async {
       final (a, b, :day, workout: _) = await both(plain: true);
       await plan(a, day, 0, sets: 5);
       final item = (await slotsOf(a, day)).first.id!;
@@ -1282,15 +1282,13 @@ void main() {
       expect(await said(a, splits, day), [
         'Neutral dumbbell curl: 3 sets · 2 drops | '
             '5 sets · Drops after the last set: Not set',
-        'Superset: Neutral dumbbell curl, Preacher neutral dumbbell curl | None',
       ]);
       await useMine(a, b, splits, day);
       for (final p in [a, b]) {
         final slots = await slotsOf(p, day);
         expect(slots.map((s) => s.targetDrops), [null, null, null]);
         expect(slots.first.workSets, 5);
-        expect(slots.first.supersetId, isNull);
-        expect(slotSupersets(slots), isEmpty);
+        expect(slotSupersets(slots).single.blocks, slots.take(2));
       }
     });
 
