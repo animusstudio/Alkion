@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'supersets.dart';
 
 /// One entry of a [SupersetList]: an exercise on its own, or a superset.
@@ -13,6 +15,10 @@ final class SupersetEntry<T extends Object> {
 
   bool get isSuperset => items.length > 1;
 }
+
+/// A row of a flat list of the entries: an exercise, or with a null [item]
+/// the heading over the exercises of a superset.
+typedef SupersetRow<T extends Object> = ({SupersetEntry<T> entry, T? item});
 
 /// The exercises of a day or workout as the list a person sees and moves:
 /// each entry is an exercise or a whole superset, so no change here can
@@ -101,6 +107,45 @@ final class SupersetList<T extends Object> {
   SupersetList<T> moveInside(SupersetEntry<T> entry, int from, int to) {
     final index = entries.indexOf(entry);
     return _replace(index, [_entry(entry.id, _moved(entry.items, from, to))]);
+  }
+
+  /// The entries as rows of one flat list: a superset is its heading and then
+  /// its exercises.
+  List<SupersetRow<T>> get rows => [
+    for (final entry in entries) ...[
+      if (entry.isSuperset) (entry: entry, item: null),
+      for (final item in entry.items) (entry: entry, item: item),
+    ],
+  ];
+
+  /// The row at [from] of [rows] dropped at the final index [to], as a
+  /// reorderable list reports it. A heading moves its whole superset; over its
+  /// own exercises it goes one place down. An exercise of a superset moves
+  /// only inside it, and past either end it stays the first or the last.
+  /// Anything else dropped among the rows of a superset goes past all of it.
+  SupersetList<T> moveRow(int from, int to) {
+    final rows = this.rows;
+    final (:entry, :item) = rows[from];
+    final length = entry.items.length;
+    if (entry.isSuperset && item != null) {
+      final place = entry.items.indexOf(item);
+      return moveInside(entry, place, (place + to - from).clamp(0, length - 1));
+    }
+    final at = entries.indexOf(entry);
+    final down = to > from;
+    if (entry.isSuperset && down && to - from <= length) {
+      return moveEntry(at, math.min(at + 1, entries.length - 1));
+    }
+    rows.removeAt(from);
+    final beyond = {
+      for (final row in down ? rows.take(to) : rows.skip(to)) row.entry,
+    };
+    return moveEntry(
+      at,
+      entries
+          .where((other) => other != entry && beyond.contains(other) == down)
+          .length,
+    );
   }
 
   /// Every item in order with the superset ID to write: null on its own, and
