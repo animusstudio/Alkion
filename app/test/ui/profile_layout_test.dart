@@ -53,14 +53,18 @@ void main() {
       final l = AppLocalizations.of(tester.element(find.byType(ProfileScreen)));
       final data = find.byKey(const Key('profile-data-actions'));
       await scrollIntoView(tester, find.byType(ProfileScreen), data);
-      for (final label in [l.alkionBackupRestore, l.exportHistory]) {
+      for (final label in [
+        l.alkionBackupRestore,
+        l.exportHistory,
+        l.exportSpreadsheet,
+      ]) {
         final title = find.descendant(of: data, matching: find.text(label));
         expect(title, findsOneWidget);
         expectNoSplitWords(tester, within: title);
       }
       expect(
         find.descendant(of: data, matching: find.byType(InkWell)),
-        findsNWidgets(2),
+        findsNWidgets(3),
       );
       expect(find.textContaining('Reps'), findsNothing);
       expect(tester.takeException(), isNull);

@@ -50,7 +50,9 @@ void main() {
       expect(find.byType(SplitTab), findsOneWidget);
       await tester.tap(find.text('Preferences'));
       await settleReal(tester);
-      final toggle = find.byType(Toggle);
+      final toggle = find.byWidgetPredicate(
+        (w) => w is Toggle && w.semanticLabel == 'Muscle targets',
+      );
       await tester.ensureVisible(toggle);
       expect(tester.widget<Toggle>(toggle).value, isFalse);
       await tester.tap(toggle);

@@ -29,7 +29,8 @@ import '../widgets/w_sheet.dart';
 /// with an info button, the body coloured by the period's set counts with a
 /// Primary/All toggle on the figure, the legend, the count of sets not
 /// attributed (when any), and all 13 regions ranked by their set count, each
-/// opening its weekly trend in place.
+/// with how long ago it was last trained and opening its weekly trend in
+/// place.
 ///
 /// Each trend is a [Fold] under its row: on a region change the open trend
 /// folds while the new one unfolds, on one clock, and the scroll offset
@@ -57,6 +58,10 @@ import '../widgets/w_sheet.dart';
 /// section keeps its own period. Content never shows more weeks than the
 /// snapshot it draws holds.
 ///
+/// [today] is the day the "days ago" are counted to, in local time; the
+/// screen passes its own and rebuilds the section when the day changes.
+/// Without it the clock is read at each build.
+///
 /// [visible] must be true only while this section is on screen: the Progress
 /// tab is the shell's current tab AND Muscles is the selected section. While
 /// false the native body is unmounted (see [ProgressHeatmap]) and the region
@@ -71,6 +76,7 @@ class ProgressMusclesSection extends StatefulWidget {
     this.weeks = progressDefaultWeeks,
     this.shownWeeks,
     this.onWeeksChanged,
+    this.today,
     required this.visible,
     this.visibility,
     this.bodySurface,
@@ -84,6 +90,7 @@ class ProgressMusclesSection extends StatefulWidget {
   final int weeks;
   final int? shownWeeks;
   final ValueChanged<int>? onWeeksChanged;
+  final DateTime? today;
   final bool visible;
   final ValueListenable<bool>? visibility;
 
@@ -93,6 +100,10 @@ class ProgressMusclesSection extends StatefulWidget {
   /// The key of [region]'s row, for tests.
   static Key regionKey(WorkloadMuscle region) =>
       ValueKey('progress-muscles-region-${region.name}');
+
+  /// The key of the line under [region]'s name, for tests.
+  static Key lastTrainedKey(WorkloadMuscle region) =>
+      ValueKey('progress-muscles-last-${region.name}');
 
   @override
   State<ProgressMusclesSection> createState() => _ProgressMusclesSectionState();
@@ -142,6 +153,11 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection>
   ProgressMuscleSummary? _summary;
   ProgressMusclesView? _view;
   ProgressRoleFilter? _viewRole;
+
+  // The newest day per region looks at the whole snapshot: once per snapshot
+  // and role, whatever the period.
+  ProgressSetsSnapshot? _lastTrainedOf;
+  final _lastTrained = <ProgressRoleFilter, Map<WorkloadMuscle, String>>{};
 
   @override
   void initState() {
@@ -215,6 +231,36 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection>
     }
     return _view!;
   }
+
+  Map<WorkloadMuscle, String> _lastTrainedFor(ProgressSetsSnapshot snapshot) {
+    if (!identical(snapshot, _lastTrainedOf)) {
+      _lastTrainedOf = snapshot;
+      _lastTrained.clear();
+    }
+    return _lastTrained[_role] ??= progressLastTrained(snapshot, role: _role);
+  }
+
+  /// How long ago each region was last trained, as its row says it.
+  Map<WorkloadMuscle, String> _agoFor(
+    AppLocalizations l,
+    ProgressSetsSnapshot snapshot,
+  ) {
+    final days = _lastTrainedFor(snapshot);
+    final today = isoDate(widget.today ?? DateTime.now());
+    return {
+      for (final region in WorkloadMuscle.values)
+        // A count stays with its noun where the line wraps.
+        region: switch (days[region]) {
+          null => l.progressMusclesNotTrained(snapshot.window.weekCount),
+          // A workout dated after today counts as today.
+          final day => l.progressMusclesLastTrained(
+            math.max(0, progressDaysBetween(day, today)),
+          ),
+        }.replaceAllMapped(_countSpace, (m) => '${m[1]}\u00A0'),
+    };
+  }
+
+  static final _countSpace = RegExp(r'(\d) ');
 
   /// Opens [region], or closes it when it is the open one, keeping its row
   /// where it is on screen.
@@ -393,7 +439,7 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection>
           _week = null;
         }
         final view = _viewFor(snapshot, weeks);
-        return _content(context, view, snapshot.window, weeks);
+        return _content(context, view, snapshot, weeks);
       },
     );
   }
@@ -401,7 +447,7 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection>
   Widget _content(
     BuildContext context,
     ProgressMusclesView view,
-    ProgressWindow window,
+    ProgressSetsSnapshot snapshot,
     int weeks,
   ) {
     final l = AppLocalizations.of(context), t = context.tokens;
@@ -506,7 +552,7 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection>
         // change that adds or removes it remounts nothing below it.
         unattributedLine ?? const SizedBox.shrink(),
         const SizedBox(height: 8),
-        ..._regions(context, view, window, weeks),
+        ..._regions(context, view, snapshot, weeks),
       ]);
     }
     return Material(
@@ -523,7 +569,7 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection>
   List<Widget> _regions(
     BuildContext context,
     ProgressMusclesView view,
-    ProgressWindow window,
+    ProgressSetsSnapshot snapshot,
     int weeks,
   ) {
     final counts = view.periodCounts;
@@ -534,12 +580,15 @@ class _ProgressMusclesSectionState extends State<ProgressMusclesSection>
       key: const Key('progress-muscles-regions'),
       ranked: ranked,
       counts: counts,
+      ago: _agoFor(AppLocalizations.of(context), snapshot),
       largest: largest,
       open: open,
       rowKeys: _rowKeys,
       foldKeys: _foldKeys,
       onTap: (region) => _toggle(region, open),
-      trend: open == null ? null : _trend(context, view, window, weeks, open),
+      trend: open == null
+          ? null
+          : _trend(context, view, snapshot.window, weeks, open),
     );
     return [
       _inset(const _Hairline()),
@@ -917,12 +966,15 @@ class _Hairline extends StatelessWidget {
 /// Name, dot bar and count share a line while the widest name and count
 /// leave the bar room; otherwise every row puts its bar on a line of its own
 /// under the name and count, so a long name or large text never squeezes the
-/// bar out or splits a word.
+/// bar out or splits a word. How long ago the region was trained has a line of
+/// its own under the name in both, at the same size open and closed, so a
+/// row's height never changes with its trend.
 class _RegionRows extends StatelessWidget {
   const _RegionRows({
     super.key,
     required this.ranked,
     required this.counts,
+    required this.ago,
     required this.largest,
     required this.open,
     required this.rowKeys,
@@ -933,6 +985,7 @@ class _RegionRows extends StatelessWidget {
 
   final List<WorkloadMuscle> ranked;
   final Map<WorkloadMuscle, int> counts;
+  final Map<WorkloadMuscle, String> ago;
   final int largest;
   final WorkloadMuscle? open;
   final Map<WorkloadMuscle, GlobalKey> rowKeys, foldKeys;
@@ -999,6 +1052,7 @@ class _RegionRows extends StatelessWidget {
                   region: region,
                   name: names[region]!,
                   count: counts[region] ?? 0,
+                  ago: ago[region]!,
                   largest: largest,
                   isOpen: region == open,
                   nameWidth: inline ? nameWidth : null,
@@ -1026,6 +1080,7 @@ class _RegionRow extends StatelessWidget {
     required this.region,
     required this.name,
     required this.count,
+    required this.ago,
     required this.largest,
     required this.isOpen,
     required this.nameWidth,
@@ -1035,6 +1090,9 @@ class _RegionRow extends StatelessWidget {
 
   final WorkloadMuscle region;
   final String name;
+
+  /// How long ago the region was last trained.
+  final String ago;
   final int count, largest;
   final bool isOpen;
 
@@ -1060,31 +1118,24 @@ class _RegionRow extends StatelessWidget {
       ),
     );
     final nameWidth = this.nameWidth;
-    final Widget content;
-    if (nameWidth != null) {
-      content = Row(
-        children: [
-          SizedBox(
-            width: nameWidth,
-            child: FitLabel(
-              name,
-              maxLines: 1,
-              style: _RegionRows.nameStyle(color),
-            ),
-          ),
-          const SizedBox(width: _RegionRows._gap),
-          Expanded(child: bar),
-          const SizedBox(width: _RegionRows._gap),
-          countText,
-        ],
-      );
-    } else {
-      content = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            if (nameWidth != null) ...[
+              SizedBox(
+                width: nameWidth,
+                child: FitLabel(
+                  name,
+                  maxLines: 1,
+                  style: _RegionRows.nameStyle(color),
+                ),
+              ),
+              const SizedBox(width: _RegionRows._gap),
+              Expanded(child: bar),
+            ] else
               Expanded(
                 child: FitLabel(
                   name,
@@ -1092,20 +1143,25 @@ class _RegionRow extends StatelessWidget {
                   style: _RegionRows.nameStyle(color),
                 ),
               ),
-              const SizedBox(width: _RegionRows._gap),
-              countText,
-            ],
-          ),
-          const SizedBox(height: 8),
-          bar,
-        ],
-      );
-    }
+            const SizedBox(width: _RegionRows._gap),
+            countText,
+          ],
+        ),
+        const SizedBox(height: 2),
+        FitLabel(
+          ago,
+          key: ProgressMusclesSection.lastTrainedKey(region),
+          maxLines: 2,
+          style: WorkoutType.body(size: 12, color: t.dim),
+        ),
+        if (nameWidth == null) ...[const SizedBox(height: 8), bar],
+      ],
+    );
     return Semantics(
       container: true,
       button: true,
       expanded: isOpen,
-      label: l.progressMusclesRegionSets(count, name),
+      label: '${l.progressMusclesRegionSets(count, name)}, $ago',
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(

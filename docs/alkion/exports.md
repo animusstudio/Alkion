@@ -1,7 +1,8 @@
 # Alkion history export
 
-The app has one export: History sharing (`app/lib/export/alkion_exports.dart`,
-`export_service.dart`, `exact_json.dart`). The document is built inside one
+The app has one export, History sharing, in two file forms: JSON and a
+spreadsheet (`app/lib/export/alkion_exports.dart`, `export_service.dart`,
+`exact_json.dart`, `history_csv.dart`). The document is built inside one
 `LocalStore.readTransaction`, so concurrent writes are wholly before or after
 it. Callers flush owed durable input first (Profile runs the existing lifecycle
 barrier). It is not a backup; manual backup, receiving verification and
@@ -22,6 +23,16 @@ exports byte for byte as before them:
   Exercises with the same number were done in turns. An exercise in more than
   one entry (two setups, or a set added later) has it on each. An ID that forms
   no superset is left out.
+
+The spreadsheet is CSV written from the same document, so both forms hold the
+same sets in the same order; it adds the workout's notes and leaves out coverage.
+One line per set and one per drop under its set (`type` is `warmup`, `working` or
+`drop`; `set` counts per exercise in the workout). Column names are fixed English.
+`resistance` tells added weight from help or a band.
+Values are as recorded, in their own unit; an unknown or invalid value is an empty
+cell, never zero. RFC 4180, CRLF, UTF-8 with a byte order mark. A text cell that a
+spreadsheet would read as a formula starts with an apostrophe. A range without any
+set saves no file.
 
 Delivery (`ExportDelivery`) never alters bytes. `DirectoryExportDelivery` writes a
 flushed temporary file and publishes it atomically without replacing any
@@ -45,5 +56,5 @@ exact-round-trip recovery path for schema 5; its reader accepts backup versions
 
 Verification: `test/alkion/export/export_test.dart` (history exclusions and
 coverage, deterministic order with tied ordinals, drops and supersets, a plain workout
-unchanged, document delivery, atomic
+unchanged, the spreadsheet form, document delivery, atomic
 non-overwriting directory publication).

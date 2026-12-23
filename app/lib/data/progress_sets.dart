@@ -62,7 +62,17 @@ String progressWeekStart(String day) {
 
 /// [weekStart] moved by [weeks] whole weeks (negative moves back).
 String progressAddWeeks(String weekStart, int weeks) =>
-    isoDate(_utcDay(weekStart).add(Duration(days: 7 * weeks)));
+    progressAddDays(weekStart, 7 * weeks);
+
+/// The calendar day [days] days after [day] (negative is before it).
+String progressAddDays(String day, int days) =>
+    isoDate(_utcDay(day).add(Duration(days: days)));
+
+/// Calendar days from [day] to [today] (both `yyyy-MM-dd`), negative for a
+/// day after it. Counted on UTC dates, so a daylight saving change between
+/// them never drops or adds a day.
+int progressDaysBetween(String day, String today) =>
+    _utcDay(today).difference(_utcDay(day)).inDays;
 
 DateTime _utcDay(String day) {
   final parts = day.split('-').map(int.parse).toList();

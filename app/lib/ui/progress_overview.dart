@@ -18,6 +18,7 @@ import '../widgets/dot_chart.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/stat_band.dart';
 import 'progress_period.dart';
+import 'progress_year.dart';
 
 /// Where the Overview's data comes from. Create it once (it holds the
 /// streams) and keep it for the section's lifetime; the Progress screen
@@ -30,12 +31,14 @@ final class ProgressOverviewSource {
     required this.window,
     required this.snapshots,
     required this.prWeeks,
+    this.year,
   });
 
   /// The local store's streams over [window] (default: the
   /// [progressReadWeeks] weeks ending in [now]'s week): one
   /// [ProgressSetsRepository.watch] unless [snapshots] is given, and one
-  /// [StatsRepository.watchPrWeeks] unless [prWeeks] is given.
+  /// [StatsRepository.watchPrWeeks] unless [prWeeks] is given, and the year
+  /// of training ending in [now]'s week.
   factory ProgressOverviewSource.local(
     LocalDatabase db, {
     required DateTime now,
@@ -48,6 +51,7 @@ final class ProgressOverviewSource {
       window: w,
       snapshots: snapshots ?? ProgressSetsRepository.local(db).watch(w),
       prWeeks: prWeeks ?? StatsRepository.local(db).watchPrWeeks(w),
+      year: ProgressYearSource.local(db, now: now),
     );
   }
 
@@ -55,18 +59,23 @@ final class ProgressOverviewSource {
   final ProgressWindow window;
   final Stream<ProgressSetsSnapshot> snapshots;
   final Stream<ProgressPrWeeks> prWeeks;
+
+  /// The year of training at the section's end; null leaves it out.
+  final ProgressYearSource? year;
 }
 
 /// Progress's Overview: the period row, working sets per week as dot
 /// columns with a readout of the chosen week, and six figures for the period
-/// (D7, D8, A5 to A7).
+/// (D7, D8, A5 to A7). The last year of training ends it whatever the period
+/// shows ([ProgressYearSection]).
 ///
 /// The period is the Progress screen's: [weeks] is the chosen one, which the
 /// period row shows, and [shownWeeks] the one the content shows. They differ
 /// only while a wider read loads, so what is on screen stays there.
 /// [onWeeksChanged] reports a new choice; without it the section keeps its
 /// own period (standalone use). Content never shows more weeks than the
-/// snapshot it draws holds.
+/// snapshot it draws holds. [today] is the year's last day, in local time;
+/// without it the clock is read at each build.
 ///
 /// Not scrollable itself: mount it inside the Progress scroll view. With no
 /// [source] it reads the [LocalDatabase] from the context once, at mount,
@@ -78,12 +87,14 @@ class ProgressOverviewSection extends StatefulWidget {
     this.weeks = progressDefaultWeeks,
     this.shownWeeks,
     this.onWeeksChanged,
+    this.today,
   });
 
   final ProgressOverviewSource? source;
   final int weeks;
   final int? shownWeeks;
   final ValueChanged<int>? onWeeksChanged;
+  final DateTime? today;
 
   @override
   State<ProgressOverviewSection> createState() =>
@@ -240,6 +251,18 @@ class _ProgressOverviewSectionState extends State<ProgressOverviewSection> {
           _UnqualifiedLine(count: summary.unqualifiedSessions),
         ],
       ]);
+    }
+    final year = _source.year;
+    if (year != null) {
+      children.add(
+        ProgressYearSection(
+          key: const ValueKey('progress-overview-year'),
+          source: year,
+          today: widget.today,
+          // The stat band ends on a rule of its own.
+          rule: children.last is! StatBand,
+        ),
+      );
     }
     // Always open: the section's height follows its content (a read that
     // lands, a period with more rows) on the fold's motion, and settles at

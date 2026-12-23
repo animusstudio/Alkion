@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../data/body_workload.dart' show WorkloadAvailability;
 import '../data/progress_sets.dart';
 import '../data/progress_weeks.dart';
+import '../data/progress_year.dart';
 import '../data/stats_repository.dart';
 import '../l10n/app_localizations.dart';
 import '../store/local_store.dart';
@@ -26,6 +27,7 @@ import 'progress_muscles.dart';
 import 'progress_overview.dart';
 import 'progress_period.dart';
 import 'progress_segments.dart';
+import 'progress_year.dart';
 
 /// The sentinel value used to represent the Bodyweight target.
 const String bwId = '__bodyweight__';
@@ -90,6 +92,7 @@ class ProgressScreen extends StatefulWidget {
     this.bodySurface,
     this.watchSnapshots,
     this.watchPrWeeks,
+    this.watchYear,
   }) : assert(now == null || clock == null, 'Pass now or clock, not both');
 
   final String? initialTarget;
@@ -124,6 +127,11 @@ class ProgressScreen extends StatefulWidget {
   @visibleForTesting
   final Stream<ProgressPrWeeks> Function(ProgressWindow window)? watchPrWeeks;
 
+  /// Replaces [StatsRepository.watchYear] (tests): called once per window
+  /// the year of training is read for.
+  @visibleForTesting
+  final Stream<ProgressYear> Function(ProgressWindow window)? watchYear;
+
   @override
   State<ProgressScreen> createState() => ProgressScreenState();
 }
@@ -138,7 +146,7 @@ bool _readsSnapshots(ProgressSection section) =>
     section == ProgressSection.overview || section == ProgressSection.muscles;
 
 class ProgressScreenState extends State<ProgressScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late ProgressSection _section;
   final _built = <ProgressSection>{};
 
@@ -173,6 +181,11 @@ class ProgressScreenState extends State<ProgressScreen>
   SharedLatest<ProgressSetsSnapshot>? _snapshots;
   SharedLatest<ProgressPrWeeks>? _prWeeks;
   ProgressOverviewSource? _overview;
+
+  // The Overview's year of training: its own window, whatever the period, so
+  // a wider or repeated read of the others leaves it as it is.
+  SharedLatest<ProgressYear>? _yearRead;
+  ProgressYearSource? _year;
   int _snapshotGeneration = 0;
 
   /// The chosen period, which the period rows show.
@@ -198,6 +211,7 @@ class ProgressScreenState extends State<ProgressScreen>
     super.initState();
     _section = ProgressSection.overview;
     widget.visibility?.addListener(_visibilityChanged);
+    WidgetsBinding.instance.addObserver(this);
     _applyTarget(widget.initialTarget);
     _settle = SettleClock(vsync: this, slot: _section.index);
     if (_visible) _show();
@@ -221,6 +235,13 @@ class ProgressScreenState extends State<ProgressScreen>
       _settle.snap();
     }
     _syncMusclesVisible();
+  }
+
+  /// The app coming back to the front is a return too: it may be another day,
+  /// and what the sections call today would be wrong.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _visible) _visibilityChanged();
   }
 
   /// What [_show] may change; the objects compare by identity.
@@ -270,6 +291,7 @@ class ProgressScreenState extends State<ProgressScreen>
     } else if (reads && _prsFailed) {
       _retryPrs();
     }
+    if (_section == ProgressSection.overview && _yearFailed) _retryYear();
   }
 
   /// The shared read ended, errored or reported the store unavailable: only
@@ -287,6 +309,16 @@ class ProgressScreenState extends State<ProgressScreen>
     return prWeeks != null && _failed(prWeeks);
   }
 
+  bool get _yearFailed {
+    final year = _yearRead;
+    return year != null && _failed(year);
+  }
+
+  void _retryYear() {
+    _connectYear();
+    _overview = _overviewSource();
+  }
+
   /// Reads again after a failed read: the chosen period's window, and the
   /// default [progressReadWeeks] window for a period it holds, so a failed
   /// wider read gives back the data shown before it.
@@ -295,17 +327,37 @@ class ProgressScreenState extends State<ProgressScreen>
     _connect();
   }
 
+  /// The Overview's source over the current reads.
+  ProgressOverviewSource _overviewSource() => ProgressOverviewSource(
+    window: _window!,
+    snapshots: _snapshots!.stream,
+    prWeeks: _prWeeks!.stream,
+    year: _year,
+  );
+
+  /// Reads the year of training ending in the current week, unless it is
+  /// already read or loading.
+  void _connectYear() {
+    final window = ProgressWindow.ending(_clock(), weeks: progressYearWeeks);
+    final held = _yearRead;
+    if (held != null && _year!.window == window && !_failed(held)) return;
+    final read = SharedLatest(
+      widget.watchYear?.call(window) ??
+          StatsRepository.local(
+            context.read<LocalDatabase>(),
+          ).watchYear(window),
+    );
+    _yearRead = read;
+    _year = ProgressYearSource(window: window, year: read.stream);
+  }
+
   /// A new PR-weeks read over the current window, after the last one failed;
   /// the snapshots stay as they are.
   void _retryPrs() {
     final window = _window!;
     final prWeeks = SharedLatest(_readPrWeeks(window));
     _prWeeks = prWeeks;
-    _overview = ProgressOverviewSource(
-      window: window,
-      snapshots: _snapshots!.stream,
-      prWeeks: prWeeks.stream,
-    );
+    _overview = _overviewSource();
   }
 
   Stream<ProgressSetsSnapshot> _readSnapshots(ProgressWindow window) =>
@@ -324,11 +376,8 @@ class ProgressScreenState extends State<ProgressScreen>
     _window = window;
     _snapshots = shared;
     _prWeeks = prWeeks;
-    _overview = ProgressOverviewSource(
-      window: window,
-      snapshots: shared.stream,
-      prWeeks: prWeeks.stream,
-    );
+    _connectYear();
+    _overview = _overviewSource();
     _snapshotGeneration++;
     _stopWidening();
     _shownWeeks = _weeks;
@@ -347,11 +396,7 @@ class ProgressScreenState extends State<ProgressScreen>
     _window = window;
     shared.replace(_readSnapshots(window));
     _prWeeks!.replace(_readPrWeeks(window));
-    _overview = ProgressOverviewSource(
-      window: window,
-      snapshots: shared.stream,
-      prWeeks: _prWeeks!.stream,
-    );
+    _overview = _overviewSource();
   }
 
   /// Weeks the snapshot on screen holds; none yet counts as the window's.
@@ -393,13 +438,13 @@ class ProgressScreenState extends State<ProgressScreen>
   }
 
   /// A period choice. After a failed read the choice is also the retry, even
-  /// of the period already chosen: the snapshots (see [_retry]) or the PR
-  /// weeks are read again.
+  /// of the period already chosen: the snapshots (see [_retry]), the PR weeks
+  /// or the year are read again.
   void _choosePeriod(int weeks) {
     final shared = _snapshots;
     final failed = shared != null && _failed(shared);
     // The chosen period tapped again only retries a failed read.
-    if (weeks == _weeks && !failed && !_prsFailed) return;
+    if (weeks == _weeks && !failed && !_prsFailed && !_yearFailed) return;
     setState(() {
       _weeks = weeks;
       if (failed) {
@@ -407,6 +452,7 @@ class ProgressScreenState extends State<ProgressScreen>
         return;
       }
       if (_prsFailed) _retryPrs();
+      if (_yearFailed) _retryYear();
       if (weeks > _readWeeks) {
         _readWeeks = weeks;
         _widen();
@@ -441,6 +487,7 @@ class ProgressScreenState extends State<ProgressScreen>
   @override
   void dispose() {
     widget.visibility?.removeListener(_visibilityChanged);
+    WidgetsBinding.instance.removeObserver(this);
     _stopWidening();
     _settle.dispose();
     _musclesVisible.dispose();
@@ -504,6 +551,7 @@ class ProgressScreenState extends State<ProgressScreen>
             weeks: _weeks,
             shownWeeks: _shownWeeks,
             onWeeksChanged: _choosePeriod,
+            today: _clock(),
           ),
         ),
       ),
@@ -527,6 +575,7 @@ class ProgressScreenState extends State<ProgressScreen>
             weeks: _weeks,
             shownWeeks: _shownWeeks,
             onWeeksChanged: _choosePeriod,
+            today: _clock(),
             visible: true,
             visibility: _musclesVisible,
             bodySurface: widget.bodySurface,

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:alkion/data/progress_sets.dart';
 import 'package:alkion/data/progress_weeks.dart';
+import 'package:alkion/data/progress_year.dart';
 import 'package:alkion/data/stats_repository.dart';
 
 import '../ui/progress_exercise_fixture.dart';
@@ -177,6 +178,77 @@ void main() {
         ));
       },
     );
+  });
+
+  group('watchYear', () {
+    // Thursday 2026-12-10: weeks from Monday 2025-12-08 to Sunday 2026-12-13.
+    final window = ProgressWindow.ending(
+      DateTime(2026, 12, 10),
+      weeks: progressYearWeeks,
+    );
+    Future<List<(String, String, String, int)>> read() async => [
+      for (final w in (await repo.watchYear(window).first).workouts)
+        (w.id, w.day, w.name, w.workingSets),
+    ];
+
+    test(
+      'groups working sets per workout, oldest first: no warm-ups, no '
+      'deleted sets or workouts, and a workout without working sets',
+      () async {
+        await seedSession('b', '2026-12-09');
+        await seedSet('b1', 'b', 'ex-1', 1, warmup: true);
+        await seedSet('b2', 'b', 'ex-1', 2);
+        await seedSet('b3', 'b', 'ex-2', 3);
+        await seedSet('b4', 'b', 'ex-2', 4);
+        await db.execute("UPDATE sets SET deleted=1 WHERE id='b4'");
+        await seedSession('a', '2026-03-02');
+        await seedSet('a1', 'a', 'ex-1', 1, warmup: true);
+        await seedSession('none', '2026-03-03');
+        await seedSession('gone', '2026-12-08');
+        await seedSet('g1', 'gone', 'ex-1', 1);
+        await db.execute("UPDATE sessions SET deleted=1 WHERE id='gone'");
+        await db.execute(
+          "UPDATE sessions SET split_label='Push · Chest' WHERE id='b'",
+        );
+        await db.execute(
+          "UPDATE sessions SET split_label=NULL WHERE id='none'",
+        );
+        expect(await read(), [
+          ('a', '2026-03-02', 'Upper A', 0),
+          ('none', '2026-03-03', '', 0),
+          ('b', '2026-12-09', 'Push', 2),
+        ]);
+      },
+    );
+
+    test('reads the 53 weeks only, and no unqualified day', () async {
+      for (final date in [
+        '2025-12-07',
+        '2025-12-08',
+        '2026-12-13',
+        '2026-12-14',
+        '2026-02-30',
+      ]) {
+        await seedSession(date, date);
+        await seedSet('s-$date', date, 'ex-1', 1);
+      }
+      expect((await read()).map((w) => w.$1), ['2025-12-08', '2026-12-13']);
+    });
+
+    test('is live and can be listened to again', () async {
+      final stream = repo.watchYear(window);
+      expect((await stream.first).workouts, isEmpty);
+      final counts = <int>[];
+      final both = Completer<void>();
+      final sub = stream.listen((year) {
+        counts.add(year.workouts.fold(0, (n, w) => n + w.workingSets));
+        if (counts.last == 1 && !both.isCompleted) both.complete();
+      });
+      await seedSession('a', '2026-12-09');
+      await seedSet('a1', 'a', 'ex-1', 1);
+      await both.future.timeout(const Duration(seconds: 10));
+      await sub.cancel();
+    });
   });
 
   testWidgets('watchPrWeeks counts each workout\'s PR units per week inside '

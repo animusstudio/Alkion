@@ -20,7 +20,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import '../data/progress_period_bins_test.dart'
-    show musclesRow, musclesSnapshot, musclesWarmup, musclesWindow;
+    show
+        musclesRow,
+        musclesSnapshot,
+        musclesToday,
+        musclesWarmup,
+        musclesWindow;
 import '../support/app_fonts.dart';
 import '../support/layout_expect.dart';
 import '../support/screen_harness.dart'
@@ -67,6 +72,7 @@ Future<SurfaceProbe> pumpMuscles(
   Locale locale = const Locale('en'),
   bool visible = true,
   SurfaceProbe? probe,
+  DateTime? today,
 }) async {
   final p = probe ?? SurfaceProbe();
   await tester.pumpWidget(
@@ -76,6 +82,7 @@ Future<SurfaceProbe> pumpMuscles(
         key: ObjectKey(snapshot),
         window: musclesWindow,
         snapshots: Stream.value(snapshot),
+        today: today ?? musclesToday,
         visible: visible,
         bodySurface: p.build,
       ),
@@ -770,6 +777,8 @@ void main() {
       // Closing the open row.
       await tapStill(WorkloadMuscle.back, null);
       // The last row at the end of the scroll range, with a trend above.
+      await tester.ensureVisible(row(WorkloadMuscle.chest));
+      await tester.pump();
       await tapStill(WorkloadMuscle.chest, WorkloadMuscle.chest);
       position.jumpTo(position.maxScrollExtent);
       await tester.pump();
@@ -843,7 +852,7 @@ void main() {
           find.byKey(ProgressMusclesSection.regionKey(WorkloadMuscle.chest)),
         ),
         isSemantics(
-          label: 'Chest, 4 sets',
+          label: 'Chest, 4 sets, Today',
           isButton: true,
           hasExpandedState: true,
           isExpanded: true,
@@ -855,7 +864,7 @@ void main() {
           find.byKey(ProgressMusclesSection.regionKey(WorkloadMuscle.back)),
         ),
         isSemantics(
-          label: 'Back, 1 set',
+          label: 'Back, 1 set, Today',
           isButton: true,
           hasExpandedState: true,
           isExpanded: false,
@@ -883,6 +892,82 @@ void main() {
         isSemantics(isLiveRegion: true),
       );
       handle.dispose();
+    });
+
+    testWidgets('each region says how many days ago it was last trained, '
+        'whatever the period; none says the weeks read (T3)', (tester) async {
+      String ago(WorkloadMuscle region) =>
+          textOf(tester, ProgressMusclesSection.lastTrainedKey(region));
+      final snapshot = musclesSnapshot(
+        [
+          musclesRow('p1', '2026-11-22'),
+          musclesRow('a1', '2026-11-23', context: 'assist'),
+          // Outside the 4 weeks chosen below, inside what is loaded.
+          musclesRow('r1', '2026-09-14', context: 'row'),
+        ],
+        excluded: [musclesWarmup('w1', '2026-11-23')],
+      );
+      await pumpMuscles(tester, snapshot, today: DateTime(2026, 11, 23, 23));
+      expect(ago(WorkloadMuscle.chest), 'Yesterday');
+      expect(ago(WorkloadMuscle.triceps), 'Yesterday');
+      expect(ago(WorkloadMuscle.back), '70 days ago');
+      expect(ago(WorkloadMuscle.quads), 'Not in the last 52 weeks');
+      // Only a secondary relationship reaches the shoulders today; under
+      // Primary the press's own secondary does not count either.
+      expect(ago(WorkloadMuscle.shoulders), 'Not in the last 52 weeks');
+      await choosePeriod(tester, 4);
+      expect(regionCount(tester, WorkloadMuscle.back), 0);
+      expect(ago(WorkloadMuscle.back), '70 days ago');
+      await chooseRole(tester, ProgressRoleFilter.any);
+      expect(ago(WorkloadMuscle.shoulders), 'Today');
+      expect(ago(WorkloadMuscle.chest), 'Yesterday');
+    });
+
+    testWidgets('a workout dated after today counts as today, and a new day '
+        'moves the lines without a new read (T3)', (tester) async {
+      final snapshot = musclesSnapshot([musclesRow('p1', '2026-11-25')]);
+      final snapshots = Stream.value(snapshot).asBroadcastStream();
+      String chest() => textOf(
+        tester,
+        ProgressMusclesSection.lastTrainedKey(WorkloadMuscle.chest),
+      );
+      Future<void> pump(DateTime today) async {
+        await tester.pumpWidget(
+          musclesApp(
+            ProgressMusclesSection(
+              window: musclesWindow,
+              snapshots: snapshots,
+              today: today,
+              visible: true,
+              bodySurface: SurfaceProbe().build,
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      await pump(musclesToday);
+      expect(chest(), 'Today');
+      await pump(DateTime(2026, 11, 26));
+      expect(chest(), 'Yesterday');
+      await pump(DateTime(2026, 11, 28));
+      expect(chest(), '3 days ago');
+    });
+
+    testWidgets('a row is as tall open as closed (T3)', (tester) async {
+      await pumpMuscles(tester, mixed());
+      double height(WorkloadMuscle region) => tester
+          .getSize(find.byKey(ProgressMusclesSection.regionKey(region)))
+          .height;
+      final before = {
+        for (final region in WorkloadMuscle.values) region: height(region),
+      };
+      await tapRegion(tester, WorkloadMuscle.quads);
+      expect(openRegion(tester), WorkloadMuscle.quads);
+      for (final region in WorkloadMuscle.values) {
+        expect(height(region), before[region], reason: '$region');
+      }
     });
 
     testWidgets('two regions sharing sets each show their own count and no '
