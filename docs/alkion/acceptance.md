@@ -13,6 +13,8 @@ supersets branch below; code at `4590a563`.
 
 - PASS on the host at `4590a563`: `make -C app test` (6,325 passed, 4 skipped),
   `make -C app analyze`, `make -C app format`.
+- PASS on the host at `baeeeef6`, with *Use my values* and the superset rules for it merged in:
+  the whole suite in two shards (6,438 passed, 4 skipped), analyze and format.
 - What was checked: no fill, outline or gap and exactly one hairline between neighbours in both
   themes (A1, A2, A6); artwork in one line and the values on one line at 412 dp in English (A3;
   the other languages can take two); dragging up and down with long and short rows, and no row
