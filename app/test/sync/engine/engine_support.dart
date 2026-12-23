@@ -1038,6 +1038,11 @@ final class _FaultyWriter implements SyncStorageWriter {
   @override
   Future<List<SyncRecordState>> records(SyncAccountKey key) => w.records(key);
   @override
+  Future<List<SyncRecordState>> recordsWithReplacedRows(
+    SyncAccountKey key,
+    String epoch,
+  ) => w.recordsWithReplacedRows(key, epoch);
+  @override
   Future<List<LocalRevision>> revisionsOf(SyncLocalRecord record) =>
       w.revisionsOf(record);
   @override

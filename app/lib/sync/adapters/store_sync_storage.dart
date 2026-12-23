@@ -16,6 +16,12 @@ import '../engine/sync_storage.dart';
 /// must not await another store transaction or store read (it would wait
 /// for itself); profile writes go through the transaction it is given.
 final class StoreSyncStorage implements SyncStorage<LocalTransaction> {
+  /// The statements that look for replaced rows, for a test of their query
+  /// plans: they run after every cycle, over the whole history.
+  static String get replacedRowsSql => _Reader._replacedRows;
+  static String writtenRowsSql(SyncLocalKind kind) =>
+      _Reader._writtenRows(kind);
+
   StoreSyncStorage(this.database);
   final LocalDatabase database;
 
@@ -210,6 +216,38 @@ class _Reader implements SyncStorageReader {
         'SELECT * FROM sync_records WHERE profile_id=? AND account_ref=? ORDER BY collection,wire_id',
         [profileId, ref],
       ))
+        _recordOf(row),
+    ];
+  }
+
+  /// Records whose current server version wrote a row directly over a
+  /// revision no server wrote. The revisions the servers wrote are walked
+  /// once; one that is a row's first (a record only ever received) ends
+  /// there.
+  static const _replacedRows =
+      'SELECT * FROM sync_records WHERE profile_id=?1 AND account_ref=?2 AND server_version IS NOT NULL '
+      "AND (collection='settings' OR (collection,wire_id,server_version) IN ("
+      'SELECT o.collection,o.wire_id,o.server_version FROM sync_revision_origins o '
+      'WHERE o.profile_id=?1 AND o.revision>1 AND o.server_address=?3 AND o.server_id=?4 AND o.account_id=?5 AND o.epoch=?6 '
+      'AND NOT EXISTS (SELECT 1 FROM sync_revision_origins q WHERE q.profile_id=o.profile_id AND q.kind=o.kind '
+      'AND q.record_id=o.record_id AND q.revision=o.revision-1))) ORDER BY collection,wire_id';
+
+  @override
+  Future<List<SyncRecordState>> recordsWithReplacedRows(
+    SyncAccountKey key,
+    String epoch,
+  ) async {
+    final ref = await _ref(key);
+    if (ref == null) return const [];
+    return [
+      for (final row in await tx.getAll(_replacedRows, [
+        profileId,
+        ref,
+        key.serverAddress,
+        key.serverId,
+        key.accountId,
+        epoch,
+      ]))
         _recordOf(row),
     ];
   }
@@ -538,6 +576,27 @@ GROUP BY owner_kind,owner_id ORDER BY first,owner_kind,owner_id''';
     ];
   }
 
+  /// The rows of one record of [kind] that a server version wrote: ?1
+  /// profile, ?2 record, ?3 to ?5 the account, ?6 the epoch, ?7 to ?9 the
+  /// wire record and its version. `CROSS JOIN` keeps SQLite to this order,
+  /// from the record's own rows to the revisions of each by key; left to
+  /// itself it may walk every revision a server ever wrote for each record.
+  static String _writtenRows(SyncLocalKind kind) {
+    String of(String alias) =>
+        '$alias.profile_id=?1 AND $alias.kind=c.kind AND $alias.record_id=c.id';
+    String byAccount(String alias) =>
+        '$alias.server_address=?3 AND $alias.server_id=?4 AND $alias.account_id=?5 AND $alias.epoch=?6';
+    return 'SELECT c.kind,c.id,c.revision,p.revision AS previous,n.deleted AS deleted,p.deleted AS was_deleted,'
+        'NOT EXISTS (SELECT 1 FROM sync_revision_origins q WHERE ${of('q')} AND q.revision=p.revision) AS over_own,'
+        '(SELECT MAX(s.revision) FROM sync_revision_origins s WHERE ${of('s')} AND s.revision<c.revision AND ${byAccount('s')}) AS served '
+        'FROM (${_composition[kind]}) c '
+        'CROSS JOIN sync_revision_origins o ON ${of('o')} AND o.revision=c.revision '
+        'CROSS JOIN record_revisions n ON ${of('n')} AND n.revision=c.revision '
+        'CROSS JOIN record_revisions p ON ${of('p')} AND p.revision=c.revision-1 '
+        'WHERE ${byAccount('o')} AND o.collection=?7 AND o.wire_id=?8 AND o.server_version=?9 '
+        'ORDER BY c.kind,c.id';
+  }
+
   @override
   Future<List<ServerWrittenRow>> rowsWrittenBy(
     SyncAccountKey key,
@@ -571,34 +630,18 @@ GROUP BY owner_kind,owner_id ORDER BY first,owner_kind,owner_id''';
         ),
       ];
     }
-    // ?1 profile, ?2 record, ?3 to ?5 the account, ?6 the epoch.
-    String origin(String alias) =>
-        '$alias.profile_id=?1 AND $alias.kind=c.kind AND $alias.record_id=c.id';
-    String byAccount(String alias) =>
-        '$alias.server_address=?3 AND $alias.server_id=?4 AND $alias.account_id=?5 AND $alias.epoch=?6';
     return [
-      for (final row in await tx.getAll(
-        'SELECT c.kind,c.id,c.revision,p.revision AS previous,n.deleted AS deleted,p.deleted AS was_deleted,'
-        'NOT EXISTS (SELECT 1 FROM sync_revision_origins q WHERE ${origin('q')} AND q.revision=p.revision) AS over_own,'
-        '(SELECT MAX(s.revision) FROM sync_revision_origins s WHERE ${origin('s')} AND s.revision<c.revision AND ${byAccount('s')}) AS served '
-        'FROM (${_composition[record.kind]}) c '
-        'JOIN sync_revision_origins o ON ${origin('o')} AND o.revision=c.revision '
-        'JOIN record_revisions n ON ${origin('n')} AND n.revision=c.revision '
-        'JOIN record_revisions p ON ${origin('p')} AND p.revision=c.revision-1 '
-        'WHERE ${byAccount('o')} AND o.collection=?7 AND o.wire_id=?8 AND o.server_version=?9 '
-        'ORDER BY c.kind,c.id',
-        [
-          profileId,
-          record.id,
-          key.serverAddress,
-          key.serverId,
-          key.accountId,
-          epoch,
-          collection.name,
-          wireId,
-          serverVersion,
-        ],
-      ))
+      for (final row in await tx.getAll(_writtenRows(record.kind), [
+        profileId,
+        record.id,
+        key.serverAddress,
+        key.serverId,
+        key.accountId,
+        epoch,
+        collection.name,
+        wireId,
+        serverVersion,
+      ]))
         ServerWrittenRow(
           row: LocalRevision(
             row['kind'] as String,

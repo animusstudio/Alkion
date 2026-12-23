@@ -70,6 +70,38 @@ void main() {
   Future<int> count(String table) async =>
       (await store.get('SELECT COUNT(*) AS n FROM $table'))['n'] as int;
 
+  test('A3 looking for replaced rows walks the revisions the servers wrote '
+      'once, and each record from its own rows by key', () async {
+    Future<List<String>> plan(String sql, int parameters) async => [
+      for (final row in await store.getAll(
+        'EXPLAIN QUERY PLAN $sql',
+        List.filled(parameters, null),
+      ))
+        row['detail'] as String,
+    ];
+    final all = await plan(StoreSyncStorage.replacedRowsSql, 6);
+    expect(all.where((step) => step.startsWith('SCAN')), isEmpty);
+    expect(
+      all.singleWhere((step) => step.startsWith('SEARCH q ')),
+      contains('kind=? AND record_id=? AND revision=?'),
+    );
+    for (final kind in SyncLocalKind.values) {
+      if (kind == SyncLocalKind.setting) continue;
+      final one = await plan(StoreSyncStorage.writtenRowsSql(kind), 9);
+      expect(one.where((step) => step.startsWith('SCAN')), isEmpty);
+      for (final alias in ['o', 'n', 'p', 'q', 's']) {
+        expect(
+          one.where((step) => step.startsWith('SEARCH $alias ')),
+          allOf(
+            isNotEmpty,
+            everyElement(contains('kind=? AND record_id=? AND revision')),
+          ),
+          reason: '$kind',
+        );
+      }
+    }
+  });
+
   test('the connection key is the one the connection record uses', () {
     expect(syncConnectionStateKey, LocalSyncConnectionRecords.key);
   });

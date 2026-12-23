@@ -2671,8 +2671,9 @@ final class SyncEngine<D> {
   /// ([recordClashes]), for every record that lost some. Local only.
   Future<List<SyncRecordClashes>> clashes() => storage.read((sync) async {
     final epoch = (await sync.account(account))?.epoch;
+    if (epoch == null) return const [];
     return [
-      for (final state in await sync.records(account))
+      for (final state in await sync.recordsWithReplacedRows(account, epoch))
         if (_byCollection.containsKey(state.collection))
           ?await recordClashes(sync, account, epoch, state),
     ];

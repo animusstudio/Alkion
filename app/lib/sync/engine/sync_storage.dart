@@ -520,6 +520,14 @@ abstract interface class SyncStorageReader {
   );
   Future<SyncRecordState?> recordFor(SyncAccountKey key, SyncLocalRecord local);
   Future<List<SyncRecordState>> records(SyncAccountKey key);
+
+  /// Those of [records] whose current server version wrote a stored row, in
+  /// [epoch], directly over a revision no server wrote, and every setting:
+  /// all that [rowsWrittenBy] can find such a row for.
+  Future<List<SyncRecordState>> recordsWithReplacedRows(
+    SyncAccountKey key,
+    String epoch,
+  );
   Future<FrozenChange?> change(String changeId);
 
   /// The account's changes in the order they were frozen, optionally only
