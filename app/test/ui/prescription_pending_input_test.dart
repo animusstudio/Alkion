@@ -71,6 +71,7 @@ class _CardHostState extends State<_CardHost> {
     rirControls: RirControls.show,
     expanded: expanded,
     onToggle: () => setState(() => expanded = !expanded),
+    onSuperset: () {},
     onRemove: () {},
     onChanged: () {},
   );

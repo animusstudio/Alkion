@@ -1051,5 +1051,14 @@
   "syncMergeConfirm": "Meine Daten hinzufügen",
   "syncMergeDecline": "Nicht jetzt",
   "syncUseServerVersionTitle": "Version des Servers verwenden?",
-  "syncUseServerVersionBody": "Die Version des Servers ersetzt deine auf diesem Handy. Solange du sie nicht bearbeitest, holt „Meine Version zurückholen“ deine zurück."
+  "syncUseServerVersionBody": "Die Version des Servers ersetzt deine auf diesem Handy. Solange du sie nicht bearbeitest, holt „Meine Version zurückholen“ deine zurück.",
+  "superset": "Supersatz",
+  "supersetNone": "Keiner",
+  "supersetSheetIntro": "Wähle, was du im Wechsel mit {exercise} machst: je ein Satz, dann eine Pause.",
+  "supersetInAnother": "in einem anderen Supersatz",
+  "supersetAnotherExercise": "Andere Übung",
+  "supersetSplit": "Supersatz auflösen",
+  "supersetTakeOut": "Diese Übung herausnehmen",
+  "dayEditorDrops": "Drops nach dem letzten Satz",
+  "slotDropCount": "{count, plural, =1{1 Drop} other{{count} Drops}}"
 }

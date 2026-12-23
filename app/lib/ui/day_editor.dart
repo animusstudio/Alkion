@@ -6,6 +6,7 @@ import '../catalog_ui/catalog_scope.dart';
 import '../catalog_ui/catalog_runtime_state.dart';
 import '../domain/catalog_execution.dart';
 import '../domain/local_action.dart';
+import '../domain/superset_list.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' hide TextInput;
@@ -25,12 +26,14 @@ import '../util/dates.dart';
 import '../widgets/delete_button.dart';
 import '../widgets/fit_label.dart';
 import '../widgets/plan_form.dart';
+import '../widgets/superset_sheet.dart';
 import '../settings/settings_service.dart';
 import '../widgets/w_dialog.dart';
 import '../widgets/w_toast.dart';
 import '../units/unit_service.dart';
 import 'day_slot_card.dart';
 import 'slot_modes.dart' show hasLoadRow, newSlotDefaults;
+import 'slot_summary.dart' show slotFromDraft, slotSummary;
 import '../widgets/glyph_loading.dart';
 import 'editor_guard.dart';
 import 'record_hold.dart';
@@ -44,6 +47,10 @@ class DaySlotState {
   DaySlotState({required this.draft})
     : instanceKey = draft.itemId ?? domainUuid.v4();
   final String instanceKey;
+
+  /// Keeps the card, and the entrance it has had, when the exercise moves
+  /// into or out of a superset's card.
+  final cardKey = GlobalKey();
 
   SlotDraft draft;
 
@@ -69,6 +76,8 @@ DaySlotState daySlotStateFromSlot(Slot slot) => DaySlotState(
     changedFields: {},
     catalog: slot.catalog,
     catalogTargets: slot.catalogTargets,
+    supersetId: slot.supersetId,
+    targetDrops: slot.targetDrops,
   ),
 );
 
@@ -302,18 +311,90 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
     });
   }
 
-  void _removeSlot(int index) {
+  void _removeSlot(DaySlotState slot) {
     if (_controlsLocked) return;
-    final exId = _slots[index].instanceKey;
     setState(() {
-      _slots.removeAt(index);
-      if (_expandedExId == exId) _expandedExId = null;
+      _place(_order.remove(slot));
+      if (_expandedExId == slot.instanceKey) _expandedExId = null;
     });
   }
 
+  /// The day's exercises and supersets, in order.
+  SupersetList<DaySlotState> get _order =>
+      SupersetList(_slots, supersetId: (slot) => slot.draft.supersetId);
+
+  /// Takes the order and the supersets of [order] over into the slots.
+  void _place(SupersetList<DaySlotState> order) {
+    _slots.clear();
+    for (final (item: slot, :supersetId) in order.placed(domainUuid.v4)) {
+      _slots.add(slot);
+      if (slot.draft.supersetId == supersetId) continue;
+      slot.draft.supersetId = supersetId;
+      slot.draft.changedFields?.add('superset_id');
+    }
+  }
+
+  Exercise _exerciseOf(DaySlotState slot) => _catalog.firstWhere(
+    (e) => e.id == slot.exerciseId,
+    orElse: () => Exercise(
+      id: slot.exerciseId,
+      name: slot.exerciseId,
+      slug: '',
+      compound: false,
+      isTemplate: true,
+    ),
+  );
+
+  String _nameOf(DaySlotState slot) =>
+      slot.draft.catalog?.displayLabel ?? _exerciseOf(slot).name;
+
+  /// The superset sheet of [slot] (supersets and drop sets S11, S13).
+  Future<void> _openSupersetSheet(DaySlotState slot) async {
+    if (_controlsLocked) return;
+    final l = AppLocalizations.of(context);
+    final units = context.read<UnitService?>() ?? UnitService();
+    final order = _order;
+    final partners = order.partnersOf(slot);
+    VoidCallback change(
+      SupersetList<DaySlotState> Function(SupersetList<DaySlotState>) to,
+    ) => () {
+      if (mounted && !_controlsLocked) setState(() => _place(to(_order)));
+    };
+    await showSupersetSheet(
+      context,
+      exercise: _nameOf(slot),
+      others: [
+        for (final other in _slots)
+          if (other != slot)
+            SupersetSheetExercise(
+              name: _nameOf(other),
+              detail: slotSummary(
+                slotFromDraft(other.draft),
+                _exerciseOf(other),
+              ).labels(l, units).first,
+              selection: other.draft.catalog,
+              member: partners.contains(other),
+              inAnother:
+                  !partners.contains(other) && order.entryOf(other).isSuperset,
+              onTap: change(
+                (order) => partners.contains(other)
+                    ? order.takeOut(other)
+                    : order.add(other, to: slot),
+              ),
+            ),
+      ],
+      onAnotherExercise: () {
+        if (mounted) unawaited(_addExercise(partnerOf: slot));
+      },
+      onSplit: change((order) => order.split(slot)),
+      onTakeOut: change((order) => order.takeOut(slot)),
+    );
+  }
+
   /// Adds exercises chosen in the catalog picker. Without the exercise
-  /// catalog it shows the not-included state and adds nothing.
-  Future<void> _addExercise() async {
+  /// catalog it shows the not-included state and adds nothing. With
+  /// [partnerOf] it adds one, to the superset of that slot.
+  Future<void> _addExercise({DaySlotState? partnerOf}) async {
     if (_controlsLocked) return;
     final scope = CatalogScope.maybeOf(context);
     if (scope == null) {
@@ -324,7 +405,8 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
     final choices = await showCatalogPicker(
       context,
       state: scope,
-      multiple: true,
+      multiple: partnerOf == null,
+      immediateSelection: partnerOf != null,
       inDayChoiceKeys: {
         for (final slot in _slots)
           if (_choiceFor(slot, scope) case final choice?) choice.key,
@@ -338,7 +420,7 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
         setState(() {
           if (!_catalog.any((e) => e.id == ex.id)) _catalog.add(ex);
         });
-        _appendExercise(ex, scope.selectionFor(choice));
+        _appendExercise(ex, scope.selectionFor(choice), partnerOf: partnerOf);
       }
     } catch (_) {
       if (mounted) {
@@ -353,7 +435,11 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
 
   /// Adds [ex] as a new slot with explicit values that follow the Training
   /// preferences (catalog slots included) and opens its card.
-  void _appendExercise(Exercise ex, CatalogSelectionEvidence? selection) {
+  void _appendExercise(
+    Exercise ex,
+    CatalogSelectionEvidence? selection, {
+    DaySlotState? partnerOf,
+  }) {
     final added = DaySlotState(
       draft: newSlotDefaults(
         exercise: ex,
@@ -364,6 +450,7 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
     );
     setState(() {
       _slots.add(added);
+      if (partnerOf != null) _place(_order.add(added, to: partnerOf));
       _expandedExId = added.instanceKey;
     });
     unawaited(
@@ -612,66 +699,7 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
                 PlanSection(l.dayEditorExercisesCount(_slots.length)),
 
                 // Slot cards (reorderable by drag handle)
-                ReorderableListView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  buildDefaultDragHandles: false,
-                  itemCount: _slots.length,
-                  onReorderStart: (_) {
-                    if (_controlsLocked) return;
-                    HapticFeedback.mediumImpact();
-                    setState(() => _expandedExId = null);
-                  },
-                  onReorderItem: (from, to) {
-                    if (_controlsLocked) return;
-                    setState(() => _slots.insert(to, _slots.removeAt(from)));
-                  },
-                  proxyDecorator: (child, index, animation) => Material(
-                    color: Colors.transparent,
-                    elevation: 6,
-                    shadowColor: Colors.black,
-                    child: child,
-                  ),
-                  itemBuilder: (context, i) {
-                    final slot = _slots[i];
-                    final ex = _catalog.firstWhere(
-                      (e) => e.id == slot.exerciseId,
-                      orElse: () => Exercise(
-                        id: slot.exerciseId,
-                        name: slot.exerciseId,
-                        slug: '',
-                        compound: false,
-                        isTemplate: true,
-                      ),
-                    );
-                    final selection = slot.draft.catalog;
-                    return Reveal(
-                      key: ValueKey(slot.instanceKey),
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: DaySlotCard(
-                          instanceKey: slot.instanceKey,
-                          draft: slot.draft,
-                          exercise: ex,
-                          displayName: selection?.displayLabel,
-                          reorderIndex: i,
-                          unit: unit,
-                          rirControls: _rirControls,
-                          loadReference: selection == null
-                              ? null
-                              : _loadReferences[selection.compatibilityKey],
-                          expanded: _expandedExId == slot.instanceKey,
-                          enabled: !_controlsLocked,
-                          onToggle: () => _toggleSlot(slot.instanceKey),
-                          onRemove: () => _removeSlot(i),
-                          onChanged: () {
-                            if (!_controlsLocked) setState(() {});
-                          },
-                        ),
-                      ),
-                    );
-                  },
-                ),
+                _exerciseList(unit),
 
                 const SizedBox(height: 3),
 
@@ -715,6 +743,117 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
           ),
         ],
       ],
+    );
+  }
+
+  /// A reorderable list of cards, moved by their handles. It holds the day's
+  /// exercises and supersets, and in a superset's card its exercises.
+  Widget _cardList({
+    required int itemCount,
+    required void Function(int from, int to) onMove,
+    required Widget Function(BuildContext context, int index) itemBuilder,
+  }) => ReorderableListView.builder(
+    shrinkWrap: true,
+    physics: const NeverScrollableScrollPhysics(),
+    buildDefaultDragHandles: false,
+    itemCount: itemCount,
+    onReorderStart: (_) {
+      if (_controlsLocked) return;
+      HapticFeedback.mediumImpact();
+      setState(() => _expandedExId = null);
+    },
+    onReorderItem: (from, to) {
+      if (!_controlsLocked) setState(() => onMove(from, to));
+    },
+    proxyDecorator: (child, index, animation) => Material(
+      color: Colors.transparent,
+      elevation: 6,
+      shadowColor: Colors.black,
+      child: child,
+    ),
+    itemBuilder: itemBuilder,
+  );
+
+  Widget _exerciseList(Unit unit) {
+    final order = _order;
+    return _cardList(
+      itemCount: order.entries.length,
+      onMove: (from, to) => _place(_order.moveEntry(from, to)),
+      itemBuilder: (context, i) {
+        final entry = order.entries[i];
+        final first = entry.items.first;
+        return KeyedSubtree(
+          // An ID stored for two supersets keys only the first.
+          key: ValueKey(
+            entry.isSuperset &&
+                    order.entries.indexWhere((e) => e.id == entry.id) == i
+                ? 'day-superset-${entry.id}'
+                : first.instanceKey,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: entry.isSuperset
+                ? DaySupersetCard(
+                    names: [for (final slot in entry.items) _nameOf(slot)],
+                    reorderIndex: i,
+                    expanded: entry.items.any(
+                      (slot) => slot.instanceKey == _expandedExId,
+                    ),
+                    enabled: !_controlsLocked,
+                    exercises: _cardList(
+                      itemCount: entry.items.length,
+                      onMove: (from, to) =>
+                          _place(order.moveInside(entry, from, to)),
+                      itemBuilder: (context, j) => KeyedSubtree(
+                        key: ValueKey(entry.items[j].instanceKey),
+                        child: _card(entry, j, reorderIndex: j, unit: unit),
+                      ),
+                    ),
+                  )
+                : _card(entry, 0, reorderIndex: i, unit: unit),
+          ),
+        );
+      },
+    );
+  }
+
+  /// The card of the exercise at [place] of [entry].
+  Widget _card(
+    SupersetEntry<DaySlotState> entry,
+    int place, {
+    required int reorderIndex,
+    required Unit unit,
+  }) {
+    final slot = entry.items[place];
+    final selection = slot.draft.catalog;
+    return Reveal(
+      key: slot.cardKey,
+      child: DaySlotCard(
+        instanceKey: slot.instanceKey,
+        draft: slot.draft,
+        exercise: _exerciseOf(slot),
+        displayName: selection?.displayLabel,
+        reorderIndex: reorderIndex,
+        unit: unit,
+        rirControls: _rirControls,
+        loadReference: selection == null
+            ? null
+            : _loadReferences[selection.compatibilityKey],
+        expanded: _expandedExId == slot.instanceKey,
+        enabled: !_controlsLocked,
+        superset: entry.isSuperset,
+        divided: place > 0,
+        partners: [
+          for (final other in entry.items)
+            if (other != slot) _nameOf(other),
+        ],
+        onToggle: () => _toggleSlot(slot.instanceKey),
+        onRemove: () => _removeSlot(slot),
+        onSuperset: () => unawaited(_openSupersetSheet(slot)),
+        onChanged: () {
+          if (!_controlsLocked) setState(() {});
+        },
+      ),
     );
   }
 }

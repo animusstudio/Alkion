@@ -94,6 +94,7 @@ remain distinct enum values, even where a historical Material glyph was shared
 | `eyeClosed` | `eye-closed` | No |
 | `info` | `info-circle` | No |
 | `list` | `list` | No |
+| `link` | `link` | No |
 | `imageUnavailable` | `media-image-xmark` | No |
 | `bicycle` | `bicycle` | No |
 | `run` | `running` | No |

@@ -804,6 +804,7 @@ void main() {
                           rirControls: RirControls.show,
                           expanded: true,
                           onToggle: () {},
+                          onSuperset: () {},
                           onRemove: () {},
                           onChanged: () {},
                         ),

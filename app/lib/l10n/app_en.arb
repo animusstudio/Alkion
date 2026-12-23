@@ -2054,5 +2054,40 @@
   "syncMergeConfirm": "Add my data",
   "syncMergeDecline": "Not now",
   "syncUseServerVersionTitle": "Use the server's version?",
-  "syncUseServerVersionBody": "The server's version replaces yours on this phone. Until you edit it, Restore my version brings yours back."
+  "syncUseServerVersionBody": "The server's version replaces yours on this phone. Until you edit it, Restore my version brings yours back.",
+  "superset": "Superset",
+  "@superset": {
+    "description": "Two or more exercises done in turns. The one word for any number of them."
+  },
+  "supersetNone": "None",
+  "@supersetNone": {
+    "description": "Day editor: the exercise is in no superset."
+  },
+  "supersetSheetIntro": "Pick what you do in turns with {exercise}: one set of each, then one rest.",
+  "@supersetSheetIntro": {
+    "placeholders": {
+      "exercise": {
+        "type": "String"
+      }
+    }
+  },
+  "supersetInAnother": "in another superset",
+  "@supersetInAnother": {
+    "description": "After the sets of an exercise, for one that is in a superset of other exercises."
+  },
+  "supersetAnotherExercise": "Another exercise",
+  "supersetSplit": "Split the superset",
+  "supersetTakeOut": "Take this exercise out",
+  "dayEditorDrops": "Drops after the last set",
+  "@dayEditorDrops": {
+    "description": "Day editor stepper: lighter parts done right after the last set, without rest."
+  },
+  "slotDropCount": "{count, plural, =1{1 drop} other{{count} drops}}",
+  "@slotDropCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

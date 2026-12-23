@@ -22,7 +22,9 @@ import '../widgets/pending_input.dart';
 import '../widgets/plan_form.dart';
 import '../widgets/prescription_controls.dart';
 import '../widgets/rir_picker.dart';
+import '../widgets/section_label.dart';
 import '../widgets/stepper.dart';
+import '../widgets/superset_bracket.dart';
 import 'slot_modes.dart';
 import 'slot_summary.dart';
 
@@ -45,9 +47,13 @@ bool _isLargeText(BuildContext context) =>
 ///
 /// Collapsed, the header shows the thumbnail, the name, the summary chips, a
 /// drag handle and a remove control. Expanded (the handle hides) it edits, in
-/// order: working sets, reps and other metrics, then a More row that opens
-/// warm-ups, load and RIR. The header chips keep showing the warm-ups, RIR
-/// and fixed load while More is closed, so no saved value is hidden.
+/// order: working sets, reps and other metrics, the Superset row, then a More
+/// row that opens warm-ups, drops, load and RIR. The header chips keep showing
+/// the warm-ups, RIR, fixed load and drops while More is closed, so no saved
+/// value is hidden.
+///
+/// In a superset ([superset]) the card has no outline of its own: it is a row
+/// of a [DaySupersetCard].
 ///
 /// The card edits [draft] in place, only through `slot_modes.dart` and the
 /// set-count and metric writers below, and then calls [onChanged]. The host
@@ -65,6 +71,10 @@ class DaySlotCard extends StatefulWidget {
     required this.onToggle,
     required this.onRemove,
     required this.onChanged,
+    required this.onSuperset,
+    this.partners = const [],
+    this.superset = false,
+    this.divided = false,
     this.displayName,
     this.loadReference,
     this.enabled = true,
@@ -97,6 +107,17 @@ class DaySlotCard extends StatefulWidget {
 
   /// Called after every edit of [draft].
   final VoidCallback onChanged;
+
+  /// Opens the superset sheet for this exercise.
+  final VoidCallback onSuperset;
+
+  /// The names of the exercises done in turns with this one.
+  final List<String> partners;
+
+  /// Whether the card is a row of a [DaySupersetCard], and then whether a
+  /// hairline sets it off from the row above.
+  final bool superset;
+  final bool divided;
 
   /// False while the host's controls are locked: nothing edits or reorders.
   final bool enabled;
@@ -132,6 +153,9 @@ class _DaySlotCardState extends State<DaySlotCard> {
   SlotDraft get _draft => widget.draft;
   String get _name => widget.displayName ?? widget.exercise.name;
 
+  /// The bracket of a superset takes the leading edge.
+  double get _leading => widget.superset ? 20 : 12;
+
   bool get _hasReps => hasRepsRow(_draft);
 
   /// The draft's [slotSummary].
@@ -164,6 +188,8 @@ class _DaySlotCardState extends State<DaySlotCard> {
     _draft.changedFields?.add('target_warmup_sets');
   });
 
+  void _writeDrops(double v) => _edit(() => applyDrops(_draft, v.round()));
+
   /// Keeps the exact text as evidence: no parse, no rounding.
   void _writeMetric(String metric, String text) {
     if (!widget.enabled) return;
@@ -195,10 +221,11 @@ class _DaySlotCardState extends State<DaySlotCard> {
     final t = context.tokens;
     return Material(
       color: t.surface,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: widget.expanded ? t.lineStrong : t.line),
-        borderRadius: BorderRadius.circular(AppRadius.panel),
-      ),
+      shape: widget.superset
+          ? Border(
+              top: widget.divided ? BorderSide(color: t.line) : BorderSide.none,
+            )
+          : _outline(t, open: widget.expanded),
       clipBehavior: Clip.hardEdge,
       child: LayoutBuilder(
         builder: (context, box) {
@@ -214,8 +241,8 @@ class _DaySlotCardState extends State<DaySlotCard> {
                 open: widget.expanded,
                 child: Padding(
                   key: const ValueKey('day-slot-body'),
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                  child: _body(context),
+                  padding: EdgeInsets.fromLTRB(_leading, 4, 12, 12),
+                  child: _body(context, narrow),
                 ),
               ),
             ],
@@ -237,7 +264,7 @@ class _DaySlotCardState extends State<DaySlotCard> {
 
     final name = FitLabel(
       _name,
-      maxLines: 2,
+      maxLines: narrow ? 4 : 2,
       style: WorkoutType.body(size: 15, weight: FontWeight.w500, color: t.text),
     );
     final toggle = TextButton(
@@ -274,19 +301,11 @@ class _DaySlotCardState extends State<DaySlotCard> {
       ),
     );
 
-    final handle = Semantics(
-      container: true,
-      label: l.a11yReorderExercise(_name),
-      child: ReorderableDragStartListener(
-        key: ValueKey('day-slot-reorder-${widget.instanceKey}'),
-        index: widget.reorderIndex,
-        enabled: widget.enabled,
-        child: SizedBox(
-          width: 48,
-          height: 48,
-          child: AlkionIcon(AlkionGlyph.reorder, size: 20, color: t.dim),
-        ),
-      ),
+    final handle = _DragHandle(
+      key: ValueKey('day-slot-reorder-${widget.instanceKey}'),
+      name: _name,
+      index: widget.reorderIndex,
+      enabled: widget.enabled,
     );
 
     final remove = Semantics(
@@ -331,7 +350,7 @@ class _DaySlotCardState extends State<DaySlotCard> {
     );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+      padding: EdgeInsets.fromLTRB(_leading, 6, 4, 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -365,7 +384,7 @@ class _DaySlotCardState extends State<DaySlotCard> {
 
   // ── Expanded body ─────────────────────────────────────────────────────────
 
-  Widget _body(BuildContext context) {
+  Widget _body(BuildContext context, bool narrow) {
     final l = AppLocalizations.of(context);
     final rir = _more ? _rirRow(context) : null;
     return Column(
@@ -374,6 +393,7 @@ class _DaySlotCardState extends State<DaySlotCard> {
         _workSets(context),
         if (_hasReps) _reps(context),
         ?_otherMetrics(),
+        _supersetRow(context, narrow),
         TrainingDisclosure(
           key: ValueKey('day-slot-more-${widget.instanceKey}'),
           label: _more ? l.plainWorkoutLess : l.plainWorkoutMore,
@@ -387,6 +407,7 @@ class _DaySlotCardState extends State<DaySlotCard> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _warmups(context),
+                    if (hasDropsRow(_draft)) _drops(context),
                     if (hasLoadRow(_draft)) _load(context),
                     ?rir,
                   ],
@@ -403,6 +424,7 @@ class _DaySlotCardState extends State<DaySlotCard> {
     required int value,
     required int min,
     required ValueChanged<double> onChanged,
+    int max = 99,
   }) => Field(
     label: label,
     child: WStepper(
@@ -414,7 +436,7 @@ class _DaySlotCardState extends State<DaySlotCard> {
       editable: widget.enabled,
       allowDecimal: false,
       min: min.toDouble(),
-      max: 99,
+      max: max.toDouble(),
       semanticLabel: label,
     ),
   );
@@ -436,6 +458,86 @@ class _DaySlotCardState extends State<DaySlotCard> {
     min: 0,
     onChanged: _writeWarmups,
   );
+
+  Widget _drops(BuildContext context) => _countStepper(
+    key: const Key('day-slot-drops'),
+    label: AppLocalizations.of(context).dayEditorDrops,
+    value: dropsOf(_draft),
+    min: 0,
+    max: maxPlannedDrops,
+    onChanged: _writeDrops,
+  );
+
+  /// The partners beside the label, or under it when [narrow].
+  Widget _supersetRow(BuildContext context, bool narrow) {
+    final l = AppLocalizations.of(context), t = context.tokens;
+    final partners = widget.partners.isEmpty
+        ? l.supersetNone
+        : widget.partners.join(', ');
+    final label = FitLabel(
+      l.superset,
+      style: WorkoutType.body(size: 15, weight: FontWeight.w500, color: t.text),
+    );
+    final value = FitLabel(
+      partners,
+      // Names wrap in full: a long one takes up to six lines.
+      maxLines: 6 * (widget.partners.length + 1),
+      textAlign: narrow ? null : TextAlign.end,
+      style: WorkoutType.body(size: 14, color: t.dim),
+    );
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: widget.enabled,
+      label: '${l.superset}, $partners',
+      onTap: widget.enabled ? widget.onSuperset : null,
+      excludeSemantics: true,
+      child: InkWell(
+        key: ValueKey('day-slot-superset-${widget.instanceKey}'),
+        onTap: widget.enabled
+            ? () {
+                commitPendingInput();
+                widget.onSuperset();
+              }
+            : null,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.symmetric(horizontal: BorderSide(color: t.line)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: narrow
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [label, value],
+                        )
+                      : Row(
+                          children: [
+                            label,
+                            const SizedBox(width: 12),
+                            Expanded(child: value),
+                          ],
+                        ),
+                ),
+                SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: AlkionIcon(
+                    AlkionGlyph.chevronRight,
+                    size: 20,
+                    color: t.dim,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _reps(BuildContext context) {
     final l = AppLocalizations.of(context), t = context.tokens;
@@ -576,6 +678,115 @@ class _DaySlotCardState extends State<DaySlotCard> {
               onClear: () => _edit(() => applyRir(_draft, null)),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The outline of a card on the page, stronger while an exercise in it is
+/// [open].
+ShapeBorder _outline(WorkoutTokens t, {required bool open}) =>
+    RoundedRectangleBorder(
+      side: BorderSide(color: open ? t.lineStrong : t.line),
+      borderRadius: BorderRadius.circular(AppRadius.panel),
+    );
+
+/// Drags the item at [index] of the nearest reorderable list, spoken as
+/// moving [name].
+class _DragHandle extends StatelessWidget {
+  const _DragHandle({
+    super.key,
+    required this.name,
+    required this.index,
+    required this.enabled,
+  });
+
+  final String name;
+  final int index;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    label: AppLocalizations.of(context).a11yReorderExercise(name),
+    child: ReorderableDragStartListener(
+      index: index,
+      enabled: enabled,
+      child: SizedBox(
+        width: 48,
+        height: 48,
+        child: AlkionIcon(
+          AlkionGlyph.reorder,
+          size: 20,
+          color: context.tokens.dim,
+        ),
+      ),
+    ),
+  );
+}
+
+/// A superset of a training day as one card with one handle. [exercises] is
+/// the list of its [DaySlotCard]s, which move only inside it.
+class DaySupersetCard extends StatelessWidget {
+  const DaySupersetCard({
+    super.key,
+    required this.names,
+    required this.reorderIndex,
+    required this.expanded,
+    required this.enabled,
+    required this.exercises,
+  });
+
+  final List<String> names;
+
+  /// This card's index in the list of the day.
+  final int reorderIndex;
+
+  /// Whether one of its exercises is open; the handle then hides, as an open
+  /// exercise's does.
+  final bool expanded;
+  final bool enabled;
+  final Widget exercises;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context), t = context.tokens;
+    final name = names.join(', ');
+    return Material(
+      color: t.surface,
+      shape: _outline(t, open: expanded),
+      clipBehavior: Clip.hardEdge,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      container: true,
+                      label: '${l.superset}: $name',
+                      excludeSemantics: true,
+                      child: SectionLabel(label: l.superset),
+                    ),
+                  ),
+                  if (!expanded)
+                    _DragHandle(
+                      key: const Key('day-superset-reorder'),
+                      name: name,
+                      index: reorderIndex,
+                      enabled: enabled,
+                    ),
+                ],
+              ),
+            ),
+          ),
+          SupersetBracket(start: 6, child: exercises),
         ],
       ),
     );
