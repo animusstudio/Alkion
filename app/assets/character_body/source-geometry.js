@@ -18,3 +18,7 @@ export function sourceMesh(source){
  if(!(radius>0&&halfHeight>0))throw new Error('Invalid source extent');
  return {...source,bounds,radius,halfHeight};
 }
+
+// Tight radial extent fits every yaw without resizing during rotation. Both
+// height and width have the existing 4% margin, including the compact card.
+export function bodyFit(mesh,aspect){return Math.min(.96/mesh.halfHeight,.96*aspect/mesh.radius);}

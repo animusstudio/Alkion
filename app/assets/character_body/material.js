@@ -57,7 +57,7 @@ export function materialGlyph(shade,column,row,cell){
 }
 
 // RGB carries source-normal light, UV region ID and normalized view depth;
-// alpha is occupancy. WebGL readPixels is bottom-up. All tone decisions below
+// alpha is occupancy: 0 is empty, 1 to 255 is a surface with heat 0 to 1. WebGL readPixels is bottom-up. All tone decisions below
 // use geometry only, never the region/color channel.
 // Fixed directions and caller-owned result storage avoid garbage per sample.
 const cavityDX=[1,0,1,1],cavityDY=[0,1,1,-1];
@@ -94,11 +94,12 @@ export function sampleSurfaceCell(pixels,width,height,column,row,compact=false,p
  const recess=Math.min(20,pairs?cavity/pairs*4:0,(planeLight-41)*.65);
  const cell=out||{};
  cell.shade=Math.round(clamp(planeLight-recess,41,255));
- cell.region=pixels[anchorAt+1];cell.at=anchorAt;cell.coverage=count/9;
+ cell.region=pixels[anchorAt+1];cell.heat=(pixels[anchorAt+3]-1)/254;cell.at=anchorAt;cell.coverage=count/9;
  cell.gx=((occupied>>2)&1)+((occupied>>5)&1)+((occupied>>8)&1)-(occupied&1)-((occupied>>3)&1)-((occupied>>6)&1);
  cell.gy=((occupied>>6)&1)+((occupied>>7)&1)+((occupied>>8)&1)-(occupied&1)-((occupied>>1)&1)-((occupied>>2)&1);
  return cell;
 }
 
 export const colors={dark:{neutral:[240,240,245],accent:[255,104,53]},light:{neutral:[17,18,23],accent:[168,45,0]}};
-export function regionColor(region,muscles,theme){const palette=colors[theme],score=muscles[region]?.score||0;return `rgb(${palette.neutral.map((n,i)=>Math.round(n+(palette.accent[i]-n)*score)).join(",")})`;}
+/** How far a region's color stands between neutral (0) and accent (1). */
+export function regionHeat(region,muscles,selected=null){return region===null?0:region===selected?1:Math.max(0,Math.min(1,muscles[region]?.score||0));}

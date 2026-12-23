@@ -43,33 +43,15 @@ The default package is Alkion Dev. Keep the same disposable debug signer when
 updating a test installation. Final signing, a main merge and release remain
 separate owner decisions.
 
-## Optional private body artwork
+## Body figure
 
-The source bodies, source-specific recipes, textures, derived binaries and masks
-are not bundled. A normal source build shows the existing unavailable-artwork
-fallback. Fonts, their notices and approved brand assets are included. The body
-models are the owner's own work and have no public licence yet; local staging
-grants no rights to publish models, derivatives or APKs containing them.
-
-If you have the separately supplied approved assets, retain them outside the
-checkout. Each style directory must contain `body.mesh.json`, `body.mesh.bin`
-and `regions.png`. From the repository root:
-
-```sh
-make -C app stage-character-body \
-  BODY_MALE_ASSETS=/absolute/private/male/assets \
-  BODY_FEMALE_ASSETS=/absolute/private/female/assets
-make -C app verify-character-body
-ANDROID_USER_HOME=/absolute/disposable/alkion-debug-user \
-  ALKION_PRIVATE_BODY_ASSETS=1 ALKION_BODY_PREVIEW_OFFLINE=1 \
-  make -C app build-apk-dev
-```
-
-The stager checks the six approved hashes and writes only ignored build output.
-The private bytes enter an APK only with `ALKION_PRIVATE_BODY_ASSETS=1`; omit it
-for a source-only build even if staged files remain on disk. The isolated
-synthetic preview is available through `build-character-body-preview`; see
-[character-body runtime](character-body-runtime.md) for its explicit opt-ins.
+The body figure is in `app/android/app/src/main/assets/body_models/`, so every
+Android build shows the 3D body. It is licensed CC BY-SA 4.0
+([notice and credits](../../app/android/app/src/main/assets/body_models/NOTICE.md)).
+`make -C app verify-body-models` checks its files against their approved hashes
+and rejects any other file beside them. Every APK route runs it before the build
+and again on the finished APK. See
+[character-body runtime](character-body-runtime.md).
 
 The traced `body-map-study` and contour-derived `body-volume-study` reference
 trees are omitted from this publication because their source reuse rights are

@@ -65,6 +65,17 @@ are outside this grant. The manifest's digests record identity and extraction;
 technical review does not establish anatomical correctness, coaching or medical
 evidence.
 
+## Body figure
+
+The 3D body figure in `app/android/app/src/main/assets/body_models/` is licensed
+**CC BY-SA 4.0**, with **psychonaut0** as licensor and attribution name. It is
+made from BodyParts3D muscles (CC BY 4.0, credit required), a CC0 scan of the
+Doryphoros and the CC0 MakeHuman base mesh. The grant covers the three runtime
+files; the working files are not supplied. Credits, changes and links are in the
+[body figure notice](../../app/android/app/src/main/assets/body_models/NOTICE.md).
+The earlier body models are not part of this repository and no licence is
+granted for them.
+
 ## Exercise catalog data
 
 The exercise catalog bundled in every build lives in `app/assets/catalog/`: the
@@ -104,10 +115,10 @@ the import route.
 | Fonts in `app/assets/google_fonts/`, `docs/assets/brand/fonts/` and study folders | Their accompanying OFL notices remain in force, including for font material used in brand assets. |
 | Dependencies and third-party study material | Their own licenses/notices remain in force, including the [retained MakeHuman notice](../design/body-3d-study/assets/MakeHuman-LICENSE.md). The root grant does not relicense them. |
 | Brand/launcher artwork, names, logos and trademarks | Outside the new AGPL/software and owner-exercise CC grants. Existing permissions are unchanged; no trademark or endorsement permission is added. |
-| Distinct non-software artwork, private body models, external source inputs and other private content beyond the licensed illustrations and the bundled catalog data | Outside these new grants. Rights in the licensed illustrations continue as described above. Existing source terms and staging/publication boundaries for distinct material remain; inclusion in a build or local access does not supply missing rights. |
+| Distinct non-software artwork, external source inputs and other private content beyond the licensed illustrations, the body figure and the bundled catalog data | Outside these new grants. Rights in the licensed illustrations continue as described above. Existing source terms and staging/publication boundaries for distinct material remain; inclusion in a build or local access does not supply missing rights. |
 
-Keep [NOTICE.md](../../NOTICE.md), the applicable license texts, the owner-artwork
-and catalog-data notices, all third-party notices and required attribution available with source
+Keep [NOTICE.md](../../NOTICE.md), the applicable license texts, the owner-artwork,
+body-figure and catalog-data notices, all third-party notices and required attribution available with source
 redistribution. If distributing binaries or media separately, satisfy the
 applicable licenses in that medium, including source and attribution duties;
 the presence of source notices alone does not complete every distribution duty.
@@ -134,7 +145,7 @@ contribution does not transfer copyright or silently authorize proprietary
 relicensing. An exception covering another contributor's work requires the
 necessary separate permission; otherwise retain its applicable license, exclude
 it or replace it lawfully. The owner cannot waive third-party software, font,
-Workout Guide, private-model or other source restrictions merely by offering
+Workout Guide or other source restrictions merely by offering
 commercial terms. No contributor assignment or commercial contract is created
 by this guide.
 

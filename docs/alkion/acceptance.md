@@ -6,6 +6,27 @@ observed: 2026-11-11
 
 # Alkion integrated acceptance
 
+## One new body figure in every build: host checks, 2026-12-23
+
+[Plan](../plans/2026-12-23-body-figure-replacement.md) T1 to T4, branch
+`feat/new-body-figure-20261223` (baseline `ecf0d0fe`).
+
+- PASS on the host: `node app/tool/check_character_body.mjs`,
+  `check_character_body_material.mjs`, `check_character_body_bridge.py`,
+  `make -C app test-body-models verify-body-models`, `flutter analyze`, the 99 focused body
+  tests, and a release-mode APK with the same file check on the finished APK.
+- What was checked: the figure is drawn as exported in both themes and in the compact size (F1);
+  every triangle reads its own group, both sides match, hands, feet and head stay neutral (F2);
+  the files are 6.0 MB (F5); terms of all sources read at the source (F6).
+- After the owner's first look on the phone (liked), wider arms and soft muscle borders (F8): points
+  at one place hold the same shares of their groups, so no border has a step; at its
+  best point every group keeps at least 90 % of its color (the small abductors; the others 99 %).
+  Averaged over their area the abductors hold 68 %, so they look paler. The GPU and CPU paths
+  differ by at most 18/255 at single pixels in 16 views.
+- On a phone, 2026-12-23: installed twice and looked at by the owner, who picked this version.
+- Limits: first picture time and frame times on the phone were not measured (T5).
+  The app has no screen that shows licences, so the BodyParts3D credit is only in the notices.
+
 ## Day editor without cards: host checks, 2026-12-23
 
 [Plan](../plans/2026-12-23-day-editor-lines.md) T1, branch `feat/day-editor-lines-20261223`, on the

@@ -125,15 +125,6 @@ android {
     if (providers.environmentVariable("ALKION_BODY_PREVIEW_OFFLINE").orNull == "1") {
         sourceSets.getByName("debug").manifest.srcFile("src/bodyPreview/AndroidManifest.xml")
     }
-    // Generated private inputs are included only by explicit local build opt-in.
-    // Default/public builds contain the generic runtime and truthful absent-art UI.
-    if (providers.environmentVariable("ALKION_PRIVATE_BODY_ASSETS").orNull == "1") {
-        val bodyAssets = file("../../build/private-character-body/assets")
-        require(File(bodyAssets, "body_models/staged.json").isFile) {
-            "Stage explicit private body assets before enabling ALKION_PRIVATE_BODY_ASSETS"
-        }
-        sourceSets.getByName("main").assets.srcDir(bodyAssets)
-    }
     buildFeatures {
         buildConfig = true
     }

@@ -113,7 +113,7 @@ internal class CharacterBodyView(
     private val files: Map<String, Pair<String, String>> = buildMap {
         val loader = FlutterInjector.instance().flutterLoader()
         for (name in listOf("index.html", "runtime.css", "runtime.js", "protocol.js", "renderer.js",
-            "material.js", "motion.js", "geometry.js", "source-geometry.js", "pose-geometry.js", "regions.js")) {
+            "material.js", "motion.js", "source-geometry.js", "regions.js")) {
             val mime = when (name.substringAfterLast('.')) {
                 "html" -> "text/html"; "css" -> "text/css"; else -> "application/javascript"
             }
@@ -121,10 +121,11 @@ internal class CharacterBodyView(
         }
         put(origin + "SpaceMono-Regular.ttf",
             loader.getLookupKeyForAsset("assets/google_fonts/SpaceMono-Regular.ttf") to "font/ttf")
+        // One figure serves both styles until a female figure exists.
         for (style in listOf("male", "female")) {
             for ((name, mime) in listOf("body.mesh.json" to "application/json",
                 "body.mesh.bin" to "application/octet-stream", "regions.png" to "image/png")) {
-                put(origin + "models/$style/$name", "body_models/$style/$name" to mime)
+                put(origin + "models/$style/$name", "body_models/figure/$name" to mime)
             }
         }
     }

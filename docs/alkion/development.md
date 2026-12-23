@@ -1,5 +1,6 @@
 # Alkion development and qualified driver handoff
 
+2026-12-23 · [One new body figure, bundled in every build](../plans/2026-12-23-body-figure-replacement.md) · Done.
 2026-12-23 · [The day editor without cards](../plans/2026-12-23-day-editor-lines.md) · Done.
 2026-12-23 · [Use my values after a sync clash](../plans/2026-12-23-use-my-values.md) · Done.
 2026-12-22 · [Supersets and drop sets](../plans/2026-12-22-supersets-and-drop-sets.md) · Done.
@@ -156,8 +157,9 @@ sign-in screen starts with. The Android manifest holds `INTERNET`, cleartext
 traffic and a network security config that permits plain HTTP, because the user
 types the server address (the app warns first); the isolated body-preview build
 removes `INTERNET` again. `build-apk` and `build-apk-local-test-release` verify
-the packaged catalog against the approved bundle themselves. Keep the current
-private body-assets opt-in and verification when those assets are required. The
+the packaged catalog against the approved bundle themselves. Every APK route
+checks the bundled body figure before the build (`make -C app verify-body-models`)
+and in the finished APK. The
 Animus connection routes (`build-apk-animus`, `ANIMUS_CONFIG`, `ALKION_ANIMUS_*`)
 are retired ([disposition](legacy-retirement.md#animus-connection-and-manual-send-retirement-2026-12-22)).
 

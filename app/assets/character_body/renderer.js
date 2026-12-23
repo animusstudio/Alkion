@@ -1,8 +1,7 @@
-import {glyphAlphabet,tonalGlyphs,glyphRoles,glyphRoleMix,glyphThreshold,glyphChoice,samplingPitch,columnPhase,glyphCoverage,sampleSurfaceCell,materialGlyph,materialAlpha,regionColor,colors} from './material.js';
-import {bodyFit,fullerMesh} from './geometry.js';
-import {posedMesh} from './pose-geometry.js';
+import {glyphAlphabet,tonalGlyphs,glyphRoles,glyphRoleMix,glyphThreshold,glyphChoice,samplingPitch,columnPhase,glyphCoverage,sampleSurfaceCell,materialGlyph,materialAlpha,regionHeat,colors} from './material.js';
+import {bodyFit,sourceMesh} from './source-geometry.js';
 import {regions,maxPitch} from './protocol.js';
-import {surfaceRegions,regionProjectionGLSL,surfaceProjectionRevision} from './regions.js';
+import {surfaceRegions,surfaceProjectionRevision} from './regions.js';
 
 // The caller owns a two-style cache; failed or aborted loads are never retained.
 export async function loadMesh(style,signal,timings={}){
@@ -28,14 +27,9 @@ export async function loadMesh(style,signal,timings={}){
   const Type=types[a.type];if(!Type||!Number.isSafeInteger(a.count)||a.count<=0||a.byteOffset<0||a.byteOffset%Type.BYTES_PER_ELEMENT||a.byteOffset+a.count*Type.BYTES_PER_ELEMENT>bytes.byteLength)throw new Error('Invalid body mesh attribute');
   data[name]=new Type(bytes,a.byteOffset,a.count);
  }
- if(data.positions.length!==manifest.vertices*3||data.normals.length!==data.positions.length||data.uv.length!==manifest.vertices*2||data.indices.length!==manifest.triangles*3)throw new Error('Body mesh layout mismatch');
- const prepareStart=performance.now(),prepared=style==='female'?posedMesh(data):fullerMesh(data);
- timings.prepareMs=performance.now()-prepareStart;return {...prepared,regionPositions:data.positions};
-}
-
-/** A null/unknown atlas entry can never be a selection, including no selection. */
-export function atlasRegionColor(region,muscles,theme,selected=null){
- return selected!==null&&regions.includes(selected)&&region===selected?`rgb(${colors[theme].accent.join(',')})`:regionColor(region,muscles,theme);
+ if(data.positions.length!==manifest.vertices*3||data.normals.length!==data.positions.length||data.uv.length!==manifest.vertices*2||data.groups?.length!==manifest.vertices*4||data.shares?.length!==manifest.vertices*4||data.indices.length!==manifest.triangles*3)throw new Error('Body mesh layout mismatch');
+ const prepareStart=performance.now(),prepared=sourceMesh(data);
+ timings.prepareMs=performance.now()-prepareStart;return prepared;
 }
 
 // Per-mesh height bins with their widest radial (x,z) distance: one O(n) pass,
@@ -141,27 +135,28 @@ void main(){
   vec4 role=texelFetch(shades,ivec2(shade,0),0);int pool=info.x<role.x?int(role.z):int(role.y);
   glyph=ROLE_GLYPH[pool*2+(ROLE_LENGTH[pool]>1?int(info.y):0)];
  }
- result=vec4(float(glyph),float(a.g),float(shade),float(count))/255.0;
+ result=vec4(float(glyph),float(a.a),float(shade),float(count))/255.0;
 }`;
 export const glyphPassGLSL=[`#version 300 es
 precision highp float;precision highp int;precision highp sampler2D;
 uniform sampler2D cells;uniform sampler2D cellInfo;uniform sampler2D shades;
 uniform int cols;uniform vec2 canvasSize;uniform vec2 cellSize;uniform vec2 tileSize;uniform vec2 atlasSize;
-out vec2 atlasUV;out float alpha;
+out vec2 atlasUV;out float alpha;out float heat;
 void main(){
  int col=gl_InstanceID%cols,row=gl_InstanceID/cols;
  ivec4 c=ivec4(round(texelFetch(cells,ivec2(col,row),0)*255.0));
- if(c.a==0){gl_Position=vec4(2.0,2.0,2.0,1.0);atlasUV=vec2(0.0);alpha=0.0;return;}
+ if(c.a==0){gl_Position=vec4(2.0,2.0,2.0,1.0);atlasUV=vec2(0.0);alpha=heat=0.0;return;}
  vec2 corner=vec2(float(gl_VertexID&1),float(gl_VertexID>>1));
  float phase=texelFetch(cellInfo,ivec2(col,row),0).z;
  vec2 origin=vec2(float(col)*cellSize.x+(cellSize.x-tileSize.x)/2.0,(float(row)+phase/3.0)*cellSize.y+(cellSize.y-tileSize.y)/2.0);
  vec2 p=origin+corner*tileSize;
  gl_Position=vec4(p.x/canvasSize.x*2.0-1.0,1.0-p.y/canvasSize.y*2.0,0.0,1.0);
- atlasUV=(vec2(float(c.r),float(c.g))*tileSize+corner*tileSize)/atlasSize;
+ atlasUV=(vec2(float(c.r),0.0)*tileSize+corner*tileSize)/atlasSize;heat=float(c.g-1)/254.0;
  vec4 a=texelFetch(shades,ivec2(c.b,1),0);alpha=c.a<9?a.y:a.x;
 }`,`#version 300 es
-precision highp float;uniform sampler2D atlas;in vec2 atlasUV;in float alpha;out vec4 color;
-void main(){color=texture(atlas,atlasUV)*alpha;}`];
+precision highp float;uniform sampler2D atlas;in vec2 atlasUV;in float alpha;in float heat;out vec4 color;
+// The atlas holds every glyph twice: neutral above, accent below.
+void main(){color=mix(texture(atlas,atlasUV),texture(atlas,atlasUV+vec2(0.0,.5)),heat)*alpha;}`];
 const fullScreenGLSL=`#version 300 es
 void main(){gl_Position=vec4(float((gl_VertexID&1)*4-1),float((gl_VertexID>>1)*4-1),0.0,1.0);}`;
 
@@ -202,20 +197,22 @@ export class VolumeRenderer{
   if(this.gpu){this.geometryVAO=gl.createVertexArray();gl.bindVertexArray(this.geometryVAO);}
   const compile=(type,source)=>{const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(shader));return shader;};
   const vs=compile(gl.VERTEX_SHADER,`
-   attribute vec3 position;attribute vec3 normal;attribute vec2 uv;attribute vec3 regionPosition;
-   uniform float yaw;uniform vec2 pitch;uniform float islandPass;uniform float centerY;uniform float aspect;uniform float fit;uniform float depthRange;uniform vec2 pan;
-   varying vec3 viewNormal;varying vec2 sourceUV;varying float sourceDepth;varying vec3 sourcePosition;
+   attribute vec3 position;attribute vec3 normal;attribute vec2 uv;attribute vec4 groups;attribute vec4 shares;uniform float heats[16];
+   uniform float yaw;uniform vec2 pitch;uniform float centerY;uniform float aspect;uniform float fit;uniform float depthRange;uniform vec2 pan;
+   varying vec3 viewNormal;varying vec2 sourceUV;varying float sourceDepth;varying float sourceHeat;
    void main(){float c=cos(yaw),s=sin(yaw),pc=pitch.x,ps=pitch.y;vec3 q=vec3(c*position.x+s*position.z,position.y-centerY,-s*position.x+c*position.z);
     // Positive pitch raises the camera: the top leans toward the viewer.
     // At pitch 0 (pc=1, ps=0) every term reduces exactly to the accepted frame.
     vec3 p=vec3(q.x,position.y+(pc-1.0)*q.y-ps*q.z,ps*q.y+pc*q.z);
     vec3 yn=vec3(c*normal.x+s*normal.z,normal.y,-s*normal.x+c*normal.z);
-    sourceDepth=.5+p.z/(2.0*depthRange);viewNormal=vec3(yn.x,pc*yn.y-ps*yn.z,ps*yn.y+pc*yn.z);sourceUV=uv;sourcePosition=regionPosition;
-    gl_Position=islandPass>.5?vec4(uv*2.0-1.0,0.0,1.0):vec4(p.x*fit/aspect+pan.x,p.y*fit+pan.y,-p.z/depthRange,1.0);}`);
+    sourceDepth=.5+p.z/(2.0*depthRange);viewNormal=vec3(yn.x,pc*yn.y-ps*yn.z,ps*yn.y+pc*yn.z);sourceUV=uv;
+    // A point's color strength: its groups' heat by their shares, so colors
+    // fade into each other and into bare skin without a step.
+    sourceHeat=dot(shares,vec4(heats[int(groups.x)],heats[int(groups.y)],heats[int(groups.z)],heats[int(groups.w)]));
+    gl_Position=vec4(p.x*fit/aspect+pan.x,p.y*fit+pan.y,-p.z/depthRange,1.0);}`);
   const fs=compile(gl.FRAGMENT_SHADER,`
-   precision mediump float;uniform sampler2D sourceMasks;uniform sampler2D sourceIslands;
-   varying vec3 viewNormal;varying vec2 sourceUV;varying float sourceDepth;varying vec3 sourcePosition;
-   ${regionProjectionGLSL}
+   precision mediump float;uniform sampler2D sourceMasks;
+   varying vec3 viewNormal;varying vec2 sourceUV;varying float sourceDepth;varying float sourceHeat;
    void main(){vec3 vn=normalize(viewNormal);
     vec4 mask=texture2D(sourceMasks,sourceUV);
     float diffuse=max(0.0,dot(vn,normalize(vec3(-.65,.80,.85))));
@@ -223,33 +220,22 @@ export class VolumeRenderer{
     // Keep one dominant upper-side key; the broader frontal fill carries
     // shadow-facing limbs without adding a rim or a specular lobe.
     float shade=.16+.72*diffuse+.12*fill;
-    // Posed female-source surface and inverse-Jacobian transported normals.
-    // The atlas contributes identity only;
-    // its original colors and printed muscle abbreviations never enter tone.
-    gl_FragColor=vec4(shade,projectRegion(sourcePosition,softMask(sourceMasks,sourceIslands,sourceUV,sourcePosition,mask.r)),sourceDepth,1.0);}`);
+    // The palette contributes the picked muscle group only, never tone. Alpha
+    // carries heat and marks the surface, so it never reaches zero.
+    gl_FragColor=vec4(shade,mask.r,sourceDepth,(1.0+254.0*clamp(sourceHeat,0.0,1.0))/255.0);}`);
   const program=this.program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));
   gl.deleteShader(vs);gl.deleteShader(fs);gl.useProgram(program);this.buffers=[];
-  for(const [name,size,data] of [['position',3,mesh.positions],['normal',3,mesh.normals],['uv',2,mesh.uv],['regionPosition',3,mesh.regionPositions]]){
+  for(const [name,size,data] of [['position',3,mesh.positions],['normal',3,mesh.normals],['uv',2,mesh.uv],['groups',4,mesh.groups],['shares',4,mesh.shares]]){
    const buffer=gl.createBuffer();this.buffers.push(buffer);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
-   const location=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(location);gl.vertexAttribPointer(location,size,gl.FLOAT,false,0,0);
+   const location=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(location);gl.vertexAttribPointer(location,size,data instanceof Uint8Array?gl.UNSIGNED_BYTE:gl.FLOAT,name==='shares',0,0);
   }
   const index=gl.createBuffer();this.buffers.push(index);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,index);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.indices,gl.STATIC_DRAW);
   this.texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,this.texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,mesh.masks);gl.uniform1i(gl.getUniformLocation(program,'sourceMasks'),0);
-  // Which mask texels lie on the surface: the mesh drawn once in UV space
-  // (alpha 1 where covered). A missing pass leaves alpha 0: crisp ids.
-  const islands=this.islands=gl.createTexture(),islandFBO=gl.createFramebuffer(),islandPass=gl.getUniformLocation(program,'islandPass');
-  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,islands);for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1024,1024,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.bindTexture(gl.TEXTURE_2D,null);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,islandFBO);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,islands,0);
-  gl.viewport(0,0,1024,1024);gl.disable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
-  gl.uniform1f(islandPass,1);gl.drawElements(gl.TRIANGLES,mesh.indices.length,gl.UNSIGNED_INT,0);gl.uniform1f(islandPass,0);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.deleteFramebuffer(islandFBO);
-  gl.bindTexture(gl.TEXTURE_2D,islands);gl.uniform1i(gl.getUniformLocation(program,'sourceIslands'),1);gl.activeTexture(gl.TEXTURE0);
   this.fitLocation=gl.getUniformLocation(program,'fit');this.panLocation=gl.getUniformLocation(program,'pan');
   this.depthLocation=gl.getUniformLocation(program,'depthRange');this.pitchLocation=gl.getUniformLocation(program,'pitch');this.centerLocation=gl.getUniformLocation(program,'centerY');
-  this.yawLocation=gl.getUniformLocation(program,'yaw');this.aspectLocation=gl.getUniformLocation(program,'aspect');
+  this.yawLocation=gl.getUniformLocation(program,'yaw');this.heatsLocation=gl.getUniformLocation(program,'heats[0]');this.heats??=new Float32Array(16);this.aspectLocation=gl.getUniformLocation(program,'aspect');
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);gl.disable(gl.BLEND);gl.disable(gl.DITHER);
   if(this.gpu)this.createComposer(compile);
  }
@@ -265,15 +251,15 @@ export class VolumeRenderer{
   if(!this.gpu){this.surface.width=this.gw;this.surface.height=this.gh;this.gl.viewport(0,0,this.gw,this.gh);}
   this.pixels=new Uint8Array(this.gw*this.gh*4);this.pixelsFrame=-1;this.atlasKey='';return true;
  }
- buildAtlas(muscles,theme,selected=null){
-  // Compared field by field: no per-frame key string. The caller keeps one
-  // muscles object until its scores change.
+ buildAtlas(theme){
+  // Compared field by field: no per-frame key string. Scores and selection
+  // are not part of it: they reach the figure as heat.
   const key=this.atlasKey,palette=colors[theme];
-  if(key&&key.muscles===muscles&&key.theme===theme&&key.selected===selected&&key.cols===this.cols&&key.rows===this.rows&&key.width===this.canvas.width&&
+  if(key&&key.theme===theme&&key.cols===this.cols&&key.rows===this.rows&&key.width===this.canvas.width&&
    key.neutral.every((v,i)=>v===palette.neutral[i])&&key.accent.every((v,i)=>v===palette.accent[i]))return;
-  this.atlasKey={muscles,theme,selected,cols:this.cols,rows:this.rows,width:this.canvas.width,neutral:[...palette.neutral],accent:[...palette.accent]};
+  this.atlasKey={theme,cols:this.cols,rows:this.rows,width:this.canvas.width,neutral:[...palette.neutral],accent:[...palette.accent]};
   this.cellW=this.canvas.width/this.cols;this.cellH=this.canvas.height/this.rows;this.tileW=Math.ceil(this.cellW+3);this.tileH=Math.ceil(this.cellH+3);
-  this.atlas.width=this.tileW*glyphAlphabet.length;this.atlas.height=this.tileH*surfaceRegions.length;
+  this.atlas.width=this.tileW*glyphAlphabet.length;this.atlas.height=this.tileH*2;
   // Measure visible ink rather than the em/advance box. Space Mono capitals
   // occupy about 70% of an em; em fitting left empty bands between every row.
   const ctx=this.atlas.getContext('2d');ctx.font='400 100px "Space Mono"';
@@ -294,8 +280,8 @@ export class VolumeRenderer{
   const raster=document.createElement('canvas'),scale=4;
   raster.width=this.atlas.width*scale;raster.height=this.atlas.height*scale;
   const ink=raster.getContext('2d');ink.scale(scale,scale);ink.textAlign='left';ink.textBaseline='alphabetic';
-  surfaceRegions.forEach((region,i)=>{
-   ink.fillStyle=atlasRegionColor(region,muscles,theme,selected);
+  [palette.neutral,palette.accent].forEach((color,i)=>{
+   ink.fillStyle=`rgb(${color.join(',')})`;
    for(let g=0;g<glyphAlphabet.length;g++){
     const m=metrics[g],size=Math.min(fontSize,this.cellW*inkFit/(m.left+m.right),this.cellH*inkFit/(m.ascent+m.descent));
     ink.font=`400 ${size}px "Space Mono"`;
@@ -310,10 +296,12 @@ export class VolumeRenderer{
  }
  draw(yaw,muscles,theme,mode='characters',selected=null,view={zoom:1,x:0,y:0,pitch:0}){
   if(this.lost)throw new Error('Graphics context lost');if(!this.resize())return;
-  this.buildAtlas(muscles,theme,selected);const gl=this.gl;gl.useProgram(this.program);gl.uniform1f(this.yawLocation,yaw);
+  this.buildAtlas(theme);const gl=this.gl;gl.useProgram(this.program);
+  surfaceRegions.forEach((region,i)=>{this.heats[i]=regionHeat(region,muscles,selected);});gl.uniform1fv(this.heatsLocation,this.heats);
+  gl.uniform1f(this.yawLocation,yaw);
   const pitch=view.pitch??0;if(this.orbitPitch!==pitch){this.orbit=orbitFrame(this.mesh,pitch);this.orbitPitch=pitch;}const orbit=this.orbit;gl.uniform2f(this.pitchLocation,orbit.cos,orbit.sin);gl.uniform1f(this.centerLocation,orbit.centerY);gl.uniform1f(this.depthLocation,orbit.depthRange);const aspect=this.canvas.width/this.canvas.height;gl.uniform1f(this.aspectLocation,aspect);gl.uniform1f(this.fitLocation,(orbit.extent===this.mesh.halfHeight?bodyFit(this.mesh,aspect):Math.min(.96/orbit.extent,.96*aspect/this.mesh.radius))*view.zoom);gl.uniform2f(this.panLocation,view.x*2,-view.y*2);
   const t0=performance.now();
-  if(this.gpu){gl.bindVertexArray(this.geometryVAO);gl.bindFramebuffer(gl.FRAMEBUFFER,this.geometryFBO);gl.viewport(0,0,this.gw,this.gh);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.islands);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.texture);}
+  if(this.gpu){gl.bindVertexArray(this.geometryVAO);gl.bindFramebuffer(gl.FRAMEBUFFER,this.geometryFBO);gl.viewport(0,0,this.gw,this.gh);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.texture);}
   gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.drawElements(gl.TRIANGLES,this.mesh.indices.length,gl.UNSIGNED_INT,0);
   const t1=performance.now();this.drawnFrame++;
   if(this.gpu){
@@ -334,8 +322,15 @@ export class VolumeRenderer{
    const cell=sampleSurfaceCell(pixels,stride,this.gh,col,row,this.compact,phase,this.sample);if(!cell)continue;
    const glyph=materialGlyph(cell.shade,col,row,cell);if(glyph===' ')continue;
    const g=glyphIndices[glyph];
-   ctx.globalAlpha=materialAlpha(cell.shade,theme,cell.coverage,this.compact);
-   ctx.drawImage(this.atlas,g*this.tileW,cell.region*this.tileH,this.tileW,this.tileH,col*this.cellW+(this.cellW-this.tileW)/2,(row+phase/3)*this.cellH+(this.cellH-this.tileH)/2,this.tileW,this.tileH);
+   const alpha=materialAlpha(cell.shade,theme,cell.coverage,this.compact),heat=cell.heat,x=col*this.cellW+(this.cellW-this.tileW)/2,y=(row+phase/3)*this.cellH+(this.cellH-this.tileH)/2;
+   // Neutral and accent add up to one glyph. The larger part goes first, over
+   // neighbouring ink; only the smaller one is added to it.
+   const accent=heat>=.5?1:0,larger=accent?heat:1-heat;
+   for(let part=0;part<(larger<1?2:1);part++){
+    ctx.globalCompositeOperation=part?'lighter':'source-over';ctx.globalAlpha=alpha*(part?1-larger:larger);
+    ctx.drawImage(this.atlas,g*this.tileW,(part?1-accent:accent)*this.tileH,this.tileW,this.tileH,x,y,this.tileW,this.tileH);
+   }
+   ctx.globalCompositeOperation='source-over';
    count++;if(diagnostics){histogram[glyph]=(histogram[glyph]||0)+1;
     signature=Math.imul(signature^cell.at^cell.shade^glyph.charCodeAt(0)^phase,16777619)>>>0;}
   }
@@ -434,7 +429,7 @@ export class VolumeRenderer{
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,this.cols*this.rows);gl.disable(gl.BLEND);gl.useProgram(this.program);
   const ctx=this.ctx;ctx.clearRect(0,0,this.canvas.width,this.canvas.height);ctx.drawImage(this.surface,0,0);
  }
- dispose(){this.disposed=true;const gl=this.gl;for(const b of this.buffers)gl.deleteBuffer(b);gl.deleteTexture(this.texture);gl.deleteTexture(this.islands);gl.deleteProgram(this.program);
+ dispose(){this.disposed=true;const gl=this.gl;for(const b of this.buffers)gl.deleteBuffer(b);gl.deleteTexture(this.texture);gl.deleteProgram(this.program);
   if(this.gpu){for(const t of [this.geometryTexture,this.cellTexture,this.cellInfoTexture,this.shadeTexture,this.atlasTexture])gl.deleteTexture(t);gl.deleteRenderbuffer(this.depthBuffer);gl.deleteFramebuffer(this.geometryFBO);gl.deleteFramebuffer(this.cellFBO);gl.deleteProgram(this.cellProgram);gl.deleteProgram(this.glyphProgram);gl.deleteVertexArray(this.geometryVAO);gl.deleteVertexArray(this.emptyVAO);gl.deleteBuffer(this.pack);if(this.fence)gl.deleteSync(this.fence);this.fence=null;}
   gl.getExtension('WEBGL_lose_context')?.loseContext();}
 }
