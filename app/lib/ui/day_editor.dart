@@ -746,76 +746,68 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
     );
   }
 
-  /// A reorderable list of cards, moved by their handles. It holds the day's
-  /// exercises and supersets, and in a superset's card its exercises.
-  Widget _cardList({
-    required int itemCount,
-    required void Function(int from, int to) onMove,
-    required Widget Function(BuildContext context, int index) itemBuilder,
-  }) => ReorderableListView.builder(
-    shrinkWrap: true,
-    physics: const NeverScrollableScrollPhysics(),
-    buildDefaultDragHandles: false,
-    itemCount: itemCount,
-    onReorderStart: (_) {
-      if (_controlsLocked) return;
-      HapticFeedback.mediumImpact();
-      setState(() => _expandedExId = null);
-    },
-    onReorderItem: (from, to) {
-      if (!_controlsLocked) setState(() => onMove(from, to));
-    },
-    proxyDecorator: (child, index, animation) => Material(
-      color: Colors.transparent,
-      elevation: 6,
-      shadowColor: Colors.black,
-      child: child,
-    ),
-    itemBuilder: itemBuilder,
-  );
-
+  /// The day's exercises as one reorderable list, moved by their handles. A
+  /// superset is a heading and a row per exercise, because the list cannot
+  /// move it up past one exercise when it is one tall item.
   Widget _exerciseList(Unit unit) {
     final order = _order;
-    return _cardList(
-      itemCount: order.entries.length,
-      onMove: (from, to) => _place(_order.moveEntry(from, to)),
+    final rows = order.rows;
+    return ReorderableListView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      buildDefaultDragHandles: false,
+      itemCount: rows.length,
+      onReorderStart: (_) {
+        if (_controlsLocked) return;
+        HapticFeedback.mediumImpact();
+        setState(() => _expandedExId = null);
+      },
+      onReorderItem: (from, to) {
+        if (!_controlsLocked) setState(() => _place(order.moveRow(from, to)));
+      },
+      proxyDecorator: (child, index, animation) => Material(
+        color: Colors.transparent,
+        elevation: 6,
+        shadowColor: Colors.black,
+        child: rows[index].item == null
+            ? DaySupersetHeading.floating(names: _namesOf(rows[index].entry))
+            : child,
+      ),
       itemBuilder: (context, i) {
-        final entry = order.entries[i];
-        final first = entry.items.first;
-        return KeyedSubtree(
-          // An ID stored for two supersets keys only the first.
-          key: ValueKey(
-            entry.isSuperset &&
-                    order.entries.indexWhere((e) => e.id == entry.id) == i
-                ? 'day-superset-${entry.id}'
-                : first.instanceKey,
+        final (:entry, item: slot) = rows[i];
+        if (slot == null) {
+          // An ID stored for two supersets names only the first.
+          final named = order.entries.firstWhere((e) => e.id == entry.id);
+          return DaySupersetHeading(
+            key: ValueKey(
+              named == entry
+                  ? 'day-superset-${entry.id}'
+                  : 'day-superset-${entry.items.first.instanceKey}',
+            ),
+            names: _namesOf(entry),
+            reorderIndex: i,
+            expanded: _isOpen(entry),
+            enabled: !_controlsLocked,
+          );
+        }
+        final place = entry.items.indexOf(slot);
+        return Padding(
+          key: ValueKey(slot.instanceKey),
+          padding: EdgeInsets.only(
+            bottom: place == entry.items.length - 1 ? 8 : 0,
           ),
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: entry.isSuperset
-                ? DaySupersetCard(
-                    names: [for (final slot in entry.items) _nameOf(slot)],
-                    reorderIndex: i,
-                    expanded: entry.items.any(
-                      (slot) => slot.instanceKey == _expandedExId,
-                    ),
-                    enabled: !_controlsLocked,
-                    exercises: _cardList(
-                      itemCount: entry.items.length,
-                      onMove: (from, to) =>
-                          _place(order.moveInside(entry, from, to)),
-                      itemBuilder: (context, j) => KeyedSubtree(
-                        key: ValueKey(entry.items[j].instanceKey),
-                        child: _card(entry, j, reorderIndex: j, unit: unit),
-                      ),
-                    ),
-                  )
-                : _card(entry, 0, reorderIndex: i, unit: unit),
-          ),
+          child: _card(entry, place, reorderIndex: i, unit: unit),
         );
       },
     );
   }
+
+  List<String> _namesOf(SupersetEntry<DaySlotState> entry) => [
+    for (final slot in entry.items) _nameOf(slot),
+  ];
+
+  bool _isOpen(SupersetEntry<DaySlotState> entry) =>
+      entry.items.any((slot) => slot.instanceKey == _expandedExId);
 
   /// The card of the exercise at [place] of [entry].
   Widget _card(
@@ -843,6 +835,8 @@ class _DayEditorState extends State<DayEditor> with HoldsRecord {
         enabled: !_controlsLocked,
         superset: entry.isSuperset,
         divided: place > 0,
+        last: place == entry.items.length - 1,
+        supersetOpen: _isOpen(entry),
         partners: [
           for (final other in entry.items)
             if (other != slot) _nameOf(other),

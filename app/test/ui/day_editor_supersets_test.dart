@@ -173,14 +173,15 @@ void main() {
   ) async {
     await open(tester);
     expect(shown(tester), 'A B C D');
-    expect(find.byType(DaySupersetCard), findsNothing);
+    expect(find.byType(DaySupersetHeading), findsNothing);
 
     await openSheet(tester, 'Alpha');
     expect(find.text(en.supersetSheetIntro('Alpha')), findsOneWidget);
     await tapInSheet(tester, rowOf('Gamma'));
     expect(shown(tester), 'A+C B D', reason: 'it moves to its partner');
-    expect(find.byType(DaySupersetCard), findsOneWidget);
-    expect(find.byKey(const Key('superset-bracket')), findsOneWidget);
+    expect(find.byType(DaySupersetHeading), findsOneWidget);
+    // Each of the two draws its half of the bracket.
+    expect(find.byKey(const Key('superset-bracket')), findsNWidgets(2));
     // The card stays open and names its partner.
     expect(cardOf(tester, 'Alpha').expanded, isTrue);
     expect(cardOf(tester, 'Alpha').partners, ['Gamma']);
@@ -202,7 +203,7 @@ void main() {
     await openSheet(tester, 'Beta');
     await tapInSheet(tester, find.byKey(const Key('superset-split')));
     expect(shown(tester), 'D C B A');
-    expect(find.byType(DaySupersetCard), findsNothing);
+    expect(find.byType(DaySupersetHeading), findsNothing);
     expect(cardOf(tester, 'Beta').partners, isEmpty);
     await harness.unmount(tester);
   });
@@ -448,12 +449,75 @@ void main() {
       await harness.unmount(tester);
     });
 
+    testWidgets('a superset goes up past one exercise and back down', (
+      tester,
+    ) async {
+      await open(tester, supersets: {1: 'x', 2: 'x'});
+      for (final by in [60.0, 90.0, 120.0, 160.0, 200.0, 260.0]) {
+        await drag(tester, find.byKey(group), -by);
+        expect(shown(tester), 'B+C A D', reason: 'up by $by');
+        // Down, the heading first has to clear the exercise right below it.
+        final down = by < 160 ? 160.0 : by;
+        await drag(tester, find.byKey(group), down);
+        expect(shown(tester), 'A B+C D', reason: 'down by $down');
+      }
+      await harness.unmount(tester);
+    });
+
+    testWidgets('a superset goes past another superset, never into it', (
+      tester,
+    ) async {
+      await open(tester, supersets: {0: 'x', 1: 'x', 2: 'y', 3: 'y'});
+      expect(shown(tester), 'A+B C+D');
+      for (final by in [100.0, 200.0, 300.0]) {
+        await drag(tester, find.byKey(group).last, -by);
+        expect(shown(tester), 'C+D A+B', reason: 'up by $by');
+        await drag(tester, find.byKey(group).first, by);
+        expect(shown(tester), 'A+B C+D', reason: 'down by $by');
+      }
+      await harness.unmount(tester);
+    });
+
+    testWidgets('the dragged superset names its exercises; no entrance '
+        'replays after the drop', (tester) async {
+      await open(tester, supersets: {1: 'x', 2: 'x'});
+      final height = tester.getSize(find.byType(DaySupersetHeading)).height;
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(group)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+      for (var i = 0; i < 10; i++) {
+        await gesture.moveBy(const Offset(0, -10));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(find.text('Beta, Gamma'), findsOneWidget);
+      expect(tester.getSize(find.byType(DaySupersetHeading)).height, height);
+      await gesture.up();
+      for (var i = 0; i < 60 && shown(tester) != 'B+C A D'; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(shown(tester), 'B+C A D');
+      for (final fade in tester.widgetList<FadeTransition>(
+        find.ancestor(
+          of: find.byType(DaySlotCard),
+          matching: find.byType(FadeTransition),
+        ),
+      )) {
+        expect(fade.opacity.value, 1);
+      }
+      await settle(tester);
+      expect(find.text('Beta, Gamma'), findsNothing);
+      await harness.unmount(tester);
+    });
+
     testWidgets('one exercise moves past a superset, never into it', (
       tester,
     ) async {
       await open(tester, supersets: {1: 'x', 2: 'x'});
       expect(shown(tester), 'A B+C D');
-      final height = tester.getSize(find.byType(DaySupersetCard)).height;
+      final height =
+          tester.getBottomLeft(find.byWidget(cardOf(tester, 'Gamma'))).dy -
+          tester.getTopLeft(find.byType(DaySupersetHeading)).dy;
       // Dropped at every depth of the superset, it stands above or below.
       for (final part in [.25, .5, .75, 1.0]) {
         await drag(tester, handle(tester, 'Alpha'), height * part);
