@@ -450,11 +450,15 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final open = _liveCardKey.currentContext?.findRenderObject();
       if (!mounted || open is! RenderBox) return;
-      // The set's drops follow its open part, each at least 48 dp tall.
+      // The drops after the open part follow it, each at least 48 dp tall.
+      final live = c.livePart?.drop;
+      final between =
+          s.drops.indexOf(drop) -
+          (live == null ? 0 : s.drops.indexOf(live) + 1);
       open.showOnScreen(
         rect: Rect.fromLTWH(
           0,
-          open.size.height + 48.0 * s.drops.indexOf(drop),
+          open.size.height + 48.0 * between,
           open.size.width,
           48,
         ),
@@ -1345,6 +1349,7 @@ class _LiveListState extends State<_LiveList>
                 key: host._itemKeys[group.first] ??= GlobalKey(),
                 host: host,
                 group: group,
+                claimNew: _entrances.claim,
                 reorderable: blocks.length >= 2,
               ),
             ),
@@ -1374,11 +1379,15 @@ class _LiveBlock extends StatefulWidget {
     super.key,
     required this.host,
     required this.group,
+    required this.claimNew,
     required this.reorderable,
   });
 
   final _ActiveSessionScreenState host;
   final List<BlockState> group;
+
+  /// [SupersetSection.claimNew].
+  final bool Function(BlockState) claimNew;
 
   /// Whether a long press on the header opens exercise reordering.
   final bool reorderable;
@@ -1523,6 +1532,7 @@ class _LiveBlockState extends State<_LiveBlock>
         ? exercises.single
         : SupersetSection(
             headKey: widget.host._headKeys[widget.group.first] ??= GlobalKey(),
+            claimNew: widget.claimNew,
             exercises: exercises,
           );
   }

@@ -6,6 +6,7 @@ import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../theme/typography.dart';
 import '../widgets/fit_label.dart';
+import 'active_session_controller.dart';
 import 'exercise_block.dart';
 import 'workout_order.dart';
 
@@ -19,10 +20,19 @@ import 'workout_order.dart';
 /// Its exercises open and close together; a tap on the header or on an
 /// exercise's row does it.
 class SupersetSection extends StatefulWidget {
-  const SupersetSection({super.key, required this.exercises, this.headKey});
+  const SupersetSection({
+    super.key,
+    required this.exercises,
+    required this.claimNew,
+    this.headKey,
+  });
 
   /// Each exercise as it would be shown alone, in order.
   final List<ExerciseBlock> exercises;
+
+  /// Whether an exercise was just added to the workout; true once at most.
+  /// One that was on the page before it joined does not enter again.
+  final bool Function(BlockState) claimNew;
 
   /// Put on the header and the exercises' rows, the part that says what the
   /// superset is, so the screen can keep it in view.
@@ -37,8 +47,10 @@ class _SupersetSectionState extends State<SupersetSection>
   @override
   bool get wantKeepAlive => true;
 
-  /// Parts added while the superset is open enter; the others do not.
+  /// Parts added while the superset is open enter, those of an exercise that
+  /// only changed its place do not.
   final _entrances = LiveEntrances<String>();
+  var _blocks = <BlockState>{};
 
   @override
   Widget build(BuildContext context) {
@@ -48,7 +60,17 @@ class _SupersetSectionState extends State<SupersetSection>
     final exercises = widget.exercises;
     final open = exercises.first.block.expanded;
     final parts = workoutOrder([for (final e in exercises) e.block]).toList();
-    _entrances.build([for (final part in parts) part.id], entering: open);
+    final entering = {
+      for (final e in exercises)
+        if (_blocks.contains(e.block) || widget.claimNew(e.block)) e.block,
+    };
+    _blocks = {for (final e in exercises) e.block};
+    final blockOf = {for (final part in parts) part.id: part.block};
+    _entrances.build(
+      blockOf.keys,
+      entering: open,
+      isNew: (id) => entering.contains(blockOf[id]),
+    );
     final live = parts
         .where((part) => part.id == exercises.first.liveSetId)
         .firstOrNull;

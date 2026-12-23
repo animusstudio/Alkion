@@ -539,6 +539,68 @@ void main() {
     await harness.unmount(tester);
   });
 
+  testWidgets('an exercise that joins an open superset does not enter again, '
+      'and one new to the workout does', (tester) async {
+    final c = liveWorkout(
+      [
+        for (final name in ['A', 'B', 'C']) liveExercise(name, sets: 1),
+      ],
+      together: [0, 1],
+    );
+    await show(tester, c, height: 2000);
+    double opacityOf(BlockState block) => tester
+        .widgetList<FadeTransition>(
+          find.descendant(
+            of: find.byKey(ValueKey(block.workingSets.single.id)),
+            matching: find.byType(FadeTransition),
+          ),
+        )
+        .first
+        .opacity
+        .value;
+    c.joinSuperset(c.draft.blocks[0], c.draft.blocks[2]);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.byType(SupersetSection), findsOneWidget);
+    for (final block in c.draft.blocks) {
+      expect(opacityOf(block), 1);
+    }
+
+    final added = liveExercise('D', sets: 1);
+    c.draft.blocks.add(added);
+    c.joinSuperset(c.draft.blocks[0], added);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(opacityOf(added), lessThan(1));
+    expect(opacityOf(c.draft.blocks[2]), 1);
+    await wait(tester);
+    expect(opacityOf(added), 1);
+    await harness.unmount(tester);
+  });
+
+  testWidgets('Add drop on a late drop brings the new row into view', (
+    tester,
+  ) async {
+    final c = liveWorkout([
+      liveExercise('Bench', sets: 1, drops: 8),
+      // Leaves the list room to scroll too far.
+      liveExercise('Row', sets: 12),
+    ]);
+    await show(tester, c, height: 700);
+    for (var i = 0; i < 7; i++) {
+      await log(tester);
+    }
+    final set = c.draft.blocks.first.workingSets.single;
+    expect(c.livePart?.drop, set.drops[6]);
+    await tap(tester, find.byKey(const Key('live-add-drop')));
+    expect(set.drops, hasLength(9));
+    final row = tester.getRect(find.byKey(ValueKey(set.drops.last.id)));
+    final list = tester.getRect(find.byType(ListView));
+    expect(row.top, greaterThanOrEqualTo(list.top));
+    expect(row.bottom, lessThanOrEqualTo(list.bottom));
+    await harness.unmount(tester);
+  });
+
   testWidgets('A15: a screen reader hears round, exercise, set or drop, values '
       'and state, in the order they are logged', (tester) async {
     final semantics = tester.ensureSemantics();
