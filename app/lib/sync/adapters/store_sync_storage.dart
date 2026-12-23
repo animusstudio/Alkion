@@ -743,8 +743,15 @@ GROUP BY owner_kind,owner_id ORDER BY first,owner_kind,owner_id''';
     if (revision.kind == 'workoutSet') {
       final block = await tx.getAll(
         'SELECT s.id FROM sets t JOIN sets s ON s.profile_id=t.profile_id AND s.session_id=t.session_id '
-        'AND COALESCE(s.block_id,s.exercise_id)=COALESCE(t.block_id,t.exercise_id) AND (s.deleted=0 OR s.id=t.id) '
-        'WHERE t.profile_id=? AND t.id=? ORDER BY s.set_number,s.id',
+        'AND COALESCE(s.block_id,s.exercise_id)=COALESCE(t.block_id,t.exercise_id) '
+        'WHERE t.profile_id=? AND t.id=? AND (s.deleted=0 OR s.id=t.id OR (t.deleted=1 AND EXISTS ('
+        // Removed together: one server version wrote both removals.
+        'SELECT 1 FROM sync_revision_origins o JOIN sync_revision_origins p ON p.profile_id=o.profile_id '
+        'AND p.kind=o.kind AND p.record_id=s.id AND p.revision=s.revision '
+        'AND p.server_address=o.server_address AND p.server_id=o.server_id AND p.account_id=o.account_id '
+        'AND p.wire_id=o.wire_id AND p.server_version=o.server_version AND p.epoch IS o.epoch '
+        "WHERE o.profile_id=t.profile_id AND o.kind='workoutSet' AND o.record_id=t.id AND o.revision=t.revision))) "
+        'ORDER BY s.set_number,s.id',
         [profileId, revision.id],
       );
       final at = block.indexWhere((row) => row['id'] == revision.id);

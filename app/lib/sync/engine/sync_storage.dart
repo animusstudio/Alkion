@@ -487,8 +487,9 @@ final class SyncRowPlace {
   /// The stored name of every exercise the row names, by its local ID.
   final Map<String, String?> exercises;
 
-  /// For a set of a workout: its number among the live sets of its block (a
-  /// removed set counts where it stood), warm-ups included, from 1.
+  /// For a set of a workout: its number among the live sets of its block,
+  /// warm-ups included, from 1. A removed set has the number it had before
+  /// the server version that removed it: the sets removed with it count.
   final int? number;
 }
 
