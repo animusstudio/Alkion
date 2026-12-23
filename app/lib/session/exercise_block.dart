@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../domain/catalog_execution.dart';
 import '../domain/evidence.dart';
 import '../theme/app_theme.dart';
 import '../theme/alkion_icon.dart';
@@ -47,19 +48,31 @@ import 'set_line.dart';
   );
 }
 
-/// Logged work always asks for confirmation before explicit deletion.
-Future<bool> confirmRemoveSessionSet(BuildContext context, SetState set) async {
-  if (!set.done) return true;
+/// Logged work always asks for confirmation before explicit deletion: a
+/// logged set, a set with a logged drop, or with [drop] that drop alone.
+Future<bool> confirmRemoveSessionSet(
+  BuildContext context,
+  SetState set, {
+  DropState? drop,
+}) async {
+  if (!(drop?.done ?? hasLoggedPart(set))) return true;
   final l = AppLocalizations.of(context);
   return await showWConfirm(
         context,
-        title: l.sessionRemoveSetTitle,
-        message: l.sessionRemoveSetMessage,
+        title: drop == null
+            ? l.sessionRemoveSetTitle
+            : l.sessionRemoveDropTitle,
+        message: drop == null
+            ? l.sessionRemoveSetMessage
+            : l.sessionRemoveDropMessage,
         confirmLabel: l.commonRemove,
         destructive: true,
       ) ==
       true;
 }
+
+/// Whether [set] itself or one of its drops is logged.
+bool hasLoggedPart(SetState set) => set.done || set.drops.any((d) => d.done);
 
 /// The entrance of something added to the live workout while its screen is
 /// open (an exercise, a set in an open exercise): it fades in and rises
@@ -152,6 +165,35 @@ class LiveEntrances<T> {
   bool claim(T item) => _toEnter.remove(item);
 }
 
+/// What the live workout does with the drops of a set (supersets and drop
+/// sets S9): the calls of [ExerciseBlock] for a set, for one of its drops.
+class LiveDrops {
+  const LiveDrops({
+    required this.changes,
+    required this.canAdd,
+    required this.onAdd,
+    required this.onFocus,
+    required this.onMarkNotDone,
+    required this.onRemove,
+    required this.valuesEditorBuilder,
+  });
+
+  /// Fires when a drop's values may have changed. An open drop that nobody
+  /// touched follows the part before it, so its row listens itself and a
+  /// ruler that moves rebuilds no exercise.
+  final Listenable changes;
+
+  /// Whether the open part of this set offers "Add drop".
+  final bool Function(SetState) canAdd;
+  final void Function(BlockState, SetState) onAdd;
+  final void Function(BlockState, SetState, DropState) onFocus;
+  final void Function(BlockState, SetState, DropState) onMarkNotDone;
+
+  /// "Delete drop", after a logged drop was confirmed.
+  final void Function(BlockState, SetState, DropState) onRemove;
+  final Widget Function(SetState, DropState) valuesEditorBuilder;
+}
+
 /// A collapsible section for one exercise in the active session: a header
 /// row, its sets and a closing hairline, flat on the page.
 ///
@@ -167,7 +209,11 @@ class LiveEntrances<T> {
 /// its fold holds the editor ([LiveSetCard]), flat on the page. A tap on a
 /// row opens that set, a tap on the title row closes it, and each opens and
 /// closes on the fold, so at most one set is open and nothing is inserted
-/// beside a fold (plan 2026-12-18 D8, D10, D11).
+/// beside a fold (plan 2026-12-18 D8, D10, D11). A set's drops are rows
+/// under it that open and close in the same way.
+///
+/// A superset takes one of these per exercise and arranges their headers and
+/// sets by round itself (`SupersetSection`).
 class ExerciseBlock extends StatefulWidget {
   const ExerciseBlock({
     super.key,
@@ -192,6 +238,7 @@ class ExerciseBlock extends StatefulWidget {
     this.selectionLabel,
     this.showRir = true,
     this.showRepRange = false,
+    this.drops,
   });
 
   final bool showRir, showRepRange;
@@ -202,9 +249,9 @@ class ExerciseBlock extends StatefulWidget {
   /// days from.
   final DateTime now;
 
-  /// The workout's live set id: the set the log bar acts on. When it belongs
-  /// to this block that set carries the rail and, while [liveSetOpen], shows
-  /// its editor.
+  /// The id of the part the log bar acts on: a set, or a drop. When it
+  /// belongs to this block that part carries the rail and, while
+  /// [liveSetOpen], shows its editor.
   final String? liveSetId;
 
   /// Whether the live set's editor is open; closed, the set is a row like
@@ -256,6 +303,54 @@ class ExerciseBlock extends StatefulWidget {
   /// Shown in the open set and, dim, on the set's line.
   final String Function(SetState)? selectionLabel;
 
+  /// What the drops of its sets do; null shows none.
+  final LiveDrops? drops;
+
+  /// Whether the exercise is named by its catalog selection.
+  bool get typed => block.allSets.any((set) => set.catalog != null);
+
+  /// The selection the header names and shows the artwork of.
+  CatalogSelectionEvidence? get selection =>
+      block.catalogSelection ??
+      block.allSets
+          .where((s) => s.catalog != null)
+          .firstOrNull
+          ?.catalog!
+          .selection;
+
+  String get name => typed ? selection!.displayLabel : block.exercise.name;
+
+  /// Opens or closes the sets: a tap on a header.
+  void toggle() {
+    commitPendingInput();
+    onSetExpanded?.call(block, !block.expanded);
+  }
+
+  /// The rows of [set]: its own and one per drop.
+  List<Widget> rowsOf(
+    SetState set,
+    LiveEntrances<String> entrances, {
+    int? round,
+    bool inSuperset = false,
+  }) {
+    final workIndex = set.isWarmup ? -1 : block.workingSets.indexOf(set) + 1;
+    return [
+      for (final drop in [null, if (drops != null) ...set.drops])
+        LiveEntrance(
+          key: ValueKey(drop?.id ?? set.id),
+          claim: () => entrances.claim(drop?.id ?? set.id),
+          child: LivePartRow(
+            exercise: this,
+            set: set,
+            drop: drop,
+            workIndex: workIndex,
+            round: round,
+            inSuperset: inSuperset,
+          ),
+        ),
+    ];
+  }
+
   @override
   State<ExerciseBlock> createState() => _ExerciseBlockState();
 }
@@ -272,42 +367,14 @@ class _ExerciseBlockState extends State<ExerciseBlock>
   Widget build(BuildContext context) {
     super.build(context);
     final tokens = context.tokens;
-    final l = AppLocalizations.of(context);
     final block = widget.block;
-    final ex = block.exercise;
-    final resolved = block.resolved;
-
-    final working = block.workingSets;
-    final doneWorking = working.where((s) => s.done).length;
-    final allDone = working.isNotEmpty && doneWorking == working.length;
     // Any exercise can be closed, the one holding the live set included
     // (plan 2026-12-18 D7): the controller opens the exercise the workout
     // moves on to.
     final showSets = block.expanded;
     _setEntrances.build([
-      for (final s in block.allSets) s.id,
+      for (final s in block.allSets) ...[s.id, for (final d in s.drops) d.id],
     ], entering: showSets);
-    final typed = block.allSets.any((set) => set.catalog != null);
-    // The selection the header names and shows the artwork of.
-    final selection =
-        block.catalogSelection ??
-        block.allSets
-            .where((s) => s.catalog != null)
-            .firstOrNull
-            ?.catalog!
-            .selection;
-
-    final prescription = formatPrescription(
-      workSets: resolved.workSets,
-      reps: qualifiedRepPair(resolved.repLow, resolved.repHigh),
-      rirLow: widget.showRir && resolved.hasRirTarget ? resolved.rirLow : null,
-      rirHigh: widget.showRir && resolved.hasRirTarget
-          ? resolved.rirHigh
-          : null,
-      unavailable: l.trainingUnavailable,
-    );
-    final subLabel =
-        '$prescription${resolved.rirUnavailable ? ' · ${l.trainingRirUnavailable}' : ''}';
 
     // A section on the page, not a card: the header row, its sets and a
     // hairline that closes it, with no fill, so the page's background shows
@@ -317,178 +384,15 @@ class _ExerciseBlockState extends State<ExerciseBlock>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // ── Header ─────────────────────────────────────────────────────
-        // One node: the name, the context, the count (or all done) and
-        // whether the sets show. The artwork is decorative and part of the
-        // tap and the long press.
-        Semantics(
+        ExerciseHeader(
+          exercise: widget,
           expanded: showSets,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              commitPendingInput();
-              final open = !block.expanded;
-              if (widget.onSetExpanded case final setExpanded?) {
-                setExpanded(block, open);
-              } else {
-                setState(() => block.expanded = open);
-              }
-            },
-            onLongPress: widget.onLongPressHeader,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final stacked =
-                      constraints.maxWidth - 132 <
-                      MediaQuery.textScalerOf(context).scale(16) * 8;
-                  // Kept between the block's rebuilds: the artwork follows
-                  // the catalog and the body style itself.
-                  final thumbnail = KeepBuilt(
-                    inputs: [selection],
-                    builder: (context) => SlotThumbnail(
-                      key: ValueKey('block-thumbnail-${ex.id}'),
-                      selection: selection,
-                      width: 44,
-                      height: 48,
-                    ),
-                  );
-                  final progressLabel = l.sessionSetsProgress(
-                    doneWorking,
-                    working.length,
-                  );
-                  // The count, or the accent check once every set is done:
-                  // one of the live page's accent marks.
-                  final progress = KeyedSubtree(
-                    key: ValueKey('block-progress-${ex.id}'),
-                    child: allDone
-                        ? AlkionIcon(
-                            AlkionGlyph.check,
-                            size: 16,
-                            color: tokens.accentText,
-                            semanticLabel: progressLabel,
-                          )
-                        : Text(
-                            '$doneWorking/${working.length}',
-                            semanticsLabel: progressLabel,
-                            maxLines: 1,
-                            softWrap: false,
-                            style: WorkoutType.mono(
-                              size: 13,
-                              weight: FontWeight.w500,
-                              color: tokens.dim,
-                            ),
-                          ),
-                  );
-                  final contextText = typed
-                      ? selection!.contextLabel
-                      : subLabel;
-                  final labels = Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      FitLabel(
-                        key: ValueKey('block-title-${ex.id}'),
-                        typed ? selection!.displayLabel : ex.name,
-                        maxLines: stacked ? 5 : 2,
-                        style: WorkoutType.body(
-                          size: 16,
-                          weight: FontWeight.w500,
-                          color: tokens.text,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          progress,
-                          if (contextText.isNotEmpty) ...[
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: FitLabel(
-                                contextText,
-                                maxLines: 3,
-                                style: WorkoutType.body(
-                                  size: 12,
-                                  color: tokens.dim,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ],
-                  );
-                  final controls = Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 14,
-                          horizontal: 4,
-                        ),
-                        // Down when closed, turning up with the sets.
-                        child: FoldChevron(
-                          open: showSets,
-                          turns: .5,
-                          child: AlkionIcon(
-                            AlkionGlyph.chevronDown,
-                            size: 20,
-                            color: tokens.dim,
-                          ),
-                        ),
-                      ),
-                      // Kept between the block's rebuilds; the tap reads the
-                      // current widget's callback.
-                      KeepBuilt(
-                        inputs: [tokens, l, block],
-                        builder: (context) => Semantics(
-                          container: true,
-                          button: true,
-                          label: l.sessionExerciseOptions,
-                          excludeSemantics: true,
-                          onTap: () => widget.onMenu(block),
-                          child: IconButton(
-                            key: ValueKey('block-menu-${ex.id}'),
-                            onPressed: () => widget.onMenu(block),
-                            constraints: const BoxConstraints(
-                              minWidth: 48,
-                              minHeight: 48,
-                            ),
-                            icon: AlkionIcon(
-                              AlkionGlyph.more,
-                              size: 20,
-                              color: tokens.dim,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  );
-                  if (stacked) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(children: [thumbnail, const Spacer(), controls]),
-                        const SizedBox(height: 8),
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(end: 12),
-                          child: labels,
-                        ),
-                      ],
-                    );
-                  }
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      thumbnail,
-                      const SizedBox(width: 12),
-                      Expanded(child: labels),
-                      controls,
-                    ],
-                  );
-                },
-              ),
-            ),
-          ),
+          onTap: () {
+            widget.toggle();
+            if (widget.onSetExpanded == null) {
+              setState(() => block.expanded = !block.expanded);
+            }
+          },
         ),
 
         // ── Sets ───────────────────────────────────────────────────────
@@ -504,13 +408,16 @@ class _ExerciseBlockState extends State<ExerciseBlock>
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [for (final s in block.allSets) _setWidget(block, s)],
+              children: [
+                for (final s in block.allSets)
+                  ...widget.rowsOf(s, _setEntrances),
+              ],
             ),
           ),
         ),
         // ── Rule ───────────────────────────────────────────────────────
         Padding(
-          key: ValueKey('block-rule-${ex.id}'),
+          key: ValueKey('block-rule-${block.exercise.id}'),
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: ColoredBox(
             color: tokens.lineSection,
@@ -520,146 +427,503 @@ class _ExerciseBlockState extends State<ExerciseBlock>
       ],
     );
   }
+}
 
-  /// One set: its row (or, while it is the open set, its title row) over
-  /// the fold that holds the open set's editor. The shape is the same for
-  /// every set and every state, so a set that opens or closes keeps its
-  /// fold and moves on it.
-  Widget _setWidget(BlockState block, SetState s) {
-    final targetRange = block.targetRepRange;
-    final workIdx = s.isWarmup ? -1 : block.workingSets.indexOf(s) + 1;
-    final live = s.id == widget.liveSetId;
-    final open = live && widget.liveSetOpen;
-    final variantLabel = s.catalog == null
-        ? null
-        : widget.selectionLabel?.call(s);
-    final Widget row;
-    Widget? editor;
-    if (open) {
-      row = LiveSetTitle(
-        set: s,
-        workIndex: workIdx,
-        repRange:
-            widget.showRepRange &&
-                !s.isWarmup &&
-                targetRange != null &&
-                (s.catalog == null ||
-                    s.catalog!.selection.profile.metrics.contains(
-                      'repetitions',
-                    ))
-            ? (low: targetRange.low, high: targetRange.high)
-            : null,
-        onClose: widget.onCloseSet == null
-            ? null
-            : () {
-                // The rulers leave with the editor: settle them first.
-                commitPendingInput();
-                widget.onCloseSet!(block, s);
-              },
-      );
-      final selection = s.catalog?.selection;
-      editor = LiveSetCard(
-        key: ValueKey('live-${s.id}'),
-        set: s,
-        exercise: block.exercise,
-        lastTop: block.lastTop,
-        lastTopUnavailable: block.lastTopUnavailable,
-        now: widget.now,
-        unit: widget.unit,
-        showRir: widget.showRir,
-        onChanged: () => widget.onSetChanged(block, s),
-        onMarkNotDone: () {
-          commitPendingInput();
-          widget.onMarkNotDone(block, s);
-        },
-        onDelete: widget.onRemoveSet == null
-            ? null
-            : () => _deleteSet(block, s),
-        valuesEditor: widget.valuesEditorBuilder(s),
-        reference: s.catalog == null
-            ? null
-            : _presentReference(widget.referenceBuilder?.call(s)),
-        // No earlier session in this set's setup (plan 2026-12-18 D3).
-        firstTime:
-            selection != null &&
-            !block.catalogLastMetrics.containsKey(selection.compatibilityKey),
-        selectionLabel: variantLabel,
-      );
-    } else {
-      final catalogTop = catalogTopForSet(block, s);
-      final isLiveTop = s.id == catalogTop.id;
-      final isLivePr = catalogTop.isPr;
-      final showRirPrompt = widget.showRir && s.id == widget.rirPromptSetId;
-      // The line is kept while everything it shows is unchanged, so a block
-      // rebuilt for one set leaves its other lines alone. Its callbacks read
-      // the current widget's.
-      row = KeepBuilt(
-        inputs: [
-          s,
-          s.done,
-          s.rir,
-          s.catalog,
-          s.weightKg,
-          s.weightTouched,
-          s.weightUnavailable,
-          s.weightText,
-          s.reps,
-          s.repsAvailable,
-          workIdx,
-          widget.unit,
-          widget.unit.unit,
-          isLiveTop,
-          isLivePr,
-          widget.showRir,
-          showRirPrompt,
-          variantLabel,
-          live,
-        ],
-        builder: (context) => SetLine(
-          set: s,
-          workIndex: workIdx,
-          isLiveTop: isLiveTop,
-          isLivePr: isLivePr,
-          showRir: widget.showRir,
-          showRirPrompt: showRirPrompt,
-          next: live,
-          onTap: () {
-            commitPendingInput();
-            widget.onFocusSet(block, s);
-          },
-          onRir: (v) => widget.onRir(block, s, v),
-          variantLabel: variantLabel,
-        ),
-      );
-    }
-    return LiveEntrance(
-      key: ValueKey(s.id),
-      claim: () => _setEntrances.claim(s.id),
-      child: Stack(
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              row,
-              // Closed, the fold keeps the editor it last held until it
-              // has folded, then drops it: no ruler stays mounted in a
-              // closed set.
-              Fold(open: open, child: editor),
-            ],
-          ),
-          if (live)
-            Positioned.fill(
-              child: widget.liveCardKey == null
-                  ? const LiveSetRail()
-                  : KeyedSubtree(
-                      key: widget.liveCardKey,
-                      child: const LiveSetRail(),
+/// The header row of [exercise]: its artwork, name, count and context, and
+/// its menu.
+class ExerciseHeader extends StatefulWidget {
+  const ExerciseHeader({
+    super.key,
+    required this.exercise,
+    required this.onTap,
+    this.expanded,
+  });
+
+  final ExerciseBlock exercise;
+
+  /// Whether the exercise's sets show. Null for an exercise of a superset,
+  /// whose own header has the chevron and says so: the row then opens and
+  /// closes the superset on a tap, and is text to a screen reader.
+  final bool? expanded;
+  final VoidCallback onTap;
+
+  @override
+  State<ExerciseHeader> createState() => _ExerciseHeaderState();
+}
+
+class _ExerciseHeaderState extends State<ExerciseHeader> {
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final l = AppLocalizations.of(context);
+    final exercise = widget.exercise;
+    final block = exercise.block;
+    final ex = block.exercise;
+    final resolved = block.resolved;
+    final expanded = widget.expanded;
+    final working = block.workingSets;
+    final doneWorking = working.where((s) => s.done).length;
+    final allDone = working.isNotEmpty && working.every((s) => s.complete);
+    final typed = exercise.typed;
+    final selection = exercise.selection;
+
+    final prescription = formatPrescription(
+      workSets: resolved.workSets,
+      reps: qualifiedRepPair(resolved.repLow, resolved.repHigh),
+      rirLow: exercise.showRir && resolved.hasRirTarget
+          ? resolved.rirLow
+          : null,
+      rirHigh: exercise.showRir && resolved.hasRirTarget
+          ? resolved.rirHigh
+          : null,
+      unavailable: l.trainingUnavailable,
+    );
+    final subLabel =
+        '$prescription${resolved.rirUnavailable ? ' · ${l.trainingRirUnavailable}' : ''}';
+
+    // One node: the name, the context, the count (or all done) and
+    // whether the sets show. The artwork is decorative and part of the
+    // tap and the long press.
+    return Semantics(
+      container: expanded == null,
+      expanded: expanded,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: expanded == null,
+        onTap: widget.onTap,
+        onLongPress: exercise.onLongPressHeader,
+        child: Padding(
+          padding: expanded == null
+              ? const EdgeInsets.fromLTRB(16, 4, 4, 4)
+              : const EdgeInsets.fromLTRB(16, 12, 4, 12),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final stacked =
+                  constraints.maxWidth - 132 <
+                  MediaQuery.textScalerOf(context).scale(16) * 8;
+              // Kept between the block's rebuilds: the artwork follows
+              // the catalog and the body style itself.
+              final thumbnail = KeepBuilt(
+                inputs: [selection],
+                builder: (context) => SlotThumbnail(
+                  key: ValueKey('block-thumbnail-${ex.id}'),
+                  selection: selection,
+                  width: 44,
+                  height: 48,
+                ),
+              );
+              final progressLabel = l.sessionSetsProgress(
+                doneWorking,
+                working.length,
+              );
+              // The count, or the accent check once every set is done:
+              // one of the live page's accent marks.
+              final progress = KeyedSubtree(
+                key: ValueKey('block-progress-${ex.id}'),
+                child: allDone
+                    ? AlkionIcon(
+                        AlkionGlyph.check,
+                        size: 16,
+                        color: tokens.accentText,
+                        semanticLabel: progressLabel,
+                      )
+                    : Text(
+                        '$doneWorking/${working.length}',
+                        semanticsLabel: progressLabel,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: WorkoutType.mono(
+                          size: 13,
+                          weight: FontWeight.w500,
+                          color: tokens.dim,
+                        ),
+                      ),
+              );
+              final contextText = typed ? selection!.contextLabel : subLabel;
+              final labels = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FitLabel(
+                    key: ValueKey('block-title-${ex.id}'),
+                    exercise.name,
+                    maxLines: stacked ? 5 : 2,
+                    minScale: expanded == null ? supersetNameScale : .8,
+                    style: WorkoutType.body(
+                      size: 16,
+                      weight: FontWeight.w500,
+                      color: tokens.text,
                     ),
-            ),
-        ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      progress,
+                      if (contextText.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: FitLabel(
+                            contextText,
+                            maxLines: 3,
+                            style: WorkoutType.body(
+                              size: 12,
+                              color: tokens.dim,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              );
+              final controls = Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (expanded != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 14,
+                        horizontal: 4,
+                      ),
+                      // Down when closed, turning up with the sets.
+                      child: FoldChevron(
+                        open: expanded,
+                        turns: .5,
+                        child: AlkionIcon(
+                          AlkionGlyph.chevronDown,
+                          size: 20,
+                          color: tokens.dim,
+                        ),
+                      ),
+                    ),
+                  // Kept between the block's rebuilds; the tap reads the
+                  // current widget's callback.
+                  KeepBuilt(
+                    inputs: [tokens, l, block],
+                    builder: (context) => Semantics(
+                      container: true,
+                      button: true,
+                      label: l.sessionExerciseOptions,
+                      excludeSemantics: true,
+                      onTap: () =>
+                          widget.exercise.onMenu(widget.exercise.block),
+                      child: IconButton(
+                        key: ValueKey('block-menu-${ex.id}'),
+                        onPressed: () =>
+                            widget.exercise.onMenu(widget.exercise.block),
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
+                        icon: AlkionIcon(
+                          AlkionGlyph.more,
+                          size: 20,
+                          color: tokens.dim,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+              if (stacked) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(children: [thumbnail, const Spacer(), controls]),
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 12),
+                      child: labels,
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  thumbnail,
+                  const SizedBox(width: 12),
+                  Expanded(child: labels),
+                  controls,
+                ],
+              );
+            },
+          ),
+        ),
       ),
     );
   }
+}
+
+/// One part of the live workout: a set of [exercise], or a [drop] of it. It
+/// is a row (or, while it is the open part, its title row) over the fold that
+/// holds the open part's editor. The shape is the same for every part and
+/// every state, so one that opens or closes keeps its fold and moves on it.
+class LivePartRow extends StatefulWidget {
+  const LivePartRow({
+    super.key,
+    required this.exercise,
+    required this.set,
+    required this.drop,
+    required this.workIndex,
+    required this.round,
+    required this.inSuperset,
+  });
+
+  /// The exercise, with what its sets do and show.
+  final ExerciseBlock exercise;
+  final SetState set;
+  final DropState? drop;
+
+  /// 1-based working-set index; -1 for warm-ups.
+  final int workIndex;
+
+  /// The round as the superset numbers it; null for a warm-up.
+  final int? round;
+
+  /// In a superset the part names its exercise.
+  final bool inSuperset;
+
+  @override
+  State<LivePartRow> createState() => _LivePartRowState();
+}
+
+class _LivePartRowState extends State<LivePartRow> {
+  String get _id => widget.drop?.id ?? widget.set.id;
+
+  @override
+  Widget build(BuildContext context) {
+    final exercise = widget.exercise;
+    final live = _id == exercise.liveSetId;
+    final open = live && exercise.liveSetOpen;
+    return Stack(
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            open ? _title(context) : _line(context, live: live),
+            // Closed, the fold keeps the editor it last held until it
+            // has folded, then drops it: no ruler stays mounted in a
+            // closed set.
+            Fold(open: open, child: open ? _editor() : null),
+          ],
+        ),
+        if (live)
+          Positioned.fill(
+            child: exercise.liveCardKey == null
+                ? const LiveSetRail()
+                : KeyedSubtree(
+                    key: exercise.liveCardKey,
+                    child: const LiveSetRail(),
+                  ),
+          ),
+      ],
+    );
+  }
+
+  /// What a screen reader hears before the set in a superset.
+  List<String> _place(BuildContext context) => [
+    if (widget.round case final round?)
+      AppLocalizations.of(context).sessionRound(round),
+    if (widget.inSuperset) widget.exercise.name,
+  ];
+
+  Widget _artwork(CatalogSelectionEvidence? selection) => KeepBuilt(
+    inputs: [selection],
+    builder: (_) => SlotThumbnail(
+      selection: selection,
+      width: partLeadWidth,
+      height: partLeadWidth + 2,
+    ),
+  );
+
+  CatalogSelectionEvidence? get _selection =>
+      widget.set.catalog?.selection ?? widget.exercise.selection;
+
+  Widget _title(BuildContext context) {
+    final exercise = widget.exercise;
+    final block = exercise.block, s = widget.set, drop = widget.drop;
+    final targetRange = block.targetRepRange;
+    return LiveSetTitle(
+      set: s,
+      drop: drop,
+      workIndex: widget.workIndex,
+      name: widget.inSuperset ? exercise.name : null,
+      artwork: widget.inSuperset ? _artwork(_selection) : null,
+      place: _place(context),
+      repRange:
+          exercise.showRepRange &&
+              drop == null &&
+              !s.isWarmup &&
+              targetRange != null &&
+              (s.catalog == null ||
+                  s.catalog!.selection.profile.metrics.contains('repetitions'))
+          ? (low: targetRange.low, high: targetRange.high)
+          : null,
+      onClose: exercise.onCloseSet == null
+          ? null
+          : () {
+              // The rulers leave with the editor: settle them first.
+              commitPendingInput();
+              exercise.onCloseSet!(block, s);
+            },
+    );
+  }
+
+  Widget _editor() {
+    final exercise = widget.exercise;
+    final block = exercise.block, s = widget.set, drop = widget.drop;
+    final drops = exercise.drops;
+    final selection = s.catalog?.selection;
+    return LiveSetCard(
+      key: ValueKey('live-$_id'),
+      set: s,
+      drop: drop,
+      exercise: block.exercise,
+      lastTop: block.lastTop,
+      lastTopUnavailable: block.lastTopUnavailable,
+      now: exercise.now,
+      unit: exercise.unit,
+      showRir: exercise.showRir,
+      onChanged: () => exercise.onSetChanged(block, s),
+      onAddDrop: drops == null || !drops.canAdd(s)
+          ? null
+          : () {
+              commitPendingInput();
+              drops.onAdd(block, s);
+            },
+      onMarkNotDone: () {
+        commitPendingInput();
+        drop == null
+            ? exercise.onMarkNotDone(block, s)
+            : drops!.onMarkNotDone(block, s, drop);
+      },
+      onDelete: drop == null && exercise.onRemoveSet == null ? null : _delete,
+      valuesEditor: drop == null
+          ? exercise.valuesEditorBuilder(s)
+          : drops!.valuesEditorBuilder(s, drop),
+      reference: drop != null || s.catalog == null
+          ? null
+          : _presentReference(exercise.referenceBuilder?.call(s)),
+      // No earlier session in this set's setup (plan 2026-12-18 D3).
+      firstTime:
+          selection != null &&
+          !block.catalogLastMetrics.containsKey(selection.compatibilityKey),
+      selectionLabel: _variantLabel,
+    );
+  }
+
+  String? get _variantLabel => widget.set.catalog == null
+      ? null
+      : widget.exercise.selectionLabel?.call(widget.set);
+
+  /// The closed part. The line is kept while everything it shows is
+  /// unchanged, so a block rebuilt for one set leaves its other lines alone.
+  /// Its callbacks read the current widget's.
+  Widget _line(BuildContext context, {required bool live}) {
+    final drop = widget.drop;
+    if (drop != null) return _dropLine(context, drop, live: live);
+    final exercise = widget.exercise;
+    final block = exercise.block, s = widget.set;
+    final catalogTop = catalogTopForSet(block, s);
+    final isLiveTop = s.id == catalogTop.id;
+    final isLivePr = catalogTop.isPr;
+    final showRirPrompt = exercise.showRir && s.id == exercise.rirPromptSetId;
+    final variantLabel = _variantLabel;
+    return KeepBuilt(
+      inputs: [
+        s,
+        s.done,
+        s.rir,
+        s.catalog,
+        s.weightKg,
+        s.weightTouched,
+        s.weightUnavailable,
+        s.weightText,
+        s.reps,
+        s.repsAvailable,
+        widget.workIndex,
+        widget.round,
+        widget.inSuperset ? exercise.name : null,
+        exercise.unit,
+        exercise.unit.unit,
+        isLiveTop,
+        isLivePr,
+        exercise.showRir,
+        showRirPrompt,
+        variantLabel,
+        live,
+      ],
+      builder: (context) => widget.inSuperset
+          ? SupersetSetLine(
+              set: s,
+              workIndex: widget.workIndex,
+              round: widget.round,
+              name: exercise.name,
+              artwork: _artwork(_selection),
+              isLiveTop: isLiveTop,
+              isLivePr: isLivePr,
+              showRir: exercise.showRir,
+              showRirPrompt: showRirPrompt,
+              next: live,
+              onTap: _focus,
+              onRir: _setRir,
+              variantLabel: variantLabel,
+            )
+          : SetLine(
+              set: s,
+              workIndex: widget.workIndex,
+              isLiveTop: isLiveTop,
+              isLivePr: isLivePr,
+              showRir: exercise.showRir,
+              showRirPrompt: showRirPrompt,
+              next: live,
+              onTap: _focus,
+              onRir: _setRir,
+              variantLabel: variantLabel,
+            ),
+    );
+  }
+
+  Widget _dropLine(
+    BuildContext context,
+    DropState drop, {
+    required bool live,
+  }) => ListenableBuilder(
+    listenable: widget.exercise.drops!.changes,
+    builder: (context, _) => KeepBuilt(
+      inputs: [
+        drop,
+        drop.metrics,
+        drop.done,
+        widget.set.drops.indexOf(drop),
+        widget.set.catalog?.selection,
+        widget.workIndex,
+        ..._place(context),
+        live,
+      ],
+      builder: (context) => DropLine(
+        set: widget.set,
+        drop: drop,
+        workIndex: widget.workIndex,
+        place: _place(context),
+        next: live,
+        onTap: _focus,
+      ),
+    ),
+  );
+
+  void _focus() {
+    commitPendingInput();
+    final exercise = widget.exercise;
+    final drop = widget.drop;
+    drop == null
+        ? exercise.onFocusSet(exercise.block, widget.set)
+        : exercise.drops!.onFocus(exercise.block, widget.set, drop);
+  }
+
+  void _setRir(int? value) =>
+      widget.exercise.onRir(widget.exercise.block, widget.set, value);
 
   /// A builder's "nothing" (an empty `SizedBox`) counts as no reference, so
   /// the card does not keep a gap for it.
@@ -671,12 +935,18 @@ class _ExerciseBlockState extends State<ExerciseBlock>
       ? null
       : reference;
 
-  /// "Delete set": a logged set is confirmed first; the owner removes the
-  /// set and offers Undo.
-  Future<void> _deleteSet(BlockState block, SetState set) async {
+  /// "Delete set" and "Delete drop": a logged one is confirmed first; the
+  /// owner removes it and offers Undo.
+  Future<void> _delete() async {
     commitPendingInput();
-    if (await confirmRemoveSessionSet(context, set) && mounted) {
-      widget.onRemoveSet?.call(block, set);
+    final drop = widget.drop;
+    if (!await confirmRemoveSessionSet(context, widget.set, drop: drop) ||
+        !mounted) {
+      return;
     }
+    final exercise = widget.exercise;
+    drop == null
+        ? exercise.onRemoveSet?.call(exercise.block, widget.set)
+        : exercise.drops!.onRemove(exercise.block, widget.set, drop);
   }
 }
