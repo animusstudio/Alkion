@@ -18,7 +18,7 @@ manifest and, when supplied, an explicit catalog; variant identity does not by
 itself establish visual correctness.
 
 The [owner artwork notice](../../app/assets/exercise_artwork/NOTICE.md) grants
-CC BY-SA 4.0 for those 760 WebPs, with psychonaut0 attribution, source/license
+CC BY-SA 4.0 for those 760 WebPs and the 771 of the female edition, with psychonaut0 attribution, source/license
 links, change marking and the applicable ShareAlike conditions. Commercial reuse
 is permitted. The [licensing guide](licensing.md) separates this grant from
 AGPL-covered software, retained MIT material and other asset terms. Private
