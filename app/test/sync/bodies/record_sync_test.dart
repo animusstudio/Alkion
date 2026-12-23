@@ -1279,6 +1279,29 @@ void main() {
       await agree(a, b);
     });
 
+    test('A10 after the server went back to an older state only the set both '
+        'phones changed is listed at the first connection, and comes '
+        'back', () async {
+      final (a, b, id) = await workout();
+      a.server.reset();
+      await relift(b.store, id, 1, '81');
+      await later();
+      await relift(a.store, id, 1, '91');
+      await relift(a.store, id, 3, '93');
+      await a.synced();
+      final met = await b.synced();
+      expect([met.firstConnection, met.superseded], [true, 1]);
+      expect(await setLoads(b.store, id), ['60', '91', '62', '93', '64', '65']);
+      expect(await listed(b, wo, id), ['workoutSet $id-set-1: 91 / 81']);
+      expect(await listed(a, wo, id), isEmpty);
+      await later();
+      expect(await b.useMine(wo, id), SyncRecordActionOutcome.done);
+      await b.synced();
+      await a.synced();
+      expect(await setLoads(a.store, id), ['60', '81', '62', '93', '64', '65']);
+      await agree(a, b);
+    });
+
     test('A6 a workout deleted elsewhere while a set was changed here comes '
         'back whole, with what sync had brought', () async {
       final (a, b, id) = await workout();
