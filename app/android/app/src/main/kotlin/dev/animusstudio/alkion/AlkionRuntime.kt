@@ -17,6 +17,7 @@ internal class AlkionRuntime private constructor(context: Context) {
     private val bodies = CharacterBodyFactory(application, engine.dartExecutor.binaryMessenger)
     private val frameRate = MotionFrameRate(engine.dartExecutor.binaryMessenger)
     private val powerSave = PowerSave(application, engine.dartExecutor.binaryMessenger)
+    private val keepScreenOn = KeepScreenOn(engine.dartExecutor.binaryMessenger)
     private var host: MainActivity? = null
     private var documents: AndroidDocuments? = null
     // FLAG_SECURE while the in-app sign-in route is visible. Held here because
@@ -83,6 +84,7 @@ internal class AlkionRuntime private constructor(context: Context) {
         bodies.hostPaused(true)
         documents = AndroidDocuments(activity, engine.dartExecutor.binaryMessenger)
         frameRate.attach(activity)
+        keepScreenOn.attach(activity)
         applySecureWindow()
     }
 
@@ -101,6 +103,7 @@ internal class AlkionRuntime private constructor(context: Context) {
         documents?.close()
         documents = null
         frameRate.detach(activity)
+        keepScreenOn.detach(activity)
         host = null
         bodies.hostPaused(true)
         bodies.clearIdle()
