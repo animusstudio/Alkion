@@ -13,7 +13,7 @@ import '../../support/backup_proof.dart' as proof;
 import '../../support/bulk_store.dart';
 
 // Start after a large save (docs/plans/2026-12-23-start-after-large-save.md,
-// A1 to A9): what SQLite leaves in the log without committing it opens at the
+// A1 to A10): what SQLite leaves in the log without committing it opens at the
 // last commit, and damage to a committed save is refused. SQLite writes every
 // log here; a test that damages or cuts one says so.
 
@@ -411,6 +411,42 @@ void main() {
       await expectOpens(rolledBack, wal: log.bytes.sublist(0, last + 1000));
     });
 
+    for (final (name, limit) in [('', -1), (' and cut', 128 * 1024)]) {
+      test('when the frames of a rolled-back save are followed by those of an '
+          'older cycle$name (A10)', () async {
+        final both = await stopped((db, rows) {
+          db.execute('PRAGMA journal_size_limit=$limit');
+          for (var i = 0; i < 20; i++) {
+            _pin(db, 'older-$i', 8 * 1024);
+          }
+          db
+            ..execute('PRAGMA wal_checkpoint(RESTART)')
+            ..execute('PRAGMA cache_size=8')
+            ..execute('BEGIN');
+          for (var i = 0; i < 6; i++) {
+            _pin(db, 'rolled-back-$i', 8 * 1024);
+          }
+          db.execute('ROLLBACK');
+          _pin(db, 'after', 10);
+          return null;
+        });
+        final log = _Log(both.files['-wal']!);
+        expect(log.commits, hasLength(1));
+        expect(log.firstWrong, log.commits.last + 1);
+        final olderCommits = [
+          for (var i = log.frames; i < log.wholeFrames; i++)
+            if (log.data.getUint64(log.offset(i) + 8) !=
+                    log.data.getUint64(16) &&
+                log.data.getUint32(log.offset(i) + 4) != 0)
+              i,
+        ];
+        expect(olderCommits, isNotEmpty);
+        expect(log.rest, limit < 0 ? 0 : isNot(0));
+        expect(both.rows, hasLength(21));
+        await expectOpens(both, then: expectGoesOn);
+      });
+    }
+
     test('when the app stopped inside a save that had written its pages again '
         '(A6)', () async {
       final log = _Log(inside.files['-wal']!);
@@ -491,6 +527,61 @@ void main() {
           'frame $index',
         );
       }
+    });
+
+    test('a lost block that also wipes the salts of the next frame, with '
+        'later commits behind it (A10)', () async {
+      const block = 4096;
+      final several = await stopped((db, rows) {
+        for (var i = 0; i < 4; i++) {
+          _pin(db, 'save-$i', 12 * 1024);
+        }
+        return null;
+      });
+      final log = _Log(several.files['-wal']!);
+      expect(log.commits, hasLength(4));
+      expect(log.firstWrong, isNull);
+      var wiped = 0;
+      for (
+        var start = 0;
+        start + block <= log.offset(log.commits.last);
+        start += block
+      ) {
+        final lost = Uint8List.fromList(log.bytes)
+          ..fillRange(start, start + block, 0);
+        final frame = (start - 32) ~/ log.frame;
+        if (start > 0 && _Log(lost).firstWrong == null) {
+          // A known limit: this frame ended in zeros, so the block left it
+          // intact and only wiped the next header, which ends the log (R2).
+          expect(
+            log.bytes.sublist(start, log.offset(frame + 1)),
+            everyElement(0),
+          );
+          continue;
+        }
+        // The gap: the damaged frame keeps its salts and has no commit mark,
+        // the next one has lost its salts, and a commit is still behind both.
+        if (start > 0 &&
+            start >= log.offset(frame) + 24 &&
+            !log.commits.contains(frame) &&
+            start + block >= log.offset(frame + 1) + 16) {
+          final read = _Log(lost);
+          expect(read.firstWrong, frame);
+          expect(read.frames, frame + 1, reason: 'other salts follow');
+          expect(read.commits.where((commit) => commit >= frame), isEmpty);
+          expect(
+            read.data.getUint64(log.offset(log.commits.last) + 8),
+            read.data.getUint64(16),
+          );
+          expect(
+            read.data.getUint32(log.offset(log.commits.last) + 4),
+            isNot(0),
+          );
+          wiped++;
+        }
+        await expectRefused(several, lost, 'block at $start');
+      }
+      expect(wiped, greaterThan(3));
     });
 
     test('a commit behind the frames of an unfinished save (A9)', () async {

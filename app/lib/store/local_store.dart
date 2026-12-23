@@ -765,6 +765,11 @@ final class LocalStore implements LocalDatabase {
   /// last frame that is incomplete (the size limit cut the file, or the app
   /// was stopped while appending) and the frames of a save that was rolled
   /// back or never finished, whose checksums can be wrong.
+  ///
+  /// The frames of a cycle are contiguous, so the first frame with other salts
+  /// ends an intact log. Behind a wrong checksum that is not certain: a lost
+  /// disk block also wipes the salts of the next frame. From there the whole
+  /// rest is searched for a commit of this cycle.
   static void _validateWal(File file) {
     if (!file.existsSync() || file.lengthSync() == 0) {
       return;
@@ -804,6 +809,9 @@ final class LocalStore implements LocalDatabase {
               data.getUint32(16, Endian.big) ||
           data.getUint32(offset + 12, Endian.big) !=
               data.getUint32(20, Endian.big)) {
+        if (unfinished) {
+          continue;
+        }
         // SQLite resets the salts when reusing a checkpointed WAL, and need not
         // truncate its older physical tail. That tail is outside this cycle.
         // A rolled-back cycle may have no commit; native copied-WAL inspection

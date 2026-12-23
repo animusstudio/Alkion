@@ -31,12 +31,15 @@ SQLite reads these files correctly. Afterwards Alkion does too, and still refuse
 
 - **R1** The walk goes over whole frames only. Bytes after the last whole frame are not a frame and
   are not, by themselves, damage.
-- **R2** As today, a frame with other salts ends the current cycle; nothing after it is read.
-- **R3** At the first whole current-salt frame with a wrong checksum the walk keeps reading whole
-  frames while the salts match. If that frame or a later one is marked as a commit (its database
-  size field is not zero), the check refuses: committed data is damaged. Otherwise the log ends
-  there: an unfinished save. A page number 0 before that point refuses, and so does a header that
-  is short, unknown or has a wrong checksum, as today.
+- **R2** As today, a frame with other salts ends the current cycle; nothing after it is read. This
+  holds until R3 finds a wrong checksum.
+- **R3** At the first whole current-salt frame with a wrong checksum the walk goes on over the whole
+  rest of the file, also past frames with other salts, which it skips: one lost 4,096-byte disk
+  block damages the end of a frame and wipes the salts of the next. If that frame or a later
+  current-salt one is marked as a commit (its database size field is not zero), the check refuses:
+  committed data is damaged. Otherwise the log ends there: an unfinished save. A page number 0
+  before that point refuses, and so does a header that is short, unknown or has a wrong checksum,
+  as today.
 - **R4** Nothing is repaired or written by the check. The capture, the comparisons before and after,
   the integrity and foreign key checks and every other refusal stay as they are.
 
@@ -52,9 +55,15 @@ damaged frame. R3 refuses there instead.
 
 - Some stops inside the last writes of a large save still refuse: its commit frame was half written,
   or was written before earlier frames got their final checksums. The files look like damage to a
-  committed save. That save had not been confirmed and nothing committed before it is lost.
-- Damage that turns exactly the commit mark of the last save into zero looks like an unfinished save,
-  so the store opens at the save before it, as SQLite does.
+  committed save. That save had not been confirmed and nothing committed before it is lost. A log
+  header that was half written refuses too, as before this change.
+- Damage that turns exactly the commit mark of the last save into zero, or wipes the header of its
+  commit frame, looks like an unfinished save, so the store opens without that save, as SQLite does.
+  That is the save before it only if the log was not yet checkpointed; otherwise the main file can
+  already hold pages of the lost save, and only the integrity and foreign key checks guard the mix.
+- Damage that wipes the salts of a frame and leaves the frame before it intact ends the log there
+  (R2), as before this change, also when commits follow. A lost block does that when the frame
+  before it ends in zeros, as the last page of a save can.
 
 ## Non-goals
 
@@ -84,4 +93,7 @@ The size limit itself, checkpoint timing, automatic repair, new wording for the 
   commit.
 - **A8** After A1 and A5 open, further writes past a checkpoint survive another copy and open.
 - **A9** A bad frame followed by a commit of the current cycle refuses.
+- **A10** One zeroed 4,096-byte block that damages a frame without a commit mark and wipes the salts
+  of the next one refuses when a later commit follows. Frames of an older cycle behind the frames of
+  an unfinished save, also when the size limit cut them, still open.
 - The existing store, preflight and recovery tests pass.
