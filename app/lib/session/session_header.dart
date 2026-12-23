@@ -62,8 +62,8 @@ String restNextLabel(
 /// stays, switching between the countdown and a "rested" count-up of the same
 /// height so the list below never moves on its own. While something of a
 /// round is still to do ([roundWaiting]) it says "No rest" and offers "Rest
-/// now", again at that height (supersets and drop sets S8). Replaces the old floating
-/// rest card, so nothing ever covers the exercise list.
+/// now", again at that height (supersets and drop sets S8). Replaces the old
+/// floating rest card, so nothing ever covers the exercise list.
 ///
 /// Where the set count and the time, or the clock and the chips, do not fit
 /// side by side (a narrow phone with large text), they stack. Past

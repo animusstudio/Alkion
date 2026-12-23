@@ -286,10 +286,10 @@ Future<void> _finishPast(
 void main() {
   setUpAll(preloadAppFonts);
 
-  // Plan 2026-12-18 D5, A7: one exercise menu of five rows with an icon
-  // each; Reorder is disabled with one exercise; Add again and Use in this
+  // Plan 2026-12-18 D5, A7, and supersets S11: one exercise menu of six rows
+  // with an icon each; Reorder is disabled with one exercise; Add again and Use in this
   // day are gone; Add warm-up adds a warm-up to this exercise.
-  testWidgets('the exercise menu holds the five rows of D5 in order', (
+  testWidgets('the exercise menu holds its six rows in order', (
     tester,
   ) async {
     final w = await _DurableWorkout.open(tester);
@@ -302,6 +302,7 @@ void main() {
       (label: l.sessionAddSet, icon: AlkionGlyph.add, enabled: true),
       (label: l.sessionAddWarmupSet, icon: AlkionGlyph.flame, enabled: true),
       (label: l.catalogChangeSetup, icon: AlkionGlyph.edit, enabled: true),
+      (label: l.sessionSupersetWith, icon: AlkionGlyph.link, enabled: true),
       (
         label: l.sessionReorderExercises,
         icon: AlkionGlyph.reorder,
