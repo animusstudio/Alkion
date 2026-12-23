@@ -6,16 +6,22 @@ import '../theme/app_theme.dart';
 /// side of [child], from the first exercise to the last. Decorative; the
 /// label above names the superset.
 class SupersetBracket extends StatelessWidget {
-  const SupersetBracket({super.key, required this.start, required this.child});
+  const SupersetBracket({
+    super.key,
+    required this.start,
+    this.inset = 40,
+    required this.child,
+  });
 
   /// How far in the bracket's line stands; negative in the page margin.
   final double start;
+
+  /// How far below the top and above the bottom of [child] it stands: the
+  /// middle of the first and of the last row's artwork.
+  final double inset;
   final Widget child;
 
   static const width = 7.0;
-
-  /// The middle of the first and of the last row's artwork.
-  static const _inset = 40.0;
 
   @override
   Widget build(BuildContext context) {
@@ -26,8 +32,8 @@ class SupersetBracket extends StatelessWidget {
         child,
         PositionedDirectional(
           start: start,
-          top: _inset,
-          bottom: _inset,
+          top: inset,
+          bottom: inset,
           width: width,
           child: IgnorePointer(
             child: DecoratedBox(
