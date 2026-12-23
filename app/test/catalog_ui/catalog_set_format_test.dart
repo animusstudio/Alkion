@@ -165,6 +165,59 @@ void main() {
     });
   });
 
+  group('catalogDropTexts', () {
+    final en = lookupAppLocalizations(const Locale('en'));
+    Map<String, CatalogMetricEvidence> part(
+      String load,
+      String reps, [
+      String unit = 'kg',
+    ]) => {
+      'reported_load': _q('reported_load', load, unit),
+      'repetitions': _q('repetitions', reps),
+    };
+    List<String> texts(CatalogSetEvidence set) => [
+      for (final drop in catalogDropTexts(set, en)) drop.text,
+    ];
+
+    test('drops follow without the unit the set shows, spoken with it', () {
+      final set = _set('load_reps', part('60', '8'));
+      final dropped = set.withDrops([part('47.5', '8'), part('37.5', '7')]);
+      expect(catalogDropTexts(set, en), isEmpty);
+      expect(texts(dropped), ['↓47.5×8', '↓37.5×7']);
+      expect(
+        [for (final drop in catalogDropTexts(dropped, en)) drop.spoken],
+        ['drop 47.5 kg × 8', 'drop 37.5 kg × 7'],
+      );
+      // The live rows and the log bar keep the set's own values.
+      expect(catalogSetCompact(dropped, en), '60 kg × 8');
+    });
+
+    test('another unit, a further measurement and a set without values keep '
+        'the full text', () {
+      expect(
+        texts(
+          _set(
+            'load_reps',
+            part('60', '8'),
+          ).withDrops([part('105', '8', 'lb')]),
+        ),
+        ['↓105 lb × 8'],
+      );
+      expect(
+        texts(
+          _set('reps_duration_optional_load', part('20', '8')).withDrops([
+            {...part('15', '8'), 'duration': _q('duration', '20')},
+          ]),
+        ),
+        ['↓15 kg × 8 · 20 s'],
+      );
+      expect(
+        texts(_set('load_reps', const {}).withDrops([part('40', '8'), {}])),
+        ['↓40 kg × 8', '↓—'],
+      );
+    });
+  });
+
   group('CatalogSetText', () {
     testWidgets('mono numbers with smaller units, as one line', (tester) async {
       await tester.pumpWidget(

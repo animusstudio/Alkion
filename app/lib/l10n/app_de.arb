@@ -1077,5 +1077,9 @@
   "supersetSplit": "Supersatz auflösen",
   "supersetTakeOut": "Diese Übung herausnehmen",
   "dayEditorDrops": "Drops nach dem letzten Satz",
-  "slotDropCount": "{count, plural, =1{1 Drop} other{{count} Drops}}"
+  "slotDropCount": "{count, plural, =1{1 Drop} other{{count} Drops}}",
+  "dropsTextSpoken": "Drop {values}",
+  "historyDrop": "Drop {index}",
+  "historyAddDrop": "Drop hinzufügen",
+  "historyRemoveDrop": "Drop {index} entfernen"
 }

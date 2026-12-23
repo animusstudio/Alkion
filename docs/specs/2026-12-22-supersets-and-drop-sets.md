@@ -183,6 +183,7 @@ them as written on 2026-12-23.
 - **S14 History, summary and Resume.** Exercises of a superset that stand together are under
   a label and a bracket. A set's drops follow it, as in `60×8 ↓47.5×8 ↓37.5×7`. The History
   editor edits, adds and deletes drops and makes no supersets; that goes through Resume.
+  A drop added in History opens as S10 says, without the last workout's value.
   Resume brings back the supersets, the rounds and the drops. A logged set has the drops of
   its stored row, then those that were open at the finish, as planned sets come back today. A
   set added in History comes back as a section of its own at the end, as today, in no
